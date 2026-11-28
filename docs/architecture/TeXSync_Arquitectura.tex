@@ -1,0 +1,687 @@
+\documentclass[11pt,a4paper]{article}
+
+% --- Tipografía, codificación y matemáticas ---
+\usepackage[T1]{fontenc}
+\usepackage{charter}
+\usepackage[scaled=0.92]{helvet}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+
+% --- Etiquetas en español autocontenidas ---
+\renewcommand{\contentsname}{Índice de Contenidos}
+\renewcommand{\figurename}{Figura}
+\renewcommand{\tablename}{Tabla}
+
+% --- Geometría y espaciado ---
+\usepackage[a4paper,top=22mm,bottom=22mm,left=20mm,right=20mm]{geometry}
+\setlength{\parskip}{6pt plus 2pt minus 1pt}
+\setlength{\parindent}{0pt}
+
+% --- Paleta semántica ---
+\usepackage{xcolor}
+\definecolor{primary}{RGB}{23, 55, 94}      % Azul pizarra técnico
+\definecolor{rustcore}{RGB}{180, 68, 24}    % Terracota Rust
+\definecolor{csharpui}{RGB}{79, 45, 178}    % Índigo C# .NET
+\definecolor{p2pteal}{RGB}{14, 116, 112}    % Verde petróleo P2P/CRDT
+\definecolor{surface}{RGB}{245, 247, 250}   % Fondo neutro suave
+\definecolor{bordergray}{RGB}{190, 200, 214}% Borde sutil
+\definecolor{ink}{RGB}{30, 36, 48}          % Texto principal oscuro
+\definecolor{muted}{RGB}{95, 108, 125}      % Texto secundario
+
+% --- Tablas, encabezados y enlaces ---
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=primary,
+  urlcolor=primary,
+  citecolor=primary,
+  pdftitle={TeXSync: Especificación de Arquitectura de Software},
+  pdfauthor={Oliver Alexis Guadalupe Díaz Pérez}
+}
+
+\captionsetup{
+  font={small,sf},
+  labelfont={bf,color=primary},
+  textfont={color=ink},
+  skip=8pt
+}
+
+% --- Encabezados y pies de página ---
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\sffamily\color{muted}\textbf{TeXSync} --- Especificación de Arquitectura de Software}
+\fancyhead[R]{\footnotesize\sffamily\color{muted}v1.2}
+\fancyfoot[L]{\footnotesize\sffamily\color{muted}Documento Técnico de Arquitectura}
+\fancyfoot[R]{\footnotesize\sffamily\color{primary}\textbf{\thepage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.2pt}
+
+% --- Gráficos vectoriales (TikZ) ---
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,shapes.geometric,calc}
+
+% --- Cajas destacadas e insignias ---
+\newcommand{\takeaway}[2]{%
+  \vspace{4pt}\noindent\colorbox{primary!7}{%
+    \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+      \vspace{5pt}\sffamily\small\textbf{\color{primary}#1:}\hspace{0.4em}\rmfamily\color{ink}#2\vspace{5pt}%
+    }%
+  }\vspace{6pt}%
+}
+
+\newcommand{\badge}[2]{%
+  \colorbox{#1!14}{\sffamily\scriptsize\bfseries\color{#1}\,#2\,}%
+}
+
+% --- Estilo limpio de encabezados de sección ---
+\makeatletter
+\renewcommand{\section}{\@startsection{section}{1}{\z@}%
+  {-15pt plus -4pt minus -2pt}%
+  {6pt plus 2pt}%
+  {\Large\sffamily\bfseries\color{primary}}}
+\renewcommand{\subsection}{\@startsection{subsection}{2}{\z@}%
+  {-10pt plus -2pt minus -2pt}%
+  {4pt plus 1pt}%
+  {\large\sffamily\bfseries\color{ink}}}
+\renewcommand{\subsubsection}{\@startsection{subsubsection}{3}{\z@}%
+  {-8pt plus -2pt minus -1pt}%
+  {3pt plus 1pt}%
+  {\normalsize\sffamily\bfseries\color{primary!85!black}}}
+\makeatother
+
+\color{ink}
+
+\begin{document}
+
+% ==================== PORTADA FORMAL DE INVESTIGACIÓN / INGENIERÍA ====================
+\begin{titlepage}
+  \centering
+  \vspace*{10mm}
+
+  {\sffamily\small\bfseries\color{primary} ESPECIFICACIÓN TÉCNICA DE ARQUITECTURA DE SOFTWARE}\\[4pt]
+  {\sffamily\footnotesize\color{muted} DOCUMENTO DE DISEÑO E INGENIERÍA DE SISTEMAS \,$\cdot$\, VERSIÓN 1.2}
+
+  \vspace{8mm}
+  \noindent\color{primary}\rule{\linewidth}{1.6pt}
+  \vspace{12mm}
+
+  {\sffamily\fontsize{32}{36}\selectfont\bfseries\color{primary} TeXSync}\\[10pt]
+  {\sffamily\Large\color{ink} Entorno Nativo de Edición Documental WYSIWYG con Núcleo en Rust, Interfaz WinUI 3 (C\# .NET), Compatibilidad Bidireccional Office, Vista PDF Interactiva y Colaboración P2P mediante CRDTs}
+
+  \vspace{10mm}
+  \noindent\color{bordergray}\rule{0.55\linewidth}{0.8pt}
+  \vspace{12mm}
+
+  \begin{minipage}{0.88\linewidth}
+    \centering
+    {\sffamily\large\bfseries\color{ink} Oliver Alexis Guadalupe Díaz Pérez}\\[4pt]
+    {\sffamily\small\color{muted} Ingeniería Mecatrónica \,|\, Desarrollo de Software y Sistemas Nativos}\\[2pt]
+    {\sffamily\small\color{muted} Cancún, Quintana Roo, México}
+  \end{minipage}
+
+  \vspace{14mm}
+
+  \begin{minipage}{0.92\linewidth}
+    \noindent\colorbox{surface}{%
+      \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+        \vspace{8pt}\hspace{6pt}%
+        \begin{minipage}{\dimexpr\linewidth-16pt\relax}
+          {\sffamily\small\bfseries\color{primary} Resumen}\\[4pt]
+          \small\rmfamily\color{ink}
+          Este documento formaliza la arquitectura de software de \textbf{TeXSync}, una aplicación nativa de Windows diseñada para reemplazar flujos complejos de compilación en LaTeX por una experiencia visual en tiempo real (WYSIWYG) sin dependencias externas. La especificación cierra las decisiones base del Día 0: núcleo en \textbf{Rust} (\texttt{texsync\_core.dll}), interfaz nativa en \textbf{WinUI 3 sobre .NET 8+}, contrato binario FFI v1 con \textbf{FlatBuffers}, Representación Intermedia (IR) para interoperabilidad bidireccional con Word (\texttt{.docx}) y PowerPoint (\texttt{.pptx}), renderizado interactivo y exportación fiel a PDF, colaboración gratuita P2P (\textbf{WebRTC + CRDTs}) con modo offline local, y gobernanza basada en el \textbf{Diseño Axiomático del MIT}.
+        \end{minipage}
+        \vspace{8pt}
+      }%
+    }
+  \end{minipage}
+
+  \vfill
+
+  \begin{minipage}{0.92\linewidth}
+    \color{ink}
+    \renewcommand{\arraystretch}{1.25}
+    \begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}X l >{\raggedright\arraybackslash}X@{}}
+      \toprule
+      \sffamily\footnotesize\textbf{\color{primary}Plataforma} & \sffamily\footnotesize Windows 11 Nativo (x64 / ARM64) &
+      \sffamily\footnotesize\textbf{\color{primary}Fecha} & \sffamily\footnotesize 28 de noviembre de 2026 \\
+      \sffamily\footnotesize\textbf{\color{primary}Stack Core / UI} & \sffamily\footnotesize Rust + WinUI 3 (C\# .NET 8+) &
+      \sffamily\footnotesize\textbf{\color{primary}Contrato FFI} & \sffamily\footnotesize ABI C + FlatBuffers (v1) \\
+      \sffamily\footnotesize\textbf{\color{primary}Formatos} & \sffamily\footnotesize \texttt{.docx}, \texttt{.pptx}, \texttt{.pdf}, \texttt{.tex}, \texttt{.epub}, \texttt{.html} &
+      \sffamily\footnotesize\textbf{\color{primary}Colaboración} & \sffamily\footnotesize P2P WebRTC + CRDTs (Local-First) \\
+      \bottomrule
+    \end{tabularx}
+  \end{minipage}
+
+  \vspace{4mm}
+\end{titlepage}
+
+% ==================== ÍNDICE DE CONTENIDOS (COMPATIBLE CON 1 PASADA) ====================
+\section*{Índice de Contenidos}
+\vspace{4pt}
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+  \toprule
+  \sffamily\bfseries Sección & \sffamily\bfseries Contenido \\
+  \midrule
+  \textbf{1.} & \hyperref[sec:vision]{Visión General y Pilares Arquitectónicos} \\
+  \textbf{2.} & \hyperref[sec:arquitectura]{Arquitectura de Alto Nivel: Núcleo Rust, WinUI 3 y Contrato FFI v1} \\
+  \textbf{3.} & \hyperref[sec:ir]{Representación Intermedia (IR), Interoperabilidad Office y Alcance de PDF} \\
+  \textbf{4.} & \hyperref[sec:p2p]{Protocolo de Colaboración P2P (WebRTC + CRDTs) y Modo Offline} \\
+  \textbf{5.} & \hyperref[sec:ui]{Diseño de la Interfaz de Usuario Nativa (WinUI 3 / C\# .NET)} \\
+  \textbf{6.} & \hyperref[sec:subsistemas]{Subsistemas de Eficiencia y Ecosistema Documental} \\
+  \textbf{7.} & \hyperref[sec:gobernanza]{Gobernanza Arquitectónica y Diseño Axiomático (Día 0)} \\
+  \textbf{8.} & \hyperref[sec:roadmap]{Hoja de Ruta de Implementación Técnica} \\
+  \bottomrule
+\end{tabularx}
+\vspace{10pt}
+\noindent\rule{\linewidth}{0.4pt}
+\newpage
+
+% ==================== SECCIÓN 1 ====================
+\section{Visión General y Pilares Arquitectónicos}\label{sec:vision}
+
+Los entornos tradicionales basados en LaTeX ofrecen una calidad tipográfica sobresaliente, pero presentan barreras operativas importantes: instalaciones monolíticas de varios gigabytes, compilación por lotes sin edición directa sobre el resultado, errores de sintaxis difíciles de depurar para usuarios no técnicos y fricción al entregar documentos en formatos institucionales obligatorios como Microsoft Word (\texttt{.docx}) o presentaciones de PowerPoint (\texttt{.pptx}).
+
+\textbf{TeXSync} resuelve estas limitaciones combinando tres principios de ingeniería: (1) un motor nativo autocontenido en \textbf{Rust} responsable de la maquetación, el modelo semántico, las conversiones y la sincronización; (2) una interfaz nativa responsiva en \textbf{WinUI 3 (C\# .NET 8+)} orientada a la edición visual directa y vista dividida configurable; y (3) un modelo \textit{local-first} con colaboración entre pares (\textbf{P2P}) gratuita basada en \textbf{WebRTC} y \textbf{CRDTs}, eliminando la necesidad de servidores centrales de almacenamiento.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Pilares funcionales y decisiones de arquitectura cerradas de TeXSync.}
+  \label{tab:pilares}
+  \renewcommand{\arraystretch}{1.22}
+  \begin{tabularx}{\linewidth}{@{}l X l@{}}
+    \toprule
+    \sffamily\bfseries Pilar & \sffamily\bfseries Descripción y Requerimiento Técnico & \sffamily\bfseries Componente \\
+    \midrule
+    \textbf{Núcleo de Rendimiento} & Motor nativo sin dependencias externas de compilación, gestión determinista de memoria y maquetación incremental. & \badge{rustcore}{Rust Core} \\
+    \textbf{Interfaz Nativa Windows} & Aplicación nativa \textbf{WinUI 3 (.NET 8+)} con vista dividida configurable, Win2D/Direct2D y estética "Calma Editorial". & \badge{csharpui}{WinUI 3 / C\#} \\
+    \textbf{Interoperabilidad Real} & Importación/exportación bidireccional \texttt{.docx}/\texttt{.pptx}, edición directa sobre vista previa PDF y exportación fiel a PDF. & \badge{rustcore}{IR + OOXML} \\
+    \textbf{Colaboración Gratuita} & Sincronización P2P cifrada sin servidores centrales usando WebRTC DataChannels, CRDTs, punteros en vivo y comentarios. & \badge{p2pteal}{WebRTC/CRDT} \\
+    \textbf{Modo Offline Robusto} & Edición completa sin conexión con registro local de operaciones (log SQLite WAL) y fusión automática al reconectar. & \badge{p2pteal}{SQLite/Log} \\
+    \textbf{Huella Ligera} & Descarga progresiva de paquetes, fuentes y plantillas bajo demanda para minimizar almacenamiento y consumo de RAM. & \badge{rustcore}{Pkg Loader} \\
+    \textbf{Ecosistema Académico} & Gestor integrado de referencias, control de versiones auditable, tienda comunitaria de plantillas y salida EPUB/HTML. & \badge{primary}{Core + UI} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ==================== SECCIÓN 2 ====================
+\section{Arquitectura de Alto Nivel: Núcleo Rust, WinUI 3 y Contrato FFI v1}\label{sec:arquitectura}
+
+La arquitectura adopta un patrón de \textbf{núcleo desacoplado (Hexagonal / Clean Core)}. Toda la lógica crítica de negocio, parseo, representación documental, renderizado y red reside en una biblioteca dinámica compilada en Rust (\texttt{texsync\_core.dll}).
+
+\subsection{Decisión Oficial de UI: WinUI 3 (Windows App SDK sobre .NET 8+)}
+
+Entre WPF y WinUI 3, se selecciona oficialmente \textbf{WinUI 3 (Windows App SDK sobre .NET 8+)} por cuatro razones técnicas verificables: (1) soporte nativo de arquitectura \textbf{x64 y ARM64} en Windows 11; (2) integración directa con \textbf{Win2D / Direct2D} para dibujar las listas de comandos vectoriales (\textit{display lists}) emitidas por Rust a 60--120 FPS; (3) materiales y controles nativos Fluent/Mica alineados con \texttt{DESIGN.md}; y (4) ciclo de vida activo de plataforma frente al modo de mantenimiento de WPF.
+
+\begin{figure}[!htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    mod/.style={draw=#1!85!black, fill=white, rounded corners=3pt, minimum height=11mm, align=center, font=\sffamily\scriptsize, inner sep=4pt},
+    arr/.style={{Stealth[length=2.4mm]}-{Stealth[length=2.4mm]}, thick, color=primary}
+  ]
+    % --- CAPA 1: UI WinUI 3 ---
+    \draw[csharpui, thick, rounded corners=4pt, fill=csharpui!6] (0.0, 8.1) rectangle (15.6, 10.3);
+    \node[csharpui, anchor=west, font=\sffamily\footnotesize\bfseries] at (0.3, 9.95) {CAPA 1: INTERFAZ NATIVA DE WINDOWS (C\# .NET 8+ -- WinUI 3 / Win2D)};
+    \node[mod=csharpui, text width=3.2cm] at (2.0, 8.95) {\textbf{Paneles Configurables}\\Visual / Código / Vista};
+    \node[mod=csharpui, text width=3.2cm] at (5.87, 8.95) {\textbf{Canvas Win2D}\\Renderizado PDF/Doc en vivo};
+    \node[mod=csharpui, text width=3.2cm] at (9.73, 8.95) {\textbf{Panel P2P}\\Punteros y comentarios};
+    \node[mod=csharpui, text width=3.2cm] at (13.6, 8.95) {\textbf{Gestor Integrado}\\Citas, plantillas y exportar};
+
+    \draw[arr] (7.8, 8.1) -- (7.8, 7.25);
+
+    % --- CAPA 2: PUENTE FFI ---
+    \draw[primary, thick, rounded corners=4pt, fill=primary!10] (0.0, 6.05) rectangle (15.6, 7.25);
+    \node[primary, align=center, font=\sffamily\scriptsize] at (7.8, 6.65)
+      {\textbf{Contrato Binario FFI v1 (\texttt{extern "C"} + FlatBuffers)}: Handles opacos (\texttt{TsDocHandle*}),\\ comandos inmutables serializados y transferencia \textit{zero-copy} de \textit{display lists}};
+
+    \draw[arr] (7.8, 6.05) -- (7.8, 5.2);
+
+    % --- CAPA 3: NÚCLEO RUST ---
+    \draw[rustcore, thick, rounded corners=4pt, fill=rustcore!6] (0.0, 3.0) rectangle (15.6, 5.2);
+    \node[rustcore, anchor=west, font=\sffamily\footnotesize\bfseries] at (0.3, 4.85) {CAPA 2: NÚCLEO DE PROCESAMIENTO Y RENDERIZADO (RUST -- \texttt{texsync\_core.dll})};
+    \node[mod=rustcore, text width=3.2cm] at (2.0, 3.85) {\textbf{\texttt{texsync-ir}}\\AST semántico + IDs CRDT};
+    \node[mod=rustcore, text width=3.2cm] at (5.87, 3.85) {\textbf{\texttt{texsync-layout}}\\Layout y \textit{hit-testing}};
+    \node[mod=rustcore, text width=3.2cm] at (9.73, 3.85) {\textbf{\texttt{texsync-io}}\\DOCX, PPTX, PDF, EPUB};
+    \node[mod=rustcore, text width=3.2cm] at (13.6, 3.85) {\textbf{\texttt{texsync-pkg}}\\Paquetes bajo demanda};
+
+    \draw[arr] (7.8, 3.0) -- (7.8, 2.15);
+
+    % --- CAPA 4: RED P2P Y PERSISTENCIA ---
+    \draw[p2pteal, thick, rounded corners=4pt, fill=p2pteal!6] (0.0, 0.0) rectangle (15.6, 2.15);
+    \node[p2pteal, anchor=west, font=\sffamily\footnotesize\bfseries] at (0.3, 1.8) {CAPA 3: SINCRONIZACIÓN P2P Y PERSISTENCIA LOCAL-FIRST (\texttt{texsync-sync})};
+    \node[mod=p2pteal, text width=4.3cm] at (2.65, 0.85) {\textbf{Motor CRDT + Awareness}\\Estado persistente y punteros};
+    \node[mod=p2pteal, text width=4.3cm] at (7.8, 0.85) {\textbf{Transporte P2P WebRTC}\\DataChannels DTLS, ICE/STUN};
+    \node[mod=p2pteal, text width=4.3cm] at (12.95, 0.85) {\textbf{Almacenamiento Offline}\\Log CRDT, SQLite WAL y caché};
+  \end{tikzpicture}%
+  }
+  \caption{Arquitectura por capas de TeXSync: desacoplamiento entre WinUI 3 (C\# .NET 8+), el contrato binario FFI v1, el núcleo en Rust y el subsistema P2P/offline.}
+  \label{fig:arquitectura-capas}
+\end{figure}
+
+\subsection{Contrato Binario Inicial FFI v1 (\texttt{texsync-ffi})}
+
+Para eliminar cualquier ambigüedad en la Fase 1, la frontera FFI entre \texttt{TeXSync.Interop} (C\#) y \texttt{texsync-ffi} (Rust) fija una ABI C estable con serialización binaria \textbf{FlatBuffers} (lectura \textit{zero-copy} sin deserializar objetos intermedios) y gestión explícita de propiedad de memoria:
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Superficie mínima del contrato binario FFI v1 (\texttt{extern "C"}).}
+  \label{tab:ffi-v1}
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabularx}{\linewidth}{@{}l l X@{}}
+    \toprule
+    \sffamily\bfseries Símbolo ABI & \sffamily\bfseries Firma / Tipo & \sffamily\bfseries Responsabilidad y Propiedad de Memoria \\
+    \midrule
+    \texttt{TsByteSlice} & \texttt{struct \{ ptr: *mut u8, len: usize \}} & Búfer plano devuelto por Rust conteniendo un mensaje FlatBuffers. \\
+    \texttt{TsResultCode} & \texttt{enum u32} (\texttt{Ok=0}, \texttt{InvalidArg=1}, \dots) & Código de error determinista; prohibido cruzar \texttt{panic!} por FFI. \\
+    \texttt{ts\_doc\_new} & \texttt{() -> *mut TsDocHandle} & Crea una instancia opaca del documento en memoria de Rust. \\
+    \texttt{ts\_doc\_dispatch} & \texttt{(doc, cmd\_ptr, cmd\_len, out\_evt)} & Aplica un comando inmutable (FlatBuffers) y devuelve eventos de cambio. \\
+    \texttt{ts\_doc\_render} & \texttt{(doc, viewport\_ptr, out\_dl)} & Genera la \textit{display list} vectorial incremental para Win2D. \\
+    \texttt{ts\_doc\_export} & \texttt{(doc, format\_id, out\_bytes)} & Serializa el documento a \texttt{.tex}, \texttt{.docx}, \texttt{.pptx}, \texttt{.pdf} o \texttt{.epub}. \\
+    \texttt{ts\_buffer\_free} & \texttt{(slice: TsByteSlice)} & Libera cualquier \texttt{TsByteSlice} asignado por Rust. \\
+    \texttt{ts\_doc\_free} & \texttt{(doc: *mut TsDocHandle)} & Destruye el handle opaco y libera todos los recursos asociados. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ==================== SECCIÓN 3 ====================
+\section{Representación Intermedia (IR), Interoperabilidad Office y Alcance de PDF}\label{sec:ir}
+
+El núcleo en Rust mantiene una \textbf{Representación Intermedia (IR) tipada} basada en un árbol semántico normalizado cuyos nodos son direccionables mediante identificadores CRDT. Toda vista (Código LaTeX, Editor Visual, Word, PowerPoint o PDF) proyecta y muta exclusivamente esta IR.
+
+\begin{figure}[!htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    box/.style={draw=#1, thick, rounded corners=4pt, fill=#1!8, align=center, font=\sffamily\scriptsize, inner sep=5pt, minimum height=12mm},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, color=primary},
+    biarr/.style={{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]}, thick, color=rustcore}
+  ]
+    % Lado izquierdo: Interacción
+    \node[box=csharpui, text width=3.4cm] (wysiwyg) at (1.9, 4.4) {\textbf{Editor Visual / Código \texttt{.tex}}\\Edición sin código o LaTeX\\sincronizados en vivo};
+    \node[box=csharpui, text width=3.4cm] (preview) at (1.9, 1.4) {\textbf{Vista Previa Interactiva}\\Clic directo sobre hoja PDF\\o Word (\textit{hit-testing})};
+
+    % Nodo central IR
+    \node[draw=rustcore, very thick, rounded corners=5pt, fill=rustcore!11, align=center, font=\sffamily\footnotesize, inner sep=7pt, text width=4.0cm, minimum height=3.4cm] (ir) at (7.9, 2.9)
+      {\textbf{\color{rustcore}Representación Intermedia}\\[2pt]
+       \textbf{\color{rustcore}(IR / AST Semántico)}\\[5pt]
+       \scriptsize Nodos con ID único (CRDT):\\
+       \scriptsize Secciones, Párrafos, Tablas,\\
+       \scriptsize Ecuaciones, Diapositivas,\\
+       \scriptsize Imágenes y Metadatos};
+
+    % Lado derecho: Formatos
+    \node[box=primary, text width=3.5cm] (docx) at (13.9, 5.0) {\textbf{Word (\texttt{.docx})}\\Importación y exportación\\OOXML WordprocessingML};
+    \node[box=primary, text width=3.5cm] (pptx) at (13.9, 2.9) {\textbf{PowerPoint (\texttt{.pptx})}\\Importación y exportación\\OOXML PresentationML};
+    \node[box=p2pteal, text width=3.5cm] (out)  at (13.9, 0.8) {\textbf{PDF, EPUB y HTML}\\Exportación tipográfica fiel\\(vista PDF editable vía IR)};
+
+    % Flechas ortogonales limpias
+    \draw[biarr] (wysiwyg.east) -- ++(0.9,0) |- node[pos=0.72, above, font=\sffamily\tiny\bfseries, color=ink] {Eventos IR} ($(ir.west)+(0,0.8)$);
+    \draw[biarr] (preview.east) -- ++(0.9,0) |- node[pos=0.72, below, font=\sffamily\tiny\bfseries, color=ink] {Hit-testing} ($(ir.west)+(0,-0.8)$);
+
+    \draw[biarr] ($(ir.east)+(0,1.0)$) -- ++(0.9,0) |- node[pos=0.75, above, font=\sffamily\tiny\bfseries, color=ink] {Bidireccional} (docx.west);
+    \draw[biarr] (ir.east) -- node[above, font=\sffamily\tiny\bfseries, color=ink] {Bidireccional} (pptx.west);
+    \draw[arr]   ($(ir.east)+(0,-1.0)$) -- ++(0.9,0) |- node[pos=0.75, below, font=\sffamily\tiny\bfseries, color=ink] {Exportación} (out.west);
+  \end{tikzpicture}%
+  }
+  \caption{Pipeline centrado en la Representación Intermedia (IR): interoperabilidad bidireccional real para archivos \texttt{.docx}/\texttt{.pptx} y edición interactiva en vivo sobre la vista previa PDF.}
+  \label{fig:pipeline-ir}
+\end{figure}
+
+\subsection{Definición Precisa del Alcance de PDF en la Fase 2}
+
+Para alinear sin ambigüedad la visión del producto con los criterios de aceptación de la Fase 2, el soporte de PDF se divide explícitamente en dos capacidades distintas:
+
+\begin{itemize}
+  \setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+  \item \textbf{Incluido en Fase 2 (Edición directa en vista PDF + Exportación fiel):} Dentro de un proyecto TeXSync, el motor \texttt{texsync-layout} renderiza la vista previa PDF en tiempo real manteniendo un \textit{source map} geométrico ($O(\log n)$) hacia la IR. El usuario puede hacer clic y editar texto, figuras o ecuaciones directamente sobre la hoja PDF renderizada y exportar un archivo \texttt{.pdf} vectorial final.
+  \item \textbf{Fuera de Fase 2 (Importación de PDFs externos arbitrarios):} A diferencia de \texttt{.docx} y \texttt{.pptx} (que preservan estructura semántica OOXML y sí tienen importación y exportación bidireccional en Fase 2), un archivo \texttt{.pdf} generado externamente carece de árbol semántico garantizado. Por tanto, importar PDFs arbitrarios de terceros queda fuera de la Fase 2 y se evalúa como extensión opcional posterior.
+\end{itemize}
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Mapeo estructural entre la Representación Intermedia de TeXSync y los formatos de destino.}
+  \label{tab:mapeo-formatos}
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabularx}{\linewidth}{@{}l X X X@{}}
+    \toprule
+    \sffamily\bfseries Nodo IR & \sffamily\bfseries Word (\texttt{.docx}) & \sffamily\bfseries PowerPoint (\texttt{.pptx}) & \sffamily\bfseries PDF / EPUB / HTML \\
+    \midrule
+    \textbf{Sección / Jerarquía} & Estilos \texttt{Heading 1..N} y numeración automática & Título de diapositiva y agrupador de sección & Marcadores PDF y etiquetas \texttt{<h1>..<h6>} \\
+    \textbf{Ecuación (Math AST)} & OMML (\textit{Office Math Markup}) editable en Word & OMML nativo o gráfico vectorial SVG de respaldo & Glifos vectoriales PDF / MathML en EPUB-HTML \\
+    \textbf{Imagen / Gráfico} & \texttt{w:drawing} con anclaje flotante o en línea & \texttt{p:pic} con coordenadas proporcionales & Objeto XObject / SVG nativo con texto \texttt{alt} \\
+    \textbf{Tabla Estructurada} & \texttt{w:tbl} con estilos tipográficos limpios & \texttt{a:tbl} ajustada al ancho de diapositiva & Tabla maquetada / \texttt{<table>} semántica \\
+    \textbf{Cita / Referencia} & Campo de cita estructurado y bibliografía sincronizada & Nota al pie o bloque de referencias final & Enlace interno cruzado y lista CSL/BibTeX \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ==================== SECCIÓN 4 ====================
+\section{Protocolo de Colaboración P2P (WebRTC + CRDTs) y Modo Offline}\label{sec:p2p}
+
+Para mantener TeXSync completamente gratuito y privado, la colaboración en tiempo real elimina servidores centrales de almacenamiento de documentos. Cada instancia mantiene una réplica completa y sincroniza diferencias mínimas (\textit{deltas}) directamente entre pares mediante \textbf{WebRTC DataChannels} cifrados extremo a extremo (DTLS/SRTP).
+
+\subsection{Modelo Matemático de Convergencia con CRDTs}
+
+El estado del documento se modela como un \textbf{CRDT basado en estado y operaciones} (\textit{delta-state CRDT}) sobre un semirretículo superior acotado $(S, \sqcup)$. Dados cualesquiera estados concurrentes $A, B, C \in S$, la operación de fusión $\sqcup$ garantiza convergencia eventual fuerte (\textit{Strong Eventual Consistency}):
+
+\begin{align}
+  A \sqcup B &= B \sqcup A &&\text{(Conmutatividad)}, \\
+  (A \sqcup B) \sqcup C &= A \sqcup (B \sqcup C) &&\text{(Asociatividad)}, \\
+  A \sqcup A &= A &&\text{(Idempotencia)}.
+\end{align}
+
+\begin{figure}[!htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    sub/.style={draw=#1, thick, rounded corners=3pt, fill=white, font=\sffamily\scriptsize, align=center, text width=3.7cm, inner sep=4pt, minimum height=11mm},
+    net/.style={draw=#1, thick, rounded corners=4pt, fill=#1!10, font=\sffamily\scriptsize, align=center, text width=3.5cm, inner sep=5pt, minimum height=11mm},
+    biarr/.style={{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]}, thick, color=#1}
+  ]
+    % Par A
+    \draw[primary, thick, rounded corners=5pt, fill=surface] (0.0, 0.0) rectangle (4.6, 6.2);
+    \node[primary, font=\sffamily\footnotesize\bfseries] at (2.3, 5.8) {Par A (Autor / Windows)};
+    \node[sub=rustcore] (a_ir)  at (2.3, 4.75) {\textbf{Réplica IR + CRDT}\\Documento y comentarios};
+    \node[sub=p2pteal]  (a_off) at (2.3, 2.85) {\textbf{Log Offline Local}\\Cola persistente SQLite};
+    \node[sub=csharpui] (a_aw)  at (2.3, 0.95) {\textbf{Motor de Awareness}\\Puntero, selección y estado};
+
+    % Columna Central WebRTC
+    \node[net=p2pteal]  (c_rel) at (7.8, 4.75) {\textbf{DataChannel Confiable}\\(Ordenado / DTLS)\\Deltas CRDT y Comentarios};
+    \node[net=muted, fill=surface] (ice) at (7.8, 2.85) {\textbf{Señalización ICE / STUN}\\Solo descubrimiento inicial\\de pares (sin guardar datos)};
+    \node[net=csharpui] (c_eph) at (7.8, 0.95) {\textbf{DataChannel Efímero}\\(Sin retransmisión)\\Punteros y Presencia en Vivo};
+
+    % Par B
+    \draw[primary, thick, rounded corners=5pt, fill=surface] (11.0, 0.0) rectangle (15.6, 6.2);
+    \node[primary, font=\sffamily\footnotesize\bfseries] at (13.3, 5.8) {Par B (Colaborador)};
+    \node[sub=rustcore] (b_ir)  at (13.3, 4.75) {\textbf{Réplica IR + CRDT}\\Documento y comentarios};
+    \node[sub=p2pteal]  (b_off) at (13.3, 2.85) {\textbf{Log Offline Local}\\Cola persistente SQLite};
+    \node[sub=csharpui] (b_aw)  at (13.3, 0.95) {\textbf{Motor de Awareness}\\Puntero, selección y estado};
+
+    % Conexiones 100% rectas
+    \draw[biarr=p2pteal] (a_ir.east) -- (c_rel.west);
+    \draw[biarr=p2pteal] (c_rel.east) -- (b_ir.west);
+    \draw[biarr=csharpui, dashed] (a_aw.east) -- (c_eph.west);
+    \draw[biarr=csharpui, dashed] (c_eph.east) -- (b_aw.west);
+    \draw[biarr=rustcore] (a_ir.south) -- node[right, font=\sffamily\tiny\bfseries, color=rustcore] {Reconexión} (a_off.north);
+    \draw[biarr=rustcore] (b_ir.south) -- node[right, font=\sffamily\tiny\bfseries, color=rustcore] {Reconexión} (b_off.north);
+    \draw[muted, dotted, thick] (ice.north) -- (c_rel.south);
+    \draw[muted, dotted, thick] (ice.south) -- (c_eph.north);
+  \end{tikzpicture}%
+  }
+  \caption{Arquitectura de sincronización P2P: separación entre canal confiable (estado CRDT y comentarios), canal efímero (punteros en vivo) y reconciliación local tras trabajo offline.}
+  \label{fig:p2p-crdt}
+\end{figure}
+
+\subsection{Canales de Punteros en Vivo, Comentarios y Reconciliación Offline}
+
+\begin{itemize}
+  \setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+  \item \textbf{Punteros en vivo y presencia (\textit{Awareness}):} Viajan por un canal WebRTC no bloqueante con muestreo cada 30--50 ms, transmitiendo coordenadas lógicas sobre el bloque IR, color y nombre del colaborador sin contaminar el historial persistente.
+  \item \textbf{Comentarios persistentes anclados:} Forman parte del CRDT persistente y se anclan a identificadores lógicos del árbol IR para conservar su posición exacta aunque el documento se reorganice.
+  \item \textbf{Modo offline local:} Ante pérdida de red, cada edición se registra en un \textit{Write-Ahead Log} sobre SQLite. Al reconectar, los pares intercambian vectores de estado (\textit{state vectors}) y transfieren únicamente las operaciones faltantes.
+\end{itemize}
+
+% ==================== SECCIÓN 5 ====================
+\section{Diseño de la Interfaz de Usuario Nativa (WinUI 3 / C\# .NET)}\label{sec:ui}
+
+La interfaz sigue el sistema de diseño \textbf{"Calma Editorial"} definido en \texttt{DESIGN.md} y validado en el prototipo interactivo \texttt{TeXSync\_UI\_Prototype.html}. Cada panel de la vista dividida incorpora su propio selector independiente (\texttt{Código LaTeX (.tex)}, \texttt{Editor Visual}, \texttt{Vista Word (.docx)}, \texttt{Vista PDF (.pdf)} o \texttt{Vista PowerPoint (.pptx)}) junto con un botón para intercambiar paneles, divisor redimensionable, punteros en vivo de colaboradores y cero jerga técnica visible para el usuario final.
+
+\begin{figure}[!htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[font=\sffamily]
+    % Marco limpio de ventana Windows 11 (16.0 x 9.2 cm)
+    \draw[bordergray, thick, rounded corners=6pt, fill=white] (0,0) rectangle (16.0,9.2);
+
+    % Barra superior minimalista
+    \fill[surface, rounded corners=5pt] (0.02,8.42) rectangle (15.98,9.18);
+    \draw[bordergray] (0,8.42) -- (16.0,8.42);
+    \node[primary, anchor=west, font=\sffamily\footnotesize\bfseries] at (0.35,8.8) {Tesis --- Control Inteligente};
+    \fill[p2pteal] (4.25,8.8) circle (1.6pt);
+    \node[muted, anchor=west, font=\sffamily\tiny] at (4.42,8.8) {Guardado local};
+
+    % Disposición 1 Panel / Dividida / Vista final
+    \draw[bordergray, rounded corners=3pt, fill=white] (6.3,8.58) rectangle (10.1,9.02);
+    \node[muted, font=\sffamily\tiny] at (7.0,8.8) {1 Panel};
+    \fill[primary!12, rounded corners=2pt] (7.65,8.61) rectangle (8.85,8.99);
+    \node[primary, font=\sffamily\tiny\bfseries] at (8.25,8.8) {Dividida};
+    \node[muted, font=\sffamily\tiny] at (9.48,8.8) {Vista final};
+
+    % Punteros en vivo + Comentarios + Exportar
+    \fill[rustcore] (11.55,8.8) circle (4.2pt);
+    \node[white, font=\sffamily\tiny\bfseries] at (11.55,8.8) {M};
+    \fill[p2pteal] (11.92,8.8) circle (4.2pt);
+    \node[white, font=\sffamily\tiny\bfseries] at (11.92,8.8) {C};
+    \node[draw=bordergray, fill=white, rounded corners=3pt, text=ink, font=\sffamily\tiny, inner sep=3pt] at (13.35,8.8) {Comentarios (2)};
+    \node[fill=primary, rounded corners=3pt, text=white, font=\sffamily\tiny\bfseries, inner sep=3.5pt] at (15.05,8.8) {Exportar $\blacktriangledown$};
+
+    % Barra lateral izquierda (x = 0.0 .. 2.8)
+    \fill[surface!60] (0.02,0.58) rectangle (2.8,8.4);
+    \draw[bordergray] (2.8,0.58) -- (2.8,8.4);
+    \node[muted, anchor=west, font=\sffamily\tiny\bfseries] at (0.25,8.02) {Esquema \,|\, Citas \,|\, Flujos};
+    \draw[bordergray] (0.2,7.78) -- (2.6,7.78);
+    \node[anchor=west, font=\sffamily\tiny, text=muted] at (0.25,7.35) {1. Introducción};
+    \fill[primary!10, rounded corners=2pt] (0.16,6.72) rectangle (2.64,7.08);
+    \node[anchor=west, font=\sffamily\tiny\bfseries, text=primary] at (0.25,6.9) {2. Marco Teórico};
+    \node[anchor=west, font=\sffamily\tiny, text=muted] at (0.25,6.45) {Figura 2.1};
+    \node[anchor=west, font=\sffamily\tiny, text=muted] at (0.25,6.0) {Ecuación (2.1)};
+
+    % Panel Central-Izquierdo con selector de modo (x = 2.8 .. 7.85)
+    \draw[bordergray] (7.85,0.58) -- (7.85,8.4);
+    \fill[surface!45] (2.82,7.82) rectangle (7.83,8.4);
+    \draw[bordergray] (2.82,7.82) -- (7.83,7.82);
+    \node[draw=bordergray, fill=white, rounded corners=2.5pt, anchor=west, font=\sffamily\tiny\bfseries, text=ink, inner sep=2.5pt] at (3.0,8.11) {Izq: Código LaTeX (.tex) $\blacktriangledown$};
+    \node[draw=bordergray, fill=white, rounded corners=2.5pt, anchor=east, font=\sffamily\tiny, text=muted, inner sep=2.5pt] at (7.68,8.11) {+ Insertar};
+
+    % Código LaTeX sincronizado
+    \node[anchor=north west, text width=4.5cm, font=\ttfamily\tiny, text=ink] at (3.05,7.55) {
+      \textbackslash section\{1. Introducción\}\\
+      El control preciso exige...\\[4pt]
+      \textbackslash section\{2. Marco Teórico\}\\
+      Un controlador PID calcula...\\[4pt]
+      \textbackslash begin\{figure\}[h]\\
+      \ \ \textbackslash includegraphics[width=0.85]\{pid\}\\
+      \textbackslash end\{figure\}
+    };
+
+    % Puntero en vivo Carlos sobre el editor
+    \fill[p2pteal] (5.5,5.1) -- (5.68,4.65) -- (5.8,4.82) -- (6.02,4.9) -- cycle;
+    \node[fill=p2pteal, text=white, font=\sffamily\tiny, rounded corners=2pt, inner sep=1.5pt, anchor=west] at (5.92,4.72) {Carlos};
+
+    % Panel Central-Derecho con selector de modo (x = 7.85 .. 12.9)
+    \fill[surface!45] (7.87,7.82) rectangle (12.88,8.4);
+    \draw[bordergray] (7.87,7.82) -- (12.88,7.82);
+    \node[draw=bordergray, fill=white, rounded corners=2.5pt, anchor=west, font=\sffamily\tiny\bfseries, text=primary, inner sep=2.5pt] at (8.05,8.11) {Der: Vista Word (.docx) $\blacktriangledown$};
+    \node[muted, anchor=east, font=\sffamily\tiny] at (12.72,8.11) {$\leftrightarrow$ Intercambiar};
+
+    \fill[surface] (7.87,0.58) rectangle (12.88,7.8);
+    \draw[bordergray, fill=white] (8.38,1.02) rectangle (12.38,7.48);
+    \node[primary, anchor=west, font=\rmfamily\scriptsize\bfseries] at (8.7,7.02) {2. Marco Teórico};
+    \draw[primary!30] (8.7,6.84) -- (12.05,6.84);
+    \node[ink, anchor=west, text width=3.3cm, font=\rmfamily\tiny] at (8.7,6.15) {Un controlador PID calcula la señal de control a partir del error...};
+
+    \draw[primary!70, thick, rounded corners=2pt, fill=primary!4] (8.75,3.75) rectangle (12.0,5.25);
+    \draw[primary, thick] (9.25,4.25) -- (9.9,4.75) -- (10.55,4.45) -- (11.15,4.85) -- (11.65,4.35);
+    \node[muted, font=\rmfamily\tiny] at (10.38,3.95) {Figura 2.1};
+
+    % Puntero en vivo María sobre la vista previa
+    \fill[rustcore] (10.45,5.55) -- (10.63,5.1) -- (10.75,5.27) -- (10.97,5.35) -- cycle;
+    \node[fill=rustcore, text=white, font=\sffamily\tiny, rounded corners=2pt, inner sep=1.5pt, anchor=west] at (10.87,5.17) {María};
+
+    % Panel Derecho: Comentarios (x = 12.9 .. 16.0)
+    \fill[white] (12.92,0.58) rectangle (15.98,8.4);
+    \draw[bordergray] (12.9,0.58) -- (12.9,8.4);
+    \node[ink, anchor=west, font=\sffamily\scriptsize\bfseries] at (13.15,8.02) {Comentarios};
+    \node[draw=bordergray, fill=surface!70, rounded corners=4pt, anchor=west, text width=2.45cm, font=\sffamily\tiny, inner sep=4pt] at (13.12,6.85) {\textbf{María}\\¿Agrandamos la figura 2.1?};
+    \node[draw=bordergray, fill=surface!70, rounded corners=4pt, anchor=west, text width=2.45cm, font=\sffamily\tiny, inner sep=4pt] at (13.12,5.35) {\textbf{Asesor}\\Agregar cita [2] aquí.};
+    \draw[bordergray, rounded corners=3pt, fill=white] (13.12,1.0) rectangle (15.75,1.55);
+    \node[muted, anchor=west, font=\sffamily\tiny] at (13.28,1.28) {Escribir comentario...};
+
+    % Pie discreto
+    \fill[surface] (0.02,0.02) rectangle (15.98,0.56);
+    \draw[bordergray] (0,0.56) -- (16.0,0.56);
+    \node[anchor=west, font=\sffamily\tiny, text=muted] at (0.35,0.29) {Código LaTeX (.tex) $\leftrightarrow$ Word (.docx) \,$\cdot$\, 79 palabras};
+    \node[anchor=east, font=\sffamily\tiny, text=muted] at (15.65,0.29) {4 bloques \,$\cdot$\, 100\%};
+  \end{tikzpicture}%
+  }
+  \caption{Interfaz nativa de TeXSync (WinUI 3): selectores independientes por panel (\texttt{.tex}, Visual, \texttt{.docx}, \texttt{.pdf}, \texttt{.pptx}), edición directa sobre la hoja y punteros en vivo.}
+  \label{fig:ui-mockup}
+\end{figure}
+
+% ==================== SECCIÓN 6 ====================
+\section{Subsistemas de Eficiencia y Ecosistema Documental}\label{sec:subsistemas}
+
+\subsection{Descarga Progresiva de Paquetes y Gestión de Memoria}
+
+Una de las mayores desventajas de las distribuciones LaTeX tradicionales es exigir descargas iniciales de varios gigabytes. TeXSync sustituye este modelo por un \textbf{cargador progresivo de paquetes bajo demanda} (\texttt{texsync-pkg}) integrado en el núcleo de Rust.
+
+\begin{figure}[!htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    stepbox/.style={draw=#1, thick, rounded corners=4pt, fill=#1!8, font=\sffamily\scriptsize, align=center, inner sep=5pt, minimum height=11mm},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, color=primary}
+  ]
+    \node[stepbox=csharpui, text width=2.7cm] (s1) at (1.5, 2.4) {\textbf{1. Solicitud}\\El documento invoca fuente o estilo};
+    \node[draw=primary, thick, diamond, aspect=1.9, fill=surface, font=\sffamily\tiny\bfseries, align=center, inner sep=2pt] (d1) at (5.1, 2.4) {¿En caché\\local?};
+
+    \node[stepbox=p2pteal, text width=3.3cm] (s2) at (9.5, 3.85) {\textbf{2a. Carga Inmediata}\\Mapeo en memoria desde disco local};
+    \node[stepbox=rustcore, text width=3.3cm] (s3) at (9.5, 0.95) {\textbf{2b. Descarga Ligera}\\Descarga verificada (hash) y caché};
+
+    \node[stepbox=primary, text width=2.9cm] (s4) at (14.1, 2.4) {\textbf{3. Renderizado}\\Compilación incremental y baja RAM};
+
+    \draw[arr] (s1.east) -- (d1.west);
+    \draw[arr] (d1.north) |- node[pos=0.72, above, font=\sffamily\tiny\bfseries, color=p2pteal] {Sí (Offline)} (s2.west);
+    \draw[arr] (d1.south) |- node[pos=0.72, below, font=\sffamily\tiny\bfseries, color=rustcore] {No (Bajo demanda)} (s3.west);
+    \draw[arr] (s2.east) -| (s4.north);
+    \draw[arr] (s3.east) -| (s4.south);
+  \end{tikzpicture}%
+  }
+  \caption{Flujo de descarga progresiva de paquetes: minimiza el espacio en disco y permite reutilización inmediata en modo offline.}
+  \label{fig:descarga-progresiva}
+\end{figure}
+
+\subsection{Módulos Complementarios Integrados}
+
+\begin{itemize}
+  \setlength{\itemsep}{3pt}\setlength{\parskip}{0pt}
+  \item \textbf{Gestor Integrado de Referencias:} Importa metadatos desde DOI, BibTeX o RIS y sincroniza citas tanto al formato nativo de Word como a listas APA/IEEE en PDF y EPUB.
+  \item \textbf{Control de Versiones Auditable:} Aprovecha el historial CRDT (DAG) para crear \textit{snapshots}, mostrar diferencias semánticas y revertir bloques específicos.
+  \item \textbf{Tienda Comunitaria de Plantillas:} Plantillas académicas definidas sobre la IR que garantizan compatibilidad automática entre PDF, Word y PowerPoint.
+  \item \textbf{Exportación Accesible (EPUB 3 y HTML5):} Conserva jerarquía de encabezados, MathML y texto alternativo de imágenes para lectores de pantalla.
+\end{itemize}
+
+% ==================== SECCIÓN 7 ====================
+\section{Gobernanza Arquitectónica y Diseño Axiomático (Día 0)}\label{sec:gobernanza}
+
+Para evitar la acumulación de entropía arquitectónica y habilitar el desarrollo paralelo con múltiples agentes, TeXSync adopta el \textbf{Diseño Axiomático del MIT} y las \textbf{7 propiedades de reducción de entropía} inspiradas en \textit{A Philosophy of Software Design} (John Ousterhout).
+
+\begin{figure}[!htbp]
+  \centering
+  \resizebox{0.96\linewidth}{!}{%
+  \begin{tikzpicture}[font=\sffamily]
+    \foreach \j/\lbl in {
+      1/{DP1: IR+CRDT},
+      2/{DP2: P2P/Offline},
+      3/{DP3: Paquetes},
+      4/{DP4: Layout},
+      5/{DP5: Transpiladores},
+      6/{DP6: FFI},
+      7/{DP7: WinUI 3}
+    } {
+      \node[anchor=south west, rotate=32, font=\sffamily\scriptsize\bfseries, color=primary] at ({(\j-1)*0.98 + 0.35}, 4.55) {\lbl};
+    }
+
+    \foreach \i/\lbl in {
+      1/{FR1: Modelo documental único y convergente},
+      2/{FR2: Sincronización P2P y persistencia offline},
+      3/{FR3: Carga progresiva de fuentes y paquetes},
+      4/{FR4: Maquetación incremental y hit-testing},
+      5/{FR5: Compatibilidad .docx, .pptx, .pdf y EPUB},
+      6/{FR6: Interoperabilidad baja latencia Rust--C\#},
+      7/{FR7: Edición WYSIWYG, punteros y comentarios}
+    } {
+      \node[anchor=east, font=\sffamily\scriptsize, color=ink] at (-0.25, {(7-\i)*0.64 + 0.32}) {\lbl};
+    }
+
+    \foreach \i in {1,...,7} {
+      \foreach \j in {1,...,7} {
+        \fill[surface] ({(\j-1)*0.98}, {(7-\i)*0.64}) rectangle ({(\j)*0.98}, {(8-\i)*0.64});
+        \draw[bordergray] ({(\j-1)*0.98}, {(7-\i)*0.64}) rectangle ({(\j)*0.98}, {(8-\i)*0.64});
+      }
+    }
+
+    \foreach \i/\j in {2/1, 4/1, 4/3, 5/1, 5/3, 6/1, 6/2, 6/4, 6/5, 7/6} {
+      \fill[p2pteal!25] ({(\j-1)*0.98}, {(7-\i)*0.64}) rectangle ({(\j)*0.98}, {(8-\i)*0.64});
+      \draw[p2pteal!70] ({(\j-1)*0.98}, {(7-\i)*0.64}) rectangle ({(\j)*0.98}, {(8-\i)*0.64});
+      \node[font=\sffamily\scriptsize\bfseries, color=p2pteal] at ({(\j-1)*0.98 + 0.49}, {(7-\i)*0.64 + 0.32}) {X};
+    }
+
+    \foreach \i in {1,...,7} {
+      \fill[primary] ({(\i-1)*0.98}, {(7-\i)*0.64}) rectangle ({(\i)*0.98}, {(8-\i)*0.64});
+      \node[font=\sffamily\scriptsize\bfseries, color=white] at ({(\i-1)*0.98 + 0.49}, {(7-\i)*0.64 + 0.32}) {X};
+    }
+
+    \node[draw=primary!40, dashed, rounded corners=3pt, fill=white, font=\sffamily\tiny\bfseries, color=primary, align=center, inner sep=3.5pt] at (4.9, 3.65) {Zona superior vacía:\\Cero dependencias circulares};
+
+    \fill[primary] (0.0, -0.55) rectangle (0.35, -0.25);
+    \node[anchor=west, font=\sffamily\tiny, color=ink] at (0.45, -0.4) {Responsable primario (diagonal)};
+    \fill[p2pteal!25] (3.4, -0.55) rectangle (3.75, -0.25);
+    \draw[p2pteal!70] (3.4, -0.55) rectangle (3.75, -0.25);
+    \node[anchor=west, font=\sffamily\tiny, color=ink] at (3.85, -0.4) {Dependencia permitida (triangular inferior)};
+  \end{tikzpicture}%
+  }
+  \caption{Matriz de Diseño Axiomático de TeXSync: estructura estrictamente triangular inferior (desacoplada). \texttt{FR3} es completamente diagonal (intercambiable).}
+  \label{fig:matriz-axiomatica}
+\end{figure}
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Mapeo de las 7 propiedades de ingeniería a restricciones automáticas en TeXSync.}
+  \label{tab:gobernanza}
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabularx}{\linewidth}{@{}l X X@{}}
+    \toprule
+    \sffamily\bfseries Propiedad & \sffamily\bfseries Aplicación en TeXSync & \sffamily\bfseries Verificación en Máquina (CI) \\
+    \midrule
+    \textbf{1. Fuente Única de Verdad} & \texttt{texsync-ir} es la única autoridad del documento, citas y comentarios. WinUI 3 jamás duplica estado mutable. & Pruebas de contrato FFI y estado inmutable en capa UI. \\
+    \textbf{2. Implementación Canónica} & FlatBuffers único para FFI v1 y un solo motor de estilos sobre la IR; prohibidas capas paralelas. & \texttt{cargo-udeps} y política cero duplicados. \\
+    \textbf{3. Módulos Profundos} & Crates con APIs públicas mínimas y estables (\texttt{pub(crate)} por defecto). & Control de visibilidad y prueba de eliminación. \\
+    \textbf{4. Bajo Acoplamiento} & Grafo acíclico que refleja la matriz de la Figura~\ref{fig:matriz-axiomatica}. & Cargo prohíbe ciclos; \texttt{NetArchTest} en C\#. \\
+    \textbf{5. Localidad del Cambio} & Cada nodo documental se gestiona vía \texttt{match} exhaustivo en Rust. & Cobertura exhaustiva del compilador sin comodines ocultos. \\
+    \textbf{6. Eliminar antes que Acumular} & Toda migración actualiza llamantes y elimina el código sustituido en el mismo lote. & PRs atómicos en \textit{git worktree} aislado + ADRs. \\
+    \textbf{7. Arquitectura Aplicable} & Las reglas se ejecutan automáticamente en cada commit. & \texttt{cargo clippy -D warnings}, \texttt{cargo-deny}, Roslyn y CI. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ==================== SECCIÓN 8 ====================
+\section{Hoja de Ruta de Implementación Técnica}\label{sec:roadmap}
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Plan de desarrollo por fases con criterios de validación cerrados.}
+  \label{tab:roadmap}
+  \renewcommand{\arraystretch}{1.22}
+  \begin{tabularx}{\linewidth}{@{}l l X X@{}}
+    \toprule
+    \sffamily\bfseries Fase & \sffamily\bfseries Enfoque & \sffamily\bfseries Entregables Clave & \sffamily\bfseries Criterio de Validación \\
+    \midrule
+    \textbf{Fase 1} & Núcleo, FFI v1 y WinUI 3 & Workspace Rust (\texttt{texsync-ir}, \texttt{layout}, \texttt{ffi} con FlatBuffers), CI estricto y ventana nativa WinUI 3 con Win2D. & Edición fluida en Windows a $\ge 60$ FPS, contrato ABI v1 probado y cero ciclos. \\
+    \textbf{Fase 2} & Office Bidireccional y Vista PDF & Paneles configurables, \textit{hit-testing} sobre vista previa PDF, importación/exportación bidireccional \texttt{.docx}/\texttt{.pptx} y exportación PDF fiel. & Apertura, edición visual/código y exportación fiel de una tesis en Word, PowerPoint y PDF (importación de PDF externo fuera de alcance). \\
+    \textbf{Fase 3} & Red P2P y Offline & Crate \texttt{texsync-sync} (CRDT + WebRTC DataChannels), punteros en vivo, comentarios anclados y log SQLite WAL. & Sincronización concurrente entre dos pares y fusión determinista tras desconexión. \\
+    \textbf{Fase 4} & Ecosistema & Descarga progresiva (\texttt{texsync-pkg}), gestor de referencias, control de versiones, tienda comunitaria y salida EPUB/HTML. & Instalación ligera bajo demanda y exportación accesible con citas sincronizadas. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\takeaway{Siguiente Paso Sugerido}{Utilizar \texttt{AGENTS.md}, \texttt{DESIGN.md} y esta especificación v1.2 como línea base del repositorio para ejecutar la \textbf{Fase 1} en Codex: workspace Rust + contrato FFI v1 (FlatBuffers) + solución WinUI 3 (.NET 8+) y CI.}
+
+\end{document}

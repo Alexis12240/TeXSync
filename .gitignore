@@ -1,0 +1,30 @@
+# Rust
+/core/target/
+**/*.rs.bk
+Cargo.lock
+
+# C# / .NET / Visual Studio
+desktop/**/bin/
+desktop/**/obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.bbl
+*.blg
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
