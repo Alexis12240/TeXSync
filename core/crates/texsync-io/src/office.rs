@@ -258,7 +258,11 @@ pub(super) fn read_figure(
     } else {
         caption
     };
-    Ok(Some(AcademicBlock::Figure { caption, bytes }))
+    Ok(Some(AcademicBlock::Figure {
+        caption,
+        bytes,
+        alignment: Default::default(),
+    }))
 }
 
 pub(super) fn read_xml_part(

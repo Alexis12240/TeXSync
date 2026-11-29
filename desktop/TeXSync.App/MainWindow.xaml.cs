@@ -90,7 +90,11 @@ public sealed partial class MainWindow : Window
         };
         WireCodeShortcuts(pane);
         pane.Editor.GotFocus += (_, _) => textFocus = pane;
-        pane.Code.GotFocus += (_, _) => textFocus = pane;
+        pane.Code.GotFocus += (_, _) =>
+        {
+            textFocus = pane;
+            ClearSourceHighlight(pane);
+        };
         pane.Code.TextChanged += (_, _) => OnCodeChanged(pane);
         pane.Code.Paste += (_, args) =>
         {
@@ -139,6 +143,21 @@ public sealed partial class MainWindow : Window
             if (args.Element is Image image)
             {
                 pane.ExternalImages[image] = args.Index;
+                if (image.Tag is null)
+                {
+                    image.Tag = true;
+                    image.Tapped += (_, e) =>
+                    {
+                        if (CompiledLocation(pane, image, e.GetPosition(image)) is { } location)
+                        {
+                            compiledSelection = location;
+                            textFocus = pane;
+                            HighlightSourceLine(location.Source, location.Line);
+                            e.Handled = true;
+                        }
+                    };
+                    image.DoubleTapped += (_, e) => EditCompiledProse(pane, image, e);
+                }
                 SizeExternalPage(pane, image);
                 LoadExternalPage(pane, image, args.Index);
             }
@@ -151,11 +170,11 @@ public sealed partial class MainWindow : Window
                 image.Source = null;
             }
         };
-        pane.ExternalShowPdf.Click += (_, _) => pane.View = DocumentView.Pdf;
         pane.ExternalPreviousPage.Click += (_, _) => MoveExternalPage(pane, -1);
         pane.ExternalNextPage.Click += (_, _) => MoveExternalPage(pane, 1);
         pane.PageFit.SelectionChanged += (_, _) => OnPageFitChanged(pane);
         pane.WordRulerButton.Click += (_, _) => SetWordRuler(!showWordRuler);
+        WireWordRibbon(pane);
         pane.WordImage.Click += OnInsertFigure;
         pane.WordEquation.Click += OnInsertEquation;
         pane.WordReference.Click += OnInsertCitation;

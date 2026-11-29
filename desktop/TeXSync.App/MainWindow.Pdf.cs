@@ -342,29 +342,41 @@ public sealed partial class MainWindow
         {
             return;
         }
-        if (finishPreviewEdit is not null)
-        {
-            finishPreviewEdit.Invoke(true);
-            return;
-        }
+        finishPreviewEdit?.Invoke(true);
         if (pane.LastPage is not { } page || !Matrix3x2.Invert(pane.PdfTransform, out var inverse))
         {
             return;
         }
         var position = Vector2.Transform(new Vector2((float)pointer.Position.X, (float)pointer.Position.Y), inverse);
         if (!IsWithinPage(page, position) ||
-            pane.View == DocumentView.Word && BeginFigureDrag(pane, page, position, args) ||
-            !CanStartPreviewEdit())
+            pane.View == DocumentView.Word && BeginFigureDrag(pane, page, position, args))
         {
             return;
         }
 
+        var canEdit = CanStartPreviewEdit();
         try
         {
+            if (pane.View == DocumentView.Pdf)
+            {
+                var picture = page.Figures.FirstOrDefault(figure => position.X >= figure.X &&
+                    position.X <= figure.X + figure.Width && position.Y >= figure.Y &&
+                    position.Y <= figure.Y + figure.Height);
+                if (picture.Width > 0)
+                {
+                    LinkSourceSelection(asset: picture.Asset);
+                    return;
+                }
+            }
             var cell = page.Cells.FirstOrDefault(cell => position.X >= cell.X && position.X <= cell.X + cell.Width &&
                 position.Y >= cell.Y && position.Y <= cell.Y + cell.Height);
             if (cell.Width > 0 && academicElements[(int)cell.Asset] is AcademicElement.Table table)
             {
+                LinkSourceSelection(asset: cell.Asset, row: cell.Row, column: cell.Column);
+                if (!canEdit)
+                {
+                    return;
+                }
                 var original = table.Rows[(int)cell.Row][(int)cell.Column];
                 var cellScale = pane.PdfTransform.M11;
                 var cellOrigin = Vector2.Transform(new Vector2(cell.X, cell.Y), pane.PdfTransform);
@@ -407,6 +419,11 @@ public sealed partial class MainWindow
             }
 
             var target = selection.Value;
+            LinkSourceSelection(target.Start, target.End);
+            if (!canEdit)
+            {
+                return;
+            }
             var scale = pane.PdfTransform.M11;
             var origin = Vector2.Transform(new Vector2(left, top), pane.PdfTransform);
             var field = PreviewTextField(target.Text, Math.Max(8, page.FontSize * scale), "Texto de la página");
@@ -421,8 +438,20 @@ public sealed partial class MainWindow
                 target = new PdfTextSelection(changed.Revision, target.Start,
                     target.Start + (uint)System.Text.Encoding.UTF8.GetByteCount(replacement), replacement);
                 return changed.Text;
-            }, target.Text.Length, () => target.Start + (uint)System.Text.Encoding.UTF8.GetByteCount(
-                WithLf(field.Text[..field.SelectionStart])) + (appendParagraph && target.End > target.Start ? 1u : 0u));
+            }, target.Text.Length, SelectionStart, () =>
+            {
+                if (field.SelectionLength == 0)
+                {
+                    LinkSourceSelection(target.Start, target.End);
+                    return;
+                }
+                var start = SelectionStart();
+                var length = (uint)System.Text.Encoding.UTF8.GetByteCount(WithLf(field.SelectedText));
+                LinkSourceSelection(start, start + length);
+            });
+
+            uint SelectionStart() => target.Start + (uint)System.Text.Encoding.UTF8.GetByteCount(
+                WithLf(field.Text[..field.SelectionStart])) + (appendParagraph && target.End > target.Start ? 1u : 0u);
             pane.PageTextEdit.Children.Add(field);
             args.Handled = true;
         }

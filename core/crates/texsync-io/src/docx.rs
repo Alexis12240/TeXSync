@@ -3,7 +3,9 @@ use std::io::{self, Read, Seek, Write};
 use std::path::Path;
 
 use roxmltree::Node;
-use texsync_ir::{AcademicBlock, Document, Formula, ImageFormat, MathAtom, PAGE_BREAK};
+use texsync_ir::{
+    AcademicBlock, Document, FigureAlignment, Formula, ImageFormat, MathAtom, PAGE_BREAK,
+};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use super::office::{
@@ -123,7 +125,23 @@ fn read_main_story(
                         .and_then(|item| item.attribute("descr").or_else(|| item.attribute("name")))
                         .unwrap_or("");
                     for image in node.descendants().filter(|item| item.has_tag_name("blip")) {
-                        if let Some(block) = figure(image, caption)? {
+                        if let Some(mut block) = figure(image, caption)? {
+                            if let AcademicBlock::Figure { alignment, .. } = &mut block {
+                                let justification = paragraph
+                                    .children()
+                                    .find(|node| node.has_tag_name((namespace, "pPr")))
+                                    .and_then(|properties| {
+                                        properties
+                                            .children()
+                                            .find(|node| node.has_tag_name((namespace, "jc")))
+                                    })
+                                    .and_then(|property| property.attribute((namespace, "val")));
+                                *alignment = match justification {
+                                    Some("left" | "start") => FigureAlignment::Left,
+                                    Some("right" | "end") => FigureAlignment::Right,
+                                    _ => FigureAlignment::Center,
+                                };
+                            }
                             content.push(block)?;
                         }
                     }
@@ -163,7 +181,11 @@ pub(super) fn write_docx<W: Write + Seek>(document: &Document, output: W) -> io:
         match &item.block {
             AcademicBlock::Equation(formula) => write_formula(&mut xml, formula)?,
             AcademicBlock::Table(rows) => write_table(&mut xml, rows)?,
-            AcademicBlock::Figure { caption, bytes } => {
+            AcademicBlock::Figure {
+                caption,
+                bytes,
+                alignment,
+            } => {
                 let id = assets.len() + 1;
                 let extension = match AcademicBlock::image_format(bytes) {
                     Some(ImageFormat::Png) => "png",
@@ -176,7 +198,22 @@ pub(super) fn write_docx<W: Write + Seek>(document: &Document, output: W) -> io:
                     r#"<Relationship Id="picture{id}" Type="{relations}/image" Target="{name}"/>"#
                 )
                 .unwrap();
+                if *alignment != FigureAlignment::Center {
+                    let direction = if *alignment == FigureAlignment::Left {
+                        "left"
+                    } else {
+                        "right"
+                    };
+                    write!(
+                        xml,
+                        r#"</w:p><w:p><w:pPr><w:jc w:val="{direction}"/></w:pPr>"#
+                    )
+                    .unwrap();
+                }
                 write_picture(&mut xml, id, caption, bytes)?;
+                if *alignment != FigureAlignment::Center {
+                    xml.push_str("</w:p><w:p>");
+                }
                 assets.push((name, bytes));
             }
             AcademicBlock::Citation { .. } => {

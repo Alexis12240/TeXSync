@@ -15,6 +15,25 @@ const MAX_PDF: usize = 32 * 1024 * 1024;
 pub struct Compilation {
     pub pdf: Option<Vec<u8>>,
     pub detail: String,
+    pub positions: Vec<SourcePosition>,
+}
+
+#[derive(Debug)]
+pub struct SourcePosition {
+    pub page: u32,
+    pub line: u32,
+    pub x: f32,
+    pub y: f32,
+}
+
+impl Compilation {
+    fn failure(detail: impl Into<String>) -> Self {
+        Self {
+            pdf: None,
+            detail: detail.into(),
+            positions: Vec::new(),
+        }
+    }
 }
 
 pub fn compile_latex(
@@ -52,7 +71,6 @@ pub fn compile_latex(
             })
         });
     let transcript = root.join("consola.txt");
-    let stdout = File::create(&transcript)?;
     let mut command = Command::new(engine);
     command
         .current_dir(root)
@@ -62,6 +80,7 @@ pub fn compile_latex(
             "-interaction=nonstopmode",
             "-halt-on-error",
             "-file-line-error",
+            "-synctex=-1",
             "documento-externo.tex",
         ])
         .env("openin_any", "p")
@@ -71,40 +90,46 @@ pub fn compile_latex(
         .env("MKTEXPK", "0")
         .env("MKTEXTFM", "0")
         .env("MKTEXFMT", "0")
-        .stdin(Stdio::null())
-        .stderr(stdout.try_clone()?)
-        .stdout(stdout);
+        .stdin(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000);
     }
-    let mut process = match command.spawn() {
-        Ok(process) => process,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return Ok(Compilation {
-                pdf: None,
-                detail: "No se encontró pdfLaTeX en el equipo.".into(),
-            });
-        }
-        Err(error) => return Err(error),
-    };
     let started = Instant::now();
-    let status = loop {
-        if let Some(status) = process.try_wait()? {
-            break status;
-        }
-        if started.elapsed() > Duration::from_secs(18) {
-            let _ = process.kill();
-            let _ = process.wait();
-            return Ok(Compilation {
-                pdf: None,
-                detail: "La compilación de LaTeX superó el tiempo disponible.".into(),
-            });
-        }
-        thread::sleep(Duration::from_millis(35));
+    let passes = if source.contains(r"\bibitem{") && source.contains(r"\cite{") {
+        2
+    } else {
+        1
     };
-    if !status.success() {
+    for _ in 0..passes {
+        let stdout = File::create(&transcript)?;
+        command.stderr(stdout.try_clone()?).stdout(stdout);
+        let mut process = match command.spawn() {
+            Ok(process) => process,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Ok(Compilation::failure(
+                    "No se encontró pdfLaTeX en el equipo.",
+                ));
+            }
+            Err(error) => return Err(error),
+        };
+        let status = loop {
+            if let Some(status) = process.try_wait()? {
+                break status;
+            }
+            if started.elapsed() > Duration::from_secs(18) {
+                let _ = process.kill();
+                let _ = process.wait();
+                return Ok(Compilation::failure(
+                    "La compilación de LaTeX superó el tiempo disponible.",
+                ));
+            }
+            thread::sleep(Duration::from_millis(35));
+        };
+        if status.success() {
+            continue;
+        }
         let mut log = Vec::new();
         File::open(transcript)?
             .take(128 * 1024)
@@ -120,7 +145,7 @@ pub fn compile_latex(
             .unwrap_or("pdfLaTeX no pudo compilar el documento.")
             .trim_start_matches("./")
             .replace("documento-externo.tex:", "Línea ");
-        return Ok(Compilation { pdf: None, detail });
+        return Ok(Compilation::failure(detail));
     }
     let mut pdf = Vec::new();
     File::open(root.join("documento-externo.pdf"))?
@@ -146,10 +171,77 @@ pub fn compile_latex(
     } else {
         format!("Imagen de sustitución: {}.", missing.join(", "))
     };
+    let positions = if output.is_none() {
+        source_positions(&root.join("documento-externo.synctex"), source)
+    } else {
+        Vec::new()
+    };
     Ok(Compilation {
         pdf: Some(pdf),
         detail,
+        positions,
     })
+}
+
+fn source_positions(path: &Path, source: &str) -> Vec<SourcePosition> {
+    let mut sync = String::new();
+    let Ok(file) = File::open(path) else {
+        return Vec::new();
+    };
+    if file
+        .take(16 * 1024 * 1024)
+        .read_to_string(&mut sync)
+        .is_err()
+    {
+        return Vec::new();
+    }
+    let mut page = 0;
+    let mut positions = Vec::new();
+    let max_line = source.lines().count() as u32;
+    // SyncTeX positions are in TeX scaled points. Windows PDF presents geometry in DIPs.
+    const DIP_PER_SP: f32 = 96.0 / (72.27 * 65536.0);
+    for entry in sync.lines() {
+        if let Some(number) = entry.strip_prefix('{') {
+            page = number.parse::<u32>().unwrap_or_default();
+        }
+        if entry.starts_with('}') {
+            page = 0;
+        }
+        if page == 0 {
+            continue;
+        }
+        let Some((location, coords)) = entry
+            .strip_prefix("x1,")
+            .and_then(|entry| entry.split_once(':'))
+        else {
+            continue;
+        };
+        let Some(line) = location
+            .split(',')
+            .next()
+            .and_then(|value| value.parse::<u32>().ok())
+            .filter(|line| (1..=max_line).contains(line))
+        else {
+            continue;
+        };
+        let mut coords = coords.split(',');
+        let (Some(x), Some(y)) = (
+            coords.next().and_then(|x| x.parse::<i32>().ok()),
+            coords.next().and_then(|y| y.parse::<i32>().ok()),
+        ) else {
+            continue;
+        };
+        positions.push(SourcePosition {
+            page: page - 1,
+            line,
+            x: x as f32 * DIP_PER_SP,
+            y: y as f32 * DIP_PER_SP,
+        });
+        if positions.len() == 120_000 {
+            break;
+        }
+    }
+    positions
 }
 
 fn stage_tikz_cd(root: &Path) -> io::Result<()> {
@@ -291,5 +383,11 @@ A \arrow[r, "f"] \arrow[dr, "g"'] \& B \arrow[d, "h"]\\
         let result = compile_latex(source, None, None).unwrap();
         assert!(result.pdf.is_some(), "{}", result.detail);
         assert!(result.detail.contains("diagram.jpg"));
+        assert!(
+            result
+                .positions
+                .iter()
+                .any(|position| position.page == 0 && position.line == 5)
+        );
     }
 }

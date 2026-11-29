@@ -41,6 +41,7 @@ pub struct Figure<'a> {
     pub pixel_width: u32,
     pub pixel_height: u32,
     pub caption: &'a str,
+    pub alignment: texsync_ir::FigureAlignment,
 }
 
 pub struct Picture {
@@ -488,7 +489,7 @@ fn build_pdf(
         pictures.push(Picture {
             page: lines.len() / LINES_PER_PAGE,
             asset: figure.asset,
-            x: (PAGE_WIDTH - width) / 2.0,
+            x: figure_left(figure.alignment, width),
             y: MARGIN + (lines.len() % LINES_PER_PAGE) as f32 * LINE_HEIGHT,
             width,
             height,
@@ -496,7 +497,7 @@ fn build_pdf(
         builder.reserve(rows, &mut lines);
         for mut line in caption {
             line.editable = false;
-            line.x = (PAGE_WIDTH - line.width) / 2.0;
+            line.x = figure_left(figure.alignment, line.width);
             line.baseline = builder.baseline(lines.len());
             lines.push(line);
         }
@@ -516,6 +517,14 @@ fn build_pdf(
         math,
         missing_glyphs,
     })
+}
+
+fn figure_left(alignment: texsync_ir::FigureAlignment, width: f32) -> f32 {
+    match alignment {
+        texsync_ir::FigureAlignment::Left => MARGIN,
+        texsync_ir::FigureAlignment::Center => (PAGE_WIDTH - width) / 2.0,
+        texsync_ir::FigureAlignment::Right => PAGE_WIDTH - MARGIN - width,
+    }
 }
 
 fn display_text(text: &str) -> Cow<'_, str> {

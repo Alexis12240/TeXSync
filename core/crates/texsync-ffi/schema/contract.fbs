@@ -104,10 +104,15 @@ table InsertAcademic {
   identifier:string;
 }
 
+table ReplaceSourceLine { source:string (required); line:uint; text:string (required); }
+table InsertSourceBlock { source:string (required); offset:uint; item:InsertAcademic (required); }
+
 table RemoveAcademic { index:uint; }
 table ReadAcademic {}
 table EditTableCell { revision:ulong; asset:uint; row:uint; column:uint; text:string (required); }
 table ReadLatex {}
+table LocateSource { revision:ulong; start:uint; end:uint; asset:uint = 4294967295; row:uint = 4294967295; column:uint; }
+table SourceLocation { start:uint; length:uint; found:bool; }
 
 table MathDisplay { width:float; ascent:float; descent:float; runs:[PdfTextLine] (required); }
 
@@ -154,16 +159,19 @@ table LatexReviewReport { notices:[LatexReviewNotice] (required); error:string; 
 
 table MoveFigure { revision:ulong; asset:uint; page:uint; x:float; y:float; }
 
+enum FigureAlignment:ubyte { Center = 0, Left, Right }
+table AlignFigure { revision:ulong; asset:uint; alignment:FigureAlignment; }
 table CropFigure { revision:ulong; asset:uint; left:uint; top:uint; right:uint; bottom:uint; }
 table DownloadFont { family:string (required); cache:string (required); }
 table CompileLatex { source:string (required); resources:string; output:string; }
 table ReadSourceFile { path:string (required); }
-table CompiledLatex { pdf:[ubyte] (fs_vector:"ReadOnlyMemory"); detail:string (required); }
+table CompiledPosition { page:uint; line:uint; x:float; y:float; }
+table CompiledLatex { pdf:[ubyte] (fs_vector:"ReadOnlyMemory"); detail:string (required); positions:[CompiledPosition]; }
 table RecentProject { path:string (required); title:string (required); preview:string (required); }
 table ProjectRecents { index:string (required); project:RecentProject; }
 table RecentList { entries:[RecentProject] (required); }
 
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile, EditTableCell }
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile, EditTableCell, LocateSource, SourceLocation, InsertSourceBlock, AlignFigure, ReplaceSourceLine }
 
 table Message (fs_serializer:"Lazy") {
   payload:Payload (required);

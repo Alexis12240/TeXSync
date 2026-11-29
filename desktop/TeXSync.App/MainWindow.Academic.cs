@@ -10,9 +10,9 @@ namespace TeXSync.App;
 
 public sealed partial class MainWindow
 {
-    private bool CanInsert()
+    private bool CanInsert(bool supportedInSource = false)
     {
-        if (!showExample && !externalLatex)
+        if (!showExample && (!externalLatex || supportedInSource))
         {
             return true;
         }
@@ -79,7 +79,7 @@ public sealed partial class MainWindow
 
     private async void OnInsertEquation(object sender, RoutedEventArgs args)
     {
-        if (!CanInsert())
+        if (!CanInsert(supportedInSource: true))
         {
             return;
         }
@@ -161,6 +161,13 @@ public sealed partial class MainWindow
                 () => !string.IsNullOrWhiteSpace(expression.Text) &&
                     (shape.SelectedIndex != 1 || !string.IsNullOrWhiteSpace(denominator.Text)), expression, denominator, shape))
             {
+                if (externalLatex && latexDraft is { } source)
+                {
+                    var updated = document.InsertLatexEquation(source, ExternalInsertOffset(source),
+                        expression.Text, shape.SelectedIndex == 1 ? denominator.Text : null, shape.SelectedIndex == 2);
+                    UpdateExternalDraft(source, updated, "Ecuación insertada en LaTeX.");
+                    return;
+                }
                 switch (shape.SelectedIndex)
                 {
                     case 1:
@@ -180,7 +187,7 @@ public sealed partial class MainWindow
 
     private async void OnInsertCitation(object sender, RoutedEventArgs args)
     {
-        if (!CanInsert())
+        if (!CanInsert(supportedInSource: true))
         {
             return;
         }
@@ -206,7 +213,7 @@ public sealed partial class MainWindow
             form.Children.Add(Frame(preview, chrome, new Thickness(12)));
             var fields = new[] { author, title, year, publication, identifier };
             void UpdateCitationPreview() =>
-                preview.Text = $"{(author.Text.Trim() is { Length: > 0 } name ? name : "Autor")}. " +
+                preview.Text = $"{(author.Text.Trim() is { Length: > 0 } name ? name.TrimEnd('.') : "Autor")}. " +
                     $"({(year.Text.Length == 4 ? year.Text : "año")}). " +
                     $"{(title.Text.Trim() is { Length: > 0 } work ? work : "Título")}." +
                     string.Concat(new[] { publication.Text, identifier.Text }.Where(text => !string.IsNullOrWhiteSpace(text))
@@ -220,10 +227,54 @@ public sealed partial class MainWindow
                 () => !string.IsNullOrWhiteSpace(author.Text) && !string.IsNullOrWhiteSpace(title.Text) &&
                     year.Text.Length == 4 && year.Text.All(char.IsAsciiDigit), fields))
             {
+                if (externalLatex && latexDraft is { } source)
+                {
+                    var updated = document.InsertLatexCitation(source, ExternalInsertOffset(source),
+                        author.Text, title.Text, year.Text, publication.Text, identifier.Text);
+                    UpdateExternalDraft(source, updated, "Cita insertada en LaTeX.");
+                    return;
+                }
                 document.InsertCitation(preceding, author.Text, title.Text, year.Text, publication.Text, identifier.Text);
                 await AcademicChanged("Cita insertada.");
             }
         });
+    }
+
+    private uint ExternalInsertOffset(string source)
+    {
+        var pane = panes.FirstOrDefault(pane => pane.View == DocumentView.Latex && pane.Visibility == Visibility.Visible);
+        if (pane is not null && textFocus == pane && CodeText(pane) == source)
+        {
+            var position = Math.Clamp(pane.Code.Document.Selection.EndPosition, 0, source.Length);
+            return (uint)Encoding.UTF8.GetByteCount(source.AsSpan(0, position));
+        }
+        if (compiledSelection is { } selected && selected.Source == source &&
+            SourceLineRange(source, selected.Line) is { } line)
+        {
+            var text = source.AsSpan(line.Start, line.Length).TrimEnd();
+            if (!text.ContainsAny('\\', '%', '$'))
+            {
+                return (uint)Encoding.UTF8.GetByteCount(source.AsSpan(0, line.Start + text.Length));
+            }
+        }
+        return uint.MaxValue;
+    }
+
+    private void UpdateExternalDraft(string before, string updated, string status)
+    {
+        RememberCode(codeUndo, before);
+        codeRedo.Clear();
+        lastCodeWriter = null;
+        latexDraft = updated;
+        foreach (var pane in panes.Where(pane => pane.View == DocumentView.Latex))
+        {
+            SetCodeText(pane, updated);
+        }
+        MarkProjectChanged();
+        RenderNavigation();
+        ScheduleLatexReview();
+        ScheduleLatexSync();
+        FileStatus.Text = status;
     }
 
     private string TextBeforeCaret()

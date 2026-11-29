@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using TeXSync.Interop;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
@@ -96,19 +97,35 @@ public sealed partial class MainWindow
             }
             var above = page.Rows.LastOrDefault(row => row.Baseline > 0 && row.Baseline < figure.Y);
             var below = page.Rows.FirstOrDefault(row => row.Baseline > figure.Y + figure.Height + page.FontSize);
-            AddMenuAction(menu, "Mover antes del párrafo anterior", async () =>
+            AddMenuAction(menu.Items, "Mover antes del párrafo anterior", async () =>
             {
                 document.MoveFigure(page, figure.Asset, page.Width / 2, above.Baseline - page.FontSize);
                 await AcademicChanged("Figura reubicada.", reuseThumbnails: true);
                 await SaveProjectAssets();
             }, above.Baseline > 0);
-            AddMenuAction(menu, "Mover después del párrafo siguiente", async () =>
+            AddMenuAction(menu.Items, "Mover después del párrafo siguiente", async () =>
             {
                 document.MoveFigure(page, figure.Asset, page.Width / 2, Math.Min(page.Height, below.Baseline + page.FontSize));
                 await AcademicChanged("Figura reubicada.", reuseThumbnails: true);
                 await SaveProjectAssets();
             }, below.Baseline > 0);
-            AddMenuAction(menu, "Recortar imagen…", () => CropImage(page.Revision, figure.Asset));
+            var align = new MenuFlyoutSubItem { Text = "Alinear en la hoja" };
+            foreach (var (label, position) in new[] { ("Izquierda", FigurePosition.Left),
+                ("Centro", FigurePosition.Center), ("Derecha", FigurePosition.Right) })
+            {
+                AddMenuAction(align.Items, label, async () =>
+                {
+                    document.SetFigureAlignment(page.Revision, figure.Asset, position);
+                    await AcademicChanged("Alineación de imagen aplicada.", reuseThumbnails: true);
+                    LinkSourceSelection(asset: figure.Asset);
+                    await SaveProjectAssets();
+                });
+            }
+            menu.Items.Add(align);
+            AddMenuAction(menu.Items, "Recortar imagen…", () => CropImage(page.Revision, figure.Asset));
+            var code = new MenuFlyoutItem { Text = "Resaltar imagen en LaTeX" };
+            code.Click += (_, _) => LinkSourceSelection(asset: figure.Asset);
+            menu.Items.Add(code);
             break;
         }
 
@@ -147,15 +164,15 @@ public sealed partial class MainWindow
     private void AttachSlideImageMenu(FrameworkElement card, ulong revision, uint asset)
     {
         var menu = new MenuFlyout();
-        AddMenuAction(menu, "Recortar imagen…", () => CropImage(revision, asset));
+        AddMenuAction(menu.Items, "Recortar imagen…", () => CropImage(revision, asset));
         card.ContextFlyout = menu;
     }
 
-    private void AddMenuAction(MenuFlyout menu, string label, Func<Task> action, bool enabled = true)
+    private void AddMenuAction(IList<MenuFlyoutItemBase> items, string label, Func<Task> action, bool enabled = true)
     {
         var item = new MenuFlyoutItem { Text = label, IsEnabled = enabled };
         item.Click += async (_, _) => await RunFileOperation(action);
-        menu.Items.Add(item);
+        items.Add(item);
     }
 
     private async Task CropImage(ulong revision, uint asset)

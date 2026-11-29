@@ -137,6 +137,7 @@ public sealed partial class MainWindow
             ColorCode(pane, projected);
             return;
         }
+        ClearSourceHighlight(pane);
         ClearCodeFold(pane);
         // WinUI can raise TextChanged after the assignment has returned.
         pane.PendingCodeProjection = projected;

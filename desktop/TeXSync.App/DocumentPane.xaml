@@ -70,15 +70,42 @@
         <StackPanel Grid.Row="1">
         <Border x:Name="WordToolbar" x:FieldModifier="internal" Visibility="Collapsed" Padding="9,5"
             Background="{ThemeResource WorkspaceSurface}" BorderBrush="{ThemeResource WorkspaceHairline}" BorderThickness="0,0,0,1">
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                    <ComboBox x:Name="WordEditingFont" x:FieldModifier="internal" MinWidth="140" MinHeight="28"
-                        AutomationProperties.Name="Fuente de edición de Word" ToolTipService.ToolTip="Fuente al editar y en el editor visual"/>
-                    <Button x:Name="WordImage" x:FieldModifier="internal" Content="Imagen" Padding="7,2" MinHeight="28"/>
-                    <Button x:Name="WordEquation" x:FieldModifier="internal" Content="Ecuación" Padding="7,2" MinHeight="28"/>
-                    <Button x:Name="WordReference" x:FieldModifier="internal" Content="Cita" Padding="7,2" MinHeight="28"/>
-                </StackPanel>
-            </ScrollViewer>
+            <StackPanel Spacing="4">
+                <ToggleButton x:Name="WordRibbonToggle" x:FieldModifier="internal" IsChecked="True"
+                    Content="Herramientas de Word" Padding="8,2" MinHeight="27"/>
+                <ScrollViewer x:Name="WordRibbon" x:FieldModifier="internal" HorizontalScrollBarVisibility="Auto"
+                    VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Portapapeles" FontSize="11" Foreground="{ThemeResource WorkspaceMuted}"/>
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <Button x:Name="WordPaste" x:FieldModifier="internal" Content="Pegar" AllowFocusOnInteraction="False" Padding="7,2" MinHeight="28"/>
+                                <Button x:Name="WordCopy" x:FieldModifier="internal" Content="Copiar" AllowFocusOnInteraction="False" Padding="7,2" MinHeight="28"/>
+                                <Button x:Name="WordCut" x:FieldModifier="internal" Content="Cortar" AllowFocusOnInteraction="False" Padding="7,2" MinHeight="28"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <Border Width="1" Background="{ThemeResource WorkspaceHairline}"/>
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Fuente de edición" FontSize="11" Foreground="{ThemeResource WorkspaceMuted}"/>
+                            <ComboBox x:Name="WordEditingFont" x:FieldModifier="internal" MinWidth="130" MinHeight="28"
+                                AutomationProperties.Name="Fuente de edición de Word" ToolTipService.ToolTip="Fuente al editar y en el editor visual"/>
+                        </StackPanel>
+                        <Border Width="1" Background="{ThemeResource WorkspaceHairline}"/>
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Insertar" FontSize="11" Foreground="{ThemeResource WorkspaceMuted}"/>
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <Button x:Name="WordImage" x:FieldModifier="internal" Content="Imagen" Padding="7,2" MinHeight="28"/>
+                                <Button x:Name="WordEquation" x:FieldModifier="internal" Content="Ecuación" Padding="7,2" MinHeight="28"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <Border Width="1" Background="{ThemeResource WorkspaceHairline}"/>
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Referencias" FontSize="11" Foreground="{ThemeResource WorkspaceMuted}"/>
+                            <Button x:Name="WordReference" x:FieldModifier="internal" Content="Insertar cita" Padding="7,2" MinHeight="28"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </StackPanel>
         </Border>
         <Border x:Name="FindBar" x:FieldModifier="internal" Visibility="Collapsed"
             Padding="9,5" Background="{ThemeResource WorkspaceSurface}" BorderBrush="{ThemeResource WorkspaceHairline}"
@@ -253,7 +280,6 @@
                 <StackPanel Spacing="5" Padding="12,7">
                     <TextBlock x:Name="ExternalStatus" x:FieldModifier="internal" TextWrapping="Wrap" FontSize="12"
                         Foreground="{ThemeResource WorkspaceMuted}" AutomationProperties.LiveSetting="Polite"/>
-                    <Button x:Name="ExternalShowPdf" x:FieldModifier="internal" Content="Ver PDF compilado" Visibility="Collapsed"/>
                     <StackPanel x:Name="ExternalPdfControls" x:FieldModifier="internal" Orientation="Horizontal"
                         HorizontalAlignment="Center" Spacing="7">
                         <Button x:Name="ExternalPreviousPage" x:FieldModifier="internal" Content="‹" AutomationProperties.Name="Página anterior"/>

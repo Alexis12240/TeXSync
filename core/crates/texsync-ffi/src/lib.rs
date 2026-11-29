@@ -247,6 +247,79 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                 )
                 .map_err(|_| TsResultCode::InvalidAcademicContent)?;
             return Ok(change_event(&doc.0, true));
+        } else if let Some(edit) = message.payload_as_replace_source_line() {
+            let (updated, diagnostic) = match texsync_io::replace_source_line(
+                edit.source(),
+                edit.line() as usize,
+                edit.text(),
+            ) {
+                Ok(updated) => (Some(updated), None),
+                Err(message) => (None, Some(message)),
+            };
+            return Ok(change_response(
+                &doc.0,
+                updated.as_deref(),
+                None,
+                diagnostic,
+            ));
+        } else if let Some(edit) = message.payload_as_insert_source_block() {
+            let mut item = texsync_ir::Document::default();
+            academic::insert(&mut item, edit.item())?;
+            let (updated, diagnostic) =
+                match texsync_io::insert_source_block(edit.source(), edit.offset() as usize, &item)
+                {
+                    Ok(updated) => (Some(updated), None),
+                    Err(message) => (None, Some(message)),
+                };
+            return Ok(change_response(
+                &doc.0,
+                updated.as_deref(),
+                None,
+                diagnostic,
+            ));
+        } else if let Some(query) = message.payload_as_locate_source() {
+            if query.revision() != doc.0.revision() {
+                return Err(TsResultCode::StaleRevision);
+            }
+            let target = if query.asset() == u32::MAX {
+                texsync_io::SourceTarget::Text(query.start() as usize..query.end() as usize)
+            } else if query.row() == u32::MAX {
+                texsync_io::SourceTarget::Figure(query.asset() as usize)
+            } else {
+                texsync_io::SourceTarget::Cell {
+                    asset: query.asset() as usize,
+                    row: query.row() as usize,
+                    column: query.column() as usize,
+                }
+            };
+            let location = texsync_io::source_range(&doc.0, target);
+            let mut builder = FlatBufferBuilder::new();
+            let response = wire::SourceLocation::create(
+                &mut builder,
+                &wire::SourceLocationArgs {
+                    start: location.as_ref().map_or(0, |range| range.start as u32),
+                    length: location.as_ref().map_or(0, |range| range.len() as u32),
+                    found: location.is_some(),
+                },
+            );
+            return Ok(finish_message(
+                builder,
+                wire::Payload::SourceLocation,
+                response.as_union_value(),
+            ));
+        } else if let Some(align) = message.payload_as_align_figure() {
+            if align.revision() != doc.0.revision() {
+                return Err(TsResultCode::StaleRevision);
+            }
+            let alignment = match align.alignment() {
+                wire::FigureAlignment::Left => texsync_ir::FigureAlignment::Left,
+                wire::FigureAlignment::Center => texsync_ir::FigureAlignment::Center,
+                wire::FigureAlignment::Right => texsync_ir::FigureAlignment::Right,
+                _ => return Err(TsResultCode::InvalidArg),
+            };
+            doc.0
+                .align_figure(align.asset() as usize, alignment)
+                .map_err(|_| TsResultCode::InvalidAcademicContent)?;
         } else if let Some(movement) = message.payload_as_move_figure() {
             pdf::move_figure(doc, movement)?;
         } else if let Some(hit) = message.payload_as_hit_test_pdf() {
@@ -374,11 +447,28 @@ pub unsafe extern "C" fn ts_doc_dispatch(
             let mut builder = FlatBufferBuilder::new();
             let pdf = compiled.pdf.as_ref().map(|pdf| builder.create_vector(pdf));
             let detail = builder.create_string(&compiled.detail);
+            let positions = compiled
+                .positions
+                .iter()
+                .map(|position| {
+                    wire::CompiledPosition::create(
+                        &mut builder,
+                        &wire::CompiledPositionArgs {
+                            page: position.page,
+                            line: position.line,
+                            x: position.x,
+                            y: position.y,
+                        },
+                    )
+                })
+                .collect::<Vec<_>>();
+            let positions = builder.create_vector(&positions);
             let frame = wire::CompiledLatex::create(
                 &mut builder,
                 &wire::CompiledLatexArgs {
                     pdf,
                     detail: Some(detail),
+                    positions: Some(positions),
                 },
             );
             return Ok(finish_message(

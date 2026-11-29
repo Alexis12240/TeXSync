@@ -18,6 +18,7 @@ public sealed partial class MainWindow
                 continue;
             }
             args.Handled = true;
+            LinkSourceSelection(asset: figure.Asset);
             if (latexDraft is not null)
             {
                 FileStatus.Text = "Aplica el borrador LaTeX antes de mover la figura.";
@@ -87,6 +88,7 @@ public sealed partial class MainWindow
             if (revision != drag.Page.Revision)
             {
                 await AcademicChanged("Figura reubicada.", reuseThumbnails: true);
+                LinkSourceSelection(asset: drag.Figure.Asset);
                 await SaveProjectAssets();
             }
         });

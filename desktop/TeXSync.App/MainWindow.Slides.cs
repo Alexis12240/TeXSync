@@ -159,6 +159,7 @@ public sealed partial class MainWindow
             return;
         }
         var original = snapshot.Slides[index];
+        LinkSourceSelection(snapshot.Starts[index], snapshot.Ends[index]);
         var originalText = body.Children[0];
         var field = PreviewTextField(original, 29, "Texto de la diapositiva");
         field.MinHeight = 42;
@@ -169,9 +170,15 @@ public sealed partial class MainWindow
             var changed = document.UpdateSlideText(revision, (uint)index, value);
             revision = changed.Revision;
             return changed.Text;
-        }, original.Length, () => snapshot.Starts.Count > index
-            ? snapshot.Starts[index] + (uint)System.Text.Encoding.UTF8.GetByteCount(WithLf(field.Text[..field.SelectionStart]))
-            : 0);
+        }, original.Length, SelectionStart, () =>
+        {
+            var start = field.SelectionLength == 0 ? snapshot.Starts[index] : SelectionStart();
+            var length = (uint)System.Text.Encoding.UTF8.GetByteCount(
+                WithLf(field.SelectionLength == 0 ? field.Text : field.SelectedText));
+            LinkSourceSelection(start, start + length);
+        });
+        uint SelectionStart() => snapshot.Starts[index] +
+            (uint)System.Text.Encoding.UTF8.GetByteCount(WithLf(field.Text[..field.SelectionStart]));
         body.Children[0] = field;
     }
 }

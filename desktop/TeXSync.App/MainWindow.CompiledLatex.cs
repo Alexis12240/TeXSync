@@ -17,6 +17,8 @@ public sealed partial class MainWindow
     private PdfDocument? compiledDocument;
     private InMemoryRandomAccessStream? compiledStream;
     private string? compiledSource;
+    private (string Source, uint Line)? compiledSelection;
+    private ILookup<uint, LatexSourcePosition> compiledPositions = Array.Empty<LatexSourcePosition>().ToLookup(point => point.Page);
     private string compiledNotice = "";
     private int compilationGeneration;
 
@@ -31,7 +33,12 @@ public sealed partial class MainWindow
         {
             return;
         }
+        var enteredSourceMode = !externalLatex;
         externalLatex = true;
+        if (enteredSourceMode)
+        {
+            RenderNavigation();
+        }
         compilingLatex = true;
         var generation = compilationGeneration;
         var resources = externalResources ?? projectPath;
@@ -73,8 +80,11 @@ public sealed partial class MainWindow
                     compiledStream = stream;
                     stream = null;
                     compiledSource = source;
+                    compiledPositions = result.Positions.ToLookup(point => point.Page);
                     compiledNotice = result.Detail;
                     FileStatus.Text = result.Detail.Length == 0 ? "Documento LaTeX compilado." : result.Detail;
+                    RenderNavigation();
+                    UpdateFooter();
                 }
                 finally
                 {
@@ -136,6 +146,8 @@ public sealed partial class MainWindow
         compiledStream?.Dispose();
         compiledStream = null;
         compiledSource = null;
+        compiledSelection = null;
+        compiledPositions = Array.Empty<LatexSourcePosition>().ToLookup(point => point.Page);
         compiledNotice = "";
         foreach (var pane in panes)
         {
@@ -154,12 +166,15 @@ public sealed partial class MainWindow
             return;
         }
         var pdf = pane.View == DocumentView.Pdf;
+        if (pane.View == DocumentView.Word)
+        {
+            UpdateWordEditingActions(pane);
+        }
         pane.ExternalPdfControls.Visibility = VisibilityFor(compiledDocument is not null);
         pane.ExternalPdfScroll.Visibility = VisibilityFor(compiledDocument is not null);
-        pane.ExternalShowPdf.Visibility = VisibilityFor(!pdf);
         pane.ExternalStatus.Text = pdf
             ? (compiledNotice.Length == 0 ? "PDF compilado" : compiledNotice)
-            : $"Vista de lectura del LaTeX compilado. {compiledNotice}".TrimEnd();
+            : $"Maquetación LaTeX · lectura. {compiledNotice}".TrimEnd();
         if (pane.ExternalDocument != compiledDocument)
         {
             pane.ExternalDocument = compiledDocument;
@@ -168,6 +183,81 @@ public sealed partial class MainWindow
             SizeExternalPages(pane);
         }
         TrackExternalScroll(pane);
+    }
+
+    private (string Source, uint Line)? CompiledLocation(DocumentPane pane, Image image, Windows.Foundation.Point point)
+    {
+        if (compiledSource is not { } source || source != latexDraft ||
+            pane.ExternalDocument is not { } pdf || !pane.ExternalImages.TryGetValue(image, out var page))
+        {
+            return null;
+        }
+        using var sheet = pdf.GetPage((uint)page);
+        var size = sheet.Size;
+        var scale = Math.Min(image.ActualWidth / size.Width, image.ActualHeight / size.Height);
+        if (!double.IsFinite(scale) || scale <= 0)
+        {
+            return null;
+        }
+        var x = (point.X - (image.ActualWidth - size.Width * scale) / 2) / scale;
+        var y = (point.Y - (image.ActualHeight - size.Height * scale) / 2) / scale;
+        var candidates = compiledPositions[(uint)page].Where(position => Math.Abs(position.Y - y) <= 25);
+        var closest = candidates.DefaultIfEmpty().MinBy(position => Math.Abs(position.X - x) + 5 * Math.Abs(position.Y - y));
+        return closest.Line > 0 && Math.Abs(closest.X - x) < 110 ? (source, closest.Line) : null;
+    }
+
+    private void EditCompiledProse(DocumentPane pane, Image image, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs args)
+    {
+        if (fileOperation || pane.View is not (DocumentView.Word or DocumentView.PowerPoint) ||
+            CompiledLocation(pane, image, args.GetPosition(image)) is not { } target)
+        {
+            return;
+        }
+        args.Handled = true;
+        HighlightSourceLine(target.Source, target.Line);
+        var original = target.Source.Split('\n')[checked((int)target.Line - 1)].Trim();
+        try
+        {
+            document.UpdateLatexProse(target.Source, target.Line, original);
+        }
+        catch (InvalidOperationException error)
+        {
+            FileStatus.Text = error.Message;
+            return;
+        }
+        var input = new TextBox { Text = original, Header = "Texto de la línea", TextWrapping = TextWrapping.Wrap,
+            MinWidth = 280, MaxWidth = 430, MaxLength = 1024 };
+        var apply = new Button { Content = "Actualizar texto" };
+        var flyout = new Flyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom };
+        var content = new StackPanel { Spacing = 8 };
+        content.Children.Add(input);
+        content.Children.Add(apply);
+        flyout.Content = content;
+        apply.Click += (_, _) =>
+        {
+            if (latexDraft == target.Source)
+            {
+                try
+                {
+                    var updated = document.UpdateLatexProse(target.Source, target.Line, input.Text);
+                    flyout.Hide();
+                    UpdateExternalDraft(target.Source, updated, "Texto actualizado en LaTeX.");
+                }
+                catch (InvalidOperationException error)
+                {
+                    FileStatus.Text = error.Message;
+                }
+            }
+            else
+            {
+                flyout.Hide();
+                FileStatus.Text = "El código cambió. Vuelve a seleccionar la línea.";
+            }
+        };
+        input.TextChanged += (_, _) => apply.IsEnabled = !string.IsNullOrWhiteSpace(input.Text) && input.Text.Trim() != original;
+        apply.IsEnabled = false;
+        flyout.Opened += (_, _) => input.Focus(FocusState.Programmatic);
+        flyout.ShowAt(image, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = args.GetPosition(image) });
     }
 
     private void SizeExternalPages(DocumentPane pane)

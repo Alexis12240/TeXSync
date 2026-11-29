@@ -341,18 +341,113 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MIN_PAYLOAD: u8 = 0;
+        pub const ENUM_MIN_FIGURE_ALIGNMENT: u8 = 0;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_PAYLOAD: u8 = 31;
+        pub const ENUM_MAX_FIGURE_ALIGNMENT: u8 = 2;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_PAYLOAD: [Payload; 32] = [
+        pub const ENUM_VALUES_FIGURE_ALIGNMENT: [FigureAlignment; 3] = [
+            FigureAlignment::Center,
+            FigureAlignment::Left,
+            FigureAlignment::Right,
+        ];
+
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        #[repr(transparent)]
+        pub struct FigureAlignment(pub u8);
+        #[allow(non_upper_case_globals)]
+        impl FigureAlignment {
+            pub const Center: Self = Self(0);
+            pub const Left: Self = Self(1);
+            pub const Right: Self = Self(2);
+
+            pub const ENUM_MIN: u8 = 0;
+            pub const ENUM_MAX: u8 = 2;
+            pub const ENUM_VALUES: &'static [Self] = &[Self::Center, Self::Left, Self::Right];
+            /// Returns the variant's name or "" if unknown.
+            pub fn variant_name(self) -> Option<&'static str> {
+                match self {
+                    Self::Center => Some("Center"),
+                    Self::Left => Some("Left"),
+                    Self::Right => Some("Right"),
+                    _ => None,
+                }
+            }
+        }
+        impl core::fmt::Debug for FigureAlignment {
+            fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+                if let Some(name) = self.variant_name() {
+                    f.write_str(name)
+                } else {
+                    f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+                }
+            }
+        }
+        impl<'a> flatbuffers::Follow<'a> for FigureAlignment {
+            type Inner = Self;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                let b = flatbuffers::read_scalar_at::<u8>(buf, loc);
+                Self(b)
+            }
+        }
+
+        impl flatbuffers::Push for FigureAlignment {
+            type Output = FigureAlignment;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                flatbuffers::emplace_scalar::<u8>(dst, self.0);
+            }
+        }
+
+        impl flatbuffers::EndianScalar for FigureAlignment {
+            type Scalar = u8;
+            #[inline]
+            fn to_little_endian(self) -> u8 {
+                self.0.to_le()
+            }
+            #[inline]
+            #[allow(clippy::wrong_self_convention)]
+            fn from_little_endian(v: u8) -> Self {
+                let b = u8::from_le(v);
+                Self(b)
+            }
+        }
+
+        impl<'a> flatbuffers::Verifiable for FigureAlignment {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                u8::run_verifier(v, pos)
+            }
+        }
+
+        impl flatbuffers::SimpleToVerifyInSlice for FigureAlignment {}
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MIN_PAYLOAD: u8 = 0;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MAX_PAYLOAD: u8 = 36;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        #[allow(non_camel_case_types)]
+        pub const ENUM_VALUES_PAYLOAD: [Payload; 37] = [
             Payload::NONE,
             Payload::EditCommand,
             Payload::ChangeEvent,
@@ -385,6 +480,11 @@ pub mod te_xsync {
             Payload::RecentList,
             Payload::ReadSourceFile,
             Payload::EditTableCell,
+            Payload::LocateSource,
+            Payload::SourceLocation,
+            Payload::InsertSourceBlock,
+            Payload::AlignFigure,
+            Payload::ReplaceSourceLine,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -424,9 +524,14 @@ pub mod te_xsync {
             pub const RecentList: Self = Self(29);
             pub const ReadSourceFile: Self = Self(30);
             pub const EditTableCell: Self = Self(31);
+            pub const LocateSource: Self = Self(32);
+            pub const SourceLocation: Self = Self(33);
+            pub const InsertSourceBlock: Self = Self(34);
+            pub const AlignFigure: Self = Self(35);
+            pub const ReplaceSourceLine: Self = Self(36);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 31;
+            pub const ENUM_MAX: u8 = 36;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::NONE,
                 Self::EditCommand,
@@ -460,6 +565,11 @@ pub mod te_xsync {
                 Self::RecentList,
                 Self::ReadSourceFile,
                 Self::EditTableCell,
+                Self::LocateSource,
+                Self::SourceLocation,
+                Self::InsertSourceBlock,
+                Self::AlignFigure,
+                Self::ReplaceSourceLine,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -496,6 +606,11 @@ pub mod te_xsync {
                     Self::RecentList => Some("RecentList"),
                     Self::ReadSourceFile => Some("ReadSourceFile"),
                     Self::EditTableCell => Some("EditTableCell"),
+                    Self::LocateSource => Some("LocateSource"),
+                    Self::SourceLocation => Some("SourceLocation"),
+                    Self::InsertSourceBlock => Some("InsertSourceBlock"),
+                    Self::AlignFigure => Some("AlignFigure"),
+                    Self::ReplaceSourceLine => Some("ReplaceSourceLine"),
                     _ => None,
                 }
             }
@@ -3238,6 +3353,360 @@ pub mod te_xsync {
                 ds.finish()
             }
         }
+        pub enum ReplaceSourceLineOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct ReplaceSourceLine<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for ReplaceSourceLine<'a> {
+            type Inner = ReplaceSourceLine<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> ReplaceSourceLine<'a> {
+            pub const VT_SOURCE: flatbuffers::VOffsetT = 4;
+            pub const VT_LINE: flatbuffers::VOffsetT = 6;
+            pub const VT_TEXT: flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                ReplaceSourceLine { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args ReplaceSourceLineArgs<'args>,
+            ) -> flatbuffers::WIPOffset<ReplaceSourceLine<'bldr>> {
+                let mut builder = ReplaceSourceLineBuilder::new(_fbb);
+                if let Some(x) = args.text {
+                    builder.add_text(x);
+                }
+                builder.add_line(args.line);
+                if let Some(x) = args.source {
+                    builder.add_source(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn source(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(
+                            ReplaceSourceLine::VT_SOURCE,
+                            None,
+                        )
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn line(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(ReplaceSourceLine::VT_LINE, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn text(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(ReplaceSourceLine::VT_TEXT, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for ReplaceSourceLine<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source",
+                        Self::VT_SOURCE,
+                        true,
+                    )?
+                    .visit_field::<u32>("line", Self::VT_LINE, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("text", Self::VT_TEXT, true)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct ReplaceSourceLineArgs<'a> {
+            pub source: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub line: u32,
+            pub text: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for ReplaceSourceLineArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                ReplaceSourceLineArgs {
+                    source: None, // required field
+                    line: 0,
+                    text: None, // required field
+                }
+            }
+        }
+
+        pub struct ReplaceSourceLineBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ReplaceSourceLineBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_source(&mut self, source: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    ReplaceSourceLine::VT_SOURCE,
+                    source,
+                );
+            }
+            #[inline]
+            pub fn add_line(&mut self, line: u32) {
+                self.fbb_
+                    .push_slot::<u32>(ReplaceSourceLine::VT_LINE, line, 0);
+            }
+            #[inline]
+            pub fn add_text(&mut self, text: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    ReplaceSourceLine::VT_TEXT,
+                    text,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> ReplaceSourceLineBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                ReplaceSourceLineBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<ReplaceSourceLine<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_
+                    .required(o, ReplaceSourceLine::VT_SOURCE, "source");
+                self.fbb_.required(o, ReplaceSourceLine::VT_TEXT, "text");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for ReplaceSourceLine<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("ReplaceSourceLine");
+                ds.field("source", &self.source());
+                ds.field("line", &self.line());
+                ds.field("text", &self.text());
+                ds.finish()
+            }
+        }
+        pub enum InsertSourceBlockOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct InsertSourceBlock<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for InsertSourceBlock<'a> {
+            type Inner = InsertSourceBlock<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> InsertSourceBlock<'a> {
+            pub const VT_SOURCE: flatbuffers::VOffsetT = 4;
+            pub const VT_OFFSET: flatbuffers::VOffsetT = 6;
+            pub const VT_ITEM: flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                InsertSourceBlock { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args InsertSourceBlockArgs<'args>,
+            ) -> flatbuffers::WIPOffset<InsertSourceBlock<'bldr>> {
+                let mut builder = InsertSourceBlockBuilder::new(_fbb);
+                if let Some(x) = args.item {
+                    builder.add_item(x);
+                }
+                builder.add_offset(args.offset);
+                if let Some(x) = args.source {
+                    builder.add_source(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn source(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(
+                            InsertSourceBlock::VT_SOURCE,
+                            None,
+                        )
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn offset(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(InsertSourceBlock::VT_OFFSET, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn item(&self) -> InsertAcademic<'a> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<InsertAcademic>>(
+                            InsertSourceBlock::VT_ITEM,
+                            None,
+                        )
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for InsertSourceBlock<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source",
+                        Self::VT_SOURCE,
+                        true,
+                    )?
+                    .visit_field::<u32>("offset", Self::VT_OFFSET, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<InsertAcademic>>(
+                        "item",
+                        Self::VT_ITEM,
+                        true,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct InsertSourceBlockArgs<'a> {
+            pub source: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub offset: u32,
+            pub item: Option<flatbuffers::WIPOffset<InsertAcademic<'a>>>,
+        }
+        impl<'a> Default for InsertSourceBlockArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                InsertSourceBlockArgs {
+                    source: None, // required field
+                    offset: 0,
+                    item: None, // required field
+                }
+            }
+        }
+
+        pub struct InsertSourceBlockBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> InsertSourceBlockBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_source(&mut self, source: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    InsertSourceBlock::VT_SOURCE,
+                    source,
+                );
+            }
+            #[inline]
+            pub fn add_offset(&mut self, offset: u32) {
+                self.fbb_
+                    .push_slot::<u32>(InsertSourceBlock::VT_OFFSET, offset, 0);
+            }
+            #[inline]
+            pub fn add_item(&mut self, item: flatbuffers::WIPOffset<InsertAcademic<'b>>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<InsertAcademic>>(
+                        InsertSourceBlock::VT_ITEM,
+                        item,
+                    );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> InsertSourceBlockBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                InsertSourceBlockBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<InsertSourceBlock<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_
+                    .required(o, InsertSourceBlock::VT_SOURCE, "source");
+                self.fbb_.required(o, InsertSourceBlock::VT_ITEM, "item");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for InsertSourceBlock<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("InsertSourceBlock");
+                ds.field("source", &self.source());
+                ds.field("offset", &self.offset());
+                ds.field("item", &self.item());
+                ds.finish()
+            }
+        }
         pub enum RemoveAcademicOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -3713,6 +4182,376 @@ pub mod te_xsync {
         impl core::fmt::Debug for ReadLatex<'_> {
             fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
                 let mut ds = f.debug_struct("ReadLatex");
+                ds.finish()
+            }
+        }
+        pub enum LocateSourceOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct LocateSource<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for LocateSource<'a> {
+            type Inner = LocateSource<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> LocateSource<'a> {
+            pub const VT_REVISION: flatbuffers::VOffsetT = 4;
+            pub const VT_START: flatbuffers::VOffsetT = 6;
+            pub const VT_END: flatbuffers::VOffsetT = 8;
+            pub const VT_ASSET: flatbuffers::VOffsetT = 10;
+            pub const VT_ROW: flatbuffers::VOffsetT = 12;
+            pub const VT_COLUMN: flatbuffers::VOffsetT = 14;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                LocateSource { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args LocateSourceArgs,
+            ) -> flatbuffers::WIPOffset<LocateSource<'bldr>> {
+                let mut builder = LocateSourceBuilder::new(_fbb);
+                builder.add_revision(args.revision);
+                builder.add_column(args.column);
+                builder.add_row(args.row);
+                builder.add_asset(args.asset);
+                builder.add_end(args.end);
+                builder.add_start(args.start);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(LocateSource::VT_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn start(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(LocateSource::VT_START, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn end(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(LocateSource::VT_END, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn asset(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(LocateSource::VT_ASSET, Some(4294967295))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn row(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(LocateSource::VT_ROW, Some(4294967295))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn column(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(LocateSource::VT_COLUMN, Some(0))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for LocateSource<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<u32>("start", Self::VT_START, false)?
+                    .visit_field::<u32>("end", Self::VT_END, false)?
+                    .visit_field::<u32>("asset", Self::VT_ASSET, false)?
+                    .visit_field::<u32>("row", Self::VT_ROW, false)?
+                    .visit_field::<u32>("column", Self::VT_COLUMN, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct LocateSourceArgs {
+            pub revision: u64,
+            pub start: u32,
+            pub end: u32,
+            pub asset: u32,
+            pub row: u32,
+            pub column: u32,
+        }
+        impl<'a> Default for LocateSourceArgs {
+            #[inline]
+            fn default() -> Self {
+                LocateSourceArgs {
+                    revision: 0,
+                    start: 0,
+                    end: 0,
+                    asset: 4294967295,
+                    row: 4294967295,
+                    column: 0,
+                }
+            }
+        }
+
+        pub struct LocateSourceBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> LocateSourceBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(LocateSource::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_start(&mut self, start: u32) {
+                self.fbb_.push_slot::<u32>(LocateSource::VT_START, start, 0);
+            }
+            #[inline]
+            pub fn add_end(&mut self, end: u32) {
+                self.fbb_.push_slot::<u32>(LocateSource::VT_END, end, 0);
+            }
+            #[inline]
+            pub fn add_asset(&mut self, asset: u32) {
+                self.fbb_
+                    .push_slot::<u32>(LocateSource::VT_ASSET, asset, 4294967295);
+            }
+            #[inline]
+            pub fn add_row(&mut self, row: u32) {
+                self.fbb_
+                    .push_slot::<u32>(LocateSource::VT_ROW, row, 4294967295);
+            }
+            #[inline]
+            pub fn add_column(&mut self, column: u32) {
+                self.fbb_
+                    .push_slot::<u32>(LocateSource::VT_COLUMN, column, 0);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> LocateSourceBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                LocateSourceBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<LocateSource<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for LocateSource<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("LocateSource");
+                ds.field("revision", &self.revision());
+                ds.field("start", &self.start());
+                ds.field("end", &self.end());
+                ds.field("asset", &self.asset());
+                ds.field("row", &self.row());
+                ds.field("column", &self.column());
+                ds.finish()
+            }
+        }
+        pub enum SourceLocationOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct SourceLocation<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for SourceLocation<'a> {
+            type Inner = SourceLocation<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> SourceLocation<'a> {
+            pub const VT_START: flatbuffers::VOffsetT = 4;
+            pub const VT_LENGTH: flatbuffers::VOffsetT = 6;
+            pub const VT_FOUND: flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                SourceLocation { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args SourceLocationArgs,
+            ) -> flatbuffers::WIPOffset<SourceLocation<'bldr>> {
+                let mut builder = SourceLocationBuilder::new(_fbb);
+                builder.add_length(args.length);
+                builder.add_start(args.start);
+                builder.add_found(args.found);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn start(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(SourceLocation::VT_START, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn length(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(SourceLocation::VT_LENGTH, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn found(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(SourceLocation::VT_FOUND, Some(false))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for SourceLocation<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u32>("start", Self::VT_START, false)?
+                    .visit_field::<u32>("length", Self::VT_LENGTH, false)?
+                    .visit_field::<bool>("found", Self::VT_FOUND, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct SourceLocationArgs {
+            pub start: u32,
+            pub length: u32,
+            pub found: bool,
+        }
+        impl<'a> Default for SourceLocationArgs {
+            #[inline]
+            fn default() -> Self {
+                SourceLocationArgs {
+                    start: 0,
+                    length: 0,
+                    found: false,
+                }
+            }
+        }
+
+        pub struct SourceLocationBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> SourceLocationBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_start(&mut self, start: u32) {
+                self.fbb_
+                    .push_slot::<u32>(SourceLocation::VT_START, start, 0);
+            }
+            #[inline]
+            pub fn add_length(&mut self, length: u32) {
+                self.fbb_
+                    .push_slot::<u32>(SourceLocation::VT_LENGTH, length, 0);
+            }
+            #[inline]
+            pub fn add_found(&mut self, found: bool) {
+                self.fbb_
+                    .push_slot::<bool>(SourceLocation::VT_FOUND, found, false);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> SourceLocationBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                SourceLocationBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<SourceLocation<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for SourceLocation<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("SourceLocation");
+                ds.field("start", &self.start());
+                ds.field("length", &self.length());
+                ds.field("found", &self.found());
                 ds.finish()
             }
         }
@@ -6288,6 +7127,166 @@ pub mod te_xsync {
                 ds.finish()
             }
         }
+        pub enum AlignFigureOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct AlignFigure<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for AlignFigure<'a> {
+            type Inner = AlignFigure<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> AlignFigure<'a> {
+            pub const VT_REVISION: flatbuffers::VOffsetT = 4;
+            pub const VT_ASSET: flatbuffers::VOffsetT = 6;
+            pub const VT_ALIGNMENT: flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                AlignFigure { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args AlignFigureArgs,
+            ) -> flatbuffers::WIPOffset<AlignFigure<'bldr>> {
+                let mut builder = AlignFigureBuilder::new(_fbb);
+                builder.add_revision(args.revision);
+                builder.add_asset(args.asset);
+                builder.add_alignment(args.alignment);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(AlignFigure::VT_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn asset(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(AlignFigure::VT_ASSET, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn alignment(&self) -> FigureAlignment {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<FigureAlignment>(
+                            AlignFigure::VT_ALIGNMENT,
+                            Some(FigureAlignment::Center),
+                        )
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for AlignFigure<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<u32>("asset", Self::VT_ASSET, false)?
+                    .visit_field::<FigureAlignment>("alignment", Self::VT_ALIGNMENT, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct AlignFigureArgs {
+            pub revision: u64,
+            pub asset: u32,
+            pub alignment: FigureAlignment,
+        }
+        impl<'a> Default for AlignFigureArgs {
+            #[inline]
+            fn default() -> Self {
+                AlignFigureArgs {
+                    revision: 0,
+                    asset: 0,
+                    alignment: FigureAlignment::Center,
+                }
+            }
+        }
+
+        pub struct AlignFigureBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> AlignFigureBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(AlignFigure::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_asset(&mut self, asset: u32) {
+                self.fbb_.push_slot::<u32>(AlignFigure::VT_ASSET, asset, 0);
+            }
+            #[inline]
+            pub fn add_alignment(&mut self, alignment: FigureAlignment) {
+                self.fbb_.push_slot::<FigureAlignment>(
+                    AlignFigure::VT_ALIGNMENT,
+                    alignment,
+                    FigureAlignment::Center,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> AlignFigureBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                AlignFigureBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<AlignFigure<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for AlignFigure<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("AlignFigure");
+                ds.field("revision", &self.revision());
+                ds.field("asset", &self.asset());
+                ds.field("alignment", &self.alignment());
+                ds.finish()
+            }
+        }
         pub enum CropFigureOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -6923,6 +7922,181 @@ pub mod te_xsync {
                 ds.finish()
             }
         }
+        pub enum CompiledPositionOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct CompiledPosition<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for CompiledPosition<'a> {
+            type Inner = CompiledPosition<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> CompiledPosition<'a> {
+            pub const VT_PAGE: flatbuffers::VOffsetT = 4;
+            pub const VT_LINE: flatbuffers::VOffsetT = 6;
+            pub const VT_X: flatbuffers::VOffsetT = 8;
+            pub const VT_Y: flatbuffers::VOffsetT = 10;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                CompiledPosition { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args CompiledPositionArgs,
+            ) -> flatbuffers::WIPOffset<CompiledPosition<'bldr>> {
+                let mut builder = CompiledPositionBuilder::new(_fbb);
+                builder.add_y(args.y);
+                builder.add_x(args.x);
+                builder.add_line(args.line);
+                builder.add_page(args.page);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn page(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(CompiledPosition::VT_PAGE, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn line(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(CompiledPosition::VT_LINE, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn x(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<f32>(CompiledPosition::VT_X, Some(0.0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn y(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<f32>(CompiledPosition::VT_Y, Some(0.0))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for CompiledPosition<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u32>("page", Self::VT_PAGE, false)?
+                    .visit_field::<u32>("line", Self::VT_LINE, false)?
+                    .visit_field::<f32>("x", Self::VT_X, false)?
+                    .visit_field::<f32>("y", Self::VT_Y, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct CompiledPositionArgs {
+            pub page: u32,
+            pub line: u32,
+            pub x: f32,
+            pub y: f32,
+        }
+        impl<'a> Default for CompiledPositionArgs {
+            #[inline]
+            fn default() -> Self {
+                CompiledPositionArgs {
+                    page: 0,
+                    line: 0,
+                    x: 0.0,
+                    y: 0.0,
+                }
+            }
+        }
+
+        pub struct CompiledPositionBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> CompiledPositionBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_page(&mut self, page: u32) {
+                self.fbb_
+                    .push_slot::<u32>(CompiledPosition::VT_PAGE, page, 0);
+            }
+            #[inline]
+            pub fn add_line(&mut self, line: u32) {
+                self.fbb_
+                    .push_slot::<u32>(CompiledPosition::VT_LINE, line, 0);
+            }
+            #[inline]
+            pub fn add_x(&mut self, x: f32) {
+                self.fbb_.push_slot::<f32>(CompiledPosition::VT_X, x, 0.0);
+            }
+            #[inline]
+            pub fn add_y(&mut self, y: f32) {
+                self.fbb_.push_slot::<f32>(CompiledPosition::VT_Y, y, 0.0);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> CompiledPositionBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                CompiledPositionBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<CompiledPosition<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for CompiledPosition<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("CompiledPosition");
+                ds.field("page", &self.page());
+                ds.field("line", &self.line());
+                ds.field("x", &self.x());
+                ds.field("y", &self.y());
+                ds.finish()
+            }
+        }
         pub enum CompiledLatexOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -6943,6 +8117,7 @@ pub mod te_xsync {
         impl<'a> CompiledLatex<'a> {
             pub const VT_PDF: flatbuffers::VOffsetT = 4;
             pub const VT_DETAIL: flatbuffers::VOffsetT = 6;
+            pub const VT_POSITIONS: flatbuffers::VOffsetT = 8;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -6959,6 +8134,9 @@ pub mod te_xsync {
                 args: &'args CompiledLatexArgs<'args>,
             ) -> flatbuffers::WIPOffset<CompiledLatex<'bldr>> {
                 let mut builder = CompiledLatexBuilder::new(_fbb);
+                if let Some(x) = args.positions {
+                    builder.add_positions(x);
+                }
                 if let Some(x) = args.detail {
                     builder.add_detail(x);
                 }
@@ -6992,6 +8170,20 @@ pub mod te_xsync {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn positions(
+                &self,
+            ) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<CompiledPosition<'a>>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<CompiledPosition>>,
+                    >>(CompiledLatex::VT_POSITIONS, None)
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for CompiledLatex<'_> {
@@ -7012,6 +8204,9 @@ pub mod te_xsync {
                         Self::VT_DETAIL,
                         true,
                     )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<CompiledPosition>>,
+                    >>("positions", Self::VT_POSITIONS, false)?
                     .finish();
                 Ok(())
             }
@@ -7019,6 +8214,11 @@ pub mod te_xsync {
         pub struct CompiledLatexArgs<'a> {
             pub pdf: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, u8>>>,
             pub detail: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub positions: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<CompiledPosition<'a>>>,
+                >,
+            >,
         }
         impl<'a> Default for CompiledLatexArgs<'a> {
             #[inline]
@@ -7026,6 +8226,7 @@ pub mod te_xsync {
                 CompiledLatexArgs {
                     pdf: None,
                     detail: None, // required field
+                    positions: None,
                 }
             }
         }
@@ -7045,6 +8246,18 @@ pub mod te_xsync {
                 self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
                     CompiledLatex::VT_DETAIL,
                     detail,
+                );
+            }
+            #[inline]
+            pub fn add_positions(
+                &mut self,
+                positions: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<CompiledPosition<'b>>>,
+                >,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    CompiledLatex::VT_POSITIONS,
+                    positions,
                 );
             }
             #[inline]
@@ -7070,6 +8283,7 @@ pub mod te_xsync {
                 let mut ds = f.debug_struct("CompiledLatex");
                 ds.field("pdf", &self.pdf());
                 ds.field("detail", &self.detail());
+                ds.field("positions", &self.positions());
                 ds.finish()
             }
         }
@@ -8029,6 +9243,76 @@ pub mod te_xsync {
                     None
                 }
             }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_locate_source(&self) -> Option<LocateSource<'a>> {
+                if self.payload_type() == Payload::LocateSource {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { LocateSource::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_source_location(&self) -> Option<SourceLocation<'a>> {
+                if self.payload_type() == Payload::SourceLocation {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { SourceLocation::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_insert_source_block(&self) -> Option<InsertSourceBlock<'a>> {
+                if self.payload_type() == Payload::InsertSourceBlock {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { InsertSourceBlock::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_align_figure(&self) -> Option<AlignFigure<'a>> {
+                if self.payload_type() == Payload::AlignFigure {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { AlignFigure::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_replace_source_line(&self) -> Option<ReplaceSourceLine<'a>> {
+                if self.payload_type() == Payload::ReplaceSourceLine {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { ReplaceSourceLine::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for Message<'_> {
@@ -8072,6 +9356,11 @@ pub mod te_xsync {
           Payload::RecentList => v.verify_union_variant::<flatbuffers::ForwardsUOffset<RecentList>>("Payload::RecentList", pos),
           Payload::ReadSourceFile => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReadSourceFile>>("Payload::ReadSourceFile", pos),
           Payload::EditTableCell => v.verify_union_variant::<flatbuffers::ForwardsUOffset<EditTableCell>>("Payload::EditTableCell", pos),
+          Payload::LocateSource => v.verify_union_variant::<flatbuffers::ForwardsUOffset<LocateSource>>("Payload::LocateSource", pos),
+          Payload::SourceLocation => v.verify_union_variant::<flatbuffers::ForwardsUOffset<SourceLocation>>("Payload::SourceLocation", pos),
+          Payload::InsertSourceBlock => v.verify_union_variant::<flatbuffers::ForwardsUOffset<InsertSourceBlock>>("Payload::InsertSourceBlock", pos),
+          Payload::AlignFigure => v.verify_union_variant::<flatbuffers::ForwardsUOffset<AlignFigure>>("Payload::AlignFigure", pos),
+          Payload::ReplaceSourceLine => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReplaceSourceLine>>("Payload::ReplaceSourceLine", pos),
           _ => Ok(()),
         }
      })?
@@ -8439,6 +9728,56 @@ pub mod te_xsync {
                     }
                     Payload::EditTableCell => {
                         if let Some(x) = self.payload_as_edit_table_cell() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::LocateSource => {
+                        if let Some(x) = self.payload_as_locate_source() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::SourceLocation => {
+                        if let Some(x) = self.payload_as_source_location() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::InsertSourceBlock => {
+                        if let Some(x) = self.payload_as_insert_source_block() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::AlignFigure => {
+                        if let Some(x) = self.payload_as_align_figure() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::ReplaceSourceLine => {
+                        if let Some(x) = self.payload_as_replace_source_line() {
                             ds.field("payload", &x)
                         } else {
                             ds.field(

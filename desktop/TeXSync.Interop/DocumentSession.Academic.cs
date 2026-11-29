@@ -3,6 +3,8 @@ using TeXSync.Protocol;
 
 namespace TeXSync.Interop;
 
+public enum FigurePosition { Left, Center, Right }
+
 public sealed record EquationDisplay(float Width, float Ascent, float Descent, IReadOnlyList<PdfTextRow> Runs);
 
 public abstract record AcademicElement
@@ -39,9 +41,46 @@ public sealed partial class DocumentSession
             Kind = AcademicKind.Figure, Position = position, Primary = "Imagen del portapapeles", Image = image,
         });
 
+    public void SetFigureAlignment(ulong revision, uint asset, FigurePosition position) =>
+        Dispatch(new Payload(new AlignFigure { Revision = revision, Asset = asset,
+            Alignment = position switch
+            {
+                FigurePosition.Left => FigureAlignment.Left,
+                FigurePosition.Center => FigureAlignment.Center,
+                FigurePosition.Right => FigureAlignment.Right,
+                _ => throw new ArgumentOutOfRangeException(nameof(position)),
+            } }), static change => change.Revision);
+
     public void CropFigure(ulong revision, uint asset, uint left, uint top, uint right, uint bottom) =>
         Dispatch(new Payload(new CropFigure { Revision = revision, Asset = asset, Left = left, Top = top,
             Right = right, Bottom = bottom }), static change => change.Revision);
+
+    public string UpdateLatexProse(string source, uint line, string text) =>
+        Dispatch(new Payload(new ReplaceSourceLine { Source = source, Line = line, Text = text }),
+            static change => change.Diagnostic is { } diagnostic
+                ? throw new InvalidOperationException(diagnostic)
+                : change.DocumentText ?? throw UnexpectedPayload());
+
+    public string InsertLatexCitation(string source, uint offset, string author, string title, string year,
+        string publication, string identifier) => InsertInSource(source, offset, new InsertAcademic
+        {
+            Kind = AcademicKind.Citation, Primary = author, Secondary = title, Year = year,
+            Publication = publication, Identifier = identifier,
+        });
+
+    public string InsertLatexEquation(string source, uint offset, string expression,
+        string? denominator, bool squareRoot) => InsertInSource(source, offset, new InsertAcademic
+        {
+            Kind = denominator is not null ? AcademicKind.Fraction :
+                squareRoot ? AcademicKind.SquareRoot : AcademicKind.Equation,
+            Primary = expression, Secondary = denominator,
+        });
+
+    private string InsertInSource(string source, uint offset, InsertAcademic block) =>
+        Dispatch(new Payload(new InsertSourceBlock { Source = source, Offset = offset, Item = block }),
+            static change => change.Diagnostic is { } diagnostic
+                ? throw new InvalidOperationException(diagnostic)
+                : change.DocumentText ?? throw UnexpectedPayload());
 
     public void InsertEquation(string precedingText, string expression) =>
         Insert(new InsertAcademic
@@ -81,6 +120,20 @@ public sealed partial class DocumentSession
     public void RemoveAcademicElement(int index) =>
         Dispatch(new Payload(new RemoveAcademic { Index = checked((uint)index) }),
             static change => change.Revision);
+
+    public (int Start, int Length)? LocateLatex(ulong revision, uint start = 0, uint end = 0,
+        uint asset = uint.MaxValue, uint row = uint.MaxValue, uint column = 0) =>
+        DispatchPayload<(int Start, int Length)?>(new Payload(new LocateSource
+        {
+            Revision = revision, Start = start, End = end, Asset = asset, Row = row, Column = column,
+        }), static response =>
+        {
+            if (!response.TryGet(out SourceLocation? location))
+            {
+                throw UnexpectedPayload();
+            }
+            return location.Found ? (checked((int)location.Start), checked((int)location.Length)) : null;
+        });
 
     public string GetLatexSource() => ReadLatexSource().Source;
 

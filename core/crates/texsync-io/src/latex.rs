@@ -3,7 +3,8 @@ use std::io::{self, Cursor, Write};
 use std::path::Path;
 
 use texsync_ir::{
-    AcademicBlock, Document, Formula, ImageFormat, MathAtom, PAGE_BREAK, SUBSCRIPTS, SUPERSCRIPTS,
+    AcademicBlock, Document, FigureAlignment, Formula, ImageFormat, MathAtom, PAGE_BREAK,
+    SUBSCRIPTS, SUPERSCRIPTS,
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -23,10 +24,85 @@ const PREAMBLE: &str = concat!(
     "\\begin{document}\n",
     "\\renewcommand{\\figurename}{Figura}\n"
 );
-const FIGURE_START: &str = "\n\n\\begin{figure}[htbp]\n\\centering\n";
+const FIGURE_START: &str = "\n\n\\begin{figure}[htbp]\n";
 const FIGURE_IMAGE: &str = "\\includegraphics[width=.85\\linewidth]{";
 const EQUATION_START: &str = "\n\n\\begin{equation}\n";
 const EQUATION_END: &str = "\n\\end{equation}\n\n";
+
+pub enum SourceTarget {
+    Text(std::ops::Range<usize>),
+    Cell {
+        asset: usize,
+        row: usize,
+        column: usize,
+    },
+    Figure(usize),
+}
+
+pub fn source_range(document: &Document, target: SourceTarget) -> Option<std::ops::Range<usize>> {
+    let mut prefix = String::from(PREAMBLE);
+    let mut offset = 0;
+    let mut start = None;
+    let mut end = None;
+    let order = block_order(document);
+    for index in order.into_iter().map(Some).chain(std::iter::once(None)) {
+        let limit = index.map_or(document.text().len(), |index| {
+            document.academic()[index].position
+        });
+        let part = &document.text()[offset..limit];
+        if let SourceTarget::Text(range) = &target {
+            let position = |value: usize| {
+                let part = part.get(..value.checked_sub(offset)?)?;
+                let mut escaped = String::new();
+                escape(&mut escaped, part);
+                Some(prefix.encode_utf16().count() + escaped.encode_utf16().count())
+            };
+            if offset < limit || index.is_none() {
+                if range.start < limit || index.is_none() {
+                    start = start.or_else(|| position(range.start));
+                }
+                end = end.or_else(|| position(range.end));
+            }
+        }
+        escape(&mut prefix, part);
+        offset = limit;
+        let Some(index) = index else {
+            break;
+        };
+        match target {
+            SourceTarget::Figure(asset) if index == asset => {
+                let begin = prefix.encode_utf16().count();
+                let markup = block_source(document, index);
+                let skip = markup.len() - markup.trim_start().len();
+                return Some(begin + skip..begin + markup.trim_end().encode_utf16().count());
+            }
+            SourceTarget::Cell { asset, row, column } if index == asset => {
+                let AcademicBlock::Table(rows) = &document.academic()[index].block else {
+                    return None;
+                };
+                prefix.push_str(&table_header(rows));
+                for (r, values) in rows.iter().enumerate() {
+                    for (c, value) in values.iter().enumerate() {
+                        if c > 0 {
+                            prefix.push_str(" & ");
+                        }
+                        let begin = prefix.encode_utf16().count();
+                        write_cell(&mut prefix, value);
+                        if (r, c) == (row, column) {
+                            return Some(begin..prefix.encode_utf16().count());
+                        }
+                    }
+                    prefix.push_str(TABLE_ROW_END);
+                }
+                return None;
+            }
+            _ => {}
+        }
+        prefix.push_str(&block_source(document, index));
+    }
+    let (start, end) = (start?, end?);
+    (start <= end).then_some(start..end)
+}
 
 pub fn latex_source(document: &Document) -> String {
     let mut tex = String::from(PREAMBLE);
@@ -50,12 +126,26 @@ fn block_order(document: &Document) -> Vec<usize> {
 }
 
 fn block_source(document: &Document, index: usize) -> String {
+    block_source_with_alignment(document, index, None)
+}
+
+fn block_source_with_alignment(
+    document: &Document,
+    index: usize,
+    align: Option<FigureAlignment>,
+) -> String {
     let item = &document.academic()[index];
     let mut tex = String::new();
     match &item.block {
-        AcademicBlock::Figure { caption, bytes } => {
+        AcademicBlock::Figure {
+            caption,
+            bytes,
+            alignment,
+        } => {
             let name = figure_name(index, bytes);
             tex.push_str(FIGURE_START);
+            tex.push_str(figure_alignment(align.unwrap_or(*alignment)));
+            tex.push('\n');
             tex.push_str(FIGURE_IMAGE);
             write!(tex, "{name}}}\n\\caption{{").expect("writing to a string cannot fail");
             escape(&mut tex, caption);
@@ -85,28 +175,15 @@ fn block_source(document: &Document, index: usize) -> String {
             tex.push_str(EQUATION_END);
         }
         AcademicBlock::Table(rows) => {
-            let spec = "l".repeat(rows[0].len());
-            writeln!(tex, "\n\n\\begin{{tabular}}{{{spec}}}")
-                .expect("writing to a string cannot fail");
+            tex.push_str(&table_header(rows));
             for row in rows {
                 for (index, cell) in row.iter().enumerate() {
                     if index > 0 {
                         tex.push_str(" & ");
                     }
-                    if cell.contains('\n') {
-                        tex.push_str("\\shortstack[l]{");
-                        for (index, line) in cell.split('\n').enumerate() {
-                            if index > 0 {
-                                tex.push_str(r"\\");
-                            }
-                            escape(&mut tex, line);
-                        }
-                        tex.push('}');
-                    } else {
-                        escape(&mut tex, cell);
-                    }
+                    write_cell(&mut tex, cell);
                 }
-                tex.push_str(" \\\\\n");
+                tex.push_str(TABLE_ROW_END);
             }
             tex.push_str("\\end{tabular}\n\n");
         }
@@ -120,37 +197,205 @@ fn block_source(document: &Document, index: usize) -> String {
     tex
 }
 
+fn figure_alignment(alignment: FigureAlignment) -> &'static str {
+    match alignment {
+        FigureAlignment::Left => r"\raggedright",
+        FigureAlignment::Center => r"\centering",
+        FigureAlignment::Right => r"\raggedleft",
+    }
+}
+
+const TABLE_ROW_END: &str = " \\\\\n";
+
+fn table_header(rows: &[Vec<String>]) -> String {
+    format!("\n\n\\begin{{tabular}}{{{}}}\n", "l".repeat(rows[0].len()))
+}
+
+fn write_cell(tex: &mut String, cell: &str) {
+    if !cell.contains('\n') {
+        escape(tex, cell);
+        return;
+    }
+    tex.push_str("\\shortstack[l]{");
+    for (index, line) in cell.split('\n').enumerate() {
+        if index > 0 {
+            tex.push_str(r"\\");
+        }
+        escape(tex, line);
+    }
+    tex.push('}');
+}
+
+pub fn replace_source_line(
+    source: &str,
+    line: usize,
+    replacement: &str,
+) -> Result<String, &'static str> {
+    let index = line
+        .checked_sub(1)
+        .ok_or("Selecciona una línea del documento.")?;
+    let (offset, original) = source
+        .split_inclusive('\n')
+        .scan(0, |offset, line| {
+            let start = *offset;
+            *offset += line.len();
+            Some((start, line.trim_end_matches('\n')))
+        })
+        .nth(index)
+        .ok_or("Selecciona una línea del documento.")?;
+    let begin = source
+        .find(r"\begin{document}")
+        .ok_or("Falta el inicio del documento.")?;
+    let end = source
+        .rfind(r"\end{document}")
+        .ok_or("Falta el cierre del documento.")?;
+    let prose = original.trim();
+    if offset <= begin
+        || offset >= end
+        || prose.is_empty()
+        || !prose.chars().any(char::is_alphabetic)
+        || prose.contains(['\\', '{', '}', '$', '#', '%', '&', '_', '^', '~'])
+        || replacement.len() > 4096
+        || replacement.chars().any(char::is_control)
+        || replacement.trim().is_empty()
+    {
+        return Err("Esta línea incluye formato LaTeX. Edítala en el código.");
+    }
+    let prefix = &source[begin..offset];
+    if [
+        (r"\[", r"\]"),
+        (r"\begin{equation", r"\end{equation"),
+        (r"\begin{align", r"\end{align"),
+        (r"\begin{gather", r"\end{gather"),
+        (r"\begin{tabular", r"\end{tabular"),
+        (r"\begin{verbatim", r"\end{verbatim"),
+        (r"\begin{tikz", r"\end{tikz"),
+    ]
+    .into_iter()
+    .any(|(open, close)| {
+        prefix
+            .rfind(open)
+            .is_some_and(|start| prefix.rfind(close).is_none_or(|finish| finish < start))
+    }) {
+        return Err("Esta línea pertenece a una construcción de LaTeX. Edítala en el código.");
+    }
+    let indent = original.len() - original.trim_start().len();
+    let mut updated = String::with_capacity(source.len() + replacement.len());
+    updated.push_str(&source[..offset + indent]);
+    escape(&mut updated, replacement.trim());
+    updated.push_str(&source[offset + original.trim_end().len()..]);
+    Ok(updated)
+}
+
+pub fn insert_source_block(
+    source: &str,
+    offset: usize,
+    item: &Document,
+) -> Result<String, &'static str> {
+    let begin = source
+        .find(r"\begin{document}")
+        .ok_or("Falta el inicio del documento.")?
+        + r"\begin{document}".len();
+    let end = source
+        .rfind(r"\end{document}")
+        .filter(|&end| end >= begin)
+        .ok_or("Falta el cierre del documento.")?;
+    let bibliography = source[begin..end]
+        .find(r"\begin{thebibliography}")
+        .map(|at| at + begin);
+    let last_text = bibliography.unwrap_or(end);
+    let point = if (begin..=last_text).contains(&offset) && source.is_char_boundary(offset) {
+        offset
+    } else {
+        last_text
+    };
+    let mut updated = String::with_capacity(source.len() + 512);
+    updated.push_str(&source[..point]);
+    match &item
+        .academic()
+        .first()
+        .ok_or("Faltan los datos para insertar.")?
+        .block
+    {
+        AcademicBlock::Equation(_) => {
+            updated.push_str(&block_source(item, 0));
+            updated.push_str(&source[point..]);
+        }
+        AcademicBlock::Citation { .. } => {
+            let key = (1..)
+                .map(|number| format!("texsync-ref-{number}"))
+                .find(|key| !source.contains(&format!("{{{key}}}")))
+                .expect("the finite source cannot contain all keys");
+            let reference =
+                bibliography_item(item, 0, &key).ok_or("Faltan los datos de la referencia.")?;
+            let _ = write!(updated, r"~\cite{{{key}}}");
+            if let Some(bibliography) = bibliography {
+                let close = source[bibliography..end]
+                    .find(r"\end{thebibliography}")
+                    .map(|offset| bibliography + offset)
+                    .ok_or("Falta el cierre de la bibliografía.")?;
+                updated.push_str(&source[point..close]);
+                updated.push('\n');
+                updated.push_str(&reference);
+                updated.push_str(&source[close..]);
+            } else {
+                updated.push_str(&source[point..end]);
+                updated.push_str("\n\n\\begin{thebibliography}{999}\n");
+                updated.push_str(&reference);
+                updated.push_str("\\end{thebibliography}\n");
+                updated.push_str(&source[end..]);
+            }
+        }
+        AcademicBlock::Figure { .. } | AcademicBlock::Table(_) => {
+            return Err("Este elemento se edita directamente en la fuente LaTeX.");
+        }
+    }
+    Ok(updated)
+}
+
+const BIBLIOGRAPHY_START: &str =
+    "\n\n\\renewcommand{\\refname}{Referencias}\n\\begin{thebibliography}{999}\n";
+
+fn bibliography_item(document: &Document, index: usize, key: &str) -> Option<String> {
+    let AcademicBlock::Citation {
+        author,
+        title,
+        year,
+        publication,
+        identifier,
+    } = &document.academic()[index].block
+    else {
+        return None;
+    };
+    let mut tex = String::new();
+    write!(tex, "\\bibitem{{{key}}} ").expect("writing to a string cannot fail");
+    escape(&mut tex, author);
+    if !author.ends_with('.') {
+        tex.push('.');
+    }
+    tex.push_str(" \\textit{");
+    escape(&mut tex, title);
+    write!(tex, "}} ({year}).").expect("writing to a string cannot fail");
+    for detail in [publication, identifier]
+        .into_iter()
+        .filter(|detail| !detail.is_empty())
+    {
+        tex.push(' ');
+        escape(&mut tex, detail);
+        tex.push('.');
+    }
+    tex.push('\n');
+    Some(tex)
+}
+
 fn source_tail(document: &Document, order: &[usize]) -> String {
     let mut tex = String::new();
     for &index in order {
-        if let AcademicBlock::Citation {
-            author,
-            title,
-            year,
-            publication,
-            identifier,
-        } = &document.academic()[index].block
-        {
+        if let Some(reference) = bibliography_item(document, index, &format!("ref-{}", index + 1)) {
             if tex.is_empty() {
-                tex.push_str(
-                    "\n\n\\renewcommand{\\refname}{Referencias}\n\\begin{thebibliography}{999}\n",
-                );
+                tex.push_str(BIBLIOGRAPHY_START);
             }
-            write!(tex, "\\bibitem{{ref-{}}} ", index + 1)
-                .expect("writing to a string cannot fail");
-            escape(&mut tex, author);
-            tex.push_str(". \\textit{");
-            escape(&mut tex, title);
-            write!(tex, "}} ({year}).").expect("writing to a string cannot fail");
-            for detail in [publication, identifier]
-                .into_iter()
-                .filter(|detail| !detail.is_empty())
-            {
-                tex.push(' ');
-                escape(&mut tex, detail);
-                tex.push('.');
-            }
-            tex.push('\n');
+            tex.push_str(&reference);
         }
     }
     if !tex.is_empty() {

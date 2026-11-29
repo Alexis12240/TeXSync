@@ -33,6 +33,7 @@ pub(super) fn insert(
             AcademicBlock::Figure {
                 caption: primary,
                 bytes,
+                alignment: Default::default(),
             }
         }
         wire::AcademicKind::Equation => AcademicBlock::Equation(Formula::Expression(primary)),
@@ -138,7 +139,7 @@ pub(super) fn read(document: &Document) -> TsByteSlice {
                 None
             };
             let (kind, primary, secondary, year, image) = match &item.block {
-                AcademicBlock::Figure { caption, bytes } => (
+                AcademicBlock::Figure { caption, bytes, .. } => (
                     wire::AcademicKind::Figure,
                     caption,
                     None,

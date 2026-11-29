@@ -37,7 +37,12 @@ fn current_scene(doc: &TsDocHandle) -> Result<Arc<Scene>, TsResultCode> {
         }
     }
     for (asset, item) in doc.0.academic().iter().enumerate() {
-        if let AcademicBlock::Figure { caption, bytes } = &item.block {
+        if let AcademicBlock::Figure {
+            caption,
+            bytes,
+            alignment,
+        } = &item.block
+        {
             let raster = PdfRaster::from_bytes(bytes).map_err(format_error)?;
             let (pixel_width, pixel_height) = raster.size();
             blocks.push((
@@ -47,6 +52,7 @@ fn current_scene(doc: &TsDocHandle) -> Result<Arc<Scene>, TsResultCode> {
                     pixel_width,
                     pixel_height,
                     caption,
+                    alignment: *alignment,
                 }),
             ));
             images.push(Some(raster));

@@ -435,9 +435,10 @@ public sealed partial class MainWindow
         pane.EditorView.Visibility = VisibilityFor(!showExample && mode == DocumentView.Visual);
         pane.PdfView.Visibility = VisibilityFor(pageLayout);
         pane.WordRulerButton.Visibility = VisibilityFor(mode == DocumentView.Word);
-        pane.WordToolbar.Visibility = VisibilityFor(mode == DocumentView.Word && !showExample && !externalLatex);
+        pane.WordToolbar.Visibility = VisibilityFor(mode == DocumentView.Word && !showExample);
         if (pane.WordToolbar.Visibility == Visibility.Visible)
         {
+            UpdateWordEditingActions(pane);
             var fonts = new[] { "Georgia", "Cambria", "Arial", "Times New Roman", "Aptos", writingFont }
                 .Concat(fontReferences.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             if (pane.WordEditingFont.ItemsSource is not string[] previous || !previous.SequenceEqual(fonts))
@@ -493,9 +494,10 @@ public sealed partial class MainWindow
         };
         var text = showExample ? $"{DocumentTitle.Text} {ExampleText}" : LeftPane.Editor.Text;
         var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-        WordCount.Text = $"·  {words:N0} {(words == 1 ? "palabra" : "palabras")}";
+        WordCount.Text = externalLatex ? "" : $"·  {words:N0} {(words == 1 ? "palabra" : "palabras")}";
         var blocks = showExample ? 4 : academicCount;
-        BlockCount.Text = $"{blocks} {(blocks == 1 ? "bloque" : "bloques")}";
+        BlockCount.Text = externalLatex && latexDraft is { } source ? $"{source.AsSpan().Count('\n') + 1} líneas" :
+            $"{blocks} {(blocks == 1 ? "bloque" : "bloques")}";
         UpdateZoomControls();
     }
 

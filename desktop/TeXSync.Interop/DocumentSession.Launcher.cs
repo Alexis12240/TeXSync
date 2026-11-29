@@ -7,7 +7,8 @@ public sealed record RecentWorkspace(string Path, string Title, string Preview)
     public override string ToString() => Title;
 }
 
-public sealed record LatexCompilation(byte[]? Pdf, string Detail);
+public readonly record struct LatexSourcePosition(uint Page, uint Line, float X, float Y);
+public sealed record LatexCompilation(byte[]? Pdf, string Detail, IReadOnlyList<LatexSourcePosition> Positions);
 
 public sealed partial class DocumentSession
 {
@@ -24,7 +25,8 @@ public sealed partial class DocumentSession
             {
                 throw UnexpectedPayload();
             }
-            return new LatexCompilation(compilation.Pdf?.ToArray(), compilation.Detail);
+            return new LatexCompilation(compilation.Pdf?.ToArray(), compilation.Detail,
+                compilation.Positions?.Select(point => new LatexSourcePosition(point.Page, point.Line, point.X, point.Y)).ToArray() ?? []);
         });
 
     public IReadOnlyList<RecentWorkspace> ProjectHistory(RecentWorkspace? project = null) =>

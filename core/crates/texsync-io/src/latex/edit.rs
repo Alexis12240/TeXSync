@@ -1,13 +1,13 @@
 use std::collections::HashMap;
 
 use texsync_ir::{
-    AcademicBlock, Document, Formula, MathAtom, PAGE_BREAK, ProjectionEdit, SUBSCRIPTS,
-    SUPERSCRIPTS,
+    AcademicBlock, Document, FigureAlignment, Formula, MathAtom, PAGE_BREAK, ProjectionEdit,
+    SUBSCRIPTS, SUPERSCRIPTS,
 };
 
 use super::{
     EQUATION_END, EQUATION_START, FIGURE_IMAGE, FIGURE_START, MATH_COMMANDS, PREAMBLE, block_order,
-    block_source, figure_name, source_tail,
+    block_source, block_source_with_alignment, figure_alignment, figure_name, source_tail,
 };
 
 const MAX_SOURCE_BYTES: usize = 8 * 1024 * 1024;
@@ -89,9 +89,20 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
         {
             read_body(&mut text, &remaining[..start], &mut equations)?;
             let markup = &remaining[start..];
-            let path = markup
+            let (alignment, rest) = markup
                 .strip_prefix(FIGURE_START)
-                .and_then(|rest| rest.strip_prefix(FIGURE_IMAGE))
+                .and_then(|rest| rest.split_once('\n'))
+                .ok_or(FIGURE_SYNTAX)?;
+            let alignment = [
+                FigureAlignment::Left,
+                FigureAlignment::Center,
+                FigureAlignment::Right,
+            ]
+            .into_iter()
+            .find(|&value| figure_alignment(value) == alignment)
+            .ok_or(FIGURE_SYNTAX)?;
+            let path = rest
+                .strip_prefix(FIGURE_IMAGE)
                 .and_then(|rest| rest.split_once('}'))
                 .map(|(path, _)| path)
                 .ok_or(FIGURE_SYNTAX)?;
@@ -100,11 +111,15 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
                 return Err(FIGURE_SYNTAX);
             }
             remaining = markup
-                .strip_prefix(&block_source(document, index))
+                .strip_prefix(&block_source_with_alignment(
+                    document,
+                    index,
+                    Some(alignment),
+                ))
                 .ok_or(FIGURE_SYNTAX)?;
             placed_figures[index] = true;
             seen_figures += 1;
-            entries[index] = (text.len(), None);
+            entries[index] = (text.len(), Some(ProjectionEdit::Figure(alignment)));
             continue;
         }
         let Some(index) = non_figures.next() else {

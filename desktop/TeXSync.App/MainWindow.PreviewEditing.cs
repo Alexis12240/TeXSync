@@ -57,10 +57,10 @@ public sealed partial class MainWindow
             revision = changed.Revision;
             academicElements = document.ReadAcademicElements();
             return changed.Text;
-        }, original.Length);
+        }, original.Length, linkSelection: () => LinkSourceSelection(asset: asset, row: row, column: column));
     }
 
-    private void StartPreviewEdit(DocumentPane pane, TextBox field, string original, Action remove, Func<string, string> apply, int caret, Func<uint>? getPastePosition = null)
+    private void StartPreviewEdit(DocumentPane pane, TextBox field, string original, Action remove, Func<string, string> apply, int caret, Func<uint>? getPastePosition = null, Action? linkSelection = null)
     {
         var published = WithLf(original);
         bool Publish(string value)
@@ -93,12 +93,16 @@ public sealed partial class MainWindow
             Publish(commit ? WithLf(field.Text) : WithLf(original));
             finishPreviewEdit = null;
             previewEditingPane = null;
+            wordEditField = null;
+            UpdateWordEditingActions(pane);
             remove();
             RefreshPane(pane);
         }
 
         finishPreviewEdit = Finish;
         previewEditingPane = textFocus = pane;
+        wordEditField = pane.View == DocumentView.Word ? field : null;
+        UpdateWordEditingActions(pane);
         previewInsertPoint = null;
         field.SelectionChanged += (_, _) =>
         {
@@ -106,12 +110,18 @@ public sealed partial class MainWindow
             {
                 previewInsertPoint = (pane, getPastePosition());
             }
+            if (finishPreviewEdit == Finish)
+            {
+                linkSelection?.Invoke();
+                UpdateWordEditingActions(pane);
+            }
         };
         field.TextChanged += (_, _) =>
         {
             if (finishPreviewEdit == Finish && Publish(WithLf(field.Text)))
             {
                 FileStatus.Text = "";
+                linkSelection?.Invoke();
             }
         };
         if (getPastePosition is not null)
@@ -133,6 +143,8 @@ public sealed partial class MainWindow
                     {
                         finishPreviewEdit = null;
                         previewEditingPane = null;
+                        wordEditField = null;
+                        UpdateWordEditingActions(pane);
                         remove();
                         NavigatePdf(pane, pane.RequestedPage + 1);
                         RefreshPane(pane);

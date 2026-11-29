@@ -33,6 +33,7 @@ pub enum AcademicBlock {
     Figure {
         caption: String,
         bytes: Vec<u8>,
+        alignment: FigureAlignment,
     },
     Equation(Formula),
     Table(Vec<Vec<String>>),
@@ -45,9 +46,28 @@ pub enum AcademicBlock {
     },
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FigureAlignment {
+    Left,
+    #[default]
+    Center,
+    Right,
+}
+
+impl FigureAlignment {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Center => "center",
+            Self::Right => "right",
+        }
+    }
+}
+
 pub enum ProjectionEdit {
     Equation(Formula),
     Table(Vec<Vec<String>>),
+    Figure(FigureAlignment),
 }
 
 #[derive(Clone, Copy)]
@@ -104,7 +124,7 @@ impl AcademicBlock {
 
     fn validate(&self) -> Result<(), InvalidDelta> {
         let valid = match self {
-            Self::Figure { caption, bytes } => {
+            Self::Figure { caption, bytes, .. } => {
                 valid_text(caption)
                     && bytes.len() <= MAX_IMAGE_BYTES
                     && Self::image_format(bytes).is_some()
@@ -217,11 +237,18 @@ impl Document {
             .put(&entry, "anchor", anchor.to_bytes())
             .expect("academic entry must be writable");
         let (kind, fields) = match block {
-            AcademicBlock::Figure { caption, bytes } => {
+            AcademicBlock::Figure {
+                caption,
+                bytes,
+                alignment,
+            } => {
                 engine
                     .put(&entry, "bytes", bytes)
                     .expect("academic entry must be writable");
-                ("figure", vec![("caption", caption)])
+                (
+                    "figure",
+                    vec![("caption", caption), ("alignment", alignment.name().into())],
+                )
             }
             AcademicBlock::Equation(formula) => formula_fields(formula),
             AcademicBlock::Table(rows) => (
@@ -299,6 +326,20 @@ impl Document {
                 candidate
                     .put(&entry, "anchor", anchor.to_bytes())
                     .map_err(|_| InvalidDelta)?;
+            }
+            if let Some(ProjectionEdit::Figure(alignment)) = &edit {
+                let AcademicBlock::Figure {
+                    alignment: previous,
+                    ..
+                } = &item.block
+                else {
+                    return Err(InvalidDelta);
+                };
+                if previous != alignment {
+                    candidate
+                        .put(&entry, "alignment", alignment.name())
+                        .map_err(|_| InvalidDelta)?;
+                }
             }
             if let Some(ProjectionEdit::Table(rows)) = &edit {
                 let AcademicBlock::Table(previous) = &item.block else {
@@ -436,6 +477,34 @@ impl Document {
         Ok(())
     }
 
+    pub fn align_figure(
+        &mut self,
+        index: usize,
+        alignment: FigureAlignment,
+    ) -> Result<(), InvalidDelta> {
+        let Some(AcademicBlock::Figure {
+            alignment: previous,
+            ..
+        }) = self.academic.get(index).map(|item| &item.block)
+        else {
+            return Err(InvalidDelta);
+        };
+        if *previous == alignment {
+            return Ok(());
+        }
+        let entry = self
+            .engine
+            .get(&self.academic_list, index)
+            .map_err(|_| InvalidDelta)?
+            .ok_or(InvalidDelta)?
+            .1;
+        self.engine
+            .put(&entry, "alignment", alignment.name())
+            .map_err(|_| InvalidDelta)?;
+        self.commit_academic();
+        Ok(())
+    }
+
     pub fn replace_figure(&mut self, index: usize, bytes: Vec<u8>) -> Result<(), InvalidDelta> {
         let Some(AcademicItem {
             block: AcademicBlock::Figure {
@@ -545,6 +614,12 @@ pub(super) fn read_academic(
                 AcademicBlock::Figure {
                     caption: field("caption")?,
                     bytes,
+                    alignment: match optional_string(engine, entry, "alignment")?.as_str() {
+                        "left" => FigureAlignment::Left,
+                        "" | "center" => FigureAlignment::Center,
+                        "right" => FigureAlignment::Right,
+                        _ => return Err(InvalidDelta),
+                    },
                 }
             }
             "expression" => {

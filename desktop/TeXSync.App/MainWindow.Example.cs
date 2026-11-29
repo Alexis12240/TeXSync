@@ -134,12 +134,28 @@ public sealed partial class MainWindow
                 }
                 else
                 {
-                    foreach (var citation in academicElements.OfType<TeXSync.Interop.AcademicElement.Citation>())
+                    if (externalLatex && latexDraft is { } source)
                     {
-                        NavigationBody.Children.Add(Frame(Label($"{citation.Author} ({citation.Year})\n{citation.Title}", 12, ink),
-                            surface, new Thickness(9)));
+                        foreach (System.Text.RegularExpressions.Match reference in System.Text.RegularExpressions.Regex.Matches(
+                            source, @"(?m)^[ \t]*\\bibitem(?:\[[^\r\n\]]*\])?\{([^{}\r\n]+)\}([^\r\n]*)"))
+                        {
+                            var detail = reference.Groups[2].Value.Trim().Replace(@"\textit{", "", StringComparison.Ordinal)
+                                .Replace("}", "", StringComparison.Ordinal);
+                            var link = QuietAction(detail.Length == 0 ? reference.Groups[1].Value : detail);
+                            var line = 1u + (uint)source.AsSpan(0, reference.Index).Count('\n');
+                            link.Click += (_, _) => HighlightSourceLine(source, line);
+                            NavigationBody.Children.Add(link);
+                        }
                     }
-                    var add = QuietAction("+ Agregar referencia");
+                    else
+                    {
+                        foreach (var citation in academicElements.OfType<TeXSync.Interop.AcademicElement.Citation>())
+                        {
+                            NavigationBody.Children.Add(Frame(Label($"{citation.Author} ({citation.Year})\n{citation.Title}", 12, ink),
+                                surface, new Thickness(9)));
+                        }
+                    }
+                    var add = QuietAction("+ Insertar cita");
                     add.Click += OnInsertCitation;
                     NavigationBody.Children.Add(add);
                 }
@@ -178,6 +194,18 @@ public sealed partial class MainWindow
                 button.Foreground = index == selectedBlock ? accent : muted;
                 button.HorizontalContentAlignment = HorizontalAlignment.Left;
                 button.Click += (_, _) => SelectExampleBlock(selected);
+                body.Children.Add(button);
+            }
+        }
+        else if (externalLatex && latexDraft is { } source)
+        {
+            foreach (System.Text.RegularExpressions.Match heading in System.Text.RegularExpressions.Regex.Matches(
+                source, @"(?m)^[ \t]*\\(?:section|subsection|subsubsection|frametitle)\*?\{([^{}\r\n]+)\}"))
+            {
+                var button = QuietAction(heading.Groups[1].Value);
+                var line = 1u + (uint)source.AsSpan(0, heading.Index).Count('\n');
+                button.HorizontalContentAlignment = HorizontalAlignment.Left;
+                button.Click += (_, _) => HighlightSourceLine(source, line);
                 body.Children.Add(button);
             }
         }
