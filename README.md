@@ -39,6 +39,10 @@ El esquema FlatBuffers se comparte entre Rust y C#. MSBuild genera C# durante la
 
 La **vista previa PDF** pagina el texto en A4. Haz clic en una línea para editar su contenido y usa los botones de página para recorrer el documento. **Exportar texto → Documento PDF** genera un PDF vectorial y seleccionable con la misma paginación. Este flujo utiliza la fuente Georgia de Windows y, si falta algún carácter en la fuente, conserva el archivo de destino y muestra el error.
 
+## Inicio de Fase 3
+
+El cuerpo de texto usa un CRDT dentro de `texsync-ir`. Las pruebas de `texsync-sync` bifurcan el mismo documento, aplican cambios a cada réplica y comprueban que converjan al intercambiar los cambios ausentes. El [ADR de convergencia](docs/adr/ADR-0002-convergencia-de-texto.md) registra el contrato en memoria.
+
 ## Verificación local
 
 Desde la raíz de TeXSync, compila y ejecuta la herramienta local.

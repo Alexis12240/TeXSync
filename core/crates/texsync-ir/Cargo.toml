@@ -6,3 +6,6 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+automerge = { version = "0.12.0", features = ["utf8-indexing"] }
