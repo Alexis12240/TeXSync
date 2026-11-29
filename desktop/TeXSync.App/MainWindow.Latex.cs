@@ -62,7 +62,7 @@ public sealed partial class MainWindow
         if (latexSyncTimer is null)
         {
             latexSyncTimer = DispatcherQueue.CreateTimer();
-            latexSyncTimer.Interval = TimeSpan.FromMilliseconds(700);
+            latexSyncTimer.Interval = TimeSpan.FromMilliseconds(350);
             latexSyncTimer.IsRepeating = false;
             latexSyncTimer.Tick += async (_, _) =>
             {

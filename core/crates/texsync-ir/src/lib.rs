@@ -11,9 +11,11 @@ use automerge::{
 
 const BODY: &str = "body";
 mod academic;
+mod math;
 pub use academic::{
     AcademicBlock, AcademicItem, Formula, ImageFormat, MAX_IMAGE_BYTES, SUBSCRIPTS, SUPERSCRIPTS,
 };
+pub use math::{MathAtom, math_label};
 
 /// Causal frontier of the document. The replication engine owns the encoding.
 #[derive(Debug, PartialEq, Eq)]

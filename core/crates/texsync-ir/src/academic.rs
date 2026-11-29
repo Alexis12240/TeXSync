@@ -1,7 +1,8 @@
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Cursor, MoveCursor, ObjId, ObjType, ReadDoc, ScalarValue, Value};
 
-use crate::{Document, InvalidDelta};
+use crate::math::valid_math_tree;
+use crate::{Document, InvalidDelta, MathAtom, math_label};
 
 pub(super) const CONTENT: &str = "academic_content";
 const MAX_ITEMS: usize = 128;
@@ -11,6 +12,7 @@ const MAX_MEDIA_BYTES: usize = 24 * 1024 * 1024;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Formula {
     Expression(String),
+    Composition(Vec<MathAtom>),
     Fraction {
         numerator: String,
         denominator: String,
@@ -60,6 +62,7 @@ impl AcademicBlock {
                 Formula::Expression(expression) | Formula::SquareRoot(expression) => {
                     valid_math(expression)
                 }
+                Formula::Composition(atoms) => valid_math_tree(atoms),
                 Formula::Fraction {
                     numerator,
                     denominator,
@@ -83,7 +86,7 @@ impl AcademicBlock {
 pub const SUPERSCRIPTS: &str = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 pub const SUBSCRIPTS: &str = "₀₁₂₃₄₅₆₇₈₉";
 
-fn is_math_symbol(c: char) -> bool {
+pub(crate) fn is_math_symbol(c: char) -> bool {
     c.is_ascii_alphanumeric()
         || " +-−=()[]/.,:!<>".contains(c)
         || SUPERSCRIPTS.contains(c)
@@ -215,6 +218,11 @@ impl Document {
                     return Err(InvalidDelta);
                 };
                 if &formula != current {
+                    if matches!(current, Formula::Composition(_))
+                        && !matches!(formula, Formula::Composition(_))
+                    {
+                        candidate.delete(&entry, "math").map_err(|_| InvalidDelta)?;
+                    }
                     let (kind, values) = formula_fields(formula);
                     candidate
                         .put(&entry, "kind", kind)
@@ -372,7 +380,9 @@ pub(super) fn read_academic(
                     bytes,
                 }
             }
-            "expression" => AcademicBlock::Equation(Formula::Expression(field("expression")?)),
+            "expression" => {
+                AcademicBlock::Equation(read_expression(engine, entry, field("expression")?)?)
+            }
             "fraction" => AcademicBlock::Equation(Formula::Fraction {
                 numerator: field("expression")?,
                 denominator: field("denominator")?,
@@ -420,7 +430,12 @@ fn make_anchor(
     text: &str,
     position: usize,
 ) -> Result<Cursor, InvalidDelta> {
-    match text[..position].char_indices().next_back() {
+    match text
+        .get(..position)
+        .ok_or(InvalidDelta)?
+        .char_indices()
+        .next_back()
+    {
         Some((left, _)) => engine
             .get_cursor_moving(body, left, None, MoveCursor::Before)
             .map_err(|_| InvalidDelta),
@@ -431,6 +446,16 @@ fn make_anchor(
 fn formula_fields(formula: Formula) -> (&'static str, Vec<(&'static str, String)>) {
     match formula {
         Formula::Expression(expression) => ("expression", vec![("expression", expression)]),
+        Formula::Composition(atoms) => (
+            "expression",
+            vec![
+                ("expression", compatibility_label(&atoms)),
+                (
+                    "math",
+                    serde_json::to_string(&atoms).expect("math atoms serialize to JSON"),
+                ),
+            ],
+        ),
         Formula::Fraction {
             numerator,
             denominator,
@@ -440,6 +465,47 @@ fn formula_fields(formula: Formula) -> (&'static str, Vec<(&'static str, String)
         ),
         Formula::SquareRoot(radicand) => ("root", vec![("expression", radicand)]),
     }
+}
+
+fn compatibility_label(atoms: &[MathAtom]) -> String {
+    math_label(atoms)
+        .chars()
+        .map(|c| match c {
+            'ₚ' => 'p',
+            'ᵢ' => 'i',
+            '√' => 'R',
+            _ => c,
+        })
+        .collect()
+}
+
+fn read_expression(
+    engine: &AutoCommit,
+    entry: &ObjId,
+    expression: String,
+) -> Result<Formula, InvalidDelta> {
+    let values = engine.get_all(entry, "math").map_err(|_| InvalidDelta)?;
+    if values.is_empty() {
+        return Ok(Formula::Expression(expression));
+    }
+    let [(Value::Scalar(value), _)] = &values[..] else {
+        return Err(InvalidDelta);
+    };
+    let ScalarValue::Str(data) = value.as_ref() else {
+        return Err(InvalidDelta);
+    };
+    if data.len() > 24 * 1024 {
+        return Err(InvalidDelta);
+    }
+    let atoms: Vec<MathAtom> = serde_json::from_str(data).map_err(|_| InvalidDelta)?;
+    if !valid_math_tree(&atoms) {
+        return Err(InvalidDelta);
+    }
+    // Older editors can still replace the linear expression without knowing this field.
+    if compatibility_label(&atoms) != expression {
+        return Ok(Formula::Expression(expression));
+    }
+    Ok(Formula::Composition(atoms))
 }
 
 fn string(engine: &AutoCommit, entry: &ObjId, key: &str) -> Result<String, InvalidDelta> {

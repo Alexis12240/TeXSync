@@ -79,6 +79,19 @@ pub(super) fn read(document: &Document) -> TsByteSlice {
                     Some(builder.create_vector(bytes)),
                 ),
                 AcademicBlock::Equation(formula) => match formula {
+                    Formula::Composition(atoms) => {
+                        let label = texsync_ir::math_label(atoms);
+                        let primary = builder.create_string(&label);
+                        return wire::AcademicEntry::create(
+                            &mut builder,
+                            &wire::AcademicEntryArgs {
+                                kind: wire::AcademicKind::Equation,
+                                primary: Some(primary),
+                                position: item.position as u32,
+                                ..Default::default()
+                            },
+                        );
+                    }
                     Formula::Expression(expression) => {
                         (wire::AcademicKind::Equation, expression, None, None, None)
                     }

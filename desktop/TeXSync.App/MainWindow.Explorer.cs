@@ -12,7 +12,7 @@ public sealed partial class MainWindow
     private void RenderProjectFiles()
     {
         NavigationBody.Children.Add(Label(showExample ? "Tesis de demostración" : workingTitle, 12, ink, bold: true));
-        NavigationBody.Children.Add(ExplorerItem("documento.tex", "\uE943", (_, _) => OpenSource()));
+        NavigationBody.Children.Add(ExplorerItem("documento.tex", null, (_, _) => OpenSource()));
 
         if (showExample)
         {
@@ -32,10 +32,10 @@ public sealed partial class MainWindow
             var fileName = figure.LatexPath[(figure.LatexPath.LastIndexOf('/') + 1)..];
             var row = ExplorerItem(fileName, "\uEB9F", (_, _) =>
             {
-                var preview = thumbnails.TryGetValue(asset, out var source)
+                var preview = thumbnails.TryGetValue(asset, out var thumbnail)
                     ? (UIElement)new Image
                     {
-                        Source = source, MaxWidth = 540, MaxHeight = 410,
+                        Source = thumbnail, MaxWidth = 540, MaxHeight = 410,
                         Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform,
                     }
                     : Label("Vista previa no disponible.", 12, muted);
@@ -77,7 +77,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private Button ExplorerItem(string title, string glyph, RoutedEventHandler invoke)
+    private Button ExplorerItem(string title, string? glyph, RoutedEventHandler invoke)
     {
         var button = QuietAction(title);
         button.Content = ExplorerLabel(title, glyph);
@@ -87,16 +87,19 @@ public sealed partial class MainWindow
         return button;
     }
 
-    private Grid ExplorerLabel(string title, string glyph)
+    private Grid ExplorerLabel(string title, string? glyph)
     {
         var row = new Grid { ColumnSpacing = 7 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var icon = new FontIcon { Glyph = glyph, FontSize = 13, Foreground = accent };
-        if (glyph == "∑")
-        {
-            icon.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe UI");
-        }
+        IconElement icon = glyph is null
+            ? new ImageIcon
+            {
+                Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/FormatLatex.png")),
+                Width = 16, Height = 16,
+            }
+            : new FontIcon { Glyph = glyph, FontSize = 13, Foreground = accent,
+                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(glyph == "∑" ? "Segoe UI" : "Segoe Fluent Icons") };
         row.Children.Add(icon);
         var label = new TextBlock
         {

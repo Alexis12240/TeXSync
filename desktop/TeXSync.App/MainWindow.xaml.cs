@@ -150,7 +150,7 @@ public sealed partial class MainWindow : Window
         presentation = null;
         foreach (var pane in panes)
         {
-            if (pane.View != DocumentView.Visual)
+            if (pane.View != DocumentView.Visual && pane != previewEditingPane)
             {
                 RefreshPane(pane);
             }
@@ -398,7 +398,7 @@ public sealed partial class MainWindow : Window
         ExportPresentation.IsEnabled = showExample || CanExportFormat(".pptx");
         ExportPdf.IsEnabled = showExample || CanExportFormat(".pdf");
         DocumentTitle.IsReadOnly = fileOperation;
-        RenameTitle.IsEnabled = !fileOperation && !showExample;
+        RenameTitle.IsEnabled = RenameProjectItem.IsEnabled = !fileOperation && !showExample;
         foreach (var pane in panes)
         {
             pane.InsertButton.IsEnabled = !fileOperation;

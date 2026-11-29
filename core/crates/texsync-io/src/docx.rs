@@ -2,7 +2,7 @@ use std::io::{self, Read, Seek, Write};
 use std::path::Path;
 
 use roxmltree::Node;
-use texsync_ir::{AcademicBlock, Document, Formula};
+use texsync_ir::{AcademicBlock, Document, Formula, MathAtom};
 use zip::{ZipArchive, ZipWriter};
 
 use super::office::{
@@ -155,6 +155,7 @@ fn write_formula(xml: &mut String, formula: &Formula) -> io::Result<()> {
     xml.push_str("<m:oMath>");
     match formula {
         Formula::Expression(expression) => write_math_run(xml, expression)?,
+        Formula::Composition(atoms) => write_math_atoms(xml, atoms)?,
         Formula::Fraction {
             numerator,
             denominator,
@@ -172,6 +173,51 @@ fn write_formula(xml: &mut String, formula: &Formula) -> io::Result<()> {
         }
     }
     xml.push_str("</m:oMath>");
+    Ok(())
+}
+
+fn write_math_atoms(xml: &mut String, atoms: &[MathAtom]) -> io::Result<()> {
+    for atom in atoms {
+        match atom {
+            MathAtom::Symbol(symbol) => write_math_run(xml, &symbol.to_string())?,
+            MathAtom::Group(items) => write_math_atoms(xml, items)?,
+            MathAtom::Fraction(top, bottom) => {
+                xml.push_str("<m:f><m:num>");
+                write_math_atoms(xml, top)?;
+                xml.push_str("</m:num><m:den>");
+                write_math_atoms(xml, bottom)?;
+                xml.push_str("</m:den></m:f>");
+            }
+            MathAtom::Root(items) => {
+                xml.push_str(r#"<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/><m:e>"#);
+                write_math_atoms(xml, items)?;
+                xml.push_str("</m:e></m:rad>");
+            }
+            MathAtom::Script { base, lower, upper } => {
+                let (open, close) = match (lower.is_some(), upper.is_some()) {
+                    (true, true) => ("<m:sSubSup>", "</m:sSubSup>"),
+                    (true, false) => ("<m:sSub>", "</m:sSub>"),
+                    (false, true) => ("<m:sSup>", "</m:sSup>"),
+                    (false, false) => return Err(invalid("invalid math script")),
+                };
+                xml.push_str(open);
+                xml.push_str("<m:e>");
+                write_math_atoms(xml, std::slice::from_ref(base.as_ref()))?;
+                xml.push_str("</m:e>");
+                if let Some(items) = lower {
+                    xml.push_str("<m:sub>");
+                    write_math_atoms(xml, items)?;
+                    xml.push_str("</m:sub>");
+                }
+                if let Some(items) = upper {
+                    xml.push_str("<m:sup>");
+                    write_math_atoms(xml, items)?;
+                    xml.push_str("</m:sup>");
+                }
+                xml.push_str(close);
+            }
+        }
+    }
     Ok(())
 }
 

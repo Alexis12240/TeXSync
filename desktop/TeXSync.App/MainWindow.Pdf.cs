@@ -19,7 +19,9 @@ public sealed partial class MainWindow
     };
     // The current paginated layout uses a fixed 48-point margin.
     private const float PageMargin = 48;
-    private static float PageOffset(DocumentPane pane) => pane.View == DocumentView.Word ? 35 : 12;
+    private bool showWordRuler = true;
+    private bool HasWordRuler(DocumentPane pane) => pane.View == DocumentView.Word && showWordRuler;
+    private float PageOffset(DocumentPane pane) => HasWordRuler(pane) ? 30 : 12;
 
     private float PdfScale(DocumentPane pane, float pageWidth, float pageHeight)
     {
@@ -90,30 +92,33 @@ public sealed partial class MainWindow
         PlacePdfFigures(pane, frame, scale);
         var drawing = args.DrawingSession;
         var original = drawing.Transform;
-        if (pane.View == DocumentView.Word)
+        if (HasWordRuler(pane))
         {
             var left = pane.PdfTransform.M31;
             var width = frame.Width * scale;
-            var rulerTop = pane.PdfTransform.M32 - 22;
+            var rulerTop = pane.PdfTransform.M32 - 18;
             var inset = PageMargin * scale;
-            drawing.FillRectangle(left, rulerTop, width, 18, paperBackground.Color);
-            if (inset > 0)
+            drawing.FillRectangle(left, rulerTop, width, 17, paperBackground.Color);
+            drawing.FillRectangle(left, rulerTop, inset, 17, paperBorder.Color);
+            drawing.FillRectangle(left + width - inset, rulerTop, inset, 17, paperBorder.Color);
+            drawing.DrawRectangle(left, rulerTop, width, 17, paperBorder.Color);
+            const float halfCentimeter = 36f / 2.54f;
+            using var rulerText = new CanvasTextFormat
             {
-                drawing.FillRectangle(left, rulerTop, inset, 18, paperBorder.Color);
-                drawing.FillRectangle(left + width - inset, rulerTop, inset, 18, paperBorder.Color);
-            }
-            drawing.DrawRectangle(left, rulerTop, width, 18, paperBorder.Color);
-            const float pointsPerCentimeter = 72f / 2.54f;
-            using var rulerText = new CanvasTextFormat { FontFamily = "Segoe UI", FontSize = 8 };
-            for (var tick = 0; tick * pointsPerCentimeter / 2 < frame.Width; tick++)
+                FontFamily = "Segoe UI", FontSize = 8,
+                HorizontalAlignment = CanvasHorizontalAlignment.Center,
+            };
+            var last = (frame.Width - 2 * PageMargin) / halfCentimeter;
+            for (var tick = 0; tick <= last; tick++)
             {
-                var x = left + tick * pointsPerCentimeter * scale / 2;
-                drawing.DrawLine(x, rulerTop + (tick % 2 == 0 ? 10 : 13), x, rulerTop + 17, paperMuted.Color);
-                if (tick % 2 == 0 && tick > 0)
+                var x = left + inset + tick * halfCentimeter * scale;
+                drawing.DrawLine(x, rulerTop + (tick % 2 == 0 ? 9 : 13), x, rulerTop + 16, paperMuted.Color);
+                if (tick % (scale >= .65f ? 2 : 4) == 0)
                 {
-                    drawing.DrawText((tick / 2).ToString(), x + 2, rulerTop, paperMuted.Color, rulerText);
+                    drawing.DrawText((tick / 2).ToString(), x, rulerTop, paperMuted.Color, rulerText);
                 }
             }
+            drawing.DrawLine(left + width - inset, rulerTop, left + width - inset, rulerTop + 17, paperMuted.Color);
         }
         drawing.Transform = pane.PdfTransform;
         try
@@ -203,31 +208,49 @@ public sealed partial class MainWindow
         try
         {
             var selection = document.HitTestPdf(page, position.X, position.Y);
+            if (selection is null && position.X >= PageMargin && position.X <= page.Width - PageMargin)
+            {
+                selection = document.HitTestPdf(page, PageMargin + 0.5f, position.Y);
+            }
             var row = page.Rows.OrderBy(candidate => Math.Abs(candidate.Baseline - page.FontSize / 2 - position.Y)).FirstOrDefault();
+            var left = row.X > 0 ? row.X : PageMargin;
+            var top = row.Baseline > 0 ? row.Baseline - page.FontSize : PageMargin;
+            var appendParagraph = false;
             if (selection is null)
             {
                 var rendered = document.Render(page.Width);
-                if (rendered.Text.Length != 0 || rendered.Revision != page.Revision)
+                var lastBaseline = page.Rows.Select(row => row.Baseline).DefaultIfEmpty().Max();
+                if (rendered.Revision != page.Revision || rendered.Text.Length > 0 &&
+                    (page.Page + 1 != page.Count || position.Y < lastBaseline + page.FontSize))
                 {
                     return;
                 }
-                selection = new PdfTextSelection(page.Revision, 0, 0, "");
+                var end = (uint)System.Text.Encoding.UTF8.GetByteCount(rendered.Text);
+                selection = new PdfTextSelection(page.Revision, end, end, "");
+                appendParagraph = end > 0;
+                left = PageMargin;
+                top = appendParagraph ? Math.Min(lastBaseline + page.FontSize / 2, page.Height - PageMargin - page.FontSize)
+                    : PageMargin;
             }
 
             var target = selection.Value;
             var scale = pane.PdfTransform.M11;
-            var left = selection.Value.Text.Length == 0 ? PageMargin : row.X;
-            var top = row.Baseline > 0 ? row.Baseline - page.FontSize : PageMargin;
             var origin = Vector2.Transform(new Vector2(left, top), pane.PdfTransform);
             var field = PreviewTextField(target.Text, Math.Max(8, page.FontSize * scale), "Texto de la página");
             field.Width = Math.Max(24, (page.Width - 2 * left) * scale);
             field.MaxHeight = Math.Max(24, (page.Height - top) * scale);
             Canvas.SetLeft(field, origin.X - 4);
             Canvas.SetTop(field, origin.Y - 1);
+            StartPreviewEdit(pane, field, target.Text, () => pane.PageTextEdit.Children.Remove(field), value =>
+            {
+                var replacement = appendParagraph && value.Length > 0 ? "\n" + value : value;
+                var changed = document.UpdatePdfText(target, replacement);
+                target = new PdfTextSelection(changed.Revision, target.Start,
+                    target.Start + (uint)System.Text.Encoding.UTF8.GetByteCount(replacement), replacement);
+                return changed.Text;
+            }, target.Text.Length);
             pane.PageTextEdit.Children.Add(field);
             args.Handled = true;
-            StartPreviewEdit(field, target.Text, () => pane.PageTextEdit.Children.Remove(field),
-                value => document.ReplacePdfText(target, value), target.Text.Length);
         }
         catch (InvalidOperationException error)
         {

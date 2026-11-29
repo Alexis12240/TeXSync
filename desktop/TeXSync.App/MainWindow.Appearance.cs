@@ -159,8 +159,8 @@ public sealed partial class MainWindow
 
         void SizePanel()
         {
-            frame.Width = Math.Min(820, Math.Max(0, Root.ActualWidth - 28));
-            frame.Height = Math.Min(570, Math.Max(0, Root.ActualHeight - 28));
+            frame.Width = Math.Min(790, Math.Max(0, Root.ActualWidth - 28));
+            frame.Height = Math.Min(550, Math.Max(0, Root.ActualHeight - 28));
             panel.ColumnDefinitions[0].Width = new GridLength(frame.Width >= 650 ? 208 : 172);
         }
         void Close()
@@ -342,13 +342,34 @@ public sealed partial class MainWindow
         fontCards.ColumnDefinitions.Add(new ColumnDefinition());
         settings.Children.Add(fontCards);
         AddFont("Fuente del código LaTeX", codeNames, codeFont, codeSize, 10, 26, @"\frac{a+b}{2}", true);
-        AddFont("Fuente del editor visual", writingNames, writingFont, writingSize, 12, 32,
+        var documentFont = AddFont("Fuente del editor visual", writingNames, writingFont, writingSize, 12, 32,
             "El modelo describe el movimiento del sistema.", false);
+        var search = new AutoSuggestBox { PlaceholderText = "Buscar fuentes de Windows", QueryIcon = new SymbolIcon(Symbol.Find) };
+        search.TextChanged += (_, args) =>
+        {
+            if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+            {
+                search.ItemsSource = search.Text.Length == 0 ? Array.Empty<string>() :
+                    writingNames.Where(name => name.Contains(search.Text.Trim(), StringComparison.CurrentCultureIgnoreCase))
+                        .Take(12).ToArray();
+            }
+        };
+        search.QuerySubmitted += (_, args) =>
+        {
+            var choice = args.ChosenSuggestion as string ?? args.QueryText.Trim();
+            var index = Array.FindIndex(writingNames, name => name.Equals(choice, StringComparison.CurrentCultureIgnoreCase));
+            if (index >= 0)
+            {
+                documentFont.SelectedIndex = index;
+                search.Text = writingNames[index];
+            }
+        };
+        settings.Children.Add(Rule());
         settings.Children.Add(Label("Fuentes instaladas en Windows", 13, ink, bold: true));
-        settings.Children.Add(Label("Las fuentes de los selectores ya están disponibles sin conexión.", 12, muted));
+        settings.Children.Add(search);
         return settings;
 
-        void AddFont(string title, string[] names, string current, double value, double min, double max, string sample, bool source)
+        ComboBox AddFont(string title, string[] names, string current, double value, double min, double max, string sample, bool source)
         {
             var font = SettingsChoice(title, names, Array.IndexOf(names, current));
             var size = FontSizeChoice("Tamaño", value, min, max);
@@ -382,6 +403,7 @@ public sealed partial class MainWindow
             var frame = Frame(card, chrome, new Thickness(12));
             Grid.SetColumn(frame, source ? 0 : 1);
             fontCards.Children.Add(frame);
+            return font;
         }
     }
 
@@ -409,6 +431,16 @@ public sealed partial class MainWindow
             directPreviewEditing = edit.IsOn;
             UpdateActions();
         };
+        var ruler = SettingsToggle(showWordRuler);
+        ruler.Toggled += (_, _) =>
+        {
+            showWordRuler = ruler.IsOn;
+            foreach (var pane in panes.Where(pane => pane.View == DocumentView.Word))
+            {
+                ResizePdf(pane);
+                pane.PdfCanvas.Invalidate();
+            }
+        };
         var language = SettingsChoice("", ["Español", "Inglés"], reviewLanguage);
         var review = SettingsToggle(reviewEnabled);
         language.IsEnabled = reviewEnabled;
@@ -426,6 +458,7 @@ public sealed partial class MainWindow
             SettingsRow("Vista predeterminada al abrir", "Elige los paneles de un proyecto nuevo.", views),
             SettingsRow("Guardado automático local", "Guarda los cambios después del primer guardado del proyecto.", save),
             SettingsRow("Edición directa sobre la vista previa", "Haz clic en la página o en la diapositiva para escribir.", edit),
+            SettingsRow("Regla de Word", "Muestra la medida de la zona de escritura en centímetros.", ruler),
             SettingsRow("Revisión automática de LaTeX", "Muestra avisos en el editor mientras escribes.", review),
             SettingsRow("Idioma de corrección", "Se aplica cuando TeXtidote está disponible.", language));
     }

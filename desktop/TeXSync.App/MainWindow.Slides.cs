@@ -122,8 +122,13 @@ public sealed partial class MainWindow
         var original = snapshot.Slides[index];
         var field = PreviewTextField(original, 29, "Texto de la diapositiva");
         field.MinHeight = 200;
+        var revision = snapshot.Revision;
+        StartPreviewEdit(pane, field, original, () => frame.Child = body, value =>
+        {
+            var changed = document.UpdateSlideText(revision, (uint)index, value);
+            revision = changed.Revision;
+            return changed.Text;
+        }, original.Length);
         frame.Child = field;
-        StartPreviewEdit(field, original, () => frame.Child = body,
-            value => document.EditPresentationSlide(snapshot.Revision, (uint)index, value), original.Length);
     }
 }

@@ -8,6 +8,7 @@ namespace TeXSync.App;
 public sealed partial class MainWindow
 {
     private Action<bool>? finishPreviewEdit;
+    private DocumentPane? previewEditingPane;
     private bool directPreviewEditing = true;
 
     private bool CanStartPreviewEdit()
@@ -35,38 +36,56 @@ public sealed partial class MainWindow
             RequestedTheme = darkTheme && !keepWhitePaper ? ElementTheme.Dark : ElementTheme.Light,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(field, name);
-        ToolTipService.SetToolTip(field, "Ctrl+Intro para aplicar · Esc para cancelar");
+        ToolTipService.SetToolTip(field, "Cambios en vivo · Esc para restaurar el texto inicial");
         return field;
     }
 
-    private void StartPreviewEdit(TextBox field, string original, Action remove, Func<string, string> apply, int caret)
+    private void StartPreviewEdit(DocumentPane pane, TextBox field, string original, Action remove, Func<string, string> apply, int caret)
     {
+        var published = WithLf(original);
+        bool Publish(string value)
+        {
+            if (value == published)
+            {
+                return true;
+            }
+            try
+            {
+                UpdateEditors(apply(value));
+                published = value;
+                MarkProjectChanged();
+                RefreshPanelsAfterEdit();
+                return true;
+            }
+            catch (InvalidOperationException error)
+            {
+                FileStatus.Text = error.Message;
+                return false;
+            }
+        }
+
         void Finish(bool commit)
         {
             if (finishPreviewEdit != Finish)
             {
                 return;
             }
+            Publish(commit ? WithLf(field.Text) : WithLf(original));
             finishPreviewEdit = null;
-            var value = WithLf(field.Text);
+            previewEditingPane = null;
             remove();
-            if (!commit || value == WithLf(original))
-            {
-                return;
-            }
-            try
-            {
-                UpdateEditors(apply(value));
-                MarkProjectChanged();
-                RefreshPanelsAfterEdit();
-                FileStatus.Text = "Texto actualizado.";
-            }
-            catch (InvalidOperationException error)
-            {
-                FileStatus.Text = error.Message;
-            }
+            RefreshPane(pane);
         }
+
         finishPreviewEdit = Finish;
+        previewEditingPane = pane;
+        field.TextChanged += (_, _) =>
+        {
+            if (finishPreviewEdit == Finish && Publish(WithLf(field.Text)))
+            {
+                FileStatus.Text = "";
+            }
+        };
         field.LostFocus += (_, _) => Finish(true);
         field.PreviewKeyDown += (_, e) =>
         {
@@ -78,7 +97,13 @@ public sealed partial class MainWindow
                 Finish(e.Key != VirtualKey.Escape);
             }
         };
-        field.Focus(FocusState.Programmatic);
-        field.Select(Math.Clamp(caret, 0, field.Text.Length), 0);
+        field.Loaded += (_, _) =>
+        {
+            if (finishPreviewEdit == Finish)
+            {
+                field.Focus(FocusState.Programmatic);
+                field.Select(Math.Clamp(caret, 0, field.Text.Length), 0);
+            }
+        };
     }
 }

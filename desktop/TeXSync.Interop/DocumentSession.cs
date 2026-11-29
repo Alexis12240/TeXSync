@@ -72,14 +72,16 @@ public sealed partial class DocumentSession : IDisposable
                 : null;
         });
 
-    public string ReplacePdfText(PdfTextSelection selection, string text) =>
+    public string ReplacePdfText(PdfTextSelection selection, string text) => UpdatePdfText(selection, text).Text;
+
+    public (ulong Revision, string Text) UpdatePdfText(PdfTextSelection selection, string text) =>
         Dispatch(new Payload(new ReplaceText
         {
             Revision = selection.Revision,
             Start = selection.Start,
             End = selection.End,
             Text = text,
-        }), static change => change.DocumentText ?? throw UnexpectedPayload());
+        }), static change => (change.Revision, change.DocumentText ?? throw UnexpectedPayload()));
 
     private T Dispatch<T>(Payload payload, Func<ChangeEvent, T> read) =>
         DispatchPayload(payload, response => response.TryGet(out ChangeEvent? change)

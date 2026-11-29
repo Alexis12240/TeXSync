@@ -16,9 +16,11 @@ public sealed partial class DocumentSession
             return new PresentationSlides(content.Revision, Array.AsReadOnly(content.Slides.ToArray()));
         });
 
-    public string EditPresentationSlide(ulong revision, uint index, string text) =>
+    public string EditPresentationSlide(ulong revision, uint index, string text) => UpdateSlideText(revision, index, text).Text;
+
+    public (ulong Revision, string Text) UpdateSlideText(ulong revision, uint index, string text) =>
         Dispatch(new Payload(new EditSlide { Revision = revision, Index = index, Text = text }), static change =>
             change.Diagnostic is { } diagnostic
                 ? throw new InvalidOperationException(diagnostic)
-                : change.DocumentText ?? throw UnexpectedPayload());
+                : (change.Revision, change.DocumentText ?? throw UnexpectedPayload()));
 }

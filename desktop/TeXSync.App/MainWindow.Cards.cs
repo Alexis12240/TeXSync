@@ -92,12 +92,12 @@ public sealed partial class MainWindow
                 }
                 var index = page.Children.IndexOf(text);
                 var field = PreviewTextField(original, 14 * scale, "Texto de Word");
-                page.Children[index] = field;
-                StartPreviewEdit(field, original, () => page.Children[index] = text, value =>
+                StartPreviewEdit(pane, field, original, () => page.Children[index] = text, value =>
                 {
                     document.SetText(value);
                     return value;
                 }, original.Length);
+                page.Children[index] = field;
             };
             for (var index = 0; index < academicElements.Count; index++)
             {

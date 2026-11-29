@@ -11,31 +11,27 @@
                 <ComboBox x:Name="ViewSelector" x:FieldModifier="internal" Grid.Column="1" MinWidth="0" MaxWidth="224"
                     Padding="7,2" MinHeight="28" FontSize="12" VerticalAlignment="Center">
                     <ComboBoxItem Content="Editor Visual (Sin código)"/>
-                    <ComboBoxItem Content="Código LaTeX (.tex)"/>
+                    <ComboBoxItem AutomationProperties.Name="Código LaTeX (.tex)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ImageIcon Source="ms-appx:///Assets/FormatLatex.png" Width="18" Height="16"/>
+                            <TextBlock Text="Código LaTeX (.tex)" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </ComboBoxItem>
                     <ComboBoxItem AutomationProperties.Name="Vista Word (.docx)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Border Width="22" Height="16" Background="#2C66BD" CornerRadius="3">
-                                <TextBlock Text="W" Foreground="White" FontSize="11" FontWeight="SemiBold"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
+                            <ImageIcon Source="ms-appx:///Assets/FormatWord.png" Width="18" Height="16"/>
                             <TextBlock Text="Vista Word (.docx)" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ComboBoxItem>
                     <ComboBoxItem AutomationProperties.Name="Vista PDF (.pdf)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Border Width="22" Height="16" Background="#C04444" CornerRadius="3">
-                                <TextBlock Text="PDF" Foreground="White" FontSize="8" FontWeight="SemiBold"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
+                            <ImageIcon Source="ms-appx:///Assets/FormatPdf.png" Width="18" Height="16"/>
                             <TextBlock Text="Vista PDF (.pdf)" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ComboBoxItem>
                     <ComboBoxItem AutomationProperties.Name="Vista PowerPoint (.pptx)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Border Width="22" Height="16" Background="#B84524" CornerRadius="3">
-                                <TextBlock Text="P" Foreground="White" FontSize="11" FontWeight="SemiBold"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
+                            <ImageIcon Source="ms-appx:///Assets/FormatPowerPoint.png" Width="18" Height="16"/>
                             <TextBlock Text="Vista PowerPoint (.pptx)" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ComboBoxItem>

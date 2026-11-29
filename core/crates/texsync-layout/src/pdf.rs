@@ -239,6 +239,11 @@ impl LineBuilder<'_> {
     fn equation(&self, formula: &Formula, lines: &mut Vec<Line>) -> io::Result<()> {
         let parts = match formula {
             Formula::Expression(expression) => vec![expression.clone()],
+            Formula::Composition(atoms) => vec![
+                texsync_ir::math_label(atoms)
+                    .replace('ₚ', "[p]")
+                    .replace('ᵢ', "[i]"),
+            ],
             Formula::SquareRoot(radicand) => vec![format!("√({radicand})")],
             Formula::Fraction {
                 numerator,

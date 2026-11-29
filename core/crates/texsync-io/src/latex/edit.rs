@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use texsync_ir::{AcademicBlock, Document, Formula, SUBSCRIPTS, SUPERSCRIPTS};
+use texsync_ir::{AcademicBlock, Document, Formula, MathAtom, SUBSCRIPTS, SUPERSCRIPTS};
 
 use super::{
     EQUATION_END, EQUATION_START, FIGURE_IMAGE, FIGURE_START, MATH_COMMANDS, PREAMBLE, block_order,
@@ -10,7 +10,22 @@ use super::{
 const MAX_SOURCE_BYTES: usize = 8 * 1024 * 1024;
 const TEXT_SYNTAX: &str = "Usa los escapes LaTeX del editor para caracteres especiales. Los comandos adicionales aún no son compatibles.";
 const FIGURE_SYNTAX: &str = "Mueve cada bloque de figura completo y conserva su ruta y su pie.";
-const MATH_SYNTAX: &str = "Revisa la ecuación. Se admiten expresiones simples, símbolos disponibles, superíndices y subíndices numéricos, fracciones y raíces cuadradas.";
+const MATH_SYNTAX: &str = "Revisa la ecuación. Se admiten símbolos, subíndices, superíndices, fracciones y raíces compatibles.";
+const EQUATION_OPEN: &str = "\\begin{equation}";
+const EQUATION_CLOSE: &str = "\\end{equation}";
+
+fn find_equation(source: &str) -> Option<(usize, usize)> {
+    let index = source.find(EQUATION_OPEN)?;
+    let start = source[..index].strip_suffix("\n\n").map_or(index, str::len);
+    Some((start, index + EQUATION_OPEN.len()))
+}
+
+fn take_equation(source: &str, after_open: usize) -> Result<(&str, &str), &'static str> {
+    let (formula, rest) = source[after_open..]
+        .split_once(EQUATION_CLOSE)
+        .ok_or("Falta el cierre de una ecuación.")?;
+    Ok((formula.trim(), rest.strip_prefix("\n\n").unwrap_or(rest)))
+}
 
 pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static str> {
     if source.len() > MAX_SOURCE_BYTES {
@@ -57,7 +72,7 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
             let item = &document.academic()[index];
             let expected = block_source(document, index);
             let marker = if matches!(item.block, AcademicBlock::Equation(_)) {
-                EQUATION_START
+                return find_equation(remaining).map(|(start, _)| start);
             } else {
                 expected.as_str()
             };
@@ -91,13 +106,10 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
         };
         let expected = block_source(document, index);
         if matches!(document.academic()[index].block, AcademicBlock::Equation(_)) {
-            let (prose, next) = remaining
-                .split_once(EQUATION_START)
+            let (start, after_open) = find_equation(remaining)
                 .ok_or("Conserva el bloque de ecuación y edita la expresión en su interior.")?;
-            let (math, next) = next
-                .split_once(EQUATION_END)
-                .ok_or("Falta el cierre de una ecuación.")?;
-            read_body(&mut text, prose, &mut equations)?;
+            let (math, next) = take_equation(remaining, after_open)?;
+            read_body(&mut text, &remaining[..start], &mut equations)?;
             let original = &expected[EQUATION_START.len()..expected.len() - EQUATION_END.len()];
             let formula = (math != original).then(|| read_formula(math)).transpose()?;
             entries[index] = (text.len(), formula);
@@ -123,20 +135,25 @@ fn read_body(
     mut source: &str,
     equations: &mut Vec<(usize, Formula)>,
 ) -> Result<(), &'static str> {
-    while let Some((start, open, close)) = [(r"\[", r"\]"), (EQUATION_START, EQUATION_END)]
-        .into_iter()
-        .filter_map(|(open, close)| {
-            source
-                .match_indices(open)
-                .find(|(index, _)| !source[..*index].ends_with('\\'))
-                .map(|(index, _)| (index, open, close))
-        })
-        .min_by_key(|(index, _, _)| *index)
-    {
+    loop {
+        let display = source
+            .match_indices(r"\[")
+            .find(|(index, _)| !source[..*index].ends_with('\\'));
+        let environment = find_equation(source);
+        let (start, formula, rest) = match (display, environment) {
+            (Some((index, _)), env) if env.is_none_or(|(start, _)| index < start) => {
+                let (formula, rest) = source[index + 2..]
+                    .split_once(r"\]")
+                    .ok_or("Falta el cierre de una ecuación.")?;
+                (index, formula, rest)
+            }
+            (_, Some((start, after_open))) => {
+                let (formula, rest) = take_equation(source, after_open)?;
+                (start, formula, rest)
+            }
+            _ => break,
+        };
         read_text(text, &source[..start])?;
-        let (formula, rest) = source[start + open.len()..]
-            .split_once(close)
-            .ok_or("Falta el cierre de una ecuación.")?;
         equations.push((text.len(), read_formula(formula)?));
         source = rest;
     }
@@ -173,6 +190,100 @@ fn read_text(text: &mut String, mut source: &str) -> Result<(), &'static str> {
 }
 
 fn read_formula(source: &str) -> Result<Formula, &'static str> {
+    if let Ok(formula) = read_simple_formula(source) {
+        return Ok(formula);
+    }
+    let mut input = source.trim();
+    let atoms = read_atoms(&mut input, 0)?;
+    if atoms.is_empty() || !input.is_empty() {
+        return Err(MATH_SYNTAX);
+    }
+    Ok(Formula::Composition(atoms))
+}
+
+fn read_atoms(input: &mut &str, depth: usize) -> Result<Vec<MathAtom>, &'static str> {
+    let mut atoms = Vec::new();
+    loop {
+        *input = input.trim_start();
+        let Some(c) = input.chars().next() else { break };
+        if c == '}' {
+            break;
+        }
+        if c == '_' || c == '^' {
+            *input = &input[1..];
+            *input = input.trim_start();
+            let script = if input.starts_with('{') {
+                read_group(input, depth)?
+            } else {
+                vec![read_atom(input, depth)?]
+            };
+            let base = atoms.pop().ok_or(MATH_SYNTAX)?;
+            let (base, mut lower, mut upper) = match base {
+                MathAtom::Script { base, lower, upper } => (base, lower, upper),
+                other => (Box::new(other), None, None),
+            };
+            let slot = if c == '_' { &mut lower } else { &mut upper };
+            if slot.replace(script).is_some() {
+                return Err(MATH_SYNTAX);
+            }
+            atoms.push(MathAtom::Script { base, lower, upper });
+        } else if let Some(rest) = input.strip_prefix(r"\,") {
+            *input = rest;
+            atoms.push(MathAtom::Symbol(' '));
+        } else {
+            atoms.push(read_atom(input, depth)?);
+        }
+        if atoms.len() > 176 {
+            return Err(MATH_SYNTAX);
+        }
+    }
+    Ok(atoms)
+}
+
+fn read_group(input: &mut &str, depth: usize) -> Result<Vec<MathAtom>, &'static str> {
+    if depth >= 24 {
+        return Err(MATH_SYNTAX);
+    }
+    *input = input.trim_start().strip_prefix('{').ok_or(MATH_SYNTAX)?;
+    let atoms = read_atoms(input, depth + 1)?;
+    *input = input.strip_prefix('}').ok_or(MATH_SYNTAX)?;
+    if atoms.is_empty() {
+        return Err(MATH_SYNTAX);
+    }
+    Ok(atoms)
+}
+
+fn read_atom(input: &mut &str, depth: usize) -> Result<MathAtom, &'static str> {
+    let c = input.chars().next().ok_or(MATH_SYNTAX)?;
+    if c == '{' {
+        return Ok(MathAtom::Group(read_group(input, depth)?));
+    }
+    *input = &input[c.len_utf8()..];
+    if c == '\\' {
+        let end = input.bytes().take_while(u8::is_ascii_alphabetic).count();
+        let (command, rest) = input.split_at(end);
+        *input = rest;
+        return match command {
+            "frac" => Ok(MathAtom::Fraction(
+                read_group(input, depth)?,
+                read_group(input, depth)?,
+            )),
+            "sqrt" => Ok(MathAtom::Root(read_group(input, depth)?)),
+            _ => MATH_COMMANDS
+                .iter()
+                .find(|(_, name)| *name == command)
+                .map(|(symbol, _)| MathAtom::Symbol(*symbol))
+                .ok_or(MATH_SYNTAX),
+        };
+    }
+    if c.is_ascii_alphanumeric() || "+-=()[]/.,:!<>".contains(c) {
+        Ok(MathAtom::Symbol(c))
+    } else {
+        Err(MATH_SYNTAX)
+    }
+}
+
+fn read_simple_formula(source: &str) -> Result<Formula, &'static str> {
     let source = source.trim();
     if let Some(rest) = source.strip_prefix("\\frac") {
         let (numerator, rest) = group(rest.trim_start())?;

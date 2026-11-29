@@ -2,7 +2,9 @@ use std::fmt::Write as _;
 use std::io::{self, Cursor, Write};
 use std::path::Path;
 
-use texsync_ir::{AcademicBlock, Document, Formula, ImageFormat, SUBSCRIPTS, SUPERSCRIPTS};
+use texsync_ir::{
+    AcademicBlock, Document, Formula, ImageFormat, MathAtom, SUBSCRIPTS, SUPERSCRIPTS,
+};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 use crate::{office, storage};
@@ -60,6 +62,7 @@ fn block_source(document: &Document, index: usize) -> String {
             tex.push_str(EQUATION_START);
             match formula {
                 Formula::Expression(expression) => write_math(&mut tex, expression),
+                Formula::Composition(atoms) => write_atoms(&mut tex, atoms),
                 Formula::Fraction {
                     numerator,
                     denominator,
@@ -166,6 +169,43 @@ fn escape(tex: &mut String, text: &str) {
             '~' => tex.push_str("\\textasciitilde{}"),
             '^' => tex.push_str("\\textasciicircum{}"),
             c => tex.push(c),
+        }
+    }
+}
+
+fn write_atoms(tex: &mut String, atoms: &[MathAtom]) {
+    for atom in atoms {
+        match atom {
+            MathAtom::Symbol(' ') => tex.push_str(r"\,"),
+            MathAtom::Symbol(c) => write_math(tex, &c.to_string()),
+            MathAtom::Group(atoms) => {
+                tex.push('{');
+                write_atoms(tex, atoms);
+                tex.push('}');
+            }
+            MathAtom::Fraction(top, bottom) => {
+                tex.push_str(r"\frac{");
+                write_atoms(tex, top);
+                tex.push_str("}{");
+                write_atoms(tex, bottom);
+                tex.push('}');
+            }
+            MathAtom::Root(items) => {
+                tex.push_str(r"\sqrt{");
+                write_atoms(tex, items);
+                tex.push('}');
+            }
+            MathAtom::Script { base, lower, upper } => {
+                write_atoms(tex, std::slice::from_ref(base.as_ref()));
+                for (mark, items) in [('_', lower), ('^', upper)] {
+                    if let Some(items) = items {
+                        tex.push(mark);
+                        tex.push('{');
+                        write_atoms(tex, items);
+                        tex.push('}');
+                    }
+                }
+            }
         }
     }
 }

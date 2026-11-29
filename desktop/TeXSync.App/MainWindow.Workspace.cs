@@ -62,8 +62,14 @@ public sealed partial class MainWindow
         renamingTitle = true;
         RenameTitle.Visibility = Visibility.Collapsed;
         DocumentTitle.Visibility = Visibility.Visible;
-        DocumentTitle.Focus(FocusState.Programmatic);
-        DocumentTitle.SelectAll();
+        Root.DispatcherQueue.TryEnqueue(() =>
+        {
+            if (renamingTitle)
+            {
+                DocumentTitle.Focus(FocusState.Programmatic);
+                DocumentTitle.SelectAll();
+            }
+        });
     }
 
     private void OnTitleLostFocus(object sender, RoutedEventArgs args) => FinishTitleEdit(commit: true);
