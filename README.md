@@ -31,14 +31,21 @@ dotnet test --configuration Release --no-build
 .\TeXSync.App\bin\x64\Release\net10.0-windows10.0.19041.0\win-x64\TeXSync.App.exe
 ```
 
-El esquema FlatBuffers se comparte entre Rust y C#. Para actualizar el código Rust tras cambiarlo, ejecuta `pwsh -File tools/Update-Protocol.ps1` desde la raíz con `flatc` 25.2.10 disponible. MSBuild genera C# durante la compilación.
+El esquema FlatBuffers se comparte entre Rust y C#. MSBuild genera C# durante la compilación. Para regenerar el código Rust tras cambiar el esquema, usa el comando `protocol` de `TeXSync.Tools.exe` con `flatc` 25.2.10.
 
 ## Primer lote de Fase 2
 
-**Abrir texto de Word** importa texto del cuerpo de un `.docx`. **Exportar texto a Word** genera un nuevo documento con el texto del editor. Se conservan párrafos, espacios, saltos, tabulaciones y caracteres Unicode. El flujo es de texto plano. Por ejemplo, el contenido de las celdas se lee como párrafos y las imágenes, estilos y encabezados de página quedan en el archivo original.
+**Abrir texto de Office** importa el cuerpo de un `.docx` o el texto de un `.pptx` en el orden de sus diapositivas, con una línea en blanco entre ellas. **Exportar texto a Word** genera un `.docx` con el texto del editor. El flujo conserva el texto, los espacios y los saltos. Los estilos, las imágenes y la estructura de tablas o diapositivas quedan en el archivo original.
 
 ## Verificación local
 
-Desde la raíz, ejecuta `pwsh -File tools/Verify.ps1` con Rust, .NET, `flatc` 25.2.10 y `cargo-deny` disponibles. Si las herramientas están fuera del PATH, pasa sus rutas con `-Flatc` y `-CargoDeny`. El script comprueba la arquitectura, el protocolo generado, Cargo, Clippy, formato, dependencias y las pruebas de WinUI y del ABI.
+Desde la raíz de TeXSync, compila y ejecuta la herramienta local.
+
+```text
+dotnet build tools/TeXSync.Tools -c Release /warnaserror
+.\tools\TeXSync.Tools\bin\Release\net10.0\TeXSync.Tools.exe verify
+```
+
+La herramienta comprueba la arquitectura, el protocolo generado, Cargo, Clippy, formato, dependencias y las pruebas de WinUI y del ABI. Usa Rust, .NET, `flatc` 25.2.10 y `cargo-deny` ya disponibles. Si alguna herramienta está fuera del PATH, indica su ruta con `--flatc` o `--cargo-deny`.
 
 La [especificación técnica v1.2](docs/architecture/TeXSync_Arquitectura.tex) está disponible también en [PDF](docs/architecture/Texsync%20Arquitectura.pdf). Consulta [AGENTS.md](AGENTS.md) para las reglas de implementación y el [ADR del FFI v1](docs/adr/ADR-0001-contrato-binario-ffi-v1.md) para la decisión del puente Rust/C#.

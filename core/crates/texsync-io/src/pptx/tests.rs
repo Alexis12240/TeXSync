@@ -1,0 +1,72 @@
+use std::io::{Cursor, Write};
+
+use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
+
+use super::*;
+use crate::office::{CONTENT_NS, OFFICE_DOCUMENT_REL};
+
+fn package(slide_target: &str, mode: &str) -> Vec<u8> {
+    let main_part = format!(
+        r#"<p:presentation xmlns:p="{PRESENTATION_NS}" xmlns:r="{OFFICE_REL_NS}">
+        <p:sldIdLst><p:sldId id="256" r:id="second"/><p:sldId id="257" r:id="first"/></p:sldIdLst>
+        </p:presentation>"#
+    );
+    let slides = format!(
+        r#"<Relationships xmlns="{REL_NS}">
+        <Relationship Id="first" Type="{SLIDE_REL}" Target="../slides/b.xml"/>
+        <Relationship Id="second" Type="{SLIDE_REL}" Target="{slide_target}" {mode}/>
+        </Relationships>"#
+    );
+    let types = format!(
+        r#"<Types xmlns="{CONTENT_NS}">
+        <Override PartName="/custom/presentation.xml" ContentType="{PRESENTATION_CONTENT_TYPE}"/>
+        </Types>"#
+    );
+    let package_rels = format!(
+        r#"<Relationships xmlns="{REL_NS}">
+        <Relationship Id="p" Type="{OFFICE_DOCUMENT_REL}" Target="custom/presentation.xml"/>
+        </Relationships>"#
+    );
+    let second = format!(
+        r#"<p:sld xmlns:p="{PRESENTATION_NS}" xmlns:a="{DRAWING_NS}">
+        <p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Última 🐢</a:t></a:r>
+        <a:br/><a:r><a:t>A &amp; B</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld>
+        </p:sld>"#
+    );
+    let first = second
+        .replace("Última 🐢", "Primera")
+        .replace("<a:br/><a:r><a:t>A &amp; B</a:t></a:r>", "");
+
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, contents) in [
+        ("[Content_Types].xml", types),
+        ("_rels/.rels", package_rels),
+        ("custom/presentation.xml", main_part),
+        ("custom/_rels/presentation.xml.rels", slides),
+        ("slides/b.xml", second),
+        ("custom/slides/a.xml", first),
+    ] {
+        zip.start_file(name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(contents.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+#[test]
+fn uses_presentation_order_and_resolves_package_relative_paths() {
+    let reader = Cursor::new(package("slides/a.xml", ""));
+    assert_eq!(read_pptx(reader).unwrap(), "Primera\n\nÚltima 🐢\nA & B");
+}
+
+#[test]
+fn rejects_external_or_out_of_package_slides() {
+    let external = package("file:///C:/err.xml", r#"TargetMode="External""#);
+    let outside = package("../../not-a-part.xml", "");
+    for bytes in [external, outside] {
+        assert_eq!(
+            read_pptx(Cursor::new(bytes)).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+}

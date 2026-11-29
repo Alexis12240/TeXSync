@@ -1,0 +1,144 @@
+use std::collections::HashMap;
+use std::io::{self, Read, Seek};
+use std::path::Path;
+
+use roxmltree::Node;
+use zip::ZipArchive;
+
+use super::office::{
+    OFFICE_REL_NS, REL_NS, STRICT_OFFICE_REL_NS, invalid, main_part, open_package, parse_xml,
+    read_xml_part, relationship_target, zip_error,
+};
+
+const PRESENTATION_NS: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
+const STRICT_PRESENTATION_NS: &str = "http://purl.oclc.org/ooxml/presentationml/main";
+const DRAWING_NS: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
+const STRICT_DRAWING_NS: &str = "http://purl.oclc.org/ooxml/drawingml/main";
+const SLIDE_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide";
+const STRICT_SLIDE_REL: &str = "http://purl.oclc.org/ooxml/officeDocument/relationships/slide";
+const PRESENTATION_CONTENT_TYPE: &str =
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml";
+const MAX_SLIDES: usize = 2_048;
+const MAX_SLIDE_XML_BYTES: usize = 64 * 1024 * 1024;
+
+pub(super) fn import_pptx(path: &Path) -> io::Result<String> {
+    read_pptx(open_package(path)?)
+}
+
+fn read_pptx(reader: impl Read + Seek) -> io::Result<String> {
+    let mut archive = ZipArchive::new(reader).map_err(zip_error)?;
+    let part = main_part(&mut archive, PRESENTATION_CONTENT_TYPE)?;
+    let presentation = read_xml_part(&mut archive, &part)?;
+    let presentation = parse_xml(&presentation)?;
+    let root = presentation.root_element();
+    let namespace = presentation_namespace(root, "presentation")?;
+    let relationship_namespace = if namespace == STRICT_PRESENTATION_NS {
+        STRICT_OFFICE_REL_NS
+    } else {
+        OFFICE_REL_NS
+    };
+    let Some(slides) = root
+        .children()
+        .find(|node| node.has_tag_name((namespace, "sldIdLst")))
+    else {
+        return Ok(String::new());
+    };
+    let slide_ids = slides
+        .children()
+        .filter(|node| node.has_tag_name((namespace, "sldId")));
+
+    let relationship_part = match part.rsplit_once('/') {
+        Some((directory, name)) => format!("{directory}/_rels/{name}.rels"),
+        None => format!("_rels/{part}.rels"),
+    };
+    let relationships = read_xml_part(&mut archive, &relationship_part)?;
+    let relationships = parse_xml(&relationships)?;
+    let mut targets = HashMap::new();
+    for relationship in relationships.root_element().children().filter(|node| {
+        node.has_tag_name((REL_NS, "Relationship"))
+            && matches!(node.attribute("Type"), Some(SLIDE_REL | STRICT_SLIDE_REL))
+    }) {
+        let id = relationship
+            .attribute("Id")
+            .ok_or_else(|| invalid("slide relationship has no ID"))?;
+        if targets
+            .insert(id, relationship_target(&part, relationship)?)
+            .is_some()
+        {
+            return Err(invalid("duplicate slide relationship ID"));
+        }
+    }
+
+    let mut source_size = 0;
+    let mut text = String::new();
+    for (index, slide_id) in slide_ids.enumerate() {
+        if index >= MAX_SLIDES {
+            return Err(invalid("PowerPoint presentation exceeds the slide limit"));
+        }
+        let part = slide_id
+            .attribute((relationship_namespace, "id"))
+            .and_then(|id| targets.get(id))
+            .ok_or_else(|| invalid("slide ID has no internal relationship"))?;
+
+        let slide = read_xml_part(&mut archive, part)?;
+        source_size += slide.len();
+        if source_size > MAX_SLIDE_XML_BYTES {
+            return Err(invalid("PowerPoint slides exceed the XML size limit"));
+        }
+        if index != 0 {
+            text.push_str("\n\n");
+        }
+        append_slide_text(&slide, &mut text)?;
+    }
+    Ok(text)
+}
+
+fn presentation_namespace(node: Node<'_, '_>, element: &str) -> io::Result<&'static str> {
+    let name = node.tag_name();
+    match (name.name() == element, name.namespace()) {
+        (true, Some(PRESENTATION_NS)) => Ok(PRESENTATION_NS),
+        (true, Some(STRICT_PRESENTATION_NS)) => Ok(STRICT_PRESENTATION_NS),
+        _ => Err(invalid("unexpected PresentationML root")),
+    }
+}
+
+fn append_slide_text(xml: &str, text: &mut String) -> io::Result<()> {
+    let slide = parse_xml(xml)?;
+    let root = slide.root_element();
+    let namespace = presentation_namespace(root, "sld")?;
+    let drawing_namespace = if namespace == STRICT_PRESENTATION_NS {
+        STRICT_DRAWING_NS
+    } else {
+        DRAWING_NS
+    };
+    let shape_tree = root
+        .children()
+        .find(|node| node.has_tag_name((namespace, "cSld")))
+        .and_then(|common| {
+            common
+                .children()
+                .find(|node| node.has_tag_name((namespace, "spTree")))
+        })
+        .ok_or_else(|| invalid("missing shape tree in PowerPoint slide"))?;
+
+    for (paragraph_index, paragraph) in shape_tree
+        .descendants()
+        .filter(|node| node.has_tag_name((drawing_namespace, "p")))
+        .enumerate()
+    {
+        if paragraph_index != 0 {
+            text.push('\n');
+        }
+        for node in paragraph.descendants() {
+            if node.has_tag_name((drawing_namespace, "t")) {
+                text.push_str(node.text().unwrap_or_default());
+            } else if node.has_tag_name((drawing_namespace, "br")) {
+                text.push('\n');
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

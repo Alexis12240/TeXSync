@@ -44,12 +44,13 @@ public sealed partial class MainWindow : Window
         args.DrawingSession.DrawText(frame.Text, bounds, Colors.Black, textFormat);
     }
 
-    private async void OnOpenWord(object sender, RoutedEventArgs args)
+    private async void OnOpenOffice(object sender, RoutedEventArgs args)
     {
         await RunFileOperation(async () =>
         {
             var picker = new FileOpenPicker(AppWindow.Id);
             picker.FileTypeFilter.Add(".docx");
+            picker.FileTypeFilter.Add(".pptx");
             var selected = await picker.PickSingleFileAsync();
             if (closed || selected is null || !await ConfirmReplace())
             {
@@ -57,11 +58,11 @@ public sealed partial class MainWindow : Window
             }
 
             var path = selected.Path;
-            var text = await Task.Run(() => document.ImportWordText(path));
+            var text = await Task.Run(() => document.ImportOfficeText(path));
             if (!closed)
             {
                 Editor.Text = text;
-                FileStatus.Text = "Texto de Word abierto. Los estilos y las imágenes quedan en el archivo original.";
+                FileStatus.Text = "Texto abierto. El formato y las imágenes quedan en el archivo original.";
             }
         });
     }
@@ -108,7 +109,7 @@ public sealed partial class MainWindow : Window
 
     private async Task RunFileOperation(Func<Task> operation)
     {
-        OpenWord.IsEnabled = false;
+        OpenOffice.IsEnabled = false;
         SaveWord.IsEnabled = false;
         Editor.IsReadOnly = true;
         try
@@ -127,7 +128,7 @@ public sealed partial class MainWindow : Window
             if (!closed)
             {
                 Editor.IsReadOnly = false;
-                OpenWord.IsEnabled = true;
+                OpenOffice.IsEnabled = true;
                 SaveWord.IsEnabled = true;
             }
         }

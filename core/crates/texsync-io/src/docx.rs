@@ -1,32 +1,22 @@
-use std::fs::File;
 use std::io::{self, Cursor, Read, Seek, Write};
 use std::path::Path;
 
-use roxmltree::{Document as XmlDocument, Node, ParsingOptions};
+use roxmltree::Node;
 use texsync_ir::Document;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
+use super::office::{
+    CONTENT_NS, MAX_XML_BYTES, OFFICE_DOCUMENT_REL, REL_NS, invalid, main_part, open_package,
+    parse_xml, read_xml_part, zip_error,
+};
+
 const WORD_NS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const STRICT_WORD_NS: &str = "http://purl.oclc.org/ooxml/wordprocessingml/main";
-const REL_NS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
-const CONTENT_NS: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
-const OFFICE_DOCUMENT_REL: &str =
-    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
-const STRICT_OFFICE_DOCUMENT_REL: &str =
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument";
 const WORD_CONTENT_TYPE: &str =
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
-const MAX_PACKAGE_BYTES: u64 = 128 * 1024 * 1024;
-const MAX_XML_BYTES: u64 = 16 * 1024 * 1024;
-
-pub fn import_docx(path: &Path) -> io::Result<String> {
-    check_path(path)?;
-    let file = File::open(path)?;
-    if file.metadata()?.len() > MAX_PACKAGE_BYTES {
-        return Err(invalid("Word document exceeds the package limit"));
-    }
-    read_docx(file)
+pub(super) fn import_docx(path: &Path) -> io::Result<String> {
+    read_docx(open_package(path)?)
 }
 
 pub fn save_docx(document: &Document, path: &Path) -> io::Result<()> {
@@ -59,86 +49,9 @@ fn check_path(path: &Path) -> io::Result<()> {
 
 fn read_docx(reader: impl Read + Seek) -> io::Result<String> {
     let mut archive = ZipArchive::new(reader).map_err(zip_error)?;
-    let relationships = read_xml_part(&mut archive, "_rels/.rels")?;
-    let relationships = parse_xml(&relationships)?;
-    let mut targets = relationships.root_element().children().filter(|node| {
-        node.has_tag_name((REL_NS, "Relationship"))
-            && matches!(
-                node.attribute("Type"),
-                Some(OFFICE_DOCUMENT_REL | STRICT_OFFICE_DOCUMENT_REL)
-            )
-    });
-    let relationship = targets
-        .next()
-        .ok_or_else(|| invalid("missing Office document relationship"))?;
-    if !matches!(
-        relationship.attribute("TargetMode"),
-        None | Some("Internal")
-    ) || targets.next().is_some()
-    {
-        return Err(invalid("expected exactly one internal Office document"));
-    }
-
-    let target = relationship.attribute("Target").unwrap_or_default();
-    let part = target.strip_prefix('/').unwrap_or(target);
-    if part.contains(['\\', ':', '?', '#'])
-        || part
-            .split('/')
-            .any(|segment| matches!(segment, "" | "." | ".."))
-    {
-        return Err(invalid("invalid Office document part name"));
-    }
-
-    let types = read_xml_part(&mut archive, "[Content_Types].xml")?;
-    let types = parse_xml(&types)?;
-    let part_name = format!("/{part}");
-    let is_word = types.root_element().children().any(|node| {
-        node.has_tag_name((CONTENT_NS, "Override"))
-            && node.attribute("PartName") == Some(part_name.as_str())
-            && node.attribute("ContentType") == Some(WORD_CONTENT_TYPE)
-    });
-    if !is_word {
-        return Err(invalid("expected a Word document part"));
-    }
-
-    let xml = read_xml_part(&mut archive, part)?;
+    let part = main_part(&mut archive, WORD_CONTENT_TYPE)?;
+    let xml = read_xml_part(&mut archive, &part)?;
     read_main_story(&xml)
-}
-
-fn read_xml_part(reader: &mut ZipArchive<impl Read + Seek>, part: &str) -> io::Result<String> {
-    let entry = reader.by_name(part).map_err(zip_error)?;
-    if entry.size() > MAX_XML_BYTES {
-        return Err(invalid("Word XML part exceeds the size limit"));
-    }
-    let mut bytes = Vec::new();
-    entry.take(MAX_XML_BYTES + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX_XML_BYTES {
-        return Err(invalid("Word XML part exceeds the size limit"));
-    }
-    match bytes.as_slice() {
-        [0xff, 0xfe, content @ ..] => decode_utf16(content, u16::from_le_bytes),
-        [0xfe, 0xff, content @ ..] => decode_utf16(content, u16::from_be_bytes),
-        _ => String::from_utf8(bytes).map_err(invalid),
-    }
-}
-
-fn decode_utf16(bytes: &[u8], decode: fn([u8; 2]) -> u16) -> io::Result<String> {
-    let (pairs, remainder) = bytes.as_chunks::<2>();
-    if !remainder.is_empty() {
-        return Err(invalid("incomplete UTF-16 code unit"));
-    }
-    char::decode_utf16(pairs.iter().copied().map(decode))
-        .collect::<Result<String, _>>()
-        .map_err(invalid)
-}
-
-fn parse_xml(xml: &str) -> io::Result<XmlDocument<'_>> {
-    let options = ParsingOptions {
-        allow_dtd: false,
-        nodes_limit: 1_000_000,
-        ..ParsingOptions::default()
-    };
-    XmlDocument::parse_with_options(xml, options).map_err(invalid)
 }
 
 fn read_main_story(xml: &str) -> io::Result<String> {
@@ -246,17 +159,6 @@ fn write_docx<W: Write + Seek>(document: &Document, output: W) -> io::Result<W> 
         archive.write_all(content.as_bytes())?;
     }
     archive.finish().map_err(zip_error)
-}
-
-fn invalid(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, error)
-}
-
-fn zip_error(error: zip::result::ZipError) -> io::Error {
-    match error {
-        zip::result::ZipError::Io(error) => error,
-        invalid_package => invalid(invalid_package),
-    }
 }
 
 #[cfg(test)]

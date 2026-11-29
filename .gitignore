@@ -27,3 +27,6 @@ desktop/**/obj/
 Thumbs.db
 .vscode/
 .idea/
+/.worktrees/
+/tools/**/bin/
+/tools/**/obj/

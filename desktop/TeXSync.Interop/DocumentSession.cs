@@ -27,7 +27,7 @@ public sealed class DocumentSession : IDisposable
         return Dispatch(new Payload(new EditCommand { Text = text }), static change => change.Revision);
     }
 
-    public string ImportWordText(string path)
+    public string ImportOfficeText(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         return Dispatch(new Payload(new ImportDocument { Path = path }), static change =>
@@ -103,7 +103,7 @@ public sealed class DocumentSession : IDisposable
             throw new InvalidOperationException(status switch
             {
                 TsResultCode.IoError => "No se pudo acceder al archivo. Comprueba los permisos y si está abierto en otra aplicación.",
-                TsResultCode.InvalidDocument => "El documento no es un archivo Word compatible o supera el tamaño admitido.",
+                TsResultCode.InvalidDocument => "El contenido o el tamaño del archivo supera lo que admite este flujo de Office.",
                 _ => $"El núcleo devolvió el código {(uint)status}."
             });
         }

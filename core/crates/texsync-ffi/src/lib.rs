@@ -139,7 +139,8 @@ pub unsafe extern "C" fn ts_doc_dispatch(
         if let Some(edit) = message.payload_as_edit_command() {
             doc.0.set_text(edit.text());
         } else if let Some(import) = message.payload_as_import_document() {
-            let text = texsync_io::import_docx(Path::new(import.path())).map_err(format_error)?;
+            let text =
+                texsync_io::import_office_text(Path::new(import.path())).map_err(format_error)?;
             doc.0.set_text(&text);
             return Ok(change_event(&doc.0, true));
         } else if let Some(save) = message.payload_as_save_document() {

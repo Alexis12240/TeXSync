@@ -45,11 +45,11 @@ public sealed class AbiTests
             const string text = "Introducción 🐢\n\nA & B\tC";
             source.SetText(text);
             source.SaveWordText(original);
-            Assert.Equal(text, reader.ImportWordText(original));
+            Assert.Equal(text, reader.ImportOfficeText(original));
             reader.SetText(text + "\nConclusiones");
             reader.SaveWordText(edited);
-            Assert.Equal(text, source.ImportWordText(original));
-            Assert.Equal(text + "\nConclusiones", source.ImportWordText(edited));
+            Assert.Equal(text, source.ImportOfficeText(original));
+            Assert.Equal(text + "\nConclusiones", source.ImportOfficeText(edited));
         }
         finally
         {
@@ -67,7 +67,7 @@ public sealed class AbiTests
             File.WriteAllText(path, "archivo inválido");
             using var document = new DocumentSession();
             document.SetText("texto que debe conservarse");
-            Assert.Throws<InvalidOperationException>(() => document.ImportWordText(path));
+            Assert.Throws<InvalidOperationException>(() => document.ImportOfficeText(path));
             Assert.Equal(new RenderedDocument(1, "texto que debe conservarse", 24, 24, 352), document.Render(400));
         }
         finally
