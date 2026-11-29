@@ -197,7 +197,7 @@ public sealed partial class MainWindow
         pane.ExternalPdfScroll.Visibility = VisibilityFor(compiledDocument is not null);
         pane.ExternalStatus.Text = pdf
             ? (compiledNotice.Length == 0 ? "PDF compilado" : compiledNotice)
-            : $"Maquetación LaTeX · lectura. {compiledNotice}".TrimEnd();
+            : $"Maquetación LaTeX. {compiledNotice}".TrimEnd();
         if (pane.ExternalDocument != compiledDocument)
         {
             var scroll = pane.ExternalPdfScroll;
@@ -242,18 +242,20 @@ public sealed partial class MainWindow
         return closest.Line > 0 && Math.Abs(closest.X - x) < 110 ? (source, closest.Line) : null;
     }
 
-    private void EditCompiledProse(DocumentPane pane, Image image, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs args)
+    private void EditCompiledProse(DocumentPane pane, Grid page, Image image, Windows.Foundation.Point click,
+        (string Source, uint Line) target)
     {
-        if (fileOperation || pane.View is not (DocumentView.Word or DocumentView.PowerPoint) ||
-            CompiledLocation(pane, image, args.GetPosition(image)) is not { } target)
+        if (!directPreviewEditing || fileOperation || compilingLatex || finishPreviewEdit is not null ||
+            pane.ExternalDocument is not { } pdf || !pane.ExternalImages.TryGetValue(image, out var number) ||
+            SourceLineRange(target.Source, target.Line) is not { } range)
         {
             return;
         }
-        args.Handled = true;
-        HighlightSourceLine(target.Source, target.Line);
-        var original = target.Source.Split('\n')[checked((int)target.Line - 1)].Trim();
+
+        var original = target.Source.Substring(range.Start, range.Length).Trim();
         try
         {
+            // Ask the same source operation that will write the text whether this is a prose line.
             document.UpdateLatexProse(target.Source, target.Line, original);
         }
         catch (InvalidOperationException error)
@@ -261,39 +263,91 @@ public sealed partial class MainWindow
             FileStatus.Text = error.Message;
             return;
         }
-        var input = new TextBox { Text = original, Header = "Texto de la línea", TextWrapping = TextWrapping.Wrap,
-            MinWidth = 280, MaxWidth = 430, MaxLength = 1024 };
-        var apply = new Button { Content = "Actualizar texto" };
-        var flyout = new Flyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom };
-        var content = new StackPanel { Spacing = 8 };
-        content.Children.Add(input);
-        content.Children.Add(apply);
-        flyout.Content = content;
-        apply.Click += (_, _) =>
+
+        using var sheet = pdf.GetPage((uint)number);
+        var size = sheet.Size;
+        var points = compiledPositions[(uint)number];
+        var scale = Math.Min(image.ActualWidth / size.Width, image.ActualHeight / size.Height);
+        var pageTop = (image.ActualHeight - size.Height * scale) / 2;
+        var clickY = (click.Y - pageTop) / scale;
+        var line = points.Where(p => p.Line == target.Line).MinBy(p => Math.Abs(p.Y - clickY));
+        var row = points.Where(p => Math.Abs(p.Y - line.Y) < 1).ToArray();
+        if (row.Length == 0)
         {
-            if (latexDraft == target.Source)
+            return;
+        }
+        var left = row.Min(p => p.X);
+        var right = row.Max(p => p.X);
+        var spacing = points.Select(p => Math.Abs(p.Y - line.Y)).Where(delta => delta is >= 10 and <= 38)
+            .DefaultIfEmpty(17.6f).Min();
+        var fontSize = spacing / 1.2;
+        var field = PreviewTextField(original, fontSize * scale, "Texto editable de la página");
+        ToolTipService.SetToolTip(field, null);
+        var white = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White);
+        field.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Black);
+        field.Background = white;
+        field.Resources["TextControlBackgroundFocused"] = white;
+        field.Resources["TextControlBackgroundPointerOver"] = white;
+        field.RequestedTheme = ElementTheme.Light;
+        field.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cambria");
+        field.Padding = new Thickness(0);
+        field.TextWrapping = TextWrapping.NoWrap;
+        field.MaxLength = 1024;
+        var overlay = new Canvas { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        SizeChangedEventHandler resize = (_, _) => PlaceField();
+        PlaceField();
+        image.SizeChanged += resize;
+
+        var written = target.Source;
+        var pageLeft = (image.ActualWidth - size.Width * scale) / 2;
+        var position = Math.Clamp(((click.X - pageLeft) / scale - left) / Math.Max(right - left, 1), 0, 1);
+        latexSyncTimer?.Stop();
+        StartPreviewEdit(pane, field, original, () =>
+        {
+            image.SizeChanged -= resize;
+            page.Children.Remove(overlay);
+        }, value =>
+        {
+            if (latexDraft != written)
             {
-                try
-                {
-                    var updated = document.UpdateLatexProse(target.Source, target.Line, input.Text);
-                    flyout.Hide();
-                    UpdateExternalDraft(target.Source, updated, "Texto actualizado en LaTeX.");
-                }
-                catch (InvalidOperationException error)
-                {
-                    FileStatus.Text = error.Message;
-                }
+                throw new InvalidOperationException("El código cambió. Vuelve a seleccionar la línea.");
             }
-            else
+            var updated = value == original ? target.Source : document.UpdateLatexProse(target.Source, target.Line, value);
+            if (updated != written)
             {
-                flyout.Hide();
-                FileStatus.Text = "El código cambió. Vuelve a seleccionar la línea.";
+                UpdateExternalDraft(written, updated, "", inlineEdit: true);
+                written = updated;
+                compiledSelection = (updated, target.Line);
             }
-        };
-        input.TextChanged += (_, _) => apply.IsEnabled = !string.IsNullOrWhiteSpace(input.Text) && input.Text.Trim() != original;
-        apply.IsEnabled = false;
-        flyout.Opened += (_, _) => input.Focus(FocusState.Programmatic);
-        flyout.ShowAt(image, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = args.GetPosition(image) });
+            return updated;
+        }, (int)Math.Round(original.Length * position), linkSelection: () => HighlightSourceLine(written, target.Line),
+            finishCompiledEdit: () =>
+            {
+                if (written != target.Source)
+                {
+                    RememberCode(codeUndo, target.Source);
+                    codeRedo.Clear();
+                    ScheduleLatexReview();
+                    ScheduleLatexSync();
+                }
+            });
+        overlay.Children.Add(field);
+        page.Children.Add(overlay);
+
+        void PlaceField()
+        {
+            var currentScale = Math.Min(image.ActualWidth / size.Width, image.ActualHeight / size.Height);
+            // Image layout can center its raster inside the page grid, especially for non-A4 papers.
+            var offset = image.TransformToVisual(page).TransformPoint(new Windows.Foundation.Point());
+            var originX = offset.X + (image.ActualWidth - size.Width * currentScale) / 2;
+            var originY = offset.Y + (image.ActualHeight - size.Height * currentScale) / 2;
+            var available = Math.Max(size.Width - left - Math.Min(left, 64), right - left + 4);
+            field.FontSize = Math.Max(2, fontSize * currentScale);
+            field.Width = Math.Max(16, available * currentScale);
+            field.Height = Math.Max(8, fontSize * 1.23 * currentScale);
+            Canvas.SetLeft(field, originX + left * currentScale - 1);
+            Canvas.SetTop(field, originY + (line.Y - fontSize) * currentScale);
+        }
     }
 
     private void SizeExternalPages(DocumentPane pane)

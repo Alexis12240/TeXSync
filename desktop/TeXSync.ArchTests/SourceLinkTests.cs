@@ -54,6 +54,8 @@ public sealed class SourceLinkTests
             """;
         var prose = document.UpdateLatexProse(source, 4, "Nuevo & seguro.");
         Assert.Contains(@"Nuevo \& seguro.", prose);
+        var cleared = document.UpdateLatexProse(source, 4, "");
+        Assert.Equal(source.Replace("Texto con acento.", "", StringComparison.Ordinal), cleared);
         Assert.Contains(@"\begin{thebibliography}{9}", prose);
         Assert.Throws<InvalidOperationException>(() => document.UpdateLatexProse(source, 5, "Otro valor"));
         var caret = (uint)Encoding.UTF8.GetByteCount(source.AsSpan(0, source.IndexOf("acento.", StringComparison.Ordinal) + "acento.".Length));

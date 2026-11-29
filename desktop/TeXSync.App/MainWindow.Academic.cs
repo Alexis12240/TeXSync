@@ -265,20 +265,30 @@ public sealed partial class MainWindow
         return uint.MaxValue;
     }
 
-    private void UpdateExternalDraft(string before, string updated, string status)
+    private void UpdateExternalDraft(string before, string updated, string status, bool inlineEdit = false)
     {
-        RememberCode(codeUndo, before);
-        codeRedo.Clear();
+        if (!inlineEdit)
+        {
+            RememberCode(codeUndo, before);
+            codeRedo.Clear();
+        }
         lastCodeWriter = null;
         latexDraft = updated;
         foreach (var pane in panes.Where(pane => pane.View == DocumentView.Latex))
         {
             SetCodeText(pane, updated);
         }
-        MarkProjectChanged();
         RenderNavigation();
-        ScheduleLatexReview();
-        ScheduleLatexSync();
+        if (inlineEdit)
+        {
+            UpdateProjectStatus();
+        }
+        else
+        {
+            MarkProjectChanged();
+            ScheduleLatexReview();
+            ScheduleLatexSync();
+        }
         FileStatus.Text = status;
     }
 

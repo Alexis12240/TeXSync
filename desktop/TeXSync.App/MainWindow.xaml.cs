@@ -148,7 +148,7 @@ public sealed partial class MainWindow : Window
         };
         pane.ExternalPages.ElementPrepared += (_, args) =>
         {
-            if (args.Element is Image image)
+            if (args.Element is Grid page && page.Children[0] is Image image)
             {
                 pane.ExternalImages[image] = args.Index;
                 if (image.Tag is null)
@@ -161,10 +161,13 @@ public sealed partial class MainWindow : Window
                             compiledSelection = location;
                             textFocus = pane;
                             HighlightSourceLine(location.Source, location.Line);
+                            if (pane.View is DocumentView.Word or DocumentView.PowerPoint)
+                            {
+                                EditCompiledProse(pane, page, image, e.GetPosition(image), location);
+                            }
                             e.Handled = true;
                         }
                     };
-                    image.DoubleTapped += (_, e) => EditCompiledProse(pane, image, e);
                 }
                 SizeExternalPage(pane, image);
                 LoadExternalPage(pane, image, args.Index);
@@ -172,8 +175,12 @@ public sealed partial class MainWindow : Window
         };
         pane.ExternalPages.ElementClearing += (_, args) =>
         {
-            if (args.Element is Image image)
+            if (args.Element is Grid page && page.Children[0] is Image image)
             {
+                if (page.Children.Count > 1 && previewEditingPane == pane)
+                {
+                    finishPreviewEdit?.Invoke(true);
+                }
                 pane.ExternalImages.Remove(image);
                 image.Source = null;
             }

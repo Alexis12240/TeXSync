@@ -60,7 +60,8 @@ public sealed partial class MainWindow
         }, original.Length, linkSelection: () => LinkSourceSelection(asset: asset, row: row, column: column));
     }
 
-    private void StartPreviewEdit(DocumentPane pane, TextBox field, string original, Action remove, Func<string, string> apply, int caret, Func<uint>? getPastePosition = null, Action? linkSelection = null)
+    private void StartPreviewEdit(DocumentPane pane, TextBox field, string original, Action remove, Func<string, string> apply,
+        int caret, Func<uint>? getPastePosition = null, Action? linkSelection = null, Action? finishCompiledEdit = null)
     {
         var published = WithLf(original);
         bool Publish(string value)
@@ -71,10 +72,14 @@ public sealed partial class MainWindow
             }
             try
             {
-                UpdateEditors(apply(value));
+                var updated = apply(value);
+                if (finishCompiledEdit is null)
+                {
+                    UpdateEditors(updated);
+                    MarkProjectChanged();
+                    RefreshPanelsAfterEdit();
+                }
                 published = value;
-                MarkProjectChanged();
-                RefreshPanelsAfterEdit();
                 return true;
             }
             catch (InvalidOperationException error)
@@ -97,7 +102,14 @@ public sealed partial class MainWindow
             wordInsertPageBreak = null;
             UpdateWordEditingActions(pane);
             remove();
-            RefreshPane(pane);
+            if (finishCompiledEdit is null)
+            {
+                RefreshPane(pane);
+            }
+            else
+            {
+                finishCompiledEdit();
+            }
         }
 
         finishPreviewEdit = Finish;
@@ -153,8 +165,9 @@ public sealed partial class MainWindow
         field.PreviewKeyDown += (_, e) =>
         {
             if (e.Key == VirtualKey.Escape || e.Key == VirtualKey.Enter &&
-                Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
-                    .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
+                (finishCompiledEdit is not null ||
+                    Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
+                        .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)))
             {
                 e.Handled = true;
                 if (e.Key == VirtualKey.Enter && pane.View == DocumentView.Word && getPastePosition is not null)

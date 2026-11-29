@@ -72,7 +72,7 @@ pub fn compile_latex(
     let work = tempfile::tempdir()?;
     let root = work.path();
     let main = root.join("documento-externo.tex");
-    let (staged, typography) = stage_generated_typography(source, program);
+    let (staged, typography) = stage_class_typography(source, program);
     fs::write(&main, staged.as_bytes())?;
     if source.contains("tikz-cd") {
         stage_tikz_cd(root)?;
@@ -228,61 +228,83 @@ pub fn compile_latex(
     })
 }
 
-fn stage_generated_typography<'a>(
+fn stage_class_typography<'a>(
     source: &'a str,
     program: &str,
 ) -> (std::borrow::Cow<'a, str>, Option<String>) {
     use std::borrow::Cow;
 
-    // The classic TeXSync scaffold used the standard article class and T1 without a scalable font.
-    let mut header = source.split('\n');
-    let Some(first) = header.next() else {
+    let header = source.split(r"\begin{document}").next().unwrap_or(source);
+    let declaration = header
+        .split_inclusive('\n')
+        .scan(0, |offset, line| {
+            let candidate = line.trim_start_matches('\u{feff}').trim_start();
+            let start = *offset + line.len() - candidate.len();
+            *offset += line.len();
+            Some((start, candidate))
+        })
+        .find(|(_, line)| line.starts_with(r"\documentclass"));
+    let Some((start, _)) = declaration else {
         return (Cow::Borrowed(source), None);
     };
-    let Some(options) = first
-        .trim_end()
-        .strip_prefix(r"\documentclass[")
-        .and_then(|line| line.strip_suffix("]{article}"))
-    else {
+    let rest = &source[start + r"\documentclass".len()..];
+    let Some((options, rest)) = group_prefix(rest, '[', ']') else {
         return (Cow::Borrowed(source), None);
     };
-    let Some((paper, size)) = options.split_once(',') else {
+    let options = options
+        .lines()
+        .map(|line| line.split('%').next().unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let Some(option) = options.split(',').map(str::trim).find_map(|option| {
+        let size = option.strip_suffix("pt")?.trim();
+        size.parse::<f64>()
+            .ok()
+            .filter(|value| (8.0..=72.0).contains(value))
+    }) else {
         return (Cow::Borrowed(source), None);
     };
-    let size = size.trim();
-    if paper.trim() != "a4paper"
-        || !matches!(size, "8pt" | "9pt" | "14pt" | "17pt" | "20pt")
-        || header
-            .zip([
-                r"\usepackage[T1]{fontenc}",
-                r"\usepackage{amsmath,graphicx}",
-                r"\usepackage[margin=2.5cm]{geometry}",
-                r"\begin{document}",
-                r"\renewcommand{\figurename}{Figura}",
-            ])
-            .take_while(|(line, expected)| line.trim_end() == *expected)
-            .count()
-            != 5
-    {
+    if matches!(option, 10.0 | 11.0 | 12.0) {
         return (Cow::Borrowed(source), None);
     }
-    // Preserve the source line count for diagnostics and SyncTeX.
-    let staged = source.replacen("]{article}", "]{extarticle}", 1);
-    let staged = if program == "pdflatex" {
-        staged.replacen(
-            r"\usepackage[T1]{fontenc}",
-            r"\usepackage[T1]{fontenc}\usepackage{lmodern}",
-            1,
-        )
-    } else {
-        staged
+
+    let Some((class, tail)) = group_prefix(rest, '{', '}') else {
+        return (Cow::Borrowed(source), None);
     };
-    (
-        Cow::Owned(staged),
-        Some(format!(
-            "Se aplicó {size} con la clase extarticle en la compilación."
-        )),
-    )
+    let extended = match class.trim() {
+        "article" => "extarticle",
+        "report" => "extreport",
+        "book" => "extbook",
+        _ => return (Cow::Borrowed(source), None),
+    };
+    let class_end = source.len() - tail.len();
+    let class_start = class_end - 1 - class.len();
+    let mut staged = source[..class_start].to_owned();
+    let standard_extension = matches!(option, 8.0 | 9.0 | 14.0 | 17.0 | 20.0);
+    if standard_extension {
+        staged.push_str(&class.replacen(class.trim(), extended, 1));
+    } else {
+        staged.push_str(class);
+    }
+    staged.push('}');
+    // Later font packages can still select a different family. Keep the line count for SyncTeX.
+    if program == "pdflatex" && !header.contains("{lmodern}") {
+        staged.push_str(r"\RequirePackage{lmodern}");
+    }
+    let detail = if standard_extension {
+        format!("Se aplicó {option} pt con la clase {extended} en la compilación.")
+    } else {
+        let leading = option * 1.2;
+        use std::fmt::Write;
+        write!(
+            staged,
+            r"\AtBeginDocument{{\fontsize{{{option}}}{{{leading:.2}}}\selectfont}}"
+        )
+        .expect("writing to a String cannot fail");
+        format!("Se aplicó {option} pt al texto del documento.")
+    };
+    staged.push_str(tail);
+    (Cow::Owned(staged), Some(detail))
 }
 
 fn missing_graphics_summary(missing: &[String]) -> String {
@@ -362,6 +384,7 @@ fn source_positions(path: &Path, source: &str) -> Vec<SourcePosition> {
         }
         let Some((location, coords)) = entry
             .strip_prefix("x1,")
+            .or_else(|| entry.strip_prefix("(1,"))
             .and_then(|entry| entry.split_once(':'))
         else {
             continue;
@@ -374,7 +397,7 @@ fn source_positions(path: &Path, source: &str) -> Vec<SourcePosition> {
         else {
             continue;
         };
-        let mut coords = coords.split(',');
+        let mut coords = coords.split(':').next().unwrap_or_default().split(',');
         let (Some(x), Some(y)) = (
             coords.next().and_then(|x| x.parse::<i32>().ok()),
             coords.next().and_then(|y| y.parse::<i32>().ok()),
@@ -708,14 +731,27 @@ mod tests {
 \renewcommand{\figurename}{Figura}
 Texto de prueba.
 \end{document}";
-        let (staged, notice) = stage_generated_typography(source, "pdflatex");
+        let (staged, notice) = stage_class_typography(source, "pdflatex");
         assert!(staged.starts_with(r"\documentclass[a4paper,17pt]{extarticle}"));
-        assert!(staged.contains(r"\usepackage{lmodern}"));
+        assert!(staged.contains(r"\RequirePackage{lmodern}"));
         assert_eq!(staged.lines().count(), source.lines().count());
-        assert!(notice.unwrap().contains("17pt"));
+        assert!(notice.unwrap().contains("17 pt"));
 
-        let custom = source.replace(r"\usepackage[T1]{fontenc}", r"\usepackage{fontspec}");
-        assert_eq!(stage_generated_typography(&custom, "xelatex").0, custom);
+        let custom = format!(
+            "% Comentario\n{}",
+            source.replace("a4paper,17pt]{article}", "letterpaper,\n 17pt ] {report}")
+        );
+        assert!(
+            stage_class_typography(&custom, "xelatex")
+                .0
+                .contains("{extreport}")
+        );
+        let custom = source.replace("17pt", "16.5pt");
+        assert!(
+            stage_class_typography(&custom, "pdflatex")
+                .0
+                .contains(r"\fontsize{16.5}{19.80}")
+        );
     }
 
     #[test]

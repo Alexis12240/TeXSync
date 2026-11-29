@@ -257,7 +257,6 @@ pub fn replace_source_line(
         || prose.contains(['\\', '{', '}', '$', '#', '%', '&', '_', '^', '~'])
         || replacement.len() > 4096
         || replacement.chars().any(char::is_control)
-        || replacement.trim().is_empty()
     {
         return Err("Esta línea incluye formato LaTeX. Edítala en el código.");
     }

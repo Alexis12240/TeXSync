@@ -331,7 +331,9 @@
                         <ItemsRepeater.Layout><StackLayout Spacing="12"/></ItemsRepeater.Layout>
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate>
-                                <Image Stretch="Uniform" AutomationProperties.Name="Página del PDF compilado"/>
+                                <Grid>
+                                    <Image Stretch="Uniform" AutomationProperties.Name="Página del PDF compilado"/>
+                                </Grid>
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
