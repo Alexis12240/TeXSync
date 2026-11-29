@@ -33,7 +33,8 @@ public sealed partial class MainWindow
         {
             return;
         }
-        SetZoom(100);
+        SelectZoomPane(pane);
+        SetZoom(pane, 100);
         ResizePdf(pane);
         pane.PdfScroll.ChangeView(0, 0, 1, disableAnimation: true);
         pane.PdfCanvas.Invalidate();
@@ -148,16 +149,6 @@ public sealed partial class MainWindow
             Canvas.SetTop(image, origin.Y);
             pane.PdfFigures.Children.Add(image);
         }
-    }
-
-    private void UpdatePreviewExport(DocumentPane pane)
-    {
-        var word = pane.View == DocumentView.Word;
-        pane.ExportPreview.Tag = word ? ".docx" : ".pdf";
-        pane.ExportPreview.IsEnabled = !fileOperation && (word ? ExportWord.IsEnabled : ExportPdf.IsEnabled);
-        var name = word ? "Exportar Word" : "Exportar PDF";
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pane.ExportPreview, name);
-        ToolTipService.SetToolTip(pane.ExportPreview, name);
     }
 
     private static void MovePage(DocumentPane pane, int direction)

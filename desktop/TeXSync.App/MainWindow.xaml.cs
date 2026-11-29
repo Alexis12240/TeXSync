@@ -25,13 +25,11 @@ public sealed partial class MainWindow : Window
             Modifiers = Windows.System.VirtualKeyModifiers.Control,
         };
         openSettings.Invoked += OnAppearanceShortcut;
-        Root.KeyboardAccelerators.Add(openSettings);
+        WorkspaceContent.KeyboardAccelerators.Add(openSettings);
         AppWindow.SetIcon(AppContext.BaseDirectory + "Assets\\TeXSync.ico");
         panes = [LeftPane, RightPane];
         WirePane(LeftPane, "Izquierda:", isLeft: true);
         WirePane(RightPane, "Derecha:", isLeft: false);
-        Panes.AddHandler(UIElement.PointerWheelChangedEvent,
-            new Microsoft.UI.Xaml.Input.PointerEventHandler(OnWorkspaceWheel), handledEventsToo: true);
         DocumentTitle.Text = workingTitle;
         SetNavigationTab(3);
         commentsOpen = false;
@@ -47,6 +45,11 @@ public sealed partial class MainWindow : Window
     private void WirePane(DocumentPane pane, string side, bool isLeft)
     {
         pane.SideLabel.Text = side;
+        pane.GotFocus += (_, _) => SelectZoomPane(pane);
+        pane.AddHandler(UIElement.PointerPressedEvent,
+            new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => SelectZoomPane(pane)), handledEventsToo: true);
+        pane.AddHandler(UIElement.PointerWheelChangedEvent,
+            new Microsoft.UI.Xaml.Input.PointerEventHandler((_, args) => OnWorkspaceWheel(pane, args)), handledEventsToo: true);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pane.ViewSelector, $"Modo del panel {(isLeft ? "izquierdo" : "derecho")}");
         pane.ViewSelector.SelectionChanged += (_, _) =>
         {
@@ -95,13 +98,12 @@ public sealed partial class MainWindow : Window
         pane.PdfCanvas.PointerCaptureLost += (_, _) => CancelFigureDrag(pane);
         pane.PdfScroll.SizeChanged += (_, _) => ResizePdf(pane);
         pane.CardsView.SizeChanged += (_, _) => ResizeCards(pane);
-        pane.CardsView.ViewChanged += OnOpticalZoom;
-        pane.PdfScroll.ViewChanged += OnOpticalZoom;
-        pane.SlideScroll.ViewChanged += OnOpticalZoom;
+        pane.CardsView.ViewChanged += (_, args) => OnOpticalZoom(pane, pane.CardsView, args);
+        pane.PdfScroll.ViewChanged += (_, args) => OnOpticalZoom(pane, pane.PdfScroll, args);
+        pane.SlideScroll.ViewChanged += (_, args) => OnOpticalZoom(pane, pane.SlideScroll, args);
         pane.PreviousPage.Click += (_, _) => MovePage(pane, -1);
         pane.NextPage.Click += (_, _) => MovePage(pane, 1);
         pane.PageFit.SelectionChanged += (_, _) => OnPageFitChanged(pane);
-        pane.ExportPreview.Click += OnExportOffice;
     }
 
     private void OnEditorChanged(DocumentPane pane)
@@ -371,7 +373,6 @@ public sealed partial class MainWindow : Window
             pane.EditorBlocks.IsHitTestVisible = !fileOperation;
             pane.EditSlideButton.IsEnabled = !fileOperation && !showExample;
             UpdateCodeActions(pane);
-            UpdatePreviewExport(pane);
         }
     }
 

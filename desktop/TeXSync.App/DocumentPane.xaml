@@ -152,10 +152,6 @@
                         <ComboBoxItem Content="Página completa"/>
                         <ComboBoxItem Content="Ajustar ancho"/>
                     </ComboBox>
-                    <Button x:Name="ExportPreview" x:FieldModifier="internal" Padding="5,2" MinHeight="26"
-                        AutomationProperties.Name="Exportar vista" ToolTipService.ToolTip="Exportar vista">
-                        <FontIcon Glyph="&#xE896;" FontSize="12"/>
-                    </Button>
                 </StackPanel>
                 <ScrollViewer x:Name="PdfScroll" x:FieldModifier="internal" Grid.Row="1"
                     HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"

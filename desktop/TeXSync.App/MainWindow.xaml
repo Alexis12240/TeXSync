@@ -4,6 +4,8 @@
     xmlns:local="using:TeXSync.App" Title="TeXSync">
     <Grid x:Name="Root" RequestedTheme="Light" Background="{ThemeResource WorkspaceChrome}" SizeChanged="OnWorkspaceSizeChanged"
         KeyboardAcceleratorPlacementMode="Hidden">
+        <ContentControl x:Name="WorkspaceContent" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False">
+        <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="52"/>
             <RowDefinition Height="*"/>
@@ -28,9 +30,8 @@
                         <FontIcon Glyph="&#xE90C;" FontSize="16"/>
                     </Button>
                     <Button x:Name="FileMenu" Grid.Column="0" Padding="4" Background="Transparent" BorderThickness="0"
-                        AutomationProperties.Name="Archivo">
-                        <Image Source="ms-appx:///Assets/Square44x44Logo.png" Width="27" Height="27"
-                            ToolTipService.ToolTip="Archivo"/>
+                        AutomationProperties.Name="Inicio" ToolTipService.ToolTip="Inicio">
+                        <FontIcon Glyph="&#xE80F;" FontSize="17"/>
                         <Button.Flyout>
                             <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource WorkspaceMenu}" Placement="BottomEdgeAlignedLeft">
                                 <MenuFlyoutItem Text="Nuevo proyecto" Click="OnNewDocument" KeyboardAcceleratorTextOverride="Ctrl+N">
@@ -73,8 +74,8 @@
                     </StackPanel>
                 </Border>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Button Padding="6,4" Background="Transparent" BorderThickness="0" Click="OnAppearance"
-                        AutomationProperties.Name="Configuración de apariencia" ToolTipService.ToolTip="Apariencia">
+                    <Button x:Name="SettingsButton" Padding="6,4" Background="Transparent" BorderThickness="0" Click="OnAppearance"
+                        AutomationProperties.Name="Configuración" ToolTipService.ToolTip="Configuración (Ctrl+,)">
                         <FontIcon Glyph="&#xE713;" FontSize="16"/>
                     </Button>
                     <Button x:Name="Presence" Padding="6,4" Background="{ThemeResource WorkspaceSurface}" BorderBrush="{ThemeResource WorkspaceHairline}"
@@ -214,6 +215,7 @@
                     TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                     <TextBlock x:Name="BlockCount" FontSize="11.5" Foreground="{ThemeResource WorkspaceMuted}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <TextBlock x:Name="ZoomTarget" FontSize="11" Foreground="{ThemeResource WorkspaceMuted}" VerticalAlignment="Center"/>
                     <Button x:Name="ZoomOut" Content="−" Padding="4,0" MinHeight="22" BorderThickness="0" Background="Transparent"
                         Click="OnZoom" AutomationProperties.Name="Alejar"/>
                     <TextBlock x:Name="ZoomLabel" Text="100%" Width="34" FontSize="11.5" VerticalAlignment="Center" TextAlignment="Center"/>
@@ -232,5 +234,7 @@
             <KeyboardAccelerator Key="Subtract" Modifiers="Control" Invoked="OnZoomShortcut"/>
             <KeyboardAccelerator Key="Number0" Modifiers="Control" Invoked="OnZoomShortcut"/>
         </Grid.KeyboardAccelerators>
+        </Grid>
+        </ContentControl>
     </Grid>
 </Window>

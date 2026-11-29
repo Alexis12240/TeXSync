@@ -30,7 +30,7 @@ public sealed partial class MainWindow
     private bool navigationChosen;
     private bool commentsChosen;
     private int navigationTab;
-    private int zoom = 100;
+    private DocumentPane? activeZoomPane;
     private double leftShare = .48;
     private uint? dividerPointer;
     private string workingTitle = "Documento sin título";
@@ -247,18 +247,33 @@ public sealed partial class MainWindow
         PresenceLabel.Text = pointersVisible ? "En vivo" : "Pausado";
     }
 
-    private void OnZoom(object sender, RoutedEventArgs args)
+    private DocumentPane ZoomPane => layout switch
     {
-        SetZoom(zoom + (ReferenceEquals(sender, ZoomIn) ? 10 : -10));
+        LayoutMode.Right => RightPane,
+        LayoutMode.Left => LeftPane,
+        _ => activeZoomPane ?? LeftPane,
+    };
+
+    private void SelectZoomPane(DocumentPane pane)
+    {
+        activeZoomPane = pane;
+        UpdateZoomControls();
     }
 
-    private void OnWorkspaceWheel(object sender, PointerRoutedEventArgs args)
+    private void OnZoom(object sender, RoutedEventArgs args)
+    {
+        var pane = ZoomPane;
+        SetZoom(pane, pane.Zoom + (ReferenceEquals(sender, ZoomIn) ? 10 : -10));
+    }
+
+    private void OnWorkspaceWheel(DocumentPane pane, PointerRoutedEventArgs args)
     {
         if ((args.KeyModifiers & Windows.System.VirtualKeyModifiers.Control) == 0)
         {
             return;
         }
-        for (var visual = args.OriginalSource as DependencyObject; visual is not null;
+        SelectZoomPane(pane);
+        for (var visual = args.OriginalSource as DependencyObject; visual is not null && visual != pane;
             visual = VisualTreeHelper.GetParent(visual))
         {
             if (visual is ScrollViewer { ZoomMode: ZoomMode.Enabled })
@@ -266,38 +281,45 @@ public sealed partial class MainWindow
                 return;
             }
         }
-        var delta = args.GetCurrentPoint(Panes).Properties.MouseWheelDelta;
-        if (delta == 0)
+        var delta = args.GetCurrentPoint(pane).Properties.MouseWheelDelta;
+        if (delta != 0)
+        {
+            args.Handled = true;
+            SetZoom(pane, pane.Zoom + Math.Sign(delta) * Math.Max(1, Math.Abs(delta) / 12));
+        }
+    }
+
+    private void OnOpticalZoom(DocumentPane pane, ScrollViewer viewer, ScrollViewerViewChangedEventArgs args)
+    {
+        if (args.IsIntermediate || viewer != OpticalViewer(pane) || pane.Visibility != Visibility.Visible || viewer.ActualWidth <= 0)
         {
             return;
         }
-        args.Handled = true;
-        SetZoom(zoom + Math.Sign(delta) * Math.Max(1, Math.Abs(delta) / 12));
-    }
-
-    private void OnOpticalZoom(object? sender, ScrollViewerViewChangedEventArgs args)
-    {
-        if (!args.IsIntermediate && sender is ScrollViewer viewer && viewer.ActualWidth > 0)
+        var factor = viewer.ZoomFactor;
+        if (Math.Abs(opticalFactors.GetValueOrDefault(viewer, 1) - factor) > 0.006)
         {
-            var factor = viewer.ZoomFactor;
-            if (Math.Abs(opticalFactors.GetValueOrDefault(viewer, 1) - factor) > 0.006)
-            {
-                opticalFactors[viewer] = factor;
-                SetZoom((int)Math.Round(factor * 100));
-            }
+            opticalFactors[viewer] = factor;
+            pane.ZoomLevels[pane.View] = (int)Math.Round(factor * 100);
+            SelectZoomPane(pane);
         }
     }
 
-    private void MatchZoom(ScrollViewer viewer)
+    private static ScrollViewer? OpticalViewer(DocumentPane pane) =>
+        pane.PdfView.Visibility == Visibility.Visible ? pane.PdfScroll :
+        pane.CardsView.Visibility == Visibility.Visible ? pane.CardsView :
+        pane.SlidesView.Visibility == Visibility.Visible ? pane.SlideScroll : null;
+
+    private void ApplyPaneZoom(DocumentPane pane)
     {
-        var factor = zoom / 100f;
-        if (Math.Abs(viewer.ZoomFactor - factor) > 0.006)
+        var factor = pane.Zoom / 100f;
+        pane.Code.FontSize = pane.LineNumbers.FontSize = codeSize * factor;
+        pane.Editor.FontSize = writingSize * factor;
+        if (OpticalViewer(pane) is { } viewer && Math.Abs(viewer.ZoomFactor - factor) > 0.006)
         {
-            var previous = viewer.ZoomFactor;
             opticalFactors[viewer] = factor;
             if (!viewer.ChangeView(null, null, factor, disableAnimation: true))
             {
-                opticalFactors[viewer] = previous;
+                opticalFactors[viewer] = viewer.ZoomFactor;
             }
         }
     }
@@ -305,29 +327,32 @@ public sealed partial class MainWindow
     private void OnZoomShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        SetZoom(sender.Key switch
+        var pane = ZoomPane;
+        SetZoom(pane, sender.Key switch
         {
             Windows.System.VirtualKey.Number0 => 100,
-            Windows.System.VirtualKey.Subtract => zoom - 10,
-            _ => zoom + 10,
+            Windows.System.VirtualKey.Subtract => pane.Zoom - 10,
+            _ => pane.Zoom + 10,
         });
     }
 
-    private void SetZoom(int requested)
+    private void SetZoom(DocumentPane pane, int requested)
     {
-        var next = Math.Clamp(requested, 50, 200);
-        if (next == zoom)
-        {
-            return;
-        }
-        zoom = next;
-        ZoomLabel.Text = $"{zoom}%";
-        ZoomOut.IsEnabled = zoom > 50;
-        ZoomIn.IsEnabled = zoom < 200;
-        foreach (var pane in panes)
-        {
-            RefreshPane(pane);
-        }
+        pane.ZoomLevels[pane.View] = Math.Clamp(requested, 50, 200);
+        ApplyPaneZoom(pane);
+        UpdateZoomControls();
+    }
+
+    private void UpdateZoomControls()
+    {
+        var pane = ZoomPane;
+        var side = pane == LeftPane ? "izquierdo" : "derecho";
+        ZoomLabel.Text = $"{pane.Zoom}%";
+        ZoomTarget.Text = layout == LayoutMode.Split ? (pane == LeftPane ? "Izq." : "Der.") : "";
+        ToolTipService.SetToolTip(ZoomLabel, $"Zoom del panel {side} · {ViewLabel(pane.View)}");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ZoomLabel, $"Zoom del panel {side}: {pane.Zoom}%");
+        ZoomOut.IsEnabled = pane.Zoom > 50;
+        ZoomIn.IsEnabled = pane.Zoom < 200;
     }
 
     private void RefreshWorkspace()
@@ -352,7 +377,6 @@ public sealed partial class MainWindow
         pane.CodeView.Visibility = VisibilityFor(mode == DocumentView.Latex);
         pane.EditorView.Visibility = VisibilityFor(!showExample && mode == DocumentView.Visual);
         pane.PdfView.Visibility = VisibilityFor(pageLayout);
-        UpdatePreviewExport(pane);
         pane.CardsView.Visibility = VisibilityFor((mode == DocumentView.Word && !pageLayout) ||
             (showExample && mode is DocumentView.Visual or DocumentView.Pdf));
         pane.SlidesView.Visibility = VisibilityFor(mode == DocumentView.PowerPoint);
@@ -360,7 +384,6 @@ public sealed partial class MainWindow
 
         if (mode == DocumentView.Latex)
         {
-            pane.Code.FontSize = pane.LineNumbers.FontSize = codeSize * zoom / 100;
             pane.Code.ApplyTemplate();
             ConnectCodeScroll(pane);
             RefreshCode(pane);
@@ -368,22 +391,19 @@ public sealed partial class MainWindow
         if (pane.CardsView.Visibility == Visibility.Visible)
         {
             RenderCards(pane);
-            MatchZoom(pane.CardsView);
         }
         if (pane.PdfView.Visibility == Visibility.Visible)
         {
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pane.PdfCanvas,
                 mode == DocumentView.Word ? "Hoja Word editable" : "Vista PDF del documento");
             ResizePdf(pane);
-            MatchZoom(pane.PdfScroll);
             pane.PdfCanvas.Invalidate();
         }
         if (pane.SlidesView.Visibility == Visibility.Visible)
         {
             RefreshSlides(pane);
-            MatchZoom(pane.SlideScroll);
         }
-        pane.Editor.FontSize = writingSize * zoom / 100;
+        ApplyPaneZoom(pane);
         if (!CanFind(pane))
         {
             CloseFind(pane);
@@ -406,6 +426,7 @@ public sealed partial class MainWindow
         WordCount.Text = $"·  {words:N0} {(words == 1 ? "palabra" : "palabras")}";
         var blocks = showExample ? 4 : academicCount;
         BlockCount.Text = $"{blocks} {(blocks == 1 ? "bloque" : "bloques")}";
+        UpdateZoomControls();
     }
 
     private static string ViewLabel(DocumentView view) => view switch
