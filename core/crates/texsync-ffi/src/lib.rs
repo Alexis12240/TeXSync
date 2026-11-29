@@ -442,6 +442,8 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                 compile.source(),
                 compile.resources().map(Path::new),
                 compile.output().map(Path::new),
+                compile.allow_lua(),
+                compile.fast_preview(),
             )
             .map_err(format_error)?;
             let mut builder = FlatBufferBuilder::new();
@@ -474,6 +476,7 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                     detail: Some(detail),
                     positions: Some(positions),
                     package_file,
+                    needs_lua_consent: compiled.needs_lua_consent,
                 },
             );
             return Ok(finish_message(
@@ -501,7 +504,11 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                 .map(|error| builder.create_string(&error.to_string()));
             let result = wire::LatexEngineResult::create(
                 &mut builder,
-                &wire::LatexEngineResultArgs { kind, error },
+                &wire::LatexEngineResultArgs {
+                    kind,
+                    error,
+                    can_install_packages: texsync_io::can_install_latex_packages(),
+                },
             );
             return Ok(finish_message(
                 builder,

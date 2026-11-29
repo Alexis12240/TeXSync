@@ -95,6 +95,26 @@ fn read_main_story(
             content.text.push('\n');
         }
         first = false;
+        let properties = paragraph
+            .children()
+            .find(|node| node.has_tag_name((namespace, "pPr")));
+        if properties
+            .and_then(|properties| {
+                properties
+                    .children()
+                    .find(|node| node.has_tag_name((namespace, "pageBreakBefore")))
+            })
+            .is_some_and(|flag| {
+                !matches!(
+                    flag.attribute((namespace, "val")),
+                    Some("0" | "false" | "off")
+                )
+            })
+            && !content.text.trim().is_empty()
+            && !content.text.trim_end_matches('\n').ends_with(PAGE_BREAK)
+        {
+            content.text.push(PAGE_BREAK);
+        }
         for node in paragraph.descendants().filter(|node| node.is_element()) {
             if node
                 .ancestors()
@@ -127,16 +147,29 @@ fn read_main_story(
                     for image in node.descendants().filter(|item| item.has_tag_name("blip")) {
                         if let Some(mut block) = figure(image, caption)? {
                             if let AcademicBlock::Figure { alignment, .. } = &mut block {
-                                let justification = paragraph
-                                    .children()
-                                    .find(|node| node.has_tag_name((namespace, "pPr")))
+                                let floating = node
+                                    .descendants()
+                                    .find(|node| node.has_tag_name("positionH"))
+                                    .filter(|position| {
+                                        matches!(
+                                            position.attribute("relativeFrom"),
+                                            Some("page" | "margin" | "column")
+                                        )
+                                    })
+                                    .and_then(|position| {
+                                        position
+                                            .children()
+                                            .find(|child| child.has_tag_name("align"))
+                                    })
+                                    .and_then(|align| align.text());
+                                let justification = properties
                                     .and_then(|properties| {
                                         properties
                                             .children()
                                             .find(|node| node.has_tag_name((namespace, "jc")))
                                     })
                                     .and_then(|property| property.attribute((namespace, "val")));
-                                *alignment = match justification {
+                                *alignment = match floating.or(justification) {
                                     Some("left" | "start") => FigureAlignment::Left,
                                     Some("right" | "end") => FigureAlignment::Right,
                                     _ => FigureAlignment::Center,

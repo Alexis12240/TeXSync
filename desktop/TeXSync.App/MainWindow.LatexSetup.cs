@@ -11,6 +11,7 @@ public sealed partial class MainWindow
     private bool preparingEngine;
     private string? missingLatexPackage;
     private string? engineIssue;
+    private Border? engineLauncherCard;
     private TextBlock? engineLauncherStatus;
     private Button? engineLauncherAction;
     private ProgressRing? engineLauncherProgress;
@@ -44,6 +45,14 @@ public sealed partial class MainWindow
                 RefreshEngineActions();
             }
         }
+    }
+
+    private async void OnAllowLua(object sender, RoutedEventArgs args)
+    {
+        allowLua = true;
+        needsLuaConsent = false;
+        RefreshEngineActions();
+        await CompileDraft();
     }
 
     private void OnEngineAction(object sender, RoutedEventArgs args) =>
@@ -106,11 +115,18 @@ public sealed partial class MainWindow
         var needsEngine = latexEngine?.Kind == LatexEngineAvailability.Missing;
         if (engineLauncherStatus is { } status && engineLauncherAction is { } action && engineLauncherProgress is { } progress)
         {
+            if (engineLauncherCard is { } card)
+            {
+                card.Background = needsEngine ? surface : selectedSurface;
+            }
+            status.FontWeight = needsEngine ? Microsoft.UI.Text.FontWeights.Normal : Microsoft.UI.Text.FontWeights.SemiBold;
+            ToolTipService.SetToolTip(status, latexEngine?.Kind == LatexEngineAvailability.Managed
+                ? "Motor administrado por TeXSync." : latexEngine?.Kind == LatexEngineAvailability.Existing
+                    ? "TeXSync usa el motor que ya tienes instalado." : null);
             status.Text = engineIssue ?? (preparingEngine ? "Preparando el motor LaTeX…" :
                 checkingEngine ? "Buscando un motor LaTeX…" : latexEngine?.Kind switch
                 {
-                    LatexEngineAvailability.Managed => "Motor LaTeX listo · instalación de TeXSync",
-                    LatexEngineAvailability.Existing => "Motor LaTeX detectado en este equipo",
+                    LatexEngineAvailability.Managed or LatexEngineAvailability.Existing => "LaTeX listo",
                     LatexEngineAvailability.Missing => "Instala el motor para compilar LaTeX completo. Puedes abrir y editar proyectos mientras tanto.",
                     _ => "Motor LaTeX",
                 });
@@ -122,8 +138,12 @@ public sealed partial class MainWindow
         }
         foreach (var pane in panes)
         {
-            var offersPackage = latexEngine?.Kind == LatexEngineAvailability.Managed && missingLatexPackage is not null;
-            pane.EngineSetupActions.Visibility = VisibilityFor(needsEngine || offersPackage || preparingEngine);
+            var offersPackage = latexEngine?.CanInstallPackages == true && missingLatexPackage is not null;
+            pane.EngineSetupActions.Visibility = VisibilityFor(externalLatex);
+            pane.LinkResourcesAction.Visibility = VisibilityFor(externalLatex && !needsLuaConsent);
+            pane.LinkResourcesAction.IsEnabled = !compilingLatex && !preparingEngine;
+            pane.AllowLuaAction.Visibility = VisibilityFor(needsLuaConsent);
+            pane.AllowLuaAction.IsEnabled = !compilingLatex;
             pane.EngineAction.Visibility = VisibilityFor(needsEngine || offersPackage);
             pane.EngineAction.IsEnabled = !preparingEngine && !checkingEngine && !compilingLatex;
             pane.EngineAction.Tag = offersPackage ? missingLatexPackage : null;

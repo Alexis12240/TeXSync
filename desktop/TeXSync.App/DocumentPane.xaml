@@ -71,11 +71,15 @@
         <Border x:Name="WordToolbar" x:FieldModifier="internal" Visibility="Collapsed" Padding="9,5"
             Background="{ThemeResource WorkspaceSurface}" BorderBrush="{ThemeResource WorkspaceHairline}" BorderThickness="0,0,0,1">
             <StackPanel Spacing="4">
-                <ToggleButton x:Name="WordRibbonToggle" x:FieldModifier="internal" IsChecked="True"
-                    Content="Herramientas de Word" Padding="8,2" MinHeight="27"/>
-                <ScrollViewer x:Name="WordRibbon" x:FieldModifier="internal" HorizontalScrollBarVisibility="Auto"
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <ToggleButton x:Name="WordRibbonToggle" x:FieldModifier="internal" IsChecked="True"
+                        Content="Inicio" Padding="8,2" MinHeight="27"/>
+                    <ToggleButton x:Name="WordInsertTab" x:FieldModifier="internal" Content="Insertar" Padding="8,2" MinHeight="27"/>
+                </StackPanel>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
                     VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
+                    <StackPanel>
+                    <StackPanel x:Name="WordRibbon" x:FieldModifier="internal" Orientation="Horizontal" Spacing="10">
                         <StackPanel Spacing="3">
                             <TextBlock Text="Portapapeles" FontSize="11" Foreground="{ThemeResource WorkspaceMuted}"/>
                             <StackPanel Orientation="Horizontal" Spacing="4">
@@ -90,9 +94,10 @@
                             <ComboBox x:Name="WordEditingFont" x:FieldModifier="internal" MinWidth="130" MinHeight="28"
                                 AutomationProperties.Name="Fuente de edición de Word" ToolTipService.ToolTip="Fuente al editar y en el editor visual"/>
                         </StackPanel>
-                        <Border Width="1" Background="{ThemeResource WorkspaceHairline}"/>
+                    </StackPanel>
+                    <StackPanel x:Name="WordInsertRibbon" x:FieldModifier="internal" Orientation="Horizontal" Spacing="10" Visibility="Collapsed">
                         <StackPanel Spacing="3">
-                            <TextBlock Text="Insertar" FontSize="11" Foreground="{ThemeResource WorkspaceMuted}"/>
+                            <TextBlock Text="Contenido" FontSize="11" Foreground="{ThemeResource WorkspaceMuted}"/>
                             <StackPanel Orientation="Horizontal" Spacing="4">
                                 <Button x:Name="WordImage" x:FieldModifier="internal" Content="Imagen" Padding="7,2" MinHeight="28"/>
                                 <Button x:Name="WordEquation" x:FieldModifier="internal" Content="Ecuación" Padding="7,2" MinHeight="28"/>
@@ -103,6 +108,7 @@
                             <TextBlock Text="Referencias" FontSize="11" Foreground="{ThemeResource WorkspaceMuted}"/>
                             <Button x:Name="WordReference" x:FieldModifier="internal" Content="Insertar cita" Padding="7,2" MinHeight="28"/>
                         </StackPanel>
+                    </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </StackPanel>
@@ -283,6 +289,8 @@
                     <StackPanel x:Name="EngineSetupActions" x:FieldModifier="internal" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
                         <ProgressRing x:Name="EngineSetupProgress" x:FieldModifier="internal" Width="18" Height="18" Visibility="Collapsed"/>
                         <Button x:Name="EngineAction" x:FieldModifier="internal" Visibility="Collapsed"/>
+                        <Button x:Name="AllowLuaAction" x:FieldModifier="internal" Content="Permitir LuaLaTeX" Visibility="Collapsed"/>
+                        <Button x:Name="LinkResourcesAction" x:FieldModifier="internal" Content="Carpeta de recursos…" Visibility="Collapsed"/>
                     </StackPanel>
                     <TextBlock x:Name="EngineSetupError" x:FieldModifier="internal" Visibility="Collapsed" TextWrapping="Wrap"
                         Foreground="{ThemeResource WorkspaceMuted}" AutomationProperties.LiveSetting="Polite"/>

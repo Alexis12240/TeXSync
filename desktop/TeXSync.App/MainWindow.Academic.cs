@@ -93,12 +93,12 @@ public sealed partial class MainWindow
                 MaxLength = 240,
             };
             var form = new StackPanel { Spacing = 12 };
-            var shape = new RadioButtons
+            var shape = new ComboBox
             {
                 Header = "Tipo de ecuación",
                 ItemsSource = new[] { "Expresión", "Fracción", "Raíz cuadrada" },
                 SelectedIndex = 0,
-                MaxColumns = 3,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
             };
             var denominator = new TextBox { Header = "Denominador", MaxLength = 240, Visibility = Visibility.Collapsed };
             shape.SelectionChanged += (_, _) =>
@@ -309,7 +309,7 @@ public sealed partial class MainWindow
                 {
                     text.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = ready();
                 }
-                else if (input is RadioButtons choices)
+                else if (input is ComboBox choices)
                 {
                     choices.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = ready();
                 }

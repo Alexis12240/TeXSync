@@ -251,96 +251,6 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MIN_LATEX_REVIEW_TOOL: u8 = 0;
-        #[deprecated(
-            since = "2.0.0",
-            note = "Use associated constants instead. This will no longer be generated in 2021."
-        )]
-        pub const ENUM_MAX_LATEX_REVIEW_TOOL: u8 = 1;
-        #[deprecated(
-            since = "2.0.0",
-            note = "Use associated constants instead. This will no longer be generated in 2021."
-        )]
-        #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_LATEX_REVIEW_TOOL: [LatexReviewTool; 2] =
-            [LatexReviewTool::ChkTex, LatexReviewTool::Textidote];
-
-        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-        #[repr(transparent)]
-        pub struct LatexReviewTool(pub u8);
-        #[allow(non_upper_case_globals)]
-        impl LatexReviewTool {
-            pub const ChkTex: Self = Self(0);
-            pub const Textidote: Self = Self(1);
-
-            pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 1;
-            pub const ENUM_VALUES: &'static [Self] = &[Self::ChkTex, Self::Textidote];
-            /// Returns the variant's name or "" if unknown.
-            pub fn variant_name(self) -> Option<&'static str> {
-                match self {
-                    Self::ChkTex => Some("ChkTex"),
-                    Self::Textidote => Some("Textidote"),
-                    _ => None,
-                }
-            }
-        }
-        impl core::fmt::Debug for LatexReviewTool {
-            fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
-                if let Some(name) = self.variant_name() {
-                    f.write_str(name)
-                } else {
-                    f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
-                }
-            }
-        }
-        impl<'a> flatbuffers::Follow<'a> for LatexReviewTool {
-            type Inner = Self;
-            #[inline]
-            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
-                let b = flatbuffers::read_scalar_at::<u8>(buf, loc);
-                Self(b)
-            }
-        }
-
-        impl flatbuffers::Push for LatexReviewTool {
-            type Output = LatexReviewTool;
-            #[inline]
-            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
-                flatbuffers::emplace_scalar::<u8>(dst, self.0);
-            }
-        }
-
-        impl flatbuffers::EndianScalar for LatexReviewTool {
-            type Scalar = u8;
-            #[inline]
-            fn to_little_endian(self) -> u8 {
-                self.0.to_le()
-            }
-            #[inline]
-            #[allow(clippy::wrong_self_convention)]
-            fn from_little_endian(v: u8) -> Self {
-                let b = u8::from_le(v);
-                Self(b)
-            }
-        }
-
-        impl<'a> flatbuffers::Verifiable for LatexReviewTool {
-            #[inline]
-            fn run_verifier(
-                v: &mut flatbuffers::Verifier,
-                pos: usize,
-            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
-                use self::flatbuffers::Verifiable;
-                u8::run_verifier(v, pos)
-            }
-        }
-
-        impl flatbuffers::SimpleToVerifyInSlice for LatexReviewTool {}
-        #[deprecated(
-            since = "2.0.0",
-            note = "Use associated constants instead. This will no longer be generated in 2021."
-        )]
         pub const ENUM_MIN_FIGURE_ALIGNMENT: u8 = 0;
         #[deprecated(
             since = "2.0.0",
@@ -432,6 +342,96 @@ pub mod te_xsync {
         }
 
         impl flatbuffers::SimpleToVerifyInSlice for FigureAlignment {}
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MIN_LATEX_REVIEW_TOOL: u8 = 0;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MAX_LATEX_REVIEW_TOOL: u8 = 1;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        #[allow(non_camel_case_types)]
+        pub const ENUM_VALUES_LATEX_REVIEW_TOOL: [LatexReviewTool; 2] =
+            [LatexReviewTool::ChkTex, LatexReviewTool::Textidote];
+
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        #[repr(transparent)]
+        pub struct LatexReviewTool(pub u8);
+        #[allow(non_upper_case_globals)]
+        impl LatexReviewTool {
+            pub const ChkTex: Self = Self(0);
+            pub const Textidote: Self = Self(1);
+
+            pub const ENUM_MIN: u8 = 0;
+            pub const ENUM_MAX: u8 = 1;
+            pub const ENUM_VALUES: &'static [Self] = &[Self::ChkTex, Self::Textidote];
+            /// Returns the variant's name or "" if unknown.
+            pub fn variant_name(self) -> Option<&'static str> {
+                match self {
+                    Self::ChkTex => Some("ChkTex"),
+                    Self::Textidote => Some("Textidote"),
+                    _ => None,
+                }
+            }
+        }
+        impl core::fmt::Debug for LatexReviewTool {
+            fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+                if let Some(name) = self.variant_name() {
+                    f.write_str(name)
+                } else {
+                    f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+                }
+            }
+        }
+        impl<'a> flatbuffers::Follow<'a> for LatexReviewTool {
+            type Inner = Self;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                let b = flatbuffers::read_scalar_at::<u8>(buf, loc);
+                Self(b)
+            }
+        }
+
+        impl flatbuffers::Push for LatexReviewTool {
+            type Output = LatexReviewTool;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                flatbuffers::emplace_scalar::<u8>(dst, self.0);
+            }
+        }
+
+        impl flatbuffers::EndianScalar for LatexReviewTool {
+            type Scalar = u8;
+            #[inline]
+            fn to_little_endian(self) -> u8 {
+                self.0.to_le()
+            }
+            #[inline]
+            #[allow(clippy::wrong_self_convention)]
+            fn from_little_endian(v: u8) -> Self {
+                let b = u8::from_le(v);
+                Self(b)
+            }
+        }
+
+        impl<'a> flatbuffers::Verifiable for LatexReviewTool {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                u8::run_verifier(v, pos)
+            }
+        }
+
+        impl flatbuffers::SimpleToVerifyInSlice for LatexReviewTool {}
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
@@ -5107,6 +5107,7 @@ pub mod te_xsync {
             pub const VT_ROWS: flatbuffers::VOffsetT = 20;
             pub const VT_PUBLICATION: flatbuffers::VOffsetT = 22;
             pub const VT_IDENTIFIER: flatbuffers::VOffsetT = 24;
+            pub const VT_FIGURE_ALIGNMENT: flatbuffers::VOffsetT = 26;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -5151,6 +5152,7 @@ pub mod te_xsync {
                 if let Some(x) = args.primary {
                     builder.add_primary(x);
                 }
+                builder.add_figure_alignment(args.figure_alignment);
                 builder.add_kind(args.kind);
                 builder.finish()
             }
@@ -5285,6 +5287,20 @@ pub mod te_xsync {
                     )
                 }
             }
+            #[inline]
+            pub fn figure_alignment(&self) -> FigureAlignment {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<FigureAlignment>(
+                            AcademicEntry::VT_FIGURE_ALIGNMENT,
+                            Some(FigureAlignment::Center),
+                        )
+                        .unwrap()
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for AcademicEntry<'_> {
@@ -5340,6 +5356,11 @@ pub mod te_xsync {
                         Self::VT_IDENTIFIER,
                         false,
                     )?
+                    .visit_field::<FigureAlignment>(
+                        "figure_alignment",
+                        Self::VT_FIGURE_ALIGNMENT,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -5360,6 +5381,7 @@ pub mod te_xsync {
             >,
             pub publication: Option<flatbuffers::WIPOffset<&'a str>>,
             pub identifier: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub figure_alignment: FigureAlignment,
         }
         impl<'a> Default for AcademicEntryArgs<'a> {
             #[inline]
@@ -5376,6 +5398,7 @@ pub mod te_xsync {
                     rows: None,
                     publication: None,
                     identifier: None,
+                    figure_alignment: FigureAlignment::Center,
                 }
             }
         }
@@ -5468,6 +5491,14 @@ pub mod te_xsync {
                 );
             }
             #[inline]
+            pub fn add_figure_alignment(&mut self, figure_alignment: FigureAlignment) {
+                self.fbb_.push_slot::<FigureAlignment>(
+                    AcademicEntry::VT_FIGURE_ALIGNMENT,
+                    figure_alignment,
+                    FigureAlignment::Center,
+                );
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> AcademicEntryBuilder<'a, 'b, A> {
@@ -5499,6 +5530,7 @@ pub mod te_xsync {
                 ds.field("rows", &self.rows());
                 ds.field("publication", &self.publication());
                 ds.field("identifier", &self.identifier());
+                ds.field("figure_alignment", &self.figure_alignment());
                 ds.finish()
             }
         }
@@ -7855,6 +7887,8 @@ pub mod te_xsync {
             pub const VT_SOURCE: flatbuffers::VOffsetT = 4;
             pub const VT_RESOURCES: flatbuffers::VOffsetT = 6;
             pub const VT_OUTPUT: flatbuffers::VOffsetT = 8;
+            pub const VT_ALLOW_LUA: flatbuffers::VOffsetT = 10;
+            pub const VT_FAST_PREVIEW: flatbuffers::VOffsetT = 12;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -7880,6 +7914,8 @@ pub mod te_xsync {
                 if let Some(x) = args.source {
                     builder.add_source(x);
                 }
+                builder.add_fast_preview(args.fast_preview);
+                builder.add_allow_lua(args.allow_lua);
                 builder.finish()
             }
 
@@ -7914,6 +7950,28 @@ pub mod te_xsync {
                         .get::<flatbuffers::ForwardsUOffset<&str>>(CompileLatex::VT_OUTPUT, None)
                 }
             }
+            #[inline]
+            pub fn allow_lua(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(CompileLatex::VT_ALLOW_LUA, Some(false))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn fast_preview(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(CompileLatex::VT_FAST_PREVIEW, Some(false))
+                        .unwrap()
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for CompileLatex<'_> {
@@ -7939,6 +7997,8 @@ pub mod te_xsync {
                         Self::VT_OUTPUT,
                         false,
                     )?
+                    .visit_field::<bool>("allow_lua", Self::VT_ALLOW_LUA, false)?
+                    .visit_field::<bool>("fast_preview", Self::VT_FAST_PREVIEW, false)?
                     .finish();
                 Ok(())
             }
@@ -7947,6 +8007,8 @@ pub mod te_xsync {
             pub source: Option<flatbuffers::WIPOffset<&'a str>>,
             pub resources: Option<flatbuffers::WIPOffset<&'a str>>,
             pub output: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub allow_lua: bool,
+            pub fast_preview: bool,
         }
         impl<'a> Default for CompileLatexArgs<'a> {
             #[inline]
@@ -7955,6 +8017,8 @@ pub mod te_xsync {
                     source: None, // required field
                     resources: None,
                     output: None,
+                    allow_lua: false,
+                    fast_preview: false,
                 }
             }
         }
@@ -7982,6 +8046,16 @@ pub mod te_xsync {
                     .push_slot_always::<flatbuffers::WIPOffset<_>>(CompileLatex::VT_OUTPUT, output);
             }
             #[inline]
+            pub fn add_allow_lua(&mut self, allow_lua: bool) {
+                self.fbb_
+                    .push_slot::<bool>(CompileLatex::VT_ALLOW_LUA, allow_lua, false);
+            }
+            #[inline]
+            pub fn add_fast_preview(&mut self, fast_preview: bool) {
+                self.fbb_
+                    .push_slot::<bool>(CompileLatex::VT_FAST_PREVIEW, fast_preview, false);
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> CompileLatexBuilder<'a, 'b, A> {
@@ -8005,6 +8079,8 @@ pub mod te_xsync {
                 ds.field("source", &self.source());
                 ds.field("resources", &self.resources());
                 ds.field("output", &self.output());
+                ds.field("allow_lua", &self.allow_lua());
+                ds.field("fast_preview", &self.fast_preview());
                 ds.finish()
             }
         }
@@ -8319,6 +8395,7 @@ pub mod te_xsync {
             pub const VT_DETAIL: flatbuffers::VOffsetT = 6;
             pub const VT_POSITIONS: flatbuffers::VOffsetT = 8;
             pub const VT_PACKAGE_FILE: flatbuffers::VOffsetT = 10;
+            pub const VT_NEEDS_LUA_CONSENT: flatbuffers::VOffsetT = 12;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -8347,6 +8424,7 @@ pub mod te_xsync {
                 if let Some(x) = args.pdf {
                     builder.add_pdf(x);
                 }
+                builder.add_needs_lua_consent(args.needs_lua_consent);
                 builder.finish()
             }
 
@@ -8400,6 +8478,17 @@ pub mod te_xsync {
                     )
                 }
             }
+            #[inline]
+            pub fn needs_lua_consent(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(CompiledLatex::VT_NEEDS_LUA_CONSENT, Some(false))
+                        .unwrap()
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for CompiledLatex<'_> {
@@ -8428,6 +8517,7 @@ pub mod te_xsync {
                         Self::VT_PACKAGE_FILE,
                         false,
                     )?
+                    .visit_field::<bool>("needs_lua_consent", Self::VT_NEEDS_LUA_CONSENT, false)?
                     .finish();
                 Ok(())
             }
@@ -8441,6 +8531,7 @@ pub mod te_xsync {
                 >,
             >,
             pub package_file: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub needs_lua_consent: bool,
         }
         impl<'a> Default for CompiledLatexArgs<'a> {
             #[inline]
@@ -8450,6 +8541,7 @@ pub mod te_xsync {
                     detail: None, // required field
                     positions: None,
                     package_file: None,
+                    needs_lua_consent: false,
                 }
             }
         }
@@ -8491,6 +8583,14 @@ pub mod te_xsync {
                 );
             }
             #[inline]
+            pub fn add_needs_lua_consent(&mut self, needs_lua_consent: bool) {
+                self.fbb_.push_slot::<bool>(
+                    CompiledLatex::VT_NEEDS_LUA_CONSENT,
+                    needs_lua_consent,
+                    false,
+                );
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> CompiledLatexBuilder<'a, 'b, A> {
@@ -8515,6 +8615,7 @@ pub mod te_xsync {
                 ds.field("detail", &self.detail());
                 ds.field("positions", &self.positions());
                 ds.field("package_file", &self.package_file());
+                ds.field("needs_lua_consent", &self.needs_lua_consent());
                 ds.finish()
             }
         }
@@ -8686,6 +8787,7 @@ pub mod te_xsync {
         impl<'a> LatexEngineResult<'a> {
             pub const VT_KIND: flatbuffers::VOffsetT = 4;
             pub const VT_ERROR: flatbuffers::VOffsetT = 6;
+            pub const VT_CAN_INSTALL_PACKAGES: flatbuffers::VOffsetT = 8;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -8705,6 +8807,7 @@ pub mod te_xsync {
                 if let Some(x) = args.error {
                     builder.add_error(x);
                 }
+                builder.add_can_install_packages(args.can_install_packages);
                 builder.add_kind(args.kind);
                 builder.finish()
             }
@@ -8735,6 +8838,17 @@ pub mod te_xsync {
                     )
                 }
             }
+            #[inline]
+            pub fn can_install_packages(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(LatexEngineResult::VT_CAN_INSTALL_PACKAGES, Some(false))
+                        .unwrap()
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for LatexEngineResult<'_> {
@@ -8751,6 +8865,11 @@ pub mod te_xsync {
                         Self::VT_ERROR,
                         false,
                     )?
+                    .visit_field::<bool>(
+                        "can_install_packages",
+                        Self::VT_CAN_INSTALL_PACKAGES,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -8758,6 +8877,7 @@ pub mod te_xsync {
         pub struct LatexEngineResultArgs<'a> {
             pub kind: LatexEngineKind,
             pub error: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub can_install_packages: bool,
         }
         impl<'a> Default for LatexEngineResultArgs<'a> {
             #[inline]
@@ -8765,6 +8885,7 @@ pub mod te_xsync {
                 LatexEngineResultArgs {
                     kind: LatexEngineKind::Missing,
                     error: None,
+                    can_install_packages: false,
                 }
             }
         }
@@ -8790,6 +8911,14 @@ pub mod te_xsync {
                 );
             }
             #[inline]
+            pub fn add_can_install_packages(&mut self, can_install_packages: bool) {
+                self.fbb_.push_slot::<bool>(
+                    LatexEngineResult::VT_CAN_INSTALL_PACKAGES,
+                    can_install_packages,
+                    false,
+                );
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> LatexEngineResultBuilder<'a, 'b, A> {
@@ -8811,6 +8940,7 @@ pub mod te_xsync {
                 let mut ds = f.debug_struct("LatexEngineResult");
                 ds.field("kind", &self.kind());
                 ds.field("error", &self.error());
+                ds.field("can_install_packages", &self.can_install_packages());
                 ds.finish()
             }
         }

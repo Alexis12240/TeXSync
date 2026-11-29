@@ -8,7 +8,7 @@ public sealed partial class MainWindow
 {
     private UIElement InsertLayout(FrameworkElement fields, FrameworkElement preview)
     {
-        if (Root.ActualWidth < 665)
+        if (Root.ActualWidth < 575)
         {
             var vertical = new StackPanel { Spacing = 18 };
             vertical.Children.Add(fields);
@@ -69,7 +69,7 @@ public sealed partial class MainWindow
         primary.Setters.Add(new Setter(Control.BackgroundProperty, accent));
         primary.Setters.Add(new Setter(Control.ForegroundProperty, darkTheme ? chrome : paperBackground));
         primary.Setters.Add(new Setter(Control.FontSizeProperty, 13d));
-        var width = Math.Clamp(Root.ActualWidth - 38, 280, title is "Insertar cita bibliográfica" or "Insertar ecuación" ? 690 : 460);
+        var width = Math.Clamp(Root.ActualWidth - 38, 280, title == "Insertar cita bibliográfica" ? 640 : title == "Insertar ecuación" ? 600 : 460);
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,

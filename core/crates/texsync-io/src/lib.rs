@@ -25,7 +25,8 @@ pub use pdf::{PdfGlyph, PdfLine, PdfPicture, PdfRaster, export_pdf, save_pdf};
 pub use pptx::{is_slide_text, slide_ranges};
 pub use project::{create_workspace, open_project, project_source, read_source, save_project};
 pub use texsync_pkg::{
-    EngineStatus, download_font, engine_status, install_engine, install_package,
+    EngineStatus, can_install_latex_packages, download_font, engine_status, install_engine,
+    install_package,
 };
 mod review;
 pub use review::{LatexReviewer, review_latex};

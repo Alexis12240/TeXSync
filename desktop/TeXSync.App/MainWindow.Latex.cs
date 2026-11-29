@@ -141,6 +141,7 @@ public sealed partial class MainWindow
         ClearCodeFold(pane);
         // WinUI can raise TextChanged after the assignment has returned.
         pane.PendingCodeProjection = projected;
+        pane.LastColoredSource = null;
         var readOnly = pane.Code.IsReadOnly;
         var maintainSelection = pane.Code.FocusState != FocusState.Unfocused || lastCodeWriter == pane;
         var selection = pane.Code.Document.Selection;
@@ -151,7 +152,6 @@ public sealed partial class MainWindow
         {
             pane.Code.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, projected);
             RefreshLineNumbers(pane, projected);
-            ColorCode(pane, projected);
             if (maintainSelection && previous.Length > 0)
             {
                 var sharedPrefix = 0;
@@ -194,7 +194,8 @@ public sealed partial class MainWindow
         pane.ApplyCode.IsEnabled = pane.DiscardCode.IsEnabled && !compilingLatex;
         pane.CodeStatus.Text = showExample ? "Código LaTeX de la tesis · Ejemplo"
             : latexDraft is null ? "documento.tex"
-            : externalLatex ? (compilingLatex ? "Compilando LaTeX…" : compiledSource == latexDraft ? "PDF compilado" : "Revisa la compilación")
+            : externalLatex ? (compilingLatex ? "Compilando LaTeX…" : compiledSource == latexDraft ? "PDF actualizado"
+                : attemptedSource == latexDraft ? "Revisa la compilación" : "Actualización pendiente…")
             : latexSyncError is null ? "Sincronizando LaTeX…"
             : "La vista conserva la última versión válida";
         ToolTipService.SetToolTip(pane.CodeStatus, latexDraft is null ? null : externalLatex ? compiledNotice : latexSyncError);
@@ -213,7 +214,6 @@ public sealed partial class MainWindow
         pane.PendingCodeProjection = null;
         if (projected == text || showExample)
         {
-            ColorCode(pane, text);
             return;
         }
         var previous = latexDraft ?? codeBase;
@@ -309,7 +309,7 @@ public sealed partial class MainWindow
     {
         if (externalLatex)
         {
-            await CompileDraft();
+            await CompileDraft(fastPreview: false);
         }
         else
         {

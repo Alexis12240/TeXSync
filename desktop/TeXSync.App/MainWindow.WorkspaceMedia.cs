@@ -97,19 +97,22 @@ public sealed partial class MainWindow
             }
             var above = page.Rows.LastOrDefault(row => row.Baseline > 0 && row.Baseline < figure.Y);
             var below = page.Rows.FirstOrDefault(row => row.Baseline > figure.Y + figure.Height + page.FontSize);
-            AddMenuAction(menu.Items, "Mover antes del párrafo anterior", async () =>
+            var move = new MenuFlyoutSubItem { Text = "Mover en el documento", Icon = new FontIcon { Glyph = "\uE7C2" } };
+            AddMenuAction(move.Items, "Antes del párrafo anterior", async () =>
             {
                 document.MoveFigure(page, figure.Asset, page.Width / 2, above.Baseline - page.FontSize);
                 await AcademicChanged("Figura reubicada.", reuseThumbnails: true);
                 await SaveProjectAssets();
             }, above.Baseline > 0);
-            AddMenuAction(menu.Items, "Mover después del párrafo siguiente", async () =>
+            AddMenuAction(move.Items, "Después del párrafo siguiente", async () =>
             {
                 document.MoveFigure(page, figure.Asset, page.Width / 2, Math.Min(page.Height, below.Baseline + page.FontSize));
                 await AcademicChanged("Figura reubicada.", reuseThumbnails: true);
                 await SaveProjectAssets();
             }, below.Baseline > 0);
-            var align = new MenuFlyoutSubItem { Text = "Alinear en la hoja" };
+            move.IsEnabled = above.Baseline > 0 || below.Baseline > 0;
+            menu.Items.Add(move);
+            var align = new MenuFlyoutSubItem { Text = "Alinear en la hoja", Icon = new FontIcon { Glyph = "\uE8E4" } };
             foreach (var (label, position) in new[] { ("Izquierda", FigurePosition.Left),
                 ("Centro", FigurePosition.Center), ("Derecha", FigurePosition.Right) })
             {
@@ -123,7 +126,8 @@ public sealed partial class MainWindow
             }
             menu.Items.Add(align);
             AddMenuAction(menu.Items, "Recortar imagen…", () => CropImage(page.Revision, figure.Asset));
-            var code = new MenuFlyoutItem { Text = "Resaltar imagen en LaTeX" };
+            menu.Items.Add(new MenuFlyoutSeparator());
+            var code = new MenuFlyoutItem { Text = "Ir al código de la imagen", Icon = new FontIcon { Glyph = "\uE943" } };
             code.Click += (_, _) => LinkSourceSelection(asset: figure.Asset);
             menu.Items.Add(code);
             break;

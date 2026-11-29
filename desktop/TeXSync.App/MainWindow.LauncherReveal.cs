@@ -7,6 +7,35 @@ namespace TeXSync.App;
 
 public sealed partial class MainWindow
 {
+    private Grid LauncherBackdrop()
+    {
+        var gradient = new LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(0, 0),
+            EndPoint = new Windows.Foundation.Point(1, 1),
+        };
+        gradient.GradientStops.Add(new GradientStop { Color = chrome.Color, Offset = 0 });
+        gradient.GradientStops.Add(new GradientStop { Color = selectedSurface.Color, Offset = .50 });
+        gradient.GradientStops.Add(new GradientStop { Color = chrome.Color, Offset = 1 });
+        var background = new Grid { Background = gradient, IsHitTestVisible = false };
+        if (new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+        {
+            var drift = new Storyboard { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
+            var shift = new DoubleAnimation
+            {
+                From = .58, To = .28, Duration = new Duration(TimeSpan.FromSeconds(12)),
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+                EnableDependentAnimation = true,
+            };
+            Storyboard.SetTarget(shift, gradient.GradientStops[1]);
+            Storyboard.SetTargetProperty(shift, "Offset");
+            drift.Children.Add(shift);
+            background.Loaded += (_, _) => drift.Begin();
+            background.Unloaded += (_, _) => drift.Stop();
+        }
+        return background;
+    }
+
     private void RevealLauncher(Grid frame, FrameworkElement content)
     {
         if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
@@ -44,15 +73,15 @@ public sealed partial class MainWindow
         veil.Children.Add(brand);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(veil,
             Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        var lift = new TranslateTransform { Y = 12 };
+        var lift = new TranslateTransform { Y = 28 };
         content.RenderTransform = lift;
         content.Opacity = 0;
         frame.Children.Add(veil);
 
         var reveal = new Storyboard();
-        Animate(veil, "Opacity", 1, 0, 120, 360);
-        Animate(content, "Opacity", 0, 1, 185, 350);
-        Animate(lift, "Y", 12, 0, 185, 350);
+        Animate(veil, "Opacity", 1, 0, 510, 460);
+        Animate(content, "Opacity", 0, 1, 590, 470);
+        Animate(lift, "Y", 28, 0, 590, 470);
         reveal.Completed += (_, _) =>
         {
             content.Opacity = 1;

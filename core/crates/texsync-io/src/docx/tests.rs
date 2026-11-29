@@ -37,6 +37,23 @@ fn reads_word_namespaces_and_decodes_nested_runs() {
 }
 
 #[test]
+fn preserves_explicit_paragraph_breaks_without_duplicating_existing_breaks() {
+    let source = format!(
+        r#"<w:document xmlns:w="{WORD_NS}"><w:body>
+        <w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>Inicio</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pageBreakBefore w:val="true"/></w:pPr><w:r><w:t>Segundo</w:t><w:br w:type="page"/></w:r></w:p>
+        <w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>Tercero</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pageBreakBefore w:val="0"/></w:pPr><w:r><w:t>Continuación</w:t></w:r></w:p>
+        </w:body></w:document>"#
+    );
+    let imported = read_main_story(&source, |_, _| Ok(None)).unwrap();
+    assert_eq!(
+        imported.text,
+        format!("Inicio\n{PAGE_BREAK}Segundo{PAGE_BREAK}\nTercero\nContinuación")
+    );
+}
+
+#[test]
 fn rejects_invalid_package_and_doctype() {
     let error = read_docx(Cursor::new(b"not a zip"), WORD_CONTENT_TYPE).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::InvalidData);

@@ -233,10 +233,19 @@ pub(super) fn read(document: &Document) -> TsByteSlice {
             } else {
                 (None, None)
             };
+            let figure_alignment = match &item.block {
+                AcademicBlock::Figure { alignment, .. } => match alignment {
+                    texsync_ir::FigureAlignment::Left => wire::FigureAlignment::Left,
+                    texsync_ir::FigureAlignment::Center => wire::FigureAlignment::Center,
+                    texsync_ir::FigureAlignment::Right => wire::FigureAlignment::Right,
+                },
+                _ => wire::FigureAlignment::Center,
+            };
             wire::AcademicEntry::create(
                 &mut builder,
                 &wire::AcademicEntryArgs {
                     kind,
+                    figure_alignment,
                     primary: Some(primary),
                     secondary,
                     year,

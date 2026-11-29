@@ -14,6 +14,7 @@ public abstract record AcademicElement
     public sealed record Figure(string Caption, byte[] Image) : AcademicElement
     {
         public string LatexPath { get; init; } = "";
+        public FigurePosition Alignment { get; init; } = FigurePosition.Center;
     }
     public sealed record Equation(string Expression) : AcademicElement;
     public sealed record Fraction(string Numerator, string Denominator) : AcademicElement;
@@ -152,7 +153,17 @@ public sealed partial class DocumentSession
             var elements = content.Entries.Select(entry => (entry.Kind switch
             {
                 AcademicKind.Figure => (AcademicElement)new AcademicElement.Figure(entry.Primary,
-                    entry.Image?.ToArray() ?? throw UnexpectedPayload()) { LatexPath = entry.LatexPath ?? "" },
+                    entry.Image?.ToArray() ?? throw UnexpectedPayload())
+                {
+                    LatexPath = entry.LatexPath ?? "",
+                    Alignment = entry.FigureAlignment switch
+                    {
+                        FigureAlignment.Left => FigurePosition.Left,
+                        FigureAlignment.Center => FigurePosition.Center,
+                        FigureAlignment.Right => FigurePosition.Right,
+                        _ => throw UnexpectedPayload(),
+                    },
+                },
                 AcademicKind.Equation => new AcademicElement.Equation(entry.Primary),
                 AcademicKind.Fraction => new AcademicElement.Fraction(entry.Primary,
                     entry.Secondary ?? throw UnexpectedPayload()),

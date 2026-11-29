@@ -23,28 +23,50 @@ pub enum EngineStatus {
 }
 
 pub fn engine_status() -> EngineStatus {
-    match locate() {
+    match locate("pdflatex") {
         Some((_, status)) => status,
         None => EngineStatus::Missing,
     }
 }
 
-pub fn latex_engine() -> Option<PathBuf> {
-    locate().map(|(path, _)| path)
+pub fn latex_package_tree() -> Option<PathBuf> {
+    Some(engine_directory().ok()?.parent()?.join("texmf"))
 }
 
-fn locate() -> Option<(PathBuf, EngineStatus)> {
+pub fn can_install_latex_packages() -> bool {
+    locate("pdflatex")
+        .and_then(|(engine, _)| texlive_root(&engine))
+        .is_some()
+}
+
+fn texlive_root(engine: &Path) -> Option<PathBuf> {
+    let root = engine.parent()?.parent()?.parent()?;
+    (root.join("texmf-dist/scripts/texlive/tlmgr.pl").is_file()
+        && root.join("tlpkg/tlperl/bin/perl.exe").is_file())
+    .then(|| root.to_owned())
+}
+
+pub fn latex_engine(program: &str) -> Option<PathBuf> {
+    locate(program).map(|(path, _)| path)
+}
+
+fn locate(program: &str) -> Option<(PathBuf, EngineStatus)> {
     let name = if cfg!(windows) {
-        "pdflatex.exe"
+        format!("{program}.exe")
     } else {
-        "pdflatex"
+        program.to_owned()
     };
     let managed = engine_directory()
         .ok()
-        .map(|path| path.join("bin/windows").join(name));
+        .map(|path| path.join("bin/windows").join(&name));
     let existing = std::env::var_os("APPDATA")
-        .map(|root| PathBuf::from(root).join("TinyTeX/bin/windows").join(name));
-    resolve_engine(managed, existing, name, std::env::var_os("PATH").as_deref())
+        .map(|root| PathBuf::from(root).join("TinyTeX/bin/windows").join(&name));
+    resolve_engine(
+        managed,
+        existing,
+        &name,
+        std::env::var_os("PATH").as_deref(),
+    )
 }
 
 fn resolve_engine(
@@ -169,6 +191,13 @@ pub fn package_for_missing_file(filename: &str) -> Option<&'static str> {
         "biblatex.sty" => Some("biblatex"),
         "csquotes.sty" => Some("csquotes"),
         "multirow.sty" => Some("multirow"),
+        "colortbl.sty" => Some("colortbl"),
+        "needspace.sty" => Some("needspace"),
+        "ragged2e.sty" => Some("ragged2e"),
+        "tcolorbox.sty" => Some("tcolorbox"),
+        "lastpage.sty" => Some("lastpage"),
+        "fontspec.sty" => Some("fontspec"),
+        "bookmark.sty" => Some("bookmark"),
         "subcaption.sty" => Some("caption"),
         "cleveref.sty" => Some("cleveref"),
         "beamer.cls" => Some("beamer"),
@@ -185,13 +214,13 @@ pub fn install_package(filename: &str) -> io::Result<()> {
     })?;
     let destination = engine_directory()?;
     let _lock = package_lock(destination.parent().expect("engine has a parent"))?;
-    if engine_status() != EngineStatus::Managed {
-        return Err(io::Error::other(
-            "Actualiza los paquetes desde el administrador de tu instalación LaTeX.",
-        ));
-    }
-    let binaries = destination.join("bin/windows");
-    let perl = destination.join("tlpkg/tlperl");
+    let (engine, status) =
+        locate("pdflatex").ok_or_else(|| io::Error::other("Instala primero un motor LaTeX."))?;
+    let root = texlive_root(&engine).ok_or_else(|| {
+        io::Error::other("Agrega los paquetes desde el administrador de tu instalación LaTeX.")
+    })?;
+    let binaries = engine.parent().expect("engine has a directory").to_owned();
+    let perl = root.join("tlpkg/tlperl");
     let current_path = std::env::var_os("PATH").unwrap_or_default();
     let path = std::env::join_paths(
         [binaries, perl.join("bin")]
@@ -199,19 +228,42 @@ pub fn install_package(filename: &str) -> io::Result<()> {
             .chain(std::env::split_paths(&current_path).filter(|path| path.is_absolute())),
     )
     .map_err(io::Error::other)?;
-    let mut command = hidden_command(&perl.join("bin/perl.exe"));
-    command
-        .arg(destination.join("texmf-dist/scripts/texlive/tlmgr.pl"))
-        .args([
-            "--repository",
-            "https://tlnet.yihui.org",
-            "--verify-repo=main",
-            "install",
-            package,
-        ])
-        .env("PATH", path)
-        .env("PERL5LIB", perl.join("lib"))
-        .current_dir(&destination);
+    let manager = || {
+        let mut command = hidden_command(&perl.join("bin/perl.exe"));
+        command
+            .arg(root.join("texmf-dist/scripts/texlive/tlmgr.pl"))
+            .env("PATH", &path)
+            .env("PERL5LIB", perl.join("lib"))
+            .current_dir(&root);
+        command
+    };
+    let mut command = manager();
+    if status == EngineStatus::Existing {
+        let tree = latex_package_tree()
+            .ok_or_else(|| io::Error::other("No se encontró la carpeta de paquetes de TeXSync."))?;
+        let user_tree = tree.to_string_lossy().replace('\\', "/");
+        let private_state = tree.join("cache");
+        fs::create_dir_all(&private_state)?;
+        command.env("TEXMFVAR", &private_state);
+        if !tree.join("tlpkg/texlive.tlpdb").is_file() {
+            run(
+                manager()
+                    .args(["--usermode", "--usertree"])
+                    .arg(&user_tree)
+                    .arg("init-usertree"),
+                Duration::from_secs(40),
+                "No se pudo preparar la carpeta de paquetes de TeXSync.",
+            )?;
+        }
+        command.args(["--usermode", "--usertree"]).arg(user_tree);
+    }
+    command.args([
+        "--repository",
+        "https://tlnet.yihui.org",
+        "--verify-repo=main",
+        "install",
+        package,
+    ]);
     run(
         &mut command,
         Duration::from_secs(240),

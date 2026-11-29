@@ -161,9 +161,16 @@ public sealed partial class MainWindow
         {
             body.Children.Add(Label(title, 12 * scale, paperMuted, bold: true));
         }
-        if (thumbnails.TryGetValue(index, out var source))
+        if (element is AcademicElement.Figure figure && thumbnails.TryGetValue(index, out var source))
         {
-            body.Children.Add(new Image { Source = source, MaxWidth = 240 * scale, MaxHeight = 130 * scale });
+            var alignment = figure.Alignment switch
+            {
+                FigurePosition.Left => HorizontalAlignment.Left,
+                FigurePosition.Right => HorizontalAlignment.Right,
+                _ => HorizontalAlignment.Center,
+            };
+            body.Children.Add(new Image { Source = source, MaxWidth = 240 * scale, MaxHeight = 130 * scale,
+                HorizontalAlignment = alignment });
         }
         if (element is AcademicElement.Table table)
         {

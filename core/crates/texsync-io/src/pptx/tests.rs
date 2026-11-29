@@ -63,6 +63,32 @@ fn uses_presentation_order_and_resolves_package_relative_paths() {
 }
 
 #[test]
+fn preserves_the_horizontal_region_of_a_slide_picture() {
+    let slide = format!(
+        r#"<p:sld xmlns:p="{PRESENTATION_NS}" xmlns:a="{DRAWING_NS}">
+        <p:cSld><p:spTree><p:pic><p:spPr><a:xfrm><a:off x="800" y="10"/>
+        <a:ext cx="100" cy="100"/></a:xfrm></p:spPr><a:blip/>
+        </p:pic></p:spTree></p:cSld></p:sld>"#
+    );
+    let mut content = OfficeContent::default();
+    append_slide_content(&slide, Some(1000), &mut content, |_, _| {
+        Ok(Some(AcademicBlock::Figure {
+            caption: "Figura".into(),
+            bytes: vec![],
+            alignment: FigureAlignment::Center,
+        }))
+    })
+    .unwrap();
+    assert!(matches!(
+        content.blocks[0].1,
+        AcademicBlock::Figure {
+            alignment: FigureAlignment::Right,
+            ..
+        }
+    ));
+}
+
+#[test]
 fn rejects_external_or_out_of_package_slides() {
     let external = package("file:///C:/err.xml", r#"TargetMode="External""#);
     let outside = package("../../not-a-part.xml", "");

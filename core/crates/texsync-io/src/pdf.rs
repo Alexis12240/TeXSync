@@ -133,6 +133,28 @@ pub fn export_pdf<'a>(
         .map_err(|error| invalid(format!("{error:?}")))
 }
 
+pub(crate) fn missing_picture() -> io::Result<Vec<u8>> {
+    let mut document = Document::new();
+    let mut page = document.start_page_with(PageSettings::from_wh(640.0, 420.0).unwrap());
+    let mut surface = page.surface();
+    let mut path = PathBuilder::new();
+    for (x, y, w, h) in [
+        (0.0, 0.0, 640.0, 3.0),
+        (0.0, 417.0, 640.0, 3.0),
+        (0.0, 3.0, 3.0, 414.0),
+        (637.0, 3.0, 3.0, 414.0),
+        (235.0, 209.0, 170.0, 2.0),
+    ] {
+        path.push_rect(Rect::from_xywh(x, y, w, h).unwrap());
+    }
+    surface.draw_path(&path.finish().unwrap());
+    surface.finish();
+    page.finish();
+    document
+        .finish()
+        .map_err(|error| invalid(format!("{error:?}")))
+}
+
 pub fn save_pdf(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if !path.is_absolute()
         || !path

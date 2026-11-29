@@ -133,6 +133,8 @@ public sealed partial class MainWindow : Window
         pane.PreviousPage.Click += (_, _) => MovePage(pane, -1);
         pane.NextPage.Click += (_, _) => MovePage(pane, 1);
         pane.EngineAction.Click += OnEngineAction;
+        pane.AllowLuaAction.Click += OnAllowLua;
+        pane.LinkResourcesAction.Click += OnLinkLatexResources;
         pane.ExternalPdfScroll.SizeChanged += (_, _) => SizeExternalPages(pane);
         pane.ExternalPdfScroll.ViewChanged += (_, args) =>
         {
@@ -235,7 +237,9 @@ public sealed partial class MainWindow : Window
         UpdateFooter();
     }
 
-    private async void OnNewDocument(object sender, RoutedEventArgs args)
+    private void OnNewDocument(object sender, RoutedEventArgs args) => NewProject(0);
+
+    private async void NewProject(int template)
     {
         await RunFileOperation(async () =>
         {
@@ -247,7 +251,7 @@ public sealed partial class MainWindow : Window
             var titleField = new TextBox { Header = "Nombre de la carpeta del proyecto", Text = "Documento sin título", MaxLength = 120 };
             var templates = new ComboBox
             {
-                Header = "Plantilla", ItemsSource = new[] { "En blanco", "Informe", "Presentación" }, SelectedIndex = 0,
+                Header = "Plantilla", ItemsSource = new[] { "En blanco", "Informe", "Presentación" }, SelectedIndex = template,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
             };
             var form = new StackPanel { Spacing = 9 };
@@ -263,12 +267,7 @@ public sealed partial class MainWindow : Window
             {
                 return;
             }
-            var content = templates.SelectedIndex switch
-            {
-                1 => "Introducción\n\nObjetivo\n\nMetodología\n\nResultados\n\nConclusiones",
-                2 => $"{title}\n\nObjetivo\n\nResultados\n\nConclusiones",
-                _ => "",
-            };
+            var content = TemplateContent(templates.SelectedIndex, title);
             var created = new DocumentSession();
             try
             {
@@ -307,6 +306,13 @@ public sealed partial class MainWindow : Window
             }
         });
     }
+
+    private static string TemplateContent(int template, string title) => template switch
+    {
+        1 => "Introducción\n\nObjetivo\n\nMetodología\n\nResultados\n\nConclusiones",
+        2 => $"{title}\n\nObjetivo\n\nResultados\n\nConclusiones",
+        _ => "",
+    };
 
     private async void OnShowExample(object sender, RoutedEventArgs args)
     {

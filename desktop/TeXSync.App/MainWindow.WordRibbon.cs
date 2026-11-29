@@ -11,11 +11,19 @@ public sealed partial class MainWindow
 
     private void WireWordRibbon(DocumentPane pane)
     {
-        pane.WordRibbonToggle.Checked += (_, _) => pane.WordRibbon.Visibility = Visibility.Visible;
-        pane.WordRibbonToggle.Unchecked += (_, _) => pane.WordRibbon.Visibility = Visibility.Collapsed;
+        pane.WordRibbonToggle.Click += (_, _) => SelectRibbon(pane.WordRibbonToggle.IsChecked == true ? 0 : -1);
+        pane.WordInsertTab.Click += (_, _) => SelectRibbon(pane.WordInsertTab.IsChecked == true ? 1 : -1);
         pane.WordCopy.Click += (_, _) => CopyWordSelection(pane, cut: false);
         pane.WordCut.Click += (_, _) => CopyWordSelection(pane, cut: true);
         pane.WordPaste.Click += async (_, _) => await PasteWordSelection(pane);
+
+        void SelectRibbon(int tab)
+        {
+            pane.WordRibbonToggle.IsChecked = tab == 0;
+            pane.WordInsertTab.IsChecked = tab == 1;
+            pane.WordRibbon.Visibility = VisibilityFor(tab == 0);
+            pane.WordInsertRibbon.Visibility = VisibilityFor(tab == 1);
+        }
     }
 
     private void UpdateWordEditingActions(DocumentPane pane)

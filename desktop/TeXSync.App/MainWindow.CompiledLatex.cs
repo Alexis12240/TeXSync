@@ -14,20 +14,34 @@ public sealed partial class MainWindow
     private string? savedExternalSource;
     private string? externalResources;
     private bool compilingLatex;
+    private bool allowLua;
+    private bool needsLuaConsent;
     private PdfDocument? compiledDocument;
     private InMemoryRandomAccessStream? compiledStream;
     private string? compiledSource;
+    private string? attemptedSource;
     private (string Source, uint Line)? compiledSelection;
     private ILookup<uint, LatexSourcePosition> compiledPositions = Array.Empty<LatexSourcePosition>().ToLookup(point => point.Page);
     private string compiledNotice = "";
     private int compilationGeneration;
+
+    private async void OnLinkLatexResources(object sender, RoutedEventArgs args)
+    {
+        var generation = compilationGeneration;
+        var selection = await new FolderPicker(AppWindow.Id).PickSingleFolderAsync();
+        if (!closed && selection is not null && externalLatex && generation == compilationGeneration)
+        {
+            externalResources = selection.Path;
+            await CompileDraft();
+        }
+    }
 
     private static bool IsCompleteSource(string source) =>
         source.Contains(@"\documentclass", StringComparison.Ordinal) &&
         source.Contains(@"\begin{document}", StringComparison.Ordinal) &&
         source.Contains(@"\end{document}", StringComparison.Ordinal);
 
-    private async Task CompileDraft()
+    private async Task CompileDraft(bool fastPreview = true)
     {
         if (latexDraft is not { } source || compilingLatex || preparingEngine || closed)
         {
@@ -39,9 +53,11 @@ public sealed partial class MainWindow
         {
             RenderNavigation();
         }
+        attemptedSource = source;
         compilingLatex = true;
         var generation = compilationGeneration;
         var resources = externalResources ?? projectPath;
+        var luaEnabled = allowLua;
         compiledNotice = "Compilando LaTeX…";
         foreach (var pane in panes)
         {
@@ -53,7 +69,7 @@ public sealed partial class MainWindow
             var result = await Task.Run(() =>
             {
                 using var engine = new DocumentSession();
-                return engine.CompileLatexSource(source, resources);
+                return engine.CompileLatexSource(source, resources, allowLua: luaEnabled, fastPreview: fastPreview);
             });
             if (closed || generation != compilationGeneration || latexDraft != source)
             {
@@ -61,6 +77,7 @@ public sealed partial class MainWindow
             }
             compiledNotice = result.Detail;
             missingLatexPackage = result.PackageFile;
+            needsLuaConsent = result.NeedsLuaConsent;
             if (result.Pdf is { } bytes)
             {
                 var stream = new InMemoryRandomAccessStream();
@@ -150,11 +167,12 @@ public sealed partial class MainWindow
         compiledDocument = null;
         compiledStream?.Dispose();
         compiledStream = null;
-        compiledSource = null;
+        compiledSource = attemptedSource = null;
         compiledSelection = null;
         compiledPositions = Array.Empty<LatexSourcePosition>().ToLookup(point => point.Page);
         compiledNotice = "";
         missingLatexPackage = null;
+        allowLua = needsLuaConsent = false;
         foreach (var pane in panes)
         {
             pane.ExternalPageNumber = 0;
@@ -184,10 +202,23 @@ public sealed partial class MainWindow
             : $"Maquetación LaTeX · lectura. {compiledNotice}".TrimEnd();
         if (pane.ExternalDocument != compiledDocument)
         {
+            var scroll = pane.ExternalPdfScroll;
+            var previousOffset = scroll.VerticalOffset;
+            var replacement = compiledDocument;
             pane.ExternalDocument = compiledDocument;
             pane.ExternalPages.ItemsSource = compiledDocument is { } document
                 ? Enumerable.Range(0, (int)document.PageCount).ToArray() : null;
             SizeExternalPages(pane);
+            if (replacement is not null && previousOffset > 0)
+            {
+                pane.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                {
+                    if (pane.ExternalDocument == replacement)
+                    {
+                        scroll.ChangeView(null, previousOffset, null, disableAnimation: true);
+                    }
+                });
+            }
         }
         TrackExternalScroll(pane);
     }
@@ -342,6 +373,7 @@ public sealed partial class MainWindow
             return;
         }
         var resources = externalResources ?? projectPath;
+        var luaEnabled = allowLua;
         var picker = new FileSavePicker(AppWindow.Id) { SuggestedFileName = SuggestedName(".pdf") };
         picker.FileTypeChoices.Add("Documento PDF", [".pdf"]);
         var selected = await picker.PickSaveFileAsync();
@@ -352,7 +384,7 @@ public sealed partial class MainWindow
         var result = await Task.Run(() =>
         {
             using var engine = new DocumentSession();
-            return engine.CompileLatexSource(source, resources, selected.Path);
+            return engine.CompileLatexSource(source, resources, selected.Path, luaEnabled);
         });
         if (!closed)
         {

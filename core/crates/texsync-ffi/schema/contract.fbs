@@ -118,6 +118,8 @@ table MathDisplay { width:float; ascent:float; descent:float; runs:[PdfTextLine]
 
 table TableRow { cells:[string] (required); }
 
+enum FigureAlignment:ubyte { Center = 0, Left, Right }
+
 table AcademicEntry {
   kind:AcademicKind;
   primary:string (required);
@@ -130,6 +132,7 @@ table AcademicEntry {
   rows:[TableRow];
   publication:string;
   identifier:string;
+  figure_alignment:FigureAlignment;
 }
 
 table AcademicContent { entries:[AcademicEntry] (required); }
@@ -159,18 +162,17 @@ table LatexReviewReport { notices:[LatexReviewNotice] (required); error:string; 
 
 table MoveFigure { revision:ulong; asset:uint; page:uint; x:float; y:float; }
 
-enum FigureAlignment:ubyte { Center = 0, Left, Right }
 table AlignFigure { revision:ulong; asset:uint; alignment:FigureAlignment; }
 table CropFigure { revision:ulong; asset:uint; left:uint; top:uint; right:uint; bottom:uint; }
 table DownloadFont { family:string (required); cache:string (required); }
-table CompileLatex { source:string (required); resources:string; output:string; }
+table CompileLatex { source:string (required); resources:string; output:string; allow_lua:bool; fast_preview:bool; }
 table ReadSourceFile { path:string (required); }
 table CompiledPosition { page:uint; line:uint; x:float; y:float; }
-table CompiledLatex { pdf:[ubyte] (fs_vector:"ReadOnlyMemory"); detail:string (required); positions:[CompiledPosition]; package_file:string; }
+table CompiledLatex { pdf:[ubyte] (fs_vector:"ReadOnlyMemory"); detail:string (required); positions:[CompiledPosition]; package_file:string; needs_lua_consent:bool; }
 enum LatexEngineOperation:ubyte { Check, Install, AddPackage }
 enum LatexEngineKind:ubyte { Missing, Existing, Managed }
 table ManageLatexEngine { operation:LatexEngineOperation; package_file:string; }
-table LatexEngineResult { kind:LatexEngineKind; error:string; }
+table LatexEngineResult { kind:LatexEngineKind; error:string; can_install_packages:bool; }
 table RecentProject { path:string (required); title:string (required); preview:string (required); }
 table ProjectRecents { index:string (required); project:RecentProject; }
 table RecentList { entries:[RecentProject] (required); }

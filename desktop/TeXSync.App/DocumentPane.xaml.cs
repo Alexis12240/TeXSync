@@ -36,6 +36,7 @@ public sealed partial class DocumentPane : UserControl
     internal int CodeLineCount { get; set; }
     internal (int FirstLine, int LastLine)? CodeFold { get; set; }
     internal string? LastColoredSource { get; set; }
+    internal bool SyntaxReady { get; set; }
     internal string? CodeTargetPath { get; set; }
     internal (int Start, int Length)? SourceHighlight { get; set; }
     internal string? PendingEditorProjection { get; set; }

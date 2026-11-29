@@ -17,6 +17,7 @@ pub struct Compilation {
     pub detail: String,
     pub positions: Vec<SourcePosition>,
     pub package_file: Option<String>,
+    pub needs_lua_consent: bool,
 }
 
 #[derive(Debug)]
@@ -34,6 +35,7 @@ impl Compilation {
             detail: detail.into(),
             positions: Vec::new(),
             package_file: None,
+            needs_lua_consent: false,
         }
     }
 }
@@ -42,15 +44,28 @@ pub fn compile_latex(
     source: &str,
     resources: Option<&Path>,
     output: Option<&Path>,
+    allow_lua: bool,
+    fast_preview: bool,
 ) -> io::Result<Compilation> {
     if source.len() > MAX_TEX {
         return Err(invalid("El código supera el límite de compilación."));
     }
 
-    let Some(engine) = texsync_pkg::latex_engine() else {
-        return Ok(Compilation::failure(
-            "Instala un motor LaTeX para compilar esta fuente.",
-        ));
+    let program = match compiler(source) {
+        Ok(program) => program,
+        Err(detail) => return Ok(Compilation::failure(detail)),
+    };
+    if program == "lualatex" && !allow_lua {
+        let mut result = Compilation::failure(
+            "Esta fuente pide LuaLaTeX. Si confías en el documento, habilítalo para actualizar la vista en esta sesión.",
+        );
+        result.needs_lua_consent = true;
+        return Ok(result);
+    }
+    let Some(engine) = texsync_pkg::latex_engine(program) else {
+        return Ok(Compilation::failure(format!(
+            "No se encontró {program}. Instala el motor que pide la fuente y vuelve a compilar."
+        )));
     };
     let work = tempfile::tempdir()?;
     let root = work.path();
@@ -59,9 +74,18 @@ pub fn compile_latex(
     if source.contains("tikz-cd") {
         stage_tikz_cd(root)?;
     }
-    let missing = stage_graphics(source, resources, root, true)?;
+    let missing = stage_graphics(source, resources, root, output.is_none())?;
+    if output.is_some() && !missing.is_empty() {
+        return Ok(Compilation::failure(format!(
+            "Agrega estos recursos antes de exportar: {}.",
+            missing.join(", ")
+        )));
+    }
     let transcript = root.join("consola.txt");
     let mut command = Command::new(engine);
+    if program == "lualatex" {
+        command.arg("--nosocket");
+    }
     command
         .current_dir(root)
         .args([
@@ -75,7 +99,10 @@ pub fn compile_latex(
         ])
         .env("openin_any", "p")
         .env("openout_any", "p")
-        .env("TEXMFHOME", root)
+        .env(
+            "TEXMFHOME",
+            texsync_pkg::latex_package_tree().unwrap_or_else(|| root.to_owned()),
+        )
         .env("TEXINPUTS", if cfg!(windows) { ".;" } else { ".:" })
         .env("MKTEXPK", "0")
         .env("MKTEXTFM", "0")
@@ -87,20 +114,25 @@ pub fn compile_latex(
         command.creation_flags(0x08000000);
     }
     let started = Instant::now();
-    let passes = if source.contains(r"\bibitem{") && source.contains(r"\cite{") {
-        2
-    } else {
-        1
-    };
+    let references = [
+        r"\cite{",
+        r"\ref{",
+        r"\pageref{",
+        r"\tableofcontents",
+        "lastpage",
+    ]
+    .iter()
+    .any(|command| source.contains(command));
+    let passes = if references && !fast_preview { 2 } else { 1 };
     for _ in 0..passes {
         let stdout = File::create(&transcript)?;
         command.stderr(stdout.try_clone()?).stdout(stdout);
         let mut process = match command.spawn() {
             Ok(process) => process,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return Ok(Compilation::failure(
-                    "No se encontró pdfLaTeX en el equipo.",
-                ));
+                return Ok(Compilation::failure(format!(
+                    "No se encontró {program} en el equipo."
+                )));
             }
             Err(error) => return Err(error),
         };
@@ -108,7 +140,7 @@ pub fn compile_latex(
             if let Some(status) = process.try_wait()? {
                 break status;
             }
-            if started.elapsed() > Duration::from_secs(18) {
+            if started.elapsed() > Duration::from_secs(45) {
                 let _ = process.kill();
                 let _ = process.wait();
                 return Ok(Compilation::failure(
@@ -121,9 +153,10 @@ pub fn compile_latex(
             continue;
         }
         let mut log = Vec::new();
-        File::open(transcript)?
-            .take(128 * 1024)
-            .read_to_end(&mut log)?;
+        let mut file = File::open(&transcript)?;
+        let start = file.metadata()?.len().saturating_sub(256 * 1024);
+        std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(start))?;
+        file.take(256 * 1024).read_to_end(&mut log)?;
         let text = String::from_utf8_lossy(&log);
         let detail = text
             .lines()
@@ -132,7 +165,7 @@ pub fn compile_latex(
                 text.lines()
                     .find(|line| line.starts_with("! ") || line.contains("documento-externo.tex:"))
             })
-            .unwrap_or("pdfLaTeX no pudo compilar el documento.")
+            .unwrap_or("El motor LaTeX terminó antes de generar el PDF.")
             .trim_start_matches("./")
             .replace("documento-externo.tex:", "Línea ");
         let mut result = Compilation::failure(detail);
@@ -144,9 +177,9 @@ pub fn compile_latex(
         .take((MAX_PDF + 1) as u64)
         .read_to_end(&mut pdf)?;
     if pdf.len() > MAX_PDF || !pdf.starts_with(b"%PDF-") {
-        return Err(invalid(
-            "pdfLaTeX produjo un PDF inválido o demasiado grande.",
-        ));
+        return Err(invalid(format!(
+            "{program} produjo un PDF inválido o demasiado grande."
+        )));
     }
     if let Some(path) = output {
         if !path.is_absolute()
@@ -158,10 +191,15 @@ pub fn compile_latex(
         }
         save_atomic(path, |file| std::io::Write::write_all(file, &pdf))?;
     }
-    let detail = if missing.is_empty() {
-        String::new()
+    let detail = if !missing.is_empty() {
+        format!(
+            "Vista previa con recursos faltantes: {}.",
+            missing.join(", ")
+        )
+    } else if references && fast_preview {
+        "Vista rápida. Usa Compilar para actualizar las referencias cruzadas.".into()
     } else {
-        format!("Imagen de sustitución: {}.", missing.join(", "))
+        String::new()
     };
     let positions = if output.is_none() {
         source_positions(&root.join("documento-externo.synctex"), source)
@@ -173,7 +211,38 @@ pub fn compile_latex(
         detail,
         positions,
         package_file: None,
+        needs_lua_consent: false,
     })
+}
+
+fn compiler(source: &str) -> Result<&'static str, String> {
+    for line in source.trim_start_matches('\u{feff}').lines().take(32) {
+        let line = line.trim_start();
+        if !line.is_empty() && !line.starts_with('%') {
+            break;
+        }
+        let Some((key, value)) = line
+            .strip_prefix('%')
+            .and_then(|line| line.trim_start().strip_prefix('!'))
+            .and_then(|line| line.split_once('='))
+        else {
+            continue;
+        };
+        let key = key.split_whitespace().collect::<Vec<_>>();
+        if key.len() != 2
+            || !key[0].eq_ignore_ascii_case("tex")
+            || !key[1].eq_ignore_ascii_case("program")
+        {
+            continue;
+        }
+        return match value.trim().to_ascii_lowercase().as_str() {
+            "pdflatex" => Ok("pdflatex"),
+            "xelatex" => Ok("xelatex"),
+            "lualatex" | "luahblatex" => Ok("lualatex"),
+            _ => Err("La directiva % !TeX program especifica un motor no compatible.".into()),
+        };
+    }
+    Ok("pdflatex")
 }
 
 fn missing_package(log: &str) -> Option<&str> {
@@ -280,6 +349,7 @@ fn stage_graphics(
         .filter(|path| path.is_dir());
     let destination = destination.canonicalize()?;
     let mut missing = Vec::new();
+    let mut names = std::collections::BTreeSet::new();
     for (index, next) in source.match_indices(r"\includegraphics").take(128) {
         let offset = index + next.len();
         let mut rest = source[offset..].trim_start();
@@ -307,6 +377,16 @@ fn stage_graphics(
         if name.contains(':') || name.chars().any(char::is_control) {
             continue;
         }
+        if name.contains('#') {
+            if let Some(root) = &resources {
+                include_parameterized_graphics(root, relative, &mut names);
+            }
+        } else {
+            names.insert(name.to_owned());
+        }
+    }
+    for name in names.into_iter().take(128) {
+        let relative = Path::new(&name);
         let target = destination.join(relative);
         if target.is_file() {
             continue;
@@ -331,12 +411,18 @@ fn stage_graphics(
         });
         if let Some(asset) = asset {
             fs::copy(asset, target)?;
-        } else if substitute
-            && !relative
+        } else {
+            let is_pdf = relative
                 .extension()
-                .expect("validated extension")
-                .eq_ignore_ascii_case("pdf")
-        {
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"));
+            missing.push(name);
+            if !substitute {
+                continue;
+            }
+            if is_pdf {
+                fs::write(target, crate::pdf::missing_picture()?)?;
+                continue;
+            }
             let image = RgbImage::from_fn(640, 420, |x, y| {
                 if x < 3 || y < 3 || x > 636 || y > 416 || (x / 20 + y / 20) % 2 == 0 {
                     Rgb([223, 227, 232])
@@ -345,15 +431,92 @@ fn stage_graphics(
                 }
             });
             image.save(target).map_err(invalid)?;
-            missing.push(name.to_owned());
         }
     }
     Ok(missing)
 }
 
+fn include_parameterized_graphics(
+    root: &Path,
+    pattern: &Path,
+    names: &mut std::collections::BTreeSet<String>,
+) {
+    let Some((directory, prefix, suffix)) = pattern.parent().and_then(|directory| {
+        let (prefix, rest) = pattern.file_name()?.to_str()?.split_once('#')?;
+        let (number, suffix) = rest.split_at_checked(1)?;
+        (number.as_bytes()[0].is_ascii_digit() && !suffix.contains('#'))
+            .then_some((directory, prefix, suffix))
+    }) else {
+        return;
+    };
+    let Some(folder) = root
+        .join(directory)
+        .canonicalize()
+        .ok()
+        .filter(|folder| folder.starts_with(root))
+    else {
+        return;
+    };
+    if let Ok(entries) = fs::read_dir(folder) {
+        for entry in entries.take(256).flatten() {
+            let file = entry.file_name();
+            if file.to_str().is_some_and(|file| {
+                file.starts_with(prefix)
+                    && file.ends_with(suffix)
+                    && !file.chars().any(char::is_control)
+            }) && entry.file_type().is_ok_and(|kind| kind.is_file())
+                && let Some(relative) = directory.join(file).to_str()
+            {
+                names.insert(relative.replace('\\', "/"));
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selects_only_supported_header_directives_and_requires_lua_consent() {
+        let source = "% !TeX program = LuaLaTeX\r\n\\documentclass{article}";
+        assert_eq!(compiler(source).unwrap(), "lualatex");
+        assert!(
+            compile_latex(source, None, None, false, false)
+                .unwrap()
+                .needs_lua_consent
+        );
+        assert_eq!(compiler("% !TEX program = xelatex").unwrap(), "xelatex");
+        assert!(compiler("% !TeX program = cmd.exe").is_err());
+        assert_eq!(
+            compiler("\\documentclass{article}\n% !TEX program = xelatex").unwrap(),
+            "pdflatex"
+        );
+    }
+
+    #[test]
+    fn stages_parameterized_pdf_graphics_and_reports_missing_assets() {
+        let resources = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        fs::create_dir(resources.path().join("brand")).unwrap();
+        fs::write(resources.path().join("brand/Logo-Blue.pdf"), b"test image").unwrap();
+        fs::write(resources.path().join("brand/other.pdf"), b"other image").unwrap();
+        let source = r"\includegraphics{brand/Logo-#1.pdf}\includegraphics{brand/Missing.pdf}";
+        assert_eq!(
+            stage_graphics(source, Some(resources.path()), output.path(), true).unwrap(),
+            ["brand/Missing.pdf"]
+        );
+        assert_eq!(
+            fs::read(output.path().join("brand/Logo-Blue.pdf")).unwrap(),
+            b"test image"
+        );
+        assert!(!output.path().join("brand/other.pdf").exists());
+        assert!(
+            fs::read(output.path().join("brand/Missing.pdf"))
+                .unwrap()
+                .starts_with(b"%PDF-")
+        );
+    }
 
     #[test]
     fn recognizes_missing_packages_only_in_compiler_errors() {
@@ -368,6 +531,30 @@ mod tests {
         assert_eq!(
             missing_package("! LaTeX Error: File `diagram.jpg\' not found."),
             None
+        );
+    }
+
+    #[test]
+    #[ignore = "requires an installed LuaLaTeX and resources declared by TEXSYNC_TEST_LATEX"]
+    fn compiles_a_local_lualatex_project_with_its_resources() {
+        let source = std::path::PathBuf::from(
+            std::env::var_os("TEXSYNC_TEST_LATEX").expect("path to a local .tex file"),
+        );
+        let result = compile_latex(
+            &fs::read_to_string(&source).unwrap(),
+            source.parent(),
+            None,
+            true,
+            false,
+        )
+        .unwrap();
+        assert!(result.pdf.is_some(), "{}", result.detail);
+        assert!(result.detail.is_empty(), "{}", result.detail);
+        assert!(!result.positions.is_empty(), "expected SyncTeX positions");
+        eprintln!(
+            "PDF compilado: {} bytes, {} posiciones de origen",
+            result.pdf.unwrap().len(),
+            result.positions.len()
         );
     }
 
@@ -398,7 +585,7 @@ A \arrow[r, "f"] \arrow[dr, "g"'] \& B \arrow[d, "h"]\\
 \end{multicols}
 \end{document}
 "#;
-        let result = compile_latex(source, None, None).unwrap();
+        let result = compile_latex(source, None, None, false, false).unwrap();
         assert!(result.pdf.is_some(), "{}", result.detail);
         assert!(result.detail.contains("diagram.jpg"));
         assert!(

@@ -22,20 +22,24 @@ public sealed partial class MainWindow
         }
         FinishTitleEdit(commit: true);
         finishPreviewEdit?.Invoke(true);
-        var shell = new Grid { Background = chrome, Padding = new Thickness(34, 26, 34, 24),
+        var shell = new Grid { Padding = new Thickness(34, 24, 34, 18),
             MaxWidth = 1080, HorizontalAlignment = HorizontalAlignment.Stretch };
         shell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         shell.RowDefinitions.Add(new RowDefinition());
         shell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var header = new StackPanel { Spacing = 10, Margin = new Thickness(0, 0, 0, 20) };
-        header.Children.Add(Label("TeXSync", 17, ink, bold: true));
-        header.Children.Add(Label("Tus proyectos", 38, ink, serif: true));
+        var header = new StackPanel { Spacing = 12, Margin = new Thickness(0, 0, 0, 18) };
+        var branding = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9 };
+        branding.Children.Add(new ImageIcon { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/Square44x44Logo.png")), Width = 24, Height = 24 });
+        var brandName = Label("TeXSync", 15, ink, bold: true);
+        brandName.VerticalAlignment = VerticalAlignment.Center;
+        branding.Children.Add(brandName);
+        header.Children.Add(branding);
+        header.Children.Add(Label("Tus proyectos", 39, ink, serif: true));
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7 };
-        AddAction("Nuevo proyecto", OnNewDocument);
+        AddAction("Nuevo proyecto", OnNewDocument, primary: true);
         AddAction("Abrir carpeta", OnOpenProjectFolder);
         AddAction("Abrir archivo", OnOpenProject);
-        AddAction("Importar Word o PowerPoint", OnOpenOffice);
-        AddAction("Abrir plantilla", OnOpenTemplate);
+        AddAction("Importar Office", OnOpenOffice);
         AddAction("Temas y fuentes", OnAppearance);
         AddAction("Abrir editor", (_, _) => HideLauncher());
         header.Children.Add(new ScrollViewer { Content = actions, HorizontalScrollMode = ScrollMode.Enabled,
@@ -56,7 +60,20 @@ public sealed partial class MainWindow
         engineBar.Children.Add(engineLauncherProgress);
         engineBar.Children.Add(engineLauncherStatus);
         engineBar.Children.Add(engineLauncherAction);
-        header.Children.Add(Frame(engineBar, surface, new Thickness(10, 7, 10, 7)));
+        engineLauncherCard = Frame(engineBar, surface, new Thickness(10, 5, 10, 5));
+        engineLauncherCard.HorizontalAlignment = HorizontalAlignment.Left;
+        header.Children.Add(engineLauncherCard);
+        var templates = new StackPanel { Spacing = 7 };
+        templates.Children.Add(Label("Plantillas", 14, ink, bold: true));
+        int? selectedTemplate = null;
+        var gallery = new Grid { ColumnSpacing = 8,
+            ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition(), new ColumnDefinition() } };
+        templates.Children.Add(gallery);
+        var openTemplate = QuietAction("Abrir plantilla propia…");
+        openTemplate.HorizontalAlignment = HorizontalAlignment.Left;
+        openTemplate.Click += OnOpenTemplate;
+        templates.Children.Add(openTemplate);
+        header.Children.Add(templates);
         shell.Children.Add(header);
         var content = new Grid { ColumnSpacing = 20 };
         content.ColumnDefinitions.Add(new ColumnDefinition());
@@ -66,12 +83,15 @@ public sealed partial class MainWindow
 
         var listPanel = new Grid { RowSpacing = 8 };
         listPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        listPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         listPanel.RowDefinitions.Add(new RowDefinition());
+        listPanel.Children.Add(Label("Recientes", 14, ink, bold: true));
         var search = new TextBox { PlaceholderText = "Buscar proyecto o ruta" };
+        Grid.SetRow(search, 1);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Buscar en proyectos recientes");
         listPanel.Children.Add(search);
         var list = new ListView { SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true };
-        Grid.SetRow(list, 1);
+        Grid.SetRow(list, 2);
         listPanel.Children.Add(list);
         content.Children.Add(listPanel);
         var preview = new StackPanel { Spacing = 10 };
@@ -82,8 +102,15 @@ public sealed partial class MainWindow
         preview.Children.Add(previewTitle);
         preview.Children.Add(previewPath);
         preview.Children.Add(previewText);
-        preview.Children.Add(open);
-        var card = Frame(new ScrollViewer { Content = preview }, paperBackground, new Thickness(22));
+        AddTemplate(0, "En blanco", "Empieza con una página vacía.", "\uE7C3");
+        AddTemplate(1, "Informe", "Objetivo, metodología y resultados.", "\uE8A5");
+        AddTemplate(2, "Presentación", "Estructura para diapositivas.", "\uE7F4");
+        var previewPanel = new Grid { RowSpacing = 10,
+            RowDefinitions = { new RowDefinition(), new RowDefinition { Height = GridLength.Auto } } };
+        previewPanel.Children.Add(new ScrollViewer { Content = preview, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        Grid.SetRow(open, 1);
+        previewPanel.Children.Add(open);
+        var card = Frame(previewPanel, paperBackground, new Thickness(22));
         Grid.SetColumn(card, 1);
         content.Children.Add(card);
 
@@ -93,6 +120,7 @@ public sealed partial class MainWindow
         shell.Children.Add(launcherStatus);
         IReadOnlyList<RecentWorkspace> recents = [];
         var frame = new Grid { Background = chrome };
+        frame.Children.Add(LauncherBackdrop());
         frame.Children.Add(shell);
         launcher = frame;
         Root.Children.Add(frame);
@@ -117,7 +145,18 @@ public sealed partial class MainWindow
 
         void UpdatePreview()
         {
+            if (selectedTemplate is int template)
+            {
+                previewTitle.Text = template switch { 1 => "Informe", 2 => "Presentación", _ => "En blanco" };
+                previewPath.Text = template == 2 ? "PowerPoint · diapositivas editables" : "Documento editable";
+                var sample = TemplateContent(template, "Título de la presentación");
+                previewText.Text = sample.Length == 0 ? "Página en blanco." : sample;
+                open.Content = "Usar plantilla";
+                open.IsEnabled = true;
+                return;
+            }
             var selected = list.SelectedItem as RecentWorkspace;
+            open.Content = "Abrir proyecto";
             previewTitle.Text = selected?.Title ?? "Vista previa";
             previewPath.Text = selected?.Path ?? "";
             previewText.Text = selected is null ? "Selecciona un proyecto reciente."
@@ -126,8 +165,19 @@ public sealed partial class MainWindow
         }
 
         search.TextChanged += (_, _) => Filter();
-        list.SelectionChanged += (_, _) => UpdatePreview();
-        list.ItemClick += (_, _) => UpdatePreview();
+        list.SelectionChanged += (_, _) =>
+        {
+            if (list.SelectedItem is not null)
+            {
+                selectedTemplate = null;
+            }
+            UpdatePreview();
+        };
+        list.ItemClick += (_, _) =>
+        {
+            selectedTemplate = null;
+            UpdatePreview();
+        };
         list.DoubleTapped += (_, _) =>
         {
             if (list.SelectedItem is RecentWorkspace selected)
@@ -137,7 +187,11 @@ public sealed partial class MainWindow
         };
         open.Click += (_, _) =>
         {
-            if (list.SelectedItem is RecentWorkspace selected)
+            if (selectedTemplate is int template)
+            {
+                NewProject(template);
+            }
+            else if (list.SelectedItem is RecentWorkspace selected)
             {
                 OpenRecent(selected);
             }
@@ -164,9 +218,35 @@ public sealed partial class MainWindow
             }
         }
 
-        void AddAction(string text, RoutedEventHandler action)
+        void AddTemplate(int index, string title, string description, string glyph)
+        {
+            var tile = new StackPanel { Spacing = 3 };
+            tile.Children.Add(new FontIcon { Glyph = glyph, FontSize = 16, Foreground = accent,
+                HorizontalAlignment = HorizontalAlignment.Left });
+            tile.Children.Add(Label(title, 14, ink, bold: true));
+            tile.Children.Add(Label(description, 11, muted));
+            var button = new Button { Content = tile, Background = surface, BorderBrush = hairline,
+                Padding = new Thickness(11, 8, 11, 8), HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"Ver plantilla {title}");
+            Grid.SetColumn(button, index);
+            button.Click += (_, _) =>
+            {
+                list.SelectedIndex = -1;
+                selectedTemplate = index;
+                UpdatePreview();
+            };
+            gallery.Children.Add(button);
+        }
+
+        void AddAction(string text, RoutedEventHandler action, bool primary = false)
         {
             var button = new Button { Content = text };
+            if (primary)
+            {
+                button.Background = accent;
+                button.Foreground = new SolidColorBrush(Microsoft.UI.Colors.White);
+            }
             button.Click += action;
             actions.Children.Add(button);
         }
@@ -179,6 +259,7 @@ public sealed partial class MainWindow
             Root.Children.Remove(visible);
             launcher = null;
             launcherStatus = null;
+            engineLauncherCard = null;
             engineLauncherStatus = null;
             engineLauncherAction = null;
             engineLauncherProgress = null;

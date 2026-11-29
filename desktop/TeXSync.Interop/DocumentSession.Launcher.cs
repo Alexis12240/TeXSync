@@ -8,19 +8,21 @@ public sealed record RecentWorkspace(string Path, string Title, string Preview)
 }
 
 public readonly record struct LatexSourcePosition(uint Page, uint Line, float X, float Y);
-public sealed record LatexCompilation(byte[]? Pdf, string Detail, IReadOnlyList<LatexSourcePosition> Positions, string? PackageFile);
+public sealed record LatexCompilation(byte[]? Pdf, string Detail, IReadOnlyList<LatexSourcePosition> Positions, string? PackageFile, bool NeedsLuaConsent);
 public enum LatexEngineAvailability { Missing, Existing, Managed }
-public sealed record LatexEngineInfo(LatexEngineAvailability Kind, string? Error);
+public sealed record LatexEngineInfo(LatexEngineAvailability Kind, string? Error, bool CanInstallPackages);
 
 public sealed partial class DocumentSession
 {
-    public LatexCompilation CompileLatexSource(string source, string? project, string? output = null) =>
+    public LatexCompilation CompileLatexSource(string source, string? project, string? output = null, bool allowLua = false, bool fastPreview = false) =>
         DispatchPayload(new Payload(new CompileLatex
         {
             Source = source,
             Resources = project is not null && Path.GetExtension(project).Equals(".tsync", StringComparison.OrdinalIgnoreCase)
                 ? Path.GetDirectoryName(project) : project,
             Output = output,
+            AllowLua = allowLua,
+            FastPreview = fastPreview,
         }), static response =>
         {
             if (!response.TryGet(out CompiledLatex? compilation))
@@ -29,7 +31,7 @@ public sealed partial class DocumentSession
             }
             return new LatexCompilation(compilation.Pdf?.ToArray(), compilation.Detail,
                 compilation.Positions?.Select(point => new LatexSourcePosition(point.Page, point.Line, point.X, point.Y)).ToArray() ?? [],
-                compilation.PackageFile);
+                compilation.PackageFile, compilation.NeedsLuaConsent);
         });
 
     public LatexEngineInfo CheckLatexEngine() => ManageEngine(LatexEngineOperation.Check);
@@ -51,7 +53,7 @@ public sealed partial class DocumentSession
                     LatexEngineKind.Managed => LatexEngineAvailability.Managed,
                     _ => throw UnexpectedPayload(),
                 };
-                return new LatexEngineInfo(kind, engine.Error);
+                return new LatexEngineInfo(kind, engine.Error, engine.CanInstallPackages);
             });
 
     public IReadOnlyList<RecentWorkspace> ProjectHistory(RecentWorkspace? project = null) =>

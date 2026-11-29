@@ -21,21 +21,36 @@ public sealed partial class MainWindow
         {
             return;
         }
+        var (start, end) = pane.SyntaxReady && pane.LastColoredSource is { } previous
+            ? ChangedCodeLines(previous, source) : (0, source.Length);
         pane.LastColoredSource = source;
-        var doc = pane.Code.Document;
-        var readOnly = pane.Code.IsReadOnly;
-        pane.Code.IsReadOnly = false;
-        doc.BatchDisplayUpdates();
-        try
+        pane.SyntaxReady = false;
+        var match = source.Length <= 512 * 1024 ? latexTokens.Match(source, start, end - start) : Match.Empty;
+        var resetRange = true;
+        ApplyColors();
+
+        void ApplyColors()
         {
-            SetRangeColor(doc.GetRange(0, source.Length),
-                ink.Color);
-            if (source.Length > 128 * 1024)
+            if (closed || pane.View != DocumentView.Latex || !ReferenceEquals(pane.LastColoredSource, source))
             {
                 return;
             }
-            foreach (Match match in latexTokens.Matches(source))
+            var doc = pane.Code.Document;
+            var readOnly = pane.Code.IsReadOnly;
+            if (readOnly)
             {
+                pane.Code.IsReadOnly = false;
+            }
+            doc.BatchDisplayUpdates();
+            try
+            {
+                if (resetRange)
+                {
+                    SetRangeColor(doc.GetRange(start, end), ink.Color);
+                    resetRange = false;
+                }
+                for (var batch = 0; match.Success && batch < 128; batch++, match = match.NextMatch())
+                {
                 var token = match.ValueSpan;
                 var color = darkTheme ? token[0] switch
                 {
@@ -56,14 +71,43 @@ public sealed partial class MainWindow
                     '$' or '^' or '_' => Microsoft.UI.ColorHelper.FromArgb(255, 153, 36, 89),
                     _ => muted.Color,
                 };
-                SetRangeColor(doc.GetRange(match.Index, match.Index + match.Length), color);
+                    SetRangeColor(doc.GetRange(match.Index, match.Index + match.Length), color);
+                }
+            }
+            finally
+            {
+                doc.ApplyDisplayUpdates();
+                if (readOnly)
+                {
+                    pane.Code.IsReadOnly = true;
+                }
+            }
+            pane.SyntaxReady = !match.Success;
+            if (match.Success)
+            {
+                pane.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, ApplyColors);
             }
         }
-        finally
+    }
+
+    private static (int Start, int End) ChangedCodeLines(string previous, string source)
+    {
+        var first = 0;
+        var limit = Math.Min(previous.Length, source.Length);
+        while (first < limit && previous[first] == source[first])
         {
-            doc.ApplyDisplayUpdates();
-            pane.Code.IsReadOnly = readOnly;
+            first++;
         }
+        var previousEnd = previous.Length;
+        var end = source.Length;
+        while (previousEnd > first && end > first && previous[previousEnd - 1] == source[end - 1])
+        {
+            previousEnd--;
+            end--;
+        }
+        var start = first == 0 ? 0 : source.LastIndexOf('\n', first - 1) + 1;
+        var nextLine = source.IndexOf('\n', end);
+        return (start, nextLine < 0 ? source.Length : nextLine + 1);
     }
 
     private static void SetRangeColor(ITextRange range, Windows.UI.Color color)

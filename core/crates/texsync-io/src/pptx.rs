@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use roxmltree::Node;
-use texsync_ir::{AcademicBlock, PAGE_BREAK};
+use texsync_ir::{AcademicBlock, FigureAlignment, PAGE_BREAK};
 use zip::ZipArchive;
 
 mod export;
@@ -77,6 +77,12 @@ fn read_pptx(reader: impl Read + Seek) -> io::Result<OfficeContent> {
     let presentation = parse_xml(&presentation)?;
     let root = presentation.root_element();
     let namespace = presentation_namespace(root, "presentation")?;
+    let slide_width = root
+        .children()
+        .find(|node| node.has_tag_name((namespace, "sldSz")))
+        .and_then(|node| node.attribute("cx"))
+        .and_then(|width| width.parse::<u32>().ok())
+        .filter(|width| *width > 0);
     let relationship_namespace = if namespace == STRICT_PRESENTATION_NS {
         STRICT_OFFICE_REL_NS
     } else {
@@ -130,7 +136,7 @@ fn read_pptx(reader: impl Read + Seek) -> io::Result<OfficeContent> {
             content.text.push_str(SLIDE_BREAK);
         }
         let images = image_parts(&mut archive, part)?;
-        append_slide_content(&slide, &mut content, |node, caption| {
+        append_slide_content(&slide, slide_width, &mut content, |node, caption| {
             read_figure(&mut archive, &images, node, caption)
         })?;
     }
@@ -148,6 +154,7 @@ fn presentation_namespace(node: Node<'_, '_>, element: &str) -> io::Result<&'sta
 
 fn append_slide_content(
     xml: &str,
+    slide_width: Option<u32>,
     content: &mut OfficeContent,
     mut figure: impl FnMut(Node<'_, '_>, &str) -> io::Result<Option<AcademicBlock>>,
 ) -> io::Result<()> {
@@ -212,7 +219,20 @@ fn append_slide_content(
                 .descendants()
                 .filter(|node| node.has_tag_name((drawing_namespace, "blip")))
             {
-                if let Some(block) = figure(image, caption)? {
+                if let Some(mut block) = figure(image, caption)? {
+                    if let AcademicBlock::Figure { alignment, .. } = &mut block
+                        && item.parent() == Some(shape_tree)
+                        && let Some(width) = slide_width
+                        && let Some(center) = picture_center(item, namespace, drawing_namespace)
+                    {
+                        *alignment = if center <= f64::from(width) * 0.40 {
+                            FigureAlignment::Left
+                        } else if center >= f64::from(width) * 0.60 {
+                            FigureAlignment::Right
+                        } else {
+                            FigureAlignment::Center
+                        };
+                    }
                     content.push(block)?;
                 }
             }
@@ -233,6 +253,28 @@ fn append_slide_content(
         }
     }
     Ok(())
+}
+
+fn picture_center(item: Node<'_, '_>, namespace: &str, drawing: &str) -> Option<f64> {
+    let properties = item
+        .children()
+        .find(|node| node.has_tag_name((namespace, "spPr")))?;
+    let transform = properties
+        .children()
+        .find(|node| node.has_tag_name((drawing, "xfrm")))?;
+    let x: i32 = transform
+        .children()
+        .find(|node| node.has_tag_name((drawing, "off")))?
+        .attribute("x")?
+        .parse()
+        .ok()?;
+    let width: u32 = transform
+        .children()
+        .find(|node| node.has_tag_name((drawing, "ext")))?
+        .attribute("cx")?
+        .parse()
+        .ok()?;
+    Some(f64::from(x) + f64::from(width) / 2.0)
 }
 
 #[cfg(test)]
