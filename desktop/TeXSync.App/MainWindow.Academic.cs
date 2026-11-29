@@ -9,8 +9,45 @@ namespace TeXSync.App;
 
 public sealed partial class MainWindow
 {
+    private bool CanInsert()
+    {
+        if (!showExample)
+        {
+            return true;
+        }
+        FileStatus.Text = "Crea o abre un documento para añadir contenido.";
+        return false;
+    }
+
+    private async void OnInsertSection(object sender, RoutedEventArgs args)
+    {
+        if (!CanInsert())
+        {
+            return;
+        }
+        await RunFileOperation(async () =>
+        {
+            var heading = new TextBox { Header = "Título de la sección", MaxLength = 140 };
+            if (await ConfirmInsert("Nueva sección", heading) && heading.Text.Trim() is { Length: > 0 } title)
+            {
+                var editor = activeEditor?.Editor ?? LeftPane.Editor;
+                var caret = activeEditor is null ? editor.Text.Length : editor.SelectionStart;
+                var separator = caret == 0 ? "" : "\n\n";
+                var text = editor.Text.Insert(caret, $"{separator}{title}\n\n");
+                document.SetText(text);
+                UpdateEditors(text);
+                RefreshPanelsAfterEdit();
+                FileStatus.Text = "Título añadido al texto.";
+            }
+        });
+    }
+
     private async void OnInsertFigure(object sender, RoutedEventArgs args)
     {
+        if (!CanInsert())
+        {
+            return;
+        }
         await RunFileOperation(async () =>
         {
             var preceding = TextBeforeCaret();
@@ -37,6 +74,10 @@ public sealed partial class MainWindow
 
     private async void OnInsertEquation(object sender, RoutedEventArgs args)
     {
+        if (!CanInsert())
+        {
+            return;
+        }
         await RunFileOperation(async () =>
         {
             var preceding = TextBeforeCaret();
@@ -106,6 +147,10 @@ public sealed partial class MainWindow
 
     private async void OnInsertCitation(object sender, RoutedEventArgs args)
     {
+        if (!CanInsert())
+        {
+            return;
+        }
         await RunFileOperation(async () =>
         {
             var preceding = TextBeforeCaret();
@@ -127,13 +172,15 @@ public sealed partial class MainWindow
         });
     }
 
-    private string TextBeforeCaret() => Editor.Text[..Editor.SelectionStart];
+    private string TextBeforeCaret() => activeEditor is { Editor: var editor }
+        ? editor.Text[..editor.SelectionStart]
+        : LeftPane.Editor.Text;
 
     private async Task<bool> ConfirmInsert(string title, UIElement body)
     {
         var dialog = new ContentDialog
         {
-            XamlRoot = Editor.XamlRoot,
+            XamlRoot = Root.XamlRoot,
             Title = title,
             Content = body,
             PrimaryButtonText = "Insertar",
@@ -150,32 +197,23 @@ public sealed partial class MainWindow
             return;
         }
         FileStatus.Text = status;
-        RefreshLatexView();
         await RefreshAcademicList();
+        if (!closed)
+        {
+            RefreshWorkspace();
+        }
     }
 
     private async Task RefreshAcademicList()
     {
-        AcademicContent.Items.Clear();
-        var elements = document.ReadAcademicElements();
-        PreviewHeader.Content = elements.Count == 0 ? "Vista previa PDF" : "Vista previa del texto";
-        for (var index = 0; index < elements.Count && !closed; index++)
+        academicElements = document.ReadAcademicElements();
+        academicCount = academicElements.Count;
+        thumbnails.Clear();
+        for (var index = 0; index < academicCount && !closed; index++)
         {
-            var element = elements[index];
-            var card = new StackPanel { Spacing = 5, Margin = new Thickness(0, 3, 0, 10) };
-            var (kind, description) = element switch
+            if (academicElements[index] is AcademicElement.Figure image)
             {
-                AcademicElement.Figure figure => ("Figura", figure.Caption),
-                AcademicElement.Equation equation => ("Ecuación", equation.Expression),
-                AcademicElement.Fraction fraction => ("Fracción", $"({fraction.Numerator}) / ({fraction.Denominator})"),
-                AcademicElement.SquareRoot root => ("Raíz", $"√({root.Radicand})"),
-                AcademicElement.Citation citation => ("Cita", $"{citation.Author} ({citation.Year}) · {citation.Title}"),
-                _ => throw new InvalidOperationException("Elemento desconocido."),
-            };
-            card.Children.Add(new TextBlock { Text = kind, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            if (element is AcademicElement.Figure image)
-            {
-                var thumbnail = new BitmapImage { DecodePixelWidth = 160 };
+                var thumbnail = new BitmapImage { DecodePixelWidth = 320 };
                 try
                 {
                     using var stream = new InMemoryRandomAccessStream();
@@ -185,25 +223,25 @@ public sealed partial class MainWindow
                     writer.DetachStream();
                     stream.Seek(0);
                     await thumbnail.SetSourceAsync(stream);
-                    card.Children.Add(new Image { Source = thumbnail, MaxWidth = 160, MaxHeight = 95 });
+                    thumbnails[index] = thumbnail;
                 }
                 catch (Exception error) when (error is ArgumentException or System.Runtime.InteropServices.COMException)
                 {
                     FileStatus.Text = "No se pudo mostrar la miniatura de una figura.";
                 }
             }
-            card.Children.Add(new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap });
-            var remove = new Button { Content = "Quitar", FontSize = 12 };
-            var itemIndex = index;
-            remove.Click += async (_, _) => await RunFileOperation(async () =>
+        }
+        if (closed)
+        {
+            return;
+        }
+        foreach (var pane in panes)
+        {
+            pane.EditorBlocks.Children.Clear();
+            pane.EditorBlocksView.Visibility = VisibilityFor(academicCount > 0);
+            for (var index = 0; index < academicCount; index++)
             {
-                document.RemoveAcademicElement(itemIndex);
-                await AcademicChanged("Elemento quitado.");
-            });
-            card.Children.Add(remove);
-            if (!closed)
-            {
-                AcademicContent.Items.Add(card);
+                pane.EditorBlocks.Children.Add(AcademicCard(index, 1, allowRemove: true));
             }
         }
     }

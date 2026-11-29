@@ -5,7 +5,6 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using TeXSync.Interop;
 using Windows.Foundation;
 
 namespace TeXSync.App;
@@ -18,63 +17,68 @@ public sealed partial class MainWindow
         WordWrapping = CanvasWordWrapping.NoWrap,
     };
     private bool editingPreview;
-    private uint requestedPage;
-    private PdfPreview? lastPage;
-    private Matrix3x2 previewTransform;
 
-    private void OnDrawPreview(CanvasControl sender, CanvasDrawEventArgs args)
+    private float PdfScale(DocumentPane pane, float pageWidth, float pageHeight) =>
+        MathF.Max(0, MathF.Min(((float)pane.PdfScroll.ActualWidth - 28) / pageWidth,
+            ((float)pane.PdfScroll.ActualHeight - 28) / pageHeight)) * zoom / 100;
+
+    private void ResizePdf(DocumentPane pane)
     {
-        if (!fileOperation)
+        var pageWidth = pane.LastPage?.Width ?? 595.28f;
+        var pageHeight = pane.LastPage?.Height ?? 841.89f;
+        var scale = PdfScale(pane, pageWidth, pageHeight);
+        pane.PdfCanvas.Width = Math.Max(pane.PdfScroll.ActualWidth - 1, pageWidth * scale + 25);
+        pane.PdfCanvas.Height = Math.Max(pane.PdfScroll.ActualHeight - 1, pageHeight * scale + 25);
+    }
+
+    private void DrawPdf(DocumentPane pane, CanvasControl sender, CanvasDrawEventArgs args)
+    {
+        if (!fileOperation && !showExample)
         {
             try
             {
-                lastPage = document.RenderPdfPage(requestedPage);
+                pane.LastPage = document.RenderPdfPage(pane.RequestedPage);
             }
             catch (InvalidOperationException error)
             {
-                lastPage = null;
+                pane.LastPage = null;
                 FileStatus.Text = error.Message;
             }
         }
-        if (lastPage is not { } frame)
+        if (pane.LastPage is not { } frame)
         {
-            PageLabel.Text = "";
-            PreviousPage.IsEnabled = NextPage.IsEnabled = false;
+            pane.PageLabel.Text = "";
+            pane.PreviousPage.IsEnabled = pane.NextPage.IsEnabled = false;
             return;
         }
 
-        requestedPage = frame.Page;
-        PageLabel.Text = $"{frame.Page + 1} de {frame.Count}";
-        PreviousPage.IsEnabled = !fileOperation && frame.Page > 0;
-        NextPage.IsEnabled = !fileOperation && frame.Page + 1 < frame.Count;
-
-        const float padding = 12;
-        var width = (float)sender.ActualWidth;
-        var height = (float)sender.ActualHeight;
-        var scale = MathF.Min((width - 2 * padding) / frame.Width, (height - 2 * padding) / frame.Height);
+        pane.RequestedPage = frame.Page;
+        pane.PageLabel.Text = $"{frame.Page + 1} de {frame.Count}";
+        pane.PreviousPage.IsEnabled = !fileOperation && frame.Page > 0;
+        pane.NextPage.IsEnabled = !fileOperation && frame.Page + 1 < frame.Count;
+        var scale = PdfScale(pane, frame.Width, frame.Height);
         if (scale <= 0)
         {
-            previewTransform = default;
+            pane.PdfTransform = default;
             return;
         }
 
-        previewTransform = Matrix3x2.CreateScale(scale) * Matrix3x2.CreateTranslation(
-            (width - frame.Width * scale) / 2, (height - frame.Height * scale) / 2);
+        pane.PdfTransform = Matrix3x2.CreateScale(scale) * Matrix3x2.CreateTranslation(
+            ((float)sender.ActualWidth - frame.Width * scale) / 2, 12);
         var drawing = args.DrawingSession;
         var original = drawing.Transform;
-        drawing.Transform = previewTransform;
+        drawing.Transform = pane.PdfTransform;
         try
         {
             drawing.FillRectangle(new Rect(0, 0, frame.Width, frame.Height), Colors.White);
             textFormat.FontSize = frame.FontSize;
             foreach (var row in frame.Rows)
             {
-                if (row.Text.Length == 0)
+                if (row.Text.Length > 0)
                 {
-                    continue;
+                    using var line = new CanvasTextLayout(sender, row.Text, textFormat, 0, 0);
+                    drawing.DrawTextLayout(line, row.X, row.Baseline - line.LineMetrics[0].Baseline, Colors.Black);
                 }
-                using var line = new CanvasTextLayout(sender, row.Text, textFormat, 0, 0);
-                drawing.DrawTextLayout(line, row.X, row.Baseline - line.LineMetrics[0].Baseline, Colors.Black);
             }
         }
         finally
@@ -83,30 +87,22 @@ public sealed partial class MainWindow
         }
     }
 
-    private void OnPreviousPage(object sender, RoutedEventArgs args)
+    private static void MovePage(DocumentPane pane, int direction)
     {
-        if (requestedPage > 0)
+        var target = (long)pane.RequestedPage + direction;
+        if (pane.LastPage is { } page && target >= 0 && target < page.Count)
         {
-            requestedPage--;
-            Preview.Invalidate();
+            pane.RequestedPage = (uint)target;
+            pane.PdfCanvas.Invalidate();
         }
     }
 
-    private void OnNextPage(object sender, RoutedEventArgs args)
+    private async void OnPreviewPointerPressed(DocumentPane pane, PointerRoutedEventArgs args)
     {
-        if (lastPage is { } page && requestedPage + 1 < page.Count)
-        {
-            requestedPage++;
-            Preview.Invalidate();
-        }
-    }
-
-    private async void OnPreviewPointerPressed(object sender, PointerRoutedEventArgs args)
-    {
-        var pointer = args.GetCurrentPoint(Preview);
-        if (fileOperation || editingPreview || lastPage is not { } page
+        var pointer = args.GetCurrentPoint(pane.PdfCanvas);
+        if (showExample || fileOperation || editingPreview || pane.LastPage is not { } page
             || !pointer.Properties.IsLeftButtonPressed
-            || !Matrix3x2.Invert(previewTransform, out var inverse))
+            || !Matrix3x2.Invert(pane.PdfTransform, out var inverse))
         {
             return;
         }
@@ -125,7 +121,7 @@ public sealed partial class MainWindow
             var text = new TextBox { Text = selection.Text, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
             var dialog = new ContentDialog
             {
-                XamlRoot = Preview.XamlRoot,
+                XamlRoot = Root.XamlRoot,
                 Title = "Editar texto de la página",
                 Content = text,
                 PrimaryButtonText = "Aplicar",
@@ -134,8 +130,8 @@ public sealed partial class MainWindow
             };
             if (await dialog.ShowAsync() == ContentDialogResult.Primary && !closed)
             {
-                Editor.Text = document.ReplacePdfText(selection, text.Text);
-                Preview.Invalidate();
+                UpdateEditors(document.ReplacePdfText(selection, text.Text));
+                RefreshPanelsAfterEdit();
             }
         }
         catch (InvalidOperationException error)

@@ -1,46 +1,158 @@
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace TeXSync.App;
 
 public sealed partial class MainWindow
 {
-    private bool panesSwapped;
-    private double leftShare = 0.5;
+    private enum LayoutMode { Left, Split, Right }
+
+    private static readonly SolidColorBrush hairline = Brush(226, 229, 236);
+    private static readonly SolidColorBrush chrome = Brush(246, 247, 249);
+    private static readonly SolidColorBrush muted = Brush(82, 82, 91);
+    private static readonly SolidColorBrush ink = Brush(24, 24, 27);
+    private static readonly SolidColorBrush accent = Brush(30, 64, 175);
+    private static readonly SolidColorBrush selectedSurface = Brush(238, 240, 244);
+    private static readonly SolidColorBrush white = new(Colors.White);
+    private static readonly SolidColorBrush transparent = new(Colors.Transparent);
+
+    private LayoutMode layout = LayoutMode.Split;
+    private bool updatingViews;
+    private bool navigationOpen = true;
+    private bool commentsOpen = true;
+    private bool pointersVisible = true;
+    private bool layoutSized;
+    private bool navigationChosen;
+    private bool commentsChosen;
+    private int navigationTab;
+    private int zoom = 100;
+    private double leftShare = .48;
     private uint? dividerPointer;
+    private string workingTitle = "Documento sin título";
+
+    private static SolidColorBrush Brush(byte r, byte g, byte b) => new(ColorHelper.FromArgb(255, r, g, b));
+
+    private void SetViews(DocumentView left, DocumentView right)
+    {
+        updatingViews = true;
+        try
+        {
+            LeftPane.View = left;
+            RightPane.View = right;
+        }
+        finally
+        {
+            updatingViews = false;
+        }
+        RefreshPane(LeftPane);
+        RefreshPane(RightPane);
+        UpdateFooter();
+    }
+
+    private void OnTitleChanged(object sender, TextChangedEventArgs args)
+    {
+        if (panes.Length == 0)
+        {
+            return;
+        }
+        if (!showExample)
+        {
+            workingTitle = DocumentTitle.Text;
+        }
+        foreach (var pane in panes)
+        {
+            if (showExample || pane.View is DocumentView.Word or DocumentView.PowerPoint)
+            {
+                RefreshPane(pane);
+            }
+        }
+        UpdateFooter();
+    }
 
     private void OnToggleNavigation(object sender, RoutedEventArgs args)
     {
-        var visible = NavigationToggle.IsChecked == true;
-        NavigationColumn.Width = new GridLength(visible ? 224 : 0);
-        Navigation.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        navigationChosen = true;
+        navigationOpen = !navigationOpen;
+        UpdateSidebars();
     }
 
-    private void OnModeChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) => ApplyWorkspaceMode();
-
-    private void OnPreviewKindChanged(object sender, SelectionChangedEventArgs args)
+    private void OnToggleComments(object sender, RoutedEventArgs args)
     {
-        var showSource = PreviewKind.SelectedIndex == 1;
-        LatexSource.Visibility = showSource ? Visibility.Visible : Visibility.Collapsed;
-        Preview.Visibility = PageNavigation.Visibility = showSource ? Visibility.Collapsed : Visibility.Visible;
-        RefreshLatexView();
-        Preview.Invalidate();
+        commentsChosen = true;
+        commentsOpen = !commentsOpen;
+        UpdateSidebars();
     }
 
-    private void RefreshLatexView()
+    private void UpdateSidebars()
     {
-        if (LatexSource?.Visibility == Visibility.Visible)
+        NavigationColumn.Width = new GridLength(navigationOpen ? 224 : 0);
+        Navigation.Visibility = VisibilityFor(navigationOpen);
+        CommentsColumn.Width = new GridLength(commentsOpen ? 288 : 0);
+        Comments.Visibility = VisibilityFor(commentsOpen);
+    }
+
+    private void OnWorkspaceSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (panes.Length == 0)
         {
-            LatexSource.Text = document.GetLatexSource();
+            return;
+        }
+        if (!layoutSized && args.NewSize.Width > 0)
+        {
+            layoutSized = true;
+            if (!navigationChosen)
+            {
+                navigationOpen = args.NewSize.Width >= 720;
+            }
+            if (!commentsChosen)
+            {
+                commentsOpen = args.NewSize.Width >= 960;
+            }
+            UpdateSidebars();
+        }
+        HeaderStatus.Visibility = VisibilityFor(args.NewSize.Width >= 1100);
+        CommentsLabel.Visibility = VisibilityFor(args.NewSize.Width >= 940);
+        PresenceLabel.Visibility = VisibilityFor(args.NewSize.Width >= 990);
+        Presence.Visibility = VisibilityFor(showExample && args.NewSize.Width >= 780);
+    }
+
+    private void OnModeClick(object sender, RoutedEventArgs args)
+    {
+        if (sender is Button { Tag: string mode } && Enum.TryParse<LayoutMode>(mode, out var value))
+        {
+            ApplyLayout(value);
         }
     }
 
-    private void OnSwapPanes(object sender, RoutedEventArgs args)
+    private void ApplyLayout(LayoutMode mode)
     {
-        panesSwapped = !panesSwapped;
-        ApplyWorkspaceMode();
+        layout = mode;
+        var split = mode == LayoutMode.Split;
+        LeftPane.Visibility = VisibilityFor(mode != LayoutMode.Right);
+        RightPane.Visibility = VisibilityFor(mode != LayoutMode.Left);
+        Grid.SetColumn(RightPane, split ? 2 : 0);
+        Divider.Visibility = VisibilityFor(split);
+        LeftPane.SwapButton.Visibility = Visibility.Collapsed;
+        RightPane.SwapButton.Visibility = VisibilityFor(split);
+        SetSelected(SingleMode, mode == LayoutMode.Left);
+        SetSelected(SplitMode, split);
+        SetSelected(FinalMode, mode == LayoutMode.Right);
+        ResizeColumns();
+        UpdateFooter();
     }
+
+    private void ResizeColumns()
+    {
+        var split = layout == LayoutMode.Split;
+        FirstPane.Width = new GridLength(split ? leftShare : 1, GridUnitType.Star);
+        DividerColumn.Width = new GridLength(split ? 6 : 0);
+        SecondPane.Width = new GridLength(split ? 1 - leftShare : 0, GridUnitType.Star);
+    }
+
+    private void OnSwapPanes(object sender, RoutedEventArgs args) => SetViews(RightPane.View, LeftPane.View);
 
     private void OnDividerPressed(object sender, PointerRoutedEventArgs args)
     {
@@ -48,6 +160,7 @@ public sealed partial class MainWindow
             && Divider.CapturePointer(args.Pointer))
         {
             dividerPointer = args.Pointer.PointerId;
+            SetDividerHighlight(true);
             args.Handled = true;
         }
     }
@@ -58,10 +171,11 @@ public sealed partial class MainWindow
         {
             return;
         }
-
-        var point = args.GetCurrentPoint(Panes).Position;
-        leftShare = Math.Clamp((point.X - 3) / (Panes.ActualWidth - 6), 0.28, 0.72);
-        ApplyWorkspaceMode();
+        var position = args.GetCurrentPoint(Panes).Position;
+        var width = Panes.ActualWidth - 6;
+        var limit = Math.Clamp(260 / width, .25, .5);
+        leftShare = Math.Clamp((position.X - 3) / width, limit, 1 - limit);
+        ResizeColumns();
         args.Handled = true;
     }
 
@@ -73,21 +187,136 @@ public sealed partial class MainWindow
         if (dividerPointer == args.Pointer.PointerId)
         {
             dividerPointer = null;
+            SetDividerHighlight(false);
         }
     }
 
-    private void ApplyWorkspaceMode()
+    private void OnDividerPointerChanged(object sender, PointerRoutedEventArgs args)
     {
-        var selected = Mode.SelectedItem;
-        var split = selected == SplitMode;
-        WritingPane.Visibility = selected == PreviewMode ? Visibility.Collapsed : Visibility.Visible;
-        PreviewPane.Visibility = selected == WritingMode ? Visibility.Collapsed : Visibility.Visible;
-        Divider.Visibility = SwapPanes.Visibility = split ? Visibility.Visible : Visibility.Collapsed;
-        Grid.SetColumn(WritingPane, split && panesSwapped ? 2 : 0);
-        Grid.SetColumn(PreviewPane, split && !panesSwapped ? 2 : 0);
-        FirstPane.Width = new GridLength(split ? leftShare : 1, GridUnitType.Star);
-        DividerColumn.Width = new GridLength(split ? 6 : 0);
-        SecondPane.Width = new GridLength(split ? 1 - leftShare : 0, GridUnitType.Star);
-        Preview.Invalidate();
+        var position = args.GetCurrentPoint(Divider).Position;
+        SetDividerHighlight(dividerPointer is not null || position.X >= 0 && position.X < Divider.ActualWidth);
+    }
+
+    private void SetDividerHighlight(bool highlight)
+    {
+        DividerLine.Width = highlight ? 2 : 1;
+        DividerLine.Background = highlight ? accent : hairline;
+    }
+
+    private void OnTogglePointers(object sender, RoutedEventArgs args)
+    {
+        pointersVisible = !pointersVisible;
+        UpdatePointers();
+    }
+
+    private void OnPointerLayerResized(object sender, SizeChangedEventArgs args)
+    {
+        Canvas.SetLeft(MariaPointer, args.NewSize.Width * .58);
+        Canvas.SetTop(MariaPointer, args.NewSize.Height * .34);
+        Canvas.SetLeft(CarlosPointer, args.NewSize.Width * .28);
+        Canvas.SetTop(CarlosPointer, args.NewSize.Height * .56);
+    }
+
+    private void UpdatePointers()
+    {
+        SamplePointers.Visibility = VisibilityFor(showExample && pointersVisible);
+        Presence.Visibility = VisibilityFor(showExample && (Root.ActualWidth == 0 || Root.ActualWidth >= 780));
+        PresenceLabel.Text = pointersVisible ? "En vivo" : "Pausado";
+    }
+
+    private void OnZoom(object sender, RoutedEventArgs args)
+    {
+        zoom = Math.Clamp(zoom + (ReferenceEquals(sender, ZoomIn) ? 10 : -10), 70, 130);
+        ZoomLabel.Text = $"{zoom}%";
+        ZoomOut.IsEnabled = zoom > 70;
+        ZoomIn.IsEnabled = zoom < 130;
+        foreach (var pane in panes)
+        {
+            RefreshPane(pane);
+        }
+    }
+
+    private void RefreshWorkspace()
+    {
+        SaveStatus.Text = showExample ? "Ejemplo de tesis" : "En esta sesión";
+        StatusDot.Fill = showExample ? Brush(15, 118, 110) : muted;
+        UpdateActions();
+        UpdatePointers();
+        RenderNavigation();
+        RenderComments();
+        foreach (var pane in panes)
+        {
+            RefreshPane(pane);
+        }
+        UpdateFooter();
+    }
+
+    private void RefreshPane(DocumentPane pane)
+    {
+        var mode = pane.View;
+        pane.CodeView.Visibility = VisibilityFor(mode == DocumentView.Latex);
+        pane.EditorView.Visibility = VisibilityFor(!showExample && mode == DocumentView.Visual);
+        pane.PdfView.Visibility = VisibilityFor(!showExample && mode == DocumentView.Pdf);
+        pane.CardsView.Visibility = VisibilityFor(mode is DocumentView.Word or DocumentView.PowerPoint ||
+            (showExample && mode is DocumentView.Visual or DocumentView.Pdf));
+        pane.InsertButton.Visibility = VisibilityFor(ReferenceEquals(pane, LeftPane) || mode == DocumentView.Visual);
+
+        if (mode == DocumentView.Latex)
+        {
+            pane.CodeStatus.Text = showExample ? "Código LaTeX de la tesis · Ejemplo"
+                : "Código generado · Solo lectura";
+            pane.Code.FontSize = 12.5 * zoom / 100;
+            var code = showExample ? ExampleLatex() : document.GetLatexSource();
+            if (pane.Code.Text != code)
+            {
+                pane.Code.Text = code;
+            }
+        }
+        if (pane.CardsView.Visibility == Visibility.Visible)
+        {
+            RenderCards(pane);
+        }
+        if (pane.PdfView.Visibility == Visibility.Visible)
+        {
+            ResizePdf(pane);
+            pane.PdfCanvas.Invalidate();
+        }
+        pane.Editor.FontSize = 16.0 * zoom / 100;
+    }
+
+    private void UpdateFooter()
+    {
+        var left = ViewLabel(LeftPane.View);
+        var right = ViewLabel(RightPane.View);
+        ViewPair.Text = layout switch
+        {
+            LayoutMode.Left => left,
+            LayoutMode.Right => right,
+            _ => $"{left} ↔ {right}",
+        };
+        var text = showExample ? $"{DocumentTitle.Text} {ExampleText}" : LeftPane.Editor.Text;
+        var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        WordCount.Text = $"·  {words:N0} {(words == 1 ? "palabra" : "palabras")}";
+        var blocks = showExample ? 4 : academicCount;
+        BlockCount.Text = $"{blocks} {(blocks == 1 ? "bloque" : "bloques")}";
+    }
+
+    private static string ViewLabel(DocumentView view) => view switch
+    {
+        DocumentView.Visual => "Editor visual",
+        DocumentView.Latex => "Código LaTeX",
+        DocumentView.Word => "Word (.docx)",
+        DocumentView.Pdf => "PDF (.pdf)",
+        DocumentView.PowerPoint => "PowerPoint (.pptx)",
+        _ => throw new ArgumentOutOfRangeException(nameof(view)),
+    };
+
+    private static Visibility VisibilityFor(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+
+    private static void SetSelected(Button button, bool selected)
+    {
+        button.Background = selected ? white : transparent;
+        button.BorderBrush = selected ? hairline : transparent;
+        button.Foreground = selected ? ink : muted;
     }
 }

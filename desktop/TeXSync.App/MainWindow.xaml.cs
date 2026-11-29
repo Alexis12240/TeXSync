@@ -7,30 +7,123 @@ namespace TeXSync.App;
 
 public sealed partial class MainWindow : Window
 {
-    private readonly DocumentSession document = new();
+    private DocumentSession document = new();
+    private DocumentPane[] panes = [];
+    private DocumentPane? activeEditor;
     private bool closed;
     private bool fileOperation;
+    private bool updatingEditors;
+    private bool showExample = true;
+    private int academicCount;
 
     public MainWindow()
     {
         InitializeComponent();
         AppWindow.SetIcon(AppContext.BaseDirectory + "Assets\\TeXSync.ico");
-        Mode.SelectedItem = SplitMode;
-        PreviewKind.SelectedIndex = 0;
+        panes = [LeftPane, RightPane];
+        WirePane(LeftPane, "Izquierda:", isLeft: true);
+        WirePane(RightPane, "Derecha:", isLeft: false);
+        SetExample();
         Closed += OnClosed;
     }
 
-    private void OnTextChanged(object sender, TextChangedEventArgs args)
+    private void WirePane(DocumentPane pane, string side, bool isLeft)
     {
-        var text = ((TextBox)sender).Text;
-        document.SetText(text);
-        if (WordCount is not null)
+        pane.SideLabel.Text = side;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pane.ViewSelector, $"Modo del panel {(isLeft ? "izquierdo" : "derecho")}");
+        pane.ViewSelector.SelectionChanged += (_, _) =>
         {
-            var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-            WordCount.Text = words == 1 ? "1 palabra" : $"{words:N0} palabras";
+            if (!updatingViews)
+            {
+                RefreshPane(pane);
+                UpdateFooter();
+            }
+        };
+        pane.InsertSection.Click += OnInsertSection;
+        pane.InsertFigure.Click += OnInsertFigure;
+        pane.InsertEquation.Click += OnInsertEquation;
+        pane.InsertCitation.Click += OnInsertCitation;
+        pane.SwapButton.Click += OnSwapPanes;
+        pane.Editor.GotFocus += (_, _) => activeEditor = pane;
+        pane.Editor.TextChanged += (_, _) => OnEditorChanged(pane);
+        pane.PdfCanvas.Draw += (sender, args) => DrawPdf(pane, sender, args);
+        pane.PdfCanvas.PointerPressed += (_, args) => OnPreviewPointerPressed(pane, args);
+        pane.PdfScroll.SizeChanged += (_, _) => ResizePdf(pane);
+        pane.CardsView.SizeChanged += (_, _) => ResizeCards(pane);
+        pane.PreviousPage.Click += (_, _) => MovePage(pane, -1);
+        pane.NextPage.Click += (_, _) => MovePage(pane, 1);
+    }
+
+    private void OnEditorChanged(DocumentPane pane)
+    {
+        if (updatingEditors || showExample)
+        {
+            return;
         }
-        RefreshLatexView();
-        Preview?.Invalidate();
+
+        activeEditor = pane;
+        document.SetText(pane.Editor.Text);
+        UpdateEditors(pane.Editor.Text, pane);
+        RefreshPanelsAfterEdit();
+    }
+
+    private void UpdateEditors(string text, DocumentPane? source = null)
+    {
+        updatingEditors = true;
+        try
+        {
+            foreach (var pane in panes)
+            {
+                if (pane != source && pane.Editor.Text != text)
+                {
+                    pane.Editor.Text = text;
+                }
+            }
+        }
+        finally
+        {
+            updatingEditors = false;
+        }
+    }
+
+    private void RefreshPanelsAfterEdit()
+    {
+        foreach (var pane in panes)
+        {
+            if (pane.View != DocumentView.Visual)
+            {
+                RefreshPane(pane);
+            }
+        }
+        UpdateFooter();
+    }
+
+    private async void OnNewDocument(object sender, RoutedEventArgs args)
+    {
+        await RunFileOperation(async () =>
+        {
+            if (!await ConfirmReplace("Nuevo documento", "Crear"))
+            {
+                return;
+            }
+
+            var previous = document;
+            document = new DocumentSession();
+            previous.Dispose();
+            await ShowWorkingDocument("Documento sin título", "");
+            SetViews(DocumentView.Visual, DocumentView.Pdf);
+            ApplyLayout(LayoutMode.Split);
+            LeftPane.Editor.Focus(FocusState.Programmatic);
+        });
+    }
+
+    private async void OnShowExample(object sender, RoutedEventArgs args)
+    {
+        await RunFileOperation(() =>
+        {
+            SetExample();
+            return Task.CompletedTask;
+        });
     }
 
     private async void OnOpenOffice(object sender, RoutedEventArgs args)
@@ -41,7 +134,7 @@ public sealed partial class MainWindow : Window
             picker.FileTypeFilter.Add(".docx");
             picker.FileTypeFilter.Add(".pptx");
             var selected = await picker.PickSingleFileAsync();
-            if (closed || selected is null || !await ConfirmReplace())
+            if (closed || selected is null || !await ConfirmReplace("¿Reemplazar el documento actual?", "Abrir"))
             {
                 return;
             }
@@ -50,36 +143,74 @@ public sealed partial class MainWindow : Window
             var text = await Task.Run(() => document.ImportOfficeText(path));
             if (!closed)
             {
-                requestedPage = 0;
-                Editor.Text = text;
-                DocumentTitle.Text = selected.Path.Split('\\', '/')[^1];
-                RefreshLatexView();
-                await RefreshAcademicList();
-                FileStatus.Text = "Texto abierto. El formato y las imágenes quedan en el archivo original.";
+                await ShowWorkingDocument(path.Split('\\', '/')[^1], text);
+                SetViews(DocumentView.Visual, path.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase)
+                    ? DocumentView.PowerPoint : DocumentView.Word);
+                ApplyLayout(LayoutMode.Split);
+                FileStatus.Text = "Texto abierto. El formato original sigue en el archivo de Office.";
             }
+        });
+    }
+
+    private async Task ShowWorkingDocument(string title, string text)
+    {
+        showExample = false;
+        DocumentTitle.Text = title;
+        workingTitle = title;
+        FileStatus.Text = "";
+        activeEditor = null;
+        foreach (var pane in panes)
+        {
+            pane.RequestedPage = 0;
+            pane.LastPage = null;
+        }
+        UpdateEditors(text);
+        await RefreshAcademicList();
+        RefreshWorkspace();
+    }
+
+    private async void OnReturnToDocument(object sender, RoutedEventArgs args)
+    {
+        await RunFileOperation(async () =>
+        {
+            showExample = false;
+            DocumentTitle.Text = workingTitle;
+            SetViews(DocumentView.Visual, DocumentView.Pdf);
+            ApplyLayout(LayoutMode.Split);
+            FileStatus.Text = "";
+            await RefreshAcademicList();
+            RefreshWorkspace();
         });
     }
 
     private async void OnExportOffice(object sender, RoutedEventArgs args)
     {
+        if (sender is not MenuFlyoutItem { Tag: string extension })
+        {
+            return;
+        }
+        if (showExample)
+        {
+            FileStatus.Text = "Abre o crea un documento para exportarlo.";
+            return;
+        }
         await RunFileOperation(async () =>
         {
             var picker = new FileSavePicker(AppWindow.Id) { SuggestedFileName = "Documento TeXSync" };
-            if (AcademicContent.Items.Count == 0)
+            var label = extension switch
             {
-                picker.FileTypeChoices.Add("Documento de Word", new List<string> { ".docx" });
-                picker.FileTypeChoices.Add("Presentación de PowerPoint", new List<string> { ".pptx" });
-                picker.FileTypeChoices.Add("Documento PDF", new List<string> { ".pdf" });
-            }
-            picker.FileTypeChoices.Add("Proyecto LaTeX", new List<string> { ".zip" });
+                ".docx" => "Documento de Word",
+                ".pptx" => "Presentación de PowerPoint",
+                ".pdf" => "Documento PDF",
+                _ => "Proyecto LaTeX",
+            };
+            picker.FileTypeChoices.Add(label, new List<string> { extension });
             var selected = await picker.PickSaveFileAsync();
             if (closed || selected is null)
             {
                 return;
             }
-
-            var path = selected.Path;
-            await Task.Run(() => document.SaveDocument(path));
+            await Task.Run(() => document.SaveDocument(selected.Path));
             if (!closed)
             {
                 FileStatus.Text = "Documento exportado.";
@@ -87,19 +218,19 @@ public sealed partial class MainWindow : Window
         });
     }
 
-    private async Task<bool> ConfirmReplace()
+    private async Task<bool> ConfirmReplace(string title, string action)
     {
-        if (Editor.Text.Length == 0 && AcademicContent.Items.Count == 0)
+        if (LeftPane.Editor.Text.Length == 0 && academicCount == 0 && workingTitle == "Documento sin título")
         {
             return true;
         }
 
         var dialog = new ContentDialog
         {
-            XamlRoot = Editor.XamlRoot,
-            Title = "¿Reemplazar el documento actual?",
-            Content = "El texto del archivo elegido reemplazará el contenido del editor.",
-            PrimaryButtonText = "Abrir",
+            XamlRoot = Root.XamlRoot,
+            Title = title,
+            Content = "Se reemplazará el documento de esta sesión.",
+            PrimaryButtonText = action,
             CloseButtonText = "Cancelar",
             DefaultButton = ContentDialogButton.Close,
         };
@@ -113,11 +244,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         fileOperation = true;
-        OpenOffice.IsEnabled = false;
-        ExportOffice.IsEnabled = false;
-        InsertContent.IsEnabled = false;
-        AcademicContent.IsEnabled = false;
-        Editor.IsReadOnly = true;
+        UpdateActions();
         try
         {
             await operation();
@@ -134,20 +261,36 @@ public sealed partial class MainWindow : Window
             fileOperation = false;
             if (!closed)
             {
-                Editor.IsReadOnly = false;
-                OpenOffice.IsEnabled = true;
-                ExportOffice.IsEnabled = true;
-                InsertContent.IsEnabled = true;
-                AcademicContent.IsEnabled = true;
-                Preview.Invalidate();
+                UpdateActions();
+                foreach (var pane in panes)
+                {
+                    pane.PdfCanvas.Invalidate();
+                }
             }
+        }
+    }
+
+    private void UpdateActions()
+    {
+        FileMenu.IsEnabled = !fileOperation;
+        ExportOffice.IsEnabled = !fileOperation;
+        ExportWord.IsEnabled = ExportPresentation.IsEnabled = ExportPdf.IsEnabled = showExample || academicCount == 0;
+        DocumentTitle.IsReadOnly = fileOperation;
+        foreach (var pane in panes)
+        {
+            pane.InsertButton.IsEnabled = !fileOperation;
+            pane.Editor.IsReadOnly = fileOperation;
+            pane.EditorBlocks.IsHitTestVisible = !fileOperation;
         }
     }
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
         closed = true;
-        Preview.RemoveFromVisualTree();
+        foreach (var pane in panes)
+        {
+            pane.PdfCanvas.RemoveFromVisualTree();
+        }
         textFormat.Dispose();
         document.Dispose();
     }
