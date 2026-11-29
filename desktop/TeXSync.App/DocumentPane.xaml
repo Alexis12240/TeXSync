@@ -55,18 +55,42 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBlock x:Name="CodeStatus" x:FieldModifier="internal" FontSize="11.5" VerticalAlignment="Center"
                             TextTrimming="CharacterEllipsis" Foreground="{ThemeResource WorkspaceMuted}"/>
-                        <StackPanel x:Name="CodeActions" x:FieldModifier="internal" Grid.Column="1" Orientation="Horizontal"
-                            Spacing="4" VerticalAlignment="Center">
-                            <Button x:Name="DiscardCode" x:FieldModifier="internal" Content="Descartar" Padding="5,2" MinHeight="25" FontSize="11.5"/>
-                            <Button x:Name="ApplyCode" x:FieldModifier="internal" Content="Aplicar" Padding="5,2" MinHeight="25" FontSize="11.5"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                            <Button x:Name="ReviewCode" x:FieldModifier="internal" Padding="5,2" MinHeight="25" FontSize="11.5" Content="Revisar"
+                                AutomationProperties.Name="Revisar LaTeX"/>
+                            <StackPanel x:Name="CodeActions" x:FieldModifier="internal" Orientation="Horizontal" Spacing="3">
+                                <Button x:Name="DiscardCode" x:FieldModifier="internal" Content="Descartar" Padding="5,2" MinHeight="25" FontSize="11.5"/>
+                                <Button x:Name="ApplyCode" x:FieldModifier="internal" Content="Aplicar" Padding="5,2" MinHeight="25" FontSize="11.5"/>
+                            </StackPanel>
                         </StackPanel>
                     </Grid>
                 </Border>
-                <WebView2 x:Name="Code" x:FieldModifier="internal" Grid.Row="1" AutomationProperties.Name="Código LaTeX"/>
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="52"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Border Background="{ThemeResource WorkspaceSelected}" BorderBrush="{ThemeResource WorkspaceHairline}" BorderThickness="0,0,1,0">
+                        <ScrollViewer x:Name="CodeGutter" x:FieldModifier="internal" IsHitTestVisible="False"
+                            VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled"
+                            HorizontalScrollBarVisibility="Disabled" AutomationProperties.AccessibilityView="Raw">
+                            <TextBlock x:Name="LineNumbers" x:FieldModifier="internal" Margin="3,12,10,24"
+                                TextAlignment="Right" FontFamily="Cascadia Mono" FontSize="12.5" Foreground="{ThemeResource WorkspaceMuted}"/>
+                        </ScrollViewer>
+                    </Border>
+                    <RichEditBox x:Name="Code" x:FieldModifier="internal" Grid.Column="1" Background="{ThemeResource WorkspaceSurface}" BorderThickness="0"
+                        Padding="12,12" IsReadOnly="True" IsSpellCheckEnabled="False" AcceptsReturn="True" FontFamily="Cascadia Mono" FontSize="12.5"
+                        TextWrapping="NoWrap" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                        AutomationProperties.Name="Código LaTeX">
+                        <RichEditBox.Resources>
+                            <SolidColorBrush x:Key="TextControlBackground" Color="Transparent"/>
+                            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent"/>
+                            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent"/>
+                            <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="Transparent"/>
+                        </RichEditBox.Resources>
+                    </RichEditBox>
+                </Grid>
                 <Border Grid.Row="2" Padding="9,0" Background="{ThemeResource WorkspaceSelected}" BorderBrush="{ThemeResource WorkspaceHairline}" BorderThickness="0,1,0,0">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <TextBlock Text="LaTeX" VerticalAlignment="Center" FontSize="11" Foreground="{ThemeResource WorkspaceAccent}"/>
+                        <TextBlock Text="LaTeX" ToolTipService.ToolTip="Ctrl+Espacio para comandos · Ctrl+M para plegar" VerticalAlignment="Center" FontSize="11" Foreground="{ThemeResource WorkspaceAccent}"/>
                         <TextBlock x:Name="CodePosition" x:FieldModifier="internal" Grid.Column="1" Text="Línea 1, columna 1"
                             VerticalAlignment="Center" FontSize="11" Foreground="{ThemeResource WorkspaceMuted}"/>
                     </Grid>

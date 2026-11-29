@@ -121,8 +121,6 @@ public sealed partial class MainWindow
             }
             UpdateSidebars();
         }
-        HeaderStatus.Visibility = VisibilityFor(args.NewSize.Width >= 1200);
-        SaveButtonLabel.Visibility = VisibilityFor(args.NewSize.Width >= 950);
         CommentsLabel.Visibility = VisibilityFor(args.NewSize.Width >= 940);
         PresenceLabel.Visibility = VisibilityFor(args.NewSize.Width >= 990);
         Presence.Visibility = VisibilityFor(showExample && args.NewSize.Width >= 780);
@@ -356,6 +354,9 @@ public sealed partial class MainWindow
 
         if (mode == DocumentView.Latex)
         {
+            pane.Code.FontSize = pane.LineNumbers.FontSize = 12.5 * zoom / 100;
+            pane.Code.ApplyTemplate();
+            ConnectCodeScroll(pane);
             RefreshCode(pane);
         }
         if (pane.CardsView.Visibility == Visibility.Visible)

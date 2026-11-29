@@ -2,6 +2,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.Windows.Storage.Pickers;
 using TeXSync.Interop;
 
@@ -14,6 +15,7 @@ public sealed partial class MainWindow
     private bool projectChanged;
     private bool closePrompt;
     private bool closeApproved;
+    private bool projectSaving;
 
     private bool ProjectHasUnsavedChanges => projectChanged || latexDraft is not null;
 
@@ -29,15 +31,19 @@ public sealed partial class MainWindow
 
     private void UpdateProjectStatus()
     {
-        SaveStatus.Text = showExample ? "Ejemplo de tesis"
-            : ProjectHasUnsavedChanges ? "Cambios sin guardar"
-            : projectPath is not null ? "Guardado local" : "En esta sesión";
-        StatusDot.Fill = showExample || !ProjectHasUnsavedChanges && projectPath is not null
-            ? Brush(15, 118, 110)
-            : ProjectHasUnsavedChanges ? Brush(180, 83, 9) : muted;
+        var saved = projectPath is not null && !ProjectHasUnsavedChanges;
+        var label = projectSaving ? "Guardando proyecto…" : showExample ? "Ejemplo de solo lectura"
+            : ProjectHasUnsavedChanges ? "Guardar cambios (Ctrl+S)"
+            : saved ? "Proyecto guardado (Ctrl+S)" : "Guardar proyecto (Ctrl+S)";
+        SaveGlyph.Glyph = saved ? "\uE73E" : "\uE74E";
+        SaveGlyph.Opacity = ProjectHasUnsavedChanges ? 1 : 0.8;
+        SaveGlyph.Visibility = VisibilityFor(!projectSaving);
+        SaveProgress.Visibility = VisibilityFor(projectSaving);
+        SaveProgress.IsActive = projectSaving;
+        ToolTipService.SetToolTip(SaveButton, label);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(SaveButton, label);
         ProjectFileName.Text = projectPath is { } path
             ? $"Archivo: {DocumentFileName.DisplayName(path)}" : "Sin archivo de proyecto";
-        ToolTipService.SetToolTip(HeaderStatus, showExample ? null : ProjectFileName.Text);
     }
 
     private async void OnOpenProject(object sender, RoutedEventArgs args) =>
@@ -119,13 +125,26 @@ public sealed partial class MainWindow
             }
             path = selected.Path;
         }
-        await ApplyPendingLatexAsync();
-        if (closed)
+        projectSaving = true;
+        UpdateProjectStatus();
+        try
         {
-            return false;
+            await ApplyPendingLatexAsync();
+            if (closed)
+            {
+                return false;
+            }
+            var title = workingTitle;
+            await Task.Run(() => document.SaveProject(path, title));
         }
-        var title = workingTitle;
-        await Task.Run(() => document.SaveProject(path, title));
+        finally
+        {
+            projectSaving = false;
+            if (!closed)
+            {
+                UpdateProjectStatus();
+            }
+        }
         if (closed)
         {
             return false;
@@ -139,6 +158,7 @@ public sealed partial class MainWindow
         projectChanged = false;
         UpdateProjectStatus();
         FileStatus.Text = ProjectSavedMessage;
+        AnimateSaveConfirmation();
         return true;
     }
 
@@ -147,6 +167,28 @@ public sealed partial class MainWindow
         var title = DocumentFileName.Suggest(workingTitle);
         return title.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
             ? title[..^extension.Length].TrimEnd(' ', '.') : title;
+    }
+
+    private void AnimateSaveConfirmation()
+    {
+        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+        {
+            return;
+        }
+        var story = new Storyboard();
+        foreach (var axis in new[] { "ScaleX", "ScaleY" })
+        {
+            var pulse = new DoubleAnimation
+            {
+                From = 1, To = 1.22, AutoReverse = true,
+                Duration = new Duration(TimeSpan.FromMilliseconds(120)),
+                EnableDependentAnimation = true,
+            };
+            Storyboard.SetTarget(pulse, SaveScale);
+            Storyboard.SetTargetProperty(pulse, axis);
+            story.Children.Add(pulse);
+        }
+        story.Begin();
     }
 
     private async void OnWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)

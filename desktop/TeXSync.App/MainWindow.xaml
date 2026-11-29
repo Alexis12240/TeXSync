@@ -20,25 +20,23 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <Button x:Name="NavigationToggle" Padding="6" Background="Transparent" BorderThickness="0" Click="OnToggleNavigation"
+                    <Button x:Name="NavigationToggle" Grid.Column="2" Padding="6" Background="Transparent" BorderThickness="0" Click="OnToggleNavigation"
                         AutomationProperties.Name="Mostrar u ocultar navegación del proyecto">
                         <FontIcon Glyph="&#xE90C;" FontSize="16"/>
                     </Button>
-                    <Button x:Name="FileMenu" Grid.Column="1" Padding="6" Background="Transparent" BorderThickness="0"
+                    <Button x:Name="FileMenu" Grid.Column="0" Padding="4" Background="Transparent" BorderThickness="0"
                         AutomationProperties.Name="Archivo">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <SymbolIcon Symbol="OpenFile"/>
-                            <TextBlock Text="Archivo" FontSize="12" VerticalAlignment="Center"/>
-                        </StackPanel>
+                        <Image Source="ms-appx:///Assets/Square44x44Logo.png" Width="27" Height="27"
+                            ToolTipService.ToolTip="Archivo"/>
                         <Button.Flyout>
                             <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource WorkspaceMenu}" Placement="BottomEdgeAlignedLeft">
-                                <MenuFlyoutItem Text="Nuevo proyecto" Click="OnNewDocument">
+                                <MenuFlyoutItem Text="Nuevo proyecto" Click="OnNewDocument" KeyboardAcceleratorTextOverride="Ctrl+N">
                                     <MenuFlyoutItem.Icon><SymbolIcon Symbol="Page"/></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="Abrir proyecto TeXSync (.tsync)" Click="OnOpenProject">
+                                <MenuFlyoutItem Text="Abrir proyecto TeXSync (.tsync)" Click="OnOpenProject" KeyboardAcceleratorTextOverride="Ctrl+O">
                                     <MenuFlyoutItem.Icon><SymbolIcon Symbol="OpenFile"/></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                                 <MenuFlyoutItem Text="Importar Word o PowerPoint" Click="OnOpenOffice"/>
@@ -47,16 +45,24 @@
                                 <MenuFlyoutItem x:Name="ProjectFileName" Text="Sin archivo de proyecto" IsEnabled="False"/>
                                 <MenuFlyoutSeparator/>
                                 <MenuFlyoutItem x:Name="ReturnToProject" Text="Volver a mi proyecto" Click="OnReturnToDocument"/>
+                                <MenuFlyoutItem Text="Configuración" Click="OnAppearance" KeyboardAcceleratorTextOverride="Ctrl+,">
+                                    <MenuFlyoutItem.Icon><SymbolIcon Symbol="Setting"/></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
-                    <TextBox x:Name="DocumentTitle" Grid.Column="2" Padding="2,3" MinWidth="0" MinHeight="28" MaxLength="140"
+                    <Button x:Name="SaveButton" Grid.Column="1" Padding="6,4" Click="OnSaveProject"
+                        AutomationProperties.Name="Guardar proyecto" ToolTipService.ToolTip="Guardar proyecto (Ctrl+S)">
+                        <Grid Width="17" Height="17">
+                            <FontIcon x:Name="SaveGlyph" Glyph="&#xE74E;" FontSize="15" RenderTransformOrigin="0.5,0.5">
+                                <FontIcon.RenderTransform><ScaleTransform x:Name="SaveScale"/></FontIcon.RenderTransform>
+                            </FontIcon>
+                            <ProgressRing x:Name="SaveProgress" Width="15" Height="15" Visibility="Collapsed"/>
+                        </Grid>
+                    </Button>
+                    <TextBox x:Name="DocumentTitle" Grid.Column="3" Padding="2,3" MinWidth="0" MinHeight="28" MaxLength="140"
                         VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" Background="Transparent" BorderThickness="0"
                         ToolTipService.ToolTip="Haz clic para cambiar el título" AutomationProperties.Name="Título del documento" TextChanged="OnTitleChanged"/>
-                    <StackPanel x:Name="HeaderStatus" Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#0F766E"/>
-                        <TextBlock x:Name="SaveStatus" Text="Ejemplo de tesis" FontSize="12" Foreground="{ThemeResource WorkspaceMuted}"/>
-                    </StackPanel>
                 </Grid>
                 <Border Grid.Column="1" VerticalAlignment="Center" Background="{ThemeResource WorkspaceSelected}" BorderBrush="{ThemeResource WorkspaceHairline}"
                     BorderThickness="1" CornerRadius="8" Padding="2">
@@ -91,12 +97,6 @@
                             <Border Background="{ThemeResource WorkspaceSelected}" CornerRadius="8" Padding="5,0">
                                 <TextBlock x:Name="CommentCount" Text="2" FontSize="11"/>
                             </Border>
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="SaveButton" Padding="8,5" Click="OnSaveProject" AutomationProperties.Name="Guardar proyecto">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <FontIcon Glyph="&#xE74E;" FontSize="14"/>
-                            <TextBlock x:Name="SaveButtonLabel" Text="Guardar" FontSize="13"/>
                         </StackPanel>
                     </Button>
                     <Button x:Name="ExportOffice" Padding="10,5" Foreground="White" Background="#1E40AF"
@@ -216,7 +216,11 @@
             </Grid>
         </Border>
         <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="N" Modifiers="Control" Invoked="OnNewShortcut"/>
+            <KeyboardAccelerator Key="O" Modifiers="Control" Invoked="OnOpenShortcut"/>
             <KeyboardAccelerator Key="S" Modifiers="Control" Invoked="OnSaveShortcut"/>
+            <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFindShortcut"/>
+            <KeyboardAccelerator Key="H" Modifiers="Control" Invoked="OnReplaceShortcut"/>
             <KeyboardAccelerator Key="Add" Modifiers="Control" Invoked="OnZoomShortcut"/>
             <KeyboardAccelerator Key="Subtract" Modifiers="Control" Invoked="OnZoomShortcut"/>
             <KeyboardAccelerator Key="Number0" Modifiers="Control" Invoked="OnZoomShortcut"/>

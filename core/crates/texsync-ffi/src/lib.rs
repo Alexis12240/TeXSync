@@ -146,6 +146,53 @@ fn office_format(value: wire::DocumentFormat) -> Result<OfficeFormat, TsResultCo
 
 /// Applies an edit. An error leaves the output slice empty.
 ///
+fn latex_review(request: wire::ReviewLatex<'_>) -> Result<TsByteSlice, TsResultCode> {
+    let executable = request.executable().map(Path::new);
+    let tool = match request.tool() {
+        wire::LatexReviewTool::ChkTex => texsync_io::LatexReviewer::ChkTex { executable },
+        wire::LatexReviewTool::Textidote => texsync_io::LatexReviewer::Textidote {
+            java: executable,
+            jar: Path::new(request.jar().ok_or(TsResultCode::InvalidArg)?),
+            language: request.language().ok_or(TsResultCode::InvalidArg)?,
+        },
+        _ => return Err(TsResultCode::InvalidArg),
+    };
+    let mut builder = FlatBufferBuilder::new();
+    let (notices, error) = match texsync_io::review_latex(request.source(), tool) {
+        Ok(notices) => (notices, None),
+        Err(error) => (Vec::new(), Some(builder.create_string(&error.to_string()))),
+    };
+    let notices: Vec<_> = notices
+        .iter()
+        .map(|notice| {
+            let rule = builder.create_string(&notice.rule);
+            let message = builder.create_string(&notice.message);
+            wire::LatexReviewNotice::create(
+                &mut builder,
+                &wire::LatexReviewNoticeArgs {
+                    line: notice.line,
+                    column: notice.column,
+                    rule: Some(rule),
+                    message: Some(message),
+                },
+            )
+        })
+        .collect();
+    let notices = builder.create_vector(&notices);
+    let report = wire::LatexReviewReport::create(
+        &mut builder,
+        &wire::LatexReviewReportArgs {
+            notices: Some(notices),
+            error,
+        },
+    );
+    Ok(finish_message(
+        builder,
+        wire::Payload::LatexReviewReport,
+        report.as_union_value(),
+    ))
+}
+
 /// # Safety
 /// A non-null document must be a live handle with exclusive access for the call.
 /// A non-null command must point to `command_len` readable bytes. A non-null output
@@ -207,6 +254,8 @@ pub unsafe extern "C" fn ts_doc_dispatch(
         } else if message.payload_as_read_latex().is_some() {
             let source = texsync_io::latex_source(&doc.0);
             return Ok(change_response(&doc.0, Some(&source), None, None));
+        } else if let Some(review) = message.payload_as_review_latex() {
+            return latex_review(review);
         } else if let Some(edit) = message.payload_as_apply_latex() {
             if edit.revision() != doc.0.revision() {
                 return Err(TsResultCode::StaleRevision);

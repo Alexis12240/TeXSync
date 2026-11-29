@@ -247,18 +247,108 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MIN_PAYLOAD: u8 = 0;
+        pub const ENUM_MIN_LATEX_REVIEW_TOOL: u8 = 0;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_PAYLOAD: u8 = 20;
+        pub const ENUM_MAX_LATEX_REVIEW_TOOL: u8 = 1;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_PAYLOAD: [Payload; 21] = [
+        pub const ENUM_VALUES_LATEX_REVIEW_TOOL: [LatexReviewTool; 2] =
+            [LatexReviewTool::ChkTex, LatexReviewTool::Textidote];
+
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        #[repr(transparent)]
+        pub struct LatexReviewTool(pub u8);
+        #[allow(non_upper_case_globals)]
+        impl LatexReviewTool {
+            pub const ChkTex: Self = Self(0);
+            pub const Textidote: Self = Self(1);
+
+            pub const ENUM_MIN: u8 = 0;
+            pub const ENUM_MAX: u8 = 1;
+            pub const ENUM_VALUES: &'static [Self] = &[Self::ChkTex, Self::Textidote];
+            /// Returns the variant's name or "" if unknown.
+            pub fn variant_name(self) -> Option<&'static str> {
+                match self {
+                    Self::ChkTex => Some("ChkTex"),
+                    Self::Textidote => Some("Textidote"),
+                    _ => None,
+                }
+            }
+        }
+        impl core::fmt::Debug for LatexReviewTool {
+            fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+                if let Some(name) = self.variant_name() {
+                    f.write_str(name)
+                } else {
+                    f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+                }
+            }
+        }
+        impl<'a> flatbuffers::Follow<'a> for LatexReviewTool {
+            type Inner = Self;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                let b = flatbuffers::read_scalar_at::<u8>(buf, loc);
+                Self(b)
+            }
+        }
+
+        impl flatbuffers::Push for LatexReviewTool {
+            type Output = LatexReviewTool;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                flatbuffers::emplace_scalar::<u8>(dst, self.0);
+            }
+        }
+
+        impl flatbuffers::EndianScalar for LatexReviewTool {
+            type Scalar = u8;
+            #[inline]
+            fn to_little_endian(self) -> u8 {
+                self.0.to_le()
+            }
+            #[inline]
+            #[allow(clippy::wrong_self_convention)]
+            fn from_little_endian(v: u8) -> Self {
+                let b = u8::from_le(v);
+                Self(b)
+            }
+        }
+
+        impl<'a> flatbuffers::Verifiable for LatexReviewTool {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                u8::run_verifier(v, pos)
+            }
+        }
+
+        impl flatbuffers::SimpleToVerifyInSlice for LatexReviewTool {}
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MIN_PAYLOAD: u8 = 0;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MAX_PAYLOAD: u8 = 22;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        #[allow(non_camel_case_types)]
+        pub const ENUM_VALUES_PAYLOAD: [Payload; 23] = [
             Payload::NONE,
             Payload::EditCommand,
             Payload::ChangeEvent,
@@ -280,6 +370,8 @@ pub mod te_xsync {
             Payload::ReadSlides,
             Payload::EditSlide,
             Payload::SlideList,
+            Payload::ReviewLatex,
+            Payload::LatexReviewReport,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -308,9 +400,11 @@ pub mod te_xsync {
             pub const ReadSlides: Self = Self(18);
             pub const EditSlide: Self = Self(19);
             pub const SlideList: Self = Self(20);
+            pub const ReviewLatex: Self = Self(21);
+            pub const LatexReviewReport: Self = Self(22);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 20;
+            pub const ENUM_MAX: u8 = 22;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::NONE,
                 Self::EditCommand,
@@ -333,6 +427,8 @@ pub mod te_xsync {
                 Self::ReadSlides,
                 Self::EditSlide,
                 Self::SlideList,
+                Self::ReviewLatex,
+                Self::LatexReviewReport,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -358,6 +454,8 @@ pub mod te_xsync {
                     Self::ReadSlides => Some("ReadSlides"),
                     Self::EditSlide => Some("EditSlide"),
                     Self::SlideList => Some("SlideList"),
+                    Self::ReviewLatex => Some("ReviewLatex"),
+                    Self::LatexReviewReport => Some("LatexReviewReport"),
                     _ => None,
                 }
             }
@@ -4188,6 +4286,592 @@ pub mod te_xsync {
                 ds.finish()
             }
         }
+        pub enum ReviewLatexOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct ReviewLatex<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for ReviewLatex<'a> {
+            type Inner = ReviewLatex<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> ReviewLatex<'a> {
+            pub const VT_TOOL: flatbuffers::VOffsetT = 4;
+            pub const VT_SOURCE: flatbuffers::VOffsetT = 6;
+            pub const VT_EXECUTABLE: flatbuffers::VOffsetT = 8;
+            pub const VT_JAR: flatbuffers::VOffsetT = 10;
+            pub const VT_LANGUAGE: flatbuffers::VOffsetT = 12;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                ReviewLatex { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args ReviewLatexArgs<'args>,
+            ) -> flatbuffers::WIPOffset<ReviewLatex<'bldr>> {
+                let mut builder = ReviewLatexBuilder::new(_fbb);
+                if let Some(x) = args.language {
+                    builder.add_language(x);
+                }
+                if let Some(x) = args.jar {
+                    builder.add_jar(x);
+                }
+                if let Some(x) = args.executable {
+                    builder.add_executable(x);
+                }
+                if let Some(x) = args.source {
+                    builder.add_source(x);
+                }
+                builder.add_tool(args.tool);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn tool(&self) -> LatexReviewTool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<LatexReviewTool>(ReviewLatex::VT_TOOL, Some(LatexReviewTool::ChkTex))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn source(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(ReviewLatex::VT_SOURCE, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn executable(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(ReviewLatex::VT_EXECUTABLE, None)
+                }
+            }
+            #[inline]
+            pub fn jar(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(ReviewLatex::VT_JAR, None)
+                }
+            }
+            #[inline]
+            pub fn language(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(ReviewLatex::VT_LANGUAGE, None)
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for ReviewLatex<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<LatexReviewTool>("tool", Self::VT_TOOL, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source",
+                        Self::VT_SOURCE,
+                        true,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "executable",
+                        Self::VT_EXECUTABLE,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("jar", Self::VT_JAR, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "language",
+                        Self::VT_LANGUAGE,
+                        false,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct ReviewLatexArgs<'a> {
+            pub tool: LatexReviewTool,
+            pub source: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub executable: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub jar: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub language: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for ReviewLatexArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                ReviewLatexArgs {
+                    tool: LatexReviewTool::ChkTex,
+                    source: None, // required field
+                    executable: None,
+                    jar: None,
+                    language: None,
+                }
+            }
+        }
+
+        pub struct ReviewLatexBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ReviewLatexBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_tool(&mut self, tool: LatexReviewTool) {
+                self.fbb_.push_slot::<LatexReviewTool>(
+                    ReviewLatex::VT_TOOL,
+                    tool,
+                    LatexReviewTool::ChkTex,
+                );
+            }
+            #[inline]
+            pub fn add_source(&mut self, source: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(ReviewLatex::VT_SOURCE, source);
+            }
+            #[inline]
+            pub fn add_executable(&mut self, executable: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    ReviewLatex::VT_EXECUTABLE,
+                    executable,
+                );
+            }
+            #[inline]
+            pub fn add_jar(&mut self, jar: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(ReviewLatex::VT_JAR, jar);
+            }
+            #[inline]
+            pub fn add_language(&mut self, language: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    ReviewLatex::VT_LANGUAGE,
+                    language,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> ReviewLatexBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                ReviewLatexBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<ReviewLatex<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, ReviewLatex::VT_SOURCE, "source");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for ReviewLatex<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("ReviewLatex");
+                ds.field("tool", &self.tool());
+                ds.field("source", &self.source());
+                ds.field("executable", &self.executable());
+                ds.field("jar", &self.jar());
+                ds.field("language", &self.language());
+                ds.finish()
+            }
+        }
+        pub enum LatexReviewNoticeOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct LatexReviewNotice<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for LatexReviewNotice<'a> {
+            type Inner = LatexReviewNotice<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> LatexReviewNotice<'a> {
+            pub const VT_LINE: flatbuffers::VOffsetT = 4;
+            pub const VT_COLUMN: flatbuffers::VOffsetT = 6;
+            pub const VT_RULE: flatbuffers::VOffsetT = 8;
+            pub const VT_MESSAGE: flatbuffers::VOffsetT = 10;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                LatexReviewNotice { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args LatexReviewNoticeArgs<'args>,
+            ) -> flatbuffers::WIPOffset<LatexReviewNotice<'bldr>> {
+                let mut builder = LatexReviewNoticeBuilder::new(_fbb);
+                if let Some(x) = args.message {
+                    builder.add_message(x);
+                }
+                if let Some(x) = args.rule {
+                    builder.add_rule(x);
+                }
+                builder.add_column(args.column);
+                builder.add_line(args.line);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn line(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(LatexReviewNotice::VT_LINE, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn column(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(LatexReviewNotice::VT_COLUMN, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn rule(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(LatexReviewNotice::VT_RULE, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn message(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(
+                            LatexReviewNotice::VT_MESSAGE,
+                            None,
+                        )
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for LatexReviewNotice<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u32>("line", Self::VT_LINE, false)?
+                    .visit_field::<u32>("column", Self::VT_COLUMN, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("rule", Self::VT_RULE, true)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "message",
+                        Self::VT_MESSAGE,
+                        true,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct LatexReviewNoticeArgs<'a> {
+            pub line: u32,
+            pub column: u32,
+            pub rule: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub message: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for LatexReviewNoticeArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                LatexReviewNoticeArgs {
+                    line: 0,
+                    column: 0,
+                    rule: None,    // required field
+                    message: None, // required field
+                }
+            }
+        }
+
+        pub struct LatexReviewNoticeBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> LatexReviewNoticeBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_line(&mut self, line: u32) {
+                self.fbb_
+                    .push_slot::<u32>(LatexReviewNotice::VT_LINE, line, 0);
+            }
+            #[inline]
+            pub fn add_column(&mut self, column: u32) {
+                self.fbb_
+                    .push_slot::<u32>(LatexReviewNotice::VT_COLUMN, column, 0);
+            }
+            #[inline]
+            pub fn add_rule(&mut self, rule: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    LatexReviewNotice::VT_RULE,
+                    rule,
+                );
+            }
+            #[inline]
+            pub fn add_message(&mut self, message: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    LatexReviewNotice::VT_MESSAGE,
+                    message,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> LatexReviewNoticeBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                LatexReviewNoticeBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<LatexReviewNotice<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, LatexReviewNotice::VT_RULE, "rule");
+                self.fbb_
+                    .required(o, LatexReviewNotice::VT_MESSAGE, "message");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for LatexReviewNotice<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("LatexReviewNotice");
+                ds.field("line", &self.line());
+                ds.field("column", &self.column());
+                ds.field("rule", &self.rule());
+                ds.field("message", &self.message());
+                ds.finish()
+            }
+        }
+        pub enum LatexReviewReportOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct LatexReviewReport<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for LatexReviewReport<'a> {
+            type Inner = LatexReviewReport<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> LatexReviewReport<'a> {
+            pub const VT_NOTICES: flatbuffers::VOffsetT = 4;
+            pub const VT_ERROR: flatbuffers::VOffsetT = 6;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                LatexReviewReport { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args LatexReviewReportArgs<'args>,
+            ) -> flatbuffers::WIPOffset<LatexReviewReport<'bldr>> {
+                let mut builder = LatexReviewReportBuilder::new(_fbb);
+                if let Some(x) = args.error {
+                    builder.add_error(x);
+                }
+                if let Some(x) = args.notices {
+                    builder.add_notices(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn notices(
+                &self,
+            ) -> flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexReviewNotice<'a>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<
+                            flatbuffers::Vector<
+                                'a,
+                                flatbuffers::ForwardsUOffset<LatexReviewNotice>,
+                            >,
+                        >>(LatexReviewReport::VT_NOTICES, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn error(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        LatexReviewReport::VT_ERROR,
+                        None,
+                    )
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for LatexReviewReport<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<LatexReviewNotice>>,
+                    >>("notices", Self::VT_NOTICES, true)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "error",
+                        Self::VT_ERROR,
+                        false,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct LatexReviewReportArgs<'a> {
+            pub notices: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexReviewNotice<'a>>>,
+                >,
+            >,
+            pub error: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for LatexReviewReportArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                LatexReviewReportArgs {
+                    notices: None, // required field
+                    error: None,
+                }
+            }
+        }
+
+        pub struct LatexReviewReportBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> LatexReviewReportBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_notices(
+                &mut self,
+                notices: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<LatexReviewNotice<'b>>>,
+                >,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    LatexReviewReport::VT_NOTICES,
+                    notices,
+                );
+            }
+            #[inline]
+            pub fn add_error(&mut self, error: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    LatexReviewReport::VT_ERROR,
+                    error,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> LatexReviewReportBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                LatexReviewReportBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<LatexReviewReport<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_
+                    .required(o, LatexReviewReport::VT_NOTICES, "notices");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for LatexReviewReport<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("LatexReviewReport");
+                ds.field("notices", &self.notices());
+                ds.field("error", &self.error());
+                ds.finish()
+            }
+        }
         pub enum MessageOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -4535,6 +5219,34 @@ pub mod te_xsync {
                     None
                 }
             }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_review_latex(&self) -> Option<ReviewLatex<'a>> {
+                if self.payload_type() == Payload::ReviewLatex {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { ReviewLatex::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_latex_review_report(&self) -> Option<LatexReviewReport<'a>> {
+                if self.payload_type() == Payload::LatexReviewReport {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { LatexReviewReport::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for Message<'_> {
@@ -4567,6 +5279,8 @@ pub mod te_xsync {
           Payload::ReadSlides => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReadSlides>>("Payload::ReadSlides", pos),
           Payload::EditSlide => v.verify_union_variant::<flatbuffers::ForwardsUOffset<EditSlide>>("Payload::EditSlide", pos),
           Payload::SlideList => v.verify_union_variant::<flatbuffers::ForwardsUOffset<SlideList>>("Payload::SlideList", pos),
+          Payload::ReviewLatex => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReviewLatex>>("Payload::ReviewLatex", pos),
+          Payload::LatexReviewReport => v.verify_union_variant::<flatbuffers::ForwardsUOffset<LatexReviewReport>>("Payload::LatexReviewReport", pos),
           _ => Ok(()),
         }
      })?
@@ -4824,6 +5538,26 @@ pub mod te_xsync {
                     }
                     Payload::SlideList => {
                         if let Some(x) = self.payload_as_slide_list() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::ReviewLatex => {
+                        if let Some(x) = self.payload_as_review_latex() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::LatexReviewReport => {
+                        if let Some(x) = self.payload_as_latex_review_report() {
                             ds.field("payload", &x)
                         } else {
                             ds.field(

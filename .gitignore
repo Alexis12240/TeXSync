@@ -30,4 +30,3 @@ Thumbs.db
 /.worktrees/
 /tools/**/bin/
 /tools/**/obj/
-/desktop/TeXSync.App/EditorSource/node_modules/

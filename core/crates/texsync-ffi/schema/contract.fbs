@@ -124,7 +124,18 @@ table ReadSlides {}
 table EditSlide { revision:ulong; index:uint; text:string (required); }
 table SlideList { revision:ulong; slides:[string] (required); }
 
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList }
+enum LatexReviewTool:ubyte { ChkTex, Textidote }
+table ReviewLatex {
+  tool:LatexReviewTool;
+  source:string (required);
+  executable:string;
+  jar:string;
+  language:string;
+}
+table LatexReviewNotice { line:uint; column:uint; rule:string (required); message:string (required); }
+table LatexReviewReport { notices:[LatexReviewNotice] (required); error:string; }
+
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport }
 
 table Message (fs_serializer:"Lazy") {
   payload:Payload (required);

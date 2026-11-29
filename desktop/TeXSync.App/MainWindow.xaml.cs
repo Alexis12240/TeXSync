@@ -18,6 +18,14 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // WinUI's VirtualKey enum does not name VK_OEM_COMMA.
+        var openSettings = new Microsoft.UI.Xaml.Input.KeyboardAccelerator
+        {
+            Key = (Windows.System.VirtualKey)0xBC,
+            Modifiers = Windows.System.VirtualKeyModifiers.Control,
+        };
+        openSettings.Invoked += OnAppearanceShortcut;
+        Root.KeyboardAccelerators.Add(openSettings);
         AppWindow.SetIcon(AppContext.BaseDirectory + "Assets\\TeXSync.ico");
         panes = [LeftPane, RightPane];
         WirePane(LeftPane, "Izquierda:", isLeft: true);
@@ -59,7 +67,14 @@ public sealed partial class MainWindow : Window
         pane.SwapButton.Click += OnSwapPanes;
         pane.Editor.GotFocus += (_, _) => activeEditor = pane;
         pane.Editor.TextChanged += (_, _) => OnEditorChanged(pane);
-        pane.Code.DefaultBackgroundColor = chrome.Color;
+        WireCodeShortcuts(pane);
+        pane.Editor.GotFocus += (_, _) => textFocus = pane;
+        pane.Code.GotFocus += (_, _) => textFocus = pane;
+        pane.Code.TextChanged += (_, _) => OnCodeChanged(pane);
+        pane.Code.Document.UndoLimit = 0;
+        pane.Code.Loaded += (_, _) => ConnectCodeScroll(pane);
+        pane.Code.SelectionChanged += (_, _) => UpdateCodePosition(pane);
+        pane.ReviewCode.Click += (_, _) => OnReviewLatex(pane);
         pane.SlidePicker.SelectionChanged += (_, _) => OnSlideSelection(pane);
         pane.SlideScroll.SizeChanged += (_, _) => SizeSlide(pane);
         pane.EditSlideButton.Click += (_, _) => OnEditSlide(pane);
@@ -189,9 +204,11 @@ public sealed partial class MainWindow : Window
     {
         showExample = false;
         latexDraft = null;
+        ResetCodeHistory();
         foreach (var pane in panes)
         {
-            pane.CodeProjection = null;
+            pane.PendingCodeProjection = null;
+            pane.LastColoredSource = null;
             pane.CodeTargetPath = null;
         }
         projectPath = path;
@@ -294,7 +311,7 @@ public sealed partial class MainWindow : Window
 
     private async Task RunFileOperation(Func<Task> operation)
     {
-        if (fileOperation || editingPreview)
+        if (fileOperation || editingPreview || findingText)
         {
             return;
         }
@@ -349,7 +366,6 @@ public sealed partial class MainWindow : Window
         closed = true;
         foreach (var pane in panes)
         {
-            pane.Code.Close();
             pane.PdfCanvas.RemoveFromVisualTree();
         }
         textFormat.Dispose();

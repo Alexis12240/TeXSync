@@ -78,7 +78,8 @@ public sealed partial class MainWindow
         }
         foreach (var pane in panes)
         {
-            pane.Code.DefaultBackgroundColor = chrome.Color;
+            pane.Code.FontFamily = pane.LineNumbers.FontFamily = new FontFamily(CodeFonts[codeFontIndex]);
+            pane.LastColoredSource = null;
         }
         RefreshWorkspace();
     }
