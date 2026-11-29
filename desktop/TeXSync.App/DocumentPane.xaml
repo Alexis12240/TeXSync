@@ -39,13 +39,21 @@
         </Border>
         <Grid Grid.Row="1">
             <Grid x:Name="CodeView" x:FieldModifier="internal" Background="#FAFBFD" Visibility="Collapsed">
-                <Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <Border Background="White" BorderBrush="#E2E5EC" BorderThickness="0,0,0,1" Padding="12,0">
-                    <TextBlock x:Name="CodeStatus" x:FieldModifier="internal" FontSize="11.5" VerticalAlignment="Center"
-                        TextTrimming="CharacterEllipsis" Foreground="#52525B"/>
+                    <Grid ColumnSpacing="4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="CodeStatus" x:FieldModifier="internal" FontSize="11.5" VerticalAlignment="Center"
+                            TextTrimming="CharacterEllipsis" Foreground="#52525B"/>
+                        <StackPanel x:Name="CodeActions" x:FieldModifier="internal" Grid.Column="1" Orientation="Horizontal"
+                            Spacing="4" VerticalAlignment="Center">
+                            <Button x:Name="DiscardCode" x:FieldModifier="internal" Content="Descartar" Padding="5,2" MinHeight="25" FontSize="11.5"/>
+                            <Button x:Name="ApplyCode" x:FieldModifier="internal" Content="Aplicar" Padding="5,2" MinHeight="25" FontSize="11.5"/>
+                        </StackPanel>
+                    </Grid>
                 </Border>
                 <TextBox x:Name="Code" x:FieldModifier="internal" Grid.Row="1" Background="Transparent" BorderThickness="0"
-                    Padding="19,14" IsReadOnly="True" AcceptsReturn="True" FontFamily="Cascadia Mono" FontSize="12.5"
+                    Padding="19,14" IsReadOnly="True" IsSpellCheckEnabled="False" AcceptsReturn="True" FontFamily="Cascadia Mono" FontSize="12.5"
                     TextWrapping="Wrap" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
                     AutomationProperties.Name="Código LaTeX"/>
             </Grid>

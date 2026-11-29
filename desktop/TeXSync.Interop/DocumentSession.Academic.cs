@@ -51,8 +51,11 @@ public sealed partial class DocumentSession
         Dispatch(new Payload(new RemoveAcademic { Index = checked((uint)index) }),
             static change => change.Revision);
 
-    public string GetLatexSource() =>
-        Dispatch(new Payload(new ReadLatex()), static change => change.DocumentText ?? throw UnexpectedPayload());
+    public string GetLatexSource() => ReadLatexSource().Source;
+
+    public (ulong Revision, string Source) ReadLatexSource() =>
+        Dispatch(new Payload(new ReadLatex()), static change =>
+            (change.Revision, change.DocumentText ?? throw UnexpectedPayload()));
 
     public IReadOnlyList<AcademicElement> ReadAcademicElements() =>
         DispatchPayload(new Payload(new ReadAcademic()), static response =>

@@ -35,7 +35,10 @@
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedLeft">
                                 <MenuFlyoutItem Text="Nuevo documento" Click="OnNewDocument"/>
+                                <MenuFlyoutItem Text="Abrir proyecto TeXSync (.tsync)" Click="OnOpenProject"/>
                                 <MenuFlyoutItem Text="Abrir Word o PowerPoint" Click="OnOpenOffice"/>
+                                <MenuFlyoutItem x:Name="SaveProjectItem" Text="Guardar proyecto" Click="OnSaveProject"/>
+                                <MenuFlyoutItem x:Name="SaveProjectAsItem" Text="Guardar proyecto como…" Click="OnSaveProjectAs"/>
                                 <MenuFlyoutItem Text="Ver tesis de ejemplo" Click="OnShowExample"/>
                                 <MenuFlyoutItem Text="Volver a mi documento" Click="OnReturnToDocument"/>
                             </MenuFlyout>
@@ -195,5 +198,8 @@
                 </StackPanel>
             </Grid>
         </Border>
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="S" Modifiers="Control" Invoked="OnSaveShortcut"/>
+        </Grid.KeyboardAccelerators>
     </Grid>
 </Window>

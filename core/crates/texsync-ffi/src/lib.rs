@@ -104,13 +104,26 @@ fn finish_message(
 }
 
 fn change_event(document: &Document, include_text: bool) -> TsByteSlice {
+    change_response(document, include_text.then(|| document.text()), None, None)
+}
+
+fn change_response(
+    document: &Document,
+    text: Option<&str>,
+    title: Option<&str>,
+    diagnostic: Option<&str>,
+) -> TsByteSlice {
     let mut builder = FlatBufferBuilder::new();
-    let document_text = include_text.then(|| builder.create_string(document.text()));
+    let document_text = text.map(|text| builder.create_string(text));
+    let project_title = title.map(|title| builder.create_string(title));
+    let diagnostic = diagnostic.map(|message| builder.create_string(message));
     let event = wire::ChangeEvent::create(
         &mut builder,
         &wire::ChangeEventArgs {
             revision: document.revision(),
             document_text,
+            project_title,
+            diagnostic,
         },
     );
     finish_message(builder, wire::Payload::ChangeEvent, event.as_union_value())
@@ -192,7 +205,28 @@ pub unsafe extern "C" fn ts_doc_dispatch(
         } else if message.payload_as_read_academic().is_some() {
             return Ok(academic::read(&doc.0));
         } else if message.payload_as_read_latex().is_some() {
-            return Ok(academic::source(&doc.0));
+            let source = texsync_io::latex_source(&doc.0);
+            return Ok(change_response(&doc.0, Some(&source), None, None));
+        } else if let Some(edit) = message.payload_as_apply_latex() {
+            if edit.revision() != doc.0.revision() {
+                return Err(TsResultCode::StaleRevision);
+            }
+            return Ok(match texsync_io::apply_latex(&mut doc.0, edit.source()) {
+                Ok(()) => change_event(&doc.0, true),
+                Err(message) => change_response(&doc.0, None, None, Some(message)),
+            });
+        } else if let Some(open) = message.payload_as_open_project() {
+            let title = texsync_io::open_project(&mut doc.0, Path::new(open.path()))
+                .map_err(format_error)?;
+            return Ok(change_response(
+                &doc.0,
+                Some(doc.0.text()),
+                Some(&title),
+                None,
+            ));
+        } else if let Some(save) = message.payload_as_save_project() {
+            texsync_io::save_project(&mut doc.0, Path::new(save.path()), save.title())
+                .map_err(format_error)?;
         } else {
             return Err(TsResultCode::InvalidArg);
         }

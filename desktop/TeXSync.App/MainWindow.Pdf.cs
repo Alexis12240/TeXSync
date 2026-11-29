@@ -131,6 +131,7 @@ public sealed partial class MainWindow
             if (await dialog.ShowAsync() == ContentDialogResult.Primary && !closed)
             {
                 UpdateEditors(document.ReplacePdfText(selection, text.Text));
+                MarkProjectChanged();
                 RefreshPanelsAfterEdit();
             }
         }

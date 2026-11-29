@@ -35,6 +35,7 @@ public sealed partial class MainWindow
                 var separator = caret == 0 ? "" : "\n\n";
                 var text = editor.Text.Insert(caret, $"{separator}{title}\n\n");
                 document.SetText(text);
+                MarkProjectChanged();
                 UpdateEditors(text);
                 RefreshPanelsAfterEdit();
                 FileStatus.Text = "Título añadido al texto.";
@@ -197,6 +198,7 @@ public sealed partial class MainWindow
             return;
         }
         FileStatus.Text = status;
+        MarkProjectChanged();
         await RefreshAcademicList();
         if (!closed)
         {

@@ -19,4 +19,6 @@ public sealed partial class DocumentPane : UserControl
     internal uint RequestedPage { get; set; }
     internal PdfPreview? LastPage { get; set; }
     internal Matrix3x2 PdfTransform { get; set; }
+    internal string? PendingCodeProjection { get; set; }
+    internal string? PendingEditorProjection { get; set; }
 }

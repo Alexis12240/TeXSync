@@ -5,7 +5,8 @@ use std::ops::Range;
 
 use automerge::transaction::Transactable;
 use automerge::{
-    AutoCommit, Change, ChangeHash, ObjId, ObjType, ROOT, ReadDoc, TextEncoding, Value,
+    AutoCommit, Change, ChangeHash, LoadOptions, ObjId, ObjType, OnPartialLoad, ROOT, ReadDoc,
+    TextEncoding, Value,
 };
 
 const BODY: &str = "body";
@@ -57,6 +58,39 @@ impl Default for Document {
 }
 
 impl Document {
+    pub fn snapshot(&mut self) -> Vec<u8> {
+        self.engine.save()
+    }
+
+    pub fn restore(&mut self, bytes: &[u8]) -> Result<(), InvalidDelta> {
+        let options = LoadOptions::new()
+            .text_encoding(TextEncoding::Utf8CodeUnit)
+            .on_partial_load(OnPartialLoad::Error);
+        let engine = AutoCommit::load_with_options(bytes, options).map_err(|_| InvalidDelta)?;
+        let root = |key: &str, expected| {
+            let values = engine.get_all(ROOT, key).map_err(|_| InvalidDelta)?;
+            match &values[..] {
+                [(Value::Object(kind), id)] if *kind == expected => Ok(id.clone()),
+                _ => Err(InvalidDelta),
+            }
+        };
+        let body = root(BODY, ObjType::Text)?;
+        let academic_list = root(academic::CONTENT, ObjType::List)?;
+        let projected_text = engine.text(&body).map_err(|_| InvalidDelta)?;
+        if projected_text.contains('\r') {
+            return Err(InvalidDelta);
+        }
+        let academic = academic::read_academic(&engine, &body, &academic_list, &projected_text)?;
+        *self = Self {
+            engine,
+            body,
+            academic_list,
+            academic,
+            projected_text,
+            revision: self.revision + 1,
+        };
+        Ok(())
+    }
     pub fn set_text(&mut self, text: &str) -> u64 {
         let text = normalize(text);
         if self.projected_text != text {

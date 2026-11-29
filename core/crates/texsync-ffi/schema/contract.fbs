@@ -10,6 +10,8 @@ table EditCommand {
 table ChangeEvent {
   revision:ulong;
   document_text:string;
+  project_title:string;
+  diagnostic:string;
 }
 
 enum DocumentFormat:uint { Unknown = 0, Docx = 1, Pptx = 2, Pdf = 3, LatexProject = 4 }
@@ -99,7 +101,15 @@ table AcademicEntry {
 
 table AcademicContent { entries:[AcademicEntry] (required); }
 
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent }
+table ApplyLatex {
+  revision:ulong;
+  source:string (required);
+}
+
+table OpenProject { path:string (required); }
+table SaveProject { path:string (required); title:string (required); }
+
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject }
 
 table Message (fs_serializer:"Lazy") {
   payload:Payload (required);

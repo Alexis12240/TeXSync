@@ -58,9 +58,10 @@ public sealed partial class MainWindow
         {
             return;
         }
-        if (!showExample)
+        if (!showExample && workingTitle != DocumentTitle.Text)
         {
             workingTitle = DocumentTitle.Text;
+            MarkProjectChanged();
         }
         foreach (var pane in panes)
         {
@@ -238,8 +239,7 @@ public sealed partial class MainWindow
 
     private void RefreshWorkspace()
     {
-        SaveStatus.Text = showExample ? "Ejemplo de tesis" : "En esta sesión";
-        StatusDot.Fill = showExample ? Brush(15, 118, 110) : muted;
+        UpdateProjectStatus();
         UpdateActions();
         UpdatePointers();
         RenderNavigation();
@@ -263,14 +263,8 @@ public sealed partial class MainWindow
 
         if (mode == DocumentView.Latex)
         {
-            pane.CodeStatus.Text = showExample ? "Código LaTeX de la tesis · Ejemplo"
-                : "Código generado · Solo lectura";
             pane.Code.FontSize = 12.5 * zoom / 100;
-            var code = showExample ? ExampleLatex() : document.GetLatexSource();
-            if (pane.Code.Text != code)
-            {
-                pane.Code.Text = code;
-            }
+            RefreshCode(pane);
         }
         if (pane.CardsView.Visibility == Visibility.Visible)
         {

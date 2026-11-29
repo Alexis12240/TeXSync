@@ -7,70 +7,98 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 
 use crate::{office, storage};
 
+mod edit;
+pub use edit::apply_latex;
+
+const PREAMBLE: &str = concat!(
+    "\\documentclass[a4paper,11pt]{article}\n",
+    "\\usepackage[T1]{fontenc}\n",
+    "\\usepackage{amsmath,graphicx}\n",
+    "\\usepackage[margin=2.5cm]{geometry}\n",
+    "\\begin{document}\n",
+    "\\renewcommand{\\figurename}{Figura}\n"
+);
+const EQUATION_START: &str = "\n\n\\begin{equation}\n";
+const EQUATION_END: &str = "\n\\end{equation}\n\n";
+
 pub fn latex_source(document: &Document) -> String {
-    let mut tex = String::from(concat!(
-        "\\documentclass[a4paper,11pt]{article}\n",
-        "\\usepackage[T1]{fontenc}\n",
-        "\\usepackage{amsmath,graphicx}\n",
-        "\\usepackage[margin=2.5cm]{geometry}\n",
-        "\\begin{document}\n",
-        "\\renewcommand{\\figurename}{Figura}\n"
-    ));
-    let mut entries = document.academic().iter().enumerate().collect::<Vec<_>>();
-    entries.sort_by_key(|(_, item)| item.position);
+    let mut tex = String::from(PREAMBLE);
     let mut offset = 0;
-    let mut references = Vec::new();
-    for (index, item) in entries {
+    let order = block_order(document);
+    for &index in &order {
+        let item = &document.academic()[index];
         escape(&mut tex, &document.text()[offset..item.position]);
         offset = item.position;
-        match &item.block {
-            AcademicBlock::Figure { caption, bytes } => {
-                let name = figure_name(index, bytes);
-                write!(tex, "\n\n\\begin{{figure}}[htbp]\n\\centering\n\\includegraphics[width=.85\\linewidth]{{{name}}}\n\\caption{{")
-                    .expect("writing to a string cannot fail");
-                escape(&mut tex, caption);
-                tex.push_str("}\n\\end{figure}\n\n");
-            }
-            AcademicBlock::Equation(formula) => {
-                tex.push_str("\n\n\\begin{equation}\n");
-                match formula {
-                    Formula::Expression(expression) => write_math(&mut tex, expression),
-                    Formula::Fraction {
-                        numerator,
-                        denominator,
-                    } => {
-                        tex.push_str("\\frac{");
-                        write_math(&mut tex, numerator);
-                        tex.push_str("}{");
-                        write_math(&mut tex, denominator);
-                        tex.push('}');
-                    }
-                    Formula::SquareRoot(radicand) => {
-                        tex.push_str("\\sqrt{");
-                        write_math(&mut tex, radicand);
-                        tex.push('}');
-                    }
-                }
-                tex.push_str("\n\\end{equation}\n\n");
-            }
-            AcademicBlock::Citation {
-                author,
-                title,
-                year,
-            } => {
-                if document.text()[..item.position].ends_with(|c: char| !c.is_whitespace()) {
-                    tex.push('~');
-                }
-                write!(tex, "\\cite{{ref-{}}}", index + 1)
-                    .expect("writing to a string cannot fail");
-                references.push((index, author, title, year));
-            }
-        }
+        tex.push_str(&block_source(document, index));
     }
     escape(&mut tex, &document.text()[offset..]);
-    if !references.is_empty() {
-        tex.push_str("\n\n\\renewcommand{\\refname}{Referencias}\n\\begin{thebibliography}{999}\n");
-        for (index, author, title, year) in references {
+    tex.push_str(&source_tail(document, &order));
+    tex
+}
+
+fn block_order(document: &Document) -> Vec<usize> {
+    let mut indices: Vec<_> = (0..document.academic().len()).collect();
+    indices.sort_by_key(|&index| document.academic()[index].position);
+    indices
+}
+
+fn block_source(document: &Document, index: usize) -> String {
+    let item = &document.academic()[index];
+    let mut tex = String::new();
+    match &item.block {
+        AcademicBlock::Figure { caption, bytes } => {
+            let name = figure_name(index, bytes);
+            write!(tex, "\n\n\\begin{{figure}}[htbp]\n\\centering\n\\includegraphics[width=.85\\linewidth]{{{name}}}\n\\caption{{")
+                .expect("writing to a string cannot fail");
+            escape(&mut tex, caption);
+            tex.push_str("}\n\\end{figure}\n\n");
+        }
+        AcademicBlock::Equation(formula) => {
+            tex.push_str(EQUATION_START);
+            match formula {
+                Formula::Expression(expression) => write_math(&mut tex, expression),
+                Formula::Fraction {
+                    numerator,
+                    denominator,
+                } => {
+                    tex.push_str("\\frac{");
+                    write_math(&mut tex, numerator);
+                    tex.push_str("}{");
+                    write_math(&mut tex, denominator);
+                    tex.push('}');
+                }
+                Formula::SquareRoot(radicand) => {
+                    tex.push_str("\\sqrt{");
+                    write_math(&mut tex, radicand);
+                    tex.push('}');
+                }
+            }
+            tex.push_str(EQUATION_END);
+        }
+        AcademicBlock::Citation { .. } => {
+            if document.text()[..item.position].ends_with(|c: char| !c.is_whitespace()) {
+                tex.push('~');
+            }
+            write!(tex, "\\cite{{ref-{}}}", index + 1).expect("writing to a string cannot fail");
+        }
+    }
+    tex
+}
+
+fn source_tail(document: &Document, order: &[usize]) -> String {
+    let mut tex = String::new();
+    for &index in order {
+        if let AcademicBlock::Citation {
+            author,
+            title,
+            year,
+        } = &document.academic()[index].block
+        {
+            if tex.is_empty() {
+                tex.push_str(
+                    "\n\n\\renewcommand{\\refname}{Referencias}\n\\begin{thebibliography}{999}\n",
+                );
+            }
             write!(tex, "\\bibitem{{ref-{}}} ", index + 1)
                 .expect("writing to a string cannot fail");
             escape(&mut tex, author);
@@ -78,6 +106,8 @@ pub fn latex_source(document: &Document) -> String {
             escape(&mut tex, title);
             writeln!(tex, "}} ({year}).").expect("writing to a string cannot fail");
         }
+    }
+    if !tex.is_empty() {
         tex.push_str("\\end{thebibliography}\n");
     }
     tex.push_str("\n\\end{document}\n");
@@ -132,7 +162,6 @@ fn escape(tex: &mut String, text: &str) {
             }
             '~' => tex.push_str("\\textasciitilde{}"),
             '^' => tex.push_str("\\textasciicircum{}"),
-            '\t' => tex.push(' '),
             c => tex.push(c),
         }
     }
@@ -189,36 +218,40 @@ fn script_digit(digits: &str, c: char) -> char {
     char::from(b'0' + index as u8)
 }
 
+const MATH_COMMANDS: &[(char, &str)] = &[
+    ('α', "alpha"),
+    ('β', "beta"),
+    ('γ', "gamma"),
+    ('δ', "delta"),
+    ('ε', "epsilon"),
+    ('θ', "theta"),
+    ('λ', "lambda"),
+    ('μ', "mu"),
+    ('π', "pi"),
+    ('σ', "sigma"),
+    ('φ', "phi"),
+    ('ω', "omega"),
+    ('Δ', "Delta"),
+    ('Σ', "Sigma"),
+    ('Ω', "Omega"),
+    ('∑', "sum"),
+    ('∫', "int"),
+    ('∞', "infty"),
+    ('×', "times"),
+    ('·', "cdot"),
+    ('÷', "div"),
+    ('≤', "leq"),
+    ('≥', "geq"),
+    ('≠', "neq"),
+    ('±', "pm"),
+    ('→', "to"),
+    ('∂', "partial"),
+    ('≃', "simeq"),
+];
+
 fn math_command(c: char) -> Option<&'static str> {
-    Some(match c {
-        'α' => "alpha",
-        'β' => "beta",
-        'γ' => "gamma",
-        'δ' => "delta",
-        'ε' => "epsilon",
-        'θ' => "theta",
-        'λ' => "lambda",
-        'μ' => "mu",
-        'π' => "pi",
-        'σ' => "sigma",
-        'φ' => "phi",
-        'ω' => "omega",
-        'Δ' => "Delta",
-        'Σ' => "Sigma",
-        'Ω' => "Omega",
-        '∑' => "sum",
-        '∫' => "int",
-        '∞' => "infty",
-        '×' => "times",
-        '·' => "cdot",
-        '÷' => "div",
-        '≤' => "leq",
-        '≥' => "geq",
-        '≠' => "neq",
-        '±' => "pm",
-        '→' => "to",
-        '∂' => "partial",
-        '≃' => "simeq",
-        _ => return None,
-    })
+    MATH_COMMANDS
+        .iter()
+        .find(|(symbol, _)| *symbol == c)
+        .map(|(_, command)| *command)
 }

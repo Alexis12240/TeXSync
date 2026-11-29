@@ -130,13 +130,7 @@ impl Document {
             }
         }
         // An insertion at the caret follows the preceding character when the user appends text.
-        let anchor = match self.text()[..position].char_indices().next_back() {
-            Some((left, _)) => self
-                .engine
-                .get_cursor_moving(&self.body, left, None, MoveCursor::Before)
-                .map_err(|_| InvalidDelta)?,
-            None => Cursor::Start,
-        };
+        let anchor = make_anchor(&self.engine, &self.body, self.text(), position)?;
         let list = &self.academic_list;
         let index = self.engine.length(list);
         let entry = self
@@ -154,17 +148,7 @@ impl Document {
                     .expect("academic entry must be writable");
                 ("figure", vec![("caption", caption)])
             }
-            AcademicBlock::Equation(formula) => match formula {
-                Formula::Expression(expression) => ("expression", vec![("expression", expression)]),
-                Formula::Fraction {
-                    numerator,
-                    denominator,
-                } => (
-                    "fraction",
-                    vec![("expression", numerator), ("denominator", denominator)],
-                ),
-                Formula::SquareRoot(radicand) => ("root", vec![("expression", radicand)]),
-            },
+            AcademicBlock::Equation(formula) => formula_fields(formula),
             AcademicBlock::Citation {
                 author,
                 title,
@@ -188,6 +172,70 @@ impl Document {
 
     pub fn academic(&self) -> &[AcademicItem] {
         &self.academic
+    }
+
+    /// Applies the editable projection of the current body and existing academic entries.
+    /// Positions and optional formula revisions are indexed by academic list order.
+    pub fn apply_projection(
+        &mut self,
+        text: String,
+        entries: Vec<(usize, Option<Formula>)>,
+    ) -> Result<(), InvalidDelta> {
+        if text.contains('\r') || entries.len() != self.academic.len() {
+            return Err(InvalidDelta);
+        }
+        let mut candidate = self.engine.clone();
+        if self.projected_text != text {
+            candidate
+                .update_text(&self.body, &text)
+                .map_err(|_| InvalidDelta)?;
+        }
+        for (index, (position, formula)) in entries.into_iter().enumerate() {
+            let item = &self.academic[index];
+            if !text.is_char_boundary(position) {
+                return Err(InvalidDelta);
+            }
+            let entry = candidate
+                .get(&self.academic_list, index)
+                .map_err(|_| InvalidDelta)?
+                .ok_or(InvalidDelta)?
+                .1;
+            if resolve_anchor(&candidate, &self.body, &item.anchor, &text)? != position {
+                let anchor = make_anchor(&candidate, &self.body, &text, position)?;
+                candidate
+                    .put(&entry, "anchor", anchor.to_bytes())
+                    .map_err(|_| InvalidDelta)?;
+            }
+            if let Some(formula) = formula {
+                let AcademicBlock::Equation(current) = &item.block else {
+                    return Err(InvalidDelta);
+                };
+                if &formula != current {
+                    let (kind, values) = formula_fields(formula);
+                    candidate
+                        .put(&entry, "kind", kind)
+                        .map_err(|_| InvalidDelta)?;
+                    if kind != "fraction" && matches!(current, Formula::Fraction { .. }) {
+                        candidate
+                            .delete(&entry, "denominator")
+                            .map_err(|_| InvalidDelta)?;
+                    }
+                    for (key, value) in values {
+                        candidate
+                            .put(&entry, key, value)
+                            .map_err(|_| InvalidDelta)?;
+                    }
+                }
+            }
+        }
+        let academic = read_academic(&candidate, &self.body, &self.academic_list, &text)?;
+        if candidate.commit().is_some() {
+            self.engine = candidate;
+            self.projected_text = text;
+            self.academic = academic;
+            self.revision += 1;
+        }
+        Ok(())
     }
 
     pub fn remove_academic(&mut self, index: usize) -> Result<(), InvalidDelta> {
@@ -316,6 +364,34 @@ fn resolve_anchor(
             let suffix = text.get(left..).ok_or(InvalidDelta)?;
             Ok(left + suffix.chars().next().map_or(0, char::len_utf8))
         }
+    }
+}
+
+fn make_anchor(
+    engine: &AutoCommit,
+    body: &ObjId,
+    text: &str,
+    position: usize,
+) -> Result<Cursor, InvalidDelta> {
+    match text[..position].char_indices().next_back() {
+        Some((left, _)) => engine
+            .get_cursor_moving(body, left, None, MoveCursor::Before)
+            .map_err(|_| InvalidDelta),
+        None => Ok(Cursor::Start),
+    }
+}
+
+fn formula_fields(formula: Formula) -> (&'static str, Vec<(&'static str, String)>) {
+    match formula {
+        Formula::Expression(expression) => ("expression", vec![("expression", expression)]),
+        Formula::Fraction {
+            numerator,
+            denominator,
+        } => (
+            "fraction",
+            vec![("expression", numerator), ("denominator", denominator)],
+        ),
+        Formula::SquareRoot(radicand) => ("root", vec![("expression", radicand)]),
     }
 }
 

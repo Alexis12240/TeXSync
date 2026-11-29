@@ -127,16 +127,3 @@ pub(super) fn read(document: &Document) -> TsByteSlice {
         response.as_union_value(),
     )
 }
-
-pub(super) fn source(document: &Document) -> TsByteSlice {
-    let mut builder = FlatBufferBuilder::new();
-    let source = builder.create_string(&texsync_io::latex_source(document));
-    let event = wire::ChangeEvent::create(
-        &mut builder,
-        &wire::ChangeEventArgs {
-            revision: document.revision(),
-            document_text: Some(source),
-        },
-    );
-    finish_message(builder, wire::Payload::ChangeEvent, event.as_union_value())
-}

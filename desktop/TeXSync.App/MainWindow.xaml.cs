@@ -12,7 +12,6 @@ public sealed partial class MainWindow : Window
     private DocumentPane? activeEditor;
     private bool closed;
     private bool fileOperation;
-    private bool updatingEditors;
     private bool showExample = true;
     private int academicCount;
 
@@ -24,6 +23,7 @@ public sealed partial class MainWindow : Window
         WirePane(LeftPane, "Izquierda:", isLeft: true);
         WirePane(RightPane, "Derecha:", isLeft: false);
         SetExample();
+        AppWindow.Closing += OnWindowClosing;
         Closed += OnClosed;
     }
 
@@ -46,6 +46,9 @@ public sealed partial class MainWindow : Window
         pane.SwapButton.Click += OnSwapPanes;
         pane.Editor.GotFocus += (_, _) => activeEditor = pane;
         pane.Editor.TextChanged += (_, _) => OnEditorChanged(pane);
+        pane.Code.TextChanged += (_, _) => OnCodeChanged(pane);
+        pane.ApplyCode.Click += OnApplyCode;
+        pane.DiscardCode.Click += OnDiscardCode;
         pane.PdfCanvas.Draw += (sender, args) => DrawPdf(pane, sender, args);
         pane.PdfCanvas.PointerPressed += (_, args) => OnPreviewPointerPressed(pane, args);
         pane.PdfScroll.SizeChanged += (_, _) => ResizePdf(pane);
@@ -56,35 +59,36 @@ public sealed partial class MainWindow : Window
 
     private void OnEditorChanged(DocumentPane pane)
     {
-        if (updatingEditors || showExample)
+        var text = WithLf(pane.Editor.Text);
+        var projected = pane.PendingEditorProjection;
+        pane.PendingEditorProjection = null;
+        if (projected == text || showExample)
         {
             return;
         }
 
         activeEditor = pane;
-        document.SetText(pane.Editor.Text);
-        UpdateEditors(pane.Editor.Text, pane);
+        document.SetText(text);
+        MarkProjectChanged();
+        UpdateEditors(text, pane);
         RefreshPanelsAfterEdit();
     }
 
     private void UpdateEditors(string text, DocumentPane? source = null)
     {
-        updatingEditors = true;
-        try
+        text = WithLf(text);
+        foreach (var pane in panes)
         {
-            foreach (var pane in panes)
+            if (pane != source && WithLf(pane.Editor.Text) != text)
             {
-                if (pane != source && pane.Editor.Text != text)
-                {
-                    pane.Editor.Text = text;
-                }
+                pane.PendingEditorProjection = text;
+                pane.Editor.Text = text;
             }
         }
-        finally
-        {
-            updatingEditors = false;
-        }
     }
+
+    private static string WithLf(string text) =>
+        text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 
     private void RefreshPanelsAfterEdit()
     {
@@ -111,6 +115,10 @@ public sealed partial class MainWindow : Window
             document = new DocumentSession();
             previous.Dispose();
             await ShowWorkingDocument("Documento sin título", "");
+            if (closed)
+            {
+                return;
+            }
             SetViews(DocumentView.Visual, DocumentView.Pdf);
             ApplyLayout(LayoutMode.Split);
             LeftPane.Editor.Focus(FocusState.Programmatic);
@@ -144,6 +152,11 @@ public sealed partial class MainWindow : Window
             if (!closed)
             {
                 await ShowWorkingDocument(path.Split('\\', '/')[^1], text);
+                if (closed)
+                {
+                    return;
+                }
+                MarkProjectChanged();
                 SetViews(DocumentView.Visual, path.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase)
                     ? DocumentView.PowerPoint : DocumentView.Word);
                 ApplyLayout(LayoutMode.Split);
@@ -152,11 +165,14 @@ public sealed partial class MainWindow : Window
         });
     }
 
-    private async Task ShowWorkingDocument(string title, string text)
+    private async Task ShowWorkingDocument(string title, string text, string? path = null)
     {
         showExample = false;
-        DocumentTitle.Text = title;
+        latexDraft = null;
+        projectPath = path;
         workingTitle = title;
+        DocumentTitle.Text = title;
+        projectChanged = false;
         FileStatus.Text = "";
         activeEditor = null;
         foreach (var pane in panes)
@@ -166,7 +182,10 @@ public sealed partial class MainWindow : Window
         }
         UpdateEditors(text);
         await RefreshAcademicList();
-        RefreshWorkspace();
+        if (!closed)
+        {
+            RefreshWorkspace();
+        }
     }
 
     private async void OnReturnToDocument(object sender, RoutedEventArgs args)
@@ -179,7 +198,10 @@ public sealed partial class MainWindow : Window
             ApplyLayout(LayoutMode.Split);
             FileStatus.Text = "";
             await RefreshAcademicList();
-            RefreshWorkspace();
+            if (!closed)
+            {
+                RefreshWorkspace();
+            }
         });
     }
 
@@ -192,6 +214,11 @@ public sealed partial class MainWindow : Window
         if (showExample)
         {
             FileStatus.Text = "Abre o crea un documento para exportarlo.";
+            return;
+        }
+        if (latexDraft is not null)
+        {
+            FileStatus.Text = "Aplica o descarta el borrador LaTeX antes de exportar.";
             return;
         }
         await RunFileOperation(async () =>
@@ -220,7 +247,7 @@ public sealed partial class MainWindow : Window
 
     private async Task<bool> ConfirmReplace(string title, string action)
     {
-        if (LeftPane.Editor.Text.Length == 0 && academicCount == 0 && workingTitle == "Documento sin título")
+        if (!ProjectHasUnsavedChanges)
         {
             return true;
         }
@@ -229,7 +256,7 @@ public sealed partial class MainWindow : Window
         {
             XamlRoot = Root.XamlRoot,
             Title = title,
-            Content = "Se reemplazará el documento de esta sesión.",
+            Content = "Los cambios pendientes del documento actual se perderán si continúas.",
             PrimaryButtonText = action,
             CloseButtonText = "Cancelar",
             DefaultButton = ContentDialogButton.Close,
@@ -273,6 +300,7 @@ public sealed partial class MainWindow : Window
     private void UpdateActions()
     {
         FileMenu.IsEnabled = !fileOperation;
+        SaveProjectItem.IsEnabled = SaveProjectAsItem.IsEnabled = !fileOperation && !showExample;
         ExportOffice.IsEnabled = !fileOperation;
         ExportWord.IsEnabled = ExportPresentation.IsEnabled = ExportPdf.IsEnabled = showExample || academicCount == 0;
         DocumentTitle.IsReadOnly = fileOperation;
@@ -281,6 +309,7 @@ public sealed partial class MainWindow : Window
             pane.InsertButton.IsEnabled = !fileOperation;
             pane.Editor.IsReadOnly = fileOperation;
             pane.EditorBlocks.IsHitTestVisible = !fileOperation;
+            UpdateCodeActions(pane);
         }
     }
 

@@ -161,7 +161,7 @@ public sealed partial class DocumentSession : IDisposable
                 TsResultCode.IoError => "No se pudo acceder al archivo. Comprueba los permisos y si está abierto en otra aplicación.",
                 TsResultCode.InvalidDocument => "El formato, contenido o tamaño del documento supera los límites del editor.",
                 TsResultCode.UnsupportedGlyph => "Hay caracteres que la fuente de PDF no puede dibujar.",
-                TsResultCode.StaleRevision => "El documento cambió. Vuelve a seleccionar la línea en la vista previa.",
+                TsResultCode.StaleRevision => "El documento cambió. Vuelve a abrir la edición desde la versión actual.",
                 TsResultCode.InvalidAcademicContent => "Revisa los datos y el formato del elemento. Las imágenes admiten PNG y JPEG de hasta 8 MB.",
                 TsResultCode.AcademicExportRequiresLatex => "Exporta como Proyecto LaTeX para conservar figuras, ecuaciones y citas.",
                 _ => $"El núcleo devolvió el código {(uint)status}."
