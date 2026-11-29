@@ -46,6 +46,14 @@ table PdfTextLine {
   baseline:float;
 }
 
+table PdfFigure {
+  asset:uint;
+  x:float;
+  y:float;
+  width:float;
+  height:float;
+}
+
 table PdfPage {
   number:uint;
   count:uint;
@@ -53,6 +61,7 @@ table PdfPage {
   height:float;
   font_size:float;
   lines:[PdfTextLine] (required);
+  figures:[PdfFigure];
 }
 
 table HitTestPdf {

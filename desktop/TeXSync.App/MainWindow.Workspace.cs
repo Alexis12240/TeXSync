@@ -20,6 +20,8 @@ public sealed partial class MainWindow
     private static readonly SolidColorBrush transparent = new(Colors.Transparent);
 
     private LayoutMode layout = LayoutMode.Split;
+    private DocumentView lastOutputView = DocumentView.Pdf;
+    private readonly Dictionary<ScrollViewer, float> opticalFactors = [];
     private bool updatingViews;
     private bool navigationOpen = true;
     private bool commentsOpen = true;
@@ -131,6 +133,15 @@ public sealed partial class MainWindow
     private void ApplyLayout(LayoutMode mode)
     {
         layout = mode;
+        for (var index = 0; index < RightPane.ViewSelector.Items.Count; index++)
+        {
+            ((ComboBoxItem)RightPane.ViewSelector.Items[index]).Visibility =
+                VisibilityFor(mode != LayoutMode.Right || IsOutputView((DocumentView)index));
+        }
+        if (mode == LayoutMode.Right && !IsOutputView(RightPane.View))
+        {
+            RightPane.View = lastOutputView;
+        }
         var split = mode == LayoutMode.Split;
         LeftPane.Visibility = VisibilityFor(mode != LayoutMode.Right);
         RightPane.Visibility = VisibilityFor(mode != LayoutMode.Left);
@@ -144,6 +155,9 @@ public sealed partial class MainWindow
         ResizeColumns();
         UpdateFooter();
     }
+
+    private static bool IsOutputView(DocumentView view) =>
+        view is DocumentView.Word or DocumentView.Pdf or DocumentView.PowerPoint;
 
     private void ResizeColumns()
     {
@@ -227,10 +241,81 @@ public sealed partial class MainWindow
 
     private void OnZoom(object sender, RoutedEventArgs args)
     {
-        zoom = Math.Clamp(zoom + (ReferenceEquals(sender, ZoomIn) ? 10 : -10), 70, 130);
+        SetZoom(zoom + (ReferenceEquals(sender, ZoomIn) ? 10 : -10));
+    }
+
+    private void OnWorkspaceWheel(object sender, PointerRoutedEventArgs args)
+    {
+        if ((args.KeyModifiers & Windows.System.VirtualKeyModifiers.Control) == 0)
+        {
+            return;
+        }
+        for (var visual = args.OriginalSource as DependencyObject; visual is not null;
+            visual = VisualTreeHelper.GetParent(visual))
+        {
+            if (visual is ScrollViewer { ZoomMode: ZoomMode.Enabled })
+            {
+                return;
+            }
+        }
+        var delta = args.GetCurrentPoint(Panes).Properties.MouseWheelDelta;
+        if (delta == 0)
+        {
+            return;
+        }
+        args.Handled = true;
+        SetZoom(zoom + Math.Sign(delta) * Math.Max(1, Math.Abs(delta) / 12));
+    }
+
+    private void OnOpticalZoom(object? sender, ScrollViewerViewChangedEventArgs args)
+    {
+        if (!args.IsIntermediate && sender is ScrollViewer viewer && viewer.ActualWidth > 0)
+        {
+            var factor = viewer.ZoomFactor;
+            if (Math.Abs(opticalFactors.GetValueOrDefault(viewer, 1) - factor) > 0.006)
+            {
+                opticalFactors[viewer] = factor;
+                SetZoom((int)Math.Round(factor * 100));
+            }
+        }
+    }
+
+    private void MatchZoom(ScrollViewer viewer)
+    {
+        var factor = zoom / 100f;
+        if (Math.Abs(viewer.ZoomFactor - factor) > 0.006)
+        {
+            var previous = viewer.ZoomFactor;
+            opticalFactors[viewer] = factor;
+            if (!viewer.ChangeView(null, null, factor, disableAnimation: true))
+            {
+                opticalFactors[viewer] = previous;
+            }
+        }
+    }
+
+    private void OnZoomShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        SetZoom(sender.Key switch
+        {
+            Windows.System.VirtualKey.Number0 => 100,
+            Windows.System.VirtualKey.Subtract => zoom - 10,
+            _ => zoom + 10,
+        });
+    }
+
+    private void SetZoom(int requested)
+    {
+        var next = Math.Clamp(requested, 50, 200);
+        if (next == zoom)
+        {
+            return;
+        }
+        zoom = next;
         ZoomLabel.Text = $"{zoom}%";
-        ZoomOut.IsEnabled = zoom > 70;
-        ZoomIn.IsEnabled = zoom < 130;
+        ZoomOut.IsEnabled = zoom > 50;
+        ZoomIn.IsEnabled = zoom < 200;
         foreach (var pane in panes)
         {
             RefreshPane(pane);
@@ -274,17 +359,20 @@ public sealed partial class MainWindow
         if (pane.CardsView.Visibility == Visibility.Visible)
         {
             RenderCards(pane);
+            MatchZoom(pane.CardsView);
         }
         if (pane.PdfView.Visibility == Visibility.Visible)
         {
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pane.PdfCanvas,
                 mode == DocumentView.Word ? "Hoja Word editable" : "Vista PDF del documento");
             ResizePdf(pane);
+            MatchZoom(pane.PdfScroll);
             pane.PdfCanvas.Invalidate();
         }
         if (pane.SlidesView.Visibility == Visibility.Visible)
         {
             RefreshSlides(pane);
+            MatchZoom(pane.SlideScroll);
         }
         pane.Editor.FontSize = 16.0 * zoom / 100;
     }

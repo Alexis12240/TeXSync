@@ -71,8 +71,8 @@ public sealed partial class MainWindow
 
     private static void UpdateCodePosition(DocumentPane pane)
     {
-        var text = pane.Code.Text;
-        var end = Math.Min(text.Length, pane.Code.SelectionStart);
+        var text = CodeText(pane);
+        var end = Math.Clamp(pane.Code.Document.Selection.StartPosition, 0, text.Length);
         var line = 1;
         var start = 0;
         for (var i = 0; i < end; i++)

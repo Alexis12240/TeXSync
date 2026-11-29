@@ -8,6 +8,43 @@ namespace TeXSync.ArchTests;
 public sealed class PdfTests
 {
     [Fact]
+    public async Task AnAnchoredFigureAppearsBetweenTextInPreviewAndExport()
+    {
+        var directory = Directory.CreateTempSubdirectory("texsync-pdf-figure-");
+        try
+        {
+            var source = Path.Combine(directory.FullName, "figura.png");
+            File.WriteAllBytes(source, Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAAQSURBVBhXY2Bg6P7PgBUAACQMAYuLa9I5AAAAAElFTkSuQmCC"));
+            using var document = new DocumentSession();
+            document.SetText("Antes de la figura\nDespués de la figura");
+            document.InsertFigure("Antes de la figura", source, "Respuesta del sistema");
+            File.Delete(source);
+            var preview = document.RenderPdfPage(0);
+            var image = Assert.Single(preview.Figures);
+            var above = Assert.Single(preview.Rows, row => row.Text == "Antes de la figura");
+            var caption = Assert.Single(preview.Rows, row => row.Text == "Respuesta del sistema");
+            var below = Assert.Single(preview.Rows, row => row.Text == "Después de la figura");
+            Assert.True(above.Baseline < image.Y);
+            Assert.True(caption.Baseline > image.Y + image.Height);
+            Assert.True(below.Baseline > caption.Baseline);
+            Assert.Equal(2f / 3f, image.Width / image.Height, precision: 3);
+            Assert.Null(document.HitTestPdf(preview, caption.X + 1, caption.Baseline - 2));
+            Assert.NotNull(document.HitTestPdf(preview, below.X + 1, below.Baseline - 2));
+            var path = Path.Combine(directory.FullName, "figura-exportada.pdf");
+            document.SaveDocument(path);
+            Assert.Matches(@"/Subtype\s*/Image\b", System.Text.Encoding.Latin1.GetString(File.ReadAllBytes(path)));
+            var documentFile = await StorageFile.GetFileFromPathAsync(path);
+            var pdf = await PdfDocument.LoadFromFileAsync(documentFile);
+            Assert.Equal(preview.Count, pdf.PageCount);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task PreviewLineEditsAndPdfExportUseTheSamePagination()
     {
         using var document = new DocumentSession();

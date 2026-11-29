@@ -72,7 +72,7 @@ public sealed partial class MainWindow
     {
         var fit = Math.Min(680, Math.Min(pane.SlideScroll.ActualWidth - 30,
             (pane.SlideScroll.ActualHeight - 30) * 16 / 9));
-        pane.SlideStage.Width = Math.Max(1, fit * zoom / 100);
+        pane.SlideStage.Width = Math.Max(1, fit);
         pane.SlideStage.Height = pane.SlideStage.Width * 9 / 16;
     }
 

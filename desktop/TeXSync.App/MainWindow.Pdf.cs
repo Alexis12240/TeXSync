@@ -5,6 +5,8 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using TeXSync.Interop;
 using Windows.Foundation;
 
 namespace TeXSync.App;
@@ -21,7 +23,7 @@ public sealed partial class MainWindow
 
     private float PdfScale(DocumentPane pane, float pageWidth, float pageHeight) =>
         MathF.Max(0, MathF.Min(((float)pane.PdfScroll.ActualWidth - 28) / pageWidth,
-            ((float)pane.PdfScroll.ActualHeight - PageOffset(pane) - 16) / pageHeight)) * zoom / 100;
+            ((float)pane.PdfScroll.ActualHeight - PageOffset(pane) - 16) / pageHeight));
 
     private void ResizePdf(DocumentPane pane)
     {
@@ -48,6 +50,8 @@ public sealed partial class MainWindow
         }
         if (pane.LastPage is not { } frame)
         {
+            pane.PdfFigures.Children.Clear();
+            pane.FigureStamp = null;
             pane.PageLabel.Text = "";
             pane.PreviousPage.IsEnabled = pane.NextPage.IsEnabled = false;
             return;
@@ -66,6 +70,7 @@ public sealed partial class MainWindow
 
         pane.PdfTransform = Matrix3x2.CreateScale(scale) * Matrix3x2.CreateTranslation(
             ((float)sender.ActualWidth - frame.Width * scale) / 2, PageOffset(pane));
+        PlacePdfFigures(pane, frame, scale);
         var drawing = args.DrawingSession;
         var original = drawing.Transform;
         if (pane.View == DocumentView.Word)
@@ -100,6 +105,34 @@ public sealed partial class MainWindow
         finally
         {
             drawing.Transform = original;
+        }
+    }
+
+    private void PlacePdfFigures(DocumentPane pane, PdfPreview frame, float scale)
+    {
+        var stamp = (frame.Revision, frame.Page, pane.PdfTransform);
+        if (pane.FigureStamp == stamp)
+        {
+            return;
+        }
+        pane.FigureStamp = stamp;
+        pane.PdfFigures.Children.Clear();
+        foreach (var figure in frame.Figures)
+        {
+            if (!thumbnails.TryGetValue((int)figure.Asset, out var source))
+            {
+                continue;
+            }
+            var image = new Image { Source = source, Stretch = Stretch.Fill,
+                Width = figure.Width * scale, Height = figure.Height * scale };
+            if (academicElements[(int)figure.Asset] is AcademicElement.Figure asset)
+            {
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(image, asset.Caption);
+            }
+            var origin = Vector2.Transform(new Vector2(figure.X, figure.Y), pane.PdfTransform);
+            Canvas.SetLeft(image, origin.X);
+            Canvas.SetTop(image, origin.Y);
+            pane.PdfFigures.Children.Add(image);
         }
     }
 

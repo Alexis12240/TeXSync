@@ -46,31 +46,49 @@ public sealed partial class MainWindow
         DocumentTitle.SelectAll();
     }
 
-    private async void OnOpenProject(object sender, RoutedEventArgs args)
+    private async void OnOpenProject(object sender, RoutedEventArgs args) =>
+        await RunFileOperation(() => OpenProjectAsync(asTemplate: false));
+
+    private async void OnOpenTemplate(object sender, RoutedEventArgs args) =>
+        await RunFileOperation(() => OpenProjectAsync(asTemplate: true));
+
+    private async Task OpenProjectAsync(bool asTemplate)
     {
-        await RunFileOperation(async () =>
+        var picker = new FileOpenPicker(AppWindow.Id);
+        picker.FileTypeFilter.Add(".tsync");
+        if (asTemplate)
         {
-            var picker = new FileOpenPicker(AppWindow.Id);
-            picker.FileTypeFilter.Add(".tsync");
-            var selected = await picker.PickSingleFileAsync();
-            if (closed || selected is null || !await ConfirmReplace("¿Abrir otro proyecto?", "Abrir"))
+            picker.FileTypeFilter.Add(".docx");
+            picker.FileTypeFilter.Add(".dotx");
+        }
+        var selected = await picker.PickSingleFileAsync();
+        if (closed || selected is null ||
+            !await ConfirmReplace(asTemplate ? "¿Crear desde plantilla?" : "¿Abrir otro proyecto?", "Continuar"))
+        {
+            return;
+        }
+        var path = selected.Path;
+        var fromWord = asTemplate && !path.EndsWith(".tsync", StringComparison.OrdinalIgnoreCase);
+        var restored = await Task.Run(() => fromWord
+            ? new ProjectDocument(DocumentFileName.TitleFromPath(path), document.ImportOfficeText(path))
+            : document.OpenProject(path));
+        if (closed)
+        {
+            return;
+        }
+        await ShowWorkingDocument(restored.Title, restored.Text, asTemplate ? null : path);
+        if (!closed)
+        {
+            SetViews(asTemplate ? DocumentView.Latex : DocumentView.Visual,
+                fromWord ? DocumentView.Word : DocumentView.Pdf);
+            ApplyLayout(LayoutMode.Split);
+            if (asTemplate)
             {
-                return;
+                MarkProjectChanged();
             }
-            var path = selected.Path;
-            var restored = await Task.Run(() => document.OpenProject(path));
-            if (closed)
-            {
-                return;
-            }
-            await ShowWorkingDocument(restored.Title, restored.Text, path);
-            if (!closed)
-            {
-                SetViews(DocumentView.Visual, DocumentView.Pdf);
-                ApplyLayout(LayoutMode.Split);
-                FileStatus.Text = "Proyecto abierto.";
-            }
-        });
+            FileStatus.Text = fromWord ? "Se importó el texto de Word en un proyecto nuevo."
+                : asTemplate ? "Proyecto nuevo creado desde la plantilla." : "Proyecto abierto.";
+        }
     }
 
     private async void OnSaveProject(object sender, RoutedEventArgs args) =>
@@ -79,13 +97,16 @@ public sealed partial class MainWindow
     private async void OnSaveProjectAs(object sender, RoutedEventArgs args) =>
         await RunFileOperation(() => SaveProjectAsync(choosePath: true));
 
+    private async void OnSaveTemplate(object sender, RoutedEventArgs args) =>
+        await RunFileOperation(() => SaveProjectAsync(choosePath: true, asTemplate: true));
+
     private async void OnSaveShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
         await RunFileOperation(() => SaveProjectAsync(choosePath: false));
     }
 
-    private async Task<bool> SaveProjectAsync(bool choosePath)
+    private async Task<bool> SaveProjectAsync(bool choosePath, bool asTemplate = false)
     {
         if (showExample && !closePrompt)
         {
@@ -101,7 +122,7 @@ public sealed partial class MainWindow
         if (choosePath || path is null)
         {
             var picker = new FileSavePicker(AppWindow.Id) { SuggestedFileName = SuggestedName(".tsync") };
-            picker.FileTypeChoices.Add("Proyecto TeXSync", new List<string> { ".tsync" });
+            picker.FileTypeChoices.Add(asTemplate ? "Plantilla TeXSync" : "Proyecto TeXSync", new List<string> { ".tsync" });
             var selected = await picker.PickSaveFileAsync();
             if (closed || selected is null)
             {
@@ -114,6 +135,11 @@ public sealed partial class MainWindow
         if (closed)
         {
             return false;
+        }
+        if (asTemplate)
+        {
+            FileStatus.Text = "Plantilla guardada.";
+            return true;
         }
         projectPath = path;
         projectChanged = false;

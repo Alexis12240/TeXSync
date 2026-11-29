@@ -1,32 +1,60 @@
 use std::sync::Arc;
 
 use flatbuffers::FlatBufferBuilder;
-use texsync_layout::{FONT_SIZE, PAGE_HEIGHT, PAGE_WIDTH, PdfLayout, layout_pdf};
+use texsync_io::PdfRaster;
+use texsync_ir::AcademicBlock;
+use texsync_layout::{FONT_SIZE, Figure, PAGE_HEIGHT, PAGE_WIDTH, PdfLayout, layout_pdf};
 
 use super::{TsByteSlice, TsDocHandle, TsResultCode, finish_message, format_error, wire};
 
 pub(super) struct CachedPdf {
     revision: u64,
-    layout: Arc<PdfLayout>,
+    scene: Arc<Scene>,
 }
 
-fn current_layout(doc: &TsDocHandle) -> Result<Arc<PdfLayout>, TsResultCode> {
+struct Scene {
+    layout: PdfLayout,
+    images: Vec<Option<PdfRaster>>,
+}
+
+fn current_scene(doc: &TsDocHandle) -> Result<Arc<Scene>, TsResultCode> {
     let mut cache = doc.1.lock().map_err(|_| TsResultCode::InternalError)?;
     let revision = doc.0.revision();
     if let Some(cached) = cache.as_ref().filter(|cached| cached.revision == revision) {
-        return Ok(cached.layout.clone());
+        return Ok(cached.scene.clone());
     }
 
-    let layout = Arc::new(layout_pdf(doc.0.text()).map_err(format_error)?);
+    let mut figures = Vec::new();
+    let mut images = Vec::new();
+    for (asset, item) in doc.0.academic().iter().enumerate() {
+        if let AcademicBlock::Figure { caption, bytes } = &item.block {
+            let raster = PdfRaster::from_bytes(bytes).map_err(format_error)?;
+            let (pixel_width, pixel_height) = raster.size();
+            figures.push(Figure {
+                position: item.position,
+                asset,
+                pixel_width,
+                pixel_height,
+                caption,
+            });
+            images.push(Some(raster));
+        } else {
+            images.push(None);
+        }
+    }
+    figures.sort_by_key(|figure| figure.position);
+    let layout = layout_pdf(doc.0.text(), &figures).map_err(format_error)?;
+    let scene = Arc::new(Scene { layout, images });
     *cache = Some(CachedPdf {
         revision,
-        layout: layout.clone(),
+        scene: scene.clone(),
     });
-    Ok(layout)
+    Ok(scene)
 }
 
 pub(super) fn render_page(doc: &TsDocHandle, requested: u32) -> Result<TsByteSlice, TsResultCode> {
-    let layout = current_layout(doc)?;
+    let scene = current_scene(doc)?;
+    let layout = &scene.layout;
     let count = layout.pages().len();
     let number = (requested as usize).min(count - 1);
     let lines = layout.page(number).ok_or(TsResultCode::InternalError)?;
@@ -46,6 +74,22 @@ pub(super) fn render_page(doc: &TsDocHandle, requested: u32) -> Result<TsByteSli
         })
         .collect::<Vec<_>>();
     let offsets = builder.create_vector(&offsets);
+    let figures = layout
+        .pictures(number)
+        .map(|picture| {
+            wire::PdfFigure::create(
+                &mut builder,
+                &wire::PdfFigureArgs {
+                    asset: picture.asset as u32,
+                    x: picture.x,
+                    y: picture.y,
+                    width: picture.width,
+                    height: picture.height,
+                },
+            )
+        })
+        .collect::<Vec<_>>();
+    let figures = builder.create_vector(&figures);
     let page = wire::PdfPage::create(
         &mut builder,
         &wire::PdfPageArgs {
@@ -55,6 +99,7 @@ pub(super) fn render_page(doc: &TsDocHandle, requested: u32) -> Result<TsByteSli
             height: PAGE_HEIGHT,
             font_size: FONT_SIZE,
             lines: Some(offsets),
+            figures: Some(figures),
         },
     );
     let text = builder.create_string("");
@@ -81,13 +126,13 @@ pub(super) fn hit_test(
     if hit.revision() != doc.0.revision() {
         return Err(TsResultCode::StaleRevision);
     }
-    let layout = current_layout(doc)?;
+    let scene = current_scene(doc)?;
     let mut builder = FlatBufferBuilder::new();
     let mut values = wire::PdfHitArgs {
         revision: doc.0.revision(),
         ..Default::default()
     };
-    if let Some(line) = layout.hit(hit.page() as usize, hit.x(), hit.y()) {
+    if let Some(line) = scene.layout.hit(hit.page() as usize, hit.x(), hit.y()) {
         values.start = line.source.start as u32;
         values.end = line.source.end as u32;
         values.text = Some(builder.create_string(&doc.0.text()[line.source.clone()]));
@@ -101,7 +146,16 @@ pub(super) fn hit_test(
 }
 
 pub(super) fn export(doc: &TsDocHandle) -> Result<Vec<u8>, TsResultCode> {
-    let layout = current_layout(doc)?;
+    if doc
+        .0
+        .academic()
+        .iter()
+        .any(|item| !matches!(item.block, AcademicBlock::Figure { .. }))
+    {
+        return Err(TsResultCode::AcademicExportRequiresLatex);
+    }
+    let scene = current_scene(doc)?;
+    let layout = &scene.layout;
     if layout.missing_glyphs {
         return Err(TsResultCode::UnsupportedGlyph);
     }
@@ -110,8 +164,8 @@ pub(super) fn export(doc: &TsDocHandle) -> Result<Vec<u8>, TsResultCode> {
         PAGE_WIDTH,
         PAGE_HEIGHT,
         FONT_SIZE,
-        layout.pages().map(|page| {
-            page.iter().map(|line| texsync_io::PdfLine {
+        layout.pages().enumerate().map(|(number, page)| {
+            let lines = page.iter().map(|line| texsync_io::PdfLine {
                 text: &line.text,
                 x: line.x,
                 baseline: line.baseline,
@@ -126,7 +180,19 @@ pub(super) fn export(doc: &TsDocHandle) -> Result<Vec<u8>, TsResultCode> {
                         offset_y: glyph.offset_y,
                     })
                     .collect(),
-            })
+            });
+            let pictures = layout
+                .pictures(number)
+                .map(|picture| texsync_io::PdfPicture {
+                    image: scene.images[picture.asset]
+                        .as_ref()
+                        .expect("the layout uses known images"),
+                    x: picture.x,
+                    y: picture.y,
+                    width: picture.width,
+                    height: picture.height,
+                });
+            (lines, pictures)
         }),
     )
     .map_err(format_error)

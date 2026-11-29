@@ -7,6 +7,43 @@ namespace TeXSync.ArchTests;
 public sealed class WorkingProjectTests
 {
     [Fact]
+    public void WordTemplateTextBecomesEditableLatexWithoutModifyingTheTemplate()
+    {
+        var directory = Directory.CreateTempSubdirectory("texsync-word-template-");
+        try
+        {
+            var docx = Path.Combine(directory.FullName, "origen.docx");
+            var template = Path.Combine(directory.FullName, "modelo.dotx");
+            using var document = new DocumentSession();
+            document.SetText("Introducción\nDatos del estudio");
+            document.SaveDocument(docx);
+            File.Copy(docx, template);
+            using (var package = ZipFile.Open(template, ZipArchiveMode.Update))
+            {
+                var types = package.GetEntry("[Content_Types].xml")!;
+                string xml;
+                using (var input = new StreamReader(types.Open()))
+                {
+                    xml = input.ReadToEnd();
+                }
+                types.Delete();
+                using var output = new StreamWriter(package.CreateEntry("[Content_Types].xml").Open());
+                output.Write(xml.Replace("wordprocessingml.document.main+xml", "wordprocessingml.template.main+xml",
+                    StringComparison.Ordinal));
+            }
+            var bytes = File.ReadAllBytes(template);
+            using var imported = new DocumentSession();
+            Assert.Equal("Introducción\nDatos del estudio", imported.ImportOfficeText(template));
+            Assert.Contains("Datos del estudio", imported.GetLatexSource());
+            Assert.Equal(bytes, File.ReadAllBytes(template));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void ReopenRestoresEditableStateAndEmbeddedImageWithoutItsSourceFile()
     {
         var directory = Directory.CreateTempSubdirectory("texsync-project-");

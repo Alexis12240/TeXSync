@@ -8,7 +8,10 @@ fn round_trip_keeps_paragraphs_empty_lines_unicode_spaces_and_tabs() {
     let text = "  Ingeniería & <datos> 🐢\tmedición  \n\nÚltimo párrafo\n";
     document.set_text(text);
     let bytes = OfficeFormat::Word.export(&document).unwrap();
-    assert_eq!(read_docx(Cursor::new(bytes)).unwrap(), text);
+    assert_eq!(
+        read_docx(Cursor::new(bytes), WORD_CONTENT_TYPE).unwrap(),
+        text
+    );
 }
 
 #[test]
@@ -33,7 +36,7 @@ fn reads_word_namespaces_and_decodes_nested_runs() {
 
 #[test]
 fn rejects_invalid_package_and_doctype() {
-    let error = read_docx(Cursor::new(b"not a zip")).unwrap_err();
+    let error = read_docx(Cursor::new(b"not a zip"), WORD_CONTENT_TYPE).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::InvalidData);
     let xml = format!(
         r#"<!DOCTYPE w:document SYSTEM "unused.dtd"><w:document xmlns:w="{WORD_NS}"><w:body/></w:document>"#

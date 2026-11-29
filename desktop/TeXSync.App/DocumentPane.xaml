@@ -72,10 +72,17 @@
                                 TextAlignment="Right" FontFamily="Cascadia Mono" FontSize="12.5" Foreground="#52525B"/>
                         </ScrollViewer>
                     </Border>
-                    <TextBox x:Name="Code" x:FieldModifier="internal" Grid.Column="1" Background="#FAFBFD" BorderThickness="0"
+                    <RichEditBox x:Name="Code" x:FieldModifier="internal" Grid.Column="1" Background="#FAFBFD" BorderThickness="0"
                         Padding="12,12" IsReadOnly="True" IsSpellCheckEnabled="False" AcceptsReturn="True" FontFamily="Cascadia Mono" FontSize="12.5"
                         TextWrapping="NoWrap" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
-                        AutomationProperties.Name="Código LaTeX"/>
+                        AutomationProperties.Name="Código LaTeX">
+                        <RichEditBox.Resources>
+                            <SolidColorBrush x:Key="TextControlBackground" Color="#FAFBFD"/>
+                            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#FAFBFD"/>
+                            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FAFBFD"/>
+                            <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="#FAFBFD"/>
+                        </RichEditBox.Resources>
+                    </RichEditBox>
                 </Grid>
                 <Border Grid.Row="2" Padding="9,0" Background="#EEF0F4" BorderBrush="#E2E5EC" BorderThickness="0,1,0,0">
                     <Grid ColumnSpacing="8">
@@ -87,7 +94,7 @@
                 </Border>
             </Grid>
             <ScrollViewer x:Name="CardsView" x:FieldModifier="internal" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
-                Visibility="Collapsed" Background="#F6F7F9">
+                Visibility="Collapsed" Background="#F6F7F9" ZoomMode="Enabled" MinZoomFactor="0.5" MaxZoomFactor="2">
                 <StackPanel x:Name="Cards" x:FieldModifier="internal" Padding="23,22" Spacing="12" HorizontalAlignment="Stretch"/>
             </ScrollViewer>
             <Border x:Name="EditorView" x:FieldModifier="internal" Background="White" Margin="16,15,16,0"
@@ -114,8 +121,12 @@
                         AutomationProperties.Name="Página siguiente"/>
                 </StackPanel>
                 <ScrollViewer x:Name="PdfScroll" x:FieldModifier="internal" Grid.Row="1"
-                    HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                    <canvas:CanvasControl x:Name="PdfCanvas" x:FieldModifier="internal" AutomationProperties.Name="Vista PDF del documento"/>
+                    HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                    ZoomMode="Enabled" MinZoomFactor="0.5" MaxZoomFactor="2">
+                    <Grid>
+                        <canvas:CanvasControl x:Name="PdfCanvas" x:FieldModifier="internal" AutomationProperties.Name="Vista PDF del documento"/>
+                        <Canvas x:Name="PdfFigures" x:FieldModifier="internal" IsHitTestVisible="False"/>
+                    </Grid>
                 </ScrollViewer>
             </Grid>
             <Grid x:Name="SlidesView" x:FieldModifier="internal" Visibility="Collapsed" Background="#EEF0F4">
@@ -146,7 +157,8 @@
                             FontSize="12" Padding="6,2" MinHeight="25" VerticalAlignment="Center"/>
                     </Grid>
                     <ScrollViewer x:Name="SlideScroll" x:FieldModifier="internal" Grid.Row="1"
-                        VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                        VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                        ZoomMode="Enabled" MinZoomFactor="0.5" MaxZoomFactor="2">
                         <Viewbox x:Name="SlideStage" x:FieldModifier="internal" Margin="12" HorizontalAlignment="Center"
                             VerticalAlignment="Center" Stretch="Uniform"/>
                     </ScrollViewer>

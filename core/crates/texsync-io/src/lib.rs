@@ -14,7 +14,7 @@ mod project;
 mod storage;
 
 pub use latex::{apply_latex, export_latex, latex_source, save_latex};
-pub use pdf::{PdfGlyph, PdfLine, export_pdf, save_pdf};
+pub use pdf::{PdfGlyph, PdfLine, PdfPicture, PdfRaster, export_pdf, save_pdf};
 pub use pptx::{is_slide_text, slide_ranges};
 pub use project::{open_project, save_project};
 
@@ -58,6 +58,14 @@ impl OfficeFormat {
 }
 
 pub fn import_office_text(path: &Path) -> io::Result<String> {
+    if path.is_absolute()
+        && path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("dotx"))
+    {
+        return docx::import_template(path);
+    }
     match OfficeFormat::from_path(path)? {
         OfficeFormat::Word => docx::import_docx(path),
         OfficeFormat::PowerPoint => pptx::import_pptx(path),

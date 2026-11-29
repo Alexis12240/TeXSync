@@ -4,9 +4,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use krilla::document::Document;
-use krilla::geom::Point;
+use krilla::geom::{Point, Size, Transform};
+use krilla::image::Image;
 use krilla::page::PageSettings;
 use krilla::text::{Font, GlyphId, KrillaGlyph};
+use texsync_ir::{AcademicBlock, ImageFormat};
 
 use crate::storage::{invalid, save_atomic};
 
@@ -25,20 +27,63 @@ pub struct PdfLine<'a> {
     pub glyphs: Vec<PdfGlyph>,
 }
 
+pub struct PdfRaster(Image);
+
+impl PdfRaster {
+    pub fn from_bytes(bytes: &[u8]) -> io::Result<Self> {
+        let data = bytes.to_vec().into();
+        let image = match AcademicBlock::image_format(bytes) {
+            Some(ImageFormat::Png) => Image::from_png(data, true),
+            Some(ImageFormat::Jpeg) => Image::from_jpeg(data, true),
+            None => return Err(invalid("expected a PNG or JPEG figure")),
+        }
+        .map_err(invalid)?;
+        let (width, height) = image.size();
+        if width == 0 || height == 0 || u64::from(width) * u64::from(height) > 40_000_000 {
+            return Err(invalid("figure exceeds the PDF image size limit"));
+        }
+        Ok(Self(image))
+    }
+
+    pub fn size(&self) -> (u32, u32) {
+        self.0.size()
+    }
+}
+
+pub struct PdfPicture<'a> {
+    pub image: &'a PdfRaster,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
 pub fn export_pdf<'a>(
     font: Arc<Vec<u8>>,
     width: f32,
     height: f32,
     font_size: f32,
-    pages: impl Iterator<Item = impl Iterator<Item = PdfLine<'a>>>,
+    pages: impl Iterator<
+        Item = (
+            impl Iterator<Item = PdfLine<'a>>,
+            impl Iterator<Item = PdfPicture<'a>>,
+        ),
+    >,
 ) -> io::Result<Vec<u8>> {
     let font = Font::new(font.into(), 0).ok_or_else(|| invalid("invalid PDF font"))?;
     let mut document = Document::new();
-    for lines in pages {
+    for (lines, pictures) in pages {
         let size =
             PageSettings::from_wh(width, height).ok_or_else(|| invalid("invalid PDF page size"))?;
         let mut page = document.start_page_with(size);
         let mut surface = page.surface();
+        for picture in pictures {
+            let size = Size::from_wh(picture.width, picture.height)
+                .ok_or_else(|| invalid("invalid figure dimensions"))?;
+            surface.push_transform(&Transform::from_translate(picture.x, picture.y));
+            surface.draw_image(picture.image.0.clone(), size);
+            surface.pop();
+        }
         for line in lines.filter(|line| !line.glyphs.is_empty()) {
             let glyphs = line
                 .glyphs

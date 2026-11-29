@@ -1510,6 +1510,189 @@ pub mod te_xsync {
                 ds.finish()
             }
         }
+        pub enum PdfFigureOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct PdfFigure<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for PdfFigure<'a> {
+            type Inner = PdfFigure<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> PdfFigure<'a> {
+            pub const VT_ASSET: flatbuffers::VOffsetT = 4;
+            pub const VT_X: flatbuffers::VOffsetT = 6;
+            pub const VT_Y: flatbuffers::VOffsetT = 8;
+            pub const VT_WIDTH: flatbuffers::VOffsetT = 10;
+            pub const VT_HEIGHT: flatbuffers::VOffsetT = 12;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                PdfFigure { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args PdfFigureArgs,
+            ) -> flatbuffers::WIPOffset<PdfFigure<'bldr>> {
+                let mut builder = PdfFigureBuilder::new(_fbb);
+                builder.add_height(args.height);
+                builder.add_width(args.width);
+                builder.add_y(args.y);
+                builder.add_x(args.x);
+                builder.add_asset(args.asset);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn asset(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(PdfFigure::VT_ASSET, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn x(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<f32>(PdfFigure::VT_X, Some(0.0)).unwrap() }
+            }
+            #[inline]
+            pub fn y(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<f32>(PdfFigure::VT_Y, Some(0.0)).unwrap() }
+            }
+            #[inline]
+            pub fn width(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<f32>(PdfFigure::VT_WIDTH, Some(0.0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn height(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<f32>(PdfFigure::VT_HEIGHT, Some(0.0))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for PdfFigure<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u32>("asset", Self::VT_ASSET, false)?
+                    .visit_field::<f32>("x", Self::VT_X, false)?
+                    .visit_field::<f32>("y", Self::VT_Y, false)?
+                    .visit_field::<f32>("width", Self::VT_WIDTH, false)?
+                    .visit_field::<f32>("height", Self::VT_HEIGHT, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct PdfFigureArgs {
+            pub asset: u32,
+            pub x: f32,
+            pub y: f32,
+            pub width: f32,
+            pub height: f32,
+        }
+        impl<'a> Default for PdfFigureArgs {
+            #[inline]
+            fn default() -> Self {
+                PdfFigureArgs {
+                    asset: 0,
+                    x: 0.0,
+                    y: 0.0,
+                    width: 0.0,
+                    height: 0.0,
+                }
+            }
+        }
+
+        pub struct PdfFigureBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> PdfFigureBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_asset(&mut self, asset: u32) {
+                self.fbb_.push_slot::<u32>(PdfFigure::VT_ASSET, asset, 0);
+            }
+            #[inline]
+            pub fn add_x(&mut self, x: f32) {
+                self.fbb_.push_slot::<f32>(PdfFigure::VT_X, x, 0.0);
+            }
+            #[inline]
+            pub fn add_y(&mut self, y: f32) {
+                self.fbb_.push_slot::<f32>(PdfFigure::VT_Y, y, 0.0);
+            }
+            #[inline]
+            pub fn add_width(&mut self, width: f32) {
+                self.fbb_.push_slot::<f32>(PdfFigure::VT_WIDTH, width, 0.0);
+            }
+            #[inline]
+            pub fn add_height(&mut self, height: f32) {
+                self.fbb_
+                    .push_slot::<f32>(PdfFigure::VT_HEIGHT, height, 0.0);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> PdfFigureBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                PdfFigureBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<PdfFigure<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for PdfFigure<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("PdfFigure");
+                ds.field("asset", &self.asset());
+                ds.field("x", &self.x());
+                ds.field("y", &self.y());
+                ds.field("width", &self.width());
+                ds.field("height", &self.height());
+                ds.finish()
+            }
+        }
         pub enum PdfPageOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -1534,6 +1717,7 @@ pub mod te_xsync {
             pub const VT_HEIGHT: flatbuffers::VOffsetT = 10;
             pub const VT_FONT_SIZE: flatbuffers::VOffsetT = 12;
             pub const VT_LINES: flatbuffers::VOffsetT = 14;
+            pub const VT_FIGURES: flatbuffers::VOffsetT = 16;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -1550,6 +1734,9 @@ pub mod te_xsync {
                 args: &'args PdfPageArgs<'args>,
             ) -> flatbuffers::WIPOffset<PdfPage<'bldr>> {
                 let mut builder = PdfPageBuilder::new(_fbb);
+                if let Some(x) = args.figures {
+                    builder.add_figures(x);
+                }
                 if let Some(x) = args.lines {
                     builder.add_lines(x);
                 }
@@ -1616,6 +1803,20 @@ pub mod te_xsync {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn figures(
+                &self,
+            ) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<PdfFigure<'a>>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<PdfFigure>>,
+                    >>(PdfPage::VT_FIGURES, None)
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for PdfPage<'_> {
@@ -1634,6 +1835,9 @@ pub mod te_xsync {
                     .visit_field::<flatbuffers::ForwardsUOffset<
                         flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<PdfTextLine>>,
                     >>("lines", Self::VT_LINES, true)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<PdfFigure>>,
+                    >>("figures", Self::VT_FIGURES, false)?
                     .finish();
                 Ok(())
             }
@@ -1649,6 +1853,11 @@ pub mod te_xsync {
                     flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<PdfTextLine<'a>>>,
                 >,
             >,
+            pub figures: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<PdfFigure<'a>>>,
+                >,
+            >,
         }
         impl<'a> Default for PdfPageArgs<'a> {
             #[inline]
@@ -1660,6 +1869,7 @@ pub mod te_xsync {
                     height: 0.0,
                     font_size: 0.0,
                     lines: None, // required field
+                    figures: None,
                 }
             }
         }
@@ -1701,6 +1911,16 @@ pub mod te_xsync {
                     .push_slot_always::<flatbuffers::WIPOffset<_>>(PdfPage::VT_LINES, lines);
             }
             #[inline]
+            pub fn add_figures(
+                &mut self,
+                figures: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<PdfFigure<'b>>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(PdfPage::VT_FIGURES, figures);
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> PdfPageBuilder<'a, 'b, A> {
@@ -1727,6 +1947,7 @@ pub mod te_xsync {
                 ds.field("height", &self.height());
                 ds.field("font_size", &self.font_size());
                 ds.field("lines", &self.lines());
+                ds.field("figures", &self.figures());
                 ds.finish()
             }
         }

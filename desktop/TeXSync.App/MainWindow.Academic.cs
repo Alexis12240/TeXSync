@@ -212,6 +212,10 @@ public sealed partial class MainWindow
         academicElements = document.ReadAcademicElements();
         academicCount = academicElements.Count;
         thumbnails.Clear();
+        foreach (var pane in panes)
+        {
+            pane.FigureStamp = null;
+        }
         for (var index = 0; index < academicCount && !closed; index++)
         {
             if (academicElements[index] is AcademicElement.Figure image)

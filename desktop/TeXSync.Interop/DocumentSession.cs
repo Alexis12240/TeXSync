@@ -6,8 +6,9 @@ namespace TeXSync.Interop;
 
 public readonly record struct RenderedDocument(ulong Revision, string Text, float X, float Y, float Width);
 public readonly record struct PdfTextRow(string Text, float X, float Baseline);
+public readonly record struct PdfFigurePlacement(uint Asset, float X, float Y, float Width, float Height);
 public sealed record PdfPreview(ulong Revision, uint Page, uint Count, float Width, float Height,
-    float FontSize, IReadOnlyList<PdfTextRow> Rows);
+    float FontSize, IReadOnlyList<PdfTextRow> Rows, IReadOnlyList<PdfFigurePlacement> Figures);
 public readonly record struct PdfTextSelection(ulong Revision, uint Start, uint End, string Text);
 
 public sealed partial class DocumentSession : IDisposable
@@ -114,8 +115,10 @@ public sealed partial class DocumentSession : IDisposable
         {
             var layout = frame.PdfPage ?? throw UnexpectedPayload();
             var rows = layout.Lines.Select(line => new PdfTextRow(line.Text, line.X, line.Baseline)).ToArray();
+            var figures = layout.Figures?.Select(figure => new PdfFigurePlacement(
+                figure.Asset, figure.X, figure.Y, figure.Width, figure.Height)).ToArray() ?? [];
             return new PdfPreview(frame.Revision, layout.Number, layout.Count, layout.Width, layout.Height,
-                layout.FontSize, Array.AsReadOnly(rows));
+                layout.FontSize, Array.AsReadOnly(rows), Array.AsReadOnly(figures));
         });
 
     private unsafe T RenderFrame<T>(Viewport viewport, Func<DisplayList, T> read)

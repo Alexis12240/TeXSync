@@ -19,6 +19,24 @@ pub struct PdfLayout {
     pub font: Arc<Vec<u8>>,
     pub missing_glyphs: bool,
     lines: Vec<Line>,
+    pictures: Vec<Picture>,
+}
+
+pub struct Figure<'a> {
+    pub position: usize,
+    pub asset: usize,
+    pub pixel_width: u32,
+    pub pixel_height: u32,
+    pub caption: &'a str,
+}
+
+pub struct Picture {
+    pub page: usize,
+    pub asset: usize,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
 }
 
 pub struct Line {
@@ -28,6 +46,7 @@ pub struct Line {
     pub x: f32,
     pub baseline: f32,
     pub glyphs: Vec<Glyph>,
+    editable: bool,
 }
 
 pub struct Glyph {
@@ -51,13 +70,19 @@ impl PdfLayout {
         Some(&self.lines[start..(start + LINES_PER_PAGE).min(self.lines.len())])
     }
 
+    pub fn pictures(&self, page: usize) -> impl Iterator<Item = &Picture> {
+        self.pictures
+            .iter()
+            .filter(move |picture| picture.page == page)
+    }
+
     pub fn hit(&self, page: usize, x: f32, y: f32) -> Option<&Line> {
         if !x.is_finite() || !y.is_finite() || y < MARGIN || x < MARGIN {
             return None;
         }
         let row = ((y - MARGIN) / LINE_HEIGHT) as usize;
         let line = self.page(page)?.get(row)?;
-        (x <= line.x + line.width.max(FONT_SIZE)).then_some(line)
+        (line.editable && x <= line.x + line.width.max(FONT_SIZE)).then_some(line)
     }
 }
 
@@ -116,9 +141,33 @@ impl LineBuilder<'_> {
             source,
             width: self.width(&shaped),
             x: MARGIN,
-            baseline: MARGIN + (index % LINES_PER_PAGE) as f32 * LINE_HEIGHT + self.ascent,
+            baseline: self.baseline(index),
             glyphs,
+            editable: true,
         }
+    }
+
+    fn baseline(&self, index: usize) -> f32 {
+        MARGIN + (index % LINES_PER_PAGE) as f32 * LINE_HEIGHT + self.ascent
+    }
+
+    fn paragraphs(&self, text: &str, mut offset: usize, lines: &mut Vec<Line>) {
+        for paragraph in text.split('\n') {
+            self.wrap(paragraph, offset, lines);
+            offset += paragraph.len() + 1;
+        }
+    }
+
+    fn reserve(&self, rows: usize, lines: &mut Vec<Line>) {
+        lines.extend((0..rows).map(|_| Line {
+            text: String::new(),
+            source: 0..0,
+            width: 0.0,
+            x: MARGIN,
+            baseline: 0.0,
+            glyphs: Vec::new(),
+            editable: false,
+        }));
     }
 
     fn wrap(&self, paragraph: &str, offset: usize, lines: &mut Vec<Line>) {
@@ -164,7 +213,7 @@ impl LineBuilder<'_> {
     }
 }
 
-pub fn layout_pdf(text: &str) -> io::Result<PdfLayout> {
+pub fn layout_pdf(text: &str, figures: &[Figure<'_>]) -> io::Result<PdfLayout> {
     if text.len() > MAX_TEXT_BYTES {
         return Err(invalid("document exceeds the PDF layout size limit"));
     }
@@ -192,10 +241,51 @@ pub fn layout_pdf(text: &str) -> io::Result<PdfLayout> {
         relative_scale,
     };
     let mut lines = Vec::new();
+    let mut pictures = Vec::new();
     let mut offset = 0;
-    for paragraph in text.split('\n') {
-        builder.wrap(paragraph, offset, &mut lines);
-        offset += paragraph.len() + 1;
+    for figure in figures {
+        let before = text
+            .get(offset..figure.position)
+            .ok_or_else(|| invalid("invalid figure position"))?;
+        if !before.is_empty() {
+            builder.paragraphs(before, offset, &mut lines);
+        }
+        let width = figure.pixel_width as f32;
+        let height = figure.pixel_height as f32;
+        if width == 0.0 || height == 0.0 {
+            return Err(invalid("invalid figure dimensions"));
+        }
+        let scale = (360.0 / width).min(252.0 / height);
+        let (width, height) = (width * scale, height * scale);
+        let rows = ((height + 7.0) / LINE_HEIGHT).ceil() as usize;
+        let mut caption = Vec::new();
+        builder.wrap(figure.caption, 0, &mut caption);
+        if rows + caption.len() > LINES_PER_PAGE {
+            return Err(invalid("figure and caption exceed the page height"));
+        }
+        let used = lines.len() % LINES_PER_PAGE;
+        if used != 0 && used + rows + caption.len() > LINES_PER_PAGE {
+            builder.reserve(LINES_PER_PAGE - used, &mut lines);
+        }
+        pictures.push(Picture {
+            page: lines.len() / LINES_PER_PAGE,
+            asset: figure.asset,
+            x: (PAGE_WIDTH - width) / 2.0,
+            y: MARGIN + (lines.len() % LINES_PER_PAGE) as f32 * LINE_HEIGHT,
+            width,
+            height,
+        });
+        builder.reserve(rows, &mut lines);
+        for mut line in caption {
+            line.editable = false;
+            line.x = (PAGE_WIDTH - line.width) / 2.0;
+            line.baseline = builder.baseline(lines.len());
+            lines.push(line);
+        }
+        offset = figure.position;
+    }
+    if offset < text.len() || lines.is_empty() {
+        builder.paragraphs(&text[offset..], offset, &mut lines);
     }
     let missing_glyphs = lines
         .iter()
@@ -203,6 +293,7 @@ pub fn layout_pdf(text: &str) -> io::Result<PdfLayout> {
     Ok(PdfLayout {
         font,
         lines,
+        pictures,
         missing_glyphs,
     })
 }
@@ -227,7 +318,7 @@ mod tests {
     fn wraps_and_paginates_with_valid_source_ranges() {
         let paragraph = "Ingeniería acústica y medición ".repeat(12);
         let text = (paragraph + "\n").repeat(60);
-        let layout = layout_pdf(&text).unwrap();
+        let layout = layout_pdf(&text, &[]).unwrap();
         assert!(layout.pages().len() > 1);
         for line in &layout.lines {
             assert_eq!(line.text, text[line.source.clone()]);

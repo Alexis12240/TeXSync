@@ -14,13 +14,20 @@ const WORD_NS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/m
 const STRICT_WORD_NS: &str = "http://purl.oclc.org/ooxml/wordprocessingml/main";
 const WORD_CONTENT_TYPE: &str =
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
+const WORD_TEMPLATE_CONTENT_TYPE: &str =
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml";
+
 pub(super) fn import_docx(path: &Path) -> io::Result<String> {
-    read_docx(open_package(path)?)
+    read_docx(open_package(path)?, WORD_CONTENT_TYPE)
 }
 
-fn read_docx(reader: impl Read + Seek) -> io::Result<String> {
+pub(super) fn import_template(path: &Path) -> io::Result<String> {
+    read_docx(open_package(path)?, WORD_TEMPLATE_CONTENT_TYPE)
+}
+
+fn read_docx(reader: impl Read + Seek, content_type: &str) -> io::Result<String> {
     let mut archive = ZipArchive::new(reader).map_err(zip_error)?;
-    let part = main_part(&mut archive, WORD_CONTENT_TYPE)?;
+    let part = main_part(&mut archive, content_type)?;
     let xml = read_xml_part(&mut archive, &part)?;
     read_main_story(&xml)
 }

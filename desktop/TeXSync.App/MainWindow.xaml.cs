@@ -12,7 +12,7 @@ public sealed partial class MainWindow : Window
     private DocumentPane? activeEditor;
     private bool closed;
     private bool fileOperation;
-    private bool showExample = true;
+    private bool showExample;
     private int academicCount;
 
     public MainWindow()
@@ -22,7 +22,16 @@ public sealed partial class MainWindow : Window
         panes = [LeftPane, RightPane];
         WirePane(LeftPane, "Izquierda:", isLeft: true);
         WirePane(RightPane, "Derecha:", isLeft: false);
-        SetExample();
+        Panes.AddHandler(UIElement.PointerWheelChangedEvent,
+            new Microsoft.UI.Xaml.Input.PointerEventHandler(OnWorkspaceWheel), handledEventsToo: true);
+        DocumentTitle.Text = workingTitle;
+        SetNavigationTab(0);
+        commentsOpen = false;
+        commentsChosen = true;
+        UpdateSidebars();
+        SetViews(DocumentView.Visual, DocumentView.Pdf);
+        ApplyLayout(LayoutMode.Split);
+        RefreshWorkspace();
         AppWindow.Closing += OnWindowClosing;
         Closed += OnClosed;
     }
@@ -33,6 +42,10 @@ public sealed partial class MainWindow : Window
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pane.ViewSelector, $"Modo del panel {(isLeft ? "izquierdo" : "derecho")}");
         pane.ViewSelector.SelectionChanged += (_, _) =>
         {
+            if (ReferenceEquals(pane, RightPane) && IsOutputView(pane.View))
+            {
+                lastOutputView = pane.View;
+            }
             if (!updatingViews)
             {
                 RefreshPane(pane);
@@ -47,6 +60,20 @@ public sealed partial class MainWindow : Window
         pane.Editor.GotFocus += (_, _) => activeEditor = pane;
         pane.Editor.TextChanged += (_, _) => OnEditorChanged(pane);
         pane.Code.TextChanged += (_, _) => OnCodeChanged(pane);
+        pane.Code.Document.UndoLimit = 0;
+        var undoCode = new Microsoft.UI.Xaml.Input.KeyboardAccelerator
+        {
+            Key = Windows.System.VirtualKey.Z, Modifiers = Windows.System.VirtualKeyModifiers.Control,
+        };
+        undoCode.Invoked += (_, args) => RestoreCodeHistory(pane, redo: false, args);
+        pane.Code.KeyboardAccelerators.Add(undoCode);
+        var redoCode = new Microsoft.UI.Xaml.Input.KeyboardAccelerator
+        {
+            Key = Windows.System.VirtualKey.Y, Modifiers = Windows.System.VirtualKeyModifiers.Control,
+        };
+        redoCode.Invoked += (_, args) => RestoreCodeHistory(pane, redo: true, args);
+        pane.Code.KeyboardAccelerators.Add(redoCode);
+        pane.Code.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
         pane.Code.Loaded += (_, _) => ConnectCodeScroll(pane);
         pane.Code.SelectionChanged += (_, _) => UpdateCodePosition(pane);
         pane.SlidePicker.SelectionChanged += (_, _) => OnSlideSelection(pane);
@@ -58,6 +85,9 @@ public sealed partial class MainWindow : Window
         pane.PdfCanvas.PointerPressed += (_, args) => OnPreviewPointerPressed(pane, args);
         pane.PdfScroll.SizeChanged += (_, _) => ResizePdf(pane);
         pane.CardsView.SizeChanged += (_, _) => ResizeCards(pane);
+        pane.CardsView.ViewChanged += OnOpticalZoom;
+        pane.PdfScroll.ViewChanged += OnOpticalZoom;
+        pane.SlideScroll.ViewChanged += OnOpticalZoom;
         pane.PreviousPage.Click += (_, _) => MovePage(pane, -1);
         pane.NextPage.Click += (_, _) => MovePage(pane, 1);
     }
@@ -175,6 +205,7 @@ public sealed partial class MainWindow : Window
     {
         showExample = false;
         latexDraft = null;
+        ResetCodeHistory();
         projectPath = path;
         workingTitle = title;
         DocumentTitle.Text = title;
@@ -309,8 +340,10 @@ public sealed partial class MainWindow : Window
     {
         FileMenu.IsEnabled = !fileOperation;
         SaveProjectItem.IsEnabled = SaveProjectAsItem.IsEnabled = !fileOperation && !showExample;
+        ReturnToProject.Visibility = VisibilityFor(showExample);
         ExportOffice.IsEnabled = !fileOperation;
-        ExportWord.IsEnabled = ExportPresentation.IsEnabled = ExportPdf.IsEnabled = showExample || academicCount == 0;
+        ExportWord.IsEnabled = ExportPresentation.IsEnabled = showExample || academicCount == 0;
+        ExportPdf.IsEnabled = showExample || academicElements.All(element => element is AcademicElement.Figure);
         DocumentTitle.IsReadOnly = fileOperation;
         RenameTitle.IsEnabled = !fileOperation;
         foreach (var pane in panes)

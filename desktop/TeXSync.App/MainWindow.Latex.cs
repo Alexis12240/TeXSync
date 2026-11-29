@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 
 namespace TeXSync.App;
 
@@ -7,6 +8,11 @@ public sealed partial class MainWindow
 {
     private string? latexDraft;
     private ulong sourceRevision;
+    private string codeBase = "";
+    private readonly List<string> codeUndo = [];
+    private readonly List<string> codeRedo = [];
+    private DocumentPane? lastCodeWriter;
+    private long lastCodeEdit;
 
     private void RefreshCode(DocumentPane pane)
     {
@@ -21,7 +27,13 @@ public sealed partial class MainWindow
         }
         else
         {
-            (sourceRevision, source) = document.ReadLatexSource();
+            var (revision, current) = document.ReadLatexSource();
+            if (sourceRevision != revision || codeBase != current)
+            {
+                ResetCodeHistory();
+            }
+            sourceRevision = revision;
+            codeBase = source = current;
         }
         SetCodeText(pane, source);
         UpdateCodeActions(pane);
@@ -30,15 +42,34 @@ public sealed partial class MainWindow
     private void SetCodeText(DocumentPane pane, string source)
     {
         var projected = WithLf(source);
-        if (WithLf(pane.Code.Text) == projected)
+        if (CodeText(pane) == projected)
         {
             RefreshLineNumbers(pane, projected);
+            ColorCode(pane, projected);
             return;
         }
         // WinUI can raise TextChanged after the assignment has returned.
         pane.PendingCodeProjection = projected;
-        pane.Code.Text = source;
-        RefreshLineNumbers(pane, projected);
+        var readOnly = pane.Code.IsReadOnly;
+        pane.Code.IsReadOnly = false;
+        try
+        {
+            pane.Code.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, projected);
+            RefreshLineNumbers(pane, projected);
+            ColorCode(pane, projected);
+        }
+        finally
+        {
+            pane.Code.IsReadOnly = readOnly;
+        }
+        pane.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!closed && pane.View == DocumentView.Latex && CodeText(pane) == projected)
+            {
+                pane.LastColoredSource = null;
+                ColorCode(pane, projected);
+            }
+        });
     }
 
     private void UpdateCodeActions(DocumentPane pane)
@@ -53,24 +84,94 @@ public sealed partial class MainWindow
 
     private void OnCodeChanged(DocumentPane pane)
     {
-        var text = WithLf(pane.Code.Text);
+        var text = CodeText(pane);
+        if (pane.LastColoredSource == text && pane.PendingCodeProjection is null)
+        {
+            return;
+        }
         RefreshLineNumbers(pane, text);
         var projected = pane.PendingCodeProjection;
         pane.PendingCodeProjection = null;
         if (projected == text || showExample)
         {
+            ColorCode(pane, text);
             return;
         }
-        latexDraft = text;
+        var previous = latexDraft ?? codeBase;
+        if (previous == text)
+        {
+            ColorCode(pane, text);
+            return;
+        }
+        var now = Environment.TickCount64;
+        if (lastCodeWriter != pane || now - lastCodeEdit > 600 || Math.Abs(text.Length - previous.Length) > 1)
+        {
+            RememberCode(codeUndo, previous);
+        }
+        lastCodeWriter = pane;
+        lastCodeEdit = now;
+        codeRedo.Clear();
+        latexDraft = text == codeBase ? null : text;
+        ColorCode(pane, text);
         foreach (var other in panes)
         {
             if (other != pane && other.View == DocumentView.Latex)
             {
-                SetCodeText(other, latexDraft);
+                SetCodeText(other, text);
             }
             UpdateCodeActions(other);
         }
         UpdateProjectStatus();
+    }
+
+    private static void RememberCode(List<string> history, string text)
+    {
+        if (history.Count == 32)
+        {
+            history.RemoveAt(0);
+        }
+        history.Add(text);
+        while (history.Count > 1 && history.Sum(value => (long)value.Length) > 2_000_000)
+        {
+            history.RemoveAt(0);
+        }
+    }
+
+    private void RestoreCodeHistory(DocumentPane pane, bool redo, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (showExample || fileOperation)
+        {
+            return;
+        }
+        var history = redo ? codeRedo : codeUndo;
+        if (history.Count == 0)
+        {
+            return;
+        }
+        RememberCode(redo ? codeUndo : codeRedo, latexDraft ?? codeBase);
+        var restored = history[^1];
+        history.RemoveAt(history.Count - 1);
+        lastCodeWriter = null;
+        latexDraft = restored == codeBase ? null : restored;
+        var caret = Math.Clamp(pane.Code.Document.Selection.StartPosition, 0, restored.Length);
+        foreach (var target in panes)
+        {
+            if (target.View == DocumentView.Latex)
+            {
+                SetCodeText(target, restored);
+            }
+            UpdateCodeActions(target);
+        }
+        pane.Code.Document.Selection.SetRange(caret, caret);
+        UpdateProjectStatus();
+    }
+
+    private void ResetCodeHistory()
+    {
+        codeUndo.Clear();
+        codeRedo.Clear();
+        lastCodeWriter = null;
     }
 
     private async void OnApplyCode(object sender, RoutedEventArgs args)
@@ -87,6 +188,7 @@ public sealed partial class MainWindow
             if (!closed)
             {
                 latexDraft = null;
+                ResetCodeHistory();
                 UpdateEditors(text);
                 await AcademicChanged("Cambios LaTeX aplicados.");
             }
@@ -109,6 +211,7 @@ public sealed partial class MainWindow
             if (await dialog.ShowAsync() == ContentDialogResult.Primary && !closed)
             {
                 latexDraft = null;
+                ResetCodeHistory();
                 RefreshWorkspace();
                 FileStatus.Text = "Borrador descartado.";
             }

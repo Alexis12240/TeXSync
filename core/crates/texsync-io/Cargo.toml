@@ -8,7 +8,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-krilla = { version = "0.8.2", default-features = false }
+krilla = { version = "0.8.2", default-features = false, features = ["raster-images"] }
 roxmltree = "0.21.2"
 tempfile = "3.27.0"
 texsync-ir = { path = "../texsync-ir" }

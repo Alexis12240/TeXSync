@@ -15,7 +15,7 @@ public sealed partial class MainWindow
         var width = pane.CardsView.ActualWidth;
         if (width > 0)
         {
-            pane.Cards.Width = Math.Max(220, width - 17) * Math.Max(1, zoom / 100.0);
+            pane.Cards.Width = Math.Max(220, width - 17);
         }
     }
 
@@ -23,7 +23,7 @@ public sealed partial class MainWindow
     {
         ResizeCards(pane);
         pane.Cards.Children.Clear();
-        var scale = zoom / 100.0;
+        const double scale = 1;
         var mode = pane.View;
         if (mode == DocumentView.Visual)
         {

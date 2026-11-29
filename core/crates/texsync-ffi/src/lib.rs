@@ -176,10 +176,10 @@ pub unsafe extern "C" fn ts_doc_dispatch(
             let destination = Path::new(save.path());
             if save.format() == wire::DocumentFormat::LatexProject {
                 texsync_io::save_latex(&doc.0, destination).map_err(format_error)?;
-            } else if !doc.0.academic().is_empty() {
-                return Err(TsResultCode::AcademicExportRequiresLatex);
             } else if save.format() == wire::DocumentFormat::Pdf {
                 texsync_io::save_pdf(destination, &pdf::export(doc)?).map_err(format_error)?;
+            } else if !doc.0.academic().is_empty() {
+                return Err(TsResultCode::AcademicExportRequiresLatex);
             } else {
                 office_format(save.format())?
                     .save(&doc.0, destination)
@@ -348,10 +348,10 @@ pub unsafe extern "C" fn ts_doc_export(
         let format = wire::DocumentFormat(format_id);
         let bytes = if format == wire::DocumentFormat::LatexProject {
             texsync_io::export_latex(&doc.0).map_err(format_error)?
-        } else if !doc.0.academic().is_empty() {
-            return Err(TsResultCode::AcademicExportRequiresLatex);
         } else if format == wire::DocumentFormat::Pdf {
             pdf::export(doc)?
+        } else if !doc.0.academic().is_empty() {
+            return Err(TsResultCode::AcademicExportRequiresLatex);
         } else {
             office_format(format)?
                 .export(&doc.0)

@@ -30,6 +30,8 @@ public sealed partial class MainWindow
     private void SetExample()
     {
         showExample = true;
+        commentsOpen = true;
+        UpdateSidebars();
         DocumentTitle.Text = ExampleTitle;
         selectedBlock = 1;
         pointersVisible = true;
@@ -162,6 +164,17 @@ public sealed partial class MainWindow
                 }
                 break;
             case 2:
+                NavigationBody.Children.Add(Label("MIS PLANTILLAS", 11, muted));
+                var openTemplate = QuietAction("Crear desde plantilla");
+                openTemplate.Click += OnOpenTemplate;
+                NavigationBody.Children.Add(openTemplate);
+                var saveTemplate = QuietAction("Guardar como plantilla");
+                saveTemplate.IsEnabled = !showExample;
+                saveTemplate.Click += OnSaveTemplate;
+                NavigationBody.Children.Add(saveTemplate);
+                var example = QuietAction("Abrir tesis de demostración");
+                example.Click += OnShowExample;
+                NavigationBody.Children.Add(example);
                 NavigationBody.Children.Add(Label("FLUJOS RÁPIDOS", 11, muted));
                 AddPreset("Código LaTeX ↔ PDF", "Código y vista PDF en paralelo.", DocumentView.Latex, DocumentView.Pdf);
                 AddPreset("Visual ↔ Word (.docx)", "Edición visual junto a la hoja de Word.", DocumentView.Visual, DocumentView.Word);
