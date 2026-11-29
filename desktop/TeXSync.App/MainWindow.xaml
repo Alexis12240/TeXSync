@@ -35,7 +35,7 @@
                         <Button.Flyout>
                             <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource WorkspaceMenu}" Placement="BottomEdgeAlignedLeft">
                                 <MenuFlyoutItem Text="Ir a proyectos" Click="OnLauncher"/>
-                                <MenuFlyoutItem Text="Nuevo proyecto" Click="OnNewDocument" KeyboardAcceleratorTextOverride="Ctrl+N">
+                                <MenuFlyoutItem Text="Nuevo documento" Click="OnNewDocument" KeyboardAcceleratorTextOverride="Ctrl+N">
                                     <MenuFlyoutItem.Icon><SymbolIcon Symbol="Page"/></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                                 <MenuFlyoutItem Text="Abrir proyecto TeXSync (.tsync)" Click="OnOpenProject" KeyboardAcceleratorTextOverride="Ctrl+O">

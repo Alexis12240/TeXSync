@@ -364,6 +364,7 @@ public sealed partial class MainWindow
     private static ScrollViewer? OpticalViewer(DocumentPane pane) =>
         pane.ExternalSourceView.Visibility == Visibility.Visible ? pane.ExternalPdfScroll :
         pane.PdfView.Visibility == Visibility.Visible ? pane.PdfScroll :
+        pane.WordScroll.Visibility == Visibility.Visible ? pane.WordScroll :
         pane.CardsView.Visibility == Visibility.Visible ? pane.CardsView :
         pane.SlidesView.Visibility == Visibility.Visible ? pane.SlideScroll : null;
 
@@ -430,12 +431,18 @@ public sealed partial class MainWindow
     private void RefreshPane(DocumentPane pane)
     {
         var mode = pane.View;
-        var pageLayout = !showExample && mode is DocumentView.Pdf or DocumentView.Word;
+        var pageLayout = !showExample && mode == DocumentView.Pdf;
+        var wordStory = !showExample && !externalLatex && mode == DocumentView.Word;
         pane.CodeView.Visibility = VisibilityFor(mode == DocumentView.Latex);
         pane.EditorView.Visibility = VisibilityFor(!showExample && mode == DocumentView.Visual);
         pane.PdfView.Visibility = VisibilityFor(pageLayout);
+        pane.WordScroll.Visibility = VisibilityFor(wordStory);
+        if (wordStory)
+        {
+            RenderWordDocument(pane);
+        }
         pane.WordRulerButton.Visibility = VisibilityFor(mode == DocumentView.Word);
-        pane.WordToolbar.Visibility = VisibilityFor(mode == DocumentView.Word && !showExample);
+        pane.WordToolbar.Visibility = VisibilityFor((mode is DocumentView.Word or DocumentView.PowerPoint) && !showExample);
         if (pane.WordToolbar.Visibility == Visibility.Visible)
         {
             UpdateWordEditingActions(pane);
@@ -447,7 +454,7 @@ public sealed partial class MainWindow
             }
             pane.WordEditingFont.SelectedItem = writingFont;
         }
-        pane.CardsView.Visibility = VisibilityFor((mode == DocumentView.Word && !pageLayout) ||
+        pane.CardsView.Visibility = VisibilityFor((mode == DocumentView.Word && showExample) ||
             (showExample && mode is DocumentView.Visual or DocumentView.Pdf));
         pane.SlidesView.Visibility = VisibilityFor(mode == DocumentView.PowerPoint);
         pane.InsertButton.Visibility = VisibilityFor(ReferenceEquals(pane, LeftPane) || mode == DocumentView.Visual);

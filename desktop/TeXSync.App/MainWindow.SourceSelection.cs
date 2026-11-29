@@ -5,6 +5,23 @@ namespace TeXSync.App;
 
 public sealed partial class MainWindow
 {
+    private void RevealLinkedSource(DocumentPane from, uint start = 0, uint end = 0, uint asset = uint.MaxValue)
+    {
+        if (!panes.Any(pane => pane.View == DocumentView.Latex && pane.Visibility == Visibility.Visible))
+        {
+            if (ReferenceEquals(from, LeftPane))
+            {
+                SetViews(LeftPane.View, DocumentView.Latex);
+            }
+            else
+            {
+                SetViews(DocumentView.Latex, RightPane.View);
+            }
+            ApplyLayout(LayoutMode.Split);
+        }
+        LinkSourceSelection(start, end, asset);
+    }
+
     private void LinkSourceSelection(uint start = 0, uint end = 0, uint asset = uint.MaxValue,
         uint row = uint.MaxValue, uint column = 0)
     {

@@ -35,6 +35,10 @@ public sealed partial class DocumentPane : UserControl
     internal ScrollViewer? CodeScroll { get; set; }
     internal int CodeLineCount { get; set; }
     internal (int FirstLine, int LastLine)? CodeFold { get; set; }
+    internal ulong? WordStoryRevision { get; set; }
+    internal string? WordStoryFont { get; set; }
+    internal bool WordStoryRuler { get; set; }
+    internal TextBox? WordFirstField { get; set; }
     internal string? LastColoredSource { get; set; }
     internal bool SyntaxReady { get; set; }
     internal string? CodeTargetPath { get; set; }

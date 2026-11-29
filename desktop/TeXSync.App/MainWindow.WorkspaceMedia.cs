@@ -60,7 +60,7 @@ public sealed partial class MainWindow
             }
             using var reader = new DataReader(encoded.GetInputStreamAt(0));
             var bytes = new byte[(int)encoded.Size];
-            if (await reader.LoadAsync((uint)bytes.Length) != bytes.Length || !await EnsureProjectLocation())
+            if (await reader.LoadAsync((uint)bytes.Length) != bytes.Length)
             {
                 return;
             }
@@ -74,7 +74,7 @@ public sealed partial class MainWindow
 
     private void ShowPageMenu(DocumentPane pane, RightTappedRoutedEventArgs args)
     {
-        if (showExample || fileOperation || latexDraft is not null || pane.View != DocumentView.Word ||
+        if (showExample || fileOperation || latexDraft is not null || pane.View != DocumentView.Pdf ||
             pane.LastPage is not { } page || !Matrix3x2.Invert(pane.PdfTransform, out var inverse))
         {
             return;
@@ -163,13 +163,6 @@ public sealed partial class MainWindow
         }
         args.Handled = true;
         menu.ShowAt(pane.PdfCanvas, point);
-    }
-
-    private void AttachSlideImageMenu(FrameworkElement card, ulong revision, uint asset)
-    {
-        var menu = new MenuFlyout();
-        AddMenuAction(menu.Items, "Recortar imagen…", () => CropImage(revision, asset));
-        card.ContextFlyout = menu;
     }
 
     private void AddMenuAction(IList<MenuFlyoutItemBase> items, string label, Func<Task> action, bool enabled = true)

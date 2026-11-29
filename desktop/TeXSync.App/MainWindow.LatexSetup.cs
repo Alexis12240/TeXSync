@@ -12,6 +12,7 @@ public sealed partial class MainWindow
     private string? missingLatexPackage;
     private string? engineIssue;
     private Border? engineLauncherCard;
+    private FontIcon? engineLauncherGlyph;
     private TextBlock? engineLauncherStatus;
     private Button? engineLauncherAction;
     private ProgressRing? engineLauncherProgress;
@@ -130,9 +131,27 @@ public sealed partial class MainWindow
                     LatexEngineAvailability.Missing => "Instala el motor para compilar LaTeX completo. Puedes abrir y editar proyectos mientras tanto.",
                     _ => "Motor LaTeX",
                 });
+            var busy = preparingEngine || checkingEngine;
+            var needsAttention = needsEngine || engineIssue is not null;
+            status.Visibility = VisibilityFor(needsAttention && engineIssue is not null);
+            if (engineLauncherGlyph is { } glyph)
+            {
+                glyph.Visibility = VisibilityFor(!busy);
+                glyph.Glyph = needsAttention ? "\uE7BA" : "\uE73E";
+                glyph.Foreground = needsAttention ? muted : Brush(25, 135, 109);
+                var accessibleStatus = busy ? "Comprobando LaTeX" : status.Text;
+                if (engineLauncherCard is { } indicator)
+                {
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(indicator, accessibleStatus);
+                    ToolTipService.SetToolTip(indicator, accessibleStatus);
+                }
+            }
             action.Visibility = VisibilityFor(needsEngine);
             action.IsEnabled = !preparingEngine && !checkingEngine;
-            action.Content = engineIssue is not null ? "Reintentar instalación" : "Instalar motor · 74 MB";
+            action.Content = new FontIcon { Glyph = "\uE896", FontSize = 14 };
+            var installLabel = engineIssue is not null ? "Reintentar instalación" : "Instalar motor LaTeX · 74 MB";
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(action, installLabel);
+            ToolTipService.SetToolTip(action, installLabel);
             progress.IsActive = preparingEngine || checkingEngine;
             progress.Visibility = VisibilityFor(progress.IsActive);
         }

@@ -52,6 +52,10 @@ public sealed partial class DocumentSession
                 _ => throw new ArgumentOutOfRangeException(nameof(position)),
             } }), static change => change.Revision);
 
+    public void MoveFigureToText(ulong revision, uint asset, uint position) =>
+        Dispatch(new Payload(new ReanchorFigure { Revision = revision, Asset = asset, Position = position }),
+            static change => change.Revision);
+
     public void CropFigure(ulong revision, uint asset, uint left, uint top, uint right, uint bottom) =>
         Dispatch(new Payload(new CropFigure { Revision = revision, Asset = asset, Left = left, Top = top,
             Right = right, Bottom = bottom }), static change => change.Revision);

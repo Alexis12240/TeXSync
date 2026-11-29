@@ -89,6 +89,41 @@ fn preserves_the_horizontal_region_of_a_slide_picture() {
 }
 
 #[test]
+fn round_trips_figures_and_native_tables_on_their_own_slides() {
+    let mut document = texsync_ir::Document::default();
+    document.set_text("Portada\n\nDatos");
+    let mut png = Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(40, 30)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    document
+        .insert_academic(
+            0,
+            AcademicBlock::Figure {
+                caption: "Esquema".into(),
+                bytes: png.into_inner(),
+                alignment: FigureAlignment::Right,
+            },
+        )
+        .unwrap();
+    document
+        .insert_academic(
+            9,
+            AcademicBlock::Table(vec![vec!["Clave".into(), "Valor".into()]]),
+        )
+        .unwrap();
+    let exported = crate::OfficeFormat::PowerPoint.export(&document).unwrap();
+    let decoded = read_pptx(Cursor::new(exported)).unwrap();
+    assert_eq!(decoded.text, "Portada\n\nDatos");
+    assert!(
+        matches!(&decoded.blocks[0], (7, AcademicBlock::Figure { caption, alignment: FigureAlignment::Right, .. }) if caption == "Esquema")
+    );
+    assert!(
+        matches!(&decoded.blocks[1], (14, AcademicBlock::Table(rows)) if rows[0] == ["Clave", "Valor"])
+    );
+}
+
+#[test]
 fn rejects_external_or_out_of_package_slides() {
     let external = package("file:///C:/err.xml", r#"TargetMode="External""#);
     let outside = package("../../not-a-part.xml", "");

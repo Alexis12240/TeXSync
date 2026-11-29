@@ -1,8 +1,8 @@
 use std::fmt::Write as _;
 use std::io::{self, Seek, Write};
 
-use texsync_ir::Document;
-use zip::ZipWriter;
+use texsync_ir::{AcademicBlock, AcademicItem, Document, FigureAlignment, ImageFormat};
+use zip::{ZipWriter, write::SimpleFileOptions};
 
 use super::{
     DRAWING_NS, MAX_SLIDE_XML_BYTES, PRESENTATION_CONTENT_TYPE, PRESENTATION_NS, slide_ranges,
@@ -48,9 +48,33 @@ pub(crate) fn write<W: Write + Seek>(document: &Document, output: W) -> io::Resu
         "presProps.xml",
     );
     let mut slide_xml_bytes = 0;
-    for (index, range) in slides.into_iter().enumerate() {
+    let mut ordered_assets = document.academic().iter().enumerate().collect::<Vec<_>>();
+    ordered_assets.sort_by_key(|(_, item)| item.position);
+    let mut assets = ordered_assets.into_iter().peekable();
+    for (index, range) in slides.iter().enumerate() {
         let number = index + 1;
-        let slide_xml = make_slide(&document.text()[range])?;
+        let next_start = slides.get(index + 1).map_or(usize::MAX, |next| next.start);
+        let mut media = Vec::new();
+        while assets
+            .peek()
+            .is_some_and(|(_, item)| item.position < next_start)
+        {
+            media.push(assets.next().unwrap());
+        }
+        let mut slide_rels = relationships_start();
+        append_relationship(
+            &mut slide_rels,
+            "rId1",
+            "slideLayout",
+            "../slideLayouts/slideLayout1.xml",
+        );
+        let slide_xml = make_slide(
+            &document.text()[range.clone()],
+            &media,
+            &mut archive,
+            &mut slide_rels,
+        )?;
+        slide_rels.push_str("</Relationships>");
         slide_xml_bytes += slide_xml.len();
         if slide_xml_bytes > MAX_SLIDE_XML_BYTES {
             return Err(invalid(
@@ -65,7 +89,7 @@ pub(crate) fn write<W: Write + Seek>(document: &Document, output: W) -> io::Resu
         write_part(
             &mut archive,
             &format!("ppt/slides/_rels/slide{number}.xml.rels"),
-            &relationships(&[("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml")]),
+            &slide_rels,
         )?;
 
         let id = format!("slide{number}");
@@ -125,13 +149,23 @@ pub(crate) fn write<W: Write + Seek>(document: &Document, output: W) -> io::Resu
     archive.finish().map_err(zip_error)
 }
 
-fn make_slide(text: &str) -> io::Result<String> {
+fn make_slide<W: Write + Seek>(
+    text: &str,
+    assets: &[(usize, &AcademicItem)],
+    archive: &mut ZipWriter<W>,
+    relationships: &mut String,
+) -> io::Result<String> {
     let mut xml = start_element("sld", "");
     write!(xml, "<p:cSld><p:spTree>{GROUP_PROPERTIES}").unwrap();
-    xml.push_str(r#"<p:sp>
+    let text_height = if assets.is_empty() {
+        5_943_600
+    } else {
+        2_150_000
+    };
+    write!(xml, r#"<p:sp>
       <p:nvSpPr><p:cNvPr id="2" name="Texto"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>
-      <p:spPr><a:xfrm><a:off x="609600" y="457200"/><a:ext cx="10972800" cy="5943600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>
-      <p:txBody><a:bodyPr wrap="square" anchor="t"><a:normAutofit/></a:bodyPr><a:lstStyle/>"#);
+      <p:spPr><a:xfrm><a:off x="609600" y="457200"/><a:ext cx="10972800" cy="{text_height}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr>
+      <p:txBody><a:bodyPr wrap="square" anchor="t"><a:normAutofit/></a:bodyPr><a:lstStyle/>"#).unwrap();
     for paragraph in text.split('\n') {
         xml.push_str(r#"<a:p><a:r><a:rPr sz="2400"/><a:t xml:space="preserve">"#);
         for character in paragraph.chars() {
@@ -142,15 +176,112 @@ fn make_slide(text: &str) -> io::Result<String> {
             return Err(invalid("PowerPoint slide exceeds the XML size limit"));
         }
     }
-    write!(
-        xml,
-        "</p:txBody></p:sp></p:spTree></p:cSld>{MASTER_MAPPING}</p:sld>"
-    )
-    .unwrap();
+    xml.push_str("</p:txBody></p:sp>");
+    let available = 3_900_000;
+    for (order, (asset, item)) in assets.iter().enumerate() {
+        let row_height = available / assets.len() as u32;
+        let y = 2_720_000 + order as u32 * row_height;
+        let height = row_height.saturating_sub(70_000).max(1);
+        let id = order + 3;
+        match &item.block {
+            AcademicBlock::Figure {
+                caption,
+                bytes,
+                alignment,
+            } => {
+                let extension = match AcademicBlock::image_format(bytes) {
+                    Some(ImageFormat::Png) => "png",
+                    Some(ImageFormat::Jpeg) => "jpg",
+                    None => return Err(invalid("Imagen de PowerPoint no compatible.")),
+                };
+                let file = format!("figura-{asset}.{extension}");
+                archive
+                    .start_file(format!("ppt/media/{file}"), SimpleFileOptions::default())
+                    .map_err(zip_error)?;
+                archive.write_all(bytes)?;
+                let relationship = format!("image{id}");
+                append_relationship(
+                    relationships,
+                    &relationship,
+                    "image",
+                    &format!("../media/{file}"),
+                );
+                let reader =
+                    image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
+                let (original_width, original_height) =
+                    reader.into_dimensions().map_err(invalid)?;
+                if original_width == 0 || original_height == 0 {
+                    return Err(invalid("Dimensiones de imagen inválidas."));
+                }
+                let scale = (8_800_000.0 / f64::from(original_width))
+                    .min(f64::from(height) / f64::from(original_height));
+                let width = (f64::from(original_width) * scale).round().max(1.0) as u32;
+                let height = (f64::from(original_height) * scale).round().max(1.0) as u32;
+                let x = match alignment {
+                    FigureAlignment::Left => 609_600,
+                    FigureAlignment::Center => (12_192_000 - width) / 2,
+                    FigureAlignment::Right => 11_582_400 - width,
+                };
+                write!(
+                    xml,
+                    r#"<p:pic><p:nvPicPr><p:cNvPr id="{id}" name="Figura {id}" descr=""#
+                )
+                .unwrap();
+                for character in caption.chars() {
+                    if character == '"' {
+                        xml.push_str("&quot;");
+                    } else {
+                        push_xml_char(&mut xml, character)?;
+                    }
+                }
+                write!(xml, r#""/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="{relationship}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{width}" cy="{height}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>"#).unwrap();
+            }
+            AcademicBlock::Table(rows) => make_table(&mut xml, rows, id, y, height)?,
+            AcademicBlock::Equation(_) | AcademicBlock::Citation { .. } => {
+                return Err(invalid(
+                    "Esta presentación incluye ecuaciones o citas ajenas a la exportación editable de PowerPoint.",
+                ));
+            }
+        }
+    }
+    write!(xml, "</p:spTree></p:cSld>{MASTER_MAPPING}</p:sld>").unwrap();
     if xml.len() as u64 > MAX_XML_BYTES {
         return Err(invalid("PowerPoint slide exceeds the XML size limit"));
     }
     Ok(xml)
+}
+
+fn make_table(
+    xml: &mut String,
+    rows: &[Vec<String>],
+    id: usize,
+    y: u32,
+    height: u32,
+) -> io::Result<()> {
+    let columns = rows
+        .first()
+        .ok_or_else(|| invalid("La tabla está vacía."))?
+        .len();
+    let column_width = 10_972_800 / columns as u32;
+    let row_height = (height / rows.len() as u32).max(1);
+    write!(xml, r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="{id}" name="Tabla {id}"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="609600" y="{y}"/><a:ext cx="10972800" cy="{height}"/></p:xfrm><a:graphic><a:graphicData uri="{DRAWING_NS}/table"><a:tbl><a:tblPr/><a:tblGrid>"#).unwrap();
+    for _ in 0..columns {
+        write!(xml, r#"<a:gridCol w="{column_width}"/>"#).unwrap();
+    }
+    xml.push_str("</a:tblGrid>");
+    for row in rows {
+        write!(xml, r#"<a:tr h="{row_height}">"#).unwrap();
+        for cell in row {
+            xml.push_str(r#"<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr sz="1400"/><a:t xml:space="preserve">"#);
+            for character in cell.chars() {
+                push_xml_char(xml, character)?;
+            }
+            xml.push_str("</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>");
+        }
+        xml.push_str("</a:tr>");
+    }
+    xml.push_str("</a:tbl></a:graphicData></a:graphic></p:graphicFrame>");
+    Ok(())
 }
 
 fn start_element(name: &str, options: &str) -> String {
@@ -184,6 +315,8 @@ fn content_types(slide_count: usize) -> String {
     let mut xml = format!(
         r#"<Types xmlns="{CONTENT_NS}">
         <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+        <Default Extension="png" ContentType="image/png"/>
+        <Default Extension="jpg" ContentType="image/jpeg"/>
         <Override PartName="/ppt/presentation.xml" ContentType="{PRESENTATION_CONTENT_TYPE}"/>
         <Override PartName="/ppt/presProps.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presProps+xml"/>
         <Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>

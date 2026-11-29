@@ -31,10 +31,10 @@ public sealed partial class MainWindow
     {
         var field = new TextBox
         {
-            Text = value, FontSize = fontSize, FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(FontReference(writingFont)),
+            AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Text = value, FontSize = fontSize,
+            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(FontReference(writingFont)),
             Foreground = paperInk, Background = paperBackground, BorderBrush = paperAccent,
-            Padding = new Thickness(4, 0, 4, 0), AcceptsReturn = true,
-            TextWrapping = TextWrapping.Wrap, MinHeight = 0, MinWidth = 0,
+            Padding = new Thickness(4, 0, 4, 0), MinHeight = 0, MinWidth = 0,
             RequestedTheme = darkTheme && !keepWhitePaper ? ElementTheme.Dark : ElementTheme.Light,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(field, name);
@@ -94,6 +94,7 @@ public sealed partial class MainWindow
             finishPreviewEdit = null;
             previewEditingPane = null;
             wordEditField = null;
+            wordInsertPageBreak = null;
             UpdateWordEditingActions(pane);
             remove();
             RefreshPane(pane);
@@ -101,9 +102,10 @@ public sealed partial class MainWindow
 
         finishPreviewEdit = Finish;
         previewEditingPane = textFocus = pane;
-        wordEditField = pane.View == DocumentView.Word ? field : null;
+        wordEditField = pane.View is DocumentView.Word or DocumentView.PowerPoint ? field : null;
+        wordInsertPageBreak = null;
+        previewInsertPoint = getPastePosition is null ? null : (pane, getPastePosition());
         UpdateWordEditingActions(pane);
-        previewInsertPoint = null;
         field.SelectionChanged += (_, _) =>
         {
             if (finishPreviewEdit == Finish && getPastePosition is not null)
@@ -128,7 +130,26 @@ public sealed partial class MainWindow
         {
             field.Paste += (_, args) => PasteWorkspaceImage(pane, args, getPastePosition());
         }
-        field.LostFocus += (_, _) => Finish(true);
+        var contextOpen = false;
+        if (field.ContextFlyout is { } context)
+        {
+            context.Opening += (_, _) => contextOpen = true;
+            context.Closed += (_, _) =>
+            {
+                contextOpen = false;
+                if (finishPreviewEdit == Finish)
+                {
+                    field.Focus(FocusState.Programmatic);
+                }
+            };
+        }
+        field.LostFocus += (_, _) =>
+        {
+            if (!contextOpen)
+            {
+                Finish(true);
+            }
+        };
         field.PreviewKeyDown += (_, e) =>
         {
             if (e.Key == VirtualKey.Escape || e.Key == VirtualKey.Enter &&
@@ -144,6 +165,7 @@ public sealed partial class MainWindow
                         finishPreviewEdit = null;
                         previewEditingPane = null;
                         wordEditField = null;
+            wordInsertPageBreak = null;
                         UpdateWordEditingActions(pane);
                         remove();
                         NavigatePdf(pane, pane.RequestedPage + 1);

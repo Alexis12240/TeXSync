@@ -118,6 +118,8 @@ public sealed partial class MainWindow : Window
         pane.NextCanvas.Draw += (sender, args) => DrawAdjacentPdf(pane, sender, args, pane.NextPreview, pane.NextFigures);
         pane.PdfCanvas.PointerPressed += (_, args) => OnPreviewPointerPressed(pane, args);
         pane.PdfCanvas.RightTapped += (_, args) => ShowPageMenu(pane, args);
+        pane.WordScroll.ViewChanged += (_, args) => OnOpticalZoom(pane, pane.WordScroll, args);
+        pane.WordScroll.SizeChanged += (_, _) => ResizeWordDocument(pane);
         pane.PdfCanvas.PointerMoved += (_, args) => MoveFigurePointer(pane, args);
         pane.PdfCanvas.PointerReleased += (_, args) => ReleaseFigurePointer(pane, args);
         pane.PdfCanvas.PointerCaptureLost += (_, _) => CancelFigureDrag(pane);
@@ -248,31 +250,12 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            var titleField = new TextBox { Header = "Nombre de la carpeta del proyecto", Text = "Documento sin título", MaxLength = 120 };
-            var templates = new ComboBox
-            {
-                Header = "Plantilla", ItemsSource = new[] { "En blanco", "Informe", "Presentación" }, SelectedIndex = template,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-            };
-            var form = new StackPanel { Spacing = 9 };
-            form.Children.Add(titleField);
-            form.Children.Add(templates);
-            if (!await ConfirmInsert("Nuevo proyecto", form))
-            {
-                return;
-            }
-            var title = string.IsNullOrWhiteSpace(titleField.Text) ? "Documento sin título" : titleField.Text.Trim();
-            var path = await ChooseProjectFolder(title);
-            if (path is null)
-            {
-                return;
-            }
-            var content = TemplateContent(templates.SelectedIndex, title);
+            const string title = "Documento sin título";
+            var content = TemplateContent(template, title);
             var created = new DocumentSession();
             try
             {
                 created.SetText(content);
-                await Task.Run(() => created.SaveProject(path, title, createWorkspace: true));
             }
             catch
             {
@@ -282,27 +265,27 @@ public sealed partial class MainWindow : Window
             var previous = document;
             document = created;
             previous.Dispose();
-            await ShowWorkingDocument(title, content, path);
+            await ShowWorkingDocument(title, content);
             if (closed)
             {
                 return;
             }
-            if (templates.SelectedIndex == 2)
+            if (template == 2)
             {
-                SetViews(DocumentView.Visual, DocumentView.PowerPoint);
+                SetViews(DocumentView.PowerPoint, DocumentView.Pdf);
             }
             else
             {
-                SetDefaultViews();
+                SetViews(DocumentView.Word, DocumentView.Pdf);
             }
-            ApplyLayout(LayoutMode.Split);
+            ApplyLayout(LayoutMode.Left);
             if (LeftPane.View == DocumentView.Latex)
             {
                 LeftPane.Code.Focus(FocusState.Programmatic);
             }
             else
             {
-                LeftPane.Editor.Focus(FocusState.Programmatic);
+                FocusNewDocument(LeftPane);
             }
         });
     }
@@ -356,6 +339,7 @@ public sealed partial class MainWindow : Window
         ResetCodeHistory();
         foreach (var pane in panes)
         {
+            pane.WordStoryRevision = null;
             pane.PendingCodeProjection = null;
             pane.LastColoredSource = null;
             pane.CodeTargetPath = null;
@@ -370,6 +354,8 @@ public sealed partial class MainWindow : Window
         projectChanged = false;
         FileStatus.Text = "";
         activeEditor = null;
+        wordEditField = null;
+        previewEditingPane = null;
         previewInsertPoint = null;
         presentation = null;
         foreach (var pane in panes)
@@ -511,7 +497,7 @@ public sealed partial class MainWindow : Window
     private bool CanExportFormat(string extension) => extension switch
     {
         ".docx" => true,
-        ".pptx" => academicCount == 0,
+        ".pptx" => academicElements.All(element => element is AcademicElement.Figure or AcademicElement.Table),
         ".pdf" => true,
         ".zip" => true,
         _ => false,

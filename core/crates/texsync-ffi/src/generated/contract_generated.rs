@@ -633,13 +633,13 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_PAYLOAD: u8 = 38;
+        pub const ENUM_MAX_PAYLOAD: u8 = 39;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_PAYLOAD: [Payload; 39] = [
+        pub const ENUM_VALUES_PAYLOAD: [Payload; 40] = [
             Payload::NONE,
             Payload::EditCommand,
             Payload::ChangeEvent,
@@ -679,6 +679,7 @@ pub mod te_xsync {
             Payload::ReplaceSourceLine,
             Payload::ManageLatexEngine,
             Payload::LatexEngineResult,
+            Payload::ReanchorFigure,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -725,9 +726,10 @@ pub mod te_xsync {
             pub const ReplaceSourceLine: Self = Self(36);
             pub const ManageLatexEngine: Self = Self(37);
             pub const LatexEngineResult: Self = Self(38);
+            pub const ReanchorFigure: Self = Self(39);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 38;
+            pub const ENUM_MAX: u8 = 39;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::NONE,
                 Self::EditCommand,
@@ -768,6 +770,7 @@ pub mod te_xsync {
                 Self::ReplaceSourceLine,
                 Self::ManageLatexEngine,
                 Self::LatexEngineResult,
+                Self::ReanchorFigure,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -811,6 +814,7 @@ pub mod te_xsync {
                     Self::ReplaceSourceLine => Some("ReplaceSourceLine"),
                     Self::ManageLatexEngine => Some("ManageLatexEngine"),
                     Self::LatexEngineResult => Some("LatexEngineResult"),
+                    Self::ReanchorFigure => Some("ReanchorFigure"),
                     _ => None,
                 }
             }
@@ -7359,6 +7363,161 @@ pub mod te_xsync {
                 ds.finish()
             }
         }
+        pub enum ReanchorFigureOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct ReanchorFigure<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for ReanchorFigure<'a> {
+            type Inner = ReanchorFigure<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> ReanchorFigure<'a> {
+            pub const VT_REVISION: flatbuffers::VOffsetT = 4;
+            pub const VT_ASSET: flatbuffers::VOffsetT = 6;
+            pub const VT_POSITION: flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                ReanchorFigure { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args ReanchorFigureArgs,
+            ) -> flatbuffers::WIPOffset<ReanchorFigure<'bldr>> {
+                let mut builder = ReanchorFigureBuilder::new(_fbb);
+                builder.add_revision(args.revision);
+                builder.add_position(args.position);
+                builder.add_asset(args.asset);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(ReanchorFigure::VT_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn asset(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(ReanchorFigure::VT_ASSET, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn position(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(ReanchorFigure::VT_POSITION, Some(0))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for ReanchorFigure<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<u32>("asset", Self::VT_ASSET, false)?
+                    .visit_field::<u32>("position", Self::VT_POSITION, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct ReanchorFigureArgs {
+            pub revision: u64,
+            pub asset: u32,
+            pub position: u32,
+        }
+        impl<'a> Default for ReanchorFigureArgs {
+            #[inline]
+            fn default() -> Self {
+                ReanchorFigureArgs {
+                    revision: 0,
+                    asset: 0,
+                    position: 0,
+                }
+            }
+        }
+
+        pub struct ReanchorFigureBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ReanchorFigureBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(ReanchorFigure::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_asset(&mut self, asset: u32) {
+                self.fbb_
+                    .push_slot::<u32>(ReanchorFigure::VT_ASSET, asset, 0);
+            }
+            #[inline]
+            pub fn add_position(&mut self, position: u32) {
+                self.fbb_
+                    .push_slot::<u32>(ReanchorFigure::VT_POSITION, position, 0);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> ReanchorFigureBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                ReanchorFigureBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<ReanchorFigure<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for ReanchorFigure<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("ReanchorFigure");
+                ds.field("revision", &self.revision());
+                ds.field("asset", &self.asset());
+                ds.field("position", &self.position());
+                ds.finish()
+            }
+        }
         pub enum AlignFigureOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -9998,6 +10157,20 @@ pub mod te_xsync {
                     None
                 }
             }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_reanchor_figure(&self) -> Option<ReanchorFigure<'a>> {
+                if self.payload_type() == Payload::ReanchorFigure {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { ReanchorFigure::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for Message<'_> {
@@ -10048,6 +10221,7 @@ pub mod te_xsync {
           Payload::ReplaceSourceLine => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReplaceSourceLine>>("Payload::ReplaceSourceLine", pos),
           Payload::ManageLatexEngine => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ManageLatexEngine>>("Payload::ManageLatexEngine", pos),
           Payload::LatexEngineResult => v.verify_union_variant::<flatbuffers::ForwardsUOffset<LatexEngineResult>>("Payload::LatexEngineResult", pos),
+          Payload::ReanchorFigure => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReanchorFigure>>("Payload::ReanchorFigure", pos),
           _ => Ok(()),
         }
      })?
@@ -10485,6 +10659,16 @@ pub mod te_xsync {
                     }
                     Payload::LatexEngineResult => {
                         if let Some(x) = self.payload_as_latex_engine_result() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::ReanchorFigure => {
+                        if let Some(x) = self.payload_as_reanchor_figure() {
                             ds.field("payload", &x)
                         } else {
                             ds.field(

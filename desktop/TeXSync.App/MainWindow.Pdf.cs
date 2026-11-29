@@ -25,8 +25,10 @@ public sealed partial class MainWindow
         showWordRuler = visible;
         foreach (var pane in panes.Where(pane => pane.View == DocumentView.Word))
         {
-            ResizePdf(pane);
-            pane.PdfCanvas.Invalidate();
+            if (pane.WordScroll.Visibility == Visibility.Visible)
+            {
+                RenderWordDocument(pane);
+            }
         }
     }
 
@@ -349,7 +351,7 @@ public sealed partial class MainWindow
         }
         var position = Vector2.Transform(new Vector2((float)pointer.Position.X, (float)pointer.Position.Y), inverse);
         if (!IsWithinPage(page, position) ||
-            pane.View == DocumentView.Word && BeginFigureDrag(pane, page, position, args))
+            BeginFigureDrag(pane, page, position, args))
         {
             return;
         }

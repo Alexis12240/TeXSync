@@ -320,6 +320,16 @@ pub unsafe extern "C" fn ts_doc_dispatch(
             doc.0
                 .align_figure(align.asset() as usize, alignment)
                 .map_err(|_| TsResultCode::InvalidAcademicContent)?;
+        } else if let Some(move_to_text) = message.payload_as_reanchor_figure() {
+            if move_to_text.revision() != doc.0.revision() {
+                return Err(TsResultCode::StaleRevision);
+            }
+            doc.0
+                .move_figure(
+                    move_to_text.asset() as usize,
+                    move_to_text.position() as usize,
+                )
+                .map_err(|_| TsResultCode::InvalidAcademicContent)?;
         } else if let Some(movement) = message.payload_as_move_figure() {
             pdf::move_figure(doc, movement)?;
         } else if let Some(hit) = message.payload_as_hit_test_pdf() {

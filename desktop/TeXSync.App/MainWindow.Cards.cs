@@ -194,13 +194,13 @@ public sealed partial class MainWindow
                         var columnIndex = (uint)column;
                         cell.Tapped += (_, args) =>
                         {
-                            if (finishPreviewEdit is not null || !CanStartPreviewEdit() || presentation is not { } slide)
+                            if (finishPreviewEdit is not null || !CanStartPreviewEdit())
                             {
                                 return;
                             }
                             args.Handled = true;
                             var input = PreviewTextField(text, 12 * scale, "Celda de tabla");
-                            EditTableCell(editingPane, input, slide.Revision, (uint)index, rowIndex, columnIndex, text,
+                            EditTableCell(editingPane, input, document.Render(640).Revision, (uint)index, rowIndex, columnIndex, text,
                                 () => cell.Child = label);
                             cell.Child = input;
                         };

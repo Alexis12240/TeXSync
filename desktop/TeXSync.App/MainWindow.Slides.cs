@@ -131,7 +131,7 @@ public sealed partial class MainWindow
                     body.Children.Add(card);
                     if (element is AcademicElement.Figure)
                     {
-                        AttachSlideImageMenu(card, current.Revision, (uint)asset);
+                        AttachDocumentFigureMenu(card, pane, asset);
                     }
                 }
             }
@@ -163,7 +163,22 @@ public sealed partial class MainWindow
         var originalText = body.Children[0];
         var field = PreviewTextField(original, 29, "Texto de la diapositiva");
         field.MinHeight = 42;
-        field.FontFamily = new FontFamily("Segoe UI");
+        field.FontFamily = new FontFamily(FontReference(writingFont));
+        var menu = new MenuFlyout();
+        foreach (var (label, glyph, action) in new (string, string, Action)[]
+        {
+            ("Cortar", "\uE8C6", () => CopyWordSelection(pane, cut: true)),
+            ("Copiar", "\uE8C8", () => CopyWordSelection(pane, cut: false)),
+            ("Pegar", "\uE77F", async () => await PasteWordSelection(pane)),
+            ("Mostrar en LaTeX", "\uE943", () => RevealLinkedSource(pane, SelectionStart(),
+                SelectionStart() + (uint)System.Text.Encoding.UTF8.GetByteCount(WithLf(field.SelectedText)))),
+        })
+        {
+            var item = new MenuFlyoutItem { Text = label, Icon = new FontIcon { Glyph = glyph } };
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
+        }
+        field.ContextFlyout = menu;
         var revision = snapshot.Revision;
         StartPreviewEdit(pane, field, original, () => body.Children[0] = originalText, value =>
         {

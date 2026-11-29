@@ -91,32 +91,6 @@ public sealed partial class MainWindow
         return DocumentFileName.CreateWorkspacePath(parent.Path, title);
     }
 
-    private async Task<bool> EnsureProjectLocation()
-    {
-        if (projectPath is not null)
-        {
-            return true;
-        }
-        var path = await ChooseProjectFolder(workingTitle);
-        if (path is null)
-        {
-            return false;
-        }
-        var source = externalLatex ? latexDraft : null;
-        await Task.Run(() => document.SaveProject(path, workingTitle, createWorkspace: true, externalSource: source, resources: externalResources));
-        savedExternalSource = source;
-        if (closed)
-        {
-            return false;
-        }
-        projectPath = path;
-        savedExternalSource = externalLatex ? latexDraft : null;
-        RememberWorkspace(path, workingTitle, externalLatex ? "Fuente LaTeX completa" : document.Render(640).Text);
-        projectChanged = false;
-        UpdateProjectStatus();
-        return true;
-    }
-
     private async Task SaveProjectAssets()
     {
         if (!closed && projectPath is { } path && latexDraft is null)
@@ -273,17 +247,7 @@ public sealed partial class MainWindow
             return false;
         }
 
-        if (!choosePath && !asTemplate && projectPath is null)
-        {
-            if (!await EnsureProjectLocation())
-            {
-                return false;
-            }
-            FileStatus.Text = ProjectSavedMessage;
-            return true;
-        }
-
-        if (externalLatex && (choosePath || asTemplate))
+        if (externalLatex && (choosePath || asTemplate || projectPath is null))
         {
             var folder = await ChooseProjectFolder(workingTitle);
             if (folder is null) return false;
