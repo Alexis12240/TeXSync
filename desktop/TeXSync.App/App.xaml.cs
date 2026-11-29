@@ -10,7 +10,10 @@ public sealed partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        window = new MainWindow();
+        var projectPath = Environment.GetCommandLineArgs().Skip(1)
+            .FirstOrDefault(path => path.EndsWith(".tsync", StringComparison.OrdinalIgnoreCase));
+        window = new MainWindow(projectPath);
         window.Activate();
+        _ = Task.Run(ProjectShellAssociation.Register);
     }
 }

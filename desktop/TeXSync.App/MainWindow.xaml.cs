@@ -16,7 +16,7 @@ public sealed partial class MainWindow : Window
     private bool showExample;
     private int academicCount;
 
-    public MainWindow()
+    public MainWindow(string? launchProjectPath = null)
     {
         InitializeComponent();
         // WinUI's VirtualKey enum does not name VK_OEM_COMMA.
@@ -40,14 +40,18 @@ public sealed partial class MainWindow : Window
         ApplyLayout(LayoutMode.Split);
         ApplyWindowTheme();
         Root.Loaded += OnLaunchWindow;
+
+        async void OnLaunchWindow(object sender, RoutedEventArgs args)
+        {
+            Root.Loaded -= OnLaunchWindow;
+            ShowLauncher(animate: launchProjectPath is null);
+            if (launchProjectPath is not null)
+            {
+                await RunFileOperation(() => OpenProjectPathAsync(launchProjectPath, asTemplate: false));
+            }
+        }
         AppWindow.Closing += OnWindowClosing;
         Closed += OnClosed;
-    }
-
-    private void OnLaunchWindow(object sender, RoutedEventArgs args)
-    {
-        Root.Loaded -= OnLaunchWindow;
-        ShowLauncher(animate: true);
     }
 
     private void WirePane(DocumentPane pane, string side, bool isLeft)

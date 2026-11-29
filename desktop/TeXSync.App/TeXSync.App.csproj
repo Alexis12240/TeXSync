@@ -12,5 +12,7 @@
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.3.2" />
     <ProjectReference Include="../TeXSync.Interop/TeXSync.Interop.csproj" />
     <Content Include="Assets/*;Assets/Formats/png/*-24.png;Assets/Formats/png/*-32.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../texsync-icon-pack/FileType/TeXSyncDocument.ico" Link="Assets/TeXSyncDocument.ico"
+      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

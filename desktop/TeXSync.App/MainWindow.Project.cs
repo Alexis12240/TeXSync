@@ -154,7 +154,11 @@ public sealed partial class MainWindow
         {
             return;
         }
-        var path = selected.Path;
+        await OpenProjectPathAsync(selected.Path, asTemplate);
+    }
+
+    private async Task OpenProjectPathAsync(string path, bool asTemplate)
+    {
         if (!asTemplate && path.EndsWith(".tex", StringComparison.OrdinalIgnoreCase))
         {
             var source = await Task.Run(() => document.ReadSourceFile(path));
