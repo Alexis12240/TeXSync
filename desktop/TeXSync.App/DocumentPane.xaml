@@ -13,25 +13,25 @@
                     <ComboBoxItem Content="Editor Visual (Sin código)"/>
                     <ComboBoxItem AutomationProperties.Name="Código LaTeX (.tex)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ImageIcon Source="ms-appx:///Assets/FormatLatex.png" Width="18" Height="16"/>
+                            <ImageIcon Source="ms-appx:///Assets/Formats/png/format-tex-24.png" Width="18" Height="16"/>
                             <TextBlock Text="Código LaTeX (.tex)" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ComboBoxItem>
                     <ComboBoxItem AutomationProperties.Name="Vista Word (.docx)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ImageIcon x:Name="WordViewIcon" x:FieldModifier="internal" Source="ms-appx:///Assets/FormatWord.png" Width="18" Height="16"/>
+                            <ImageIcon Source="ms-appx:///Assets/Formats/png/format-docx-24.png" Width="18" Height="16"/>
                             <TextBlock Text="Vista Word (.docx)" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ComboBoxItem>
                     <ComboBoxItem AutomationProperties.Name="Vista PDF (.pdf)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ImageIcon Source="ms-appx:///Assets/FormatPdf.png" Width="18" Height="16"/>
+                            <ImageIcon Source="ms-appx:///Assets/Formats/png/format-pdf-24.png" Width="18" Height="16"/>
                             <TextBlock Text="Vista PDF (.pdf)" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ComboBoxItem>
                     <ComboBoxItem AutomationProperties.Name="Vista PowerPoint (.pptx)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ImageIcon x:Name="PowerPointViewIcon" x:FieldModifier="internal" Source="ms-appx:///Assets/FormatPowerPoint.png" Width="18" Height="16"/>
+                            <ImageIcon Source="ms-appx:///Assets/Formats/png/format-pptx-24.png" Width="18" Height="16"/>
                             <TextBlock Text="Vista PowerPoint (.pptx)" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ComboBoxItem>

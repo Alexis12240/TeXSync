@@ -95,7 +95,7 @@ public sealed partial class MainWindow
         IconElement icon = glyph is null
             ? new ImageIcon
             {
-                Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/FormatLatex.png")),
+                Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/Formats/png/format-tex-24.png")),
                 Width = 16, Height = 16,
             }
             : new FontIcon { Glyph = glyph, FontSize = 13, Foreground = accent,

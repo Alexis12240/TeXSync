@@ -39,7 +39,6 @@ public sealed partial class MainWindow : Window
         SetDefaultViews();
         ApplyLayout(LayoutMode.Split);
         ApplyWindowTheme();
-        Root.Loaded += (_, _) => LoadOfficeIcons();
         Root.Loaded += OnLaunchWindow;
         AppWindow.Closing += OnWindowClosing;
         Closed += OnClosed;
@@ -270,7 +269,7 @@ public sealed partial class MainWindow : Window
             {
                 return;
             }
-            if (template == 2)
+            if (IsPresentationTemplate(template))
             {
                 SetViews(DocumentView.PowerPoint, DocumentView.Pdf);
             }
@@ -290,10 +289,14 @@ public sealed partial class MainWindow : Window
         });
     }
 
+    private static bool IsPresentationTemplate(int template) => template is 2 or 4;
+
     private static string TemplateContent(int template, string title) => template switch
     {
         1 => "Introducción\n\nObjetivo\n\nMetodología\n\nResultados\n\nConclusiones",
         2 => $"{title}\n\nObjetivo\n\nResultados\n\nConclusiones",
+        3 => "Resumen\n\nIntroducción\n\nMétodos\n\nResultados\n\nDiscusión\n\nReferencias",
+        4 => $"{title}\n\nProblema y objetivos\n\nDiseño de la solución\n\nValidación y resultados\n\nConclusiones",
         _ => "",
     };
 
