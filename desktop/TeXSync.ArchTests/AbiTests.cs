@@ -31,4 +31,48 @@ public sealed class AbiTests
 
         Assert.Throws<ObjectDisposedException>(() => document.Render(400));
     }
+
+    [Fact]
+    public void ManagedWordWorkflowRoundTripsWithoutChangingTheSource()
+    {
+        var directory = Directory.CreateTempSubdirectory("texsync-docx-");
+        try
+        {
+            var original = Path.Combine(directory.FullName, "original.docx");
+            var edited = Path.Combine(directory.FullName, "editado.docx");
+            using var source = new DocumentSession();
+            using var reader = new DocumentSession();
+            const string text = "Introducción 🐢\n\nA & B\tC";
+            source.SetText(text);
+            source.SaveWordText(original);
+            Assert.Equal(text, reader.ImportWordText(original));
+            reader.SetText(text + "\nConclusiones");
+            reader.SaveWordText(edited);
+            Assert.Equal(text, source.ImportWordText(original));
+            Assert.Equal(text + "\nConclusiones", source.ImportWordText(edited));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void InvalidWordImportLeavesTheDocumentIntact()
+    {
+        var directory = Directory.CreateTempSubdirectory("texsync-invalid-docx-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "invalid.docx");
+            File.WriteAllText(path, "archivo inválido");
+            using var document = new DocumentSession();
+            document.SetText("texto que debe conservarse");
+            Assert.Throws<InvalidOperationException>(() => document.ImportWordText(path));
+            Assert.Equal(new RenderedDocument(1, "texto que debe conservarse", 24, 24, 352), document.Render(400));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
 }

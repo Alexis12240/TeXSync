@@ -13,5 +13,6 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 flatbuffers = "=25.2.10"
+texsync-io = { path = "../texsync-io" }
 texsync-ir = { path = "../texsync-ir" }
 texsync-layout = { path = "../texsync-layout" }

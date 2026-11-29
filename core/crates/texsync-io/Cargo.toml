@@ -6,3 +6,9 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+roxmltree = "0.21.2"
+tempfile = "3.27.0"
+texsync-ir = { path = "../texsync-ir" }
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }

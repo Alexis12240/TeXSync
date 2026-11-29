@@ -25,3 +25,9 @@ El [esquema canónico](../../core/crates/texsync-ffi/schema/contract.fbs) usa el
 Los punteros de entrada se prestan durante la llamada. El llamante aporta el almacenamiento de la estructura de salida. El núcleo rellena el puntero y el tamaño del búfer cuando tiene éxito y deja la salida vacía al devolver un error. Interop serializa las llamadas por documento, lee el FlatBuffer de salida directamente desde la memoria nativa y materializa los valores que consume WinUI antes de devolver el búfer a Rust.
 
 `TsResultCode` define `Ok = 0`, `InvalidArg = 1`, `InternalError = 2` y `NotImplemented = 3`. `ts_doc_new` devuelve un puntero nulo si la creación falla con un pánico recuperable. `ts_doc_export` reserva su firma ABI y devuelve `NotImplemented` hasta incorporar los adaptadores.
+
+## Extensión del protocolo para Word
+
+`ts_doc_dispatch` admite dos comandos adicionales. `ImportDocument` recibe la ruta absoluta al `.docx` y devuelve `ChangeEvent.imported_text` con el texto de la IR. `SaveDocument` recibe la ruta absoluta y el formato, y devuelve la revisión vigente después de escribir el archivo. WinUI elige las rutas mediante los selectores de Windows. Rust realiza la lectura y escritura, y `texsync-io` consume `texsync-ir` para generar la salida. El guardado escribe un archivo temporal en el directorio de destino y lo sustituye al completar la escritura.
+
+`ts_doc_export` devuelve los bytes del paquete Word para `DocumentFormat.Docx = 1`. Los formatos sin adaptador conservan `NotImplemented`. Se añaden `IoError = 4` para fallos de acceso y `InvalidDocument = 5` para entradas incompatibles o contenido fuera de los límites del adaptador. Estos cambios conservan los símbolos ABI, los discriminantes previos y el identificador `TSV1`.

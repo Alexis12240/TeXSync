@@ -8,6 +8,18 @@ table EditCommand {
 
 table ChangeEvent {
   revision:ulong;
+  imported_text:string;
+}
+
+enum DocumentFormat:uint { Unknown = 0, Docx = 1 }
+
+table ImportDocument {
+  path:string (required);
+}
+
+table SaveDocument {
+  path:string (required);
+  format:DocumentFormat;
 }
 
 table Viewport {
@@ -22,7 +34,7 @@ table DisplayList {
   width:float;
 }
 
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList }
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument }
 
 table Message (fs_serializer:"Lazy") {
   payload:Payload (required);

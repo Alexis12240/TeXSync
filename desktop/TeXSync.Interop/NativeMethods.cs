@@ -9,6 +9,8 @@ internal enum TsResultCode : uint
     InvalidArg = 1,
     InternalError = 2,
     NotImplemented = 3,
+    IoError = 4,
+    InvalidDocument = 5,
 }
 
 [StructLayout(LayoutKind.Sequential)]

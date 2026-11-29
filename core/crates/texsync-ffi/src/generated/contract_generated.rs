@@ -29,23 +29,115 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MIN_PAYLOAD: u8 = 0;
+        pub const ENUM_MIN_DOCUMENT_FORMAT: u32 = 0;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_PAYLOAD: u8 = 4;
+        pub const ENUM_MAX_DOCUMENT_FORMAT: u32 = 1;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_PAYLOAD: [Payload; 5] = [
+        pub const ENUM_VALUES_DOCUMENT_FORMAT: [DocumentFormat; 2] =
+            [DocumentFormat::Unknown, DocumentFormat::Docx];
+
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        #[repr(transparent)]
+        pub struct DocumentFormat(pub u32);
+        #[allow(non_upper_case_globals)]
+        impl DocumentFormat {
+            pub const Unknown: Self = Self(0);
+            pub const Docx: Self = Self(1);
+
+            pub const ENUM_MIN: u32 = 0;
+            pub const ENUM_MAX: u32 = 1;
+            pub const ENUM_VALUES: &'static [Self] = &[Self::Unknown, Self::Docx];
+            /// Returns the variant's name or "" if unknown.
+            pub fn variant_name(self) -> Option<&'static str> {
+                match self {
+                    Self::Unknown => Some("Unknown"),
+                    Self::Docx => Some("Docx"),
+                    _ => None,
+                }
+            }
+        }
+        impl core::fmt::Debug for DocumentFormat {
+            fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+                if let Some(name) = self.variant_name() {
+                    f.write_str(name)
+                } else {
+                    f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+                }
+            }
+        }
+        impl<'a> flatbuffers::Follow<'a> for DocumentFormat {
+            type Inner = Self;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                let b = flatbuffers::read_scalar_at::<u32>(buf, loc);
+                Self(b)
+            }
+        }
+
+        impl flatbuffers::Push for DocumentFormat {
+            type Output = DocumentFormat;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                flatbuffers::emplace_scalar::<u32>(dst, self.0);
+            }
+        }
+
+        impl flatbuffers::EndianScalar for DocumentFormat {
+            type Scalar = u32;
+            #[inline]
+            fn to_little_endian(self) -> u32 {
+                self.0.to_le()
+            }
+            #[inline]
+            #[allow(clippy::wrong_self_convention)]
+            fn from_little_endian(v: u32) -> Self {
+                let b = u32::from_le(v);
+                Self(b)
+            }
+        }
+
+        impl<'a> flatbuffers::Verifiable for DocumentFormat {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                u32::run_verifier(v, pos)
+            }
+        }
+
+        impl flatbuffers::SimpleToVerifyInSlice for DocumentFormat {}
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MIN_PAYLOAD: u8 = 0;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MAX_PAYLOAD: u8 = 6;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        #[allow(non_camel_case_types)]
+        pub const ENUM_VALUES_PAYLOAD: [Payload; 7] = [
             Payload::NONE,
             Payload::EditCommand,
             Payload::ChangeEvent,
             Payload::Viewport,
             Payload::DisplayList,
+            Payload::ImportDocument,
+            Payload::SaveDocument,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -58,15 +150,19 @@ pub mod te_xsync {
             pub const ChangeEvent: Self = Self(2);
             pub const Viewport: Self = Self(3);
             pub const DisplayList: Self = Self(4);
+            pub const ImportDocument: Self = Self(5);
+            pub const SaveDocument: Self = Self(6);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 4;
+            pub const ENUM_MAX: u8 = 6;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::NONE,
                 Self::EditCommand,
                 Self::ChangeEvent,
                 Self::Viewport,
                 Self::DisplayList,
+                Self::ImportDocument,
+                Self::SaveDocument,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -76,6 +172,8 @@ pub mod te_xsync {
                     Self::ChangeEvent => Some("ChangeEvent"),
                     Self::Viewport => Some("Viewport"),
                     Self::DisplayList => Some("DisplayList"),
+                    Self::ImportDocument => Some("ImportDocument"),
+                    Self::SaveDocument => Some("SaveDocument"),
                     _ => None,
                 }
             }
@@ -267,6 +365,7 @@ pub mod te_xsync {
 
         impl<'a> ChangeEvent<'a> {
             pub const VT_REVISION: flatbuffers::VOffsetT = 4;
+            pub const VT_IMPORTED_TEXT: flatbuffers::VOffsetT = 6;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -280,10 +379,13 @@ pub mod te_xsync {
                 A: flatbuffers::Allocator + 'bldr,
             >(
                 _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
-                args: &'args ChangeEventArgs,
+                args: &'args ChangeEventArgs<'args>,
             ) -> flatbuffers::WIPOffset<ChangeEvent<'bldr>> {
                 let mut builder = ChangeEventBuilder::new(_fbb);
                 builder.add_revision(args.revision);
+                if let Some(x) = args.imported_text {
+                    builder.add_imported_text(x);
+                }
                 builder.finish()
             }
 
@@ -298,6 +400,18 @@ pub mod te_xsync {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn imported_text(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        ChangeEvent::VT_IMPORTED_TEXT,
+                        None,
+                    )
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for ChangeEvent<'_> {
@@ -309,17 +423,26 @@ pub mod te_xsync {
                 use self::flatbuffers::Verifiable;
                 v.visit_table(pos)?
                     .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "imported_text",
+                        Self::VT_IMPORTED_TEXT,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
         }
-        pub struct ChangeEventArgs {
+        pub struct ChangeEventArgs<'a> {
             pub revision: u64,
+            pub imported_text: Option<flatbuffers::WIPOffset<&'a str>>,
         }
-        impl<'a> Default for ChangeEventArgs {
+        impl<'a> Default for ChangeEventArgs<'a> {
             #[inline]
             fn default() -> Self {
-                ChangeEventArgs { revision: 0 }
+                ChangeEventArgs {
+                    revision: 0,
+                    imported_text: None,
+                }
             }
         }
 
@@ -332,6 +455,13 @@ pub mod te_xsync {
             pub fn add_revision(&mut self, revision: u64) {
                 self.fbb_
                     .push_slot::<u64>(ChangeEvent::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_imported_text(&mut self, imported_text: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    ChangeEvent::VT_IMPORTED_TEXT,
+                    imported_text,
+                );
             }
             #[inline]
             pub fn new(
@@ -354,6 +484,263 @@ pub mod te_xsync {
             fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
                 let mut ds = f.debug_struct("ChangeEvent");
                 ds.field("revision", &self.revision());
+                ds.field("imported_text", &self.imported_text());
+                ds.finish()
+            }
+        }
+        pub enum ImportDocumentOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct ImportDocument<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for ImportDocument<'a> {
+            type Inner = ImportDocument<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> ImportDocument<'a> {
+            pub const VT_PATH: flatbuffers::VOffsetT = 4;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                ImportDocument { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args ImportDocumentArgs<'args>,
+            ) -> flatbuffers::WIPOffset<ImportDocument<'bldr>> {
+                let mut builder = ImportDocumentBuilder::new(_fbb);
+                if let Some(x) = args.path {
+                    builder.add_path(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn path(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(ImportDocument::VT_PATH, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for ImportDocument<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("path", Self::VT_PATH, true)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct ImportDocumentArgs<'a> {
+            pub path: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for ImportDocumentArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                ImportDocumentArgs {
+                    path: None, // required field
+                }
+            }
+        }
+
+        pub struct ImportDocumentBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ImportDocumentBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_path(&mut self, path: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(ImportDocument::VT_PATH, path);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> ImportDocumentBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                ImportDocumentBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<ImportDocument<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, ImportDocument::VT_PATH, "path");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for ImportDocument<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("ImportDocument");
+                ds.field("path", &self.path());
+                ds.finish()
+            }
+        }
+        pub enum SaveDocumentOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct SaveDocument<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for SaveDocument<'a> {
+            type Inner = SaveDocument<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> SaveDocument<'a> {
+            pub const VT_PATH: flatbuffers::VOffsetT = 4;
+            pub const VT_FORMAT: flatbuffers::VOffsetT = 6;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                SaveDocument { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args SaveDocumentArgs<'args>,
+            ) -> flatbuffers::WIPOffset<SaveDocument<'bldr>> {
+                let mut builder = SaveDocumentBuilder::new(_fbb);
+                builder.add_format(args.format);
+                if let Some(x) = args.path {
+                    builder.add_path(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn path(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(SaveDocument::VT_PATH, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn format(&self) -> DocumentFormat {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<DocumentFormat>(
+                            SaveDocument::VT_FORMAT,
+                            Some(DocumentFormat::Unknown),
+                        )
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for SaveDocument<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("path", Self::VT_PATH, true)?
+                    .visit_field::<DocumentFormat>("format", Self::VT_FORMAT, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct SaveDocumentArgs<'a> {
+            pub path: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub format: DocumentFormat,
+        }
+        impl<'a> Default for SaveDocumentArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                SaveDocumentArgs {
+                    path: None, // required field
+                    format: DocumentFormat::Unknown,
+                }
+            }
+        }
+
+        pub struct SaveDocumentBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> SaveDocumentBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_path(&mut self, path: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(SaveDocument::VT_PATH, path);
+            }
+            #[inline]
+            pub fn add_format(&mut self, format: DocumentFormat) {
+                self.fbb_.push_slot::<DocumentFormat>(
+                    SaveDocument::VT_FORMAT,
+                    format,
+                    DocumentFormat::Unknown,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> SaveDocumentBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                SaveDocumentBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<SaveDocument<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, SaveDocument::VT_PATH, "path");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for SaveDocument<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("SaveDocument");
+                ds.field("path", &self.path());
+                ds.field("format", &self.format());
                 ds.finish()
             }
         }
@@ -776,6 +1163,34 @@ pub mod te_xsync {
                     None
                 }
             }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_import_document(&self) -> Option<ImportDocument<'a>> {
+                if self.payload_type() == Payload::ImportDocument {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { ImportDocument::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_save_document(&self) -> Option<SaveDocument<'a>> {
+                if self.payload_type() == Payload::SaveDocument {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { SaveDocument::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for Message<'_> {
@@ -786,37 +1201,18 @@ pub mod te_xsync {
             ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
                 use self::flatbuffers::Verifiable;
                 v.visit_table(pos)?
-                    .visit_union::<Payload, _>(
-                        "payload_type",
-                        Self::VT_PAYLOAD_TYPE,
-                        "payload",
-                        Self::VT_PAYLOAD,
-                        true,
-                        |key, v, pos| match key {
-                            Payload::EditCommand => v
-                                .verify_union_variant::<flatbuffers::ForwardsUOffset<EditCommand>>(
-                                    "Payload::EditCommand",
-                                    pos,
-                                ),
-                            Payload::ChangeEvent => v
-                                .verify_union_variant::<flatbuffers::ForwardsUOffset<ChangeEvent>>(
-                                    "Payload::ChangeEvent",
-                                    pos,
-                                ),
-                            Payload::Viewport => v
-                                .verify_union_variant::<flatbuffers::ForwardsUOffset<Viewport>>(
-                                    "Payload::Viewport",
-                                    pos,
-                                ),
-                            Payload::DisplayList => v
-                                .verify_union_variant::<flatbuffers::ForwardsUOffset<DisplayList>>(
-                                    "Payload::DisplayList",
-                                    pos,
-                                ),
-                            _ => Ok(()),
-                        },
-                    )?
-                    .finish();
+     .visit_union::<Payload, _>("payload_type", Self::VT_PAYLOAD_TYPE, "payload", Self::VT_PAYLOAD, true, |key, v, pos| {
+        match key {
+          Payload::EditCommand => v.verify_union_variant::<flatbuffers::ForwardsUOffset<EditCommand>>("Payload::EditCommand", pos),
+          Payload::ChangeEvent => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ChangeEvent>>("Payload::ChangeEvent", pos),
+          Payload::Viewport => v.verify_union_variant::<flatbuffers::ForwardsUOffset<Viewport>>("Payload::Viewport", pos),
+          Payload::DisplayList => v.verify_union_variant::<flatbuffers::ForwardsUOffset<DisplayList>>("Payload::DisplayList", pos),
+          Payload::ImportDocument => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ImportDocument>>("Payload::ImportDocument", pos),
+          Payload::SaveDocument => v.verify_union_variant::<flatbuffers::ForwardsUOffset<SaveDocument>>("Payload::SaveDocument", pos),
+          _ => Ok(()),
+        }
+     })?
+     .finish();
                 Ok(())
             }
         }
@@ -910,6 +1306,26 @@ pub mod te_xsync {
                     }
                     Payload::DisplayList => {
                         if let Some(x) = self.payload_as_display_list() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::ImportDocument => {
+                        if let Some(x) = self.payload_as_import_document() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::SaveDocument => {
+                        if let Some(x) = self.payload_as_save_document() {
                             ds.field("payload", &x)
                         } else {
                             ds.field(

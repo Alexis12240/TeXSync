@@ -1,7 +1,8 @@
 //! C ABI for the TeXSync document core.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::{ptr, slice};
+use std::path::Path;
+use std::{io, ptr, slice};
 
 use flatbuffers::FlatBufferBuilder;
 use texsync_ir::Document;
@@ -26,8 +27,8 @@ impl TsByteSlice {
         len: 0,
     };
 
-    fn from_buffer(buffer: &[u8]) -> Self {
-        let bytes = Box::into_raw(Box::<[u8]>::from(buffer));
+    fn from_buffer(buffer: impl Into<Box<[u8]>>) -> Self {
+        let bytes = Box::into_raw(buffer.into());
         Self {
             len: bytes.len(),
             ptr: bytes.cast(),
@@ -42,6 +43,8 @@ pub enum TsResultCode {
     InvalidArg = 1,
     InternalError = 2,
     NotImplemented = 3,
+    IoError = 4,
+    InvalidDocument = 5,
 }
 
 #[unsafe(no_mangle)]
@@ -92,6 +95,26 @@ fn finish_message(
     TsByteSlice::from_buffer(builder.finished_data())
 }
 
+fn change_event(document: &Document, imported: bool) -> TsByteSlice {
+    let mut builder = FlatBufferBuilder::new();
+    let imported_text = imported.then(|| builder.create_string(document.text()));
+    let event = wire::ChangeEvent::create(
+        &mut builder,
+        &wire::ChangeEventArgs {
+            revision: document.revision(),
+            imported_text,
+        },
+    );
+    finish_message(builder, wire::Payload::ChangeEvent, event.as_union_value())
+}
+
+fn format_error(error: io::Error) -> TsResultCode {
+    match error.kind() {
+        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => TsResultCode::InvalidDocument,
+        _ => TsResultCode::IoError,
+    }
+}
+
 /// Applies an edit. An error leaves the output slice empty.
 ///
 /// # Safety
@@ -112,18 +135,22 @@ pub unsafe extern "C" fn ts_doc_dispatch(
         }
 
         let bytes = unsafe { slice::from_raw_parts(command, command_len) };
-        let edit = read_message(bytes)?
-            .payload_as_edit_command()
-            .ok_or(TsResultCode::InvalidArg)?;
-        let revision = doc.0.set_text(edit.text());
-
-        let mut builder = FlatBufferBuilder::new();
-        let event = wire::ChangeEvent::create(&mut builder, &wire::ChangeEventArgs { revision });
-        Ok(finish_message(
-            builder,
-            wire::Payload::ChangeEvent,
-            event.as_union_value(),
-        ))
+        let message = read_message(bytes)?;
+        if let Some(edit) = message.payload_as_edit_command() {
+            doc.0.set_text(edit.text());
+        } else if let Some(import) = message.payload_as_import_document() {
+            let text = texsync_io::import_docx(Path::new(import.path())).map_err(format_error)?;
+            doc.0.set_text(&text);
+            return Ok(change_event(&doc.0, true));
+        } else if let Some(save) = message.payload_as_save_document() {
+            if save.format() != wire::DocumentFormat::Docx {
+                return Err(TsResultCode::NotImplemented);
+            }
+            texsync_io::save_docx(&doc.0, Path::new(save.path())).map_err(format_error)?;
+        } else {
+            return Err(TsResultCode::InvalidArg);
+        }
+        Ok(change_event(&doc.0, false))
     };
     unsafe { respond(out, operation) }
 }
@@ -178,7 +205,7 @@ pub unsafe extern "C" fn ts_doc_render(
     unsafe { respond(out, operation) }
 }
 
-/// Reserves the export entry point for the format adapters. Output is empty in this phase.
+/// Exports the document to a buffer of format bytes. An error leaves the output empty.
 ///
 /// # Safety
 /// A non-null handle must be live. A non-null output must be aligned, writable
@@ -186,18 +213,18 @@ pub unsafe extern "C" fn ts_doc_render(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ts_doc_export(
     doc: *const TsDocHandle,
-    _format_id: u32,
+    format_id: u32,
     out: *mut TsByteSlice,
 ) -> TsResultCode {
-    if out.is_null() {
-        return TsResultCode::InvalidArg;
-    }
-    unsafe { out.write(TsByteSlice::EMPTY) };
-    if doc.is_null() {
-        TsResultCode::InvalidArg
-    } else {
-        TsResultCode::NotImplemented
-    }
+    let operation = || {
+        let doc = unsafe { doc.as_ref() }.ok_or(TsResultCode::InvalidArg)?;
+        if format_id != wire::DocumentFormat::Docx.0 {
+            return Err(TsResultCode::NotImplemented);
+        }
+        let bytes = texsync_io::export_docx(&doc.0).map_err(format_error)?;
+        Ok(TsByteSlice::from_buffer(bytes))
+    };
+    unsafe { respond(out, operation) }
 }
 
 /// Releases a buffer returned by this library.

@@ -21,19 +21,37 @@ public sealed class DocumentSession : IDisposable
         }
     }
 
-    public unsafe ulong SetText(string text)
+    public ulong SetText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var request = Serialize(new Payload(new EditCommand { Text = text }));
+        return Dispatch(new Payload(new EditCommand { Text = text }), static change => change.Revision);
+    }
 
+    public string ImportWordText(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        return Dispatch(new Payload(new ImportDocument { Path = path }), static change =>
+            change.ImportedText ?? throw UnexpectedPayload());
+    }
+
+    public void SaveWordText(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        Dispatch(new Payload(new SaveDocument { Path = path, Format = DocumentFormat.Docx }),
+            static change => change.Revision);
+    }
+
+    private unsafe T Dispatch<T>(Payload payload, Func<ChangeEvent, T> read)
+    {
+        var request = Serialize(payload);
         lock (gate)
         {
             fixed (byte* command = request)
             {
                 var status = NativeMethods.ts_doc_dispatch(document, command, (nuint)request.Length, out var output);
-                return ReadResponse(status, output, static payload =>
-                    payload.TryGet(out ChangeEvent? change)
-                        ? change.Revision
+                return ReadResponse(status, output, response =>
+                    response.TryGet(out ChangeEvent? change)
+                        ? read(change)
                         : throw UnexpectedPayload());
             }
         }
@@ -82,7 +100,12 @@ public sealed class DocumentSession : IDisposable
         using var buffer = new NativeBuffer(output);
         if (status != TsResultCode.Ok)
         {
-            throw new InvalidOperationException($"El núcleo devolvió el código {(uint)status}.");
+            throw new InvalidOperationException(status switch
+            {
+                TsResultCode.IoError => "No se pudo acceder al archivo. Comprueba los permisos y si está abierto en otra aplicación.",
+                TsResultCode.InvalidDocument => "El documento no es un archivo Word compatible o supera el tamaño admitido.",
+                _ => $"El núcleo devolvió el código {(uint)status}."
+            });
         }
 
         if (output.Pointer == 0 || output.Length < 8 || !buffer.GetSpan()[4..8].SequenceEqual("TSV1"u8))

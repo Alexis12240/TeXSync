@@ -20,7 +20,7 @@ texsync/
 
 ## Primer lote de Fase 1
 
-El workspace Rust contiene los seis crates. La aplicación WinUI 3 permite editar texto en memoria y ver su proyección en Win2D a través del FFI v1 con FlatBuffers. El CI comprueba las dependencias entre capas, la generación del protocolo y la interoperabilidad Rust/C#.
+El workspace Rust contiene los seis crates. La aplicación WinUI 3 permite editar texto en memoria y ver su proyección en Win2D a través del FFI v1 con FlatBuffers.
 
 Para compilar en Windows x64, usa Rust estable con destino MSVC, Visual Studio Build Tools con C++ y el SDK de .NET 10. MSBuild compila y copia `texsync_core.dll` junto a la aplicación.
 
@@ -32,5 +32,13 @@ dotnet test --configuration Release --no-build
 ```
 
 El esquema FlatBuffers se comparte entre Rust y C#. Para actualizar el código Rust tras cambiarlo, ejecuta `pwsh -File tools/Update-Protocol.ps1` desde la raíz con `flatc` 25.2.10 disponible. MSBuild genera C# durante la compilación.
+
+## Primer lote de Fase 2
+
+**Abrir texto de Word** importa texto del cuerpo de un `.docx`. **Exportar texto a Word** genera un nuevo documento con el texto del editor. Se conservan párrafos, espacios, saltos, tabulaciones y caracteres Unicode. El flujo es de texto plano. Por ejemplo, el contenido de las celdas se lee como párrafos y las imágenes, estilos y encabezados de página quedan en el archivo original.
+
+## Verificación local
+
+Desde la raíz, ejecuta `pwsh -File tools/Verify.ps1` con Rust, .NET, `flatc` 25.2.10 y `cargo-deny` disponibles. Si las herramientas están fuera del PATH, pasa sus rutas con `-Flatc` y `-CargoDeny`. El script comprueba la arquitectura, el protocolo generado, Cargo, Clippy, formato, dependencias y las pruebas de WinUI y del ABI.
 
 La [especificación técnica v1.2](docs/architecture/TeXSync_Arquitectura.tex) está disponible también en [PDF](docs/architecture/Texsync%20Arquitectura.pdf). Consulta [AGENTS.md](AGENTS.md) para las reglas de implementación y el [ADR del FFI v1](docs/adr/ADR-0001-contrato-binario-ffi-v1.md) para la decisión del puente Rust/C#.

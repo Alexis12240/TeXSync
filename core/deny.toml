@@ -1,11 +1,21 @@
+[graph]
+targets = [
+    { triple = "x86_64-pc-windows-msvc" },
+    { triple = "aarch64-pc-windows-msvc" },
+]
+
 [advisories]
 yanked = "deny"
 
 [licenses]
-allow = ["Apache-2.0", "MIT"]
+allow = ["Apache-2.0", "MIT", "Unicode-3.0"]
 
 [licenses.private]
 ignore = true
+
+[[licenses.exceptions]]
+name = "zlib-rs"
+allow = ["Zlib"]
 
 [bans]
 multiple-versions = "deny"
