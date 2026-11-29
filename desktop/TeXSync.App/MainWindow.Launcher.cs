@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using TeXSync.Interop;
+using Windows.Foundation;
 
 namespace TeXSync.App;
 
@@ -62,8 +63,12 @@ public sealed partial class MainWindow
         var navLabels = new List<TextBlock>();
 
         var launcherBody = new StackPanel { Spacing = 24, MaxWidth = 990, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var browse = new ScrollViewer { Content = launcherBody, Padding = new Thickness(26, 22, 26, 22),
-            HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        var browse = new ScrollViewer
+        {
+            Content = launcherBody, Padding = new Thickness(26, 22, 26, 22),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalScrollMode = ScrollMode.Disabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+        };
         Grid.SetColumn(browse, 1);
         shell.Children.Add(browse);
         shell.Children.Add(new Border { Background = chrome, BorderBrush = hairline,
@@ -86,28 +91,23 @@ public sealed partial class MainWindow
 
         var templatePanel = new StackPanel { Spacing = 11 };
         launcherBody.Children.Add(templatePanel);
-        var templateHeader = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        var filters = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        var templateHeader = new LauncherWrapPanel { Gap = 8 };
+        var filters = new LauncherWrapPanel { Gap = 4 };
         templateHeader.Children.Add(filters);
         var own = QuietAction("Abrir plantilla propia…");
         own.Click += OnOpenTemplate;
         templateHeader.Children.Add(own);
-        templatePanel.Children.Add(new ScrollViewer { Content = templateHeader, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollMode = ScrollMode.Enabled, VerticalScrollMode = ScrollMode.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        templatePanel.Children.Add(templateHeader);
 
-        var gallery = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
-            VerticalAlignment = VerticalAlignment.Top };
-        templatePanel.Children.Add(new ScrollViewer { Content = gallery, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollMode = ScrollMode.Enabled, VerticalScrollMode = ScrollMode.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        var gallery = new LauncherWrapPanel { Gap = 8 };
+        templatePanel.Children.Add(gallery);
         var choices = new Button[LauncherTemplates.Length];
         var filterButtons = new List<Button>();
 
         var history = new StackPanel { Spacing = 8 };
         launcherBody.Children.Add(history);
         var search = new TextBox { PlaceholderText = "Buscar proyecto o ruta", MaxWidth = 300,
-            HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 200 };
+            MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left };
         AutomationProperties.SetName(search, "Buscar en proyectos recientes");
         history.Children.Add(Label("Recientes", 15, ink, bold: true));
         history.Children.Add(search);
@@ -141,8 +141,12 @@ public sealed partial class MainWindow
         detail.Children.Add(detailsHeader);
         var preview = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Center };
-        var previewScroll = new ScrollViewer { Content = preview, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center };
+        var previewScroll = new ScrollViewer
+        {
+            Content = preview, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center,
+        };
         Grid.SetRow(previewScroll, 1);
         detail.Children.Add(previewScroll);
         var open = PrimaryButton("Usar plantilla", "\uE8E5");
@@ -151,6 +155,7 @@ public sealed partial class MainWindow
         var detailFrame = new Border { BorderBrush = hairline, BorderThickness = new Thickness(1, 0, 0, 0), Child = detail };
         Grid.SetColumn(detailFrame, 2);
         shell.Children.Add(detailFrame);
+        var inlinePreview = false;
 
         var engineBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         engineLauncherProgress = new ProgressRing { Width = 16, Height = 16 };
@@ -214,6 +219,7 @@ public sealed partial class MainWindow
                 page = 0;
                 RenderRecents();
                 UpdatePreview();
+                BringPreviewIntoView();
             };
             choices[template] = button;
             gallery.Children.Add(button);
@@ -245,7 +251,24 @@ public sealed partial class MainWindow
             var width = args.NewSize.Width;
             var narrow = width < 1050;
             shell.ColumnDefinitions[0].Width = new GridLength(narrow ? 62 : 182);
-            shell.ColumnDefinitions[2].Width = new GridLength(Math.Clamp(width * .27, 212, 415));
+            var previewBelow = width < 1000;
+            shell.ColumnDefinitions[2].Width = new GridLength(previewBelow ? 0 : Math.Clamp(width * .27, 212, 415));
+            if (previewBelow != inlinePreview)
+            {
+                inlinePreview = previewBelow;
+                if (previewBelow)
+                {
+                    shell.Children.Remove(detailFrame);
+                    launcherBody.Children.Add(detailFrame);
+                }
+                else
+                {
+                    launcherBody.Children.Remove(detailFrame);
+                    shell.Children.Add(detailFrame);
+                }
+                detailFrame.BorderThickness = previewBelow ? new Thickness(1) : new Thickness(1, 0, 0, 0);
+                previewScroll.VerticalScrollMode = previewBelow ? ScrollMode.Disabled : ScrollMode.Enabled;
+            }
             brandName.Visibility = VisibilityFor(!narrow);
             foreach (var label in navLabels)
             {
@@ -374,9 +397,18 @@ public sealed partial class MainWindow
                         item.Background = ReferenceEquals(item, button) ? selectedSurface : chrome;
                     }
                     UpdatePreview();
+                    BringPreviewIntoView();
                 };
                 button.DoubleTapped += (_, _) => OpenRecent(recent);
                 list.Children.Add(button);
+            }
+        }
+
+        void BringPreviewIntoView()
+        {
+            if (inlinePreview)
+            {
+                detailFrame.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 });
             }
         }
 
@@ -412,6 +444,50 @@ public sealed partial class MainWindow
                 preview.Content = paper;
                 ((TextBlock)((StackPanel)open.Content).Children[1]).Text = "Abrir proyecto";
             }
+        }
+    }
+
+    private sealed class LauncherWrapPanel : Panel
+    {
+        public double Gap { get; init; }
+
+        protected override Size MeasureOverride(Size availableSize) => Layout(availableSize.Width, arrange: false);
+
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            Layout(finalSize.Width, arrange: true);
+            return finalSize;
+        }
+
+        private Size Layout(double width, bool arrange)
+        {
+            double x = 0, y = 0, rowHeight = 0, usedWidth = 0;
+            foreach (var child in Children)
+            {
+                if (child.Visibility == Visibility.Collapsed)
+                {
+                    continue;
+                }
+                if (!arrange)
+                {
+                    child.Measure(new Size(width, double.PositiveInfinity));
+                }
+                var size = child.DesiredSize;
+                if (x > 0 && x + size.Width > width)
+                {
+                    y += rowHeight + Gap;
+                    x = 0;
+                    rowHeight = 0;
+                }
+                if (arrange)
+                {
+                    child.Arrange(new Rect(x, y, size.Width, size.Height));
+                }
+                usedWidth = Math.Max(usedWidth, x + size.Width);
+                x += size.Width + Gap;
+                rowHeight = Math.Max(rowHeight, size.Height);
+            }
+            return new Size(usedWidth, y + rowHeight);
         }
     }
 

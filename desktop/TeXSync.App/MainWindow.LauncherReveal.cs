@@ -1,3 +1,5 @@
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -54,31 +56,19 @@ public sealed partial class MainWindow
             return;
         }
 
-        const int edgeHeight = 200;
-        var navy = Color.FromArgb(255, 12, 20, 40);
+        const int edgeHeight = 288;
+        var navy = Color.FromArgb(255, 13, 20, 36);
         var veilOffset = new TranslateTransform();
         var veil = new Grid
         {
             Background = new SolidColorBrush(navy), RenderTransform = veilOffset, IsHitTestVisible = false,
         };
-        var edge = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(.23, 1) };
-        edge.GradientStops.Add(new GradientStop { Color = navy, Offset = 0 });
-        edge.GradientStops.Add(new GradientStop { Color = Color.FromArgb(241, 37, 57, 131), Offset = .25 });
-        edge.GradientStops.Add(new GradientStop { Color = Color.FromArgb(132, 42, 111, 165), Offset = .52 });
-        edge.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0, 61, 159, 185), Offset = .93 });
-
-        var wave = new PathFigure { StartPoint = new Point(0, 0), IsClosed = true };
-        wave.Segments.Add(new LineSegment { Point = new Point(100, 0) });
-        wave.Segments.Add(new LineSegment { Point = new Point(100, 45) });
-        wave.Segments.Add(new BezierSegment { Point1 = new Point(65, 10), Point2 = new Point(47, 82), Point3 = new Point(25, 97) });
-        wave.Segments.Add(new BezierSegment { Point1 = new Point(13, 106), Point2 = new Point(4, 89), Point3 = new Point(0, 74) });
-        var geometry = new PathGeometry();
-        geometry.Figures.Add(wave);
-        veil.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
-        {
-            Data = geometry, Fill = edge, Stretch = Stretch.Fill, Height = edgeHeight,
-            VerticalAlignment = VerticalAlignment.Bottom, RenderTransform = new TranslateTransform { Y = edgeHeight - 1 },
-        });
+        var edge = LauncherRevealEdge(navy);
+        edge.Height = edgeHeight;
+        edge.VerticalAlignment = VerticalAlignment.Bottom;
+        // Keep the opaque top of the gradient under the veil through DPI rounding.
+        edge.RenderTransform = new TranslateTransform { Y = edgeHeight - 3 };
+        veil.Children.Add(edge);
 
         var brand = new StackPanel
         {
@@ -108,7 +98,7 @@ public sealed partial class MainWindow
             reveal = new Storyboard();
             AddLauncherAnimation(reveal, brandOffset, "Y", 12, 0, 0, 380);
             var brandReveal = new DoubleAnimationUsingKeyFrames();
-            foreach (var (millis, opacity) in new[] { (0, 0d), (380, 1d), (1170, 1d), (1590, 0d) })
+            foreach (var (millis, opacity) in new[] { (0, 0d), (380, 1d), (990, 1d), (1450, 0d) })
             {
                 brandReveal.KeyFrames.Add(new EasingDoubleKeyFrame
                 {
@@ -119,16 +109,57 @@ public sealed partial class MainWindow
             Storyboard.SetTarget(brandReveal, brand);
             Storyboard.SetTargetProperty(brandReveal, "Opacity");
             reveal.Children.Add(brandReveal);
-            AddLauncherAnimation(reveal, veilOffset, "Y", 0, -(frame.ActualHeight + edgeHeight), 1250, 1320);
+            AddLauncherAnimation(reveal, veilOffset, "Y", 0, -(frame.ActualHeight + edgeHeight), 1080, 1370);
             reveal.Completed += (_, _) =>
             {
+                edge.RemoveFromVisualTree();
                 frame.Children.Remove(veil);
                 frame.Children.Remove(brand);
                 content.IsHitTestVisible = true;
             };
             reveal.Begin();
         };
-        frame.Unloaded += (_, _) => reveal?.Stop();
+        frame.Unloaded += (_, _) =>
+        {
+            reveal?.Stop();
+            if (frame.Children.Contains(veil))
+            {
+                edge.RemoveFromVisualTree();
+            }
+        };
+    }
+
+    private static CanvasControl LauncherRevealEdge(Color navy)
+    {
+        const int width = 384;
+        const int height = 192;
+        var pixels = new Color[width * height];
+        for (var x = 0; x < width; x++)
+        {
+            var across = (double)x / (width - 1);
+            var curve = .045 + .30 * Math.Sin(Math.PI * across) + .08 * across;
+            for (var y = 0; y < height; y++)
+            {
+                var distance = (double)y / (height - 1) - curve;
+                var fade = Math.Clamp(distance / .52, 0, 1);
+                var coverage = 1 - fade * fade * (3 - 2 * fade);
+                var tint = Math.Sin(Math.PI * fade);
+                pixels[y * width + x] = Color.FromArgb(
+                    (byte)Math.Round(255 * coverage),
+                    (byte)Math.Round((navy.R + 44 * tint) * coverage),
+                    (byte)Math.Round((navy.G + 80 * tint) * coverage),
+                    (byte)Math.Round((navy.B + 99 * tint) * coverage));
+            }
+        }
+
+        var edge = new CanvasControl { IsHitTestVisible = false };
+        edge.Draw += (sender, args) =>
+        {
+            using var bitmap = CanvasBitmap.CreateFromColors(sender, pixels, width, height, 96, CanvasAlphaMode.Premultiplied);
+            args.DrawingSession.DrawImage(bitmap, new Rect(0, 0, sender.ActualWidth, sender.ActualHeight),
+                new Rect(0, 0, width, height));
+        };
+        return edge;
     }
 
     private static void AddLauncherAnimation(Storyboard storyboard, DependencyObject target, string property,
