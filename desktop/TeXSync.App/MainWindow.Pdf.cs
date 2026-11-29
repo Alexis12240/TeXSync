@@ -17,10 +17,11 @@ public sealed partial class MainWindow
         WordWrapping = CanvasWordWrapping.NoWrap,
     };
     private bool editingPreview;
+    private static float PageOffset(DocumentPane pane) => pane.View == DocumentView.Word ? 30 : 12;
 
     private float PdfScale(DocumentPane pane, float pageWidth, float pageHeight) =>
         MathF.Max(0, MathF.Min(((float)pane.PdfScroll.ActualWidth - 28) / pageWidth,
-            ((float)pane.PdfScroll.ActualHeight - 28) / pageHeight)) * zoom / 100;
+            ((float)pane.PdfScroll.ActualHeight - PageOffset(pane) - 16) / pageHeight)) * zoom / 100;
 
     private void ResizePdf(DocumentPane pane)
     {
@@ -28,7 +29,7 @@ public sealed partial class MainWindow
         var pageHeight = pane.LastPage?.Height ?? 841.89f;
         var scale = PdfScale(pane, pageWidth, pageHeight);
         pane.PdfCanvas.Width = Math.Max(pane.PdfScroll.ActualWidth - 1, pageWidth * scale + 25);
-        pane.PdfCanvas.Height = Math.Max(pane.PdfScroll.ActualHeight - 1, pageHeight * scale + 25);
+        pane.PdfCanvas.Height = Math.Max(pane.PdfScroll.ActualHeight - 1, pageHeight * scale + PageOffset(pane) + 13);
     }
 
     private void DrawPdf(DocumentPane pane, CanvasControl sender, CanvasDrawEventArgs args)
@@ -53,7 +54,7 @@ public sealed partial class MainWindow
         }
 
         pane.RequestedPage = frame.Page;
-        pane.PageLabel.Text = $"{frame.Page + 1} de {frame.Count}";
+        pane.PageLabel.Text = $"Página {frame.Page + 1} de {frame.Count}";
         pane.PreviousPage.IsEnabled = !fileOperation && frame.Page > 0;
         pane.NextPage.IsEnabled = !fileOperation && frame.Page + 1 < frame.Count;
         var scale = PdfScale(pane, frame.Width, frame.Height);
@@ -64,13 +65,28 @@ public sealed partial class MainWindow
         }
 
         pane.PdfTransform = Matrix3x2.CreateScale(scale) * Matrix3x2.CreateTranslation(
-            ((float)sender.ActualWidth - frame.Width * scale) / 2, 12);
+            ((float)sender.ActualWidth - frame.Width * scale) / 2, PageOffset(pane));
         var drawing = args.DrawingSession;
         var original = drawing.Transform;
+        if (pane.View == DocumentView.Word)
+        {
+            var left = pane.PdfTransform.M31;
+            var width = frame.Width * scale;
+            var tickColor = ColorHelper.FromArgb(255, 118, 127, 143);
+            drawing.FillRectangle(left, 6, width, 17, ColorHelper.FromArgb(255, 255, 255, 255));
+            drawing.DrawLine(left, 23, left + width, 23, tickColor, 1);
+            for (var tick = 0; tick * 9 < frame.Width; tick++)
+            {
+                var x = left + tick * 9 * scale;
+                drawing.DrawLine(x, tick % 8 == 0 ? 9 : tick % 4 == 0 ? 13 : 17, x, 23, tickColor, 1);
+            }
+        }
         drawing.Transform = pane.PdfTransform;
         try
         {
             drawing.FillRectangle(new Rect(0, 0, frame.Width, frame.Height), Colors.White);
+            drawing.DrawRectangle(new Rect(0, 0, frame.Width, frame.Height),
+                ColorHelper.FromArgb(255, 214, 219, 228), 1 / scale);
             textFormat.FontSize = frame.FontSize;
             foreach (var row in frame.Rows)
             {

@@ -29,13 +29,16 @@ public sealed partial class MainWindow
 
     private void SetCodeText(DocumentPane pane, string source)
     {
-        if (WithLf(pane.Code.Text) == WithLf(source))
+        var projected = WithLf(source);
+        if (WithLf(pane.Code.Text) == projected)
         {
+            RefreshLineNumbers(pane, projected);
             return;
         }
         // WinUI can raise TextChanged after the assignment has returned.
-        pane.PendingCodeProjection = WithLf(source);
+        pane.PendingCodeProjection = projected;
         pane.Code.Text = source;
+        RefreshLineNumbers(pane, projected);
     }
 
     private void UpdateCodeActions(DocumentPane pane)
@@ -51,6 +54,7 @@ public sealed partial class MainWindow
     private void OnCodeChanged(DocumentPane pane)
     {
         var text = WithLf(pane.Code.Text);
+        RefreshLineNumbers(pane, text);
         var projected = pane.PendingCodeProjection;
         pane.PendingCodeProjection = null;
         if (projected == text || showExample)

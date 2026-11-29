@@ -227,6 +227,49 @@ pub unsafe extern "C" fn ts_doc_dispatch(
         } else if let Some(save) = message.payload_as_save_project() {
             texsync_io::save_project(&mut doc.0, Path::new(save.path()), save.title())
                 .map_err(format_error)?;
+        } else if message.payload_as_read_slides().is_some() {
+            let mut builder = FlatBufferBuilder::new();
+            let slides = texsync_io::slide_ranges(doc.0.text())
+                .map_err(format_error)?
+                .into_iter()
+                .map(|range| builder.create_string(&doc.0.text()[range]))
+                .collect::<Vec<_>>();
+            let slides = builder.create_vector(&slides);
+            let response = wire::SlideList::create(
+                &mut builder,
+                &wire::SlideListArgs {
+                    revision: doc.0.revision(),
+                    slides: Some(slides),
+                },
+            );
+            return Ok(finish_message(
+                builder,
+                wire::Payload::SlideList,
+                response.as_union_value(),
+            ));
+        } else if let Some(edit) = message.payload_as_edit_slide() {
+            if edit.revision() != doc.0.revision() {
+                return Err(TsResultCode::StaleRevision);
+            }
+            let slides = texsync_io::slide_ranges(doc.0.text()).map_err(format_error)?;
+            let range = slides
+                .get(edit.index() as usize)
+                .ok_or(TsResultCode::InvalidArg)?;
+            let text = edit.text().replace("\r\n", "\n").replace('\r', "\n");
+            if !texsync_io::is_slide_text(&text, edit.index() as usize + 1 < slides.len()) {
+                return Ok(change_response(
+                    &doc.0,
+                    None,
+                    None,
+                    Some(
+                        "Una diapositiva admite líneas individuales. Las líneas en blanco separan diapositivas en el editor visual.",
+                    ),
+                ));
+            }
+            doc.0
+                .replace_text(range.clone(), &text)
+                .ok_or(TsResultCode::InvalidArg)?;
+            return Ok(change_event(&doc.0, true));
         } else {
             return Err(TsResultCode::InvalidArg);
         }

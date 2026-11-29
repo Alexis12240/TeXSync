@@ -252,13 +252,13 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_PAYLOAD: u8 = 17;
+        pub const ENUM_MAX_PAYLOAD: u8 = 20;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_PAYLOAD: [Payload; 18] = [
+        pub const ENUM_VALUES_PAYLOAD: [Payload; 21] = [
             Payload::NONE,
             Payload::EditCommand,
             Payload::ChangeEvent,
@@ -277,6 +277,9 @@ pub mod te_xsync {
             Payload::ApplyLatex,
             Payload::OpenProject,
             Payload::SaveProject,
+            Payload::ReadSlides,
+            Payload::EditSlide,
+            Payload::SlideList,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -302,9 +305,12 @@ pub mod te_xsync {
             pub const ApplyLatex: Self = Self(15);
             pub const OpenProject: Self = Self(16);
             pub const SaveProject: Self = Self(17);
+            pub const ReadSlides: Self = Self(18);
+            pub const EditSlide: Self = Self(19);
+            pub const SlideList: Self = Self(20);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 17;
+            pub const ENUM_MAX: u8 = 20;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::NONE,
                 Self::EditCommand,
@@ -324,6 +330,9 @@ pub mod te_xsync {
                 Self::ApplyLatex,
                 Self::OpenProject,
                 Self::SaveProject,
+                Self::ReadSlides,
+                Self::EditSlide,
+                Self::SlideList,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -346,6 +355,9 @@ pub mod te_xsync {
                     Self::ApplyLatex => Some("ApplyLatex"),
                     Self::OpenProject => Some("OpenProject"),
                     Self::SaveProject => Some("SaveProject"),
+                    Self::ReadSlides => Some("ReadSlides"),
+                    Self::EditSlide => Some("EditSlide"),
+                    Self::SlideList => Some("SlideList"),
                     _ => None,
                 }
             }
@@ -3516,6 +3528,392 @@ pub mod te_xsync {
                 ds.finish()
             }
         }
+        pub enum ReadSlidesOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct ReadSlides<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for ReadSlides<'a> {
+            type Inner = ReadSlides<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> ReadSlides<'a> {
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                ReadSlides { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                _args: &'args ReadSlidesArgs,
+            ) -> flatbuffers::WIPOffset<ReadSlides<'bldr>> {
+                let mut builder = ReadSlidesBuilder::new(_fbb);
+                builder.finish()
+            }
+        }
+
+        impl flatbuffers::Verifiable for ReadSlides<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?.finish();
+                Ok(())
+            }
+        }
+        pub struct ReadSlidesArgs {}
+        impl<'a> Default for ReadSlidesArgs {
+            #[inline]
+            fn default() -> Self {
+                ReadSlidesArgs {}
+            }
+        }
+
+        pub struct ReadSlidesBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ReadSlidesBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> ReadSlidesBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                ReadSlidesBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<ReadSlides<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for ReadSlides<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("ReadSlides");
+                ds.finish()
+            }
+        }
+        pub enum EditSlideOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct EditSlide<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for EditSlide<'a> {
+            type Inner = EditSlide<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> EditSlide<'a> {
+            pub const VT_REVISION: flatbuffers::VOffsetT = 4;
+            pub const VT_INDEX: flatbuffers::VOffsetT = 6;
+            pub const VT_TEXT: flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                EditSlide { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args EditSlideArgs<'args>,
+            ) -> flatbuffers::WIPOffset<EditSlide<'bldr>> {
+                let mut builder = EditSlideBuilder::new(_fbb);
+                builder.add_revision(args.revision);
+                if let Some(x) = args.text {
+                    builder.add_text(x);
+                }
+                builder.add_index(args.index);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(EditSlide::VT_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn index(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(EditSlide::VT_INDEX, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn text(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(EditSlide::VT_TEXT, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for EditSlide<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<u32>("index", Self::VT_INDEX, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("text", Self::VT_TEXT, true)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct EditSlideArgs<'a> {
+            pub revision: u64,
+            pub index: u32,
+            pub text: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for EditSlideArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                EditSlideArgs {
+                    revision: 0,
+                    index: 0,
+                    text: None, // required field
+                }
+            }
+        }
+
+        pub struct EditSlideBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> EditSlideBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(EditSlide::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_index(&mut self, index: u32) {
+                self.fbb_.push_slot::<u32>(EditSlide::VT_INDEX, index, 0);
+            }
+            #[inline]
+            pub fn add_text(&mut self, text: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(EditSlide::VT_TEXT, text);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> EditSlideBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                EditSlideBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<EditSlide<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, EditSlide::VT_TEXT, "text");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for EditSlide<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("EditSlide");
+                ds.field("revision", &self.revision());
+                ds.field("index", &self.index());
+                ds.field("text", &self.text());
+                ds.finish()
+            }
+        }
+        pub enum SlideListOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct SlideList<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for SlideList<'a> {
+            type Inner = SlideList<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> SlideList<'a> {
+            pub const VT_REVISION: flatbuffers::VOffsetT = 4;
+            pub const VT_SLIDES: flatbuffers::VOffsetT = 6;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                SlideList { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args SlideListArgs<'args>,
+            ) -> flatbuffers::WIPOffset<SlideList<'bldr>> {
+                let mut builder = SlideListBuilder::new(_fbb);
+                builder.add_revision(args.revision);
+                if let Some(x) = args.slides {
+                    builder.add_slides(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(SlideList::VT_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn slides(&self) -> flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<
+                            flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>,
+                        >>(SlideList::VT_SLIDES, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for SlideList<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<&'_ str>>,
+                    >>("slides", Self::VT_SLIDES, true)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct SlideListArgs<'a> {
+            pub revision: u64,
+            pub slides: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>,
+                >,
+            >,
+        }
+        impl<'a> Default for SlideListArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                SlideListArgs {
+                    revision: 0,
+                    slides: None, // required field
+                }
+            }
+        }
+
+        pub struct SlideListBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> SlideListBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(SlideList::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_slides(
+                &mut self,
+                slides: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<&'b str>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(SlideList::VT_SLIDES, slides);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> SlideListBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                SlideListBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<SlideList<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, SlideList::VT_SLIDES, "slides");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for SlideList<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("SlideList");
+                ds.field("revision", &self.revision());
+                ds.field("slides", &self.slides());
+                ds.finish()
+            }
+        }
         pub enum MessageOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -3821,6 +4219,48 @@ pub mod te_xsync {
                     None
                 }
             }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_read_slides(&self) -> Option<ReadSlides<'a>> {
+                if self.payload_type() == Payload::ReadSlides {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { ReadSlides::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_edit_slide(&self) -> Option<EditSlide<'a>> {
+                if self.payload_type() == Payload::EditSlide {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { EditSlide::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_slide_list(&self) -> Option<SlideList<'a>> {
+                if self.payload_type() == Payload::SlideList {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { SlideList::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for Message<'_> {
@@ -3850,6 +4290,9 @@ pub mod te_xsync {
           Payload::ApplyLatex => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ApplyLatex>>("Payload::ApplyLatex", pos),
           Payload::OpenProject => v.verify_union_variant::<flatbuffers::ForwardsUOffset<OpenProject>>("Payload::OpenProject", pos),
           Payload::SaveProject => v.verify_union_variant::<flatbuffers::ForwardsUOffset<SaveProject>>("Payload::SaveProject", pos),
+          Payload::ReadSlides => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReadSlides>>("Payload::ReadSlides", pos),
+          Payload::EditSlide => v.verify_union_variant::<flatbuffers::ForwardsUOffset<EditSlide>>("Payload::EditSlide", pos),
+          Payload::SlideList => v.verify_union_variant::<flatbuffers::ForwardsUOffset<SlideList>>("Payload::SlideList", pos),
           _ => Ok(()),
         }
      })?
@@ -4077,6 +4520,36 @@ pub mod te_xsync {
                     }
                     Payload::SaveProject => {
                         if let Some(x) = self.payload_as_save_project() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::ReadSlides => {
+                        if let Some(x) = self.payload_as_read_slides() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::EditSlide => {
+                        if let Some(x) = self.payload_as_edit_slide() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::SlideList => {
+                        if let Some(x) = self.payload_as_slide_list() {
                             ds.field("payload", &x)
                         } else {
                             ds.field(

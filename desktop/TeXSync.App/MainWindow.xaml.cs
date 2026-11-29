@@ -47,6 +47,11 @@ public sealed partial class MainWindow : Window
         pane.Editor.GotFocus += (_, _) => activeEditor = pane;
         pane.Editor.TextChanged += (_, _) => OnEditorChanged(pane);
         pane.Code.TextChanged += (_, _) => OnCodeChanged(pane);
+        pane.Code.Loaded += (_, _) => ConnectCodeScroll(pane);
+        pane.Code.SelectionChanged += (_, _) => UpdateCodePosition(pane);
+        pane.SlidePicker.SelectionChanged += (_, _) => OnSlideSelection(pane);
+        pane.SlideScroll.SizeChanged += (_, _) => SizeSlide(pane);
+        pane.EditSlideButton.Click += (_, _) => OnEditSlide(pane);
         pane.ApplyCode.Click += OnApplyCode;
         pane.DiscardCode.Click += OnDiscardCode;
         pane.PdfCanvas.Draw += (sender, args) => DrawPdf(pane, sender, args);
@@ -92,6 +97,7 @@ public sealed partial class MainWindow : Window
 
     private void RefreshPanelsAfterEdit()
     {
+        presentation = null;
         foreach (var pane in panes)
         {
             if (pane.View != DocumentView.Visual)
@@ -151,7 +157,7 @@ public sealed partial class MainWindow : Window
             var text = await Task.Run(() => document.ImportOfficeText(path));
             if (!closed)
             {
-                await ShowWorkingDocument(path.Split('\\', '/')[^1], text);
+                await ShowWorkingDocument(DocumentFileName.TitleFromPath(path), text);
                 if (closed)
                 {
                     return;
@@ -175,10 +181,12 @@ public sealed partial class MainWindow : Window
         projectChanged = false;
         FileStatus.Text = "";
         activeEditor = null;
+        presentation = null;
         foreach (var pane in panes)
         {
             pane.RequestedPage = 0;
             pane.LastPage = null;
+            pane.SelectedSlide = 0;
         }
         UpdateEditors(text);
         await RefreshAcademicList();
@@ -223,7 +231,7 @@ public sealed partial class MainWindow : Window
         }
         await RunFileOperation(async () =>
         {
-            var picker = new FileSavePicker(AppWindow.Id) { SuggestedFileName = "Documento TeXSync" };
+            var picker = new FileSavePicker(AppWindow.Id) { SuggestedFileName = SuggestedName(extension) };
             var label = extension switch
             {
                 ".docx" => "Documento de Word",
@@ -304,11 +312,13 @@ public sealed partial class MainWindow : Window
         ExportOffice.IsEnabled = !fileOperation;
         ExportWord.IsEnabled = ExportPresentation.IsEnabled = ExportPdf.IsEnabled = showExample || academicCount == 0;
         DocumentTitle.IsReadOnly = fileOperation;
+        RenameTitle.IsEnabled = !fileOperation;
         foreach (var pane in panes)
         {
             pane.InsertButton.IsEnabled = !fileOperation;
             pane.Editor.IsReadOnly = fileOperation;
             pane.EditorBlocks.IsHitTestVisible = !fileOperation;
+            pane.EditSlideButton.IsEnabled = !fileOperation && !showExample;
             UpdateCodeActions(pane);
         }
     }

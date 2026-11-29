@@ -3,11 +3,13 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.Windows.Storage.Pickers;
+using TeXSync.Interop;
 
 namespace TeXSync.App;
 
 public sealed partial class MainWindow
 {
+    private const string ProjectSavedMessage = "Proyecto guardado.";
     private string? projectPath;
     private bool projectChanged;
     private bool closePrompt;
@@ -17,6 +19,10 @@ public sealed partial class MainWindow
 
     private void MarkProjectChanged()
     {
+        if (FileStatus.Text == ProjectSavedMessage)
+        {
+            FileStatus.Text = "";
+        }
         projectChanged = true;
         UpdateProjectStatus();
     }
@@ -29,6 +35,15 @@ public sealed partial class MainWindow
         StatusDot.Fill = showExample || !ProjectHasUnsavedChanges && projectPath is not null
             ? Brush(15, 118, 110)
             : ProjectHasUnsavedChanges ? Brush(180, 83, 9) : muted;
+        ProjectFileName.Text = projectPath is { } path
+            ? $"Archivo: {DocumentFileName.DisplayName(path)}" : "Sin archivo de proyecto";
+        ToolTipService.SetToolTip(HeaderStatus, showExample ? null : ProjectFileName.Text);
+    }
+
+    private void OnRenameTitle(object sender, RoutedEventArgs args)
+    {
+        DocumentTitle.Focus(FocusState.Programmatic);
+        DocumentTitle.SelectAll();
     }
 
     private async void OnOpenProject(object sender, RoutedEventArgs args)
@@ -85,7 +100,7 @@ public sealed partial class MainWindow
         var path = projectPath;
         if (choosePath || path is null)
         {
-            var picker = new FileSavePicker(AppWindow.Id) { SuggestedFileName = "Proyecto TeXSync" };
+            var picker = new FileSavePicker(AppWindow.Id) { SuggestedFileName = SuggestedName(".tsync") };
             picker.FileTypeChoices.Add("Proyecto TeXSync", new List<string> { ".tsync" });
             var selected = await picker.PickSaveFileAsync();
             if (closed || selected is null)
@@ -103,8 +118,15 @@ public sealed partial class MainWindow
         projectPath = path;
         projectChanged = false;
         UpdateProjectStatus();
-        FileStatus.Text = "Proyecto guardado.";
+        FileStatus.Text = ProjectSavedMessage;
         return true;
+    }
+
+    private string SuggestedName(string extension)
+    {
+        var title = DocumentFileName.Suggest(workingTitle);
+        return title.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
+            ? title[..^extension.Length].TrimEnd(' ', '.') : title;
     }
 
     private async void OnWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)

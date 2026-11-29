@@ -1,0 +1,140 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using TeXSync.Interop;
+
+namespace TeXSync.App;
+
+public sealed partial class MainWindow
+{
+    private PresentationSlides? presentation;
+    private bool updatingSlidePicker;
+
+    private sealed record SlideThumbnail(string Number, string Preview)
+    {
+        public override string ToString() => $"Diapositiva {Number}: {Preview}";
+    }
+
+    private void RefreshSlides(DocumentPane pane)
+    {
+        IReadOnlyList<string> slides;
+        if (showExample)
+        {
+            slides = [exampleBlocks[0], exampleBlocks[2]];
+        }
+        else
+        {
+            try
+            {
+                presentation ??= document.ReadPresentation();
+                slides = presentation.Slides;
+            }
+            catch (InvalidOperationException error)
+            {
+                pane.SlidePicker.ItemsSource = null;
+                pane.SlideStage.Child = null;
+                pane.EditSlideButton.IsEnabled = false;
+                pane.SlideStatus.Text = "Presentación no disponible";
+                FileStatus.Text = error.Message;
+                return;
+            }
+        }
+
+        if (!ReferenceEquals(pane.SlideTexts, slides))
+        {
+            pane.SlideTexts = slides;
+            updatingSlidePicker = true;
+            try
+            {
+                pane.SlidePicker.ItemsSource = slides.Select((text, index) =>
+                    new SlideThumbnail((index + 1).ToString(), text.Split('\n', 2)[0])).ToArray();
+                pane.SlidePicker.SelectedIndex = Math.Clamp(pane.SelectedSlide, 0, slides.Count - 1);
+                pane.SelectedSlide = pane.SlidePicker.SelectedIndex;
+            }
+            finally
+            {
+                updatingSlidePicker = false;
+            }
+        }
+        RenderSlide(pane);
+    }
+
+    private void OnSlideSelection(DocumentPane pane)
+    {
+        if (!updatingSlidePicker && pane.SlidePicker.SelectedIndex >= 0)
+        {
+            pane.SelectedSlide = pane.SlidePicker.SelectedIndex;
+            RenderSlide(pane);
+        }
+    }
+
+    private void SizeSlide(DocumentPane pane)
+    {
+        var fit = Math.Min(680, Math.Min(pane.SlideScroll.ActualWidth - 30,
+            (pane.SlideScroll.ActualHeight - 30) * 16 / 9));
+        pane.SlideStage.Width = Math.Max(1, fit * zoom / 100);
+        pane.SlideStage.Height = pane.SlideStage.Width * 9 / 16;
+    }
+
+    private void RenderSlide(DocumentPane pane)
+    {
+        if (pane.SlideTexts is not { } slides || pane.SelectedSlide < 0 || pane.SelectedSlide >= slides.Count)
+        {
+            return;
+        }
+        var index = pane.SelectedSlide;
+        var body = new StackPanel { Spacing = 13 };
+        if (showExample)
+        {
+            body.Children.Add(Label(DocumentTitle.Text, 28, accent, bold: true));
+            body.Children.Add(Rule());
+            body.Children.Add(ExampleBlockCard(index * 2, 1.5, onPaper: true));
+            body.Children.Add(ExampleBlockCard(index * 2 + 1, 1.5, onPaper: true));
+        }
+        else
+        {
+            body.Children.Add(Label(slides[index], 29, ink));
+        }
+        var frame = Frame(body, white, new Thickness(53), border: true);
+        frame.Width = 960;
+        frame.Height = 540;
+        frame.CornerRadius = new CornerRadius(2);
+        frame.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, 960, 540) };
+        pane.SlideStage.Child = frame;
+        pane.SlideStatus.Text = $"Diapositiva {index + 1} de {slides.Count}";
+        pane.EditSlideButton.Visibility = VisibilityFor(!showExample);
+        pane.EditSlideButton.IsEnabled = !fileOperation && !showExample;
+        SizeSlide(pane);
+    }
+
+    private async void OnEditSlide(DocumentPane pane)
+    {
+        var index = pane.SelectedSlide;
+        if (showExample || presentation is not { } snapshot || index < 0 || index >= snapshot.Slides.Count)
+        {
+            return;
+        }
+        await RunFileOperation(async () =>
+        {
+            var text = new TextBox
+            {
+                Text = snapshot.Slides[index], AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
+                MinHeight = 110, MaxHeight = 280, Header = "Texto de la diapositiva",
+            };
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Root.XamlRoot, Title = $"Editar diapositiva {index + 1}",
+                Content = text, PrimaryButtonText = "Aplicar", CloseButtonText = "Cancelar",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary && !closed)
+            {
+                var changed = document.EditPresentationSlide(snapshot.Revision, (uint)index, text.Text);
+                UpdateEditors(changed);
+                MarkProjectChanged();
+                RefreshPanelsAfterEdit();
+                FileStatus.Text = "Diapositiva actualizada.";
+            }
+        });
+    }
+}

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::io::{self, Read, Seek};
+use std::ops::Range;
 use std::path::Path;
 
 use roxmltree::Node;
@@ -23,6 +24,28 @@ const PRESENTATION_CONTENT_TYPE: &str =
     "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml";
 const MAX_SLIDES: usize = 2_048;
 const MAX_SLIDE_XML_BYTES: usize = 64 * 1024 * 1024;
+const SLIDE_BREAK: &str = "\n\n";
+
+pub fn slide_ranges(text: &str) -> io::Result<Vec<Range<usize>>> {
+    if text.len() > MAX_SLIDE_XML_BYTES {
+        return Err(invalid("presentation exceeds the size limit"));
+    }
+    let mut ranges = Vec::new();
+    let mut position = 0;
+    for slide in text.split(SLIDE_BREAK) {
+        if ranges.len() == MAX_SLIDES {
+            return Err(invalid("presentation exceeds the slide limit"));
+        }
+        let end = position + slide.len();
+        ranges.push(position..end);
+        position = end + SLIDE_BREAK.len();
+    }
+    Ok(ranges)
+}
+
+pub fn is_slide_text(text: &str, followed_by_slide: bool) -> bool {
+    !text.contains(SLIDE_BREAK) && !(followed_by_slide && text.ends_with('\n'))
+}
 
 pub(super) fn import_pptx(path: &Path) -> io::Result<String> {
     read_pptx(open_package(path)?)
@@ -89,7 +112,7 @@ fn read_pptx(reader: impl Read + Seek) -> io::Result<String> {
             return Err(invalid("PowerPoint slides exceed the XML size limit"));
         }
         if index != 0 {
-            text.push_str("\n\n");
+            text.push_str(SLIDE_BREAK);
         }
         append_slide_text(&slide, &mut text)?;
     }

@@ -109,7 +109,11 @@ table ApplyLatex {
 table OpenProject { path:string (required); }
 table SaveProject { path:string (required); title:string (required); }
 
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject }
+table ReadSlides {}
+table EditSlide { revision:ulong; index:uint; text:string (required); }
+table SlideList { revision:ulong; slides:[string] (required); }
+
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList }
 
 table Message (fs_serializer:"Lazy") {
   payload:Payload (required);

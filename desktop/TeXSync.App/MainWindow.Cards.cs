@@ -42,23 +42,16 @@ public sealed partial class MainWindow
             return;
         }
 
-        var slate = mode == DocumentView.PowerPoint;
         var word = mode == DocumentView.Word;
-        var color = slate ? Brush(180, 83, 9) : word ? accent : Brush(15, 118, 110);
-        var badge = slate ? "Presentación PowerPoint (.pptx)" : word ? "Documento Microsoft Word (.docx)" : "Vista PDF Tipográfica (.pdf)";
-        var badgeContent = Label($"{badge} · {(showExample ? "Ejemplo" : "Vista conceptual")}", 11.5, color);
+        var color = word ? accent : Brush(15, 118, 110);
+        var badge = word ? "Documento Word (.docx)" : "Vista PDF (.pdf)";
+        var badgeContent = Label($"{badge} · {(showExample ? "Ejemplo" : "Contenido del documento")}", 11.5, color);
         badgeContent.TextAlignment = TextAlignment.Center;
-        var badgeFrame = Frame(badgeContent, slate ? Brush(254, 243, 199) : word ? Brush(219, 234, 254) : Brush(204, 251, 241),
+        var badgeFrame = Frame(badgeContent, word ? Brush(219, 234, 254) : Brush(204, 251, 241),
             new Thickness(10, 4, 10, 4), border: false);
         badgeFrame.HorizontalAlignment = HorizontalAlignment.Center;
         badgeFrame.CornerRadius = new CornerRadius(15);
         pane.Cards.Children.Add(badgeFrame);
-
-        if (slate)
-        {
-            RenderSlides(pane, scale);
-            return;
-        }
 
         var page = new StackPanel { Spacing = 14 * scale };
         var title = Label(DocumentTitle.Text, 22 * scale, ink, bold: true, serif: !word);
@@ -95,32 +88,6 @@ public sealed partial class MainWindow
         paper.MaxWidth = 640 * scale;
         paper.MinHeight = 420 * scale;
         pane.Cards.Children.Add(paper);
-    }
-
-    private void RenderSlides(DocumentPane pane, double scale)
-    {
-        var slideWidth = Math.Min(660 * scale, Math.Max(180, pane.CardsView.ActualWidth - 63) * scale);
-        var groups = showExample ? 2 : 1;
-        for (var slide = 0; slide < groups; slide++)
-        {
-            var content = new StackPanel { Spacing = 10 * scale };
-            content.Children.Add(Label(DocumentTitle.Text, 12 * scale, Brush(180, 83, 9), bold: true));
-            content.Children.Add(Rule());
-            if (showExample)
-            {
-                var first = slide * 2;
-                content.Children.Add(ExampleBlockCard(first, scale, onPaper: true));
-                content.Children.Add(ExampleBlockCard(first + 1, scale, onPaper: true));
-            }
-            else
-            {
-                content.Children.Add(Label(LeftPane.Editor.Text, 15 * scale, ink));
-            }
-            var paper = Frame(content, white, new Thickness(18 * scale));
-            paper.MinHeight = slideWidth * 9 / 16;
-            paper.MaxWidth = 660 * scale;
-            pane.Cards.Children.Add(paper);
-        }
     }
 
     private Border ExampleBlockCard(int index, double scale, bool onPaper = false, bool serif = false)

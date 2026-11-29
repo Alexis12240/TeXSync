@@ -25,21 +25,31 @@
                         </StackPanel>
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                <MenuFlyoutItem x:Name="InsertSection" x:FieldModifier="internal" Text="Nueva sección"/>
-                                <MenuFlyoutItem x:Name="InsertFigure" x:FieldModifier="internal" Text="Figura"/>
-                                <MenuFlyoutItem x:Name="InsertEquation" x:FieldModifier="internal" Text="Ecuación"/>
-                                <MenuFlyoutItem x:Name="InsertCitation" x:FieldModifier="internal" Text="Cita bibliográfica"/>
+                                <MenuFlyoutItem x:Name="InsertSection" x:FieldModifier="internal" Text="Nueva sección">
+                                    <MenuFlyoutItem.Icon><SymbolIcon Symbol="Page"/></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem x:Name="InsertFigure" x:FieldModifier="internal" Text="Figura">
+                                    <MenuFlyoutItem.Icon><SymbolIcon Symbol="Pictures"/></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem x:Name="InsertEquation" x:FieldModifier="internal" Text="Ecuación">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="∑" FontFamily="Segoe UI" FontSize="15"/></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem x:Name="InsertCitation" x:FieldModifier="internal" Text="Cita bibliográfica">
+                                    <MenuFlyoutItem.Icon><SymbolIcon Symbol="Library"/></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
-                    <Button x:Name="SwapButton" x:FieldModifier="internal" Content="⇄" Padding="6,1" MinHeight="27" Background="Transparent"
-                        BorderThickness="0" AutomationProperties.Name="Intercambiar paneles" ToolTipService.ToolTip="Intercambiar paneles"/>
+                    <Button x:Name="SwapButton" x:FieldModifier="internal" Padding="6,1" MinHeight="27" Background="Transparent"
+                        BorderThickness="0" AutomationProperties.Name="Intercambiar paneles" ToolTipService.ToolTip="Intercambiar paneles">
+                        <SymbolIcon Symbol="Switch"/>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>
         <Grid Grid.Row="1">
             <Grid x:Name="CodeView" x:FieldModifier="internal" Background="#FAFBFD" Visibility="Collapsed">
-                <Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="*"/><RowDefinition Height="25"/></Grid.RowDefinitions>
                 <Border Background="White" BorderBrush="#E2E5EC" BorderThickness="0,0,0,1" Padding="12,0">
                     <Grid ColumnSpacing="4">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -52,16 +62,37 @@
                         </StackPanel>
                     </Grid>
                 </Border>
-                <TextBox x:Name="Code" x:FieldModifier="internal" Grid.Row="1" Background="Transparent" BorderThickness="0"
-                    Padding="19,14" IsReadOnly="True" IsSpellCheckEnabled="False" AcceptsReturn="True" FontFamily="Cascadia Mono" FontSize="12.5"
-                    TextWrapping="Wrap" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
-                    AutomationProperties.Name="Código LaTeX"/>
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="52"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Border Background="#EEF0F4" BorderBrush="#E2E5EC" BorderThickness="0,0,1,0">
+                        <ScrollViewer x:Name="CodeGutter" x:FieldModifier="internal" IsHitTestVisible="False"
+                            VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled"
+                            HorizontalScrollBarVisibility="Disabled" AutomationProperties.AccessibilityView="Raw">
+                            <TextBlock x:Name="LineNumbers" x:FieldModifier="internal" Margin="3,12,10,24"
+                                TextAlignment="Right" FontFamily="Cascadia Mono" FontSize="12.5" Foreground="#52525B"/>
+                        </ScrollViewer>
+                    </Border>
+                    <TextBox x:Name="Code" x:FieldModifier="internal" Grid.Column="1" Background="#FAFBFD" BorderThickness="0"
+                        Padding="12,12" IsReadOnly="True" IsSpellCheckEnabled="False" AcceptsReturn="True" FontFamily="Cascadia Mono" FontSize="12.5"
+                        TextWrapping="NoWrap" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                        AutomationProperties.Name="Código LaTeX"/>
+                </Grid>
+                <Border Grid.Row="2" Padding="9,0" Background="#EEF0F4" BorderBrush="#E2E5EC" BorderThickness="0,1,0,0">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="LaTeX" VerticalAlignment="Center" FontSize="11" Foreground="#1E40AF"/>
+                        <TextBlock x:Name="CodePosition" x:FieldModifier="internal" Grid.Column="1" Text="Línea 1, columna 1"
+                            VerticalAlignment="Center" FontSize="11" Foreground="#52525B"/>
+                    </Grid>
+                </Border>
             </Grid>
             <ScrollViewer x:Name="CardsView" x:FieldModifier="internal" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                 Visibility="Collapsed" Background="#F6F7F9">
                 <StackPanel x:Name="Cards" x:FieldModifier="internal" Padding="23,22" Spacing="12" HorizontalAlignment="Stretch"/>
             </ScrollViewer>
-            <Grid x:Name="EditorView" x:FieldModifier="internal" Background="White" Visibility="Collapsed">
+            <Border x:Name="EditorView" x:FieldModifier="internal" Background="White" Margin="16,15,16,0"
+                MaxWidth="750" BorderBrush="#E2E5EC" BorderThickness="1" Visibility="Collapsed">
+              <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <TextBox x:Name="Editor" x:FieldModifier="internal" Margin="24,18" Background="Transparent" BorderThickness="0"
                     FontFamily="Georgia" FontSize="16" TextWrapping="Wrap" AcceptsReturn="True"
@@ -71,7 +102,8 @@
                     VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                     <StackPanel x:Name="EditorBlocks" x:FieldModifier="internal" Margin="24,0,24,16" Spacing="8"/>
                 </ScrollViewer>
-            </Grid>
+              </Grid>
+            </Border>
             <Grid x:Name="PdfView" x:FieldModifier="internal" Visibility="Collapsed">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="7" Margin="0,6,0,1">
@@ -85,6 +117,40 @@
                     HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                     <canvas:CanvasControl x:Name="PdfCanvas" x:FieldModifier="internal" AutomationProperties.Name="Vista PDF del documento"/>
                 </ScrollViewer>
+            </Grid>
+            <Grid x:Name="SlidesView" x:FieldModifier="internal" Visibility="Collapsed" Background="#EEF0F4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="87"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border BorderBrush="#E2E5EC" BorderThickness="0,0,1,0" Background="#FAFBFD">
+                    <ListView x:Name="SlidePicker" x:FieldModifier="internal" SelectionMode="Single" Padding="3,4"
+                        AutomationProperties.Name="Diapositivas">
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <Border Width="62" Height="36" Padding="3" BorderBrush="#C9CFDB" BorderThickness="1"
+                                    CornerRadius="2" Background="White" Margin="0,3">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Number}" FontSize="8" FontWeight="SemiBold" Foreground="#1E40AF"/>
+                                        <TextBlock Text="{Binding Preview}" FontSize="7" MaxLines="1" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Border>
+                <Grid Grid.Column="1">
+                    <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <Grid Padding="8,0" ColumnSpacing="4">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="SlideStatus" x:FieldModifier="internal" TextTrimming="CharacterEllipsis" FontSize="11.5" VerticalAlignment="Center"/>
+                        <Button x:Name="EditSlideButton" x:FieldModifier="internal" Grid.Column="1" Content="Editar"
+                            AutomationProperties.Name="Editar diapositiva" ToolTipService.ToolTip="Editar texto de esta diapositiva"
+                            FontSize="12" Padding="6,2" MinHeight="25" VerticalAlignment="Center"/>
+                    </Grid>
+                    <ScrollViewer x:Name="SlideScroll" x:FieldModifier="internal" Grid.Row="1"
+                        VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                        <Viewbox x:Name="SlideStage" x:FieldModifier="internal" Margin="12" HorizontalAlignment="Center"
+                            VerticalAlignment="Center" Stretch="Uniform"/>
+                    </ScrollViewer>
+                </Grid>
             </Grid>
         </Grid>
     </Grid>

@@ -15,6 +15,7 @@ mod storage;
 
 pub use latex::{apply_latex, export_latex, latex_source, save_latex};
 pub use pdf::{PdfGlyph, PdfLine, export_pdf, save_pdf};
+pub use pptx::{is_slide_text, slide_ranges};
 pub use project::{open_project, save_project};
 
 #[derive(Clone, Copy, PartialEq, Eq)]

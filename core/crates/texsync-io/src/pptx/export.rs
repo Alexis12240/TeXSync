@@ -5,7 +5,7 @@ use texsync_ir::Document;
 use zip::ZipWriter;
 
 use super::{
-    DRAWING_NS, MAX_SLIDE_XML_BYTES, MAX_SLIDES, PRESENTATION_CONTENT_TYPE, PRESENTATION_NS,
+    DRAWING_NS, MAX_SLIDE_XML_BYTES, PRESENTATION_CONTENT_TYPE, PRESENTATION_NS, slide_ranges,
 };
 use crate::office::{
     CONTENT_NS, MAX_XML_BYTES, OFFICE_REL_NS, REL_NS, invalid, push_xml_char, write_part, zip_error,
@@ -17,14 +17,8 @@ const MASTER_MAP: &str = r#"<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" ac
 const MASTER_MAPPING: &str = "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>";
 
 pub(crate) fn write<W: Write + Seek>(document: &Document, output: W) -> io::Result<W> {
-    if document.text().len() > MAX_SLIDE_XML_BYTES {
-        return Err(invalid("PowerPoint export exceeds the size limit"));
-    }
-    let slides = document.text().split("\n\n");
-    let slide_count = slides.clone().count();
-    if slide_count > MAX_SLIDES {
-        return Err(invalid("PowerPoint export exceeds the slide limit"));
-    }
+    let slides = slide_ranges(document.text())?;
+    let slide_count = slides.len();
 
     let mut archive = ZipWriter::new(output);
     write_part(
@@ -54,9 +48,9 @@ pub(crate) fn write<W: Write + Seek>(document: &Document, output: W) -> io::Resu
         "presProps.xml",
     );
     let mut slide_xml_bytes = 0;
-    for (index, text) in slides.enumerate() {
+    for (index, range) in slides.into_iter().enumerate() {
         let number = index + 1;
-        let slide_xml = make_slide(text)?;
+        let slide_xml = make_slide(&document.text()[range])?;
         slide_xml_bytes += slide_xml.len();
         if slide_xml_bytes > MAX_SLIDE_XML_BYTES {
             return Err(invalid(

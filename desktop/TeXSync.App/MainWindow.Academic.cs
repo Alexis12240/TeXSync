@@ -199,6 +199,7 @@ public sealed partial class MainWindow
         }
         FileStatus.Text = status;
         MarkProjectChanged();
+        presentation = null;
         await RefreshAcademicList();
         if (!closed)
         {

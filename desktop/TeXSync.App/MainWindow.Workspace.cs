@@ -254,16 +254,21 @@ public sealed partial class MainWindow
     private void RefreshPane(DocumentPane pane)
     {
         var mode = pane.View;
+        var pageLayout = !showExample && (mode == DocumentView.Pdf || mode == DocumentView.Word && academicCount == 0);
         pane.CodeView.Visibility = VisibilityFor(mode == DocumentView.Latex);
         pane.EditorView.Visibility = VisibilityFor(!showExample && mode == DocumentView.Visual);
-        pane.PdfView.Visibility = VisibilityFor(!showExample && mode == DocumentView.Pdf);
-        pane.CardsView.Visibility = VisibilityFor(mode is DocumentView.Word or DocumentView.PowerPoint ||
+        pane.PdfView.Visibility = VisibilityFor(pageLayout);
+        pane.CardsView.Visibility = VisibilityFor((mode == DocumentView.Word && !pageLayout) ||
             (showExample && mode is DocumentView.Visual or DocumentView.Pdf));
+        pane.SlidesView.Visibility = VisibilityFor(mode == DocumentView.PowerPoint);
         pane.InsertButton.Visibility = VisibilityFor(ReferenceEquals(pane, LeftPane) || mode == DocumentView.Visual);
 
         if (mode == DocumentView.Latex)
         {
             pane.Code.FontSize = 12.5 * zoom / 100;
+            pane.LineNumbers.FontSize = pane.Code.FontSize;
+            pane.Code.ApplyTemplate();
+            ConnectCodeScroll(pane);
             RefreshCode(pane);
         }
         if (pane.CardsView.Visibility == Visibility.Visible)
@@ -272,8 +277,14 @@ public sealed partial class MainWindow
         }
         if (pane.PdfView.Visibility == Visibility.Visible)
         {
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pane.PdfCanvas,
+                mode == DocumentView.Word ? "Hoja Word editable" : "Vista PDF del documento");
             ResizePdf(pane);
             pane.PdfCanvas.Invalidate();
+        }
+        if (pane.SlidesView.Visibility == Visibility.Visible)
+        {
+            RefreshSlides(pane);
         }
         pane.Editor.FontSize = 16.0 * zoom / 100;
     }

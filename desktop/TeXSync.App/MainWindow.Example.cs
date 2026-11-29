@@ -74,6 +74,10 @@ public sealed partial class MainWindow
             {
                 RenderCards(pane);
             }
+            if (pane.SlidesView.Visibility == Visibility.Visible)
+            {
+                RenderSlide(pane);
+            }
         }
         RenderNavigation();
         RenderComments();

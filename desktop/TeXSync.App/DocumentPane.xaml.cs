@@ -21,4 +21,8 @@ public sealed partial class DocumentPane : UserControl
     internal Matrix3x2 PdfTransform { get; set; }
     internal string? PendingCodeProjection { get; set; }
     internal string? PendingEditorProjection { get; set; }
+    internal ScrollViewer? CodeScroll { get; set; }
+    internal int CodeLineCount { get; set; }
+    internal IReadOnlyList<string>? SlideTexts { get; set; }
+    internal int SelectedSlide { get; set; }
 }
