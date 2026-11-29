@@ -32,7 +32,7 @@ public sealed class PdfTests
         try
         {
             var output = Path.Combine(directory.FullName, "documento.pdf");
-            document.SaveOfficeText(output);
+            document.SaveDocument(output);
             var file = await StorageFile.GetFileFromPathAsync(output);
             var pdf = await PdfDocument.LoadFromFileAsync(file);
             Assert.Equal(changed.Count, pdf.PageCount);
@@ -55,11 +55,11 @@ public sealed class PdfTests
         {
             var output = Path.Combine(directory.FullName, "documento.pdf");
             document.SetText("Texto de prueba");
-            document.SaveOfficeText(output);
+            document.SaveDocument(output);
             var previous = File.ReadAllBytes(output);
 
             document.SetText("Carácter sin fuente: 🐢");
-            Assert.Throws<InvalidOperationException>(() => document.SaveOfficeText(output));
+            Assert.Throws<InvalidOperationException>(() => document.SaveDocument(output));
             Assert.Equal(previous, File.ReadAllBytes(output));
         }
         finally

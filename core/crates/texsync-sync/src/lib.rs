@@ -107,4 +107,27 @@ mod tests {
         assert_eq!(a.text(), "propio");
         assert_eq!(a.frontier(), before);
     }
+
+    #[test]
+    fn academic_content_keeps_its_position_across_replica_text_edits() {
+        use texsync_ir::{AcademicBlock, Formula};
+
+        let mut a = Document::default();
+        a.set_text("Este texto");
+        let mut b = a.fork();
+        let formula = AcademicBlock::Equation(Formula::Expression("E = mc²".into()));
+        a.insert_academic("Este ".len(), formula.clone()).unwrap();
+        b.replace_text(0..0, "Aquí: ").unwrap();
+        let from_a = missing_delta(&mut a, &b.frontier()).unwrap();
+        let from_b = missing_delta(&mut b, &a.frontier()).unwrap();
+        integrate_delta(&mut a, &from_b).unwrap();
+        integrate_delta(&mut b, &from_a).unwrap();
+
+        for replica in [&a, &b] {
+            let entry = &replica.academic()[0];
+            assert_eq!(entry.block, formula);
+            assert_eq!(entry.position, "Aquí: Este ".len());
+        }
+        assert_eq!(a.frontier(), b.frontier());
+    }
 }

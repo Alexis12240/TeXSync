@@ -1,4 +1,5 @@
 attribute "fs_serializer";
+attribute "fs_vector";
 
 namespace TeXSync.Protocol;
 
@@ -11,7 +12,7 @@ table ChangeEvent {
   document_text:string;
 }
 
-enum DocumentFormat:uint { Unknown = 0, Docx = 1, Pptx = 2, Pdf = 3 }
+enum DocumentFormat:uint { Unknown = 0, Docx = 1, Pptx = 2, Pdf = 3, LatexProject = 4 }
 
 table ImportDocument {
   path:string (required);
@@ -73,7 +74,32 @@ table ReplaceText {
   text:string (required);
 }
 
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText }
+enum AcademicKind:ubyte { Unknown = 0, Figure, Equation, Citation, Fraction, SquareRoot }
+
+table InsertAcademic {
+  kind:AcademicKind;
+  position:uint;
+  primary:string (required);
+  secondary:string;
+  year:string;
+  path:string;
+}
+
+table RemoveAcademic { index:uint; }
+table ReadAcademic {}
+table ReadLatex {}
+
+table AcademicEntry {
+  kind:AcademicKind;
+  primary:string (required);
+  secondary:string;
+  year:string;
+  image:[ubyte] (fs_vector:"ReadOnlyMemory");
+}
+
+table AcademicContent { entries:[AcademicEntry] (required); }
+
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent }
 
 table Message (fs_serializer:"Lazy") {
   payload:Payload (required);

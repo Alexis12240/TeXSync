@@ -6,11 +6,13 @@ use std::path::Path;
 use texsync_ir::Document;
 
 mod docx;
+mod latex;
 mod office;
 mod pdf;
 mod pptx;
 mod storage;
 
+pub use latex::{export_latex, latex_source, save_latex};
 pub use pdf::{PdfGlyph, PdfLine, export_pdf, save_pdf};
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -44,10 +44,10 @@ public sealed class AbiTests
             using var reader = new DocumentSession();
             const string text = "Introducción 🐢\n\nA & B\tC";
             source.SetText(text);
-            source.SaveOfficeText(original);
+            source.SaveDocument(original);
             Assert.Equal(text, reader.ImportOfficeText(original));
             reader.SetText(text + "\nConclusiones");
-            reader.SaveOfficeText(edited);
+            reader.SaveDocument(edited);
             Assert.Equal(text, source.ImportOfficeText(original));
             Assert.Equal(text + "\nConclusiones", source.ImportOfficeText(edited));
         }

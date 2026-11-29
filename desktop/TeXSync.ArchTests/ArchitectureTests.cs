@@ -1,4 +1,5 @@
 using NetArchTest.Rules;
+using Mono.Cecil;
 using TeXSync.App;
 using Xunit;
 
@@ -12,11 +13,22 @@ public sealed class ArchitectureTests
         var result = Types.InAssembly(typeof(MainWindow).Assembly)
             .ShouldNot()
             .HaveDependencyOnAny(
-                "System.IO", "Windows.Storage", "Microsoft.Data.Sqlite", "SQLite",
+                "System.IO", "Microsoft.Data.Sqlite", "SQLite",
                 "System.Net", "Windows.Networking", "DocumentFormat.OpenXml",
                 "FlatSharp", "TeXSync.Protocol", "TeXSync.Interop.NativeMethods")
             .GetResult();
 
         Assert.True(result.IsSuccessful, string.Join(", ", result.FailingTypeNames ?? []));
+
+        // Figure thumbnails decode in memory. File access stays in Rust.
+        using var app = ModuleDefinition.ReadModule(typeof(MainWindow).Assembly.Location);
+        var storageTypes = app.GetTypeReferences().Where(type => type.Namespace.StartsWith("Windows.Storage",
+            StringComparison.Ordinal) && type.FullName is not (
+                "Windows.Storage.Streams.InMemoryRandomAccessStream" or
+                "Windows.Storage.Streams.DataWriter" or
+                "Windows.Storage.Streams.IRandomAccessStream" or
+                "Windows.Storage.Streams.IOutputStream" or
+                "Windows.Storage.Streams.DataWriterStoreOperation"));
+        Assert.Empty(storageTypes);
     }
 }

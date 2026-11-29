@@ -1,0 +1,87 @@
+using System.Text;
+using TeXSync.Protocol;
+
+namespace TeXSync.Interop;
+
+public abstract record AcademicElement
+{
+    public sealed record Figure(string Caption, byte[] Image) : AcademicElement;
+    public sealed record Equation(string Expression) : AcademicElement;
+    public sealed record Fraction(string Numerator, string Denominator) : AcademicElement;
+    public sealed record SquareRoot(string Radicand) : AcademicElement;
+    public sealed record Citation(string Author, string Title, string Year) : AcademicElement;
+}
+
+public sealed partial class DocumentSession
+{
+    public void InsertFigure(string precedingText, string path, string caption) =>
+        Insert(new InsertAcademic
+        {
+            Kind = AcademicKind.Figure, Position = AcademicPosition(precedingText),
+            Primary = caption, Path = path,
+        });
+
+    public void InsertEquation(string precedingText, string expression) =>
+        Insert(new InsertAcademic
+        {
+            Kind = AcademicKind.Equation, Position = AcademicPosition(precedingText), Primary = expression,
+        });
+
+    public void InsertFraction(string precedingText, string numerator, string denominator) =>
+        Insert(new InsertAcademic
+        {
+            Kind = AcademicKind.Fraction, Position = AcademicPosition(precedingText),
+            Primary = numerator, Secondary = denominator,
+        });
+
+    public void InsertSquareRoot(string precedingText, string radicand) =>
+        Insert(new InsertAcademic
+        {
+            Kind = AcademicKind.SquareRoot, Position = AcademicPosition(precedingText), Primary = radicand,
+        });
+
+    public void InsertCitation(string precedingText, string author, string title, string year) =>
+        Insert(new InsertAcademic
+        {
+            Kind = AcademicKind.Citation, Position = AcademicPosition(precedingText),
+            Primary = author, Secondary = title, Year = year,
+        });
+
+    public void RemoveAcademicElement(int index) =>
+        Dispatch(new Payload(new RemoveAcademic { Index = checked((uint)index) }),
+            static change => change.Revision);
+
+    public string GetLatexSource() =>
+        Dispatch(new Payload(new ReadLatex()), static change => change.DocumentText ?? throw UnexpectedPayload());
+
+    public IReadOnlyList<AcademicElement> ReadAcademicElements() =>
+        DispatchPayload(new Payload(new ReadAcademic()), static response =>
+        {
+            if (!response.TryGet(out AcademicContent? content))
+            {
+                throw UnexpectedPayload();
+            }
+
+            var elements = content.Entries.Select<AcademicEntry, AcademicElement>(entry => entry.Kind switch
+            {
+                AcademicKind.Figure => new AcademicElement.Figure(entry.Primary,
+                    entry.Image?.ToArray() ?? throw UnexpectedPayload()),
+                AcademicKind.Equation => new AcademicElement.Equation(entry.Primary),
+                AcademicKind.Fraction => new AcademicElement.Fraction(entry.Primary,
+                    entry.Secondary ?? throw UnexpectedPayload()),
+                AcademicKind.SquareRoot => new AcademicElement.SquareRoot(entry.Primary),
+                AcademicKind.Citation => new AcademicElement.Citation(entry.Primary,
+                    entry.Secondary ?? throw UnexpectedPayload(), entry.Year ?? throw UnexpectedPayload()),
+                _ => throw UnexpectedPayload(),
+            }).ToArray();
+            return Array.AsReadOnly(elements);
+        });
+
+    private void Insert(InsertAcademic command) =>
+        Dispatch(new Payload(command), static change => change.Revision);
+
+    // Windows reports cursor offsets in UTF-16. Rust normalizes line breaks and indexes UTF-8.
+    private static uint AcademicPosition(string precedingText) =>
+        checked((uint)Encoding.UTF8.GetByteCount(
+            precedingText.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n')));
+}

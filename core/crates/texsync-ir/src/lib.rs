@@ -9,6 +9,10 @@ use automerge::{
 };
 
 const BODY: &str = "body";
+mod academic;
+pub use academic::{
+    AcademicBlock, AcademicItem, Formula, ImageFormat, MAX_IMAGE_BYTES, SUBSCRIPTS, SUPERSCRIPTS,
+};
 
 /// Causal frontier of the document. The replication engine owns the encoding.
 #[derive(Debug, PartialEq, Eq)]
@@ -24,6 +28,8 @@ pub struct InvalidDelta;
 pub struct Document {
     engine: AutoCommit,
     body: ObjId,
+    academic_list: ObjId,
+    academic: Vec<AcademicItem>,
     // The layout and file adapters borrow this projection. Only the CRDT changes its contents.
     projected_text: String,
     revision: u64,
@@ -35,10 +41,15 @@ impl Default for Document {
         let body = engine
             .put_object(ROOT, BODY, ObjType::Text)
             .expect("text root must be writable");
+        let academic_list = engine
+            .put_object(ROOT, academic::CONTENT, ObjType::List)
+            .expect("academic list must be writable");
         engine.commit();
         Self {
             engine,
             body,
+            academic_list,
+            academic: Vec::new(),
             projected_text: String::new(),
             revision: 0,
         }
@@ -82,6 +93,8 @@ impl Document {
         Self {
             engine: self.engine.fork(),
             body: self.body.clone(),
+            academic_list: self.academic_list.clone(),
+            academic: self.academic.clone(),
             projected_text: self.projected_text.clone(),
             revision: self.revision,
         }
@@ -130,8 +143,13 @@ impl Document {
             return Err(InvalidDelta);
         }
 
+        let items = academic::read_academic(&candidate, &self.body, &self.academic_list, &text)?;
+        if self.projected_text != text || self.academic != items {
+            self.revision += 1;
+        }
         self.engine = candidate;
-        self.project(text);
+        self.projected_text = text;
+        self.academic = items;
         Ok(())
     }
 
@@ -142,6 +160,7 @@ impl Document {
                 .text(&self.body)
                 .expect("the document body is a text object"),
         );
+        self.refresh_anchors();
     }
 
     fn project(&mut self, text: String) {

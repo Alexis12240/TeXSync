@@ -10,7 +10,7 @@ public sealed record PdfPreview(ulong Revision, uint Page, uint Count, float Wid
     float FontSize, IReadOnlyList<PdfTextRow> Rows);
 public readonly record struct PdfTextSelection(ulong Revision, uint Start, uint End, string Text);
 
-public sealed class DocumentSession : IDisposable
+public sealed partial class DocumentSession : IDisposable
 {
     private readonly TsDocumentHandle document;
     private readonly object gate = new();
@@ -38,7 +38,7 @@ public sealed class DocumentSession : IDisposable
             change.DocumentText ?? throw UnexpectedPayload());
     }
 
-    public void SaveOfficeText(string path)
+    public void SaveDocument(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var format = Path.GetExtension(path).ToLowerInvariant() switch
@@ -46,7 +46,8 @@ public sealed class DocumentSession : IDisposable
             ".docx" => DocumentFormat.Docx,
             ".pptx" => DocumentFormat.Pptx,
             ".pdf" => DocumentFormat.Pdf,
-            _ => throw new ArgumentException("Elige un archivo .docx, .pptx o .pdf.", nameof(path)),
+            ".zip" => DocumentFormat.LatexProject,
+            _ => throw new ArgumentException("Elige Word, PowerPoint, PDF o Proyecto LaTeX.", nameof(path)),
         };
         Dispatch(new Payload(new SaveDocument { Path = path, Format = format }),
             static change => change.Revision);
@@ -161,6 +162,8 @@ public sealed class DocumentSession : IDisposable
                 TsResultCode.InvalidDocument => "El formato, contenido o tamaño del documento supera los límites del editor.",
                 TsResultCode.UnsupportedGlyph => "Hay caracteres que la fuente de PDF no puede dibujar.",
                 TsResultCode.StaleRevision => "El documento cambió. Vuelve a seleccionar la línea en la vista previa.",
+                TsResultCode.InvalidAcademicContent => "Revisa los datos y el formato del elemento. Las imágenes admiten PNG y JPEG de hasta 8 MB.",
+                TsResultCode.AcademicExportRequiresLatex => "Exporta como Proyecto LaTeX para conservar figuras, ecuaciones y citas.",
                 _ => $"El núcleo devolvió el código {(uint)status}."
             });
         }

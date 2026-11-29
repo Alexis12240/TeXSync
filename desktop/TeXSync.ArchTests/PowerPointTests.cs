@@ -19,7 +19,7 @@ public sealed class PowerPointTests
             const string original = "Introducción & ensayo\nDatos: <23,5>\n\n  Conclusión 🐢  ";
             using var document = new DocumentSession();
             document.SetText(original);
-            document.SaveOfficeText(path);
+            document.SaveDocument(path);
 
             using (var deck = PresentationDocument.Open(path, isEditable: false))
             {

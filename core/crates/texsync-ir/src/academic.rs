@@ -1,0 +1,340 @@
+use automerge::transaction::Transactable;
+use automerge::{AutoCommit, Cursor, MoveCursor, ObjId, ObjType, ReadDoc, ScalarValue, Value};
+
+use crate::{Document, InvalidDelta};
+
+pub(super) const CONTENT: &str = "academic_content";
+const MAX_ITEMS: usize = 128;
+pub const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
+const MAX_MEDIA_BYTES: usize = 24 * 1024 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Formula {
+    Expression(String),
+    Fraction {
+        numerator: String,
+        denominator: String,
+    },
+    SquareRoot(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AcademicBlock {
+    Figure {
+        caption: String,
+        bytes: Vec<u8>,
+    },
+    Equation(Formula),
+    Citation {
+        author: String,
+        title: String,
+        year: String,
+    },
+}
+
+#[derive(Clone, Copy)]
+pub enum ImageFormat {
+    Png,
+    Jpeg,
+}
+
+impl AcademicBlock {
+    pub fn image_format(bytes: &[u8]) -> Option<ImageFormat> {
+        if bytes.starts_with(b"\x89PNG\r\n\x1a\n") && bytes.ends_with(b"IEND\xaeB`\x82") {
+            Some(ImageFormat::Png)
+        } else if bytes.starts_with(b"\xff\xd8\xff") && bytes.ends_with(b"\xff\xd9") {
+            Some(ImageFormat::Jpeg)
+        } else {
+            None
+        }
+    }
+
+    fn validate(&self) -> Result<(), InvalidDelta> {
+        let valid = match self {
+            Self::Figure { caption, bytes } => {
+                valid_text(caption)
+                    && bytes.len() <= MAX_IMAGE_BYTES
+                    && Self::image_format(bytes).is_some()
+            }
+            Self::Equation(formula) => match formula {
+                Formula::Expression(expression) | Formula::SquareRoot(expression) => {
+                    valid_math(expression)
+                }
+                Formula::Fraction {
+                    numerator,
+                    denominator,
+                } => valid_math(numerator) && valid_math(denominator),
+            },
+            Self::Citation {
+                author,
+                title,
+                year,
+            } => {
+                valid_text(author)
+                    && valid_text(title)
+                    && year.len() == 4
+                    && year.bytes().all(|byte| byte.is_ascii_digit())
+            }
+        };
+        valid.then_some(()).ok_or(InvalidDelta)
+    }
+}
+
+pub const SUPERSCRIPTS: &str = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+pub const SUBSCRIPTS: &str = "₀₁₂₃₄₅₆₇₈₉";
+
+fn is_math_symbol(c: char) -> bool {
+    c.is_ascii_alphanumeric()
+        || " +-−=()[]/.,:!<>".contains(c)
+        || SUPERSCRIPTS.contains(c)
+        || SUBSCRIPTS.contains(c)
+        || "αβγδεθλμπσφωΔΣΩ∑∫∞×·÷≤≥≠±→∂≃".contains(c)
+}
+
+fn valid_math(expression: &str) -> bool {
+    valid_text(expression) && expression.chars().all(is_math_symbol)
+}
+
+fn valid_text(text: &str) -> bool {
+    !text.trim().is_empty() && text.len() <= 1024 && !text.chars().any(char::is_control)
+}
+
+#[derive(Clone, PartialEq)]
+pub struct AcademicItem {
+    anchor: Cursor,
+    pub position: usize,
+    pub block: AcademicBlock,
+}
+
+impl Document {
+    pub fn insert_academic(
+        &mut self,
+        position: usize,
+        block: AcademicBlock,
+    ) -> Result<(), InvalidDelta> {
+        block.validate()?;
+        if !self.text().is_char_boundary(position) || self.academic.len() >= MAX_ITEMS {
+            return Err(InvalidDelta);
+        }
+        if let AcademicBlock::Figure { bytes, .. } = &block {
+            let total = self
+                .academic
+                .iter()
+                .filter_map(|item| match &item.block {
+                    AcademicBlock::Figure { bytes, .. } => Some(bytes.len()),
+                    AcademicBlock::Equation(_) | AcademicBlock::Citation { .. } => None,
+                })
+                .sum::<usize>();
+            if total + bytes.len() > MAX_MEDIA_BYTES {
+                return Err(InvalidDelta);
+            }
+        }
+        // An insertion at the caret follows the preceding character when the user appends text.
+        let anchor = match self.text()[..position].char_indices().next_back() {
+            Some((left, _)) => self
+                .engine
+                .get_cursor_moving(&self.body, left, None, MoveCursor::Before)
+                .map_err(|_| InvalidDelta)?,
+            None => Cursor::Start,
+        };
+        let list = &self.academic_list;
+        let index = self.engine.length(list);
+        let entry = self
+            .engine
+            .insert_object(list, index, ObjType::Map)
+            .expect("academic list must be writable");
+        let engine = &mut self.engine;
+        engine
+            .put(&entry, "anchor", anchor.to_bytes())
+            .expect("academic entry must be writable");
+        let (kind, fields) = match block {
+            AcademicBlock::Figure { caption, bytes } => {
+                engine
+                    .put(&entry, "bytes", bytes)
+                    .expect("academic entry must be writable");
+                ("figure", vec![("caption", caption)])
+            }
+            AcademicBlock::Equation(formula) => match formula {
+                Formula::Expression(expression) => ("expression", vec![("expression", expression)]),
+                Formula::Fraction {
+                    numerator,
+                    denominator,
+                } => (
+                    "fraction",
+                    vec![("expression", numerator), ("denominator", denominator)],
+                ),
+                Formula::SquareRoot(radicand) => ("root", vec![("expression", radicand)]),
+            },
+            AcademicBlock::Citation {
+                author,
+                title,
+                year,
+            } => (
+                "citation",
+                vec![("author", author), ("title", title), ("year", year)],
+            ),
+        };
+        engine
+            .put(&entry, "kind", kind)
+            .expect("academic entry must be writable");
+        for (field, value) in fields {
+            engine
+                .put(&entry, field, value)
+                .expect("academic entry must be writable");
+        }
+        self.commit_academic();
+        Ok(())
+    }
+
+    pub fn academic(&self) -> &[AcademicItem] {
+        &self.academic
+    }
+
+    pub fn remove_academic(&mut self, index: usize) -> Result<(), InvalidDelta> {
+        if index >= self.academic.len() {
+            return Err(InvalidDelta);
+        }
+        self.engine
+            .delete(&self.academic_list, index)
+            .expect("academic entry must exist");
+        self.commit_academic();
+        Ok(())
+    }
+
+    pub fn import_text(&mut self, text: &str) {
+        if !self.academic.is_empty() {
+            self.engine
+                .splice(
+                    &self.academic_list,
+                    0,
+                    self.academic.len() as isize,
+                    std::iter::empty::<ScalarValue>(),
+                )
+                .expect("academic list must be writable");
+            self.commit_academic();
+        }
+        self.set_text(text);
+    }
+
+    fn commit_academic(&mut self) {
+        self.engine.commit();
+        self.refresh_academic();
+        self.revision += 1;
+    }
+
+    pub(super) fn refresh_anchors(&mut self) {
+        for item in &mut self.academic {
+            item.position =
+                resolve_anchor(&self.engine, &self.body, &item.anchor, &self.projected_text)
+                    .expect("academic anchor must belong to the document body");
+        }
+    }
+
+    fn refresh_academic(&mut self) {
+        self.academic = read_academic(
+            &self.engine,
+            &self.body,
+            &self.academic_list,
+            &self.projected_text,
+        )
+        .expect("local edits preserve academic content");
+    }
+}
+
+pub(super) fn read_academic(
+    engine: &AutoCommit,
+    body: &ObjId,
+    list: &ObjId,
+    text: &str,
+) -> Result<Vec<AcademicItem>, InvalidDelta> {
+    let roots = engine
+        .get_all(automerge::ROOT, CONTENT)
+        .map_err(|_| InvalidDelta)?;
+    if !matches!(&roots[..], [(Value::Object(ObjType::List), id)] if id == list)
+        || engine.length(list) > MAX_ITEMS
+    {
+        return Err(InvalidDelta);
+    }
+    let mut result = Vec::new();
+    let mut total_bytes = 0;
+    for index in 0..engine.length(list) {
+        let entries = engine.get_all(list, index).map_err(|_| InvalidDelta)?;
+        let [(Value::Object(ObjType::Map), entry)] = &entries[..] else {
+            return Err(InvalidDelta);
+        };
+        let anchor = Cursor::try_from(bytes(engine, entry, "anchor")?).map_err(|_| InvalidDelta)?;
+        let position = resolve_anchor(engine, body, &anchor, text)?;
+        let field = |key| string(engine, entry, key);
+        let block = match field("kind")?.as_str() {
+            "figure" => {
+                let bytes = bytes(engine, entry, "bytes")?;
+                total_bytes += bytes.len();
+                if total_bytes > MAX_MEDIA_BYTES {
+                    return Err(InvalidDelta);
+                }
+                AcademicBlock::Figure {
+                    caption: field("caption")?,
+                    bytes,
+                }
+            }
+            "expression" => AcademicBlock::Equation(Formula::Expression(field("expression")?)),
+            "fraction" => AcademicBlock::Equation(Formula::Fraction {
+                numerator: field("expression")?,
+                denominator: field("denominator")?,
+            }),
+            "root" => AcademicBlock::Equation(Formula::SquareRoot(field("expression")?)),
+            "citation" => AcademicBlock::Citation {
+                author: field("author")?,
+                title: field("title")?,
+                year: field("year")?,
+            },
+            _ => return Err(InvalidDelta),
+        };
+        block.validate()?;
+        result.push(AcademicItem {
+            anchor,
+            position,
+            block,
+        });
+    }
+    Ok(result)
+}
+
+fn resolve_anchor(
+    engine: &AutoCommit,
+    body: &ObjId,
+    anchor: &Cursor,
+    text: &str,
+) -> Result<usize, InvalidDelta> {
+    match anchor {
+        Cursor::Start => Ok(0),
+        Cursor::End => Err(InvalidDelta),
+        Cursor::Op(_) => {
+            let left = engine
+                .get_cursor_position(body, anchor, None)
+                .map_err(|_| InvalidDelta)?;
+            let suffix = text.get(left..).ok_or(InvalidDelta)?;
+            Ok(left + suffix.chars().next().map_or(0, char::len_utf8))
+        }
+    }
+}
+
+fn string(engine: &AutoCommit, entry: &ObjId, key: &str) -> Result<String, InvalidDelta> {
+    let fields = engine.get_all(entry, key).map_err(|_| InvalidDelta)?;
+    match &fields[..] {
+        [(Value::Scalar(value), _)] if let ScalarValue::Str(text) = value.as_ref() => {
+            Ok(text.to_string())
+        }
+        _ => Err(InvalidDelta),
+    }
+}
+
+fn bytes(engine: &AutoCommit, entry: &ObjId, key: &str) -> Result<Vec<u8>, InvalidDelta> {
+    let fields = engine.get_all(entry, key).map_err(|_| InvalidDelta)?;
+    match &fields[..] {
+        [(Value::Scalar(value), _)] if let ScalarValue::Bytes(bytes) = value.as_ref() => {
+            Ok(bytes.clone())
+        }
+        _ => Err(InvalidDelta),
+    }
+}

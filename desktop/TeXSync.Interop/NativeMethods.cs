@@ -13,6 +13,8 @@ internal enum TsResultCode : uint
     InvalidDocument = 5,
     UnsupportedGlyph = 6,
     StaleRevision = 7,
+    InvalidAcademicContent = 8,
+    AcademicExportRequiresLatex = 9,
 }
 
 [StructLayout(LayoutKind.Sequential)]

@@ -9,6 +9,7 @@ use flatbuffers::FlatBufferBuilder;
 use texsync_io::OfficeFormat;
 use texsync_ir::Document;
 
+mod academic;
 #[allow(warnings, clippy::all, unsafe_op_in_unsafe_fn)]
 #[path = "generated/contract_generated.rs"]
 mod generated;
@@ -51,6 +52,8 @@ pub enum TsResultCode {
     InvalidDocument = 5,
     UnsupportedGlyph = 6,
     StaleRevision = 7,
+    InvalidAcademicContent = 8,
+    AcademicExportRequiresLatex = 9,
 }
 
 #[unsafe(no_mangle)]
@@ -154,11 +157,15 @@ pub unsafe extern "C" fn ts_doc_dispatch(
         } else if let Some(import) = message.payload_as_import_document() {
             let text =
                 texsync_io::import_office_text(Path::new(import.path())).map_err(format_error)?;
-            doc.0.set_text(&text);
+            doc.0.import_text(&text);
             return Ok(change_event(&doc.0, true));
         } else if let Some(save) = message.payload_as_save_document() {
             let destination = Path::new(save.path());
-            if save.format() == wire::DocumentFormat::Pdf {
+            if save.format() == wire::DocumentFormat::LatexProject {
+                texsync_io::save_latex(&doc.0, destination).map_err(format_error)?;
+            } else if !doc.0.academic().is_empty() {
+                return Err(TsResultCode::AcademicExportRequiresLatex);
+            } else if save.format() == wire::DocumentFormat::Pdf {
                 texsync_io::save_pdf(destination, &pdf::export(doc)?).map_err(format_error)?;
             } else {
                 office_format(save.format())?
@@ -176,6 +183,16 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                 .replace_text(range, replace.text())
                 .ok_or(TsResultCode::InvalidArg)?;
             return Ok(change_event(&doc.0, true));
+        } else if let Some(insert) = message.payload_as_insert_academic() {
+            academic::insert(&mut doc.0, insert)?;
+        } else if let Some(remove) = message.payload_as_remove_academic() {
+            doc.0
+                .remove_academic(remove.index() as usize)
+                .map_err(|_| TsResultCode::InvalidArg)?;
+        } else if message.payload_as_read_academic().is_some() {
+            return Ok(academic::read(&doc.0));
+        } else if message.payload_as_read_latex().is_some() {
+            return Ok(academic::source(&doc.0));
         } else {
             return Err(TsResultCode::InvalidArg);
         }
@@ -252,7 +269,11 @@ pub unsafe extern "C" fn ts_doc_export(
     let operation = || {
         let doc = unsafe { doc.as_ref() }.ok_or(TsResultCode::InvalidArg)?;
         let format = wire::DocumentFormat(format_id);
-        let bytes = if format == wire::DocumentFormat::Pdf {
+        let bytes = if format == wire::DocumentFormat::LatexProject {
+            texsync_io::export_latex(&doc.0).map_err(format_error)?
+        } else if !doc.0.academic().is_empty() {
+            return Err(TsResultCode::AcademicExportRequiresLatex);
+        } else if format == wire::DocumentFormat::Pdf {
             pdf::export(doc)?
         } else {
             office_format(format)?

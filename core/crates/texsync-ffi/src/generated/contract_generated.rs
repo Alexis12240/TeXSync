@@ -34,17 +34,18 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_DOCUMENT_FORMAT: u32 = 3;
+        pub const ENUM_MAX_DOCUMENT_FORMAT: u32 = 4;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_DOCUMENT_FORMAT: [DocumentFormat; 4] = [
+        pub const ENUM_VALUES_DOCUMENT_FORMAT: [DocumentFormat; 5] = [
             DocumentFormat::Unknown,
             DocumentFormat::Docx,
             DocumentFormat::Pptx,
             DocumentFormat::Pdf,
+            DocumentFormat::LatexProject,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -56,11 +57,17 @@ pub mod te_xsync {
             pub const Docx: Self = Self(1);
             pub const Pptx: Self = Self(2);
             pub const Pdf: Self = Self(3);
+            pub const LatexProject: Self = Self(4);
 
             pub const ENUM_MIN: u32 = 0;
-            pub const ENUM_MAX: u32 = 3;
-            pub const ENUM_VALUES: &'static [Self] =
-                &[Self::Unknown, Self::Docx, Self::Pptx, Self::Pdf];
+            pub const ENUM_MAX: u32 = 4;
+            pub const ENUM_VALUES: &'static [Self] = &[
+                Self::Unknown,
+                Self::Docx,
+                Self::Pptx,
+                Self::Pdf,
+                Self::LatexProject,
+            ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
                 match self {
@@ -68,6 +75,7 @@ pub mod te_xsync {
                     Self::Docx => Some("Docx"),
                     Self::Pptx => Some("Pptx"),
                     Self::Pdf => Some("Pdf"),
+                    Self::LatexProject => Some("LatexProject"),
                     _ => None,
                 }
             }
@@ -128,18 +136,129 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MIN_PAYLOAD: u8 = 0;
+        pub const ENUM_MIN_ACADEMIC_KIND: u8 = 0;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_PAYLOAD: u8 = 9;
+        pub const ENUM_MAX_ACADEMIC_KIND: u8 = 5;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_PAYLOAD: [Payload; 10] = [
+        pub const ENUM_VALUES_ACADEMIC_KIND: [AcademicKind; 6] = [
+            AcademicKind::Unknown,
+            AcademicKind::Figure,
+            AcademicKind::Equation,
+            AcademicKind::Citation,
+            AcademicKind::Fraction,
+            AcademicKind::SquareRoot,
+        ];
+
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        #[repr(transparent)]
+        pub struct AcademicKind(pub u8);
+        #[allow(non_upper_case_globals)]
+        impl AcademicKind {
+            pub const Unknown: Self = Self(0);
+            pub const Figure: Self = Self(1);
+            pub const Equation: Self = Self(2);
+            pub const Citation: Self = Self(3);
+            pub const Fraction: Self = Self(4);
+            pub const SquareRoot: Self = Self(5);
+
+            pub const ENUM_MIN: u8 = 0;
+            pub const ENUM_MAX: u8 = 5;
+            pub const ENUM_VALUES: &'static [Self] = &[
+                Self::Unknown,
+                Self::Figure,
+                Self::Equation,
+                Self::Citation,
+                Self::Fraction,
+                Self::SquareRoot,
+            ];
+            /// Returns the variant's name or "" if unknown.
+            pub fn variant_name(self) -> Option<&'static str> {
+                match self {
+                    Self::Unknown => Some("Unknown"),
+                    Self::Figure => Some("Figure"),
+                    Self::Equation => Some("Equation"),
+                    Self::Citation => Some("Citation"),
+                    Self::Fraction => Some("Fraction"),
+                    Self::SquareRoot => Some("SquareRoot"),
+                    _ => None,
+                }
+            }
+        }
+        impl core::fmt::Debug for AcademicKind {
+            fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+                if let Some(name) = self.variant_name() {
+                    f.write_str(name)
+                } else {
+                    f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+                }
+            }
+        }
+        impl<'a> flatbuffers::Follow<'a> for AcademicKind {
+            type Inner = Self;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                let b = flatbuffers::read_scalar_at::<u8>(buf, loc);
+                Self(b)
+            }
+        }
+
+        impl flatbuffers::Push for AcademicKind {
+            type Output = AcademicKind;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                flatbuffers::emplace_scalar::<u8>(dst, self.0);
+            }
+        }
+
+        impl flatbuffers::EndianScalar for AcademicKind {
+            type Scalar = u8;
+            #[inline]
+            fn to_little_endian(self) -> u8 {
+                self.0.to_le()
+            }
+            #[inline]
+            #[allow(clippy::wrong_self_convention)]
+            fn from_little_endian(v: u8) -> Self {
+                let b = u8::from_le(v);
+                Self(b)
+            }
+        }
+
+        impl<'a> flatbuffers::Verifiable for AcademicKind {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                u8::run_verifier(v, pos)
+            }
+        }
+
+        impl flatbuffers::SimpleToVerifyInSlice for AcademicKind {}
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MIN_PAYLOAD: u8 = 0;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MAX_PAYLOAD: u8 = 14;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        #[allow(non_camel_case_types)]
+        pub const ENUM_VALUES_PAYLOAD: [Payload; 15] = [
             Payload::NONE,
             Payload::EditCommand,
             Payload::ChangeEvent,
@@ -150,6 +269,11 @@ pub mod te_xsync {
             Payload::HitTestPdf,
             Payload::PdfHit,
             Payload::ReplaceText,
+            Payload::InsertAcademic,
+            Payload::RemoveAcademic,
+            Payload::ReadAcademic,
+            Payload::ReadLatex,
+            Payload::AcademicContent,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -167,9 +291,14 @@ pub mod te_xsync {
             pub const HitTestPdf: Self = Self(7);
             pub const PdfHit: Self = Self(8);
             pub const ReplaceText: Self = Self(9);
+            pub const InsertAcademic: Self = Self(10);
+            pub const RemoveAcademic: Self = Self(11);
+            pub const ReadAcademic: Self = Self(12);
+            pub const ReadLatex: Self = Self(13);
+            pub const AcademicContent: Self = Self(14);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 9;
+            pub const ENUM_MAX: u8 = 14;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::NONE,
                 Self::EditCommand,
@@ -181,6 +310,11 @@ pub mod te_xsync {
                 Self::HitTestPdf,
                 Self::PdfHit,
                 Self::ReplaceText,
+                Self::InsertAcademic,
+                Self::RemoveAcademic,
+                Self::ReadAcademic,
+                Self::ReadLatex,
+                Self::AcademicContent,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -195,6 +329,11 @@ pub mod te_xsync {
                     Self::HitTestPdf => Some("HitTestPdf"),
                     Self::PdfHit => Some("PdfHit"),
                     Self::ReplaceText => Some("ReplaceText"),
+                    Self::InsertAcademic => Some("InsertAcademic"),
+                    Self::RemoveAcademic => Some("RemoveAcademic"),
+                    Self::ReadAcademic => Some("ReadAcademic"),
+                    Self::ReadLatex => Some("ReadLatex"),
+                    Self::AcademicContent => Some("AcademicContent"),
                     _ => None,
                 }
             }
@@ -2010,6 +2149,904 @@ pub mod te_xsync {
                 ds.finish()
             }
         }
+        pub enum InsertAcademicOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct InsertAcademic<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for InsertAcademic<'a> {
+            type Inner = InsertAcademic<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> InsertAcademic<'a> {
+            pub const VT_KIND: flatbuffers::VOffsetT = 4;
+            pub const VT_POSITION: flatbuffers::VOffsetT = 6;
+            pub const VT_PRIMARY: flatbuffers::VOffsetT = 8;
+            pub const VT_SECONDARY: flatbuffers::VOffsetT = 10;
+            pub const VT_YEAR: flatbuffers::VOffsetT = 12;
+            pub const VT_PATH: flatbuffers::VOffsetT = 14;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                InsertAcademic { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args InsertAcademicArgs<'args>,
+            ) -> flatbuffers::WIPOffset<InsertAcademic<'bldr>> {
+                let mut builder = InsertAcademicBuilder::new(_fbb);
+                if let Some(x) = args.path {
+                    builder.add_path(x);
+                }
+                if let Some(x) = args.year {
+                    builder.add_year(x);
+                }
+                if let Some(x) = args.secondary {
+                    builder.add_secondary(x);
+                }
+                if let Some(x) = args.primary {
+                    builder.add_primary(x);
+                }
+                builder.add_position(args.position);
+                builder.add_kind(args.kind);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn kind(&self) -> AcademicKind {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<AcademicKind>(InsertAcademic::VT_KIND, Some(AcademicKind::Unknown))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn position(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(InsertAcademic::VT_POSITION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn primary(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(InsertAcademic::VT_PRIMARY, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn secondary(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        InsertAcademic::VT_SECONDARY,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn year(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(InsertAcademic::VT_YEAR, None)
+                }
+            }
+            #[inline]
+            pub fn path(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(InsertAcademic::VT_PATH, None)
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for InsertAcademic<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<AcademicKind>("kind", Self::VT_KIND, false)?
+                    .visit_field::<u32>("position", Self::VT_POSITION, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "primary",
+                        Self::VT_PRIMARY,
+                        true,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "secondary",
+                        Self::VT_SECONDARY,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "year",
+                        Self::VT_YEAR,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "path",
+                        Self::VT_PATH,
+                        false,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct InsertAcademicArgs<'a> {
+            pub kind: AcademicKind,
+            pub position: u32,
+            pub primary: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub secondary: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub year: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub path: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for InsertAcademicArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                InsertAcademicArgs {
+                    kind: AcademicKind::Unknown,
+                    position: 0,
+                    primary: None, // required field
+                    secondary: None,
+                    year: None,
+                    path: None,
+                }
+            }
+        }
+
+        pub struct InsertAcademicBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> InsertAcademicBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_kind(&mut self, kind: AcademicKind) {
+                self.fbb_.push_slot::<AcademicKind>(
+                    InsertAcademic::VT_KIND,
+                    kind,
+                    AcademicKind::Unknown,
+                );
+            }
+            #[inline]
+            pub fn add_position(&mut self, position: u32) {
+                self.fbb_
+                    .push_slot::<u32>(InsertAcademic::VT_POSITION, position, 0);
+            }
+            #[inline]
+            pub fn add_primary(&mut self, primary: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    InsertAcademic::VT_PRIMARY,
+                    primary,
+                );
+            }
+            #[inline]
+            pub fn add_secondary(&mut self, secondary: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    InsertAcademic::VT_SECONDARY,
+                    secondary,
+                );
+            }
+            #[inline]
+            pub fn add_year(&mut self, year: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(InsertAcademic::VT_YEAR, year);
+            }
+            #[inline]
+            pub fn add_path(&mut self, path: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(InsertAcademic::VT_PATH, path);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> InsertAcademicBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                InsertAcademicBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<InsertAcademic<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, InsertAcademic::VT_PRIMARY, "primary");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for InsertAcademic<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("InsertAcademic");
+                ds.field("kind", &self.kind());
+                ds.field("position", &self.position());
+                ds.field("primary", &self.primary());
+                ds.field("secondary", &self.secondary());
+                ds.field("year", &self.year());
+                ds.field("path", &self.path());
+                ds.finish()
+            }
+        }
+        pub enum RemoveAcademicOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct RemoveAcademic<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for RemoveAcademic<'a> {
+            type Inner = RemoveAcademic<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> RemoveAcademic<'a> {
+            pub const VT_INDEX: flatbuffers::VOffsetT = 4;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                RemoveAcademic { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args RemoveAcademicArgs,
+            ) -> flatbuffers::WIPOffset<RemoveAcademic<'bldr>> {
+                let mut builder = RemoveAcademicBuilder::new(_fbb);
+                builder.add_index(args.index);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn index(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(RemoveAcademic::VT_INDEX, Some(0))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for RemoveAcademic<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u32>("index", Self::VT_INDEX, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct RemoveAcademicArgs {
+            pub index: u32,
+        }
+        impl<'a> Default for RemoveAcademicArgs {
+            #[inline]
+            fn default() -> Self {
+                RemoveAcademicArgs { index: 0 }
+            }
+        }
+
+        pub struct RemoveAcademicBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> RemoveAcademicBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_index(&mut self, index: u32) {
+                self.fbb_
+                    .push_slot::<u32>(RemoveAcademic::VT_INDEX, index, 0);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> RemoveAcademicBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                RemoveAcademicBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<RemoveAcademic<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for RemoveAcademic<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("RemoveAcademic");
+                ds.field("index", &self.index());
+                ds.finish()
+            }
+        }
+        pub enum ReadAcademicOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct ReadAcademic<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for ReadAcademic<'a> {
+            type Inner = ReadAcademic<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> ReadAcademic<'a> {
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                ReadAcademic { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                _args: &'args ReadAcademicArgs,
+            ) -> flatbuffers::WIPOffset<ReadAcademic<'bldr>> {
+                let mut builder = ReadAcademicBuilder::new(_fbb);
+                builder.finish()
+            }
+        }
+
+        impl flatbuffers::Verifiable for ReadAcademic<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?.finish();
+                Ok(())
+            }
+        }
+        pub struct ReadAcademicArgs {}
+        impl<'a> Default for ReadAcademicArgs {
+            #[inline]
+            fn default() -> Self {
+                ReadAcademicArgs {}
+            }
+        }
+
+        pub struct ReadAcademicBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ReadAcademicBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> ReadAcademicBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                ReadAcademicBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<ReadAcademic<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for ReadAcademic<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("ReadAcademic");
+                ds.finish()
+            }
+        }
+        pub enum ReadLatexOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct ReadLatex<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for ReadLatex<'a> {
+            type Inner = ReadLatex<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> ReadLatex<'a> {
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                ReadLatex { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                _args: &'args ReadLatexArgs,
+            ) -> flatbuffers::WIPOffset<ReadLatex<'bldr>> {
+                let mut builder = ReadLatexBuilder::new(_fbb);
+                builder.finish()
+            }
+        }
+
+        impl flatbuffers::Verifiable for ReadLatex<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?.finish();
+                Ok(())
+            }
+        }
+        pub struct ReadLatexArgs {}
+        impl<'a> Default for ReadLatexArgs {
+            #[inline]
+            fn default() -> Self {
+                ReadLatexArgs {}
+            }
+        }
+
+        pub struct ReadLatexBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ReadLatexBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> ReadLatexBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                ReadLatexBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<ReadLatex<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for ReadLatex<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("ReadLatex");
+                ds.finish()
+            }
+        }
+        pub enum AcademicEntryOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct AcademicEntry<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for AcademicEntry<'a> {
+            type Inner = AcademicEntry<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> AcademicEntry<'a> {
+            pub const VT_KIND: flatbuffers::VOffsetT = 4;
+            pub const VT_PRIMARY: flatbuffers::VOffsetT = 6;
+            pub const VT_SECONDARY: flatbuffers::VOffsetT = 8;
+            pub const VT_YEAR: flatbuffers::VOffsetT = 10;
+            pub const VT_IMAGE: flatbuffers::VOffsetT = 12;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                AcademicEntry { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args AcademicEntryArgs<'args>,
+            ) -> flatbuffers::WIPOffset<AcademicEntry<'bldr>> {
+                let mut builder = AcademicEntryBuilder::new(_fbb);
+                if let Some(x) = args.image {
+                    builder.add_image(x);
+                }
+                if let Some(x) = args.year {
+                    builder.add_year(x);
+                }
+                if let Some(x) = args.secondary {
+                    builder.add_secondary(x);
+                }
+                if let Some(x) = args.primary {
+                    builder.add_primary(x);
+                }
+                builder.add_kind(args.kind);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn kind(&self) -> AcademicKind {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<AcademicKind>(AcademicEntry::VT_KIND, Some(AcademicKind::Unknown))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn primary(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(AcademicEntry::VT_PRIMARY, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn secondary(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        AcademicEntry::VT_SECONDARY,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn year(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(AcademicEntry::VT_YEAR, None)
+                }
+            }
+            #[inline]
+            pub fn image(&self) -> Option<flatbuffers::Vector<'a, u8>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, u8>>>(
+                            AcademicEntry::VT_IMAGE,
+                            None,
+                        )
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for AcademicEntry<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<AcademicKind>("kind", Self::VT_KIND, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "primary",
+                        Self::VT_PRIMARY,
+                        true,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "secondary",
+                        Self::VT_SECONDARY,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "year",
+                        Self::VT_YEAR,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, u8>>>(
+                        "image",
+                        Self::VT_IMAGE,
+                        false,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct AcademicEntryArgs<'a> {
+            pub kind: AcademicKind,
+            pub primary: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub secondary: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub year: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub image: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, u8>>>,
+        }
+        impl<'a> Default for AcademicEntryArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                AcademicEntryArgs {
+                    kind: AcademicKind::Unknown,
+                    primary: None, // required field
+                    secondary: None,
+                    year: None,
+                    image: None,
+                }
+            }
+        }
+
+        pub struct AcademicEntryBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> AcademicEntryBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_kind(&mut self, kind: AcademicKind) {
+                self.fbb_.push_slot::<AcademicKind>(
+                    AcademicEntry::VT_KIND,
+                    kind,
+                    AcademicKind::Unknown,
+                );
+            }
+            #[inline]
+            pub fn add_primary(&mut self, primary: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    AcademicEntry::VT_PRIMARY,
+                    primary,
+                );
+            }
+            #[inline]
+            pub fn add_secondary(&mut self, secondary: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    AcademicEntry::VT_SECONDARY,
+                    secondary,
+                );
+            }
+            #[inline]
+            pub fn add_year(&mut self, year: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(AcademicEntry::VT_YEAR, year);
+            }
+            #[inline]
+            pub fn add_image(
+                &mut self,
+                image: flatbuffers::WIPOffset<flatbuffers::Vector<'b, u8>>,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(AcademicEntry::VT_IMAGE, image);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> AcademicEntryBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                AcademicEntryBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<AcademicEntry<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, AcademicEntry::VT_PRIMARY, "primary");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for AcademicEntry<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("AcademicEntry");
+                ds.field("kind", &self.kind());
+                ds.field("primary", &self.primary());
+                ds.field("secondary", &self.secondary());
+                ds.field("year", &self.year());
+                ds.field("image", &self.image());
+                ds.finish()
+            }
+        }
+        pub enum AcademicContentOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct AcademicContent<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for AcademicContent<'a> {
+            type Inner = AcademicContent<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> AcademicContent<'a> {
+            pub const VT_ENTRIES: flatbuffers::VOffsetT = 4;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                AcademicContent { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args AcademicContentArgs<'args>,
+            ) -> flatbuffers::WIPOffset<AcademicContent<'bldr>> {
+                let mut builder = AcademicContentBuilder::new(_fbb);
+                if let Some(x) = args.entries {
+                    builder.add_entries(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn entries(
+                &self,
+            ) -> flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<AcademicEntry<'a>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<
+                            flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<AcademicEntry>>,
+                        >>(AcademicContent::VT_ENTRIES, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for AcademicContent<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<AcademicEntry>>,
+                    >>("entries", Self::VT_ENTRIES, true)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct AcademicContentArgs<'a> {
+            pub entries: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<AcademicEntry<'a>>>,
+                >,
+            >,
+        }
+        impl<'a> Default for AcademicContentArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                AcademicContentArgs {
+                    entries: None, // required field
+                }
+            }
+        }
+
+        pub struct AcademicContentBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> AcademicContentBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_entries(
+                &mut self,
+                entries: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<AcademicEntry<'b>>>,
+                >,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    AcademicContent::VT_ENTRIES,
+                    entries,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> AcademicContentBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                AcademicContentBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<AcademicContent<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_
+                    .required(o, AcademicContent::VT_ENTRIES, "entries");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for AcademicContent<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("AcademicContent");
+                ds.field("entries", &self.entries());
+                ds.finish()
+            }
+        }
         pub enum MessageOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -2203,6 +3240,76 @@ pub mod te_xsync {
                     None
                 }
             }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_insert_academic(&self) -> Option<InsertAcademic<'a>> {
+                if self.payload_type() == Payload::InsertAcademic {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { InsertAcademic::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_remove_academic(&self) -> Option<RemoveAcademic<'a>> {
+                if self.payload_type() == Payload::RemoveAcademic {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { RemoveAcademic::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_read_academic(&self) -> Option<ReadAcademic<'a>> {
+                if self.payload_type() == Payload::ReadAcademic {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { ReadAcademic::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_read_latex(&self) -> Option<ReadLatex<'a>> {
+                if self.payload_type() == Payload::ReadLatex {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { ReadLatex::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_academic_content(&self) -> Option<AcademicContent<'a>> {
+                if self.payload_type() == Payload::AcademicContent {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { AcademicContent::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for Message<'_> {
@@ -2224,6 +3331,11 @@ pub mod te_xsync {
           Payload::HitTestPdf => v.verify_union_variant::<flatbuffers::ForwardsUOffset<HitTestPdf>>("Payload::HitTestPdf", pos),
           Payload::PdfHit => v.verify_union_variant::<flatbuffers::ForwardsUOffset<PdfHit>>("Payload::PdfHit", pos),
           Payload::ReplaceText => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReplaceText>>("Payload::ReplaceText", pos),
+          Payload::InsertAcademic => v.verify_union_variant::<flatbuffers::ForwardsUOffset<InsertAcademic>>("Payload::InsertAcademic", pos),
+          Payload::RemoveAcademic => v.verify_union_variant::<flatbuffers::ForwardsUOffset<RemoveAcademic>>("Payload::RemoveAcademic", pos),
+          Payload::ReadAcademic => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReadAcademic>>("Payload::ReadAcademic", pos),
+          Payload::ReadLatex => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReadLatex>>("Payload::ReadLatex", pos),
+          Payload::AcademicContent => v.verify_union_variant::<flatbuffers::ForwardsUOffset<AcademicContent>>("Payload::AcademicContent", pos),
           _ => Ok(()),
         }
      })?
@@ -2371,6 +3483,56 @@ pub mod te_xsync {
                     }
                     Payload::ReplaceText => {
                         if let Some(x) = self.payload_as_replace_text() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::InsertAcademic => {
+                        if let Some(x) = self.payload_as_insert_academic() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::RemoveAcademic => {
+                        if let Some(x) = self.payload_as_remove_academic() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::ReadAcademic => {
+                        if let Some(x) = self.payload_as_read_academic() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::ReadLatex => {
+                        if let Some(x) = self.payload_as_read_latex() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::AcademicContent => {
+                        if let Some(x) = self.payload_as_academic_content() {
                             ds.field("payload", &x)
                         } else {
                             ds.field(
