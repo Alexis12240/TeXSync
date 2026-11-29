@@ -140,7 +140,8 @@ public sealed partial class MainWindow
         foreach (var pane in panes)
         {
             pane.ExternalPageNumber = 0;
-            pane.ExternalImage.Source = null;
+            pane.ExternalDocument = null;
+            pane.ExternalPages.ItemsSource = null;
             pane.ExternalSourceView.Visibility = Visibility.Collapsed;
         }
     }
@@ -153,49 +154,84 @@ public sealed partial class MainWindow
             return;
         }
         var pdf = pane.View == DocumentView.Pdf;
-        pane.ExternalPdfControls.Visibility = VisibilityFor(pdf);
-        pane.ExternalPdfScroll.Visibility = VisibilityFor(pdf);
+        pane.ExternalPdfControls.Visibility = VisibilityFor(compiledDocument is not null);
+        pane.ExternalPdfScroll.Visibility = VisibilityFor(compiledDocument is not null);
         pane.ExternalShowPdf.Visibility = VisibilityFor(!pdf);
         pane.ExternalStatus.Text = pdf
             ? (compiledNotice.Length == 0 ? "PDF compilado" : compiledNotice)
-            : "Esta fuente completa se muestra en el PDF compilado.";
-        if (pdf)
+            : $"Vista de lectura del LaTeX compilado. {compiledNotice}".TrimEnd();
+        if (pane.ExternalDocument != compiledDocument)
         {
-            RenderExternalPage(pane);
+            pane.ExternalDocument = compiledDocument;
+            pane.ExternalPages.ItemsSource = compiledDocument is { } document
+                ? Enumerable.Range(0, (int)document.PageCount).ToArray() : null;
+            SizeExternalPages(pane);
+        }
+        TrackExternalScroll(pane);
+    }
+
+    private void SizeExternalPages(DocumentPane pane)
+    {
+        foreach (var image in pane.ExternalImages.Keys)
+        {
+            SizeExternalPage(pane, image);
         }
     }
 
-    private async void RenderExternalPage(DocumentPane pane)
+    private void SizeExternalPage(DocumentPane pane, Image image)
     {
-        if (compiledDocument is not { PageCount: > 0 } document)
+        var width = Math.Clamp(pane.ExternalPdfScroll.ActualWidth - 28, 120, 850);
+        pane.ExternalPageHeight = width * 1.414;
+        image.Width = width;
+        image.Height = pane.ExternalPageHeight;
+    }
+
+    private void TrackExternalScroll(DocumentPane pane)
+    {
+        if (pane.ExternalDocument is not { PageCount: > 0 } document)
         {
-            pane.ExternalImage.Source = null;
-            pane.ExternalPageLabel.Text = "";
-            pane.ExternalPreviousPage.IsEnabled = pane.ExternalNextPage.IsEnabled = false;
             return;
         }
-        var number = (uint)Math.Clamp(pane.ExternalPageNumber, 0, (int)document.PageCount - 1);
-        pane.ExternalPageNumber = (int)number;
-        var request = ++pane.ExternalPageRequest;
-        pane.ExternalPageLabel.Text = $"Página {number + 1} de {document.PageCount}";
-        pane.ExternalPreviousPage.IsEnabled = number > 0;
-        pane.ExternalNextPage.IsEnabled = number + 1 < document.PageCount;
+        var scroll = pane.ExternalPdfScroll;
+        var stride = (pane.ExternalPageHeight + 12) * scroll.ZoomFactor;
+        var page = (int)Math.Clamp(Math.Floor((scroll.VerticalOffset + scroll.ViewportHeight * .35) / stride),
+            0, document.PageCount - 1);
+        pane.ExternalPageNumber = page;
+        pane.ExternalPageLabel.Text = $"Página {page + 1} de {document.PageCount}";
+        pane.ExternalPreviousPage.IsEnabled = page > 0;
+        pane.ExternalNextPage.IsEnabled = page + 1 < document.PageCount;
+    }
+
+    private void MoveExternalPage(DocumentPane pane, int direction)
+    {
+        var scroll = pane.ExternalPdfScroll;
+        var stride = (pane.ExternalPageHeight + 12) * scroll.ZoomFactor;
+        scroll.ChangeView(null, (pane.ExternalPageNumber + direction) * stride, null, disableAnimation: true);
+    }
+
+    private async void LoadExternalPage(DocumentPane pane, Image image, int number)
+    {
+        if (pane.ExternalDocument is not { } document)
+        {
+            return;
+        }
         try
         {
-            using var page = document.GetPage(number);
+            using var page = document.GetPage((uint)number);
             using var stream = new InMemoryRandomAccessStream();
             await page.RenderToStreamAsync(stream, new PdfPageRenderOptions { DestinationWidth = 1250 });
             var bitmap = new BitmapImage();
             stream.Seek(0);
             await bitmap.SetSourceAsync(stream);
-            if (!closed && pane.ExternalPageRequest == request && compiledDocument == document)
+            if (!closed && pane.ExternalDocument == document &&
+                pane.ExternalImages.TryGetValue(image, out var current) && current == number)
             {
-                pane.ExternalImage.Source = bitmap;
+                image.Source = bitmap;
             }
         }
         catch (Exception error) when (error is ObjectDisposedException or System.Runtime.InteropServices.COMException)
         {
-            if (!closed && pane.ExternalPageRequest == request && compiledDocument == document)
+            if (!closed && pane.ExternalDocument == document)
             {
                 pane.ExternalStatus.Text = error.Message;
             }

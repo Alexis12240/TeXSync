@@ -66,6 +66,7 @@ public sealed partial class MainWindow
             reader.ReadBytes(bytes);
             document.InsertClipboardFigure(position, bytes);
             await AcademicChanged("Imagen pegada en el proyecto.");
+            await RevealInsertedFigure();
             await SaveProjectAssets();
         });
     }

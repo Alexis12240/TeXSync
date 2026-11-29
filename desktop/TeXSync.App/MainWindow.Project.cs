@@ -196,14 +196,7 @@ public sealed partial class MainWindow
         }
         if (!asTemplate && (path.EndsWith(".docx", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase)))
         {
-            var text = await Task.Run(() => document.ImportOfficeText(path));
-            if (!closed)
-            {
-                await ShowWorkingDocument(DocumentFileName.TitleFromPath(path), text);
-                SetViews(DocumentView.Visual, path.EndsWith(".docx", StringComparison.OrdinalIgnoreCase) ? DocumentView.Word : DocumentView.PowerPoint);
-                ApplyLayout(LayoutMode.Split);
-                MarkProjectChanged();
-            }
+            await OpenOfficeDocument(path);
             return;
         }
         var fromWord = asTemplate && !path.EndsWith(".tsync", StringComparison.OrdinalIgnoreCase);
@@ -225,9 +218,28 @@ public sealed partial class MainWindow
             {
                 MarkProjectChanged();
             }
-            FileStatus.Text = fromWord ? "Se importó el texto de Word en un proyecto nuevo."
+            FileStatus.Text = fromWord ? "Plantilla de Word importada."
                 : asTemplate ? "Proyecto nuevo creado desde la plantilla." : "Proyecto abierto.";
         }
+    }
+
+    private async Task OpenOfficeDocument(string path)
+    {
+        var text = await Task.Run(() => document.ImportOfficeText(path));
+        if (closed)
+        {
+            return;
+        }
+        await ShowWorkingDocument(DocumentFileName.TitleFromPath(path), text);
+        if (closed)
+        {
+            return;
+        }
+        var powerPoint = path.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase);
+        SetViews(DocumentView.Latex, powerPoint ? DocumentView.PowerPoint : DocumentView.Word);
+        ApplyLayout(LayoutMode.Split);
+        MarkProjectChanged();
+        FileStatus.Text = powerPoint ? "Presentación de PowerPoint importada." : "Documento de Word importado.";
     }
 
     private async void OnSaveProject(object sender, RoutedEventArgs args) =>

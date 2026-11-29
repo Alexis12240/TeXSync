@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
+using TeXSync.Interop;
 
 namespace TeXSync.App;
 
@@ -9,6 +10,7 @@ public sealed partial class MainWindow
 {
     private Action<bool>? finishPreviewEdit;
     private DocumentPane? previewEditingPane;
+    private (DocumentPane Pane, uint Position)? previewInsertPoint;
     private bool directPreviewEditing = true;
 
     private bool CanStartPreviewEdit()
@@ -43,6 +45,19 @@ public sealed partial class MainWindow
         field.BorderThickness = new Thickness(0);
         ToolTipService.SetToolTip(field, "Cambios en vivo · Esc para restaurar el texto inicial");
         return field;
+    }
+
+    private void EditTableCell(DocumentPane pane, TextBox field, ulong revision, uint asset, uint row,
+        uint column, string original, Action remove)
+    {
+        field.MaxLength = 4096;
+        StartPreviewEdit(pane, field, original, remove, value =>
+        {
+            var changed = document.EditCell(revision, asset, row, column, value);
+            revision = changed.Revision;
+            academicElements = document.ReadAcademicElements();
+            return changed.Text;
+        }, original.Length);
     }
 
     private void StartPreviewEdit(DocumentPane pane, TextBox field, string original, Action remove, Func<string, string> apply, int caret, Func<uint>? getPastePosition = null)
@@ -83,7 +98,15 @@ public sealed partial class MainWindow
         }
 
         finishPreviewEdit = Finish;
-        previewEditingPane = pane;
+        previewEditingPane = textFocus = pane;
+        previewInsertPoint = null;
+        field.SelectionChanged += (_, _) =>
+        {
+            if (finishPreviewEdit == Finish && getPastePosition is not null)
+            {
+                previewInsertPoint = (pane, getPastePosition());
+            }
+        };
         field.TextChanged += (_, _) =>
         {
             if (finishPreviewEdit == Finish && Publish(WithLf(field.Text)))
@@ -91,7 +114,10 @@ public sealed partial class MainWindow
                 FileStatus.Text = "";
             }
         };
-        field.Paste += (_, args) => PasteWorkspaceImage(pane, args, getPastePosition?.Invoke());
+        if (getPastePosition is not null)
+        {
+            field.Paste += (_, args) => PasteWorkspaceImage(pane, args, getPastePosition());
+        }
         field.LostFocus += (_, _) => Finish(true);
         field.PreviewKeyDown += (_, e) =>
         {
@@ -100,7 +126,7 @@ public sealed partial class MainWindow
                     .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
             {
                 e.Handled = true;
-                if (e.Key == VirtualKey.Enter && pane.View == DocumentView.Word)
+                if (e.Key == VirtualKey.Enter && pane.View == DocumentView.Word && getPastePosition is not null)
                 {
                     var value = field.Text.Remove(field.SelectionStart, field.SelectionLength).Insert(field.SelectionStart, "\f");
                     if (Publish(WithLf(value)))
@@ -108,7 +134,7 @@ public sealed partial class MainWindow
                         finishPreviewEdit = null;
                         previewEditingPane = null;
                         remove();
-                        pane.RequestedPage++;
+                        NavigatePdf(pane, pane.RequestedPage + 1);
                         RefreshPane(pane);
                     }
                 }

@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
 using TeXSync.Interop;
 
 namespace TeXSync.App;
@@ -69,6 +71,24 @@ public sealed partial class MainWindow
         }
     }
 
+    private void ScrollSlides(DocumentPane pane, PointerRoutedEventArgs args)
+    {
+        var wheel = args.GetCurrentPoint(pane.SlideScroll).Properties;
+        if (wheel.IsHorizontalMouseWheel || wheel.MouseWheelDelta == 0 ||
+            (args.KeyModifiers & VirtualKeyModifiers.Control) != 0 ||
+            pane.SlideScroll.ScrollableHeight > 1 || pane.SlideTexts is not { Count: > 1 } slides ||
+            previewEditingPane == pane)
+        {
+            return;
+        }
+        var index = Math.Clamp(pane.SelectedSlide - Math.Sign(wheel.MouseWheelDelta), 0, slides.Count - 1);
+        if (index != pane.SelectedSlide)
+        {
+            pane.SlidePicker.SelectedIndex = index;
+            args.Handled = true;
+        }
+    }
+
     private void SizeSlide(DocumentPane pane)
     {
         var fit = Math.Min(680, Math.Min(pane.SlideScroll.ActualWidth - 30,
@@ -107,7 +127,7 @@ public sealed partial class MainWindow
                     {
                         continue;
                     }
-                    var card = AcademicCard(asset, 1.45, allowRemove: false, showHeading: false);
+                    var card = AcademicCard(asset, 1.45, allowRemove: false, showHeading: false, editingPane: pane);
                     body.Children.Add(card);
                     if (element is AcademicElement.Figure)
                     {

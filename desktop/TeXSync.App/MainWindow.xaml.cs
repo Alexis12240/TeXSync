@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.Windows.Storage.Pickers;
 using TeXSync.Interop;
 
@@ -55,9 +56,9 @@ public sealed partial class MainWindow : Window
         pane.SideLabel.Text = side;
         pane.GotFocus += (_, _) => SelectZoomPane(pane);
         pane.AddHandler(UIElement.PointerPressedEvent,
-            new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => SelectZoomPane(pane)), handledEventsToo: true);
+            new PointerEventHandler((_, _) => SelectZoomPane(pane)), handledEventsToo: true);
         pane.AddHandler(UIElement.PointerWheelChangedEvent,
-            new Microsoft.UI.Xaml.Input.PointerEventHandler((_, args) => OnWorkspaceWheel(pane, args)), handledEventsToo: true);
+            new PointerEventHandler((_, args) => OnWorkspaceWheel(pane, args)), handledEventsToo: true);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pane.ViewSelector, $"Modo del panel {(isLeft ? "izquierdo" : "derecho")}");
         pane.ViewSelector.SelectionChanged += (_, _) =>
         {
@@ -103,10 +104,14 @@ public sealed partial class MainWindow : Window
         pane.ReviewStatus.Click += (_, _) => ShowLatexNotices(pane);
         pane.SlidePicker.SelectionChanged += (_, _) => OnSlideSelection(pane);
         pane.SlideScroll.SizeChanged += (_, _) => SizeSlide(pane);
+        pane.SlideScroll.AddHandler(UIElement.PointerWheelChangedEvent,
+            new PointerEventHandler((_, args) => ScrollSlides(pane, args)), handledEventsToo: true);
         pane.EditSlideButton.Click += (_, _) => OnEditSlide(pane);
         pane.ApplyCode.Click += OnApplyCode;
         pane.DiscardCode.Click += OnDiscardCode;
         pane.PdfCanvas.Draw += (sender, args) => DrawPdf(pane, sender, args);
+        pane.PreviousCanvas.Draw += (sender, args) => DrawAdjacentPdf(pane, sender, args, pane.PreviousPreview, pane.PreviousFigures);
+        pane.NextCanvas.Draw += (sender, args) => DrawAdjacentPdf(pane, sender, args, pane.NextPreview, pane.NextFigures);
         pane.PdfCanvas.PointerPressed += (_, args) => OnPreviewPointerPressed(pane, args);
         pane.PdfCanvas.RightTapped += (_, args) => ShowPageMenu(pane, args);
         pane.PdfCanvas.PointerMoved += (_, args) => MoveFigurePointer(pane, args);
@@ -115,25 +120,53 @@ public sealed partial class MainWindow : Window
         pane.PdfScroll.SizeChanged += (_, _) => ResizePdf(pane);
         pane.CardsView.SizeChanged += (_, _) => ResizeCards(pane);
         pane.CardsView.ViewChanged += (_, args) => OnOpticalZoom(pane, pane.CardsView, args);
-        pane.PdfScroll.ViewChanged += (_, args) => OnOpticalZoom(pane, pane.PdfScroll, args);
+        pane.PdfScroll.ViewChanged += (_, args) =>
+        {
+            OnOpticalZoom(pane, pane.PdfScroll, args);
+            TrackPdfScroll(pane);
+        };
         pane.SlideScroll.ViewChanged += (_, args) => OnOpticalZoom(pane, pane.SlideScroll, args);
         pane.PreviousPage.Click += (_, _) => MovePage(pane, -1);
         pane.NextPage.Click += (_, _) => MovePage(pane, 1);
-        pane.ExternalPdfScroll.SizeChanged += (_, args) =>
-            pane.ExternalImage.Width = Math.Clamp(args.NewSize.Width - 28, 1, 850);
+        pane.ExternalPdfScroll.SizeChanged += (_, _) => SizeExternalPages(pane);
+        pane.ExternalPdfScroll.ViewChanged += (_, args) =>
+        {
+            OnOpticalZoom(pane, pane.ExternalPdfScroll, args);
+            TrackExternalScroll(pane);
+        };
+        pane.ExternalPages.ElementPrepared += (_, args) =>
+        {
+            if (args.Element is Image image)
+            {
+                pane.ExternalImages[image] = args.Index;
+                SizeExternalPage(pane, image);
+                LoadExternalPage(pane, image, args.Index);
+            }
+        };
+        pane.ExternalPages.ElementClearing += (_, args) =>
+        {
+            if (args.Element is Image image)
+            {
+                pane.ExternalImages.Remove(image);
+                image.Source = null;
+            }
+        };
         pane.ExternalShowPdf.Click += (_, _) => pane.View = DocumentView.Pdf;
-        pane.ExternalPreviousPage.Click += (_, _) =>
-        {
-            pane.ExternalPageNumber--;
-            RenderExternalPage(pane);
-        };
-        pane.ExternalNextPage.Click += (_, _) =>
-        {
-            pane.ExternalPageNumber++;
-            RenderExternalPage(pane);
-        };
+        pane.ExternalPreviousPage.Click += (_, _) => MoveExternalPage(pane, -1);
+        pane.ExternalNextPage.Click += (_, _) => MoveExternalPage(pane, 1);
         pane.PageFit.SelectionChanged += (_, _) => OnPageFitChanged(pane);
         pane.WordRulerButton.Click += (_, _) => SetWordRuler(!showWordRuler);
+        pane.WordImage.Click += OnInsertFigure;
+        pane.WordEquation.Click += OnInsertEquation;
+        pane.WordReference.Click += OnInsertCitation;
+        pane.WordEditingFont.SelectionChanged += (_, _) =>
+        {
+            if (pane.WordEditingFont.SelectedItem is string font && font != writingFont)
+            {
+                writingFont = font;
+                ApplyWindowTheme();
+            }
+        };
     }
 
     private void OnEditorChanged(DocumentPane pane)
@@ -284,21 +317,7 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            var path = selected.Path;
-            var text = await Task.Run(() => document.ImportOfficeText(path));
-            if (!closed)
-            {
-                await ShowWorkingDocument(DocumentFileName.TitleFromPath(path), text);
-                if (closed)
-                {
-                    return;
-                }
-                MarkProjectChanged();
-                SetViews(DocumentView.Visual, path.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase)
-                    ? DocumentView.PowerPoint : DocumentView.Word);
-                ApplyLayout(LayoutMode.Split);
-                FileStatus.Text = "Texto abierto. El formato original sigue en el archivo de Office.";
-            }
+            await OpenOfficeDocument(selected.Path);
         });
     }
 
@@ -325,11 +344,13 @@ public sealed partial class MainWindow : Window
         projectChanged = false;
         FileStatus.Text = "";
         activeEditor = null;
+        previewInsertPoint = null;
         presentation = null;
         foreach (var pane in panes)
         {
             pane.RequestedPage = 0;
-            pane.LastPage = null;
+            pane.LastPage = pane.PreviousPreview = pane.NextPreview = null;
+            pane.ScrollToRequestedPage = true;
             pane.SelectedSlide = 0;
         }
         UpdateEditors(text);
@@ -463,9 +484,9 @@ public sealed partial class MainWindow : Window
 
     private bool CanExportFormat(string extension) => extension switch
     {
-        ".docx" => academicElements.All(element => element is not (AcademicElement.Figure or AcademicElement.Citation)),
+        ".docx" => true,
         ".pptx" => academicCount == 0,
-        ".pdf" => externalLatex || academicElements.All(element => element is not AcademicElement.Citation),
+        ".pdf" => true,
         ".zip" => true,
         _ => false,
     };

@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 
 use texsync_ir::{
-    AcademicBlock, Document, Formula, MathAtom, PAGE_BREAK, SUBSCRIPTS, SUPERSCRIPTS,
+    AcademicBlock, Document, Formula, MathAtom, PAGE_BREAK, ProjectionEdit, SUBSCRIPTS,
+    SUPERSCRIPTS,
 };
 
 use super::{
@@ -45,7 +46,8 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
 
     let mut text = String::new();
     let mut equations = Vec::new();
-    let mut entries = vec![(0, None); order.len()];
+    let mut entries = Vec::with_capacity(order.len());
+    entries.resize_with(order.len(), || (0, None));
     let mut remaining = body;
     let figure_paths: HashMap<_, _> = order
         .iter()
@@ -75,6 +77,8 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
             let expected = block_source(document, index);
             let marker = if matches!(item.block, AcademicBlock::Equation(_)) {
                 return find_equation(remaining).map(|(start, _)| start);
+            } else if matches!(item.block, AcademicBlock::Table(_)) {
+                "\n\n\\begin{tabular}"
             } else {
                 expected.as_str()
             };
@@ -114,7 +118,48 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
             read_body(&mut text, &remaining[..start], &mut equations)?;
             let original = &expected[EQUATION_START.len()..expected.len() - EQUATION_END.len()];
             let formula = (math != original).then(|| read_formula(math)).transpose()?;
-            entries[index] = (text.len(), formula);
+            entries[index] = (text.len(), formula.map(ProjectionEdit::Equation));
+            remaining = next;
+        } else if let AcademicBlock::Table(rows) = &document.academic()[index].block {
+            let (prose, table) = remaining
+                .split_once("\n\n\\begin{tabular}{")
+                .ok_or("Conserva el bloque de tabla y edita sus celdas.")?;
+            let (spec, table) = table
+                .split_once("}\n")
+                .ok_or("Revisa el encabezado de la tabla.")?;
+            let (cells, next) = table
+                .split_once("\\end{tabular}\n\n")
+                .ok_or("Falta el cierre de la tabla.")?;
+            if spec != "l".repeat(rows[0].len()) {
+                return Err("Conserva el número de columnas de la tabla.");
+            }
+            read_body(&mut text, prose, &mut equations)?;
+            let mut parsed = Vec::new();
+            for row in cells.lines() {
+                let row = row
+                    .strip_suffix(" \\\\")
+                    .ok_or("Falta el cierre de una fila.")?;
+                let mut values = Vec::new();
+                for cell in row.split(" & ") {
+                    let mut value = String::new();
+                    if let Some(multiline) = cell
+                        .strip_prefix(r"\shortstack[l]{")
+                        .and_then(|line| line.strip_suffix('}'))
+                    {
+                        for (index, line) in multiline.split(r"\\").enumerate() {
+                            if index > 0 {
+                                value.push('\n');
+                            }
+                            read_text(&mut value, line)?;
+                        }
+                    } else {
+                        read_text(&mut value, cell)?;
+                    }
+                    values.push(value);
+                }
+                parsed.push(values);
+            }
+            entries[index] = (text.len(), Some(ProjectionEdit::Table(parsed)));
             remaining = next;
         } else {
             let (prose, next) = remaining.split_once(expected.as_str())

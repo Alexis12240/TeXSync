@@ -141,19 +141,20 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_ACADEMIC_KIND: u8 = 5;
+        pub const ENUM_MAX_ACADEMIC_KIND: u8 = 6;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_ACADEMIC_KIND: [AcademicKind; 6] = [
+        pub const ENUM_VALUES_ACADEMIC_KIND: [AcademicKind; 7] = [
             AcademicKind::Unknown,
             AcademicKind::Figure,
             AcademicKind::Equation,
             AcademicKind::Citation,
             AcademicKind::Fraction,
             AcademicKind::SquareRoot,
+            AcademicKind::Table,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -167,9 +168,10 @@ pub mod te_xsync {
             pub const Citation: Self = Self(3);
             pub const Fraction: Self = Self(4);
             pub const SquareRoot: Self = Self(5);
+            pub const Table: Self = Self(6);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 5;
+            pub const ENUM_MAX: u8 = 6;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::Unknown,
                 Self::Figure,
@@ -177,6 +179,7 @@ pub mod te_xsync {
                 Self::Citation,
                 Self::Fraction,
                 Self::SquareRoot,
+                Self::Table,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -187,6 +190,7 @@ pub mod te_xsync {
                     Self::Citation => Some("Citation"),
                     Self::Fraction => Some("Fraction"),
                     Self::SquareRoot => Some("SquareRoot"),
+                    Self::Table => Some("Table"),
                     _ => None,
                 }
             }
@@ -342,13 +346,13 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_PAYLOAD: u8 = 30;
+        pub const ENUM_MAX_PAYLOAD: u8 = 31;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_PAYLOAD: [Payload; 31] = [
+        pub const ENUM_VALUES_PAYLOAD: [Payload; 32] = [
             Payload::NONE,
             Payload::EditCommand,
             Payload::ChangeEvent,
@@ -380,6 +384,7 @@ pub mod te_xsync {
             Payload::ProjectRecents,
             Payload::RecentList,
             Payload::ReadSourceFile,
+            Payload::EditTableCell,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -418,9 +423,10 @@ pub mod te_xsync {
             pub const ProjectRecents: Self = Self(28);
             pub const RecentList: Self = Self(29);
             pub const ReadSourceFile: Self = Self(30);
+            pub const EditTableCell: Self = Self(31);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 30;
+            pub const ENUM_MAX: u8 = 31;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::NONE,
                 Self::EditCommand,
@@ -453,6 +459,7 @@ pub mod te_xsync {
                 Self::ProjectRecents,
                 Self::RecentList,
                 Self::ReadSourceFile,
+                Self::EditTableCell,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -488,6 +495,7 @@ pub mod te_xsync {
                     Self::ProjectRecents => Some("ProjectRecents"),
                     Self::RecentList => Some("RecentList"),
                     Self::ReadSourceFile => Some("ReadSourceFile"),
+                    Self::EditTableCell => Some("EditTableCell"),
                     _ => None,
                 }
             }
@@ -1876,6 +1884,214 @@ pub mod te_xsync {
                 ds.finish()
             }
         }
+        pub enum PdfCellOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct PdfCell<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for PdfCell<'a> {
+            type Inner = PdfCell<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> PdfCell<'a> {
+            pub const VT_ASSET: flatbuffers::VOffsetT = 4;
+            pub const VT_ROW: flatbuffers::VOffsetT = 6;
+            pub const VT_COLUMN: flatbuffers::VOffsetT = 8;
+            pub const VT_X: flatbuffers::VOffsetT = 10;
+            pub const VT_Y: flatbuffers::VOffsetT = 12;
+            pub const VT_WIDTH: flatbuffers::VOffsetT = 14;
+            pub const VT_HEIGHT: flatbuffers::VOffsetT = 16;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                PdfCell { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args PdfCellArgs,
+            ) -> flatbuffers::WIPOffset<PdfCell<'bldr>> {
+                let mut builder = PdfCellBuilder::new(_fbb);
+                builder.add_height(args.height);
+                builder.add_width(args.width);
+                builder.add_y(args.y);
+                builder.add_x(args.x);
+                builder.add_column(args.column);
+                builder.add_row(args.row);
+                builder.add_asset(args.asset);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn asset(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(PdfCell::VT_ASSET, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn row(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(PdfCell::VT_ROW, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn column(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(PdfCell::VT_COLUMN, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn x(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<f32>(PdfCell::VT_X, Some(0.0)).unwrap() }
+            }
+            #[inline]
+            pub fn y(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<f32>(PdfCell::VT_Y, Some(0.0)).unwrap() }
+            }
+            #[inline]
+            pub fn width(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<f32>(PdfCell::VT_WIDTH, Some(0.0)).unwrap() }
+            }
+            #[inline]
+            pub fn height(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<f32>(PdfCell::VT_HEIGHT, Some(0.0)).unwrap() }
+            }
+        }
+
+        impl flatbuffers::Verifiable for PdfCell<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u32>("asset", Self::VT_ASSET, false)?
+                    .visit_field::<u32>("row", Self::VT_ROW, false)?
+                    .visit_field::<u32>("column", Self::VT_COLUMN, false)?
+                    .visit_field::<f32>("x", Self::VT_X, false)?
+                    .visit_field::<f32>("y", Self::VT_Y, false)?
+                    .visit_field::<f32>("width", Self::VT_WIDTH, false)?
+                    .visit_field::<f32>("height", Self::VT_HEIGHT, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct PdfCellArgs {
+            pub asset: u32,
+            pub row: u32,
+            pub column: u32,
+            pub x: f32,
+            pub y: f32,
+            pub width: f32,
+            pub height: f32,
+        }
+        impl<'a> Default for PdfCellArgs {
+            #[inline]
+            fn default() -> Self {
+                PdfCellArgs {
+                    asset: 0,
+                    row: 0,
+                    column: 0,
+                    x: 0.0,
+                    y: 0.0,
+                    width: 0.0,
+                    height: 0.0,
+                }
+            }
+        }
+
+        pub struct PdfCellBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> PdfCellBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_asset(&mut self, asset: u32) {
+                self.fbb_.push_slot::<u32>(PdfCell::VT_ASSET, asset, 0);
+            }
+            #[inline]
+            pub fn add_row(&mut self, row: u32) {
+                self.fbb_.push_slot::<u32>(PdfCell::VT_ROW, row, 0);
+            }
+            #[inline]
+            pub fn add_column(&mut self, column: u32) {
+                self.fbb_.push_slot::<u32>(PdfCell::VT_COLUMN, column, 0);
+            }
+            #[inline]
+            pub fn add_x(&mut self, x: f32) {
+                self.fbb_.push_slot::<f32>(PdfCell::VT_X, x, 0.0);
+            }
+            #[inline]
+            pub fn add_y(&mut self, y: f32) {
+                self.fbb_.push_slot::<f32>(PdfCell::VT_Y, y, 0.0);
+            }
+            #[inline]
+            pub fn add_width(&mut self, width: f32) {
+                self.fbb_.push_slot::<f32>(PdfCell::VT_WIDTH, width, 0.0);
+            }
+            #[inline]
+            pub fn add_height(&mut self, height: f32) {
+                self.fbb_.push_slot::<f32>(PdfCell::VT_HEIGHT, height, 0.0);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> PdfCellBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                PdfCellBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<PdfCell<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for PdfCell<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("PdfCell");
+                ds.field("asset", &self.asset());
+                ds.field("row", &self.row());
+                ds.field("column", &self.column());
+                ds.field("x", &self.x());
+                ds.field("y", &self.y());
+                ds.field("width", &self.width());
+                ds.field("height", &self.height());
+                ds.finish()
+            }
+        }
         pub enum PdfPageOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -1901,6 +2117,7 @@ pub mod te_xsync {
             pub const VT_FONT_SIZE: flatbuffers::VOffsetT = 12;
             pub const VT_LINES: flatbuffers::VOffsetT = 14;
             pub const VT_FIGURES: flatbuffers::VOffsetT = 16;
+            pub const VT_CELLS: flatbuffers::VOffsetT = 18;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -1917,6 +2134,9 @@ pub mod te_xsync {
                 args: &'args PdfPageArgs<'args>,
             ) -> flatbuffers::WIPOffset<PdfPage<'bldr>> {
                 let mut builder = PdfPageBuilder::new(_fbb);
+                if let Some(x) = args.cells {
+                    builder.add_cells(x);
+                }
                 if let Some(x) = args.figures {
                     builder.add_figures(x);
                 }
@@ -2000,6 +2220,20 @@ pub mod te_xsync {
                     >>(PdfPage::VT_FIGURES, None)
                 }
             }
+            #[inline]
+            pub fn cells(
+                &self,
+            ) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<PdfCell<'a>>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<PdfCell>>,
+                    >>(PdfPage::VT_CELLS, None)
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for PdfPage<'_> {
@@ -2021,6 +2255,9 @@ pub mod te_xsync {
                     .visit_field::<flatbuffers::ForwardsUOffset<
                         flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<PdfFigure>>,
                     >>("figures", Self::VT_FIGURES, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<PdfCell>>,
+                    >>("cells", Self::VT_CELLS, false)?
                     .finish();
                 Ok(())
             }
@@ -2041,6 +2278,11 @@ pub mod te_xsync {
                     flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<PdfFigure<'a>>>,
                 >,
             >,
+            pub cells: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<PdfCell<'a>>>,
+                >,
+            >,
         }
         impl<'a> Default for PdfPageArgs<'a> {
             #[inline]
@@ -2053,6 +2295,7 @@ pub mod te_xsync {
                     font_size: 0.0,
                     lines: None, // required field
                     figures: None,
+                    cells: None,
                 }
             }
         }
@@ -2104,6 +2347,16 @@ pub mod te_xsync {
                     .push_slot_always::<flatbuffers::WIPOffset<_>>(PdfPage::VT_FIGURES, figures);
             }
             #[inline]
+            pub fn add_cells(
+                &mut self,
+                cells: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<PdfCell<'b>>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(PdfPage::VT_CELLS, cells);
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> PdfPageBuilder<'a, 'b, A> {
@@ -2131,6 +2384,7 @@ pub mod te_xsync {
                 ds.field("font_size", &self.font_size());
                 ds.field("lines", &self.lines());
                 ds.field("figures", &self.figures());
+                ds.field("cells", &self.cells());
                 ds.finish()
             }
         }
@@ -2662,6 +2916,8 @@ pub mod te_xsync {
             pub const VT_YEAR: flatbuffers::VOffsetT = 12;
             pub const VT_PATH: flatbuffers::VOffsetT = 14;
             pub const VT_IMAGE: flatbuffers::VOffsetT = 16;
+            pub const VT_PUBLICATION: flatbuffers::VOffsetT = 18;
+            pub const VT_IDENTIFIER: flatbuffers::VOffsetT = 20;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -2678,6 +2934,12 @@ pub mod te_xsync {
                 args: &'args InsertAcademicArgs<'args>,
             ) -> flatbuffers::WIPOffset<InsertAcademic<'bldr>> {
                 let mut builder = InsertAcademicBuilder::new(_fbb);
+                if let Some(x) = args.identifier {
+                    builder.add_identifier(x);
+                }
+                if let Some(x) = args.publication {
+                    builder.add_publication(x);
+                }
                 if let Some(x) = args.image {
                     builder.add_image(x);
                 }
@@ -2776,6 +3038,30 @@ pub mod te_xsync {
                         )
                 }
             }
+            #[inline]
+            pub fn publication(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        InsertAcademic::VT_PUBLICATION,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn identifier(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        InsertAcademic::VT_IDENTIFIER,
+                        None,
+                    )
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for InsertAcademic<'_> {
@@ -2813,6 +3099,16 @@ pub mod te_xsync {
                         Self::VT_IMAGE,
                         false,
                     )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "publication",
+                        Self::VT_PUBLICATION,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "identifier",
+                        Self::VT_IDENTIFIER,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -2825,6 +3121,8 @@ pub mod te_xsync {
             pub year: Option<flatbuffers::WIPOffset<&'a str>>,
             pub path: Option<flatbuffers::WIPOffset<&'a str>>,
             pub image: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, u8>>>,
+            pub publication: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub identifier: Option<flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for InsertAcademicArgs<'a> {
             #[inline]
@@ -2837,6 +3135,8 @@ pub mod te_xsync {
                     year: None,
                     path: None,
                     image: None,
+                    publication: None,
+                    identifier: None,
                 }
             }
         }
@@ -2892,6 +3192,20 @@ pub mod te_xsync {
                     .push_slot_always::<flatbuffers::WIPOffset<_>>(InsertAcademic::VT_IMAGE, image);
             }
             #[inline]
+            pub fn add_publication(&mut self, publication: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    InsertAcademic::VT_PUBLICATION,
+                    publication,
+                );
+            }
+            #[inline]
+            pub fn add_identifier(&mut self, identifier: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    InsertAcademic::VT_IDENTIFIER,
+                    identifier,
+                );
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> InsertAcademicBuilder<'a, 'b, A> {
@@ -2919,6 +3233,8 @@ pub mod te_xsync {
                 ds.field("year", &self.year());
                 ds.field("path", &self.path());
                 ds.field("image", &self.image());
+                ds.field("publication", &self.publication());
+                ds.field("identifier", &self.identifier());
                 ds.finish()
             }
         }
@@ -3112,6 +3428,207 @@ pub mod te_xsync {
         impl core::fmt::Debug for ReadAcademic<'_> {
             fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
                 let mut ds = f.debug_struct("ReadAcademic");
+                ds.finish()
+            }
+        }
+        pub enum EditTableCellOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct EditTableCell<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for EditTableCell<'a> {
+            type Inner = EditTableCell<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> EditTableCell<'a> {
+            pub const VT_REVISION: flatbuffers::VOffsetT = 4;
+            pub const VT_ASSET: flatbuffers::VOffsetT = 6;
+            pub const VT_ROW: flatbuffers::VOffsetT = 8;
+            pub const VT_COLUMN: flatbuffers::VOffsetT = 10;
+            pub const VT_TEXT: flatbuffers::VOffsetT = 12;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                EditTableCell { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args EditTableCellArgs<'args>,
+            ) -> flatbuffers::WIPOffset<EditTableCell<'bldr>> {
+                let mut builder = EditTableCellBuilder::new(_fbb);
+                builder.add_revision(args.revision);
+                if let Some(x) = args.text {
+                    builder.add_text(x);
+                }
+                builder.add_column(args.column);
+                builder.add_row(args.row);
+                builder.add_asset(args.asset);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(EditTableCell::VT_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn asset(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(EditTableCell::VT_ASSET, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn row(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(EditTableCell::VT_ROW, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn column(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(EditTableCell::VT_COLUMN, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn text(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(EditTableCell::VT_TEXT, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for EditTableCell<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<u32>("asset", Self::VT_ASSET, false)?
+                    .visit_field::<u32>("row", Self::VT_ROW, false)?
+                    .visit_field::<u32>("column", Self::VT_COLUMN, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("text", Self::VT_TEXT, true)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct EditTableCellArgs<'a> {
+            pub revision: u64,
+            pub asset: u32,
+            pub row: u32,
+            pub column: u32,
+            pub text: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for EditTableCellArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                EditTableCellArgs {
+                    revision: 0,
+                    asset: 0,
+                    row: 0,
+                    column: 0,
+                    text: None, // required field
+                }
+            }
+        }
+
+        pub struct EditTableCellBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> EditTableCellBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(EditTableCell::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_asset(&mut self, asset: u32) {
+                self.fbb_
+                    .push_slot::<u32>(EditTableCell::VT_ASSET, asset, 0);
+            }
+            #[inline]
+            pub fn add_row(&mut self, row: u32) {
+                self.fbb_.push_slot::<u32>(EditTableCell::VT_ROW, row, 0);
+            }
+            #[inline]
+            pub fn add_column(&mut self, column: u32) {
+                self.fbb_
+                    .push_slot::<u32>(EditTableCell::VT_COLUMN, column, 0);
+            }
+            #[inline]
+            pub fn add_text(&mut self, text: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(EditTableCell::VT_TEXT, text);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> EditTableCellBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                EditTableCellBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<EditTableCell<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, EditTableCell::VT_TEXT, "text");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for EditTableCell<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("EditTableCell");
+                ds.field("revision", &self.revision());
+                ds.field("asset", &self.asset());
+                ds.field("row", &self.row());
+                ds.field("column", &self.column());
+                ds.field("text", &self.text());
                 ds.finish()
             }
         }
@@ -3395,6 +3912,133 @@ pub mod te_xsync {
                 ds.finish()
             }
         }
+        pub enum TableRowOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct TableRow<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for TableRow<'a> {
+            type Inner = TableRow<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> TableRow<'a> {
+            pub const VT_CELLS: flatbuffers::VOffsetT = 4;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                TableRow { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args TableRowArgs<'args>,
+            ) -> flatbuffers::WIPOffset<TableRow<'bldr>> {
+                let mut builder = TableRowBuilder::new(_fbb);
+                if let Some(x) = args.cells {
+                    builder.add_cells(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn cells(&self) -> flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<
+                            flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>,
+                        >>(TableRow::VT_CELLS, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for TableRow<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<&'_ str>>,
+                    >>("cells", Self::VT_CELLS, true)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct TableRowArgs<'a> {
+            pub cells: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>,
+                >,
+            >,
+        }
+        impl<'a> Default for TableRowArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                TableRowArgs {
+                    cells: None, // required field
+                }
+            }
+        }
+
+        pub struct TableRowBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> TableRowBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_cells(
+                &mut self,
+                cells: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<&'b str>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(TableRow::VT_CELLS, cells);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> TableRowBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                TableRowBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<TableRow<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, TableRow::VT_CELLS, "cells");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for TableRow<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("TableRow");
+                ds.field("cells", &self.cells());
+                ds.finish()
+            }
+        }
         pub enum AcademicEntryOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -3421,6 +4065,9 @@ pub mod te_xsync {
             pub const VT_LATEX_PATH: flatbuffers::VOffsetT = 14;
             pub const VT_POSITION: flatbuffers::VOffsetT = 16;
             pub const VT_MATH_DISPLAY: flatbuffers::VOffsetT = 18;
+            pub const VT_ROWS: flatbuffers::VOffsetT = 20;
+            pub const VT_PUBLICATION: flatbuffers::VOffsetT = 22;
+            pub const VT_IDENTIFIER: flatbuffers::VOffsetT = 24;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -3437,6 +4084,15 @@ pub mod te_xsync {
                 args: &'args AcademicEntryArgs<'args>,
             ) -> flatbuffers::WIPOffset<AcademicEntry<'bldr>> {
                 let mut builder = AcademicEntryBuilder::new(_fbb);
+                if let Some(x) = args.identifier {
+                    builder.add_identifier(x);
+                }
+                if let Some(x) = args.publication {
+                    builder.add_publication(x);
+                }
+                if let Some(x) = args.rows {
+                    builder.add_rows(x);
+                }
                 if let Some(x) = args.math_display {
                     builder.add_math_display(x);
                 }
@@ -3552,6 +4208,44 @@ pub mod te_xsync {
                     )
                 }
             }
+            #[inline]
+            pub fn rows(
+                &self,
+            ) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<TableRow<'a>>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<TableRow>>,
+                    >>(AcademicEntry::VT_ROWS, None)
+                }
+            }
+            #[inline]
+            pub fn publication(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        AcademicEntry::VT_PUBLICATION,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn identifier(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        AcademicEntry::VT_IDENTIFIER,
+                        None,
+                    )
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for AcademicEntry<'_> {
@@ -3594,6 +4288,19 @@ pub mod te_xsync {
                         Self::VT_MATH_DISPLAY,
                         false,
                     )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<TableRow>>,
+                    >>("rows", Self::VT_ROWS, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "publication",
+                        Self::VT_PUBLICATION,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "identifier",
+                        Self::VT_IDENTIFIER,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -3607,6 +4314,13 @@ pub mod te_xsync {
             pub latex_path: Option<flatbuffers::WIPOffset<&'a str>>,
             pub position: u32,
             pub math_display: Option<flatbuffers::WIPOffset<MathDisplay<'a>>>,
+            pub rows: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<TableRow<'a>>>,
+                >,
+            >,
+            pub publication: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub identifier: Option<flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for AcademicEntryArgs<'a> {
             #[inline]
@@ -3620,6 +4334,9 @@ pub mod te_xsync {
                     latex_path: None,
                     position: 0,
                     math_display: None,
+                    rows: None,
+                    publication: None,
+                    identifier: None,
                 }
             }
         }
@@ -3688,6 +4405,30 @@ pub mod te_xsync {
                     );
             }
             #[inline]
+            pub fn add_rows(
+                &mut self,
+                rows: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<TableRow<'b>>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(AcademicEntry::VT_ROWS, rows);
+            }
+            #[inline]
+            pub fn add_publication(&mut self, publication: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    AcademicEntry::VT_PUBLICATION,
+                    publication,
+                );
+            }
+            #[inline]
+            pub fn add_identifier(&mut self, identifier: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    AcademicEntry::VT_IDENTIFIER,
+                    identifier,
+                );
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> AcademicEntryBuilder<'a, 'b, A> {
@@ -3716,6 +4457,9 @@ pub mod te_xsync {
                 ds.field("latex_path", &self.latex_path());
                 ds.field("position", &self.position());
                 ds.field("math_display", &self.math_display());
+                ds.field("rows", &self.rows());
+                ds.field("publication", &self.publication());
+                ds.field("identifier", &self.identifier());
                 ds.finish()
             }
         }
@@ -7271,6 +8015,20 @@ pub mod te_xsync {
                     None
                 }
             }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_edit_table_cell(&self) -> Option<EditTableCell<'a>> {
+                if self.payload_type() == Payload::EditTableCell {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { EditTableCell::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for Message<'_> {
@@ -7313,6 +8071,7 @@ pub mod te_xsync {
           Payload::ProjectRecents => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ProjectRecents>>("Payload::ProjectRecents", pos),
           Payload::RecentList => v.verify_union_variant::<flatbuffers::ForwardsUOffset<RecentList>>("Payload::RecentList", pos),
           Payload::ReadSourceFile => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReadSourceFile>>("Payload::ReadSourceFile", pos),
+          Payload::EditTableCell => v.verify_union_variant::<flatbuffers::ForwardsUOffset<EditTableCell>>("Payload::EditTableCell", pos),
           _ => Ok(()),
         }
      })?
@@ -7670,6 +8429,16 @@ pub mod te_xsync {
                     }
                     Payload::ReadSourceFile => {
                         if let Some(x) = self.payload_as_read_source_file() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::EditTableCell => {
+                        if let Some(x) = self.payload_as_edit_table_cell() {
                             ds.field("payload", &x)
                         } else {
                             ds.field(

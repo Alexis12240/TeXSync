@@ -28,6 +28,14 @@ fn current_scene(doc: &TsDocHandle) -> Result<Arc<Scene>, TsResultCode> {
 
     let mut blocks = Vec::new();
     let mut images = Vec::new();
+    let mut citations = Vec::new();
+    let mut references = Vec::new();
+    for (index, item) in doc.0.academic().iter().enumerate() {
+        if let Some(reference) = item.block.citation_reference() {
+            citations.push((item.position, format!("[{}]", index + 1)));
+            references.push(format!("[{}] {reference}", index + 1));
+        }
+    }
     for (asset, item) in doc.0.academic().iter().enumerate() {
         if let AcademicBlock::Figure { caption, bytes } = &item.block {
             let raster = PdfRaster::from_bytes(bytes).map_err(format_error)?;
@@ -43,11 +51,31 @@ fn current_scene(doc: &TsDocHandle) -> Result<Arc<Scene>, TsResultCode> {
             ));
             images.push(Some(raster));
         } else {
-            if let AcademicBlock::Equation(formula) = &item.block {
-                blocks.push((item.position, PageBlock::Equation(formula)));
+            match &item.block {
+                AcademicBlock::Equation(formula) => {
+                    blocks.push((item.position, PageBlock::Equation(formula)))
+                }
+                AcademicBlock::Table(rows) => {
+                    blocks.push((item.position, PageBlock::Table { asset, rows }))
+                }
+                AcademicBlock::Citation { .. } | AcademicBlock::Figure { .. } => {}
             }
             images.push(None);
         }
+    }
+    blocks.extend(
+        citations
+            .iter()
+            .map(|(position, marker)| (*position, PageBlock::Reference(marker))),
+    );
+    if !references.is_empty() {
+        let end = doc.0.text().len();
+        blocks.push((end, PageBlock::Reference("Referencias")));
+        blocks.extend(
+            references
+                .iter()
+                .map(|reference| (end, PageBlock::Reference(reference))),
+        );
     }
     blocks.sort_by_key(|(position, _)| *position);
     let layout = layout_pdf(doc.0.text(), &blocks).map_err(format_error)?;
@@ -97,6 +125,24 @@ pub(super) fn render_page(doc: &TsDocHandle, requested: u32) -> Result<TsByteSli
         })
         .collect::<Vec<_>>();
     let figures = builder.create_vector(&figures);
+    let cells = layout
+        .cells(number)
+        .map(|cell| {
+            wire::PdfCell::create(
+                &mut builder,
+                &wire::PdfCellArgs {
+                    asset: cell.asset as u32,
+                    row: cell.row as u32,
+                    column: cell.column as u32,
+                    x: cell.x,
+                    y: cell.y,
+                    width: cell.width,
+                    height: cell.height,
+                },
+            )
+        })
+        .collect::<Vec<_>>();
+    let cells = builder.create_vector(&cells);
     let page = wire::PdfPage::create(
         &mut builder,
         &wire::PdfPageArgs {
@@ -107,6 +153,7 @@ pub(super) fn render_page(doc: &TsDocHandle, requested: u32) -> Result<TsByteSli
             font_size: FONT_SIZE,
             lines: Some(offsets),
             figures: Some(figures),
+            cells: Some(cells),
         },
     );
     let text = builder.create_string("");
@@ -170,14 +217,6 @@ pub(super) fn hit_test(
 }
 
 pub(super) fn export(doc: &TsDocHandle) -> Result<Vec<u8>, TsResultCode> {
-    if doc
-        .0
-        .academic()
-        .iter()
-        .any(|item| matches!(item.block, AcademicBlock::Citation { .. }))
-    {
-        return Err(TsResultCode::AcademicExportRequiresLatex);
-    }
     let scene = current_scene(doc)?;
     let layout = &scene.layout;
     if layout.missing_glyphs {
@@ -216,7 +255,10 @@ pub(super) fn export(doc: &TsDocHandle) -> Result<Vec<u8>, TsResultCode> {
                     width: picture.width,
                     height: picture.height,
                 });
-            (lines, pictures)
+            let cells = layout
+                .cells(number)
+                .map(|cell| [cell.x, cell.y, cell.width, cell.height]);
+            (lines, pictures, cells)
         }),
     )
     .map_err(format_error)

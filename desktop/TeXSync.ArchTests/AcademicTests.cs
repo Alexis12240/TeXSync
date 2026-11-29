@@ -13,7 +13,7 @@ public sealed class AcademicTests
         try
         {
             var image = Convert.FromBase64String(
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=");
+                "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAAQSURBVBhXY2Bg6P7PgBUAACQMAYuLa9I5AAAAAElFTkSuQmCC");
             var imagePath = Path.Combine(directory.FullName, "figura.png");
             File.WriteAllBytes(imagePath, image);
             using var document = new DocumentSession();
@@ -57,8 +57,8 @@ public sealed class AcademicTests
             Assert.Equal(image, contents.ToArray());
 
             var pdfPath = Path.Combine(directory.FullName, "documento.pdf");
-            Assert.Throws<InvalidOperationException>(() => document.SaveDocument(pdfPath));
-            Assert.False(File.Exists(pdfPath));
+            document.SaveDocument(pdfPath);
+            Assert.True(File.Exists(pdfPath));
             document.RemoveAcademicElement(0);
             Assert.DoesNotContain(@"\cite{", document.GetLatexSource());
         }

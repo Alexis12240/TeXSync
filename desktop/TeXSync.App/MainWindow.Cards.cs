@@ -152,7 +152,7 @@ public sealed partial class MainWindow
         return card;
     }
 
-    private Border AcademicCard(int index, double scale, bool allowRemove, bool showHeading = true)
+    private Border AcademicCard(int index, double scale, bool allowRemove, bool showHeading = true, DocumentPane? editingPane = null)
     {
         var element = academicElements[index];
         var (title, description) = ElementDescription(element);
@@ -165,7 +165,47 @@ public sealed partial class MainWindow
         {
             body.Children.Add(new Image { Source = source, MaxWidth = 240 * scale, MaxHeight = 130 * scale });
         }
-        if (element.MathDisplay is { } equation)
+        if (element is AcademicElement.Table table)
+        {
+            var grid = new Grid();
+            foreach (var _ in table.Rows[0])
+            {
+                grid.ColumnDefinitions.Add(new ColumnDefinition());
+            }
+            for (var row = 0; row < table.Rows.Count; row++)
+            {
+                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                for (var column = 0; column < table.Rows[row].Count; column++)
+                {
+                    var text = table.Rows[row][column];
+                    var label = Label(text, 12 * scale, paperInk, serif: true);
+                    var cell = new Border { BorderBrush = paperBorder, BorderThickness = new Thickness(0, 0, 1, 1),
+                        Padding = new Thickness(5), Background = paperBackground, Child = label };
+                    if (editingPane is not null)
+                    {
+                        var rowIndex = (uint)row;
+                        var columnIndex = (uint)column;
+                        cell.Tapped += (_, args) =>
+                        {
+                            if (finishPreviewEdit is not null || !CanStartPreviewEdit() || presentation is not { } slide)
+                            {
+                                return;
+                            }
+                            args.Handled = true;
+                            var input = PreviewTextField(text, 12 * scale, "Celda de tabla");
+                            EditTableCell(editingPane, input, slide.Revision, (uint)index, rowIndex, columnIndex, text,
+                                () => cell.Child = label);
+                            cell.Child = input;
+                        };
+                    }
+                    Grid.SetRow(cell, row);
+                    Grid.SetColumn(cell, column);
+                    grid.Children.Add(cell);
+                }
+            }
+            body.Children.Add(grid);
+        }
+        else if (element.MathDisplay is { } equation)
         {
             var canvas = new Canvas
             {
@@ -218,7 +258,10 @@ public sealed partial class MainWindow
         AcademicElement.Equation equation => ("Ecuación", equation.Expression),
         AcademicElement.Fraction fraction => ("Fracción", $"({fraction.Numerator}) / ({fraction.Denominator})"),
         AcademicElement.SquareRoot root => ("Raíz", $"√({root.Radicand})"),
-        AcademicElement.Citation citation => ("Cita", $"{citation.Author} ({citation.Year}) · {citation.Title}"),
+        AcademicElement.Table table => ("Tabla", $"{table.Rows.Count} filas · {table.Rows[0].Count} columnas"),
+        AcademicElement.Citation citation => ("Cita", string.Join(" · ",
+            new[] { $"{citation.Author} ({citation.Year})", citation.Title, citation.Publication, citation.Identifier }
+                .Where(part => part.Length > 0))),
         _ => throw new InvalidOperationException("Elemento desconocido."),
     };
 

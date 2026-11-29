@@ -57,6 +57,8 @@ pub(super) fn insert(
                 .ok_or(TsResultCode::InvalidArg)?
                 .trim()
                 .to_owned(),
+            publication: input.publication().unwrap_or_default().trim().to_owned(),
+            identifier: input.identifier().unwrap_or_default().trim().to_owned(),
         },
         _ => return Err(TsResultCode::InvalidArg),
     };
@@ -175,10 +177,39 @@ pub(super) fn read(document: &Document) -> TsByteSlice {
                         (wire::AcademicKind::SquareRoot, radicand, None, None, None)
                     }
                 },
+                AcademicBlock::Table(rows) => {
+                    let rows = rows
+                        .iter()
+                        .map(|row| {
+                            let cells = row
+                                .iter()
+                                .map(|cell| builder.create_string(cell))
+                                .collect::<Vec<_>>();
+                            let cells = builder.create_vector(&cells);
+                            wire::TableRow::create(
+                                &mut builder,
+                                &wire::TableRowArgs { cells: Some(cells) },
+                            )
+                        })
+                        .collect::<Vec<_>>();
+                    let rows = builder.create_vector(&rows);
+                    let primary = builder.create_string("");
+                    return wire::AcademicEntry::create(
+                        &mut builder,
+                        &wire::AcademicEntryArgs {
+                            kind: wire::AcademicKind::Table,
+                            primary: Some(primary),
+                            position: item.position as u32,
+                            rows: Some(rows),
+                            ..Default::default()
+                        },
+                    );
+                }
                 AcademicBlock::Citation {
                     author,
                     title,
                     year,
+                    ..
                 } => (
                     wire::AcademicKind::Citation,
                     author,
@@ -188,6 +219,19 @@ pub(super) fn read(document: &Document) -> TsByteSlice {
                 ),
             };
             let primary = builder.create_string(primary);
+            let (publication, identifier) = if let AcademicBlock::Citation {
+                publication,
+                identifier,
+                ..
+            } = &item.block
+            {
+                (
+                    Some(builder.create_string(publication)),
+                    Some(builder.create_string(identifier)),
+                )
+            } else {
+                (None, None)
+            };
             wire::AcademicEntry::create(
                 &mut builder,
                 &wire::AcademicEntryArgs {
@@ -199,6 +243,9 @@ pub(super) fn read(document: &Document) -> TsByteSlice {
                     latex_path,
                     position: item.position as u32,
                     math_display,
+                    publication,
+                    identifier,
+                    ..Default::default()
                 },
             )
         })

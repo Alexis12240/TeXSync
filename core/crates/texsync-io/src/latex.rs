@@ -84,6 +84,32 @@ fn block_source(document: &Document, index: usize) -> String {
             }
             tex.push_str(EQUATION_END);
         }
+        AcademicBlock::Table(rows) => {
+            let spec = "l".repeat(rows[0].len());
+            writeln!(tex, "\n\n\\begin{{tabular}}{{{spec}}}")
+                .expect("writing to a string cannot fail");
+            for row in rows {
+                for (index, cell) in row.iter().enumerate() {
+                    if index > 0 {
+                        tex.push_str(" & ");
+                    }
+                    if cell.contains('\n') {
+                        tex.push_str("\\shortstack[l]{");
+                        for (index, line) in cell.split('\n').enumerate() {
+                            if index > 0 {
+                                tex.push_str(r"\\");
+                            }
+                            escape(&mut tex, line);
+                        }
+                        tex.push('}');
+                    } else {
+                        escape(&mut tex, cell);
+                    }
+                }
+                tex.push_str(" \\\\\n");
+            }
+            tex.push_str("\\end{tabular}\n\n");
+        }
         AcademicBlock::Citation { .. } => {
             if document.text()[..item.position].ends_with(|c: char| !c.is_whitespace()) {
                 tex.push('~');
@@ -101,6 +127,8 @@ fn source_tail(document: &Document, order: &[usize]) -> String {
             author,
             title,
             year,
+            publication,
+            identifier,
         } = &document.academic()[index].block
         {
             if tex.is_empty() {
@@ -113,7 +141,16 @@ fn source_tail(document: &Document, order: &[usize]) -> String {
             escape(&mut tex, author);
             tex.push_str(". \\textit{");
             escape(&mut tex, title);
-            writeln!(tex, "}} ({year}).").expect("writing to a string cannot fail");
+            write!(tex, "}} ({year}).").expect("writing to a string cannot fail");
+            for detail in [publication, identifier]
+                .into_iter()
+                .filter(|detail| !detail.is_empty())
+            {
+                tex.push(' ');
+                escape(&mut tex, detail);
+                tex.push('.');
+            }
+            tex.push('\n');
         }
     }
     if !tex.is_empty() {

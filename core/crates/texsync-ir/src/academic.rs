@@ -5,9 +5,11 @@ use crate::math::valid_math_tree;
 use crate::{Document, InvalidDelta, MathAtom, math_label};
 
 pub(super) const CONTENT: &str = "academic_content";
-const MAX_ITEMS: usize = 128;
+pub const MAX_ITEMS: usize = 128;
 pub const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
-const MAX_MEDIA_BYTES: usize = 24 * 1024 * 1024;
+pub const MAX_MEDIA_BYTES: usize = 24 * 1024 * 1024;
+const MAX_TABLE_ROWS: usize = 256;
+const MAX_TABLE_COLUMNS: usize = 16;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Formula {
@@ -20,6 +22,12 @@ pub enum Formula {
     SquareRoot(String),
 }
 
+impl Formula {
+    pub fn from_atoms(atoms: Vec<MathAtom>) -> Option<Self> {
+        valid_math_tree(&atoms).then_some(Self::Composition(atoms))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AcademicBlock {
     Figure {
@@ -27,11 +35,19 @@ pub enum AcademicBlock {
         bytes: Vec<u8>,
     },
     Equation(Formula),
+    Table(Vec<Vec<String>>),
     Citation {
         author: String,
         title: String,
         year: String,
+        publication: String,
+        identifier: String,
     },
+}
+
+pub enum ProjectionEdit {
+    Equation(Formula),
+    Table(Vec<Vec<String>>),
 }
 
 #[derive(Clone, Copy)]
@@ -41,6 +57,41 @@ pub enum ImageFormat {
 }
 
 impl AcademicBlock {
+    pub fn imported_table(mut rows: Vec<Vec<String>>) -> Option<Self> {
+        let columns = rows.iter().map(Vec::len).max()?;
+        if columns == 0 || columns > MAX_TABLE_COLUMNS || rows.len() > MAX_TABLE_ROWS {
+            return None;
+        }
+        for row in &mut rows {
+            row.resize(columns, String::new());
+        }
+        let table = Self::Table(rows);
+        table.validate().ok()?;
+        Some(table)
+    }
+
+    pub fn citation_reference(&self) -> Option<String> {
+        let Self::Citation {
+            author,
+            title,
+            year,
+            publication,
+            identifier,
+        } = self
+        else {
+            return None;
+        };
+        let mut reference = format!("{author} ({year}). {title}.");
+        for detail in [publication, identifier]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+        {
+            reference.push(' ');
+            reference.push_str(detail);
+        }
+        Some(reference)
+    }
+
     pub fn image_format(bytes: &[u8]) -> Option<ImageFormat> {
         if bytes.starts_with(b"\x89PNG\r\n\x1a\n") && bytes.ends_with(b"IEND\xaeB`\x82") {
             Some(ImageFormat::Png)
@@ -68,12 +119,31 @@ impl AcademicBlock {
                     denominator,
                 } => valid_math(numerator) && valid_math(denominator),
             },
+            Self::Table(rows) => {
+                let columns = rows.first().map_or(0, Vec::len);
+                (1..=MAX_TABLE_COLUMNS).contains(&columns)
+                    && rows.len() <= MAX_TABLE_ROWS
+                    && rows.iter().all(|row| {
+                        row.len() == columns
+                            && row.iter().all(|cell| {
+                                cell.len() <= 4096
+                                    && !cell
+                                        .chars()
+                                        .any(|c| c.is_control() && c != '\n' && c != '\t')
+                            })
+                    })
+                    && rows.iter().flatten().map(String::len).sum::<usize>() <= 128 * 1024
+            }
             Self::Citation {
                 author,
                 title,
                 year,
+                publication,
+                identifier,
             } => {
-                valid_text(author)
+                (publication.is_empty() || valid_text(publication))
+                    && (identifier.is_empty() || valid_text(identifier))
+                    && valid_text(author)
                     && valid_text(title)
                     && year.len() == 4
                     && year.bytes().all(|byte| byte.is_ascii_digit())
@@ -125,7 +195,9 @@ impl Document {
                 .iter()
                 .filter_map(|item| match &item.block {
                     AcademicBlock::Figure { bytes, .. } => Some(bytes.len()),
-                    AcademicBlock::Equation(_) | AcademicBlock::Citation { .. } => None,
+                    AcademicBlock::Equation(_)
+                    | AcademicBlock::Table(_)
+                    | AcademicBlock::Citation { .. } => None,
                 })
                 .sum::<usize>();
             if total + bytes.len() > MAX_MEDIA_BYTES {
@@ -152,13 +224,28 @@ impl Document {
                 ("figure", vec![("caption", caption)])
             }
             AcademicBlock::Equation(formula) => formula_fields(formula),
+            AcademicBlock::Table(rows) => (
+                "table",
+                vec![(
+                    "cells",
+                    serde_json::to_string(&rows).expect("table serializes"),
+                )],
+            ),
             AcademicBlock::Citation {
                 author,
                 title,
                 year,
+                publication,
+                identifier,
             } => (
                 "citation",
-                vec![("author", author), ("title", title), ("year", year)],
+                vec![
+                    ("author", author),
+                    ("title", title),
+                    ("year", year),
+                    ("publication", publication),
+                    ("identifier", identifier),
+                ],
             ),
         };
         engine
@@ -182,7 +269,7 @@ impl Document {
     pub fn apply_projection(
         &mut self,
         text: String,
-        entries: Vec<(usize, Option<Formula>)>,
+        entries: Vec<(usize, Option<ProjectionEdit>)>,
         equations: Vec<(usize, Formula)>,
     ) -> Result<(), InvalidDelta> {
         if text.contains('\r')
@@ -197,7 +284,7 @@ impl Document {
                 .update_text(&self.body, &text)
                 .map_err(|_| InvalidDelta)?;
         }
-        for (index, (position, formula)) in entries.into_iter().enumerate() {
+        for (index, (position, edit)) in entries.into_iter().enumerate() {
             let item = &self.academic[index];
             if !text.is_char_boundary(position) {
                 return Err(InvalidDelta);
@@ -213,7 +300,21 @@ impl Document {
                     .put(&entry, "anchor", anchor.to_bytes())
                     .map_err(|_| InvalidDelta)?;
             }
-            if let Some(formula) = formula {
+            if let Some(ProjectionEdit::Table(rows)) = &edit {
+                let AcademicBlock::Table(previous) = &item.block else {
+                    return Err(InvalidDelta);
+                };
+                if previous != rows {
+                    candidate
+                        .put(
+                            &entry,
+                            "cells",
+                            serde_json::to_string(rows).map_err(|_| InvalidDelta)?,
+                        )
+                        .map_err(|_| InvalidDelta)?;
+                }
+            }
+            if let Some(ProjectionEdit::Equation(formula)) = edit {
                 let AcademicBlock::Equation(current) = &item.block else {
                     return Err(InvalidDelta);
                 };
@@ -269,6 +370,48 @@ impl Document {
         Ok(())
     }
 
+    pub fn replace_table_cell(
+        &mut self,
+        index: usize,
+        row: usize,
+        column: usize,
+        text: String,
+    ) -> Result<(), InvalidDelta> {
+        let Some(AcademicBlock::Table(current)) = self.academic.get(index).map(|item| &item.block)
+        else {
+            return Err(InvalidDelta);
+        };
+        let mut rows = current.clone();
+        let value = rows
+            .get_mut(row)
+            .and_then(|row| row.get_mut(column))
+            .ok_or(InvalidDelta)?;
+        if *value == text {
+            return Ok(());
+        }
+        *value = text;
+        let replacement = AcademicBlock::Table(rows);
+        replacement.validate()?;
+        let AcademicBlock::Table(rows) = replacement else {
+            unreachable!()
+        };
+        let entry = self
+            .engine
+            .get(&self.academic_list, index)
+            .map_err(|_| InvalidDelta)?
+            .ok_or(InvalidDelta)?
+            .1;
+        self.engine
+            .put(
+                &entry,
+                "cells",
+                serde_json::to_string(&rows).map_err(|_| InvalidDelta)?,
+            )
+            .map_err(|_| InvalidDelta)?;
+        self.commit_academic();
+        Ok(())
+    }
+
     pub fn move_figure(&mut self, index: usize, position: usize) -> Result<(), InvalidDelta> {
         let item = self.academic.get(index).ok_or(InvalidDelta)?;
         if !matches!(item.block, AcademicBlock::Figure { .. })
@@ -308,7 +451,9 @@ impl Document {
             .iter()
             .filter_map(|item| match &item.block {
                 AcademicBlock::Figure { bytes, .. } => Some(bytes.len()),
-                AcademicBlock::Equation(_) | AcademicBlock::Citation { .. } => None,
+                AcademicBlock::Equation(_)
+                | AcademicBlock::Table(_)
+                | AcademicBlock::Citation { .. } => None,
             })
             .sum();
         if bytes.len() > MAX_IMAGE_BYTES
@@ -339,21 +484,6 @@ impl Document {
             .expect("academic entry must exist");
         self.commit_academic();
         Ok(())
-    }
-
-    pub fn import_text(&mut self, text: &str) {
-        if !self.academic.is_empty() {
-            self.engine
-                .splice(
-                    &self.academic_list,
-                    0,
-                    self.academic.len() as isize,
-                    std::iter::empty::<ScalarValue>(),
-                )
-                .expect("academic list must be writable");
-            self.commit_academic();
-        }
-        self.set_text(text);
     }
 
     fn commit_academic(&mut self) {
@@ -425,10 +555,19 @@ pub(super) fn read_academic(
                 denominator: field("denominator")?,
             }),
             "root" => AcademicBlock::Equation(Formula::SquareRoot(field("expression")?)),
+            "table" => {
+                let json = field("cells")?;
+                if json.len() > 800 * 1024 {
+                    return Err(InvalidDelta);
+                }
+                AcademicBlock::Table(serde_json::from_str(&json).map_err(|_| InvalidDelta)?)
+            }
             "citation" => AcademicBlock::Citation {
                 author: field("author")?,
                 title: field("title")?,
                 year: field("year")?,
+                publication: optional_string(engine, entry, "publication")?,
+                identifier: optional_string(engine, entry, "identifier")?,
             },
             _ => return Err(InvalidDelta),
         };
@@ -440,6 +579,13 @@ pub(super) fn read_academic(
         });
     }
     Ok(result)
+}
+
+fn optional_string(engine: &AutoCommit, entry: &ObjId, key: &str) -> Result<String, InvalidDelta> {
+    if engine.get(entry, key).map_err(|_| InvalidDelta)?.is_none() {
+        return Ok(String::new());
+    }
+    string(engine, entry, key)
 }
 
 fn resolve_anchor(

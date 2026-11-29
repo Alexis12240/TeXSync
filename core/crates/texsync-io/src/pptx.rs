@@ -4,15 +4,16 @@ use std::ops::Range;
 use std::path::Path;
 
 use roxmltree::Node;
-use texsync_ir::PAGE_BREAK;
+use texsync_ir::{AcademicBlock, PAGE_BREAK};
 use zip::ZipArchive;
 
 mod export;
 pub(super) use export::write as write_pptx;
 
 use super::office::{
-    OFFICE_REL_NS, REL_NS, STRICT_OFFICE_REL_NS, invalid, main_part, open_package, parse_xml,
-    read_xml_part, relationship_target, zip_error,
+    MATH_NS, OFFICE_REL_NS, OfficeContent, REL_NS, STRICT_OFFICE_REL_NS, image_parts, invalid,
+    main_part, open_package, parse_xml, read_figure, read_xml_part, relationship_part,
+    relationship_target, zip_error,
 };
 
 const PRESENTATION_NS: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
@@ -65,11 +66,11 @@ pub fn is_slide_text(text: &str, followed_by_slide: bool) -> bool {
         && !(followed_by_slide && text.ends_with('\n'))
 }
 
-pub(super) fn import_pptx(path: &Path) -> io::Result<String> {
+pub(super) fn import_pptx(path: &Path) -> io::Result<OfficeContent> {
     read_pptx(open_package(path)?)
 }
 
-fn read_pptx(reader: impl Read + Seek) -> io::Result<String> {
+fn read_pptx(reader: impl Read + Seek) -> io::Result<OfficeContent> {
     let mut archive = ZipArchive::new(reader).map_err(zip_error)?;
     let part = main_part(&mut archive, PRESENTATION_CONTENT_TYPE)?;
     let presentation = read_xml_part(&mut archive, &part)?;
@@ -85,17 +86,13 @@ fn read_pptx(reader: impl Read + Seek) -> io::Result<String> {
         .children()
         .find(|node| node.has_tag_name((namespace, "sldIdLst")))
     else {
-        return Ok(String::new());
+        return Ok(OfficeContent::default());
     };
     let slide_ids = slides
         .children()
         .filter(|node| node.has_tag_name((namespace, "sldId")));
 
-    let relationship_part = match part.rsplit_once('/') {
-        Some((directory, name)) => format!("{directory}/_rels/{name}.rels"),
-        None => format!("_rels/{part}.rels"),
-    };
-    let relationships = read_xml_part(&mut archive, &relationship_part)?;
+    let relationships = read_xml_part(&mut archive, &relationship_part(&part))?;
     let relationships = parse_xml(&relationships)?;
     let mut targets = HashMap::new();
     for relationship in relationships.root_element().children().filter(|node| {
@@ -114,7 +111,7 @@ fn read_pptx(reader: impl Read + Seek) -> io::Result<String> {
     }
 
     let mut source_size = 0;
-    let mut text = String::new();
+    let mut content = OfficeContent::default();
     for (index, slide_id) in slide_ids.enumerate() {
         if index >= MAX_SLIDES {
             return Err(invalid("PowerPoint presentation exceeds the slide limit"));
@@ -130,11 +127,14 @@ fn read_pptx(reader: impl Read + Seek) -> io::Result<String> {
             return Err(invalid("PowerPoint slides exceed the XML size limit"));
         }
         if index != 0 {
-            text.push_str(SLIDE_BREAK);
+            content.text.push_str(SLIDE_BREAK);
         }
-        append_slide_text(&slide, &mut text)?;
+        let images = image_parts(&mut archive, part)?;
+        append_slide_content(&slide, &mut content, |node, caption| {
+            read_figure(&mut archive, &images, node, caption)
+        })?;
     }
-    Ok(text)
+    Ok(content)
 }
 
 fn presentation_namespace(node: Node<'_, '_>, element: &str) -> io::Result<&'static str> {
@@ -146,7 +146,11 @@ fn presentation_namespace(node: Node<'_, '_>, element: &str) -> io::Result<&'sta
     }
 }
 
-fn append_slide_text(xml: &str, text: &mut String) -> io::Result<()> {
+fn append_slide_content(
+    xml: &str,
+    content: &mut OfficeContent,
+    mut figure: impl FnMut(Node<'_, '_>, &str) -> io::Result<Option<AcademicBlock>>,
+) -> io::Result<()> {
     let slide = parse_xml(xml)?;
     let root = slide.root_element();
     let namespace = presentation_namespace(root, "sld")?;
@@ -165,19 +169,66 @@ fn append_slide_text(xml: &str, text: &mut String) -> io::Result<()> {
         })
         .ok_or_else(|| invalid("missing shape tree in PowerPoint slide"))?;
 
-    for (paragraph_index, paragraph) in shape_tree
-        .descendants()
-        .filter(|node| node.has_tag_name((drawing_namespace, "p")))
-        .enumerate()
-    {
-        if paragraph_index != 0 {
-            text.push('\n');
+    let mut first = true;
+    for item in shape_tree.descendants().filter(|node| {
+        node.has_tag_name((drawing_namespace, "p"))
+            || node.has_tag_name((namespace, "pic"))
+            || node.has_tag_name((drawing_namespace, "tbl"))
+    }) {
+        if item
+            .ancestors()
+            .skip(1)
+            .any(|node| node.has_tag_name((drawing_namespace, "tbl")))
+        {
+            continue;
         }
-        for node in paragraph.descendants() {
+        if item.has_tag_name((drawing_namespace, "tbl")) {
+            let rows = item
+                .children()
+                .filter(|row| row.has_tag_name((drawing_namespace, "tr")))
+                .map(|row| {
+                    row.children()
+                        .filter(|cell| cell.has_tag_name((drawing_namespace, "tc")))
+                        .map(|cell| {
+                            cell.descendants()
+                                .filter(|node| node.has_tag_name((drawing_namespace, "t")))
+                                .filter_map(|node| node.text())
+                                .collect::<Vec<_>>()
+                                .join("")
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>();
+            content.push_table(rows)?;
+            continue;
+        }
+        if item.has_tag_name((namespace, "pic")) {
+            let caption = item
+                .descendants()
+                .find(|node| node.has_tag_name((namespace, "cNvPr")))
+                .and_then(|node| node.attribute("descr").or_else(|| node.attribute("name")))
+                .unwrap_or("");
+            for image in item
+                .descendants()
+                .filter(|node| node.has_tag_name((drawing_namespace, "blip")))
+            {
+                if let Some(block) = figure(image, caption)? {
+                    content.push(block)?;
+                }
+            }
+            continue;
+        }
+        if !first {
+            content.text.push('\n');
+        }
+        first = false;
+        for node in item.descendants() {
             if node.has_tag_name((drawing_namespace, "t")) {
-                text.push_str(node.text().unwrap_or_default());
+                content.text.push_str(node.text().unwrap_or_default());
             } else if node.has_tag_name((drawing_namespace, "br")) {
-                text.push('\n');
+                content.text.push('\n');
+            } else if node.has_tag_name((MATH_NS, "oMath")) {
+                content.push_equation(node)?;
             }
         }
     }

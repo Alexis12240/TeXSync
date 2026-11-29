@@ -22,12 +22,18 @@ pub struct PdfLayout {
     pub missing_glyphs: bool,
     lines: Vec<Line>,
     pictures: Vec<Picture>,
+    cells: Vec<TableCell>,
     math: Vec<(usize, Line)>,
 }
 
 pub enum PageBlock<'a> {
     Figure(Figure<'a>),
     Equation(&'a Formula),
+    Table {
+        asset: usize,
+        rows: &'a [Vec<String>],
+    },
+    Reference(&'a str),
 }
 
 pub struct Figure<'a> {
@@ -40,6 +46,17 @@ pub struct Figure<'a> {
 pub struct Picture {
     pub page: usize,
     pub asset: usize,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+pub struct TableCell {
+    pub page: usize,
+    pub asset: usize,
+    pub row: usize,
+    pub column: usize,
     pub x: f32,
     pub y: f32,
     pub width: f32,
@@ -92,6 +109,10 @@ impl PdfLayout {
             .collect::<Vec<_>>();
         lines.sort_by(|left, right| left.baseline.total_cmp(&right.baseline));
         lines.into_iter()
+    }
+
+    pub fn cells(&self, page: usize) -> impl Iterator<Item = &TableCell> {
+        self.cells.iter().filter(move |cell| cell.page == page)
     }
 
     pub fn pictures(&self, page: usize) -> impl Iterator<Item = &Picture> {
@@ -228,10 +249,17 @@ impl LineBuilder<'_> {
     }
 
     fn wrap(&self, paragraph: &str, offset: usize, lines: &mut Vec<Line>) {
+        self.wrap_width(paragraph, offset, lines, PAGE_WIDTH - 2.0 * MARGIN);
+    }
+
+    fn wrap_width(&self, paragraph: &str, offset: usize, lines: &mut Vec<Line>, width: f32) {
+        let fits = |text: &str| {
+            text.len() <= 4096 && self.width(&self.shape(&display_text(text))) <= width
+        };
         let mut start = 0;
         for (index, word) in paragraph.split_word_bound_indices() {
             let end = index + word.len();
-            if self.fits(&paragraph[start..end]) {
+            if fits(&paragraph[start..end]) {
                 continue;
             }
             if index > start {
@@ -242,12 +270,12 @@ impl LineBuilder<'_> {
                 ));
                 start = index;
             }
-            if self.fits(word) {
+            if fits(word) {
                 continue;
             }
             for (local, grapheme) in word.grapheme_indices(true) {
                 let boundary = index + local;
-                if boundary > start && !self.fits(&paragraph[start..boundary + grapheme.len()]) {
+                if boundary > start && !fits(&paragraph[start..boundary + grapheme.len()]) {
                     lines.push(self.line(
                         &paragraph[start..boundary],
                         offset + start..offset + boundary,
@@ -304,9 +332,59 @@ impl LineBuilder<'_> {
         Ok(())
     }
 
-    fn fits(&self, text: &str) -> bool {
-        text.len() <= 4096
-            && self.width(&self.shape(&display_text(text))) <= PAGE_WIDTH - 2.0 * MARGIN
+    fn table(
+        &self,
+        asset: usize,
+        table: &[Vec<String>],
+        lines: &mut Vec<Line>,
+        overlays: &mut Vec<(usize, Line)>,
+        placements: &mut Vec<TableCell>,
+    ) {
+        let width = (PAGE_WIDTH - 2.0 * MARGIN) / table[0].len() as f32;
+        for (row_number, row) in table.iter().enumerate() {
+            let cells = row
+                .iter()
+                .map(|cell| {
+                    let mut wrapped = Vec::new();
+                    for paragraph in cell.split('\n') {
+                        self.wrap_width(paragraph, 0, &mut wrapped, width - 8.0);
+                    }
+                    wrapped
+                })
+                .collect::<Vec<_>>();
+            let height = cells.iter().map(Vec::len).max().unwrap_or(0);
+            let used = lines.len() % LINES_PER_PAGE;
+            if height <= LINES_PER_PAGE && used + height > LINES_PER_PAGE {
+                self.reserve(LINES_PER_PAGE - used, lines);
+            }
+            let start = lines.len();
+            for (column, cell) in cells.into_iter().enumerate() {
+                let x = MARGIN + column as f32 * width;
+                let mut top = start;
+                while top < start + height {
+                    let page = top / LINES_PER_PAGE;
+                    let end = (start + height).min((page + 1) * LINES_PER_PAGE);
+                    placements.push(TableCell {
+                        page,
+                        asset,
+                        row: row_number,
+                        column,
+                        x,
+                        y: MARGIN + (top % LINES_PER_PAGE) as f32 * LINE_HEIGHT,
+                        width,
+                        height: (end - top) as f32 * LINE_HEIGHT,
+                    });
+                    top = end;
+                }
+                for (row, mut line) in cell.into_iter().enumerate() {
+                    line.x = MARGIN + 3.0 + column as f32 * width;
+                    line.baseline = self.baseline(start + row);
+                    line.editable = false;
+                    overlays.push(((start + row) / LINES_PER_PAGE, line));
+                }
+            }
+            self.reserve(height, lines);
+        }
     }
 }
 
@@ -360,6 +438,7 @@ fn build_pdf(
 ) -> io::Result<PdfLayout> {
     let mut lines = Vec::new();
     let mut pictures = Vec::new();
+    let mut cells = Vec::new();
     let mut math = Vec::new();
     let mut offset = 0;
     for (position, block) in blocks {
@@ -374,6 +453,18 @@ fn build_pdf(
             PageBlock::Figure(figure) => figure,
             PageBlock::Equation(formula) => {
                 builder.equation(formula, &mut lines, &mut math)?;
+                continue;
+            }
+            PageBlock::Table { asset, rows } => {
+                builder.table(*asset, rows, &mut lines, &mut math, &mut cells);
+                continue;
+            }
+            PageBlock::Reference(reference) => {
+                let start = lines.len();
+                builder.wrap(reference, 0, &mut lines);
+                for line in &mut lines[start..] {
+                    line.editable = false;
+                }
                 continue;
             }
         };
@@ -421,6 +512,7 @@ fn build_pdf(
         font,
         lines,
         pictures,
+        cells,
         math,
         missing_glyphs,
     })

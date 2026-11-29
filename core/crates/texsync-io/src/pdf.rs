@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use krilla::document::Document;
-use krilla::geom::{Point, Size, Transform};
+use krilla::geom::{PathBuilder, Point, Rect, Size, Transform};
 use krilla::image::Image;
 use krilla::page::PageSettings;
 use krilla::text::{Font, GlyphId, KrillaGlyph};
@@ -67,12 +67,13 @@ pub fn export_pdf<'a>(
         Item = (
             impl Iterator<Item = PdfLine<'a>>,
             impl Iterator<Item = PdfPicture<'a>>,
+            impl Iterator<Item = [f32; 4]>,
         ),
     >,
 ) -> io::Result<Vec<u8>> {
     let font = Font::new(font.into(), 0).ok_or_else(|| invalid("invalid PDF font"))?;
     let mut document = Document::new();
-    for (lines, pictures) in pages {
+    for (lines, pictures, cells) in pages {
         let size =
             PageSettings::from_wh(width, height).ok_or_else(|| invalid("invalid PDF page size"))?;
         let mut page = document.start_page_with(size);
@@ -83,6 +84,22 @@ pub fn export_pdf<'a>(
             surface.push_transform(&Transform::from_translate(picture.x, picture.y));
             surface.draw_image(picture.image.0.clone(), size);
             surface.pop();
+        }
+        let mut path = PathBuilder::new();
+        for [x, y, width, height] in cells {
+            for rect in [
+                [x, y, width, 0.45],
+                [x, y + height, width, 0.45],
+                [x, y, 0.45, height],
+                [x + width, y, 0.45, height],
+            ] {
+                if let Some(rect) = Rect::from_xywh(rect[0], rect[1], rect[2], rect[3]) {
+                    path.push_rect(rect);
+                }
+            }
+        }
+        if let Some(path) = path.finish() {
+            surface.draw_path(&path);
         }
         for line in lines.filter(|line| !line.glyphs.is_empty()) {
             let glyphs = line

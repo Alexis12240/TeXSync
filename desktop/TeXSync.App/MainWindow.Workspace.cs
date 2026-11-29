@@ -362,6 +362,7 @@ public sealed partial class MainWindow
     }
 
     private static ScrollViewer? OpticalViewer(DocumentPane pane) =>
+        pane.ExternalSourceView.Visibility == Visibility.Visible ? pane.ExternalPdfScroll :
         pane.PdfView.Visibility == Visibility.Visible ? pane.PdfScroll :
         pane.CardsView.Visibility == Visibility.Visible ? pane.CardsView :
         pane.SlidesView.Visibility == Visibility.Visible ? pane.SlideScroll : null;
@@ -429,12 +430,22 @@ public sealed partial class MainWindow
     private void RefreshPane(DocumentPane pane)
     {
         var mode = pane.View;
-        var pageLayout = !showExample && (mode == DocumentView.Pdf || mode == DocumentView.Word &&
-            academicElements.All(element => element is not TeXSync.Interop.AcademicElement.Citation));
+        var pageLayout = !showExample && mode is DocumentView.Pdf or DocumentView.Word;
         pane.CodeView.Visibility = VisibilityFor(mode == DocumentView.Latex);
         pane.EditorView.Visibility = VisibilityFor(!showExample && mode == DocumentView.Visual);
         pane.PdfView.Visibility = VisibilityFor(pageLayout);
         pane.WordRulerButton.Visibility = VisibilityFor(mode == DocumentView.Word);
+        pane.WordToolbar.Visibility = VisibilityFor(mode == DocumentView.Word && !showExample && !externalLatex);
+        if (pane.WordToolbar.Visibility == Visibility.Visible)
+        {
+            var fonts = new[] { "Georgia", "Cambria", "Arial", "Times New Roman", "Aptos", writingFont }
+                .Concat(fontReferences.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (pane.WordEditingFont.ItemsSource is not string[] previous || !previous.SequenceEqual(fonts))
+            {
+                pane.WordEditingFont.ItemsSource = fonts;
+            }
+            pane.WordEditingFont.SelectedItem = writingFont;
+        }
         pane.CardsView.Visibility = VisibilityFor((mode == DocumentView.Word && !pageLayout) ||
             (showExample && mode is DocumentView.Visual or DocumentView.Pdf));
         pane.SlidesView.Visibility = VisibilityFor(mode == DocumentView.PowerPoint);
@@ -461,8 +472,8 @@ public sealed partial class MainWindow
         {
             RefreshSlides(pane);
         }
-        ApplyPaneZoom(pane);
         RefreshExternalPreview(pane);
+        ApplyPaneZoom(pane);
         if (!CanFind(pane))
         {
             CloseFind(pane);

@@ -15,7 +15,8 @@ pub const PAGE_BREAK: char = '\u{000c}';
 mod academic;
 mod math;
 pub use academic::{
-    AcademicBlock, AcademicItem, Formula, ImageFormat, MAX_IMAGE_BYTES, SUBSCRIPTS, SUPERSCRIPTS,
+    AcademicBlock, AcademicItem, Formula, ImageFormat, MAX_IMAGE_BYTES, MAX_ITEMS, MAX_MEDIA_BYTES,
+    ProjectionEdit, SUBSCRIPTS, SUPERSCRIPTS,
 };
 pub use math::{MathAtom, math_label};
 
@@ -62,6 +63,11 @@ impl Default for Document {
 }
 
 impl Document {
+    pub fn replace_with_import(&mut self, mut imported: Self) {
+        imported.revision = self.revision + 1;
+        *self = imported;
+    }
+
     pub fn snapshot(&mut self) -> Vec<u8> {
         self.engine.save()
     }

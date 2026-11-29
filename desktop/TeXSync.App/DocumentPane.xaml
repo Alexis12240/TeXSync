@@ -67,7 +67,20 @@
                 </StackPanel>
             </Grid>
         </Border>
-        <Border x:Name="FindBar" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed"
+        <StackPanel Grid.Row="1">
+        <Border x:Name="WordToolbar" x:FieldModifier="internal" Visibility="Collapsed" Padding="9,5"
+            Background="{ThemeResource WorkspaceSurface}" BorderBrush="{ThemeResource WorkspaceHairline}" BorderThickness="0,0,0,1">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <ComboBox x:Name="WordEditingFont" x:FieldModifier="internal" MinWidth="140" MinHeight="28"
+                        AutomationProperties.Name="Fuente de edición de Word" ToolTipService.ToolTip="Fuente al editar y en el editor visual"/>
+                    <Button x:Name="WordImage" x:FieldModifier="internal" Content="Imagen" Padding="7,2" MinHeight="28"/>
+                    <Button x:Name="WordEquation" x:FieldModifier="internal" Content="Ecuación" Padding="7,2" MinHeight="28"/>
+                    <Button x:Name="WordReference" x:FieldModifier="internal" Content="Cita" Padding="7,2" MinHeight="28"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+        <Border x:Name="FindBar" x:FieldModifier="internal" Visibility="Collapsed"
             Padding="9,5" Background="{ThemeResource WorkspaceSurface}" BorderBrush="{ThemeResource WorkspaceHairline}"
             BorderThickness="0,0,0,1">
             <StackPanel Spacing="4">
@@ -92,6 +105,7 @@
                 </Grid>
             </StackPanel>
         </Border>
+        </StackPanel>
         <Grid Grid.Row="2">
             <Grid x:Name="CodeView" x:FieldModifier="internal" Background="{ThemeResource WorkspaceSurface}" Visibility="Collapsed">
                 <Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="*"/><RowDefinition Height="25"/></Grid.RowDefinitions>
@@ -178,7 +192,16 @@
                 <ScrollViewer x:Name="PdfScroll" x:FieldModifier="internal" Grid.Row="1"
                     HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                     ZoomMode="Enabled" MinZoomFactor="0.5" MaxZoomFactor="2">
-                    <Grid>
+                    <Canvas x:Name="PdfTrack" x:FieldModifier="internal">
+                      <Grid x:Name="PreviousPageSurface" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" IsHitTestVisible="False">
+                        <canvas:CanvasControl x:Name="PreviousCanvas" x:FieldModifier="internal"/>
+                        <Canvas x:Name="PreviousFigures" x:FieldModifier="internal" IsHitTestVisible="False"/>
+                      </Grid>
+                      <Grid x:Name="NextPageSurface" x:FieldModifier="internal" AutomationProperties.AccessibilityView="Raw" IsHitTestVisible="False">
+                        <canvas:CanvasControl x:Name="NextCanvas" x:FieldModifier="internal"/>
+                        <Canvas x:Name="NextFigures" x:FieldModifier="internal" IsHitTestVisible="False"/>
+                      </Grid>
+                      <Grid x:Name="PdfPageHost" x:FieldModifier="internal">
                         <canvas:CanvasControl x:Name="PdfCanvas" x:FieldModifier="internal" AutomationProperties.Name="Vista PDF del documento"/>
                         <Canvas x:Name="PdfFigures" x:FieldModifier="internal" IsHitTestVisible="False"/>
                         <Canvas x:Name="PageTextEdit" x:FieldModifier="internal"/>
@@ -186,7 +209,8 @@
                             <Border x:Name="FigureDropGuide" x:FieldModifier="internal" Height="2"
                                 Background="{ThemeResource WorkspaceAccent}" Visibility="Collapsed"/>
                         </Canvas>
-                    </Grid>
+                      </Grid>
+                    </Canvas>
                 </ScrollViewer>
             </Grid>
             <Grid x:Name="SlidesView" x:FieldModifier="internal" Visibility="Collapsed" Background="{ThemeResource WorkspaceSelected}">
@@ -239,8 +263,14 @@
                 </StackPanel>
                 <ScrollViewer x:Name="ExternalPdfScroll" x:FieldModifier="internal" Grid.Row="1" ZoomMode="Enabled" MinZoomFactor="0.5"
                     MaxZoomFactor="3" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                    <Image x:Name="ExternalImage" x:FieldModifier="internal" Margin="12" MaxWidth="850"
-                        HorizontalAlignment="Center" VerticalAlignment="Top" Stretch="Uniform" AutomationProperties.Name="PDF compilado"/>
+                    <ItemsRepeater x:Name="ExternalPages" x:FieldModifier="internal" HorizontalAlignment="Center">
+                        <ItemsRepeater.Layout><StackLayout Spacing="12"/></ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate>
+                                <Image Stretch="Uniform" AutomationProperties.Name="Página del PDF compilado"/>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
                 </ScrollViewer>
             </Grid>
         </Grid>

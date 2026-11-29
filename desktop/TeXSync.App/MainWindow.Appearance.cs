@@ -377,16 +377,27 @@ public sealed partial class MainWindow
         settings.Children.Add(Label("Fuentes abiertas para descargar", 13, ink, bold: true));
         AddCatalogFont("IBM Plex Mono", "IBMPlexMono-Regular.ttf", "Código", source: true);
         AddCatalogFont("IBM Plex Serif", "IBMPlexSerif-Regular.ttf", "Lectura", source: false);
+        AddCatalogFont("Fira Code", "FiraCode.ttf", "Código", source: true);
+        AddCatalogFont("Inconsolata", "Inconsolata.ttf", "Código", source: true);
+        AddCatalogFont("Libre Baskerville", "LibreBaskerville.ttf", "Lectura", source: false);
         return settings;
 
         void AddCatalogFont(string family, string file, string destination, bool source)
         {
             var button = new Button { Content = "Descargar y usar" };
             var status = Label(destination + " · SIL Open Font License", 12, muted);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+            var progress = new ProgressRing { Width = 18, Height = 18, Visibility = Visibility.Collapsed };
+            var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            controls.Children.Add(progress);
+            controls.Children.Add(button);
             button.Click += async (_, _) =>
             {
                 button.IsEnabled = false;
                 button.Content = "Descargando…";
+                status.Text = "Descargando y verificando la licencia…";
+                progress.Visibility = Visibility.Visible;
+                progress.IsActive = true;
                 try
                 {
                     await Task.Run(() =>
@@ -398,13 +409,8 @@ public sealed partial class MainWindow
                     {
                         return;
                     }
-                    var uri = $"ms-appx:///Assets/Fonts/{file}";
-                    using var installedFont = new CanvasFontSet(new Uri(uri));
-                    if (installedFont.Fonts.Count == 0)
-                    {
-                        throw new InvalidOperationException("Windows no pudo cargar la fuente.");
-                    }
-                    fontReferences[family] = $"{uri}#{family}";
+                    status.Text = "Aplicando la fuente…";
+                    fontReferences[family] = $"ms-appx:///Assets/Fonts/{file}#{family}";
                     if (source)
                     {
                         codeFont = family;
@@ -420,19 +426,24 @@ public sealed partial class MainWindow
                     }
                     selector.SelectedItem = family;
                     ApplyWindowTheme();
+                    status.Text = $"Lista para usar · {destination} · Disponible sin conexión";
                     button.Content = "En uso";
                 }
-                catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException)
+                catch (Exception error) when (error is InvalidOperationException or ArgumentException or
+                    NotSupportedException or System.Runtime.InteropServices.COMException)
                 {
+                    fontReferences.Remove(family);
                     status.Text = error.Message;
                     button.Content = "Reintentar";
                 }
                 finally
                 {
+                    progress.IsActive = false;
+                    progress.Visibility = Visibility.Collapsed;
                     button.IsEnabled = !closed;
                 }
             };
-            var row = SettingsRow(family, "", button);
+            var row = SettingsRow(family, "", controls);
             var label = (StackPanel)row.Children[0];
             label.Children.RemoveAt(1);
             label.Children.Add(status);
@@ -527,7 +538,7 @@ public sealed partial class MainWindow
 
     private StackPanel BuildExportSettings(Action closeSettings)
     {
-        var citations = new Button { Content = "Abrir citas" };
+        var citations = new Button { Content = "Abrir citas", MinWidth = 108, HorizontalAlignment = HorizontalAlignment.Right };
         citations.Click += (_, _) =>
         {
             closeSettings();
@@ -536,7 +547,8 @@ public sealed partial class MainWindow
             SetNavigationTab(1);
         };
         var format = SettingsChoice("", ["Documento Word", "Presentación PowerPoint", "Documento PDF", "Proyecto LaTeX"], 2);
-        var export = new Button { Content = "Exportar…" };
+        var export = new Button { Content = "Exportar…", MinWidth = 108, VerticalAlignment = VerticalAlignment.Center };
+        format.VerticalAlignment = VerticalAlignment.Center;
         string[] extensions = [".docx", ".pptx", ".pdf", ".zip"];
         void UpdateExport()
         {

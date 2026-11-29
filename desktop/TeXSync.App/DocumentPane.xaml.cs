@@ -20,9 +20,15 @@ public sealed partial class DocumentPane : UserControl
     internal int Zoom => ZoomLevels.GetValueOrDefault(View, 100);
 
     internal int ExternalPageNumber { get; set; }
-    internal int ExternalPageRequest { get; set; }
+    internal Windows.Data.Pdf.PdfDocument? ExternalDocument { get; set; }
+    internal Dictionary<Image, int> ExternalImages { get; } = [];
+    internal double ExternalPageHeight { get; set; }
     internal uint RequestedPage { get; set; }
     internal PdfPreview? LastPage { get; set; }
+    internal PdfPreview? PreviousPreview { get; set; }
+    internal PdfPreview? NextPreview { get; set; }
+    internal bool ScrollToRequestedPage { get; set; }
+    internal double PageStride { get; set; }
     internal Matrix3x2 PdfTransform { get; set; }
     internal (ulong Revision, uint Page, Matrix3x2 Transform)? FigureStamp { get; set; }
     internal string? PendingCodeProjection { get; set; }

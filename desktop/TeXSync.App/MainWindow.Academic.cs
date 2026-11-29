@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -11,11 +12,12 @@ public sealed partial class MainWindow
 {
     private bool CanInsert()
     {
-        if (!showExample)
+        if (!showExample && !externalLatex)
         {
             return true;
         }
-        FileStatus.Text = "Crea o abre un documento para añadir contenido.";
+        FileStatus.Text = externalLatex ? "Añade el contenido en el código del proyecto LaTeX."
+            : "Crea o abre un documento para añadir contenido.";
         return false;
     }
 
@@ -69,6 +71,7 @@ public sealed partial class MainWindow
                 var captionText = caption.Text;
                 await Task.Run(() => document.InsertFigure(preceding, path, captionText));
                 await AcademicChanged("Figura insertada.");
+                await RevealInsertedFigure();
                 await SaveProjectAssets();
             }
         });
@@ -128,7 +131,35 @@ public sealed partial class MainWindow
                 symbols.Children.Add(button);
             }
             form.Children.Add(symbols);
-            if (await ConfirmInsert("Insertar ecuación", form))
+            var example = new StackPanel { Spacing = 5, HorizontalAlignment = HorizontalAlignment.Center };
+            var numeratorPreview = Label("", 20, ink, serif: true);
+            var denominatorPreview = Label("", 20, ink, serif: true);
+            numeratorPreview.TextAlignment = denominatorPreview.TextAlignment = TextAlignment.Center;
+            var fractionRule = new Border { Background = ink, Height = 1 };
+            example.Children.Add(numeratorPreview);
+            example.Children.Add(fractionRule);
+            example.Children.Add(denominatorPreview);
+            form.Children.Add(Label("Vista previa", 12, muted, bold: true));
+            form.Children.Add(Frame(example, chrome, new Thickness(12)));
+
+            void UpdateEquationPreview()
+            {
+                var fraction = shape.SelectedIndex == 1;
+                expression.PlaceholderText = shape.SelectedIndex switch { 1 => "a + b", 2 => "x + 1", _ => "E = mc²" };
+                denominator.PlaceholderText = "2";
+                fractionRule.Visibility = denominatorPreview.Visibility = VisibilityFor(fraction);
+                var value = expression.Text.Length == 0 ? expression.PlaceholderText : expression.Text;
+                numeratorPreview.Text = shape.SelectedIndex == 2 ? $"√({value})" : value;
+                denominatorPreview.Text = denominator.Text.Length == 0 ? "2" : denominator.Text;
+            }
+
+            UpdateEquationPreview();
+            shape.SelectionChanged += (_, _) => UpdateEquationPreview();
+            expression.TextChanged += (_, _) => UpdateEquationPreview();
+            denominator.TextChanged += (_, _) => UpdateEquationPreview();
+            if (await ConfirmInsert("Insertar ecuación", form,
+                () => !string.IsNullOrWhiteSpace(expression.Text) &&
+                    (shape.SelectedIndex != 1 || !string.IsNullOrWhiteSpace(denominator.Text)), expression, denominator, shape))
             {
                 switch (shape.SelectedIndex)
                 {
@@ -157,39 +188,86 @@ public sealed partial class MainWindow
         {
             var preceding = TextBeforeCaret();
             var form = new StackPanel { Spacing = 8 };
-            var author = new TextBox { Header = "Autor", MaxLength = 160 };
+            var author = new TextBox { Header = "Autores", PlaceholderText = "Apellido, N. y Apellido, N.", MaxLength = 240 };
             var title = new TextBox { Header = "Título", MaxLength = 240 };
             var year = new TextBox { Header = "Año", MaxLength = 4, InputScope = new Microsoft.UI.Xaml.Input.InputScope
             {
                 Names = { new Microsoft.UI.Xaml.Input.InputScopeName(Microsoft.UI.Xaml.Input.InputScopeNameValue.Number) },
             } };
+            var publication = new TextBox { Header = "Revista, editorial o sitio (opcional)", MaxLength = 240 };
+            var identifier = new TextBox { Header = "DOI o URL (opcional)", PlaceholderText = "https://doi.org/…", MaxLength = 240 };
             form.Children.Add(author);
             form.Children.Add(title);
             form.Children.Add(year);
-            if (await ConfirmInsert("Insertar cita bibliográfica", form))
+            form.Children.Add(publication);
+            form.Children.Add(identifier);
+            var preview = Label("", 13, ink, serif: true);
+            form.Children.Add(Label("Vista previa de la referencia", 12, muted, bold: true));
+            form.Children.Add(Frame(preview, chrome, new Thickness(12)));
+            var fields = new[] { author, title, year, publication, identifier };
+            void UpdateCitationPreview() =>
+                preview.Text = $"{(author.Text.Trim() is { Length: > 0 } name ? name : "Autor")}. " +
+                    $"({(year.Text.Length == 4 ? year.Text : "año")}). " +
+                    $"{(title.Text.Trim() is { Length: > 0 } work ? work : "Título")}." +
+                    string.Concat(new[] { publication.Text, identifier.Text }.Where(text => !string.IsNullOrWhiteSpace(text))
+                        .Select(text => $" {text.Trim()}"));
+            UpdateCitationPreview();
+            foreach (var field in fields)
             {
-                document.InsertCitation(preceding, author.Text, title.Text, year.Text);
+                field.TextChanged += (_, _) => UpdateCitationPreview();
+            }
+            if (await ConfirmInsert("Insertar cita bibliográfica", form,
+                () => !string.IsNullOrWhiteSpace(author.Text) && !string.IsNullOrWhiteSpace(title.Text) &&
+                    year.Text.Length == 4 && year.Text.All(char.IsAsciiDigit), fields))
+            {
+                document.InsertCitation(preceding, author.Text, title.Text, year.Text, publication.Text, identifier.Text);
                 await AcademicChanged("Cita insertada.");
             }
         });
     }
 
-    private string TextBeforeCaret() => activeEditor is { Editor: var editor }
-        ? editor.Text[..editor.SelectionStart]
-        : LeftPane.Editor.Text;
+    private string TextBeforeCaret()
+    {
+        if (previewInsertPoint is { } point && textFocus == point.Pane &&
+            point.Pane.View is DocumentView.Word or DocumentView.Pdf or DocumentView.PowerPoint)
+        {
+            var bytes = Encoding.UTF8.GetBytes(document.Render(640).Text);
+            if (point.Position <= bytes.Length)
+            {
+                return Encoding.UTF8.GetString(bytes.AsSpan(0, (int)point.Position));
+            }
+        }
+        return activeEditor is { Editor: var editor } ? editor.Text[..editor.SelectionStart] : LeftPane.Editor.Text;
+    }
 
-    private async Task<bool> ConfirmInsert(string title, UIElement body)
+    private async Task<bool> ConfirmInsert(string title, UIElement body, Func<bool>? ready = null,
+        params Control[] inputs)
     {
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
             RequestedTheme = Root.RequestedTheme,
             Title = title,
-            Content = body,
+            Content = new ScrollViewer { Content = body, MaxHeight = 490, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
             PrimaryButtonText = "Insertar",
             CloseButtonText = "Cancelar",
             DefaultButton = ContentDialogButton.Primary,
         };
+        if (ready is not null)
+        {
+            dialog.IsPrimaryButtonEnabled = ready();
+            foreach (var input in inputs)
+            {
+                if (input is TextBox text)
+                {
+                    text.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = ready();
+                }
+                else if (input is ComboBox choice)
+                {
+                    choice.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = ready();
+                }
+            }
+        }
         return await dialog.ShowAsync() == ContentDialogResult.Primary && !closed;
     }
 

@@ -64,17 +64,28 @@ impl OfficeFormat {
     }
 }
 
-pub fn import_office_text(path: &Path) -> io::Result<String> {
+pub fn import_office(path: &Path) -> io::Result<Document> {
     if path.is_absolute()
         && path
             .extension()
             .and_then(|ext| ext.to_str())
             .is_some_and(|ext| ext.eq_ignore_ascii_case("dotx"))
     {
-        return docx::import_template(path);
+        return office_document(docx::import_template(path)?);
     }
-    match OfficeFormat::from_path(path)? {
-        OfficeFormat::Word => docx::import_docx(path),
-        OfficeFormat::PowerPoint => pptx::import_pptx(path),
+    office_document(match OfficeFormat::from_path(path)? {
+        OfficeFormat::Word => docx::import_docx(path)?,
+        OfficeFormat::PowerPoint => pptx::import_pptx(path)?,
+    })
+}
+
+fn office_document(content: office::OfficeContent) -> io::Result<Document> {
+    let mut document = Document::default();
+    document.set_text(&content.text);
+    for (position, block) in content.blocks {
+        document
+            .insert_academic(position, block)
+            .map_err(|_| office::invalid("Office content exceeds the editable document limits"))?;
     }
+    Ok(document)
 }

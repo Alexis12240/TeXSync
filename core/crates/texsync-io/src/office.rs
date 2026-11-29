@@ -3,9 +3,11 @@ use std::io::{self, Read, Seek, Write};
 use std::path::Path;
 
 use roxmltree::{Document, Node, ParsingOptions};
+use texsync_ir::{AcademicBlock, Formula, MAX_ITEMS, MAX_MEDIA_BYTES, MathAtom};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
+pub(super) const MATH_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 pub(super) const REL_NS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
 pub(super) const CONTENT_NS: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
 pub(super) const OFFICE_REL_NS: &str =
@@ -135,6 +137,130 @@ pub(super) fn relationship_target(owner: &str, relationship: Node<'_, '_>) -> io
     Ok(parts.join("/"))
 }
 
+#[derive(Debug, Default)]
+pub(super) struct OfficeContent {
+    pub text: String,
+    pub blocks: Vec<(usize, AcademicBlock)>,
+    media_bytes: usize,
+}
+
+impl OfficeContent {
+    pub(super) fn push(&mut self, block: AcademicBlock) -> io::Result<()> {
+        if self.blocks.len() >= MAX_ITEMS {
+            return Err(invalid("Office file exceeds the editable block count"));
+        }
+        if let AcademicBlock::Figure { bytes, .. } = &block {
+            self.media_bytes += bytes.len();
+            if self.media_bytes > MAX_MEDIA_BYTES {
+                return Err(invalid("Office media exceeds the editable project size"));
+            }
+        }
+        self.blocks.push((self.text.len(), block));
+        Ok(())
+    }
+
+    pub(super) fn push_equation(&mut self, node: Node<'_, '_>) -> io::Result<()> {
+        if let Some(formula) = Formula::from_atoms(math_atoms(node, 0)) {
+            self.push(AcademicBlock::Equation(formula))?;
+        } else {
+            for token in node
+                .descendants()
+                .filter(|item| item.has_tag_name((MATH_NS, "t")))
+            {
+                self.text.push_str(token.text().unwrap_or_default());
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn push_table(&mut self, rows: Vec<Vec<String>>) -> io::Result<()> {
+        if rows.iter().all(Vec::is_empty) {
+            return Ok(());
+        }
+        let block = AcademicBlock::imported_table(rows)
+            .ok_or_else(|| invalid("Office table exceeds the editable table limits"))?;
+        self.push(block)
+    }
+}
+
+pub(super) fn relationship_part(part: &str) -> String {
+    match part.rsplit_once('/') {
+        Some((directory, name)) => format!("{directory}/_rels/{name}.rels"),
+        None => format!("_rels/{part}.rels"),
+    }
+}
+
+pub(super) fn image_parts(
+    archive: &mut ZipArchive<impl Read + Seek>,
+    part: &str,
+) -> io::Result<std::collections::HashMap<String, String>> {
+    let name = relationship_part(part);
+    if archive.index_for_name(&name).is_none() {
+        return Ok(Default::default());
+    }
+    let xml = read_xml_part(archive, &name)?;
+    let xml = parse_xml(&xml)?;
+    let mut images = std::collections::HashMap::new();
+    for node in xml
+        .root_element()
+        .children()
+        .filter(|node| node.has_tag_name((REL_NS, "Relationship")))
+    {
+        if !matches!(
+            node.attribute("Type"),
+            Some(
+                "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
+                    | "http://purl.oclc.org/ooxml/officeDocument/relationships/image"
+            )
+        ) || node.attribute("TargetMode") == Some("External")
+        {
+            continue;
+        }
+        if let Some(id) = node.attribute("Id") {
+            images.insert(id.to_owned(), relationship_target(part, node)?);
+        }
+    }
+    Ok(images)
+}
+
+pub(super) fn read_figure(
+    archive: &mut ZipArchive<impl Read + Seek>,
+    parts: &std::collections::HashMap<String, String>,
+    node: Node<'_, '_>,
+    caption: &str,
+) -> io::Result<Option<texsync_ir::AcademicBlock>> {
+    use texsync_ir::MAX_IMAGE_BYTES;
+    let Some(part) = node
+        .attribute((OFFICE_REL_NS, "embed"))
+        .or_else(|| node.attribute((STRICT_OFFICE_REL_NS, "embed")))
+        .and_then(|id| parts.get(id))
+    else {
+        return Ok(None);
+    };
+    let entry = archive.by_name(part).map_err(zip_error)?;
+    if entry.size() > MAX_IMAGE_BYTES as u64 {
+        return Err(invalid("Office image exceeds the size limit"));
+    }
+    let mut bytes = Vec::new();
+    entry
+        .take((MAX_IMAGE_BYTES + 1) as u64)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > MAX_IMAGE_BYTES || AcademicBlock::image_format(&bytes).is_none() {
+        return Ok(None);
+    }
+    let caption = caption
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(240)
+        .collect::<String>();
+    let caption = if caption.trim().is_empty() {
+        "Imagen importada".into()
+    } else {
+        caption
+    };
+    Ok(Some(AcademicBlock::Figure { caption, bytes }))
+}
+
 pub(super) fn read_xml_part(
     archive: &mut ZipArchive<impl Read + Seek>,
     part: &str,
@@ -163,6 +289,61 @@ fn decode_utf16(bytes: &[u8], decode: fn([u8; 2]) -> u16) -> io::Result<String> 
     char::decode_utf16(pairs.iter().copied().map(decode))
         .collect::<Result<String, _>>()
         .map_err(invalid)
+}
+
+fn math_atoms(node: Node<'_, '_>, depth: usize) -> Vec<MathAtom> {
+    if depth > 24 {
+        return Vec::new();
+    }
+    let mut atoms = Vec::new();
+    for child in node
+        .children()
+        .filter(|child| child.tag_name().namespace() == Some(MATH_NS))
+    {
+        let inside = |name| {
+            child
+                .children()
+                .find(|part| part.has_tag_name((MATH_NS, name)))
+                .map(|node| math_atoms(node, depth + 1))
+                .filter(|items| !items.is_empty())
+        };
+        match child.tag_name().name() {
+            "t" => atoms.extend(
+                child
+                    .text()
+                    .unwrap_or_default()
+                    .chars()
+                    .map(MathAtom::Symbol),
+            ),
+            "f" => {
+                if let (Some(top), Some(bottom)) = (inside("num"), inside("den")) {
+                    atoms.push(MathAtom::Fraction(top, bottom));
+                }
+            }
+            "rad" => {
+                if let Some(items) = inside("e") {
+                    atoms.push(MathAtom::Root(items));
+                }
+            }
+            "sSub" | "sSup" | "sSubSup" => {
+                let lower = inside("sub");
+                let upper = inside("sup");
+                if let Some(base) = inside("e") {
+                    if lower.is_some() || upper.is_some() {
+                        atoms.push(MathAtom::Script {
+                            base: Box::new(MathAtom::Group(base)),
+                            lower,
+                            upper,
+                        });
+                    } else {
+                        atoms.extend(base);
+                    }
+                }
+            }
+            _ => atoms.extend(math_atoms(child, depth + 1)),
+        }
+    }
+    atoms
 }
 
 pub(super) fn parse_xml(xml: &str) -> io::Result<Document<'_>> {

@@ -216,9 +216,10 @@ pub unsafe extern "C" fn ts_doc_dispatch(
         if let Some(edit) = message.payload_as_edit_command() {
             doc.0.set_text(edit.text());
         } else if let Some(import) = message.payload_as_import_document() {
-            let text =
-                texsync_io::import_office_text(Path::new(import.path())).map_err(format_error)?;
-            doc.0.import_text(&text);
+            let imported =
+                texsync_io::import_office(Path::new(import.path())).map_err(format_error)?;
+            doc.0.replace_with_import(imported);
+            doc.1 = std::sync::Mutex::new(None);
             return Ok(change_event(&doc.0, true));
         } else if let Some(save) = message.payload_as_save_document() {
             let destination = Path::new(save.path());
@@ -233,6 +234,19 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                     .save(&doc.0, destination)
                     .map_err(format_error)?;
             }
+        } else if let Some(cell) = message.payload_as_edit_table_cell() {
+            if cell.revision() != doc.0.revision() {
+                return Err(TsResultCode::StaleRevision);
+            }
+            doc.0
+                .replace_table_cell(
+                    cell.asset() as usize,
+                    cell.row() as usize,
+                    cell.column() as usize,
+                    cell.text().to_owned(),
+                )
+                .map_err(|_| TsResultCode::InvalidAcademicContent)?;
+            return Ok(change_event(&doc.0, true));
         } else if let Some(movement) = message.payload_as_move_figure() {
             pdf::move_figure(doc, movement)?;
         } else if let Some(hit) = message.payload_as_hit_test_pdf() {
@@ -493,12 +507,7 @@ pub unsafe extern "C" fn ts_doc_render(
 }
 
 fn office_export_supports(document: &texsync_ir::Document, format: wire::DocumentFormat) -> bool {
-    document.academic().is_empty()
-        || (format == wire::DocumentFormat::Docx
-            && document
-                .academic()
-                .iter()
-                .all(|item| matches!(item.block, texsync_ir::AcademicBlock::Equation(_))))
+    format == wire::DocumentFormat::Docx || document.academic().is_empty()
 }
 
 /// Exports the document to a buffer of format bytes. An error leaves the output empty.

@@ -50,7 +50,8 @@ public sealed partial class MainWindow
         SelectZoomPane(pane);
         SetZoom(pane, 100);
         ResizePdf(pane);
-        pane.PdfScroll.ChangeView(0, 0, 1, disableAnimation: true);
+        pane.ScrollToRequestedPage = true;
+        ScrollToPage(pane);
         pane.PdfCanvas.Invalidate();
     }
 
@@ -59,8 +60,22 @@ public sealed partial class MainWindow
         var pageWidth = pane.LastPage?.Width ?? 595.28f;
         var pageHeight = pane.LastPage?.Height ?? 841.89f;
         var scale = PdfScale(pane, pageWidth, pageHeight);
-        pane.PdfCanvas.Width = Math.Max(pane.PdfScroll.ActualWidth - 1, pageWidth * scale + 25);
-        pane.PdfCanvas.Height = Math.Max(pane.PdfScroll.ActualHeight - 1, pageHeight * scale + PageOffset(pane) + 13);
+        var width = Math.Max(pane.PdfScroll.ActualWidth - 1, pageWidth * scale + 25);
+        var stride = Math.Max(1, pageHeight * scale + PageOffset(pane) + 13);
+        pane.PageStride = stride;
+        pane.PdfTrack.Width = width;
+        pane.PdfTrack.Height = stride * (pane.LastPage?.Count ?? 1);
+        foreach (var surface in new[] { pane.PdfPageHost, pane.PreviousPageSurface, pane.NextPageSurface })
+        {
+            surface.Width = width;
+            surface.Height = stride;
+        }
+        Canvas.SetTop(pane.PdfPageHost, pane.RequestedPage * stride);
+        pane.PreviousPageSurface.Visibility = VisibilityFor(pane.PreviousPreview is not null);
+        pane.NextPageSurface.Visibility = VisibilityFor(pane.NextPreview is not null);
+        Canvas.SetTop(pane.PreviousPageSurface, Math.Max(0, (double)pane.RequestedPage - 1) * stride);
+        Canvas.SetTop(pane.NextPageSurface, (pane.RequestedPage + 1d) * stride);
+        ScrollToPage(pane);
     }
 
     private void DrawPdf(DocumentPane pane, CanvasControl sender, CanvasDrawEventArgs args)
@@ -69,7 +84,18 @@ public sealed partial class MainWindow
         {
             try
             {
-                pane.LastPage = document.RenderPdfPage(pane.RequestedPage);
+                var current = document.RenderPdfPage(pane.RequestedPage);
+                var changed = pane.LastPage?.Revision != current.Revision || pane.LastPage?.Page != current.Page;
+                pane.LastPage = current;
+                if (changed)
+                {
+                    pane.RequestedPage = current.Page;
+                    pane.PreviousPreview = current.Page > 0 ? document.RenderPdfPage(current.Page - 1) : null;
+                    pane.NextPreview = current.Page + 1 < current.Count ? document.RenderPdfPage(current.Page + 1) : null;
+                    ResizePdf(pane);
+                    pane.PreviousCanvas.Invalidate();
+                    pane.NextCanvas.Invalidate();
+                }
             }
             catch (InvalidOperationException error)
             {
@@ -97,16 +123,43 @@ public sealed partial class MainWindow
             return;
         }
 
-        pane.PdfTransform = Matrix3x2.CreateScale(scale) * Matrix3x2.CreateTranslation(
+        pane.PdfTransform = PageTransform(pane, sender, frame, scale);
+        PlacePdfFigures(pane, frame, scale, pane.PdfTransform, pane.PdfFigures);
+        DrawPaper(pane, sender, args, frame, scale, pane.PdfTransform);
+    }
+
+    private Matrix3x2 PageTransform(DocumentPane pane, CanvasControl sender, PdfPreview frame, float scale) =>
+        Matrix3x2.CreateScale(scale) * Matrix3x2.CreateTranslation(
             ((float)sender.ActualWidth - frame.Width * scale) / 2, PageOffset(pane));
-        PlacePdfFigures(pane, frame, scale);
+
+    private void DrawAdjacentPdf(DocumentPane pane, CanvasControl sender, CanvasDrawEventArgs args,
+        PdfPreview? preview, Canvas figures)
+    {
+        if (preview is not { } frame)
+        {
+            figures.Children.Clear();
+            return;
+        }
+        var scale = PdfScale(pane, frame.Width, frame.Height);
+        if (scale <= 0)
+        {
+            return;
+        }
+        var transform = PageTransform(pane, sender, frame, scale);
+        PlacePdfFigures(pane, frame, scale, transform, figures);
+        DrawPaper(pane, sender, args, frame, scale, transform);
+    }
+
+    private void DrawPaper(DocumentPane pane, CanvasControl sender, CanvasDrawEventArgs args,
+        PdfPreview frame, float scale, Matrix3x2 transform)
+    {
         var drawing = args.DrawingSession;
         var original = drawing.Transform;
         if (HasWordRuler(pane))
         {
-            var left = pane.PdfTransform.M31;
+            var left = transform.M31;
             var width = frame.Width * scale;
-            var rulerTop = pane.PdfTransform.M32 - 18;
+            var rulerTop = transform.M32 - 18;
             var inset = PageMargin * scale;
             drawing.FillRectangle(left, rulerTop, width, 17, paperBackground.Color);
             drawing.FillRectangle(left, rulerTop, inset, 17, paperBorder.Color);
@@ -130,12 +183,16 @@ public sealed partial class MainWindow
             }
             drawing.DrawLine(left + width - inset, rulerTop, left + width - inset, rulerTop + 17, paperMuted.Color);
         }
-        drawing.Transform = pane.PdfTransform;
+        drawing.Transform = transform;
         try
         {
             drawing.FillRectangle(new Rect(0, 0, frame.Width, frame.Height), paperBackground.Color);
             drawing.DrawRectangle(new Rect(0, 0, frame.Width, frame.Height),
                 paperBorder.Color, 1 / scale);
+            foreach (var cell in frame.Cells)
+            {
+                drawing.DrawRectangle(cell.X, cell.Y, cell.Width, cell.Height, paperMuted.Color, .5f);
+            }
             foreach (var row in frame.Rows)
             {
                 if (row.Text.Length > 0)
@@ -152,15 +209,18 @@ public sealed partial class MainWindow
         }
     }
 
-    private void PlacePdfFigures(DocumentPane pane, PdfPreview frame, float scale)
+    private void PlacePdfFigures(DocumentPane pane, PdfPreview frame, float scale, Matrix3x2 transform, Canvas layer)
     {
-        var stamp = (frame.Revision, frame.Page, pane.PdfTransform);
-        if (pane.FigureStamp == stamp)
+        if (ReferenceEquals(layer, pane.PdfFigures))
         {
-            return;
+            var stamp = (frame.Revision, frame.Page, transform);
+            if (pane.FigureStamp == stamp)
+            {
+                return;
+            }
+            pane.FigureStamp = stamp;
         }
-        pane.FigureStamp = stamp;
-        pane.PdfFigures.Children.Clear();
+        layer.Children.Clear();
         foreach (var figure in frame.Figures)
         {
             if (!thumbnails.TryGetValue((int)figure.Asset, out var source))
@@ -173,10 +233,10 @@ public sealed partial class MainWindow
             {
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(image, asset.Caption);
             }
-            var origin = Vector2.Transform(new Vector2(figure.X, figure.Y), pane.PdfTransform);
+            var origin = Vector2.Transform(new Vector2(figure.X, figure.Y), transform);
             Canvas.SetLeft(image, origin.X);
             Canvas.SetTop(image, origin.Y);
-            pane.PdfFigures.Children.Add(image);
+            layer.Children.Add(image);
         }
     }
 
@@ -186,8 +246,92 @@ public sealed partial class MainWindow
         var target = (long)pane.RequestedPage + direction;
         if (pane.LastPage is { } page && target >= 0 && target < page.Count)
         {
-            pane.RequestedPage = (uint)target;
+            NavigatePdf(pane, (uint)target);
+        }
+    }
+
+    private void NavigatePdf(DocumentPane pane, uint page)
+    {
+        pane.RequestedPage = page;
+        pane.ScrollToRequestedPage = true;
+        pane.PdfCanvas.Invalidate();
+    }
+
+    private void ScrollToPage(DocumentPane pane)
+    {
+        if (!pane.ScrollToRequestedPage || pane.PageStride <= 0)
+        {
+            return;
+        }
+        var offset = pane.RequestedPage * pane.PageStride * pane.PdfScroll.ZoomFactor;
+        pane.PdfScroll.UpdateLayout();
+        pane.PdfScroll.ChangeView(null, offset, null, disableAnimation: true);
+        pane.ScrollToRequestedPage = false;
+    }
+
+    private void TrackPdfScroll(DocumentPane pane)
+    {
+        if (pane.ScrollToRequestedPage || pane.LastPage is not { } frame || pane.PageStride <= 0 ||
+            pane.PdfView.Visibility != Visibility.Visible || externalLatex || pane.FigureDrag is not null)
+        {
+            return;
+        }
+        var offset = (pane.PdfScroll.VerticalOffset + pane.PdfScroll.ViewportHeight * .35) / pane.PdfScroll.ZoomFactor;
+        var page = (uint)Math.Clamp(Math.Floor(offset / pane.PageStride), 0, frame.Count - 1);
+        if (page != pane.RequestedPage)
+        {
+            finishPreviewEdit?.Invoke(true);
+            pane.RequestedPage = page;
+            Canvas.SetTop(pane.PdfPageHost, page * pane.PageStride);
             pane.PdfCanvas.Invalidate();
+        }
+    }
+
+    private async Task RevealInsertedFigure()
+    {
+        if (externalLatex || academicElements.Count == 0 ||
+            !panes.Any(pane => pane.PdfView.Visibility == Visibility.Visible ||
+                pane.SlidesView.Visibility == Visibility.Visible))
+        {
+            return;
+        }
+        var asset = (uint)(academicElements.Count - 1);
+        var containsPage = panes.Any(pane => pane.PdfView.Visibility == Visibility.Visible);
+        uint? figurePage = containsPage ? await Task.Run<uint?>(() =>
+        {
+            var frame = document.RenderPdfPage(0);
+            for (var index = 0u; index < frame.Count; index++)
+            {
+                if ((index == 0 ? frame : document.RenderPdfPage(index)).Figures.Any(figure => figure.Asset == asset))
+                {
+                    return index;
+                }
+            }
+            return null;
+        }) : null;
+        if (closed)
+        {
+            return;
+        }
+        foreach (var pane in panes)
+        {
+            if (figurePage is { } page && pane.PdfView.Visibility == Visibility.Visible)
+            {
+                NavigatePdf(pane, page);
+                FileStatus.Text = $"Figura insertada en la página {page + 1}.";
+            }
+            if (pane.SlidesView.Visibility == Visibility.Visible && presentation is { } current)
+            {
+                var position = academicElements[(int)asset].TextPosition;
+                for (var index = current.Starts.Count - 1; index >= 0; index--)
+                {
+                    if (current.Starts[index] <= position)
+                    {
+                        pane.SlidePicker.SelectedIndex = index;
+                        break;
+                    }
+                }
+            }
         }
     }
 
@@ -217,6 +361,25 @@ public sealed partial class MainWindow
 
         try
         {
+            var cell = page.Cells.FirstOrDefault(cell => position.X >= cell.X && position.X <= cell.X + cell.Width &&
+                position.Y >= cell.Y && position.Y <= cell.Y + cell.Height);
+            if (cell.Width > 0 && academicElements[(int)cell.Asset] is AcademicElement.Table table)
+            {
+                var original = table.Rows[(int)cell.Row][(int)cell.Column];
+                var cellScale = pane.PdfTransform.M11;
+                var cellOrigin = Vector2.Transform(new Vector2(cell.X, cell.Y), pane.PdfTransform);
+                var editor = PreviewTextField(original, Math.Max(8, page.FontSize * cellScale), "Celda de tabla");
+                editor.Width = cell.Width * cellScale;
+                editor.MinHeight = cell.Height * cellScale;
+                Canvas.SetLeft(editor, cellOrigin.X);
+                Canvas.SetTop(editor, cellOrigin.Y);
+                EditTableCell(pane, editor, page.Revision, cell.Asset, cell.Row, cell.Column, original,
+                    () => pane.PageTextEdit.Children.Remove(editor));
+                pane.PageTextEdit.Children.Add(editor);
+                args.Handled = true;
+                return;
+            }
+
             var selection = document.HitTestPdf(page, position.X, position.Y);
             if (selection is null && position.X >= PageMargin && position.X <= page.Width - PageMargin)
             {

@@ -7,8 +7,12 @@ namespace TeXSync.Interop;
 public readonly record struct RenderedDocument(ulong Revision, string Text, float X, float Y, float Width);
 public readonly record struct PdfTextRow(string Text, float X, float Baseline, float FontSize = 0);
 public readonly record struct PdfFigurePlacement(uint Asset, float X, float Y, float Width, float Height);
+public readonly record struct TableCellPlacement(uint Asset, uint Row, uint Column, float X, float Y, float Width, float Height);
 public sealed record PdfPreview(ulong Revision, uint Page, uint Count, float Width, float Height,
-    float FontSize, IReadOnlyList<PdfTextRow> Rows, IReadOnlyList<PdfFigurePlacement> Figures);
+    float FontSize, IReadOnlyList<PdfTextRow> Rows, IReadOnlyList<PdfFigurePlacement> Figures)
+{
+    public IReadOnlyList<TableCellPlacement> Cells { get; init; } = [];
+}
 public readonly record struct PdfTextSelection(ulong Revision, uint Start, uint End, string Text);
 
 public sealed partial class DocumentSession : IDisposable
@@ -120,7 +124,11 @@ public sealed partial class DocumentSession : IDisposable
             var figures = layout.Figures?.Select(figure => new PdfFigurePlacement(
                 figure.Asset, figure.X, figure.Y, figure.Width, figure.Height)).ToArray() ?? [];
             return new PdfPreview(frame.Revision, layout.Number, layout.Count, layout.Width, layout.Height,
-                layout.FontSize, Array.AsReadOnly(rows), Array.AsReadOnly(figures));
+                layout.FontSize, Array.AsReadOnly(rows), Array.AsReadOnly(figures))
+            {
+                Cells = Array.AsReadOnly(layout.Cells?.Select(cell => new TableCellPlacement(
+                    cell.Asset, cell.Row, cell.Column, cell.X, cell.Y, cell.Width, cell.Height)).ToArray() ?? []),
+            };
         });
 
     private unsafe T RenderFrame<T>(Viewport viewport, Func<DisplayList, T> read)

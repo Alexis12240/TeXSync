@@ -56,6 +56,8 @@ table PdfFigure {
   height:float;
 }
 
+table PdfCell { asset:uint; row:uint; column:uint; x:float; y:float; width:float; height:float; }
+
 table PdfPage {
   number:uint;
   count:uint;
@@ -64,6 +66,7 @@ table PdfPage {
   font_size:float;
   lines:[PdfTextLine] (required);
   figures:[PdfFigure];
+  cells:[PdfCell];
 }
 
 table HitTestPdf {
@@ -87,7 +90,7 @@ table ReplaceText {
   text:string (required);
 }
 
-enum AcademicKind:ubyte { Unknown = 0, Figure, Equation, Citation, Fraction, SquareRoot }
+enum AcademicKind:ubyte { Unknown = 0, Figure, Equation, Citation, Fraction, SquareRoot, Table }
 
 table InsertAcademic {
   kind:AcademicKind;
@@ -97,13 +100,18 @@ table InsertAcademic {
   year:string;
   path:string;
   image:[ubyte];
+  publication:string;
+  identifier:string;
 }
 
 table RemoveAcademic { index:uint; }
 table ReadAcademic {}
+table EditTableCell { revision:ulong; asset:uint; row:uint; column:uint; text:string (required); }
 table ReadLatex {}
 
 table MathDisplay { width:float; ascent:float; descent:float; runs:[PdfTextLine] (required); }
+
+table TableRow { cells:[string] (required); }
 
 table AcademicEntry {
   kind:AcademicKind;
@@ -114,6 +122,9 @@ table AcademicEntry {
   latex_path:string;
   position:uint;
   math_display:MathDisplay;
+  rows:[TableRow];
+  publication:string;
+  identifier:string;
 }
 
 table AcademicContent { entries:[AcademicEntry] (required); }
@@ -152,7 +163,7 @@ table RecentProject { path:string (required); title:string (required); preview:s
 table ProjectRecents { index:string (required); project:RecentProject; }
 table RecentList { entries:[RecentProject] (required); }
 
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile }
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile, EditTableCell }
 
 table Message (fs_serializer:"Lazy") {
   payload:Payload (required);

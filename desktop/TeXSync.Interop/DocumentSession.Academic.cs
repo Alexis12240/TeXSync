@@ -16,7 +16,12 @@ public abstract record AcademicElement
     public sealed record Equation(string Expression) : AcademicElement;
     public sealed record Fraction(string Numerator, string Denominator) : AcademicElement;
     public sealed record SquareRoot(string Radicand) : AcademicElement;
-    public sealed record Citation(string Author, string Title, string Year) : AcademicElement;
+    public sealed record Table(IReadOnlyList<IReadOnlyList<string>> Rows) : AcademicElement;
+    public sealed record Citation(string Author, string Title, string Year) : AcademicElement
+    {
+        public string Publication { get; init; } = "";
+        public string Identifier { get; init; } = "";
+    }
 }
 
 public sealed partial class DocumentSession
@@ -57,16 +62,21 @@ public sealed partial class DocumentSession
             Kind = AcademicKind.SquareRoot, Position = AcademicPosition(precedingText), Primary = radicand,
         });
 
-    public void InsertCitation(string precedingText, string author, string title, string year) =>
+    public void InsertCitation(string precedingText, string author, string title, string year,
+        string? publication = null, string? identifier = null) =>
         Insert(new InsertAcademic
         {
             Kind = AcademicKind.Citation, Position = AcademicPosition(precedingText),
-            Primary = author, Secondary = title, Year = year,
+            Primary = author, Secondary = title, Year = year, Publication = publication, Identifier = identifier,
         });
 
     public ulong MoveFigure(PdfPreview page, uint asset, float x, float y) =>
         Dispatch(new Payload(new MoveFigure { Revision = page.Revision, Page = page.Page, Asset = asset, X = x, Y = y }),
             static change => change.Revision);
+
+    public RenderedDocument EditCell(ulong revision, uint asset, uint row, uint column, string text) =>
+        Dispatch(new Payload(new EditTableCell { Revision = revision, Asset = asset, Row = row, Column = column, Text = text }),
+            static change => new RenderedDocument(change.Revision, change.DocumentText ?? throw UnexpectedPayload(), 0, 0, 0));
 
     public void RemoveAcademicElement(int index) =>
         Dispatch(new Payload(new RemoveAcademic { Index = checked((uint)index) }),
@@ -94,8 +104,11 @@ public sealed partial class DocumentSession
                 AcademicKind.Fraction => new AcademicElement.Fraction(entry.Primary,
                     entry.Secondary ?? throw UnexpectedPayload()),
                 AcademicKind.SquareRoot => new AcademicElement.SquareRoot(entry.Primary),
+                AcademicKind.Table => new AcademicElement.Table(Array.AsReadOnly(
+                    (entry.Rows ?? throw UnexpectedPayload()).Select(row => (IReadOnlyList<string>)Array.AsReadOnly(row.Cells.ToArray())).ToArray())),
                 AcademicKind.Citation => new AcademicElement.Citation(entry.Primary,
-                    entry.Secondary ?? throw UnexpectedPayload(), entry.Year ?? throw UnexpectedPayload()),
+                    entry.Secondary ?? throw UnexpectedPayload(), entry.Year ?? throw UnexpectedPayload())
+                { Publication = entry.Publication ?? "", Identifier = entry.Identifier ?? "" },
                 _ => throw UnexpectedPayload(),
             }) with
             {

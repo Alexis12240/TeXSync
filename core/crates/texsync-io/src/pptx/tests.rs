@@ -56,7 +56,10 @@ fn package(slide_target: &str, mode: &str) -> Vec<u8> {
 #[test]
 fn uses_presentation_order_and_resolves_package_relative_paths() {
     let reader = Cursor::new(package("slides/a.xml", ""));
-    assert_eq!(read_pptx(reader).unwrap(), "Primera\n\nÚltima 🐢\nA & B");
+    assert_eq!(
+        read_pptx(reader).unwrap().text,
+        "Primera\n\nÚltima 🐢\nA & B"
+    );
 }
 
 #[test]
@@ -79,10 +82,10 @@ fn exports_text_round_trip_and_creates_one_slide_for_empty_input() {
     let mut entries = ZipArchive::new(Cursor::new(&empty)).unwrap();
     assert!(entries.by_name("ppt/slides/slide1.xml").is_ok());
     assert!(entries.by_name("ppt/slides/slide2.xml").is_err());
-    assert_eq!(read_pptx(Cursor::new(empty)).unwrap(), "");
+    assert_eq!(read_pptx(Cursor::new(empty)).unwrap().text, "");
 
     let text = "Ensayo & medición 🐢\n  Datos\tT1\n\n<Conclusiones>\n";
     document.set_text(text);
     let bytes = format.export(&document).unwrap();
-    assert_eq!(read_pptx(Cursor::new(bytes)).unwrap(), text);
+    assert_eq!(read_pptx(Cursor::new(bytes)).unwrap().text, text);
 }
