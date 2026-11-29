@@ -283,12 +283,12 @@ public sealed partial class MainWindow
 
         FilterTemplates(0);
         launcher = frame;
-        Root.Children.Add(frame);
         WorkspaceContent.IsEnabled = false;
         if (animate)
         {
             RevealLauncher(frame, shell);
         }
+        Root.Children.Add(frame);
         _ = CheckLatexEngineAsync();
         RefreshEngineActions();
         var load = ++launcherLoad;

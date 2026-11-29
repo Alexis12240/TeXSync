@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
@@ -57,18 +58,12 @@ public sealed partial class MainWindow
         }
 
         const int edgeHeight = 288;
+        const int hold = 1080;
+        const int sweep = 1520;
         var navy = Color.FromArgb(255, 13, 20, 36);
-        var veilOffset = new TranslateTransform();
-        var veil = new Grid
-        {
-            Background = new SolidColorBrush(navy), RenderTransform = veilOffset, IsHitTestVisible = false,
-        };
-        var edge = LauncherRevealEdge(navy);
-        edge.Height = edgeHeight;
-        edge.VerticalAlignment = VerticalAlignment.Bottom;
-        // Keep the opaque top of the gradient under the veil through DPI rounding.
-        edge.RenderTransform = new TranslateTransform { Y = edgeHeight - 3 };
-        veil.Children.Add(edge);
+        var veil = new Grid { Background = new SolidColorBrush(navy), IsHitTestVisible = false };
+        var canvas = new CanvasControl { ClearColor = Microsoft.UI.Colors.Transparent, IsHitTestVisible = false };
+        veil.Children.Add(canvas);
 
         var brand = new StackPanel
         {
@@ -92,44 +87,92 @@ public sealed partial class MainWindow
         frame.Children.Add(veil);
         frame.Children.Add(brand);
 
-        Storyboard? reveal = null;
-        frame.Loaded += (_, _) =>
+        var clock = new Stopwatch();
+        CanvasBitmap? edge = null;
+        var progress = 0d;
+        var started = false;
+        var revealed = false;
+        var released = false;
+
+        canvas.CreateResources += (sender, _) =>
         {
-            reveal = new Storyboard();
-            AddLauncherAnimation(reveal, brandOffset, "Y", 12, 0, 0, 380);
-            var brandReveal = new DoubleAnimationUsingKeyFrames();
-            foreach (var (millis, opacity) in new[] { (0, 0d), (380, 1d), (990, 1d), (1450, 0d) })
+            edge?.Dispose();
+            edge = CreateLauncherRevealEdge(sender, navy);
+        };
+        canvas.Draw += (sender, args) =>
+        {
+            var width = sender.ActualWidth;
+            var height = sender.ActualHeight;
+            if (edge is null || width <= 0 || height <= 0)
             {
-                brandReveal.KeyFrames.Add(new EasingDoubleKeyFrame
-                {
-                    KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(millis)), Value = opacity,
-                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
-                });
+                return;
             }
-            Storyboard.SetTarget(brandReveal, brand);
-            Storyboard.SetTargetProperty(brandReveal, "Opacity");
-            reveal.Children.Add(brandReveal);
-            AddLauncherAnimation(reveal, veilOffset, "Y", 0, -(frame.ActualHeight + edgeHeight), 1080, 1370);
-            reveal.Completed += (_, _) =>
+
+            clock.Start();
+            var elapsed = clock.Elapsed.TotalMilliseconds;
+            var appear = SmoothStep(elapsed / 320);
+            var fade = SmoothStep((elapsed - 985) / 440);
+            brand.Opacity = appear * (1 - fade);
+            brandOffset.Y = 12 * (1 - appear);
+
+            if (elapsed >= hold && !started)
             {
-                edge.RemoveFromVisualTree();
+                started = true;
+                veil.Background = null;
+            }
+
+            // Keep the canvas in place and draw the edge relative to the viewport on every frame.
+            progress = SmoothStep((elapsed - hold) / sweep);
+            var join = height - (height + edgeHeight) * progress;
+            if (join > 0)
+            {
+                args.DrawingSession.FillRectangle(0, 0, (float)width, (float)Math.Min(height, join + 2), navy);
+            }
+            if (progress < 1)
+            {
+                args.DrawingSession.DrawImage(edge, new Rect(0, join, width, edgeHeight), edge.Bounds);
+            }
+            revealed = progress >= 1;
+        };
+        frame.Loaded += (_, _) => CompositionTarget.Rendering += OnRendering;
+        frame.Unloaded += (_, _) => ReleaseOverlay();
+
+        void OnRendering(object? sender, object args)
+        {
+            if (revealed)
+            {
+                ReleaseOverlay();
                 frame.Children.Remove(veil);
                 frame.Children.Remove(brand);
                 content.IsHitTestVisible = true;
-            };
-            reveal.Begin();
-        };
-        frame.Unloaded += (_, _) =>
-        {
-            reveal?.Stop();
-            if (frame.Children.Contains(veil))
-            {
-                edge.RemoveFromVisualTree();
             }
-        };
+            else
+            {
+                canvas.Invalidate();
+            }
+        }
+
+        void ReleaseOverlay()
+        {
+            if (released)
+            {
+                return;
+            }
+            released = true;
+            CompositionTarget.Rendering -= OnRendering;
+            canvas.RemoveFromVisualTree();
+            edge?.Dispose();
+            edge = null;
+        }
+
+        static double SmoothStep(double value)
+        {
+            value = Math.Clamp(value, 0, 1);
+            return value * value * (3 - 2 * value);
+        }
     }
 
-    private static CanvasControl LauncherRevealEdge(Color navy)
+    private static CanvasBitmap CreateLauncherRevealEdge(ICanvasResourceCreator device, Color navy)
     {
         const int width = 384;
         const int height = 192;
@@ -152,14 +195,7 @@ public sealed partial class MainWindow
             }
         }
 
-        var edge = new CanvasControl { IsHitTestVisible = false };
-        edge.Draw += (sender, args) =>
-        {
-            using var bitmap = CanvasBitmap.CreateFromColors(sender, pixels, width, height, 96, CanvasAlphaMode.Premultiplied);
-            args.DrawingSession.DrawImage(bitmap, new Rect(0, 0, sender.ActualWidth, sender.ActualHeight),
-                new Rect(0, 0, width, height));
-        };
-        return edge;
+        return CanvasBitmap.CreateFromColors(device, pixels, width, height, 96, CanvasAlphaMode.Premultiplied);
     }
 
     private static void AddLauncherAnimation(Storyboard storyboard, DependencyObject target, string property,
