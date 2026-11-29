@@ -72,7 +72,8 @@ pub fn compile_latex(
     let work = tempfile::tempdir()?;
     let root = work.path();
     let main = root.join("documento-externo.tex");
-    fs::write(&main, source)?;
+    let (staged, typography) = stage_generated_typography(source, program);
+    fs::write(&main, staged.as_bytes())?;
     if source.contains("tikz-cd") {
         stage_tikz_cd(root)?;
     }
@@ -165,7 +166,7 @@ pub fn compile_latex(
             .find(|line| line.contains("LaTeX Error:"))
             .or_else(|| {
                 text.lines()
-                    .find(|line| line.starts_with("! ") || line.contains("documento-externo.tex:"))
+                    .find(|line| line.starts_with('!') || line.contains("documento-externo.tex:"))
             })
             .unwrap_or("El motor LaTeX terminó antes de generar el PDF.")
             .trim_start_matches("./")
@@ -208,6 +209,11 @@ pub fn compile_latex(
     } else {
         String::new()
     };
+    let detail = match (typography, detail.is_empty()) {
+        (Some(typography), false) => format!("{typography} {detail}"),
+        (Some(typography), true) => typography,
+        (None, _) => detail,
+    };
     let positions = if output.is_none() {
         source_positions(&root.join("documento-externo.synctex"), source)
     } else {
@@ -220,6 +226,63 @@ pub fn compile_latex(
         package_file: None,
         needs_lua_consent: false,
     })
+}
+
+fn stage_generated_typography<'a>(
+    source: &'a str,
+    program: &str,
+) -> (std::borrow::Cow<'a, str>, Option<String>) {
+    use std::borrow::Cow;
+
+    // The classic TeXSync scaffold used the standard article class and T1 without a scalable font.
+    let mut header = source.split('\n');
+    let Some(first) = header.next() else {
+        return (Cow::Borrowed(source), None);
+    };
+    let Some(options) = first
+        .trim_end()
+        .strip_prefix(r"\documentclass[")
+        .and_then(|line| line.strip_suffix("]{article}"))
+    else {
+        return (Cow::Borrowed(source), None);
+    };
+    let Some((paper, size)) = options.split_once(',') else {
+        return (Cow::Borrowed(source), None);
+    };
+    let size = size.trim();
+    if paper.trim() != "a4paper"
+        || !matches!(size, "8pt" | "9pt" | "14pt" | "17pt" | "20pt")
+        || header
+            .zip([
+                r"\usepackage[T1]{fontenc}",
+                r"\usepackage{amsmath,graphicx}",
+                r"\usepackage[margin=2.5cm]{geometry}",
+                r"\begin{document}",
+                r"\renewcommand{\figurename}{Figura}",
+            ])
+            .take_while(|(line, expected)| line.trim_end() == *expected)
+            .count()
+            != 5
+    {
+        return (Cow::Borrowed(source), None);
+    }
+    // Preserve the source line count for diagnostics and SyncTeX.
+    let staged = source.replacen("]{article}", "]{extarticle}", 1);
+    let staged = if program == "pdflatex" {
+        staged.replacen(
+            r"\usepackage[T1]{fontenc}",
+            r"\usepackage[T1]{fontenc}\usepackage{lmodern}",
+            1,
+        )
+    } else {
+        staged
+    };
+    (
+        Cow::Owned(staged),
+        Some(format!(
+            "Se aplicó {size} con la clase extarticle en la compilación."
+        )),
+    )
 }
 
 fn missing_graphics_summary(missing: &[String]) -> String {
@@ -633,6 +696,26 @@ mod tests {
         assert_eq!(missing.len(), 132);
         assert!(output.path().join("recursos/131.jpg").is_file());
         assert!(!missing.iter().any(|path| path.contains("outside")));
+    }
+
+    #[test]
+    fn stages_extended_size_for_the_legacy_scaffold_without_shifting_source_lines() {
+        let source = r"\documentclass[a4paper,17pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,graphicx}
+\usepackage[margin=2.5cm]{geometry}
+\begin{document}
+\renewcommand{\figurename}{Figura}
+Texto de prueba.
+\end{document}";
+        let (staged, notice) = stage_generated_typography(source, "pdflatex");
+        assert!(staged.starts_with(r"\documentclass[a4paper,17pt]{extarticle}"));
+        assert!(staged.contains(r"\usepackage{lmodern}"));
+        assert_eq!(staged.lines().count(), source.lines().count());
+        assert!(notice.unwrap().contains("17pt"));
+
+        let custom = source.replace(r"\usepackage[T1]{fontenc}", r"\usepackage{fontspec}");
+        assert_eq!(stage_generated_typography(&custom, "xelatex").0, custom);
     }
 
     #[test]
