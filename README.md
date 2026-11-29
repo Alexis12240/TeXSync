@@ -1,6 +1,6 @@
 # TeXSync
 
-Entorno nativo de edición documental WYSIWYG para Windows con núcleo en **Rust**, interfaz nativa en **C# .NET (WinUI 3 / WPF)**, compatibilidad bidireccional en tiempo real con **Word (`.docx`)**, **PowerPoint (`.pptx`)** y **PDF**, colaboración P2P gratuita mediante **WebRTC + CRDTs**, modo offline local y descarga progresiva de paquetes.
+Entorno nativo de edición documental WYSIWYG para Windows con núcleo en **Rust**, interfaz nativa en **WinUI 3 (C# .NET 8+)**, importación y exportación de **Word (`.docx`)** y **PowerPoint (`.pptx`)**, y vista previa **PDF** editable con exportación, colaboración P2P gratuita mediante **WebRTC + CRDTs**, modo offline local y descarga progresiva de paquetes.
 
 ## Estructura base del repositorio
 
@@ -20,13 +20,6 @@ texsync/
 
 ## Cómo empezar (Fase 1)
 
-1. Inicializa Git y sube este repositorio base a GitHub:
-   ```bash
-   git init
-   git add .
-   git commit -m "chore: initial TeXSync architecture, governance, and UI design baseline"
-   git branch -M main
-   git remote add origin https://github.com/<tu-usuario>/texsync.git
-   git push -u origin main
-   ```
-2. Abre el proyecto en **Codex** (leerá `AGENTS.md` automáticamente) y comienza por la **Fase 1**: workspace de Rust en `core/`, contrato FFI en `texsync-ffi`, solución C# en `desktop/` y pipeline de CI.
+El primer hito comprende el workspace Rust en `core/`, el contrato FFI v1 con FlatBuffers, la solución WinUI 3 con Win2D en `desktop/` y las verificaciones de arquitectura en CI.
+
+La [especificación técnica v1.2](docs/architecture/TeXSync_Arquitectura.tex) está disponible también en [PDF](docs/architecture/Texsync%20Arquitectura.pdf). Consulta [AGENTS.md](AGENTS.md) para las reglas de implementación y el [ADR del FFI v1](docs/adr/ADR-0001-contrato-binario-ffi-v1.md) para la decisión del puente Rust/C#.

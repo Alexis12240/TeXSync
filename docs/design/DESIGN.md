@@ -1,6 +1,6 @@
 # DESIGN.md — Sistema de Diseño de TeXSync (Windows Nativo)
 
-Este documento define la identidad visual, los tokens de diseño, la ergonomía y las reglas de interfaz de **TeXSync**, optimizado tanto para iterar pantallas en **Google Stitch** (`stitch.google.com`) como para implementarlas posteriormente en **C# .NET (WinUI 3 / WPF)**.
+Este documento define la identidad visual, los tokens de diseño, la ergonomía y las reglas de interfaz de **TeXSync**, optimizado tanto para iterar pantallas en **Google Stitch** (`stitch.google.com`) como para implementarlas posteriormente en **WinUI 3 (C# .NET 8+) con Win2D/Direct2D**.
 
 ---
 
@@ -58,7 +58,7 @@ Todos los pares texto/fondo cumplen contraste WCAG $\ge 4.5:1$.
    - Navegación limpia con 3 pestañas simples: **Esquema** (encabezados del documento), **Citas** (gestor de referencias con inserción en 1 clic) y **Plantillas** (Tesis Word/APA, Artículo IEEE, Presentación PowerPoint).
 3. **Área central dividida y redimensionable (selectores independientes por panel):**
    - **Selector por panel (`Izquierda` y `Derecha`) + botón `Intercambiar`:** El usuario elige libremente entre qué dos vistas trabajar lado a lado: `Código LaTeX (.tex)`, `Editor Visual (Sin código)`, `Vista Word (.docx)`, `Vista PDF (.pdf)` o `Vista PowerPoint (.pptx)` (por ejemplo, `Código LaTeX ↔ Word (.docx)` o `Editor Visual ↔ PowerPoint (.pptx)`).
-   - **Edición 100% dinámica y bidireccional:** Permite agregar, reordenar o eliminar bloques (secciones, figuras, ecuaciones) y editar directamente sobre la hoja renderizada de Word/PDF/PowerPoint sincronizando el código LaTeX en vivo.
+   - **Edición directa sobre la vista previa:** Permite agregar, reordenar o eliminar bloques (secciones, figuras, ecuaciones) y editar directamente sobre la hoja renderizada de Word/PDF/PowerPoint sincronizando el código LaTeX en vivo. En la Fase 2, el flujo de PDF comprende la vista previa editable de proyectos TeXSync y la exportación.
    - **Punteros en vivo de colaboradores:** Cursores con flecha de color y etiqueta de nombre moviéndose en tiempo real sobre el documento (activables/ocultables desde los avatares en la barra superior).
 4. **Panel derecho colapsable (`280px`):**
    - Hilos de **Comentarios** anclados al bloque seleccionado, con botón *Resolver* y campo simple para responder.
