@@ -148,7 +148,7 @@ fn panic_becomes_an_internal_error() {
 }
 
 #[test]
-fn export_returns_a_word_package_for_the_current_document() {
+fn export_returns_office_packages_for_the_current_document() {
     let doc = DocumentHandle::new();
     let edit = make_edit("Contenido de Word");
     let mut event = Buffer(TsByteSlice::EMPTY);
@@ -157,15 +157,17 @@ fn export_returns_a_word_package_for_the_current_document() {
         TsResultCode::Ok
     );
 
-    let mut buffer = Buffer(TsByteSlice::EMPTY);
-    assert_eq!(
-        unsafe { ts_doc_export(doc.0, wire::DocumentFormat::Docx.0, &mut buffer.0) },
-        TsResultCode::Ok
-    );
-    let bytes = unsafe { slice::from_raw_parts(buffer.0.ptr, buffer.0.len) };
-    assert!(bytes.starts_with(b"PK\x03\x04"));
-    assert_eq!(
-        bytes,
-        texsync_io::export_docx(&unsafe { &*doc.0 }.0).unwrap()
-    );
+    for (value, format) in [
+        (wire::DocumentFormat::Docx, OfficeFormat::Word),
+        (wire::DocumentFormat::Pptx, OfficeFormat::PowerPoint),
+    ] {
+        let mut buffer = Buffer(TsByteSlice::EMPTY);
+        assert_eq!(
+            unsafe { ts_doc_export(doc.0, value.0, &mut buffer.0) },
+            TsResultCode::Ok
+        );
+        let bytes = unsafe { slice::from_raw_parts(buffer.0.ptr, buffer.0.len) };
+        assert!(bytes.starts_with(b"PK\x03\x04"));
+        assert_eq!(bytes, format.export(&unsafe { &*doc.0 }.0).unwrap());
+    }
 }

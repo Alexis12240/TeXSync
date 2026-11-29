@@ -5,6 +5,9 @@ use std::path::Path;
 use roxmltree::Node;
 use zip::ZipArchive;
 
+mod export;
+pub(super) use export::write as write_pptx;
+
 use super::office::{
     OFFICE_REL_NS, REL_NS, STRICT_OFFICE_REL_NS, invalid, main_part, open_package, parse_xml,
     read_xml_part, relationship_target, zip_error,

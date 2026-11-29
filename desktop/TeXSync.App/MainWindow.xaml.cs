@@ -67,12 +67,13 @@ public sealed partial class MainWindow : Window
         });
     }
 
-    private async void OnSaveWord(object sender, RoutedEventArgs args)
+    private async void OnExportOffice(object sender, RoutedEventArgs args)
     {
         await RunFileOperation(async () =>
         {
             var picker = new FileSavePicker(AppWindow.Id) { SuggestedFileName = "Documento TeXSync" };
             picker.FileTypeChoices.Add("Documento de Word", new List<string> { ".docx" });
+            picker.FileTypeChoices.Add("Presentación de PowerPoint", new List<string> { ".pptx" });
             var selected = await picker.PickSaveFileAsync();
             if (closed || selected is null)
             {
@@ -80,10 +81,10 @@ public sealed partial class MainWindow : Window
             }
 
             var path = selected.Path;
-            await Task.Run(() => document.SaveWordText(path));
+            await Task.Run(() => document.SaveOfficeText(path));
             if (!closed)
             {
-                FileStatus.Text = "Texto exportado a Word.";
+                FileStatus.Text = "Texto exportado.";
             }
         });
     }
@@ -110,7 +111,7 @@ public sealed partial class MainWindow : Window
     private async Task RunFileOperation(Func<Task> operation)
     {
         OpenOffice.IsEnabled = false;
-        SaveWord.IsEnabled = false;
+        ExportOffice.IsEnabled = false;
         Editor.IsReadOnly = true;
         try
         {
@@ -129,7 +130,7 @@ public sealed partial class MainWindow : Window
             {
                 Editor.IsReadOnly = false;
                 OpenOffice.IsEnabled = true;
-                SaveWord.IsEnabled = true;
+                ExportOffice.IsEnabled = true;
             }
         }
     }

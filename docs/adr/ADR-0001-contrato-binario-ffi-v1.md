@@ -33,3 +33,5 @@ Los punteros de entrada se prestan durante la llamada. El llamante aporta el alm
 `ts_doc_export` devuelve los bytes del paquete Word para `DocumentFormat.Docx = 1`. Los formatos sin adaptador conservan `NotImplemented`. Se añaden `IoError = 4` para fallos de acceso y `InvalidDocument = 5` para entradas incompatibles o contenido fuera de los límites del adaptador. Estos cambios conservan los símbolos ABI, los discriminantes previos y el identificador `TSV1`.
 
 El mismo comando `ImportDocument` admite rutas absolutas a `.pptx`. `texsync-io` sigue la lista de diapositivas definida por la presentación y proyecta su texto sobre la IR. Esta proyección conserva el orden mediante separadores de texto. Las diapositivas y sus objetos siguen siendo parte del archivo original. El contrato binario de importación continúa siendo el mismo.
+
+`DocumentFormat.Pptx = 2` habilita `SaveDocument` y `ts_doc_export` para PowerPoint. El adaptador genera diapositivas 16:9 con cuadros de texto editables. Dos saltos de línea consecutivos separan diapositivas. El guardado comprueba que la extensión coincida con el formato y comparte el reemplazo atómico con Word.

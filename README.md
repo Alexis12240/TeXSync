@@ -35,7 +35,7 @@ El esquema FlatBuffers se comparte entre Rust y C#. MSBuild genera C# durante la
 
 ## Primer lote de Fase 2
 
-**Abrir texto de Office** importa el cuerpo de un `.docx` o el texto de un `.pptx` en el orden de sus diapositivas, con una línea en blanco entre ellas. **Exportar texto a Word** genera un `.docx` con el texto del editor. El flujo conserva el texto, los espacios y los saltos. Los estilos, las imágenes y la estructura de tablas o diapositivas quedan en el archivo original.
+**Abrir texto de Office** importa el cuerpo de un `.docx` o el texto de un `.pptx` en el orden de sus diapositivas, con una línea en blanco entre ellas. **Exportar texto** genera un `.docx` o un `.pptx`. En la salida a PowerPoint, una línea en blanco separa las diapositivas y cada diapositiva contiene texto editable en formato 16:9. Los estilos, las imágenes y la estructura de tablas o diapositivas del documento importado quedan en el archivo original.
 
 ## Verificación local
 

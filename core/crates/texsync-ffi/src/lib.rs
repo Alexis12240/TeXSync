@@ -5,6 +5,7 @@ use std::path::Path;
 use std::{io, ptr, slice};
 
 use flatbuffers::FlatBufferBuilder;
+use texsync_io::OfficeFormat;
 use texsync_ir::Document;
 
 #[allow(warnings, clippy::all, unsafe_op_in_unsafe_fn)]
@@ -115,6 +116,14 @@ fn format_error(error: io::Error) -> TsResultCode {
     }
 }
 
+fn office_format(value: wire::DocumentFormat) -> Result<OfficeFormat, TsResultCode> {
+    match value {
+        wire::DocumentFormat::Docx => Ok(OfficeFormat::Word),
+        wire::DocumentFormat::Pptx => Ok(OfficeFormat::PowerPoint),
+        _ => Err(TsResultCode::NotImplemented),
+    }
+}
+
 /// Applies an edit. An error leaves the output slice empty.
 ///
 /// # Safety
@@ -144,10 +153,9 @@ pub unsafe extern "C" fn ts_doc_dispatch(
             doc.0.set_text(&text);
             return Ok(change_event(&doc.0, true));
         } else if let Some(save) = message.payload_as_save_document() {
-            if save.format() != wire::DocumentFormat::Docx {
-                return Err(TsResultCode::NotImplemented);
-            }
-            texsync_io::save_docx(&doc.0, Path::new(save.path())).map_err(format_error)?;
+            office_format(save.format())?
+                .save(&doc.0, Path::new(save.path()))
+                .map_err(format_error)?;
         } else {
             return Err(TsResultCode::InvalidArg);
         }
@@ -219,10 +227,9 @@ pub unsafe extern "C" fn ts_doc_export(
 ) -> TsResultCode {
     let operation = || {
         let doc = unsafe { doc.as_ref() }.ok_or(TsResultCode::InvalidArg)?;
-        if format_id != wire::DocumentFormat::Docx.0 {
-            return Err(TsResultCode::NotImplemented);
-        }
-        let bytes = texsync_io::export_docx(&doc.0).map_err(format_error)?;
+        let bytes = office_format(wire::DocumentFormat(format_id))?
+            .export(&doc.0)
+            .map_err(format_error)?;
         Ok(TsByteSlice::from_buffer(bytes))
     };
     unsafe { respond(out, operation) }

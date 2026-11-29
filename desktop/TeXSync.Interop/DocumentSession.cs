@@ -34,10 +34,16 @@ public sealed class DocumentSession : IDisposable
             change.ImportedText ?? throw UnexpectedPayload());
     }
 
-    public void SaveWordText(string path)
+    public void SaveOfficeText(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        Dispatch(new Payload(new SaveDocument { Path = path, Format = DocumentFormat.Docx }),
+        var format = Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".docx" => DocumentFormat.Docx,
+            ".pptx" => DocumentFormat.Pptx,
+            _ => throw new ArgumentException("Elige un archivo .docx o .pptx.", nameof(path)),
+        };
+        Dispatch(new Payload(new SaveDocument { Path = path, Format = format }),
             static change => change.Revision);
     }
 

@@ -34,14 +34,17 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_DOCUMENT_FORMAT: u32 = 1;
+        pub const ENUM_MAX_DOCUMENT_FORMAT: u32 = 2;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_DOCUMENT_FORMAT: [DocumentFormat; 2] =
-            [DocumentFormat::Unknown, DocumentFormat::Docx];
+        pub const ENUM_VALUES_DOCUMENT_FORMAT: [DocumentFormat; 3] = [
+            DocumentFormat::Unknown,
+            DocumentFormat::Docx,
+            DocumentFormat::Pptx,
+        ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
         #[repr(transparent)]
@@ -50,15 +53,17 @@ pub mod te_xsync {
         impl DocumentFormat {
             pub const Unknown: Self = Self(0);
             pub const Docx: Self = Self(1);
+            pub const Pptx: Self = Self(2);
 
             pub const ENUM_MIN: u32 = 0;
-            pub const ENUM_MAX: u32 = 1;
-            pub const ENUM_VALUES: &'static [Self] = &[Self::Unknown, Self::Docx];
+            pub const ENUM_MAX: u32 = 2;
+            pub const ENUM_VALUES: &'static [Self] = &[Self::Unknown, Self::Docx, Self::Pptx];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
                 match self {
                     Self::Unknown => Some("Unknown"),
                     Self::Docx => Some("Docx"),
+                    Self::Pptx => Some("Pptx"),
                     _ => None,
                 }
             }

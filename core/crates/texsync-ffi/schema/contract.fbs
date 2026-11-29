@@ -11,7 +11,7 @@ table ChangeEvent {
   imported_text:string;
 }
 
-enum DocumentFormat:uint { Unknown = 0, Docx = 1 }
+enum DocumentFormat:uint { Unknown = 0, Docx = 1, Pptx = 2 }
 
 table ImportDocument {
   path:string (required);

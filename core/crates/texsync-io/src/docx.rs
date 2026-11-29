@@ -1,14 +1,13 @@
-use std::io::{self, Cursor, Read, Seek, Write};
+use std::io::{self, Read, Seek, Write};
 use std::path::Path;
 
 use roxmltree::Node;
 use texsync_ir::Document;
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipArchive, ZipWriter};
+use zip::{ZipArchive, ZipWriter};
 
 use super::office::{
     CONTENT_NS, MAX_XML_BYTES, OFFICE_DOCUMENT_REL, REL_NS, invalid, main_part, open_package,
-    parse_xml, read_xml_part, zip_error,
+    parse_xml, push_xml_char, read_xml_part, write_part, zip_error,
 };
 
 const WORD_NS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -17,34 +16,6 @@ const WORD_CONTENT_TYPE: &str =
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
 pub(super) fn import_docx(path: &Path) -> io::Result<String> {
     read_docx(open_package(path)?)
-}
-
-pub fn save_docx(document: &Document, path: &Path) -> io::Result<()> {
-    check_path(path)?;
-    let parent = path
-        .parent()
-        .ok_or_else(|| invalid("invalid destination directory"))?;
-    let mut file = tempfile::NamedTempFile::new_in(parent)?;
-    write_docx(document, file.as_file_mut())?;
-    file.as_file().sync_all()?;
-    file.persist(path).map_err(|err| err.error)?;
-    Ok(())
-}
-
-pub fn export_docx(document: &Document) -> io::Result<Vec<u8>> {
-    Ok(write_docx(document, Cursor::new(Vec::new()))?.into_inner())
-}
-
-fn check_path(path: &Path) -> io::Result<()> {
-    if !path.is_absolute()
-        || !path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("docx"))
-    {
-        return Err(invalid("expected an absolute .docx path"));
-    }
-    Ok(())
 }
 
 fn read_docx(reader: impl Read + Seek) -> io::Result<String> {
@@ -109,7 +80,7 @@ fn is_story_exclusion(node: Node<'_, '_>) -> bool {
         && matches!(name.name(), "txbxContent" | "del" | "moveFrom")
 }
 
-fn write_docx<W: Write + Seek>(document: &Document, output: W) -> io::Result<W> {
+pub(super) fn write_docx<W: Write + Seek>(document: &Document, output: W) -> io::Result<W> {
     if document.text().len() as u64 > MAX_XML_BYTES {
         return Err(invalid("Word export exceeds the size limit"));
     }
@@ -119,19 +90,10 @@ fn write_docx<W: Write + Seek>(document: &Document, output: W) -> io::Result<W> 
     for paragraph in document.text().split('\n') {
         xml.push_str(r#"<w:p><w:r><w:t xml:space="preserve">"#);
         for character in paragraph.chars() {
-            match character {
-                '&' => xml.push_str("&amp;"),
-                '<' => xml.push_str("&lt;"),
-                '>' => xml.push_str("&gt;"),
-                '\t' => xml.push_str(r#"</w:t><w:tab/><w:t xml:space="preserve">"#),
-                '\u{20}'..='\u{d7ff}' | '\u{e000}'..='\u{fffd}' | '\u{10000}'..='\u{10ffff}' => {
-                    xml.push(character);
-                }
-                _ => {
-                    return Err(invalid(
-                        "document contains a character not permitted in Office XML",
-                    ));
-                }
+            if character == '\t' {
+                xml.push_str(r#"</w:t><w:tab/><w:t xml:space="preserve">"#);
+            } else {
+                push_xml_char(&mut xml, character)?;
             }
         }
         xml.push_str("</w:t></w:r></w:p>");
@@ -149,14 +111,12 @@ fn write_docx<W: Write + Seek>(document: &Document, output: W) -> io::Result<W> 
     );
 
     let mut archive = ZipWriter::new(output);
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     for (name, content) in [
         ("[Content_Types].xml", types),
         ("_rels/.rels", relationships),
         ("word/document.xml", xml),
     ] {
-        archive.start_file(name, options).map_err(zip_error)?;
-        archive.write_all(content.as_bytes())?;
+        write_part(&mut archive, name, &content)?;
     }
     archive.finish().map_err(zip_error)
 }

@@ -20,7 +20,7 @@
             </Grid.RowDefinitions>
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="OpenOffice" Content="Abrir texto de Office" Click="OnOpenOffice" />
-                <Button x:Name="SaveWord" Content="Exportar texto a Word" Click="OnSaveWord" Style="{StaticResource AccentButtonStyle}" />
+                <Button x:Name="ExportOffice" Content="Exportar texto" Click="OnExportOffice" Style="{StaticResource AccentButtonStyle}" />
             </StackPanel>
             <TextBlock x:Name="FileStatus" Grid.Row="1" TextWrapping="Wrap"
                 AutomationProperties.LiveSetting="Polite" />

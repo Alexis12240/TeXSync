@@ -1,21 +1,56 @@
 //! Converts document formats at the boundary of the semantic model.
 
-use std::io;
+use std::io::{self, Cursor, Seek, Write};
 use std::path::Path;
+
+use texsync_ir::Document;
 
 mod docx;
 mod office;
 mod pptx;
 
-pub use docx::{export_docx, save_docx};
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum OfficeFormat {
+    Word,
+    PowerPoint,
+}
+
+impl OfficeFormat {
+    fn from_path(path: &Path) -> io::Result<Self> {
+        if !path.is_absolute() {
+            return Err(office::invalid("expected an absolute Office file path"));
+        }
+        match path.extension().and_then(|ext| ext.to_str()) {
+            Some(ext) if ext.eq_ignore_ascii_case("docx") => Ok(Self::Word),
+            Some(ext) if ext.eq_ignore_ascii_case("pptx") => Ok(Self::PowerPoint),
+            _ => Err(office::invalid("expected a .docx or .pptx file")),
+        }
+    }
+
+    pub fn export(self, document: &Document) -> io::Result<Vec<u8>> {
+        Ok(self.write(document, Cursor::new(Vec::new()))?.into_inner())
+    }
+
+    pub fn save(self, document: &Document, path: &Path) -> io::Result<()> {
+        if Self::from_path(path)? != self {
+            return Err(office::invalid(
+                "file extension does not match export format",
+            ));
+        }
+        office::save_package(path, |file| self.write(document, file).map(|_| ()))
+    }
+
+    fn write<W: Write + Seek>(self, document: &Document, output: W) -> io::Result<W> {
+        match self {
+            Self::Word => docx::write_docx(document, output),
+            Self::PowerPoint => pptx::write_pptx(document, output),
+        }
+    }
+}
 
 pub fn import_office_text(path: &Path) -> io::Result<String> {
-    if !path.is_absolute() {
-        return Err(office::invalid("expected an absolute Office file path"));
-    }
-    match path.extension().and_then(|ext| ext.to_str()) {
-        Some(ext) if ext.eq_ignore_ascii_case("docx") => docx::import_docx(path),
-        Some(ext) if ext.eq_ignore_ascii_case("pptx") => pptx::import_pptx(path),
-        _ => Err(office::invalid("expected a .docx or .pptx file")),
+    match OfficeFormat::from_path(path)? {
+        OfficeFormat::Word => docx::import_docx(path),
+        OfficeFormat::PowerPoint => pptx::import_pptx(path),
     }
 }

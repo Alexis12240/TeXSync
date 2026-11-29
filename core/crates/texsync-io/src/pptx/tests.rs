@@ -70,3 +70,19 @@ fn rejects_external_or_out_of_package_slides() {
         );
     }
 }
+
+#[test]
+fn exports_text_round_trip_and_creates_one_slide_for_empty_input() {
+    let mut document = texsync_ir::Document::default();
+    let format = crate::OfficeFormat::PowerPoint;
+    let empty = format.export(&document).unwrap();
+    let mut entries = ZipArchive::new(Cursor::new(&empty)).unwrap();
+    assert!(entries.by_name("ppt/slides/slide1.xml").is_ok());
+    assert!(entries.by_name("ppt/slides/slide2.xml").is_err());
+    assert_eq!(read_pptx(Cursor::new(empty)).unwrap(), "");
+
+    let text = "Ensayo & medición 🐢\n  Datos\tT1\n\n<Conclusiones>\n";
+    document.set_text(text);
+    let bytes = format.export(&document).unwrap();
+    assert_eq!(read_pptx(Cursor::new(bytes)).unwrap(), text);
+}

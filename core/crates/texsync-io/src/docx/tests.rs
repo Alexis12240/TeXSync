@@ -1,11 +1,13 @@
 use super::*;
+use crate::OfficeFormat;
+use std::io::Cursor;
 
 #[test]
 fn round_trip_keeps_paragraphs_empty_lines_unicode_spaces_and_tabs() {
     let mut document = Document::default();
     let text = "  Ingeniería & <datos> 🐢\tmedición  \n\nÚltimo párrafo\n";
     document.set_text(text);
-    let bytes = export_docx(&document).unwrap();
+    let bytes = OfficeFormat::Word.export(&document).unwrap();
     assert_eq!(read_docx(Cursor::new(bytes)).unwrap(), text);
 }
 
@@ -48,13 +50,13 @@ fn failed_export_preserves_the_destination() {
     let path = directory.path().join("texto.docx");
     let mut document = Document::default();
     document.set_text("primera versión");
-    save_docx(&document, &path).unwrap();
+    OfficeFormat::Word.save(&document, &path).unwrap();
 
     document.set_text("invalid \0");
-    assert!(save_docx(&document, &path).is_err());
+    assert!(OfficeFormat::Word.save(&document, &path).is_err());
     assert_eq!(import_docx(&path).unwrap(), "primera versión");
 
     document.set_text("segunda versión");
-    save_docx(&document, &path).unwrap();
+    OfficeFormat::Word.save(&document, &path).unwrap();
     assert_eq!(import_docx(&path).unwrap(), "segunda versión");
 }
