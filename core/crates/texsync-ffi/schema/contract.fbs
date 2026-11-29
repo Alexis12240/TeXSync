@@ -8,10 +8,10 @@ table EditCommand {
 
 table ChangeEvent {
   revision:ulong;
-  imported_text:string;
+  document_text:string;
 }
 
-enum DocumentFormat:uint { Unknown = 0, Docx = 1, Pptx = 2 }
+enum DocumentFormat:uint { Unknown = 0, Docx = 1, Pptx = 2, Pdf = 3 }
 
 table ImportDocument {
   path:string (required);
@@ -24,6 +24,8 @@ table SaveDocument {
 
 table Viewport {
   width:float;
+  paginated:bool;
+  page:uint;
 }
 
 table DisplayList {
@@ -32,9 +34,46 @@ table DisplayList {
   x:float;
   y:float;
   width:float;
+  pdf_page:PdfPage;
 }
 
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument }
+table PdfTextLine {
+  text:string (required);
+  x:float;
+  baseline:float;
+}
+
+table PdfPage {
+  number:uint;
+  count:uint;
+  width:float;
+  height:float;
+  font_size:float;
+  lines:[PdfTextLine] (required);
+}
+
+table HitTestPdf {
+  page:uint;
+  x:float;
+  y:float;
+  revision:ulong;
+}
+
+table PdfHit {
+  revision:ulong;
+  start:uint;
+  end:uint;
+  text:string;
+}
+
+table ReplaceText {
+  revision:ulong;
+  start:uint;
+  end:uint;
+  text:string (required);
+}
+
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText }
 
 table Message (fs_serializer:"Lazy") {
   payload:Payload (required);

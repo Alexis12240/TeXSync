@@ -7,7 +7,11 @@ use texsync_ir::Document;
 
 mod docx;
 mod office;
+mod pdf;
 mod pptx;
+mod storage;
+
+pub use pdf::{PdfGlyph, PdfLine, export_pdf, save_pdf};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum OfficeFormat {
@@ -37,7 +41,7 @@ impl OfficeFormat {
                 "file extension does not match export format",
             ));
         }
-        office::save_package(path, |file| self.write(document, file).map(|_| ()))
+        storage::save_atomic(path, |file| self.write(document, file).map(|_| ()))
     }
 
     fn write<W: Write + Seek>(self, document: &Document, output: W) -> io::Result<W> {

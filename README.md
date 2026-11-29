@@ -37,6 +37,8 @@ El esquema FlatBuffers se comparte entre Rust y C#. MSBuild genera C# durante la
 
 **Abrir texto de Office** importa el cuerpo de un `.docx` o el texto de un `.pptx` en el orden de sus diapositivas, con una línea en blanco entre ellas. **Exportar texto** genera un `.docx` o un `.pptx`. En la salida a PowerPoint, una línea en blanco separa las diapositivas y cada diapositiva contiene texto editable en formato 16:9. Los estilos, las imágenes y la estructura de tablas o diapositivas del documento importado quedan en el archivo original.
 
+La **vista previa PDF** pagina el texto en A4. Haz clic en una línea para editar su contenido y usa los botones de página para recorrer el documento. **Exportar texto → Documento PDF** genera un PDF vectorial y seleccionable con la misma paginación. Este flujo utiliza la fuente Georgia de Windows y, si falta algún carácter en la fuente, conserva el archivo de destino y muestra el error.
+
 ## Verificación local
 
 Desde la raíz de TeXSync, compila y ejecuta la herramienta local.

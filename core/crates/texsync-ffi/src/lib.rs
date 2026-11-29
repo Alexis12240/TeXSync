@@ -2,6 +2,7 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
+use std::sync::Mutex;
 use std::{io, ptr, slice};
 
 use flatbuffers::FlatBufferBuilder;
@@ -11,10 +12,12 @@ use texsync_ir::Document;
 #[allow(warnings, clippy::all, unsafe_op_in_unsafe_fn)]
 #[path = "generated/contract_generated.rs"]
 mod generated;
+mod pdf;
 
 use generated::te_xsync::protocol as wire;
 
-pub struct TsDocHandle(Document);
+#[derive(Default)]
+pub struct TsDocHandle(Document, Mutex<Option<pdf::CachedPdf>>);
 
 #[repr(C)]
 pub struct TsByteSlice {
@@ -46,12 +49,13 @@ pub enum TsResultCode {
     NotImplemented = 3,
     IoError = 4,
     InvalidDocument = 5,
+    UnsupportedGlyph = 6,
+    StaleRevision = 7,
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn ts_doc_new() -> *mut TsDocHandle {
-    catch_unwind(|| Box::into_raw(Box::new(TsDocHandle(Document::default()))))
-        .unwrap_or(ptr::null_mut())
+    catch_unwind(|| Box::into_raw(Box::new(TsDocHandle::default()))).unwrap_or(ptr::null_mut())
 }
 
 unsafe fn respond(
@@ -96,14 +100,14 @@ fn finish_message(
     TsByteSlice::from_buffer(builder.finished_data())
 }
 
-fn change_event(document: &Document, imported: bool) -> TsByteSlice {
+fn change_event(document: &Document, include_text: bool) -> TsByteSlice {
     let mut builder = FlatBufferBuilder::new();
-    let imported_text = imported.then(|| builder.create_string(document.text()));
+    let document_text = include_text.then(|| builder.create_string(document.text()));
     let event = wire::ChangeEvent::create(
         &mut builder,
         &wire::ChangeEventArgs {
             revision: document.revision(),
-            imported_text,
+            document_text,
         },
     );
     finish_message(builder, wire::Payload::ChangeEvent, event.as_union_value())
@@ -153,9 +157,25 @@ pub unsafe extern "C" fn ts_doc_dispatch(
             doc.0.set_text(&text);
             return Ok(change_event(&doc.0, true));
         } else if let Some(save) = message.payload_as_save_document() {
-            office_format(save.format())?
-                .save(&doc.0, Path::new(save.path()))
-                .map_err(format_error)?;
+            let destination = Path::new(save.path());
+            if save.format() == wire::DocumentFormat::Pdf {
+                texsync_io::save_pdf(destination, &pdf::export(doc)?).map_err(format_error)?;
+            } else {
+                office_format(save.format())?
+                    .save(&doc.0, destination)
+                    .map_err(format_error)?;
+            }
+        } else if let Some(hit) = message.payload_as_hit_test_pdf() {
+            return pdf::hit_test(doc, hit);
+        } else if let Some(replace) = message.payload_as_replace_text() {
+            if replace.revision() != doc.0.revision() {
+                return Err(TsResultCode::StaleRevision);
+            }
+            let range = replace.start() as usize..replace.end() as usize;
+            doc.0
+                .replace_text(range, replace.text())
+                .ok_or(TsResultCode::InvalidArg)?;
+            return Ok(change_event(&doc.0, true));
         } else {
             return Err(TsResultCode::InvalidArg);
         }
@@ -184,10 +204,13 @@ pub unsafe extern "C" fn ts_doc_render(
         }
 
         let request = unsafe { slice::from_raw_parts(viewport.ptr, viewport.len) };
-        let width = read_message(request)?
+        let viewport = read_message(request)?
             .payload_as_viewport()
-            .ok_or(TsResultCode::InvalidArg)?
-            .width();
+            .ok_or(TsResultCode::InvalidArg)?;
+        if viewport.paginated() {
+            return pdf::render_page(doc, viewport.page());
+        }
+        let width = viewport.width();
         if !width.is_finite() || width <= 0.0 {
             return Err(TsResultCode::InvalidArg);
         }
@@ -203,6 +226,7 @@ pub unsafe extern "C" fn ts_doc_render(
                 x: run.x,
                 y: run.y,
                 width: run.width,
+                pdf_page: None,
             },
         );
         Ok(finish_message(
@@ -227,9 +251,14 @@ pub unsafe extern "C" fn ts_doc_export(
 ) -> TsResultCode {
     let operation = || {
         let doc = unsafe { doc.as_ref() }.ok_or(TsResultCode::InvalidArg)?;
-        let bytes = office_format(wire::DocumentFormat(format_id))?
-            .export(&doc.0)
-            .map_err(format_error)?;
+        let format = wire::DocumentFormat(format_id);
+        let bytes = if format == wire::DocumentFormat::Pdf {
+            pdf::export(doc)?
+        } else {
+            office_format(format)?
+                .export(&doc.0)
+                .map_err(format_error)?
+        };
         Ok(TsByteSlice::from_buffer(bytes))
     };
     unsafe { respond(out, operation) }

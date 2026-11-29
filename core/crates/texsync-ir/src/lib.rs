@@ -1,6 +1,7 @@
 //! Semantic document state owned by the core.
 
 use std::borrow::Cow;
+use std::ops::Range;
 
 #[derive(Default)]
 pub struct Document {
@@ -10,16 +11,22 @@ pub struct Document {
 
 impl Document {
     pub fn set_text(&mut self, text: &str) -> u64 {
-        let text = if text.contains('\r') {
-            Cow::Owned(text.replace("\r\n", "\n").replace('\r', "\n"))
-        } else {
-            Cow::Borrowed(text)
-        };
+        let text = normalize(text);
         if self.text != text {
             self.text = text.into_owned();
             self.revision += 1;
         }
         self.revision
+    }
+
+    pub fn replace_text(&mut self, range: Range<usize>, text: &str) -> Option<u64> {
+        let current = self.text.get(range.clone())?;
+        let text = normalize(text);
+        if current != text {
+            self.text.replace_range(range, &text);
+            self.revision += 1;
+        }
+        Some(self.revision)
     }
 
     pub fn text(&self) -> &str {
@@ -28,6 +35,14 @@ impl Document {
 
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+}
+
+fn normalize(text: &str) -> Cow<'_, str> {
+    if text.contains('\r') {
+        Cow::Owned(text.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        Cow::Borrowed(text)
     }
 }
 

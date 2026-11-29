@@ -45,7 +45,13 @@ fn make_edit(text: &str) -> Buffer {
 
 fn make_viewport(width: f32) -> Buffer {
     let mut builder = FlatBufferBuilder::new();
-    let viewport = wire::Viewport::create(&mut builder, &wire::ViewportArgs { width });
+    let viewport = wire::Viewport::create(
+        &mut builder,
+        &wire::ViewportArgs {
+            width,
+            ..Default::default()
+        },
+    );
     Buffer(finish_message(
         builder,
         wire::Payload::Viewport,
@@ -170,4 +176,27 @@ fn export_returns_office_packages_for_the_current_document() {
         assert!(bytes.starts_with(b"PK\x03\x04"));
         assert_eq!(bytes, format.export(&unsafe { &*doc.0 }.0).unwrap());
     }
+}
+
+#[test]
+fn native_pdf_export_returns_selectable_document_stream() {
+    let doc = DocumentHandle::new();
+    let edit = make_edit("Medición, acústica y conclusión.");
+    let mut event = Buffer(TsByteSlice::EMPTY);
+    assert_eq!(
+        unsafe { ts_doc_dispatch(doc.0, edit.0.ptr, edit.0.len, &mut event.0) },
+        TsResultCode::Ok
+    );
+    let mut result = Buffer(TsByteSlice::EMPTY);
+    assert_eq!(
+        unsafe { ts_doc_export(doc.0, wire::DocumentFormat::Pdf.0, &mut result.0) },
+        TsResultCode::Ok
+    );
+    let bytes = unsafe { slice::from_raw_parts(result.0.ptr, result.0.len) };
+    assert!(bytes.starts_with(b"%PDF-"));
+    assert!(
+        bytes
+            .windows(b"/ToUnicode".len())
+            .any(|marker| marker == b"/ToUnicode")
+    );
 }

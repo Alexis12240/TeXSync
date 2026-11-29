@@ -42,10 +42,22 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <TextBlock Text="Vista previa" Style="{StaticResource SubtitleTextBlockStyle}" />
-            <Border Grid.Row="1" Background="White" BorderBrush="#E2E5EC" BorderThickness="1" CornerRadius="4">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Vista previa PDF" Style="{StaticResource SubtitleTextBlockStyle}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                    <Button x:Name="PreviousPage" Content="‹" AutomationProperties.Name="Página anterior" Click="OnPreviousPage" />
+                    <TextBlock x:Name="PageLabel" VerticalAlignment="Center" />
+                    <Button x:Name="NextPage" Content="›" AutomationProperties.Name="Página siguiente" Click="OnNextPage" />
+                </StackPanel>
+            </Grid>
+            <Border Grid.Row="1" Background="#EEF0F4" BorderBrush="#E2E5EC" BorderThickness="1" CornerRadius="4">
                 <canvas:CanvasControl x:Name="Preview" Draw="OnDrawPreview"
-                    AutomationProperties.Name="Vista previa del documento" />
+                    PointerPressed="OnPreviewPointerPressed"
+                    AutomationProperties.Name="Vista previa PDF del documento" />
             </Border>
         </Grid>
     </Grid>

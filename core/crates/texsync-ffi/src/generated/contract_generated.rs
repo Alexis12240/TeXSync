@@ -34,16 +34,17 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_DOCUMENT_FORMAT: u32 = 2;
+        pub const ENUM_MAX_DOCUMENT_FORMAT: u32 = 3;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_DOCUMENT_FORMAT: [DocumentFormat; 3] = [
+        pub const ENUM_VALUES_DOCUMENT_FORMAT: [DocumentFormat; 4] = [
             DocumentFormat::Unknown,
             DocumentFormat::Docx,
             DocumentFormat::Pptx,
+            DocumentFormat::Pdf,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -54,16 +55,19 @@ pub mod te_xsync {
             pub const Unknown: Self = Self(0);
             pub const Docx: Self = Self(1);
             pub const Pptx: Self = Self(2);
+            pub const Pdf: Self = Self(3);
 
             pub const ENUM_MIN: u32 = 0;
-            pub const ENUM_MAX: u32 = 2;
-            pub const ENUM_VALUES: &'static [Self] = &[Self::Unknown, Self::Docx, Self::Pptx];
+            pub const ENUM_MAX: u32 = 3;
+            pub const ENUM_VALUES: &'static [Self] =
+                &[Self::Unknown, Self::Docx, Self::Pptx, Self::Pdf];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
                 match self {
                     Self::Unknown => Some("Unknown"),
                     Self::Docx => Some("Docx"),
                     Self::Pptx => Some("Pptx"),
+                    Self::Pdf => Some("Pdf"),
                     _ => None,
                 }
             }
@@ -129,13 +133,13 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_PAYLOAD: u8 = 6;
+        pub const ENUM_MAX_PAYLOAD: u8 = 9;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_PAYLOAD: [Payload; 7] = [
+        pub const ENUM_VALUES_PAYLOAD: [Payload; 10] = [
             Payload::NONE,
             Payload::EditCommand,
             Payload::ChangeEvent,
@@ -143,6 +147,9 @@ pub mod te_xsync {
             Payload::DisplayList,
             Payload::ImportDocument,
             Payload::SaveDocument,
+            Payload::HitTestPdf,
+            Payload::PdfHit,
+            Payload::ReplaceText,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -157,9 +164,12 @@ pub mod te_xsync {
             pub const DisplayList: Self = Self(4);
             pub const ImportDocument: Self = Self(5);
             pub const SaveDocument: Self = Self(6);
+            pub const HitTestPdf: Self = Self(7);
+            pub const PdfHit: Self = Self(8);
+            pub const ReplaceText: Self = Self(9);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 6;
+            pub const ENUM_MAX: u8 = 9;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::NONE,
                 Self::EditCommand,
@@ -168,6 +178,9 @@ pub mod te_xsync {
                 Self::DisplayList,
                 Self::ImportDocument,
                 Self::SaveDocument,
+                Self::HitTestPdf,
+                Self::PdfHit,
+                Self::ReplaceText,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -179,6 +192,9 @@ pub mod te_xsync {
                     Self::DisplayList => Some("DisplayList"),
                     Self::ImportDocument => Some("ImportDocument"),
                     Self::SaveDocument => Some("SaveDocument"),
+                    Self::HitTestPdf => Some("HitTestPdf"),
+                    Self::PdfHit => Some("PdfHit"),
+                    Self::ReplaceText => Some("ReplaceText"),
                     _ => None,
                 }
             }
@@ -370,7 +386,7 @@ pub mod te_xsync {
 
         impl<'a> ChangeEvent<'a> {
             pub const VT_REVISION: flatbuffers::VOffsetT = 4;
-            pub const VT_IMPORTED_TEXT: flatbuffers::VOffsetT = 6;
+            pub const VT_DOCUMENT_TEXT: flatbuffers::VOffsetT = 6;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -388,8 +404,8 @@ pub mod te_xsync {
             ) -> flatbuffers::WIPOffset<ChangeEvent<'bldr>> {
                 let mut builder = ChangeEventBuilder::new(_fbb);
                 builder.add_revision(args.revision);
-                if let Some(x) = args.imported_text {
-                    builder.add_imported_text(x);
+                if let Some(x) = args.document_text {
+                    builder.add_document_text(x);
                 }
                 builder.finish()
             }
@@ -406,13 +422,13 @@ pub mod te_xsync {
                 }
             }
             #[inline]
-            pub fn imported_text(&self) -> Option<&'a str> {
+            pub fn document_text(&self) -> Option<&'a str> {
                 // Safety:
                 // Created from valid Table for this object
                 // which contains a valid value in this slot
                 unsafe {
                     self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
-                        ChangeEvent::VT_IMPORTED_TEXT,
+                        ChangeEvent::VT_DOCUMENT_TEXT,
                         None,
                     )
                 }
@@ -429,8 +445,8 @@ pub mod te_xsync {
                 v.visit_table(pos)?
                     .visit_field::<u64>("revision", Self::VT_REVISION, false)?
                     .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
-                        "imported_text",
-                        Self::VT_IMPORTED_TEXT,
+                        "document_text",
+                        Self::VT_DOCUMENT_TEXT,
                         false,
                     )?
                     .finish();
@@ -439,14 +455,14 @@ pub mod te_xsync {
         }
         pub struct ChangeEventArgs<'a> {
             pub revision: u64,
-            pub imported_text: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub document_text: Option<flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for ChangeEventArgs<'a> {
             #[inline]
             fn default() -> Self {
                 ChangeEventArgs {
                     revision: 0,
-                    imported_text: None,
+                    document_text: None,
                 }
             }
         }
@@ -462,10 +478,10 @@ pub mod te_xsync {
                     .push_slot::<u64>(ChangeEvent::VT_REVISION, revision, 0);
             }
             #[inline]
-            pub fn add_imported_text(&mut self, imported_text: flatbuffers::WIPOffset<&'b str>) {
+            pub fn add_document_text(&mut self, document_text: flatbuffers::WIPOffset<&'b str>) {
                 self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
-                    ChangeEvent::VT_IMPORTED_TEXT,
-                    imported_text,
+                    ChangeEvent::VT_DOCUMENT_TEXT,
+                    document_text,
                 );
             }
             #[inline]
@@ -489,7 +505,7 @@ pub mod te_xsync {
             fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
                 let mut ds = f.debug_struct("ChangeEvent");
                 ds.field("revision", &self.revision());
-                ds.field("imported_text", &self.imported_text());
+                ds.field("document_text", &self.document_text());
                 ds.finish()
             }
         }
@@ -768,6 +784,8 @@ pub mod te_xsync {
 
         impl<'a> Viewport<'a> {
             pub const VT_WIDTH: flatbuffers::VOffsetT = 4;
+            pub const VT_PAGINATED: flatbuffers::VOffsetT = 6;
+            pub const VT_PAGE: flatbuffers::VOffsetT = 8;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -784,7 +802,9 @@ pub mod te_xsync {
                 args: &'args ViewportArgs,
             ) -> flatbuffers::WIPOffset<Viewport<'bldr>> {
                 let mut builder = ViewportBuilder::new(_fbb);
+                builder.add_page(args.page);
                 builder.add_width(args.width);
+                builder.add_paginated(args.paginated);
                 builder.finish()
             }
 
@@ -794,6 +814,24 @@ pub mod te_xsync {
                 // Created from valid Table for this object
                 // which contains a valid value in this slot
                 unsafe { self._tab.get::<f32>(Viewport::VT_WIDTH, Some(0.0)).unwrap() }
+            }
+            #[inline]
+            pub fn paginated(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(Viewport::VT_PAGINATED, Some(false))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn page(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(Viewport::VT_PAGE, Some(0)).unwrap() }
             }
         }
 
@@ -806,17 +844,25 @@ pub mod te_xsync {
                 use self::flatbuffers::Verifiable;
                 v.visit_table(pos)?
                     .visit_field::<f32>("width", Self::VT_WIDTH, false)?
+                    .visit_field::<bool>("paginated", Self::VT_PAGINATED, false)?
+                    .visit_field::<u32>("page", Self::VT_PAGE, false)?
                     .finish();
                 Ok(())
             }
         }
         pub struct ViewportArgs {
             pub width: f32,
+            pub paginated: bool,
+            pub page: u32,
         }
         impl<'a> Default for ViewportArgs {
             #[inline]
             fn default() -> Self {
-                ViewportArgs { width: 0.0 }
+                ViewportArgs {
+                    width: 0.0,
+                    paginated: false,
+                    page: 0,
+                }
             }
         }
 
@@ -828,6 +874,15 @@ pub mod te_xsync {
             #[inline]
             pub fn add_width(&mut self, width: f32) {
                 self.fbb_.push_slot::<f32>(Viewport::VT_WIDTH, width, 0.0);
+            }
+            #[inline]
+            pub fn add_paginated(&mut self, paginated: bool) {
+                self.fbb_
+                    .push_slot::<bool>(Viewport::VT_PAGINATED, paginated, false);
+            }
+            #[inline]
+            pub fn add_page(&mut self, page: u32) {
+                self.fbb_.push_slot::<u32>(Viewport::VT_PAGE, page, 0);
             }
             #[inline]
             pub fn new(
@@ -850,6 +905,8 @@ pub mod te_xsync {
             fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
                 let mut ds = f.debug_struct("Viewport");
                 ds.field("width", &self.width());
+                ds.field("paginated", &self.paginated());
+                ds.field("page", &self.page());
                 ds.finish()
             }
         }
@@ -876,6 +933,7 @@ pub mod te_xsync {
             pub const VT_X: flatbuffers::VOffsetT = 8;
             pub const VT_Y: flatbuffers::VOffsetT = 10;
             pub const VT_WIDTH: flatbuffers::VOffsetT = 12;
+            pub const VT_PDF_PAGE: flatbuffers::VOffsetT = 14;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -893,6 +951,9 @@ pub mod te_xsync {
             ) -> flatbuffers::WIPOffset<DisplayList<'bldr>> {
                 let mut builder = DisplayListBuilder::new(_fbb);
                 builder.add_revision(args.revision);
+                if let Some(x) = args.pdf_page {
+                    builder.add_pdf_page(x);
+                }
                 builder.add_width(args.width);
                 builder.add_y(args.y);
                 builder.add_x(args.x);
@@ -949,6 +1010,18 @@ pub mod te_xsync {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn pdf_page(&self) -> Option<PdfPage<'a>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<PdfPage>>(
+                        DisplayList::VT_PDF_PAGE,
+                        None,
+                    )
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for DisplayList<'_> {
@@ -964,6 +1037,11 @@ pub mod te_xsync {
                     .visit_field::<f32>("x", Self::VT_X, false)?
                     .visit_field::<f32>("y", Self::VT_Y, false)?
                     .visit_field::<f32>("width", Self::VT_WIDTH, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<PdfPage>>(
+                        "pdf_page",
+                        Self::VT_PDF_PAGE,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -974,6 +1052,7 @@ pub mod te_xsync {
             pub x: f32,
             pub y: f32,
             pub width: f32,
+            pub pdf_page: Option<flatbuffers::WIPOffset<PdfPage<'a>>>,
         }
         impl<'a> Default for DisplayListArgs<'a> {
             #[inline]
@@ -984,6 +1063,7 @@ pub mod te_xsync {
                     x: 0.0,
                     y: 0.0,
                     width: 0.0,
+                    pdf_page: None,
                 }
             }
         }
@@ -1017,6 +1097,14 @@ pub mod te_xsync {
                     .push_slot::<f32>(DisplayList::VT_WIDTH, width, 0.0);
             }
             #[inline]
+            pub fn add_pdf_page(&mut self, pdf_page: flatbuffers::WIPOffset<PdfPage<'b>>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<PdfPage>>(
+                        DisplayList::VT_PDF_PAGE,
+                        pdf_page,
+                    );
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> DisplayListBuilder<'a, 'b, A> {
@@ -1042,6 +1130,883 @@ pub mod te_xsync {
                 ds.field("x", &self.x());
                 ds.field("y", &self.y());
                 ds.field("width", &self.width());
+                ds.field("pdf_page", &self.pdf_page());
+                ds.finish()
+            }
+        }
+        pub enum PdfTextLineOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct PdfTextLine<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for PdfTextLine<'a> {
+            type Inner = PdfTextLine<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> PdfTextLine<'a> {
+            pub const VT_TEXT: flatbuffers::VOffsetT = 4;
+            pub const VT_X: flatbuffers::VOffsetT = 6;
+            pub const VT_BASELINE: flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                PdfTextLine { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args PdfTextLineArgs<'args>,
+            ) -> flatbuffers::WIPOffset<PdfTextLine<'bldr>> {
+                let mut builder = PdfTextLineBuilder::new(_fbb);
+                builder.add_baseline(args.baseline);
+                builder.add_x(args.x);
+                if let Some(x) = args.text {
+                    builder.add_text(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn text(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(PdfTextLine::VT_TEXT, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn x(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<f32>(PdfTextLine::VT_X, Some(0.0)).unwrap() }
+            }
+            #[inline]
+            pub fn baseline(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<f32>(PdfTextLine::VT_BASELINE, Some(0.0))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for PdfTextLine<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("text", Self::VT_TEXT, true)?
+                    .visit_field::<f32>("x", Self::VT_X, false)?
+                    .visit_field::<f32>("baseline", Self::VT_BASELINE, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct PdfTextLineArgs<'a> {
+            pub text: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub x: f32,
+            pub baseline: f32,
+        }
+        impl<'a> Default for PdfTextLineArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                PdfTextLineArgs {
+                    text: None, // required field
+                    x: 0.0,
+                    baseline: 0.0,
+                }
+            }
+        }
+
+        pub struct PdfTextLineBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> PdfTextLineBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_text(&mut self, text: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(PdfTextLine::VT_TEXT, text);
+            }
+            #[inline]
+            pub fn add_x(&mut self, x: f32) {
+                self.fbb_.push_slot::<f32>(PdfTextLine::VT_X, x, 0.0);
+            }
+            #[inline]
+            pub fn add_baseline(&mut self, baseline: f32) {
+                self.fbb_
+                    .push_slot::<f32>(PdfTextLine::VT_BASELINE, baseline, 0.0);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> PdfTextLineBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                PdfTextLineBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<PdfTextLine<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, PdfTextLine::VT_TEXT, "text");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for PdfTextLine<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("PdfTextLine");
+                ds.field("text", &self.text());
+                ds.field("x", &self.x());
+                ds.field("baseline", &self.baseline());
+                ds.finish()
+            }
+        }
+        pub enum PdfPageOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct PdfPage<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for PdfPage<'a> {
+            type Inner = PdfPage<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> PdfPage<'a> {
+            pub const VT_NUMBER: flatbuffers::VOffsetT = 4;
+            pub const VT_COUNT: flatbuffers::VOffsetT = 6;
+            pub const VT_WIDTH: flatbuffers::VOffsetT = 8;
+            pub const VT_HEIGHT: flatbuffers::VOffsetT = 10;
+            pub const VT_FONT_SIZE: flatbuffers::VOffsetT = 12;
+            pub const VT_LINES: flatbuffers::VOffsetT = 14;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                PdfPage { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args PdfPageArgs<'args>,
+            ) -> flatbuffers::WIPOffset<PdfPage<'bldr>> {
+                let mut builder = PdfPageBuilder::new(_fbb);
+                if let Some(x) = args.lines {
+                    builder.add_lines(x);
+                }
+                builder.add_font_size(args.font_size);
+                builder.add_height(args.height);
+                builder.add_width(args.width);
+                builder.add_count(args.count);
+                builder.add_number(args.number);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn number(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(PdfPage::VT_NUMBER, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn count(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(PdfPage::VT_COUNT, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn width(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<f32>(PdfPage::VT_WIDTH, Some(0.0)).unwrap() }
+            }
+            #[inline]
+            pub fn height(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<f32>(PdfPage::VT_HEIGHT, Some(0.0)).unwrap() }
+            }
+            #[inline]
+            pub fn font_size(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<f32>(PdfPage::VT_FONT_SIZE, Some(0.0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn lines(
+                &self,
+            ) -> flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<PdfTextLine<'a>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<
+                            flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<PdfTextLine>>,
+                        >>(PdfPage::VT_LINES, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for PdfPage<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u32>("number", Self::VT_NUMBER, false)?
+                    .visit_field::<u32>("count", Self::VT_COUNT, false)?
+                    .visit_field::<f32>("width", Self::VT_WIDTH, false)?
+                    .visit_field::<f32>("height", Self::VT_HEIGHT, false)?
+                    .visit_field::<f32>("font_size", Self::VT_FONT_SIZE, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<PdfTextLine>>,
+                    >>("lines", Self::VT_LINES, true)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct PdfPageArgs<'a> {
+            pub number: u32,
+            pub count: u32,
+            pub width: f32,
+            pub height: f32,
+            pub font_size: f32,
+            pub lines: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<PdfTextLine<'a>>>,
+                >,
+            >,
+        }
+        impl<'a> Default for PdfPageArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                PdfPageArgs {
+                    number: 0,
+                    count: 0,
+                    width: 0.0,
+                    height: 0.0,
+                    font_size: 0.0,
+                    lines: None, // required field
+                }
+            }
+        }
+
+        pub struct PdfPageBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> PdfPageBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_number(&mut self, number: u32) {
+                self.fbb_.push_slot::<u32>(PdfPage::VT_NUMBER, number, 0);
+            }
+            #[inline]
+            pub fn add_count(&mut self, count: u32) {
+                self.fbb_.push_slot::<u32>(PdfPage::VT_COUNT, count, 0);
+            }
+            #[inline]
+            pub fn add_width(&mut self, width: f32) {
+                self.fbb_.push_slot::<f32>(PdfPage::VT_WIDTH, width, 0.0);
+            }
+            #[inline]
+            pub fn add_height(&mut self, height: f32) {
+                self.fbb_.push_slot::<f32>(PdfPage::VT_HEIGHT, height, 0.0);
+            }
+            #[inline]
+            pub fn add_font_size(&mut self, font_size: f32) {
+                self.fbb_
+                    .push_slot::<f32>(PdfPage::VT_FONT_SIZE, font_size, 0.0);
+            }
+            #[inline]
+            pub fn add_lines(
+                &mut self,
+                lines: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<PdfTextLine<'b>>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(PdfPage::VT_LINES, lines);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> PdfPageBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                PdfPageBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<PdfPage<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, PdfPage::VT_LINES, "lines");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for PdfPage<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("PdfPage");
+                ds.field("number", &self.number());
+                ds.field("count", &self.count());
+                ds.field("width", &self.width());
+                ds.field("height", &self.height());
+                ds.field("font_size", &self.font_size());
+                ds.field("lines", &self.lines());
+                ds.finish()
+            }
+        }
+        pub enum HitTestPdfOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct HitTestPdf<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for HitTestPdf<'a> {
+            type Inner = HitTestPdf<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> HitTestPdf<'a> {
+            pub const VT_PAGE: flatbuffers::VOffsetT = 4;
+            pub const VT_X: flatbuffers::VOffsetT = 6;
+            pub const VT_Y: flatbuffers::VOffsetT = 8;
+            pub const VT_REVISION: flatbuffers::VOffsetT = 10;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                HitTestPdf { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args HitTestPdfArgs,
+            ) -> flatbuffers::WIPOffset<HitTestPdf<'bldr>> {
+                let mut builder = HitTestPdfBuilder::new(_fbb);
+                builder.add_revision(args.revision);
+                builder.add_y(args.y);
+                builder.add_x(args.x);
+                builder.add_page(args.page);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn page(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(HitTestPdf::VT_PAGE, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn x(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<f32>(HitTestPdf::VT_X, Some(0.0)).unwrap() }
+            }
+            #[inline]
+            pub fn y(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<f32>(HitTestPdf::VT_Y, Some(0.0)).unwrap() }
+            }
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(HitTestPdf::VT_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for HitTestPdf<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u32>("page", Self::VT_PAGE, false)?
+                    .visit_field::<f32>("x", Self::VT_X, false)?
+                    .visit_field::<f32>("y", Self::VT_Y, false)?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct HitTestPdfArgs {
+            pub page: u32,
+            pub x: f32,
+            pub y: f32,
+            pub revision: u64,
+        }
+        impl<'a> Default for HitTestPdfArgs {
+            #[inline]
+            fn default() -> Self {
+                HitTestPdfArgs {
+                    page: 0,
+                    x: 0.0,
+                    y: 0.0,
+                    revision: 0,
+                }
+            }
+        }
+
+        pub struct HitTestPdfBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> HitTestPdfBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_page(&mut self, page: u32) {
+                self.fbb_.push_slot::<u32>(HitTestPdf::VT_PAGE, page, 0);
+            }
+            #[inline]
+            pub fn add_x(&mut self, x: f32) {
+                self.fbb_.push_slot::<f32>(HitTestPdf::VT_X, x, 0.0);
+            }
+            #[inline]
+            pub fn add_y(&mut self, y: f32) {
+                self.fbb_.push_slot::<f32>(HitTestPdf::VT_Y, y, 0.0);
+            }
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(HitTestPdf::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> HitTestPdfBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                HitTestPdfBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<HitTestPdf<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for HitTestPdf<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("HitTestPdf");
+                ds.field("page", &self.page());
+                ds.field("x", &self.x());
+                ds.field("y", &self.y());
+                ds.field("revision", &self.revision());
+                ds.finish()
+            }
+        }
+        pub enum PdfHitOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct PdfHit<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for PdfHit<'a> {
+            type Inner = PdfHit<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> PdfHit<'a> {
+            pub const VT_REVISION: flatbuffers::VOffsetT = 4;
+            pub const VT_START: flatbuffers::VOffsetT = 6;
+            pub const VT_END: flatbuffers::VOffsetT = 8;
+            pub const VT_TEXT: flatbuffers::VOffsetT = 10;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                PdfHit { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args PdfHitArgs<'args>,
+            ) -> flatbuffers::WIPOffset<PdfHit<'bldr>> {
+                let mut builder = PdfHitBuilder::new(_fbb);
+                builder.add_revision(args.revision);
+                if let Some(x) = args.text {
+                    builder.add_text(x);
+                }
+                builder.add_end(args.end);
+                builder.add_start(args.start);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u64>(PdfHit::VT_REVISION, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn start(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(PdfHit::VT_START, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn end(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(PdfHit::VT_END, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn text(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(PdfHit::VT_TEXT, None)
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for PdfHit<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<u32>("start", Self::VT_START, false)?
+                    .visit_field::<u32>("end", Self::VT_END, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "text",
+                        Self::VT_TEXT,
+                        false,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct PdfHitArgs<'a> {
+            pub revision: u64,
+            pub start: u32,
+            pub end: u32,
+            pub text: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for PdfHitArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                PdfHitArgs {
+                    revision: 0,
+                    start: 0,
+                    end: 0,
+                    text: None,
+                }
+            }
+        }
+
+        pub struct PdfHitBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> PdfHitBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_.push_slot::<u64>(PdfHit::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_start(&mut self, start: u32) {
+                self.fbb_.push_slot::<u32>(PdfHit::VT_START, start, 0);
+            }
+            #[inline]
+            pub fn add_end(&mut self, end: u32) {
+                self.fbb_.push_slot::<u32>(PdfHit::VT_END, end, 0);
+            }
+            #[inline]
+            pub fn add_text(&mut self, text: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(PdfHit::VT_TEXT, text);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> PdfHitBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                PdfHitBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<PdfHit<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for PdfHit<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("PdfHit");
+                ds.field("revision", &self.revision());
+                ds.field("start", &self.start());
+                ds.field("end", &self.end());
+                ds.field("text", &self.text());
+                ds.finish()
+            }
+        }
+        pub enum ReplaceTextOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct ReplaceText<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for ReplaceText<'a> {
+            type Inner = ReplaceText<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> ReplaceText<'a> {
+            pub const VT_REVISION: flatbuffers::VOffsetT = 4;
+            pub const VT_START: flatbuffers::VOffsetT = 6;
+            pub const VT_END: flatbuffers::VOffsetT = 8;
+            pub const VT_TEXT: flatbuffers::VOffsetT = 10;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                ReplaceText { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args ReplaceTextArgs<'args>,
+            ) -> flatbuffers::WIPOffset<ReplaceText<'bldr>> {
+                let mut builder = ReplaceTextBuilder::new(_fbb);
+                builder.add_revision(args.revision);
+                if let Some(x) = args.text {
+                    builder.add_text(x);
+                }
+                builder.add_end(args.end);
+                builder.add_start(args.start);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(ReplaceText::VT_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn start(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(ReplaceText::VT_START, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn end(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(ReplaceText::VT_END, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn text(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(ReplaceText::VT_TEXT, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for ReplaceText<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<u32>("start", Self::VT_START, false)?
+                    .visit_field::<u32>("end", Self::VT_END, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("text", Self::VT_TEXT, true)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct ReplaceTextArgs<'a> {
+            pub revision: u64,
+            pub start: u32,
+            pub end: u32,
+            pub text: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for ReplaceTextArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                ReplaceTextArgs {
+                    revision: 0,
+                    start: 0,
+                    end: 0,
+                    text: None, // required field
+                }
+            }
+        }
+
+        pub struct ReplaceTextBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ReplaceTextBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(ReplaceText::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_start(&mut self, start: u32) {
+                self.fbb_.push_slot::<u32>(ReplaceText::VT_START, start, 0);
+            }
+            #[inline]
+            pub fn add_end(&mut self, end: u32) {
+                self.fbb_.push_slot::<u32>(ReplaceText::VT_END, end, 0);
+            }
+            #[inline]
+            pub fn add_text(&mut self, text: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(ReplaceText::VT_TEXT, text);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> ReplaceTextBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                ReplaceTextBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<ReplaceText<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, ReplaceText::VT_TEXT, "text");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for ReplaceText<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("ReplaceText");
+                ds.field("revision", &self.revision());
+                ds.field("start", &self.start());
+                ds.field("end", &self.end());
+                ds.field("text", &self.text());
                 ds.finish()
             }
         }
@@ -1196,6 +2161,48 @@ pub mod te_xsync {
                     None
                 }
             }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_hit_test_pdf(&self) -> Option<HitTestPdf<'a>> {
+                if self.payload_type() == Payload::HitTestPdf {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { HitTestPdf::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_pdf_hit(&self) -> Option<PdfHit<'a>> {
+                if self.payload_type() == Payload::PdfHit {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { PdfHit::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_replace_text(&self) -> Option<ReplaceText<'a>> {
+                if self.payload_type() == Payload::ReplaceText {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { ReplaceText::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for Message<'_> {
@@ -1214,6 +2221,9 @@ pub mod te_xsync {
           Payload::DisplayList => v.verify_union_variant::<flatbuffers::ForwardsUOffset<DisplayList>>("Payload::DisplayList", pos),
           Payload::ImportDocument => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ImportDocument>>("Payload::ImportDocument", pos),
           Payload::SaveDocument => v.verify_union_variant::<flatbuffers::ForwardsUOffset<SaveDocument>>("Payload::SaveDocument", pos),
+          Payload::HitTestPdf => v.verify_union_variant::<flatbuffers::ForwardsUOffset<HitTestPdf>>("Payload::HitTestPdf", pos),
+          Payload::PdfHit => v.verify_union_variant::<flatbuffers::ForwardsUOffset<PdfHit>>("Payload::PdfHit", pos),
+          Payload::ReplaceText => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReplaceText>>("Payload::ReplaceText", pos),
           _ => Ok(()),
         }
      })?
@@ -1331,6 +2341,36 @@ pub mod te_xsync {
                     }
                     Payload::SaveDocument => {
                         if let Some(x) = self.payload_as_save_document() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::HitTestPdf => {
+                        if let Some(x) = self.payload_as_hit_test_pdf() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::PdfHit => {
+                        if let Some(x) = self.payload_as_pdf_hit() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::ReplaceText => {
+                        if let Some(x) = self.payload_as_replace_text() {
                             ds.field("payload", &x)
                         } else {
                             ds.field(

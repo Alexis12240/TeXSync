@@ -19,19 +19,7 @@ const STRICT_OFFICE_DOCUMENT_REL: &str =
 const MAX_PACKAGE_BYTES: u64 = 128 * 1024 * 1024;
 pub(super) const MAX_XML_BYTES: u64 = 16 * 1024 * 1024;
 
-pub(super) fn save_package(
-    path: &Path,
-    write: impl FnOnce(&mut File) -> io::Result<()>,
-) -> io::Result<()> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| invalid("invalid destination directory"))?;
-    let mut file = tempfile::NamedTempFile::new_in(parent)?;
-    write(file.as_file_mut())?;
-    file.as_file().sync_all()?;
-    file.persist(path).map_err(|err| err.error)?;
-    Ok(())
-}
+pub(super) use crate::storage::invalid;
 
 pub(super) fn write_part(
     archive: &mut ZipWriter<impl Write + Seek>,
@@ -184,10 +172,6 @@ pub(super) fn parse_xml(xml: &str) -> io::Result<Document<'_>> {
         ..ParsingOptions::default()
     };
     Document::parse_with_options(xml, options).map_err(invalid)
-}
-
-pub(super) fn invalid(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, error)
 }
 
 pub(super) fn zip_error(error: zip::result::ZipError) -> io::Error {

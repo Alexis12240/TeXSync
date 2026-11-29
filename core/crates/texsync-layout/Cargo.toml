@@ -8,4 +8,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+harfrust = "0.8.0"
+read-fonts = "0.39.2"
 texsync-ir = { path = "../texsync-ir" }
+texsync-pkg = { path = "../texsync-pkg" }
+unicode-segmentation = "1.13.3"

@@ -5,6 +5,10 @@ using TeXSync.Protocol;
 namespace TeXSync.Interop;
 
 public readonly record struct RenderedDocument(ulong Revision, string Text, float X, float Y, float Width);
+public readonly record struct PdfTextRow(string Text, float X, float Baseline);
+public sealed record PdfPreview(ulong Revision, uint Page, uint Count, float Width, float Height,
+    float FontSize, IReadOnlyList<PdfTextRow> Rows);
+public readonly record struct PdfTextSelection(ulong Revision, uint Start, uint End, string Text);
 
 public sealed class DocumentSession : IDisposable
 {
@@ -31,7 +35,7 @@ public sealed class DocumentSession : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         return Dispatch(new Payload(new ImportDocument { Path = path }), static change =>
-            change.ImportedText ?? throw UnexpectedPayload());
+            change.DocumentText ?? throw UnexpectedPayload());
     }
 
     public void SaveOfficeText(string path)
@@ -41,13 +45,46 @@ public sealed class DocumentSession : IDisposable
         {
             ".docx" => DocumentFormat.Docx,
             ".pptx" => DocumentFormat.Pptx,
-            _ => throw new ArgumentException("Elige un archivo .docx o .pptx.", nameof(path)),
+            ".pdf" => DocumentFormat.Pdf,
+            _ => throw new ArgumentException("Elige un archivo .docx, .pptx o .pdf.", nameof(path)),
         };
         Dispatch(new Payload(new SaveDocument { Path = path, Format = format }),
             static change => change.Revision);
     }
 
-    private unsafe T Dispatch<T>(Payload payload, Func<ChangeEvent, T> read)
+    public PdfTextSelection? HitTestPdf(PdfPreview page, float x, float y) =>
+        DispatchPayload<PdfTextSelection?>(new Payload(new HitTestPdf
+        {
+            Revision = page.Revision,
+            Page = page.Page,
+            X = x,
+            Y = y,
+        }), static response =>
+        {
+            if (!response.TryGet(out PdfHit? hit))
+            {
+                throw UnexpectedPayload();
+            }
+            return hit.Text is { } text
+                ? new PdfTextSelection(hit.Revision, hit.Start, hit.End, text)
+                : null;
+        });
+
+    public string ReplacePdfText(PdfTextSelection selection, string text) =>
+        Dispatch(new Payload(new ReplaceText
+        {
+            Revision = selection.Revision,
+            Start = selection.Start,
+            End = selection.End,
+            Text = text,
+        }), static change => change.DocumentText ?? throw UnexpectedPayload());
+
+    private T Dispatch<T>(Payload payload, Func<ChangeEvent, T> read) =>
+        DispatchPayload(payload, response => response.TryGet(out ChangeEvent? change)
+            ? read(change)
+            : throw UnexpectedPayload());
+
+    private unsafe T DispatchPayload<T>(Payload payload, Func<Payload, T> read)
     {
         var request = Serialize(payload);
         lock (gate)
@@ -55,31 +92,43 @@ public sealed class DocumentSession : IDisposable
             fixed (byte* command = request)
             {
                 var status = NativeMethods.ts_doc_dispatch(document, command, (nuint)request.Length, out var output);
-                return ReadResponse(status, output, response =>
-                    response.TryGet(out ChangeEvent? change)
-                        ? read(change)
-                        : throw UnexpectedPayload());
+                return ReadResponse(status, output, read);
             }
         }
     }
 
-    public unsafe RenderedDocument Render(float width)
+    public RenderedDocument Render(float width)
     {
         if (!float.IsFinite(width) || width <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(width));
         }
 
-        var request = Serialize(new Payload(new Viewport { Width = width }));
+        return RenderFrame(new Viewport { Width = width }, static frame =>
+            new RenderedDocument(frame.Revision, frame.Text, frame.X, frame.Y, frame.Width));
+    }
+
+    public PdfPreview RenderPdfPage(uint page) =>
+        RenderFrame(new Viewport { Paginated = true, Page = page }, static frame =>
+        {
+            var layout = frame.PdfPage ?? throw UnexpectedPayload();
+            var rows = layout.Lines.Select(line => new PdfTextRow(line.Text, line.X, line.Baseline)).ToArray();
+            return new PdfPreview(frame.Revision, layout.Number, layout.Count, layout.Width, layout.Height,
+                layout.FontSize, Array.AsReadOnly(rows));
+        });
+
+    private unsafe T RenderFrame<T>(Viewport viewport, Func<DisplayList, T> read)
+    {
+        var request = Serialize(new Payload(viewport));
         lock (gate)
         {
             fixed (byte* pointer = request)
             {
                 var slice = new TsByteSlice((nint)pointer, (nuint)request.Length);
                 var status = NativeMethods.ts_doc_render(document, in slice, out var output);
-                return ReadResponse(status, output, static payload =>
+                return ReadResponse(status, output, payload =>
                     payload.TryGet(out DisplayList? frame)
-                        ? new RenderedDocument(frame.Revision, frame.Text, frame.X, frame.Y, frame.Width)
+                        ? read(frame)
                         : throw UnexpectedPayload());
             }
         }
@@ -109,7 +158,9 @@ public sealed class DocumentSession : IDisposable
             throw new InvalidOperationException(status switch
             {
                 TsResultCode.IoError => "No se pudo acceder al archivo. Comprueba los permisos y si está abierto en otra aplicación.",
-                TsResultCode.InvalidDocument => "El contenido o el tamaño del archivo supera lo que admite este flujo de Office.",
+                TsResultCode.InvalidDocument => "El formato, contenido o tamaño del documento supera los límites del editor.",
+                TsResultCode.UnsupportedGlyph => "Hay caracteres que la fuente de PDF no puede dibujar.",
+                TsResultCode.StaleRevision => "El documento cambió. Vuelve a seleccionar la línea en la vista previa.",
                 _ => $"El núcleo devolvió el código {(uint)status}."
             });
         }

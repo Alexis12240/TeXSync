@@ -35,3 +35,11 @@ Los punteros de entrada se prestan durante la llamada. El llamante aporta el alm
 El mismo comando `ImportDocument` admite rutas absolutas a `.pptx`. `texsync-io` sigue la lista de diapositivas definida por la presentación y proyecta su texto sobre la IR. Esta proyección conserva el orden mediante separadores de texto. Las diapositivas y sus objetos siguen siendo parte del archivo original. El contrato binario de importación continúa siendo el mismo.
 
 `DocumentFormat.Pptx = 2` habilita `SaveDocument` y `ts_doc_export` para PowerPoint. El adaptador genera diapositivas 16:9 con cuadros de texto editables. Dos saltos de línea consecutivos separan diapositivas. El guardado comprueba que la extensión coincida con el formato y comparte el reemplazo atómico con Word.
+
+## Vista previa y salida PDF
+
+`Viewport.paginated` activa la vista A4 con un número de página de base cero. `DisplayList.pdf_page` devuelve el tamaño, las líneas, sus coordenadas en puntos PDF y el número total de páginas. FFI reutiliza la maquetación de la revisión actual para la vista previa, las consultas de posición y la exportación.
+
+`HitTestPdf` consulta una posición de página y devuelve un `PdfHit`. Un acierto incluye los límites UTF-8 de la línea en la IR y su texto original. `ReplaceText` modifica un rango de la revisión indicada. Los comandos con una revisión anterior devuelven `StaleRevision = 7`. `ChangeEvent.document_text` conserva el campo binario que antes se llamaba `imported_text` y ahora devuelve tanto texto importado como editado.
+
+`DocumentFormat.Pdf = 3` habilita `SaveDocument` y `ts_doc_export` para PDF. `texsync-layout` usa HarfRust y la fuente instalada que obtiene de `texsync-pkg`. FFI adapta las páginas y los glifos a `texsync-io`, que escribe el PDF con la fuente incrustada como subconjunto. El código `UnsupportedGlyph = 6` indica que un carácter carece de glifo en la fuente disponible. La importación de PDFs externos queda fuera de este contrato.

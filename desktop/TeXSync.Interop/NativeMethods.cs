@@ -11,6 +11,8 @@ internal enum TsResultCode : uint
     NotImplemented = 3,
     IoError = 4,
     InvalidDocument = 5,
+    UnsupportedGlyph = 6,
+    StaleRevision = 7,
 }
 
 [StructLayout(LayoutKind.Sequential)]
