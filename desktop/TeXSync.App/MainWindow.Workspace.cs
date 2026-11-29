@@ -39,6 +39,7 @@ public sealed partial class MainWindow
 
     private void SetViews(DocumentView left, DocumentView right)
     {
+        finishPreviewEdit?.Invoke(true);
         updatingViews = true;
         try
         {
@@ -54,12 +55,55 @@ public sealed partial class MainWindow
         UpdateFooter();
     }
 
-    private void OnTitleChanged(object sender, TextChangedEventArgs args)
+    private bool renamingTitle;
+
+    private void OnRenameTitle(object sender, RoutedEventArgs args)
+    {
+        renamingTitle = true;
+        RenameTitle.Visibility = Visibility.Collapsed;
+        DocumentTitle.Visibility = Visibility.Visible;
+        DocumentTitle.Focus(FocusState.Programmatic);
+        DocumentTitle.SelectAll();
+    }
+
+    private void OnTitleLostFocus(object sender, RoutedEventArgs args) => FinishTitleEdit(commit: true);
+
+    private void OnTitleKeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (args.Key is Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Escape)
+        {
+            args.Handled = true;
+            FinishTitleEdit(args.Key == Windows.System.VirtualKey.Enter);
+            RenameTitle.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void FinishTitleEdit(bool commit)
+    {
+        if (!renamingTitle)
+        {
+            return;
+        }
+        DocumentTitle.Text = commit && !string.IsNullOrWhiteSpace(DocumentTitle.Text) ? DocumentTitle.Text.Trim() : workingTitle;
+        renamingTitle = false;
+        DocumentTitle.Visibility = Visibility.Collapsed;
+        RenameTitle.Visibility = Visibility.Visible;
+        UpdateTitle();
+    }
+
+    private void SetTitle(string title)
+    {
+        DocumentTitle.Text = title;
+        UpdateTitle();
+    }
+
+    private void UpdateTitle()
     {
         if (panes.Length == 0)
         {
             return;
         }
+        TitleLabel.Text = DocumentTitle.Text;
         if (!showExample && workingTitle != DocumentTitle.Text)
         {
             workingTitle = DocumentTitle.Text;
@@ -135,6 +179,7 @@ public sealed partial class MainWindow
 
     private void ApplyLayout(LayoutMode mode)
     {
+        finishPreviewEdit?.Invoke(true);
         layout = mode;
         for (var index = 0; index < RightPane.ViewSelector.Items.Count; index++)
         {
@@ -373,7 +418,7 @@ public sealed partial class MainWindow
     {
         var mode = pane.View;
         var pageLayout = !showExample && (mode == DocumentView.Pdf || mode == DocumentView.Word &&
-            academicElements.All(element => element is TeXSync.Interop.AcademicElement.Figure));
+            academicElements.All(element => element is not TeXSync.Interop.AcademicElement.Citation));
         pane.CodeView.Visibility = VisibilityFor(mode == DocumentView.Latex);
         pane.EditorView.Visibility = VisibilityFor(!showExample && mode == DocumentView.Visual);
         pane.PdfView.Visibility = VisibilityFor(pageLayout);

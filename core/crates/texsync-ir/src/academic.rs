@@ -174,14 +174,18 @@ impl Document {
         &self.academic
     }
 
-    /// Applies the editable projection of the current body and existing academic entries.
-    /// Positions and optional formula revisions are indexed by academic list order.
+    /// Applies the projected body, revisions of existing entries, and new equations atomically.
+    /// Existing positions and revisions are indexed by academic list order.
     pub fn apply_projection(
         &mut self,
         text: String,
         entries: Vec<(usize, Option<Formula>)>,
+        equations: Vec<(usize, Formula)>,
     ) -> Result<(), InvalidDelta> {
-        if text.contains('\r') || entries.len() != self.academic.len() {
+        if text.contains('\r')
+            || entries.len() != self.academic.len()
+            || entries.len() + equations.len() > MAX_ITEMS
+        {
             return Err(InvalidDelta);
         }
         let mut candidate = self.engine.clone();
@@ -226,6 +230,25 @@ impl Document {
                             .map_err(|_| InvalidDelta)?;
                     }
                 }
+            }
+        }
+        for (position, formula) in equations {
+            let anchor = make_anchor(&candidate, &self.body, &text, position)?;
+            let index = candidate.length(&self.academic_list);
+            let item = candidate
+                .insert_object(&self.academic_list, index, ObjType::Map)
+                .map_err(|_| InvalidDelta)?;
+            let (kind, fields) = formula_fields(formula);
+            candidate
+                .put(&item, "anchor", anchor.to_bytes())
+                .map_err(|_| InvalidDelta)?;
+            candidate
+                .put(&item, "kind", kind)
+                .map_err(|_| InvalidDelta)?;
+            for (field, value) in fields {
+                candidate
+                    .put(&item, field, value)
+                    .map_err(|_| InvalidDelta)?;
             }
         }
         let academic = read_academic(&candidate, &self.body, &self.academic_list, &text)?;

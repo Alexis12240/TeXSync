@@ -16,6 +16,8 @@ public sealed partial class MainWindow
     private bool closePrompt;
     private bool closeApproved;
     private bool projectSaving;
+    private bool autoSaveEnabled;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? autoSaveTimer;
 
     private bool ProjectHasUnsavedChanges => projectChanged || latexDraft is not null;
 
@@ -27,6 +29,38 @@ public sealed partial class MainWindow
         }
         projectChanged = true;
         UpdateProjectStatus();
+        ScheduleAutoSave();
+    }
+
+    private void ScheduleAutoSave()
+    {
+        autoSaveTimer?.Stop();
+        if (!autoSaveEnabled || closed || showExample || !projectChanged || projectPath is null || latexDraft is not null)
+        {
+            return;
+        }
+        if (autoSaveTimer is null)
+        {
+            autoSaveTimer = DispatcherQueue.CreateTimer();
+            autoSaveTimer.Interval = TimeSpan.FromMilliseconds(1200);
+            autoSaveTimer.IsRepeating = false;
+            autoSaveTimer.Tick += async (_, _) => await AutoSaveProjectAsync();
+        }
+        autoSaveTimer.Start();
+    }
+
+    private async Task AutoSaveProjectAsync()
+    {
+        if (!autoSaveEnabled || closed || showExample || !projectChanged || projectPath is null || latexDraft is not null)
+        {
+            return;
+        }
+        if (fileOperation || finishPreviewEdit is not null || renamingTitle)
+        {
+            ScheduleAutoSave();
+            return;
+        }
+        await RunFileOperation(() => SaveProjectAsync(choosePath: false));
     }
 
     private void UpdateProjectStatus()
@@ -198,8 +232,10 @@ public sealed partial class MainWindow
         {
             return;
         }
-        args.Cancel = fileOperation || editingPreview || ProjectHasUnsavedChanges;
-        if (!args.Cancel || fileOperation || editingPreview || closePrompt)
+        FinishTitleEdit(commit: true);
+        finishPreviewEdit?.Invoke(true);
+        args.Cancel = fileOperation || ProjectHasUnsavedChanges;
+        if (!args.Cancel || fileOperation || closePrompt)
         {
             return;
         }

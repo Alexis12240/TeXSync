@@ -2,7 +2,7 @@ use std::io::{self, Read, Seek, Write};
 use std::path::Path;
 
 use roxmltree::Node;
-use texsync_ir::Document;
+use texsync_ir::{AcademicBlock, Document, Formula};
 use zip::{ZipArchive, ZipWriter};
 
 use super::office::{
@@ -10,6 +10,7 @@ use super::office::{
     parse_xml, push_xml_char, read_xml_part, write_part, zip_error,
 };
 
+const MATH_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 const WORD_NS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const STRICT_WORD_NS: &str = "http://purl.oclc.org/ooxml/wordprocessingml/main";
 const WORD_CONTENT_TYPE: &str =
@@ -92,23 +93,24 @@ pub(super) fn write_docx<W: Write + Seek>(document: &Document, output: W) -> io:
         return Err(invalid("Word export exceeds the size limit"));
     }
     let mut xml = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="{WORD_NS}"><w:body>"#
+        r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="{WORD_NS}" xmlns:m="{MATH_NS}"><w:body><w:p>"#
     );
-    for paragraph in document.text().split('\n') {
-        xml.push_str(r#"<w:p><w:r><w:t xml:space="preserve">"#);
-        for character in paragraph.chars() {
-            if character == '\t' {
-                xml.push_str(r#"</w:t><w:tab/><w:t xml:space="preserve">"#);
-            } else {
-                push_xml_char(&mut xml, character)?;
-            }
-        }
-        xml.push_str("</w:t></w:r></w:p>");
-        if (xml.len() + "</w:body></w:document>".len()) as u64 > MAX_XML_BYTES {
-            return Err(invalid("Word export exceeds the size limit"));
-        }
+    let mut equations = document.academic().iter().collect::<Vec<_>>();
+    equations.sort_by_key(|item| item.position);
+    let mut offset = 0;
+    for item in equations {
+        let AcademicBlock::Equation(formula) = &item.block else {
+            return Err(invalid("Word export does not support this academic block"));
+        };
+        write_prose(&mut xml, &document.text()[offset..item.position])?;
+        write_formula(&mut xml, formula)?;
+        offset = item.position;
     }
-    xml.push_str("</w:body></w:document>");
+    write_prose(&mut xml, &document.text()[offset..])?;
+    xml.push_str("</w:p></w:body></w:document>");
+    if xml.len() as u64 > MAX_XML_BYTES {
+        return Err(invalid("Word export exceeds the size limit"));
+    }
 
     let types = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="{CONTENT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="{WORD_CONTENT_TYPE}"/></Types>"#
@@ -126,6 +128,60 @@ pub(super) fn write_docx<W: Write + Seek>(document: &Document, output: W) -> io:
         write_part(&mut archive, name, &content)?;
     }
     archive.finish().map_err(zip_error)
+}
+
+fn write_prose(xml: &mut String, text: &str) -> io::Result<()> {
+    for (index, paragraph) in text.split('\n').enumerate() {
+        if index > 0 {
+            xml.push_str("</w:p><w:p>");
+        }
+        xml.push_str(r#"<w:r><w:t xml:space="preserve">"#);
+        for character in paragraph.chars() {
+            if character == '\t' {
+                xml.push_str(r#"</w:t><w:tab/><w:t xml:space="preserve">"#);
+            } else {
+                push_xml_char(xml, character)?;
+            }
+        }
+        xml.push_str("</w:t></w:r>");
+        if xml.len() as u64 > MAX_XML_BYTES {
+            return Err(invalid("Word export exceeds the size limit"));
+        }
+    }
+    Ok(())
+}
+
+fn write_formula(xml: &mut String, formula: &Formula) -> io::Result<()> {
+    xml.push_str("<m:oMath>");
+    match formula {
+        Formula::Expression(expression) => write_math_run(xml, expression)?,
+        Formula::Fraction {
+            numerator,
+            denominator,
+        } => {
+            xml.push_str("<m:f><m:num>");
+            write_math_run(xml, numerator)?;
+            xml.push_str("</m:num><m:den>");
+            write_math_run(xml, denominator)?;
+            xml.push_str("</m:den></m:f>");
+        }
+        Formula::SquareRoot(radicand) => {
+            xml.push_str(r#"<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/><m:e>"#);
+            write_math_run(xml, radicand)?;
+            xml.push_str("</m:e></m:rad>");
+        }
+    }
+    xml.push_str("</m:oMath>");
+    Ok(())
+}
+
+fn write_math_run(xml: &mut String, text: &str) -> io::Result<()> {
+    xml.push_str(r#"<m:r><m:t xml:space="preserve">"#);
+    for character in text.chars() {
+        push_xml_char(xml, character)?;
+    }
+    xml.push_str("</m:t></m:r>");
+    Ok(())
 }
 
 #[cfg(test)]

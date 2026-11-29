@@ -63,6 +63,7 @@ public sealed partial class MainWindow
     {
         if (!updatingSlidePicker && pane.SlidePicker.SelectedIndex >= 0)
         {
+            finishPreviewEdit?.Invoke(true);
             pane.SelectedSlide = pane.SlidePicker.SelectedIndex;
             RenderSlide(pane);
         }
@@ -93,50 +94,36 @@ public sealed partial class MainWindow
         }
         else
         {
-            body.Children.Add(Label(slides[index], 29, paperInk));
+            var text = Label(slides[index].Length == 0 ? "Haz clic para escribir" : slides[index], 29, paperInk);
+            body.Children.Add(text);
         }
         var frame = Frame(body, paperBackground, new Thickness(53), border: true);
         frame.Width = 960;
         frame.Height = 540;
         frame.CornerRadius = new CornerRadius(2);
         frame.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, 960, 540) };
+        frame.Tapped += (_, _) => OnEditSlide(pane);
         pane.SlideStage.Child = frame;
         pane.SlideStatus.Text = $"Diapositiva {index + 1} de {slides.Count}";
         pane.EditSlideButton.Visibility = VisibilityFor(!showExample);
-        pane.EditSlideButton.IsEnabled = !fileOperation && !showExample;
+        pane.EditSlideButton.IsEnabled = !fileOperation && !showExample && directPreviewEditing;
         SizeSlide(pane);
     }
 
-    private async void OnEditSlide(DocumentPane pane)
+    private void OnEditSlide(DocumentPane pane)
     {
         var index = pane.SelectedSlide;
-        if (showExample || presentation is not { } snapshot || index < 0 || index >= snapshot.Slides.Count)
+        if (finishPreviewEdit is not null || !CanStartPreviewEdit() || presentation is not { } snapshot ||
+            index < 0 || index >= snapshot.Slides.Count || pane.SlideStage.Child is not Border frame ||
+            frame.Child is not StackPanel body)
         {
             return;
         }
-        await RunFileOperation(async () =>
-        {
-            var text = new TextBox
-            {
-                Text = snapshot.Slides[index], AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
-                MinHeight = 110, MaxHeight = 280, Header = "Texto de la diapositiva",
-            };
-            var dialog = new ContentDialog
-            {
-                XamlRoot = Root.XamlRoot,
-                RequestedTheme = Root.RequestedTheme,
-                Title = $"Editar diapositiva {index + 1}",
-                Content = text, PrimaryButtonText = "Aplicar", CloseButtonText = "Cancelar",
-                DefaultButton = ContentDialogButton.Primary,
-            };
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary && !closed)
-            {
-                var changed = document.EditPresentationSlide(snapshot.Revision, (uint)index, text.Text);
-                UpdateEditors(changed);
-                MarkProjectChanged();
-                RefreshPanelsAfterEdit();
-                FileStatus.Text = "Diapositiva actualizada.";
-            }
-        });
+        var original = snapshot.Slides[index];
+        var field = PreviewTextField(original, 29, "Texto de la diapositiva");
+        field.MinHeight = 200;
+        frame.Child = field;
+        StartPreviewEdit(field, original, () => frame.Child = body,
+            value => document.EditPresentationSlide(snapshot.Revision, (uint)index, value), original.Length);
     }
 }

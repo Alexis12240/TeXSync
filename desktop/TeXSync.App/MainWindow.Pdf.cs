@@ -17,8 +17,9 @@ public sealed partial class MainWindow
         FontFamily = "Georgia",
         WordWrapping = CanvasWordWrapping.NoWrap,
     };
-    private bool editingPreview;
-    private static float PageOffset(DocumentPane pane) => pane.View == DocumentView.Word ? 30 : 12;
+    // The current paginated layout uses a fixed 48-point margin.
+    private const float PageMargin = 48;
+    private static float PageOffset(DocumentPane pane) => pane.View == DocumentView.Word ? 35 : 12;
 
     private float PdfScale(DocumentPane pane, float pageWidth, float pageHeight)
     {
@@ -33,6 +34,7 @@ public sealed partial class MainWindow
         {
             return;
         }
+        finishPreviewEdit?.Invoke(true);
         SelectZoomPane(pane);
         SetZoom(pane, 100);
         ResizePdf(pane);
@@ -92,13 +94,25 @@ public sealed partial class MainWindow
         {
             var left = pane.PdfTransform.M31;
             var width = frame.Width * scale;
-            var tickColor = paperMuted.Color;
-            drawing.FillRectangle(left, 6, width, 17, paperBackground.Color);
-            drawing.DrawLine(left, 23, left + width, 23, tickColor, 1);
-            for (var tick = 0; tick * 9 < frame.Width; tick++)
+            var rulerTop = pane.PdfTransform.M32 - 22;
+            var inset = PageMargin * scale;
+            drawing.FillRectangle(left, rulerTop, width, 18, paperBackground.Color);
+            if (inset > 0)
             {
-                var x = left + tick * 9 * scale;
-                drawing.DrawLine(x, tick % 8 == 0 ? 9 : tick % 4 == 0 ? 13 : 17, x, 23, tickColor, 1);
+                drawing.FillRectangle(left, rulerTop, inset, 18, paperBorder.Color);
+                drawing.FillRectangle(left + width - inset, rulerTop, inset, 18, paperBorder.Color);
+            }
+            drawing.DrawRectangle(left, rulerTop, width, 18, paperBorder.Color);
+            const float pointsPerCentimeter = 72f / 2.54f;
+            using var rulerText = new CanvasTextFormat { FontFamily = "Segoe UI", FontSize = 8 };
+            for (var tick = 0; tick * pointsPerCentimeter / 2 < frame.Width; tick++)
+            {
+                var x = left + tick * pointsPerCentimeter * scale / 2;
+                drawing.DrawLine(x, rulerTop + (tick % 2 == 0 ? 10 : 13), x, rulerTop + 17, paperMuted.Color);
+                if (tick % 2 == 0 && tick > 0)
+                {
+                    drawing.DrawText((tick / 2).ToString(), x + 2, rulerTop, paperMuted.Color, rulerText);
+                }
             }
         }
         drawing.Transform = pane.PdfTransform;
@@ -151,8 +165,9 @@ public sealed partial class MainWindow
         }
     }
 
-    private static void MovePage(DocumentPane pane, int direction)
+    private void MovePage(DocumentPane pane, int direction)
     {
+        finishPreviewEdit?.Invoke(true);
         var target = (long)pane.RequestedPage + direction;
         if (pane.LastPage is { } page && target >= 0 && target < page.Count)
         {
@@ -161,59 +176,62 @@ public sealed partial class MainWindow
         }
     }
 
-    private async void OnPreviewPointerPressed(DocumentPane pane, PointerRoutedEventArgs args)
+    private void OnPreviewPointerPressed(DocumentPane pane, PointerRoutedEventArgs args)
     {
         var pointer = args.GetCurrentPoint(pane.PdfCanvas);
-        if (showExample || fileOperation || editingPreview || pane.LastPage is not { } page
-            || !pointer.Properties.IsLeftButtonPressed
-            || !Matrix3x2.Invert(pane.PdfTransform, out var inverse))
+        if (showExample || fileOperation || !pointer.Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+        if (finishPreviewEdit is not null)
+        {
+            finishPreviewEdit.Invoke(true);
+            return;
+        }
+        if (pane.LastPage is not { } page || !Matrix3x2.Invert(pane.PdfTransform, out var inverse))
+        {
+            return;
+        }
+        var position = Vector2.Transform(new Vector2((float)pointer.Position.X, (float)pointer.Position.Y), inverse);
+        if (!IsWithinPage(page, position) ||
+            pane.View == DocumentView.Word && BeginFigureDrag(pane, page, position, args) ||
+            !CanStartPreviewEdit())
         {
             return;
         }
 
-        var position = Vector2.Transform(
-            new Vector2((float)pointer.Position.X, (float)pointer.Position.Y), inverse);
-        if (pane.View == DocumentView.Word && BeginFigureDrag(pane, page, position, args))
-        {
-            return;
-        }
         try
         {
-            if (document.HitTestPdf(page, position.X, position.Y) is not { } selection)
+            var selection = document.HitTestPdf(page, position.X, position.Y);
+            var row = page.Rows.OrderBy(candidate => Math.Abs(candidate.Baseline - page.FontSize / 2 - position.Y)).FirstOrDefault();
+            if (selection is null)
             {
-                return;
+                var rendered = document.Render(page.Width);
+                if (rendered.Text.Length != 0 || rendered.Revision != page.Revision)
+                {
+                    return;
+                }
+                selection = new PdfTextSelection(page.Revision, 0, 0, "");
             }
 
+            var target = selection.Value;
+            var scale = pane.PdfTransform.M11;
+            var left = selection.Value.Text.Length == 0 ? PageMargin : row.X;
+            var top = row.Baseline > 0 ? row.Baseline - page.FontSize : PageMargin;
+            var origin = Vector2.Transform(new Vector2(left, top), pane.PdfTransform);
+            var field = PreviewTextField(target.Text, Math.Max(8, page.FontSize * scale), "Texto de la página");
+            field.Width = Math.Max(24, (page.Width - 2 * left) * scale);
+            field.MaxHeight = Math.Max(24, (page.Height - top) * scale);
+            Canvas.SetLeft(field, origin.X - 4);
+            Canvas.SetTop(field, origin.Y - 1);
+            pane.PageTextEdit.Children.Add(field);
             args.Handled = true;
-            editingPreview = true;
-            var text = new TextBox { Text = selection.Text, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
-            var dialog = new ContentDialog
-            {
-                XamlRoot = Root.XamlRoot,
-                RequestedTheme = Root.RequestedTheme,
-                Title = "Editar texto de la página",
-                Content = text,
-                PrimaryButtonText = "Aplicar",
-                CloseButtonText = "Cancelar",
-                DefaultButton = ContentDialogButton.Primary,
-            };
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary && !closed)
-            {
-                UpdateEditors(document.ReplacePdfText(selection, text.Text));
-                MarkProjectChanged();
-                RefreshPanelsAfterEdit();
-            }
+            StartPreviewEdit(field, target.Text, () => pane.PageTextEdit.Children.Remove(field),
+                value => document.ReplacePdfText(target, value), target.Text.Length);
         }
         catch (InvalidOperationException error)
         {
-            if (!closed)
-            {
-                FileStatus.Text = error.Message;
-            }
-        }
-        finally
-        {
-            editingPreview = false;
+            FileStatus.Text = error.Message;
         }
     }
 }

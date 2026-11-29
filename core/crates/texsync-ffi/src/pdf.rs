@@ -3,7 +3,9 @@ use std::sync::Arc;
 use flatbuffers::FlatBufferBuilder;
 use texsync_io::PdfRaster;
 use texsync_ir::AcademicBlock;
-use texsync_layout::{FONT_SIZE, Figure, PAGE_HEIGHT, PAGE_WIDTH, PdfLayout, layout_pdf};
+use texsync_layout::{
+    FONT_SIZE, Figure, PAGE_HEIGHT, PAGE_WIDTH, PageBlock, PdfLayout, layout_pdf,
+};
 
 use super::{TsByteSlice, TsDocHandle, TsResultCode, finish_message, format_error, wire};
 
@@ -24,26 +26,31 @@ fn current_scene(doc: &TsDocHandle) -> Result<Arc<Scene>, TsResultCode> {
         return Ok(cached.scene.clone());
     }
 
-    let mut figures = Vec::new();
+    let mut blocks = Vec::new();
     let mut images = Vec::new();
     for (asset, item) in doc.0.academic().iter().enumerate() {
         if let AcademicBlock::Figure { caption, bytes } = &item.block {
             let raster = PdfRaster::from_bytes(bytes).map_err(format_error)?;
             let (pixel_width, pixel_height) = raster.size();
-            figures.push(Figure {
-                position: item.position,
-                asset,
-                pixel_width,
-                pixel_height,
-                caption,
-            });
+            blocks.push((
+                item.position,
+                PageBlock::Figure(Figure {
+                    asset,
+                    pixel_width,
+                    pixel_height,
+                    caption,
+                }),
+            ));
             images.push(Some(raster));
         } else {
+            if let AcademicBlock::Equation(formula) = &item.block {
+                blocks.push((item.position, PageBlock::Equation(formula)));
+            }
             images.push(None);
         }
     }
-    figures.sort_by_key(|figure| figure.position);
-    let layout = layout_pdf(doc.0.text(), &figures).map_err(format_error)?;
+    blocks.sort_by_key(|(position, _)| *position);
+    let layout = layout_pdf(doc.0.text(), &blocks).map_err(format_error)?;
     let scene = Arc::new(Scene { layout, images });
     *cache = Some(CachedPdf {
         revision,
@@ -167,7 +174,7 @@ pub(super) fn export(doc: &TsDocHandle) -> Result<Vec<u8>, TsResultCode> {
         .0
         .academic()
         .iter()
-        .any(|item| !matches!(item.block, AcademicBlock::Figure { .. }))
+        .any(|item| matches!(item.block, AcademicBlock::Citation { .. }))
     {
         return Err(TsResultCode::AcademicExportRequiresLatex);
     }

@@ -30,12 +30,12 @@ public sealed partial class MainWindow : Window
         panes = [LeftPane, RightPane];
         WirePane(LeftPane, "Izquierda:", isLeft: true);
         WirePane(RightPane, "Derecha:", isLeft: false);
-        DocumentTitle.Text = workingTitle;
+        SetTitle(workingTitle);
         SetNavigationTab(3);
         commentsOpen = false;
         commentsChosen = true;
         UpdateSidebars();
-        SetViews(DocumentView.Visual, DocumentView.Pdf);
+        SetDefaultViews();
         ApplyLayout(LayoutMode.Split);
         ApplyWindowTheme();
         AppWindow.Closing += OnWindowClosing;
@@ -53,6 +53,7 @@ public sealed partial class MainWindow : Window
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pane.ViewSelector, $"Modo del panel {(isLeft ? "izquierdo" : "derecho")}");
         pane.ViewSelector.SelectionChanged += (_, _) =>
         {
+            finishPreviewEdit?.Invoke(true);
             if (ReferenceEquals(pane, RightPane) && IsOutputView(pane.View))
             {
                 lastOutputView = pane.View;
@@ -81,6 +82,11 @@ public sealed partial class MainWindow : Window
         pane.Editor.GotFocus += (_, _) => textFocus = pane;
         pane.Code.GotFocus += (_, _) => textFocus = pane;
         pane.Code.TextChanged += (_, _) => OnCodeChanged(pane);
+        pane.Code.Paste += (_, args) =>
+        {
+            args.Handled = true;
+            PasteCodeText(pane);
+        };
         pane.Code.Document.UndoLimit = 0;
         pane.Code.Loaded += (_, _) => ConnectCodeScroll(pane);
         pane.Code.SelectionChanged += (_, _) => UpdateCodePosition(pane);
@@ -169,9 +175,16 @@ public sealed partial class MainWindow : Window
             {
                 return;
             }
-            SetViews(DocumentView.Visual, DocumentView.Pdf);
+            SetDefaultViews();
             ApplyLayout(LayoutMode.Split);
-            LeftPane.Editor.Focus(FocusState.Programmatic);
+            if (LeftPane.View == DocumentView.Latex)
+            {
+                LeftPane.Code.Focus(FocusState.Programmatic);
+            }
+            else
+            {
+                LeftPane.Editor.Focus(FocusState.Programmatic);
+            }
         });
     }
 
@@ -189,8 +202,15 @@ public sealed partial class MainWindow : Window
         await RunFileOperation(async () =>
         {
             var picker = new FileOpenPicker(AppWindow.Id);
-            picker.FileTypeFilter.Add(".docx");
-            picker.FileTypeFilter.Add(".pptx");
+            if (sender is FrameworkElement { Tag: string format })
+            {
+                picker.FileTypeFilter.Add(format);
+            }
+            else
+            {
+                picker.FileTypeFilter.Add(".docx");
+                picker.FileTypeFilter.Add(".pptx");
+            }
             var selected = await picker.PickSingleFileAsync();
             if (closed || selected is null || !await ConfirmReplace("¿Reemplazar el documento actual?", "Abrir"))
             {
@@ -228,7 +248,7 @@ public sealed partial class MainWindow : Window
         }
         projectPath = path;
         workingTitle = title;
-        DocumentTitle.Text = title;
+        SetTitle(title);
         projectChanged = false;
         FileStatus.Text = "";
         activeEditor = null;
@@ -252,7 +272,7 @@ public sealed partial class MainWindow : Window
         await RunFileOperation(async () =>
         {
             showExample = false;
-            DocumentTitle.Text = workingTitle;
+            SetTitle(workingTitle);
             SetViews(DocumentView.Visual, DocumentView.Pdf);
             ApplyLayout(LayoutMode.Split);
             FileStatus.Text = "";
@@ -326,7 +346,9 @@ public sealed partial class MainWindow : Window
 
     private async Task RunFileOperation(Func<Task> operation)
     {
-        if (fileOperation || editingPreview)
+        FinishTitleEdit(commit: true);
+        finishPreviewEdit?.Invoke(true);
+        if (fileOperation)
         {
             return;
         }
@@ -357,21 +379,32 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private bool CanExportFormat(string extension) => extension switch
+    {
+        ".docx" => academicElements.All(element => element is not (AcademicElement.Figure or AcademicElement.Citation)),
+        ".pptx" => academicCount == 0,
+        ".pdf" => academicElements.All(element => element is not AcademicElement.Citation),
+        ".zip" => true,
+        _ => false,
+    };
+
     private void UpdateActions()
     {
         FileMenu.IsEnabled = !fileOperation;
         SaveButton.IsEnabled = SaveProjectAsItem.IsEnabled = !fileOperation && !showExample;
         ReturnToProject.Visibility = VisibilityFor(showExample);
         ExportOffice.IsEnabled = !fileOperation;
-        ExportWord.IsEnabled = ExportPresentation.IsEnabled = showExample || academicCount == 0;
-        ExportPdf.IsEnabled = showExample || academicElements.All(element => element is AcademicElement.Figure);
+        ExportWord.IsEnabled = showExample || CanExportFormat(".docx");
+        ExportPresentation.IsEnabled = showExample || CanExportFormat(".pptx");
+        ExportPdf.IsEnabled = showExample || CanExportFormat(".pdf");
         DocumentTitle.IsReadOnly = fileOperation;
+        RenameTitle.IsEnabled = !fileOperation && !showExample;
         foreach (var pane in panes)
         {
             pane.InsertButton.IsEnabled = !fileOperation;
             pane.Editor.IsReadOnly = fileOperation;
             pane.EditorBlocks.IsHitTestVisible = !fileOperation;
-            pane.EditSlideButton.IsEnabled = !fileOperation && !showExample;
+            pane.EditSlideButton.IsEnabled = !fileOperation && !showExample && directPreviewEditing;
             UpdateCodeActions(pane);
         }
     }
@@ -380,6 +413,8 @@ public sealed partial class MainWindow : Window
     {
         closed = true;
         reviewTimer?.Stop();
+        autoSaveTimer?.Stop();
+        latexSyncTimer?.Stop();
         foreach (var pane in panes)
         {
             pane.PdfCanvas.RemoveFromVisualTree();

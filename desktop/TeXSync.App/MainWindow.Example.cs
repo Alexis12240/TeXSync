@@ -32,9 +32,8 @@ public sealed partial class MainWindow
         showExample = true;
         commentsOpen = true;
         UpdateSidebars();
-        DocumentTitle.Text = ExampleTitle;
+        SetTitle(ExampleTitle);
         selectedBlock = 1;
-        pointersVisible = true;
         FileStatus.Text = "";
         SetViews(DocumentView.Latex, DocumentView.Word);
         ApplyLayout(LayoutMode.Split);

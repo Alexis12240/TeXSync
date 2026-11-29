@@ -40,7 +40,12 @@
                                 <MenuFlyoutItem Text="Abrir proyecto TeXSync (.tsync)" Click="OnOpenProject" KeyboardAcceleratorTextOverride="Ctrl+O">
                                     <MenuFlyoutItem.Icon><SymbolIcon Symbol="OpenFile"/></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="Importar Word o PowerPoint" Click="OnOpenOffice"/>
+                                <MenuFlyoutItem Text="Importar Word (.docx)" Tag=".docx" Click="OnOpenOffice">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="W" FontFamily="Segoe UI Semibold" Foreground="#3279DA" FontSize="15"/></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Importar PowerPoint (.pptx)" Tag=".pptx" Click="OnOpenOffice">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="P" FontFamily="Segoe UI Semibold" Foreground="#DE623B" FontSize="15"/></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
                                 <MenuFlyoutItem x:Name="SaveProjectAsItem" Text="Guardar con otro nombre…" Click="OnSaveProjectAs"/>
                                 <MenuFlyoutSeparator/>
                                 <MenuFlyoutItem x:Name="ProjectFileName" Text="Sin archivo de proyecto" IsEnabled="False"/>
@@ -61,9 +66,17 @@
                             <ProgressRing x:Name="SaveProgress" Width="15" Height="15" Visibility="Collapsed"/>
                         </Grid>
                     </Button>
-                    <TextBox x:Name="DocumentTitle" Grid.Column="3" Padding="2,3" MinWidth="0" MinHeight="28" MaxLength="140"
-                        VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" Background="Transparent" BorderThickness="0"
-                        ToolTipService.ToolTip="Haz clic para cambiar el título" AutomationProperties.Name="Título del documento" TextChanged="OnTitleChanged"/>
+                    <Grid Grid.Column="3" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                        <Button x:Name="RenameTitle" Padding="4,3" Background="Transparent" BorderThickness="0" MinHeight="28"
+                            HorizontalAlignment="Left" MaxWidth="260" Click="OnRenameTitle"
+                            AutomationProperties.Name="Cambiar título del documento" ToolTipService.ToolTip="Cambiar título del documento">
+                            <TextBlock x:Name="TitleLabel" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        </Button>
+                        <TextBox x:Name="DocumentTitle" Padding="4,3" MinWidth="0" MaxWidth="260" Width="235" MinHeight="28" MaxLength="140"
+                            HorizontalAlignment="Left" FontSize="14" FontWeight="SemiBold" Visibility="Collapsed"
+                            AutomationProperties.Name="Título del documento"
+                            LostFocus="OnTitleLostFocus" KeyDown="OnTitleKeyDown"/>
+                    </Grid>
                 </Grid>
                 <Border Grid.Column="1" VerticalAlignment="Center" Background="{ThemeResource WorkspaceSelected}" BorderBrush="{ThemeResource WorkspaceHairline}"
                     BorderThickness="1" CornerRadius="8" Padding="2">
@@ -108,9 +121,15 @@
                         </StackPanel>
                         <Button.Flyout>
                             <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource WorkspaceMenu}" Placement="BottomEdgeAlignedRight">
-                                <MenuFlyoutItem x:Name="ExportWord" Tag=".docx" Text="Microsoft Word (.docx)" Click="OnExportOffice"/>
-                                <MenuFlyoutItem x:Name="ExportPresentation" Tag=".pptx" Text="PowerPoint (.pptx)" Click="OnExportOffice"/>
-                                <MenuFlyoutItem x:Name="ExportPdf" Tag=".pdf" Text="Documento PDF (.pdf)" Click="OnExportOffice"/>
+                                <MenuFlyoutItem x:Name="ExportWord" Tag=".docx" Text="Microsoft Word (.docx)" Click="OnExportOffice">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="W" FontFamily="Segoe UI Semibold" Foreground="#3279DA" FontSize="15"/></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem x:Name="ExportPresentation" Tag=".pptx" Text="PowerPoint (.pptx)" Click="OnExportOffice">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="P" FontFamily="Segoe UI Semibold" Foreground="#DE623B" FontSize="15"/></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem x:Name="ExportPdf" Tag=".pdf" Text="Documento PDF (.pdf)" Click="OnExportOffice">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="PDF" FontFamily="Segoe UI Semibold" Foreground="#Da5252" FontSize="9"/></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
                                 <MenuFlyoutItem Tag=".zip" Text="Proyecto LaTeX (.tex y figuras)" Click="OnExportOffice"/>
                             </MenuFlyout>
                         </Button.Flyout>

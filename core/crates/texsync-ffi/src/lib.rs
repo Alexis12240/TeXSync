@@ -225,7 +225,7 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                 texsync_io::save_latex(&doc.0, destination).map_err(format_error)?;
             } else if save.format() == wire::DocumentFormat::Pdf {
                 texsync_io::save_pdf(destination, &pdf::export(doc)?).map_err(format_error)?;
-            } else if !doc.0.academic().is_empty() {
+            } else if !office_export_supports(&doc.0, save.format()) {
                 return Err(TsResultCode::AcademicExportRequiresLatex);
             } else {
                 office_format(save.format())?
@@ -383,6 +383,15 @@ pub unsafe extern "C" fn ts_doc_render(
     unsafe { respond(out, operation) }
 }
 
+fn office_export_supports(document: &texsync_ir::Document, format: wire::DocumentFormat) -> bool {
+    document.academic().is_empty()
+        || (format == wire::DocumentFormat::Docx
+            && document
+                .academic()
+                .iter()
+                .all(|item| matches!(item.block, texsync_ir::AcademicBlock::Equation(_))))
+}
+
 /// Exports the document to a buffer of format bytes. An error leaves the output empty.
 ///
 /// # Safety
@@ -401,7 +410,7 @@ pub unsafe extern "C" fn ts_doc_export(
             texsync_io::export_latex(&doc.0).map_err(format_error)?
         } else if format == wire::DocumentFormat::Pdf {
             pdf::export(doc)?
-        } else if !doc.0.academic().is_empty() {
+        } else if !office_export_supports(&doc.0, format) {
             return Err(TsResultCode::AcademicExportRequiresLatex);
         } else {
             office_format(format)?

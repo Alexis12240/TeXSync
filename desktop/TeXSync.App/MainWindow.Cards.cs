@@ -80,7 +80,25 @@ public sealed partial class MainWindow
         }
         else
         {
-            page.Children.Add(Label(LeftPane.Editor.Text, 14 * scale, paperInk));
+            var original = document.Render(640).Text;
+            var text = Label(original.Length == 0 ? "Haz clic para escribir" : original, 14 * scale, paperInk);
+            text.MinHeight = 28;
+            page.Children.Add(text);
+            text.Tapped += (_, _) =>
+            {
+                if (finishPreviewEdit is not null || !CanStartPreviewEdit())
+                {
+                    return;
+                }
+                var index = page.Children.IndexOf(text);
+                var field = PreviewTextField(original, 14 * scale, "Texto de Word");
+                page.Children[index] = field;
+                StartPreviewEdit(field, original, () => page.Children[index] = text, value =>
+                {
+                    document.SetText(value);
+                    return value;
+                }, original.Length);
+            };
             for (var index = 0; index < academicElements.Count; index++)
             {
                 page.Children.Add(AcademicCard(index, scale, allowRemove: false));

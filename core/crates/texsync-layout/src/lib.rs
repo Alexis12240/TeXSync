@@ -3,7 +3,7 @@
 use texsync_ir::Document;
 
 mod pdf;
-pub use pdf::{FONT_SIZE, Figure, PAGE_HEIGHT, PAGE_WIDTH, PdfLayout, layout_pdf};
+pub use pdf::{FONT_SIZE, Figure, PAGE_HEIGHT, PAGE_WIDTH, PageBlock, PdfLayout, layout_pdf};
 
 pub struct TextRun<'doc> {
     pub text: &'doc str,

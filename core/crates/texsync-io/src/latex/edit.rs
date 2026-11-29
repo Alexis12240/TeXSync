@@ -27,6 +27,7 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
         .ok_or("Conserva el cierre del documento y la bibliografía generada.")?;
 
     let mut text = String::new();
+    let mut equations = Vec::new();
     let mut entries = vec![(0, None); order.len()];
     let mut remaining = body;
     let figure_paths: HashMap<_, _> = order
@@ -65,7 +66,7 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
         if let Some(start) =
             next_figure.filter(|start| next_block.is_none_or(|other| *start < other))
         {
-            read_text(&mut text, &remaining[..start])?;
+            read_body(&mut text, &remaining[..start], &mut equations)?;
             let markup = &remaining[start..];
             let path = markup
                 .strip_prefix(FIGURE_START)
@@ -96,7 +97,7 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
             let (math, next) = next
                 .split_once(EQUATION_END)
                 .ok_or("Falta el cierre de una ecuación.")?;
-            read_text(&mut text, prose)?;
+            read_body(&mut text, prose, &mut equations)?;
             let original = &expected[EQUATION_START.len()..expected.len() - EQUATION_END.len()];
             let formula = (math != original).then(|| read_formula(math)).transpose()?;
             entries[index] = (text.len(), formula);
@@ -104,7 +105,7 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
         } else {
             let (prose, next) = remaining.split_once(expected.as_str())
                 .ok_or("Conserva el bloque de figura o cita. Usa Insertar en la vista visual para administrar esos elementos.")?;
-            read_text(&mut text, prose)?;
+            read_body(&mut text, prose, &mut equations)?;
             entries[index] = (text.len(), None);
             remaining = next;
         }
@@ -112,9 +113,34 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
     if seen_figures != figure_paths.len() || non_figures.next().is_some() {
         return Err("Conserva todos los bloques de figura, ecuación y cita.");
     }
-    read_text(&mut text, remaining)?;
-    document.apply_projection(text, entries)
+    read_body(&mut text, remaining, &mut equations)?;
+    document.apply_projection(text, entries, equations)
         .map_err(|_| "El contenido editado supera los límites del documento o contiene una expresión no compatible.")
+}
+
+fn read_body(
+    text: &mut String,
+    mut source: &str,
+    equations: &mut Vec<(usize, Formula)>,
+) -> Result<(), &'static str> {
+    while let Some((start, open, close)) = [(r"\[", r"\]"), (EQUATION_START, EQUATION_END)]
+        .into_iter()
+        .filter_map(|(open, close)| {
+            source
+                .match_indices(open)
+                .find(|(index, _)| !source[..*index].ends_with('\\'))
+                .map(|(index, _)| (index, open, close))
+        })
+        .min_by_key(|(index, _, _)| *index)
+    {
+        read_text(text, &source[..start])?;
+        let (formula, rest) = source[start + open.len()..]
+            .split_once(close)
+            .ok_or("Falta el cierre de una ecuación.")?;
+        equations.push((text.len(), read_formula(formula)?));
+        source = rest;
+    }
+    read_text(text, source)
 }
 
 fn read_text(text: &mut String, mut source: &str) -> Result<(), &'static str> {

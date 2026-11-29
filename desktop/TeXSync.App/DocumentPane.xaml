@@ -12,9 +12,33 @@
                     Padding="7,2" MinHeight="28" FontSize="12" VerticalAlignment="Center">
                     <ComboBoxItem Content="Editor Visual (Sin código)"/>
                     <ComboBoxItem Content="Código LaTeX (.tex)"/>
-                    <ComboBoxItem Content="Vista Word (.docx)"/>
-                    <ComboBoxItem Content="Vista PDF (.pdf)"/>
-                    <ComboBoxItem Content="Vista PowerPoint (.pptx)"/>
+                    <ComboBoxItem AutomationProperties.Name="Vista Word (.docx)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border Width="22" Height="16" Background="#2C66BD" CornerRadius="3">
+                                <TextBlock Text="W" Foreground="White" FontSize="11" FontWeight="SemiBold"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="Vista Word (.docx)" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </ComboBoxItem>
+                    <ComboBoxItem AutomationProperties.Name="Vista PDF (.pdf)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border Width="22" Height="16" Background="#C04444" CornerRadius="3">
+                                <TextBlock Text="PDF" Foreground="White" FontSize="8" FontWeight="SemiBold"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="Vista PDF (.pdf)" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </ComboBoxItem>
+                    <ComboBoxItem AutomationProperties.Name="Vista PowerPoint (.pptx)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border Width="22" Height="16" Background="#B84524" CornerRadius="3">
+                                <TextBlock Text="P" Foreground="White" FontSize="11" FontWeight="SemiBold"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="Vista PowerPoint (.pptx)" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </ComboBoxItem>
                 </ComboBox>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                     <Button x:Name="InsertButton" x:FieldModifier="internal" Padding="6,2" MinHeight="27" FontSize="12"
@@ -159,6 +183,7 @@
                     <Grid>
                         <canvas:CanvasControl x:Name="PdfCanvas" x:FieldModifier="internal" AutomationProperties.Name="Vista PDF del documento"/>
                         <Canvas x:Name="PdfFigures" x:FieldModifier="internal" IsHitTestVisible="False"/>
+                        <Canvas x:Name="PageTextEdit" x:FieldModifier="internal"/>
                         <Canvas IsHitTestVisible="False">
                             <Border x:Name="FigureDropGuide" x:FieldModifier="internal" Height="2"
                                 Background="{ThemeResource WorkspaceAccent}" Visibility="Collapsed"/>

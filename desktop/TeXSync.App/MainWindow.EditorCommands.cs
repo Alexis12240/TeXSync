@@ -89,7 +89,8 @@ public sealed partial class MainWindow
 
     private void OpenFind(bool replace)
     {
-        if (fileOperation || editingPreview)
+        finishPreviewEdit?.Invoke(true);
+        if (fileOperation)
         {
             return;
         }

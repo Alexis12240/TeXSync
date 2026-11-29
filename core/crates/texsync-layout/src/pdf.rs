@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use harfrust::{FontRef, GlyphBuffer, ShapeOptions, Shaper, ShaperData, UnicodeBuffer};
 use read_fonts::TableProvider;
+use texsync_ir::Formula;
 use unicode_segmentation::UnicodeSegmentation;
 
 pub const PAGE_WIDTH: f32 = 595.28;
@@ -22,8 +23,12 @@ pub struct PdfLayout {
     pictures: Vec<Picture>,
 }
 
+pub enum PageBlock<'a> {
+    Figure(Figure<'a>),
+    Equation(&'a Formula),
+}
+
 pub struct Figure<'a> {
-    pub position: usize,
     pub asset: usize,
     pub pixel_width: u32,
     pub pixel_height: u32,
@@ -231,13 +236,56 @@ impl LineBuilder<'_> {
         ));
     }
 
+    fn equation(&self, formula: &Formula, lines: &mut Vec<Line>) -> io::Result<()> {
+        let parts = match formula {
+            Formula::Expression(expression) => vec![expression.clone()],
+            Formula::SquareRoot(radicand) => vec![format!("√({radicand})")],
+            Formula::Fraction {
+                numerator,
+                denominator,
+            } => {
+                let width = [numerator, denominator]
+                    .iter()
+                    .map(|part| self.width(&self.shape(part)))
+                    .fold(0.0_f32, f32::max);
+                let stroke = if self
+                    .shape("─")
+                    .glyph_infos()
+                    .iter()
+                    .all(|glyph| glyph.glyph_id != 0)
+                {
+                    "─"
+                } else {
+                    "_"
+                };
+                let stroke_width = self.width(&self.shape(stroke)).max(1.0);
+                let bar = stroke.repeat((width / stroke_width).ceil().max(1.0) as usize);
+                vec![numerator.clone(), bar, denominator.clone()]
+            }
+        };
+        let used = lines.len() % LINES_PER_PAGE;
+        if used + parts.len() > LINES_PER_PAGE {
+            self.reserve(LINES_PER_PAGE - used, lines);
+        }
+        for part in parts {
+            if !self.fits(&part) {
+                return Err(invalid("equation exceeds the page width"));
+            }
+            let mut line = self.line(&part, 0..0, lines.len());
+            line.x = (PAGE_WIDTH - line.width) / 2.0;
+            line.editable = false;
+            lines.push(line);
+        }
+        Ok(())
+    }
+
     fn fits(&self, text: &str) -> bool {
         text.len() <= 4096
             && self.width(&self.shape(&display_text(text))) <= PAGE_WIDTH - 2.0 * MARGIN
     }
 }
 
-pub fn layout_pdf(text: &str, figures: &[Figure<'_>]) -> io::Result<PdfLayout> {
+pub fn layout_pdf(text: &str, blocks: &[(usize, PageBlock<'_>)]) -> io::Result<PdfLayout> {
     if text.len() > MAX_TEXT_BYTES {
         return Err(invalid("document exceeds the PDF layout size limit"));
     }
@@ -267,13 +315,21 @@ pub fn layout_pdf(text: &str, figures: &[Figure<'_>]) -> io::Result<PdfLayout> {
     let mut lines = Vec::new();
     let mut pictures = Vec::new();
     let mut offset = 0;
-    for figure in figures {
+    for (position, block) in blocks {
         let before = text
-            .get(offset..figure.position)
-            .ok_or_else(|| invalid("invalid figure position"))?;
+            .get(offset..*position)
+            .ok_or_else(|| invalid("invalid block position"))?;
         if !before.is_empty() {
             builder.paragraphs(before, offset, &mut lines);
         }
+        offset = *position;
+        let figure = match block {
+            PageBlock::Figure(figure) => figure,
+            PageBlock::Equation(formula) => {
+                builder.equation(formula, &mut lines)?;
+                continue;
+            }
+        };
         let width = figure.pixel_width as f32;
         let height = figure.pixel_height as f32;
         if width == 0.0 || height == 0.0 {
@@ -306,7 +362,6 @@ pub fn layout_pdf(text: &str, figures: &[Figure<'_>]) -> io::Result<PdfLayout> {
             line.baseline = builder.baseline(lines.len());
             lines.push(line);
         }
-        offset = figure.position;
     }
     if offset < text.len() || lines.is_empty() {
         builder.paragraphs(&text[offset..], offset, &mut lines);

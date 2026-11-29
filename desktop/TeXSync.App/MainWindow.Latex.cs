@@ -13,6 +13,83 @@ public sealed partial class MainWindow
     private readonly List<string> codeRedo = [];
     private DocumentPane? lastCodeWriter;
     private long lastCodeEdit;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? latexSyncTimer;
+    private string? latexSyncError;
+
+    private async void PasteCodeText(DocumentPane pane)
+    {
+        if (pane.Code.IsReadOnly)
+        {
+            return;
+        }
+        var original = CodeText(pane);
+        var selection = pane.Code.Document.Selection;
+        var start = selection.StartPosition;
+        var end = selection.EndPosition;
+        try
+        {
+            var clipboard = Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
+            if (!clipboard.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text))
+            {
+                FileStatus.Text = "LaTeX admite texto. Usa Insertar → Figura para agregar una imagen.";
+                return;
+            }
+            var text = await clipboard.GetTextAsync();
+            if (!closed && !pane.Code.IsReadOnly && pane.View == DocumentView.Latex &&
+                original == CodeText(pane) && selection.StartPosition == start && selection.EndPosition == end)
+            {
+                selection.SetText(Microsoft.UI.Text.TextSetOptions.None, WithLf(text));
+            }
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            FileStatus.Text = "No se pudo leer el texto del portapapeles.";
+        }
+    }
+
+    private void ScheduleLatexSync()
+    {
+        latexSyncError = null;
+        foreach (var pane in panes)
+        {
+            UpdateCodeActions(pane);
+        }
+        latexSyncTimer?.Stop();
+        if (latexDraft is null || showExample)
+        {
+            return;
+        }
+        if (latexSyncTimer is null)
+        {
+            latexSyncTimer = DispatcherQueue.CreateTimer();
+            latexSyncTimer.Interval = TimeSpan.FromMilliseconds(700);
+            latexSyncTimer.IsRepeating = false;
+            latexSyncTimer.Tick += async (_, _) =>
+            {
+                if (closed || latexDraft is null || showExample)
+                {
+                    return;
+                }
+                if (fileOperation || settingsOverlay is not null)
+                {
+                    latexSyncTimer.Start();
+                    return;
+                }
+                await RunFileOperation(async () =>
+                {
+                    try
+                    {
+                        await ApplyPendingLatexAsync();
+                    }
+                    catch (InvalidOperationException error)
+                    {
+                        latexSyncError = error.Message;
+                    }
+                });
+            };
+        }
+        latexSyncTimer.Start();
+    }
 
     private void RefreshCode(DocumentPane pane)
     {
@@ -44,7 +121,8 @@ public sealed partial class MainWindow
     private void SetCodeText(DocumentPane pane, string source)
     {
         var projected = WithLf(source);
-        if (CodeText(pane) == projected)
+        var previous = CodeText(pane);
+        if (previous == projected)
         {
             RefreshLineNumbers(pane, projected);
             ColorCode(pane, projected);
@@ -54,12 +132,34 @@ public sealed partial class MainWindow
         // WinUI can raise TextChanged after the assignment has returned.
         pane.PendingCodeProjection = projected;
         var readOnly = pane.Code.IsReadOnly;
+        var maintainSelection = pane.Code.FocusState != FocusState.Unfocused || lastCodeWriter == pane;
+        var selection = pane.Code.Document.Selection;
+        var start = selection.StartPosition;
+        var end = selection.EndPosition;
         pane.Code.IsReadOnly = false;
         try
         {
             pane.Code.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, projected);
             RefreshLineNumbers(pane, projected);
             ColorCode(pane, projected);
+            if (maintainSelection && previous.Length > 0)
+            {
+                var sharedPrefix = 0;
+                while (sharedPrefix < previous.Length && sharedPrefix < projected.Length && previous[sharedPrefix] == projected[sharedPrefix])
+                {
+                    sharedPrefix++;
+                }
+                var previousEnd = previous.Length;
+                var projectedEnd = projected.Length;
+                while (previousEnd > sharedPrefix && projectedEnd > sharedPrefix && previous[previousEnd - 1] == projected[projectedEnd - 1])
+                {
+                    previousEnd--;
+                    projectedEnd--;
+                }
+                int Remap(int offset) => offset <= sharedPrefix ? offset
+                    : offset < previousEnd ? projectedEnd : Math.Min(projected.Length, projectedEnd + offset - previousEnd);
+                SelectCode(pane, Remap(start), Remap(end) - Remap(start), focus: false);
+            }
         }
         finally
         {
@@ -77,12 +177,14 @@ public sealed partial class MainWindow
 
     private void UpdateCodeActions(DocumentPane pane)
     {
-        pane.CodeActions.Visibility = VisibilityFor(!showExample);
+        pane.CodeActions.Visibility = VisibilityFor(!showExample && latexDraft is not null && latexSyncError is not null);
         pane.Code.IsReadOnly = showExample || fileOperation;
         pane.ApplyCode.IsEnabled = pane.DiscardCode.IsEnabled = !showExample && !fileOperation && latexDraft is not null;
         pane.CodeStatus.Text = showExample ? "Código LaTeX de la tesis · Ejemplo"
             : latexDraft is null ? "documento.tex"
-            : "Borrador sin aplicar";
+            : latexSyncError is null ? "Sincronizando LaTeX…"
+            : "La vista conserva la última versión válida";
+        ToolTipService.SetToolTip(pane.CodeStatus, latexDraft is null ? null : latexSyncError);
     }
 
     private void OnCodeChanged(DocumentPane pane)
@@ -131,6 +233,7 @@ public sealed partial class MainWindow
             RefreshFind(paneWithFind, reveal: false);
         }
         ScheduleLatexReview();
+        ScheduleLatexSync();
     }
 
     private static void RememberCode(List<string> history, string text)
@@ -179,6 +282,7 @@ public sealed partial class MainWindow
             RefreshFind(paneWithFind, reveal: false);
         }
         ScheduleLatexReview();
+        ScheduleLatexSync();
     }
 
     private void ResetCodeHistory()
@@ -202,7 +306,8 @@ public sealed partial class MainWindow
         if (!closed)
         {
             latexDraft = null;
-            ResetCodeHistory();
+            latexSyncError = null;
+            (sourceRevision, codeBase) = document.ReadLatexSource();
             UpdateEditors(text);
             await AcademicChanged("Cambios LaTeX aplicados.", reuseThumbnails: true);
         }
@@ -239,7 +344,9 @@ public sealed partial class MainWindow
             if (await dialog.ShowAsync() == ContentDialogResult.Primary && !closed)
             {
                 latexDraft = null;
+                ScheduleLatexSync();
                 ResetCodeHistory();
+                ScheduleAutoSave();
                 RefreshWorkspace();
                 FileStatus.Text = "Borrador descartado.";
             }
