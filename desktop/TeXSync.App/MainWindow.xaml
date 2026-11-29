@@ -128,21 +128,28 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="40"/>
                         <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Border BorderBrush="{ThemeResource WorkspaceHairline}" BorderThickness="0,0,0,1" Padding="7,5">
                         <Grid ColumnSpacing="2">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <Button x:Name="FilesTab" Grid.Column="3" Tag="3" HorizontalAlignment="Stretch" Content="Archivos" Padding="3,2" FontSize="12" MinHeight="25" Click="OnNavigationTab"/>
-                            <Button x:Name="OutlineTab" Tag="0" HorizontalAlignment="Stretch" Content="Esquema" Padding="3,2" FontSize="12" MinHeight="25" Click="OnNavigationTab"/>
-                            <Button x:Name="CitationsTab" Grid.Column="1" Tag="1" HorizontalAlignment="Stretch" Content="Citas" Padding="3,2" FontSize="12" MinHeight="25" Click="OnNavigationTab"/>
-                            <Button x:Name="TemplatesTab" Grid.Column="2" Tag="2" HorizontalAlignment="Stretch" Content="Plantillas" Padding="3,2" FontSize="12" MinHeight="25" Click="OnNavigationTab"/>
+                            <Button x:Name="FilesTab" Tag="3" HorizontalAlignment="Stretch" Content="Archivos" Padding="3,2" FontSize="12" MinHeight="25" Click="OnNavigationTab"/>
+                            <Button x:Name="OutlineTab" Grid.Column="1" Tag="0" HorizontalAlignment="Stretch" Content="Esquema" Padding="3,2" FontSize="12" MinHeight="25" Click="OnNavigationTab"/>
+                            <Button x:Name="CitationsTab" Grid.Column="2" Tag="1" HorizontalAlignment="Stretch" Content="Citas" Padding="3,2" FontSize="12" MinHeight="25" Click="OnNavigationTab"/>
+                            <Button x:Name="TemplatesTab" Grid.Column="3" Tag="2" HorizontalAlignment="Stretch" Content="Flujos" Padding="3,2" FontSize="12" MinHeight="25" Click="OnNavigationTab"/>
                         </Grid>
                     </Border>
                     <ScrollViewer Grid.Row="1" Padding="10,10,10,0" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="NavigationBody" Spacing="6"/>
                     </ScrollViewer>
+                    <Expander x:Name="FilesOutline" Grid.Row="2" Header="Esquema" IsExpanded="True"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="Collapsed">
+                        <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="FilesOutlineBody" Spacing="4"/>
+                        </ScrollViewer>
+                    </Expander>
                 </Grid>
             </Border>
             <Grid x:Name="Panes" Grid.Column="1">

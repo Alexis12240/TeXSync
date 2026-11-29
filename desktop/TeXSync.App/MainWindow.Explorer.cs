@@ -60,12 +60,11 @@ public sealed partial class MainWindow
         }
     }
 
-    private void RenderProjectOutline()
+    private void RenderProjectOutline(StackPanel body)
     {
-        NavigationBody.Children.Add(Label("Orden en el documento", 12, muted, bold: true));
         if (academicElements.Count == 0)
         {
-            NavigationBody.Children.Add(Label("Aquí aparecerán las figuras, ecuaciones y citas.", 12, muted));
+            body.Children.Add(Label("Aquí aparecerán las figuras, ecuaciones y citas.", 12, muted));
         }
         foreach (var (element, index) in academicElements.Select((item, index) => (item, index)).OrderBy(pair => pair.item.TextPosition))
         {
@@ -74,7 +73,7 @@ public sealed partial class MainWindow
             var label = string.IsNullOrWhiteSpace(detail) ? title : $"{title} · {detail}";
             var row = ExplorerItem(label, glyph, (_, _) => GoToOutlineElement(index));
             ToolTipService.SetToolTip(row, label);
-            NavigationBody.Children.Add(row);
+            body.Children.Add(row);
         }
     }
 

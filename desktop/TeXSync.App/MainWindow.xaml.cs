@@ -33,13 +33,13 @@ public sealed partial class MainWindow : Window
         Panes.AddHandler(UIElement.PointerWheelChangedEvent,
             new Microsoft.UI.Xaml.Input.PointerEventHandler(OnWorkspaceWheel), handledEventsToo: true);
         DocumentTitle.Text = workingTitle;
-        SetNavigationTab(0);
+        SetNavigationTab(3);
         commentsOpen = false;
         commentsChosen = true;
         UpdateSidebars();
         SetViews(DocumentView.Visual, DocumentView.Pdf);
         ApplyLayout(LayoutMode.Split);
-        RefreshWorkspace();
+        ApplyWindowTheme();
         AppWindow.Closing += OnWindowClosing;
         Closed += OnClosed;
     }
@@ -100,6 +100,8 @@ public sealed partial class MainWindow : Window
         pane.SlideScroll.ViewChanged += OnOpticalZoom;
         pane.PreviousPage.Click += (_, _) => MovePage(pane, -1);
         pane.NextPage.Click += (_, _) => MovePage(pane, 1);
+        pane.PageFit.SelectionChanged += (_, _) => OnPageFitChanged(pane);
+        pane.ExportPreview.Click += OnExportOffice;
     }
 
     private void OnEditorChanged(DocumentPane pane)
@@ -262,7 +264,7 @@ public sealed partial class MainWindow : Window
 
     private async void OnExportOffice(object sender, RoutedEventArgs args)
     {
-        if (sender is not MenuFlyoutItem { Tag: string extension })
+        if (sender is not FrameworkElement { Tag: string extension })
         {
             return;
         }
@@ -369,6 +371,7 @@ public sealed partial class MainWindow : Window
             pane.EditorBlocks.IsHitTestVisible = !fileOperation;
             pane.EditSlideButton.IsEnabled = !fileOperation && !showExample;
             UpdateCodeActions(pane);
+            UpdatePreviewExport(pane);
         }
     }
 

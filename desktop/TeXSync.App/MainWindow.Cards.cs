@@ -8,9 +8,9 @@ namespace TeXSync.App;
 public sealed partial class MainWindow
 {
     private IReadOnlyList<AcademicElement> academicElements = [];
-    private static readonly SolidColorBrush paperInk = Brush(24, 24, 27);
-    private static readonly SolidColorBrush paperMuted = Brush(82, 82, 91);
-    private static readonly SolidColorBrush paperAccent = Brush(30, 64, 175);
+    private readonly SolidColorBrush paperInk = Brush(24, 24, 27);
+    private readonly SolidColorBrush paperMuted = Brush(82, 82, 91);
+    private readonly SolidColorBrush paperAccent = Brush(30, 64, 175);
     private readonly Dictionary<int, ImageSource> thumbnails = [];
 
     private void ResizeCards(DocumentPane pane)
@@ -46,7 +46,7 @@ public sealed partial class MainWindow
         }
 
         var word = mode == DocumentView.Word;
-        var color = word ? paperAccent : Brush(15, 118, 110);
+        var color = word ? Brush(30, 64, 175) : Brush(15, 118, 110);
         var badge = word ? "Documento Word (.docx)" : "Vista PDF (.pdf)";
         var badgeContent = Label($"{badge} · {(showExample ? "Ejemplo" : "Contenido del documento")}", 11.5, color);
         badgeContent.TextAlignment = TextAlignment.Center;
@@ -86,7 +86,7 @@ public sealed partial class MainWindow
                 page.Children.Add(AcademicCard(index, scale, allowRemove: false));
             }
         }
-        var paper = Frame(page, white, new Thickness(29 * scale, 32 * scale, 29 * scale, 32 * scale));
+        var paper = Frame(page, paperBackground, new Thickness(29 * scale, 32 * scale, 29 * scale, 32 * scale));
         paper.CornerRadius = new CornerRadius(4);
         paper.MaxWidth = 640 * scale;
         paper.MinHeight = 420 * scale;
@@ -123,7 +123,7 @@ public sealed partial class MainWindow
             block.Children.Add(equation);
         }
         var selected = selectedBlock == index;
-        var card = Frame(block, selected ? Brush(247, 249, 255) : index == 3 ? Brush(250, 251, 253) : white,
+        var card = Frame(block, selected && (!darkTheme || keepWhitePaper) ? Brush(247, 249, 255) : paperBackground,
             new Thickness(onPaper ? 6 : 13), border: selected || !onPaper || index == 3);
         if (selected)
         {
@@ -155,7 +155,7 @@ public sealed partial class MainWindow
             });
             body.Children.Add(remove);
         }
-        return Frame(body, Brush(246, 247, 249), new Thickness(9));
+        return Frame(body, paperBackground, new Thickness(9));
     }
 
     private static (string Title, string Description) ElementDescription(AcademicElement element) => element switch

@@ -1,7 +1,6 @@
 using System.Numerics;
 using Microsoft.Graphics.Canvas.Text;
 using Microsoft.Graphics.Canvas.UI.Xaml;
-using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -21,9 +20,24 @@ public sealed partial class MainWindow
     private bool editingPreview;
     private static float PageOffset(DocumentPane pane) => pane.View == DocumentView.Word ? 30 : 12;
 
-    private float PdfScale(DocumentPane pane, float pageWidth, float pageHeight) =>
-        MathF.Max(0, MathF.Min(((float)pane.PdfScroll.ActualWidth - 28) / pageWidth,
-            ((float)pane.PdfScroll.ActualHeight - PageOffset(pane) - 16) / pageHeight));
+    private float PdfScale(DocumentPane pane, float pageWidth, float pageHeight)
+    {
+        var width = ((float)pane.PdfScroll.ActualWidth - 28) / pageWidth;
+        var height = ((float)pane.PdfScroll.ActualHeight - PageOffset(pane) - 16) / pageHeight;
+        return MathF.Max(0, pane.PageFit.SelectedIndex == 1 ? width : MathF.Min(width, height));
+    }
+
+    private void OnPageFitChanged(DocumentPane pane)
+    {
+        if (pane.PdfView.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+        SetZoom(100);
+        ResizePdf(pane);
+        pane.PdfScroll.ChangeView(0, 0, 1, disableAnimation: true);
+        pane.PdfCanvas.Invalidate();
+    }
 
     private void ResizePdf(DocumentPane pane)
     {
@@ -77,8 +91,8 @@ public sealed partial class MainWindow
         {
             var left = pane.PdfTransform.M31;
             var width = frame.Width * scale;
-            var tickColor = ColorHelper.FromArgb(255, 118, 127, 143);
-            drawing.FillRectangle(left, 6, width, 17, ColorHelper.FromArgb(255, 255, 255, 255));
+            var tickColor = paperMuted.Color;
+            drawing.FillRectangle(left, 6, width, 17, paperBackground.Color);
             drawing.DrawLine(left, 23, left + width, 23, tickColor, 1);
             for (var tick = 0; tick * 9 < frame.Width; tick++)
             {
@@ -89,16 +103,16 @@ public sealed partial class MainWindow
         drawing.Transform = pane.PdfTransform;
         try
         {
-            drawing.FillRectangle(new Rect(0, 0, frame.Width, frame.Height), Colors.White);
+            drawing.FillRectangle(new Rect(0, 0, frame.Width, frame.Height), paperBackground.Color);
             drawing.DrawRectangle(new Rect(0, 0, frame.Width, frame.Height),
-                ColorHelper.FromArgb(255, 214, 219, 228), 1 / scale);
+                paperBorder.Color, 1 / scale);
             textFormat.FontSize = frame.FontSize;
             foreach (var row in frame.Rows)
             {
                 if (row.Text.Length > 0)
                 {
                     using var line = new CanvasTextLayout(sender, row.Text, textFormat, 0, 0);
-                    drawing.DrawTextLayout(line, row.X, row.Baseline - line.LineMetrics[0].Baseline, Colors.Black);
+                    drawing.DrawTextLayout(line, row.X, row.Baseline - line.LineMetrics[0].Baseline, paperInk.Color);
                 }
             }
         }
@@ -134,6 +148,16 @@ public sealed partial class MainWindow
             Canvas.SetTop(image, origin.Y);
             pane.PdfFigures.Children.Add(image);
         }
+    }
+
+    private void UpdatePreviewExport(DocumentPane pane)
+    {
+        var word = pane.View == DocumentView.Word;
+        pane.ExportPreview.Tag = word ? ".docx" : ".pdf";
+        pane.ExportPreview.IsEnabled = !fileOperation && (word ? ExportWord.IsEnabled : ExportPdf.IsEnabled);
+        var name = word ? "Exportar Word" : "Exportar PDF";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pane.ExportPreview, name);
+        ToolTipService.SetToolTip(pane.ExportPreview, name);
     }
 
     private static void MovePage(DocumentPane pane, int direction)

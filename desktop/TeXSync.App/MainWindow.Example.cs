@@ -106,30 +106,16 @@ public sealed partial class MainWindow
     private void RenderNavigation()
     {
         NavigationBody.Children.Clear();
+        FilesOutline.Visibility = VisibilityFor(navigationTab == 3);
+        FilesOutlineBody.Children.Clear();
         switch (navigationTab)
         {
             case 3:
                 RenderProjectFiles();
+                PopulateOutline(FilesOutlineBody);
                 break;
             case 0:
-                if (showExample)
-                {
-                    NavigationBody.Children.Add(Label("ESTRUCTURA (4)", 11, muted));
-                    for (var index = 0; index < exampleBlocks.Length; index++)
-                    {
-                        var selected = index;
-                        var button = QuietAction(exampleBlocks[index]);
-                        button.Background = index == selectedBlock ? selectedSurface : transparent;
-                        button.Foreground = index == selectedBlock ? accent : muted;
-                        button.HorizontalContentAlignment = HorizontalAlignment.Left;
-                        button.Click += (_, _) => SelectExampleBlock(selected);
-                        NavigationBody.Children.Add(button);
-                    }
-                }
-                else
-                {
-                    RenderProjectOutline();
-                }
+                PopulateOutline(NavigationBody);
                 break;
             case 1:
                 NavigationBody.Children.Add(Label("REFERENCIAS", 11, muted));
@@ -177,6 +163,28 @@ public sealed partial class MainWindow
                 AddPreset("Código LaTeX ↔ Word (.docx)", "Código a la izquierda y documento a la derecha.", DocumentView.Latex, DocumentView.Word);
                 AddPreset("Visual ↔ PowerPoint (.pptx)", "Edición visual junto a las diapositivas.", DocumentView.Visual, DocumentView.PowerPoint);
                 break;
+        }
+    }
+
+    private void PopulateOutline(StackPanel body)
+    {
+        if (showExample)
+        {
+            body.Children.Add(Label("ESTRUCTURA (4)", 11, muted));
+            for (var index = 0; index < exampleBlocks.Length; index++)
+            {
+                var selected = index;
+                var button = QuietAction(exampleBlocks[index]);
+                button.Background = index == selectedBlock ? selectedSurface : transparent;
+                button.Foreground = index == selectedBlock ? accent : muted;
+                button.HorizontalContentAlignment = HorizontalAlignment.Left;
+                button.Click += (_, _) => SelectExampleBlock(selected);
+                body.Children.Add(button);
+            }
+        }
+        else
+        {
+            RenderProjectOutline(body);
         }
     }
 
@@ -259,11 +267,11 @@ public sealed partial class MainWindow
             Source = new SvgImageSource(new Uri("ms-appx:///Assets/respuesta_pid.svg")),
             Width = 320, Height = 105,
         });
-        var reference = Label("Referencia", 9, paperMuted);
+        var reference = Label("Referencia", 9, Brush(82, 82, 91));
         Canvas.SetLeft(reference, 242);
         Canvas.SetTop(reference, 16);
         plot.Children.Add(reference);
-        var time = Label("Tiempo (s)", 9, paperMuted);
+        var time = Label("Tiempo (s)", 9, Brush(82, 82, 91));
         Canvas.SetLeft(time, 150);
         Canvas.SetTop(time, 92);
         plot.Children.Add(time);

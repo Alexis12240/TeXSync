@@ -95,7 +95,7 @@ public sealed partial class MainWindow
         {
             body.Children.Add(Label(slides[index], 29, paperInk));
         }
-        var frame = Frame(body, white, new Thickness(53), border: true);
+        var frame = Frame(body, paperBackground, new Thickness(53), border: true);
         frame.Width = 960;
         frame.Height = 540;
         frame.CornerRadius = new CornerRadius(2);

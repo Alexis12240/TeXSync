@@ -42,10 +42,10 @@ public sealed partial class MainWindow
                     '%' => Microsoft.UI.ColorHelper.FromArgb(255, 134, 226, 177),
                     '[' => Microsoft.UI.ColorHelper.FromArgb(255, 253, 193, 136),
                     '\\' when token.StartsWith(@"\begin{") || token.StartsWith(@"\end{") =>
-                        Microsoft.UI.ColorHelper.FromArgb(255, 219, 168, 255),
-                    '\\' => Microsoft.UI.ColorHelper.FromArgb(255, 143, 189, 255),
+                        Microsoft.UI.ColorHelper.FromArgb(255, 181, 236, 213),
+                    '\\' => Microsoft.UI.ColorHelper.FromArgb(255, 133, 220, 209),
                     '$' or '^' or '_' => Microsoft.UI.ColorHelper.FromArgb(255, 255, 167, 210),
-                    _ => Microsoft.UI.ColorHelper.FromArgb(255, 171, 184, 206),
+                    _ => Microsoft.UI.ColorHelper.FromArgb(255, 233, 208, 151),
                 } : token[0] switch
                 {
                     '%' => Microsoft.UI.ColorHelper.FromArgb(255, 15, 118, 87),

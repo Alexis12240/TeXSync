@@ -17,7 +17,6 @@ public sealed partial class MainWindow
     private readonly SolidColorBrush accent = Brush(30, 64, 175);
     private readonly SolidColorBrush selectedSurface = Brush(238, 240, 244);
     private readonly SolidColorBrush surface = new(Colors.White);
-    private static readonly SolidColorBrush white = new(Colors.White);
     private static readonly SolidColorBrush transparent = new(Colors.Transparent);
 
     private LayoutMode layout = LayoutMode.Split;
@@ -353,6 +352,7 @@ public sealed partial class MainWindow
         pane.CodeView.Visibility = VisibilityFor(mode == DocumentView.Latex);
         pane.EditorView.Visibility = VisibilityFor(!showExample && mode == DocumentView.Visual);
         pane.PdfView.Visibility = VisibilityFor(pageLayout);
+        UpdatePreviewExport(pane);
         pane.CardsView.Visibility = VisibilityFor((mode == DocumentView.Word && !pageLayout) ||
             (showExample && mode is DocumentView.Visual or DocumentView.Pdf));
         pane.SlidesView.Visibility = VisibilityFor(mode == DocumentView.PowerPoint);
@@ -360,7 +360,7 @@ public sealed partial class MainWindow
 
         if (mode == DocumentView.Latex)
         {
-            pane.Code.FontSize = pane.LineNumbers.FontSize = 12.5 * zoom / 100;
+            pane.Code.FontSize = pane.LineNumbers.FontSize = codeSize * zoom / 100;
             pane.Code.ApplyTemplate();
             ConnectCodeScroll(pane);
             RefreshCode(pane);
@@ -383,7 +383,7 @@ public sealed partial class MainWindow
             RefreshSlides(pane);
             MatchZoom(pane.SlideScroll);
         }
-        pane.Editor.FontSize = 16.0 * zoom / 100;
+        pane.Editor.FontSize = writingSize * zoom / 100;
         if (!CanFind(pane))
         {
             CloseFind(pane);
