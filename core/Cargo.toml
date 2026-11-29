@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/texsync-ir",
+    "crates/texsync-sync",
+    "crates/texsync-pkg",
+    "crates/texsync-layout",
+    "crates/texsync-io",
+    "crates/texsync-ffi",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

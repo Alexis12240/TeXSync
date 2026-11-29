@@ -1,0 +1,11 @@
+[package]
+name = "texsync-layout"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+texsync-ir = { path = "../texsync-ir" }

@@ -17,3 +17,11 @@ La superficie mínima comprende `ts_doc_new`, `ts_doc_dispatch`, `ts_doc_render`
 Los búferes de salida se transfieren como `TsByteSlice { ptr, len }` y pueden leerse mientras están vigentes. Rust libera sus búferes y documentos mediante `ts_buffer_free` y `ts_doc_free`. Las operaciones que devuelven estado usan `TsResultCode`. Los pánicos de Rust se contienen en la frontera nativa.
 
 Las pruebas de contrato deben verificar la interoperabilidad de los mensajes y los ciclos de vida de handles y búferes.
+
+## Primer lote de Fase 1
+
+El [esquema canónico](../../core/crates/texsync-ffi/schema/contract.fbs) usa el identificador `TSV1`. `ts_doc_dispatch` recibe bytes de un `EditCommand` y devuelve un `ChangeEvent` con la revisión. `ts_doc_render` recibe un puntero a un `TsByteSlice` de entrada que contiene un `Viewport` y devuelve un `DisplayList` para Win2D. El ancho del viewport y la geometría de salida se expresan en píxeles independientes del dispositivo.
+
+Los punteros de entrada se prestan durante la llamada. El llamante aporta el almacenamiento de la estructura de salida. El núcleo rellena el puntero y el tamaño del búfer cuando tiene éxito y deja la salida vacía al devolver un error. Interop serializa las llamadas por documento, lee el FlatBuffer de salida directamente desde la memoria nativa y materializa los valores que consume WinUI antes de devolver el búfer a Rust.
+
+`TsResultCode` define `Ok = 0`, `InvalidArg = 1`, `InternalError = 2` y `NotImplemented = 3`. `ts_doc_new` devuelve un puntero nulo si la creación falla con un pánico recuperable. `ts_doc_export` reserva su firma ABI y devuelve `NotImplemented` hasta incorporar los adaptadores.

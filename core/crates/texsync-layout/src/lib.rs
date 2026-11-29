@@ -1,0 +1,22 @@
+//! Geometry projected from the semantic document.
+
+use texsync_ir::Document;
+
+pub struct TextRun<'doc> {
+    pub text: &'doc str,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+}
+
+pub fn layout_document(document: &Document, viewport_width: f32) -> TextRun<'_> {
+    const MARGIN: f32 = 24.0;
+    let margin = MARGIN.min(viewport_width / 4.0);
+
+    TextRun {
+        text: document.text(),
+        x: margin,
+        y: MARGIN,
+        width: viewport_width - 2.0 * margin,
+    }
+}

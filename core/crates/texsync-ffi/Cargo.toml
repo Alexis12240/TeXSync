@@ -1,0 +1,17 @@
+[package]
+name = "texsync-ffi"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "texsync_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+flatbuffers = "=25.2.10"
+texsync-ir = { path = "../texsync-ir" }
+texsync-layout = { path = "../texsync-layout" }

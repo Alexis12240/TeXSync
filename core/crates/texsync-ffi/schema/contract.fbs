@@ -1,0 +1,32 @@
+attribute "fs_serializer";
+
+namespace TeXSync.Protocol;
+
+table EditCommand {
+  text:string (required);
+}
+
+table ChangeEvent {
+  revision:ulong;
+}
+
+table Viewport {
+  width:float;
+}
+
+table DisplayList {
+  revision:ulong;
+  text:string (required);
+  x:float;
+  y:float;
+  width:float;
+}
+
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList }
+
+table Message (fs_serializer:"Lazy") {
+  payload:Payload (required);
+}
+
+root_type Message;
+file_identifier "TSV1";

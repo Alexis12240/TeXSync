@@ -1,0 +1,18 @@
+<Project>
+  <PropertyGroup Condition="'$(NeedsTeXSyncCore)' == 'true'">
+    <TeXSyncCoreDirectory>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../core'))</TeXSyncCoreDirectory>
+    <TeXSyncRustTarget Condition="'$(Platform)' == 'x64'">x86_64-pc-windows-msvc</TeXSyncRustTarget>
+    <TeXSyncRustTarget Condition="'$(Platform)' == 'ARM64'">aarch64-pc-windows-msvc</TeXSyncRustTarget>
+    <TeXSyncCoreLibrary>$(TeXSyncCoreDirectory)/target/$(TeXSyncRustTarget)/release/texsync_core.dll</TeXSyncCoreLibrary>
+  </PropertyGroup>
+  <Target Name="BuildTeXSyncCore" BeforeTargets="PrepareForBuild"
+          Condition="'$(NeedsTeXSyncCore)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <Error Condition="'$(TeXSyncRustTarget)' == ''" Text="TeXSync supports x64 and ARM64." />
+    <Exec WorkingDirectory="$(TeXSyncCoreDirectory)"
+          Command="cargo build --locked --release -p texsync-ffi --target $(TeXSyncRustTarget) --target-dir target" />
+  </Target>
+  <ItemGroup Condition="'$(NeedsTeXSyncCore)' == 'true'">
+    <Content Include="$(TeXSyncCoreLibrary)" Link="texsync_core.dll"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

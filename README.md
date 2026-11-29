@@ -18,8 +18,19 @@ texsync/
     └── adr/                               # Registro de Decisiones de Arquitectura (ADRs)
 ```
 
-## Cómo empezar (Fase 1)
+## Primer lote de Fase 1
 
-El primer hito comprende el workspace Rust en `core/`, el contrato FFI v1 con FlatBuffers, la solución WinUI 3 con Win2D en `desktop/` y las verificaciones de arquitectura en CI.
+El workspace Rust contiene los seis crates. La aplicación WinUI 3 permite editar texto en memoria y ver su proyección en Win2D a través del FFI v1 con FlatBuffers. El CI comprueba las dependencias entre capas, la generación del protocolo y la interoperabilidad Rust/C#.
+
+Para compilar en Windows x64, usa Rust estable con destino MSVC, Visual Studio Build Tools con C++ y el SDK de .NET 10. MSBuild compila y copia `texsync_core.dll` junto a la aplicación.
+
+```powershell
+cd desktop
+dotnet build --configuration Release /warnaserror
+dotnet test --configuration Release --no-build
+.\TeXSync.App\bin\x64\Release\net10.0-windows10.0.19041.0\win-x64\TeXSync.App.exe
+```
+
+El esquema FlatBuffers se comparte entre Rust y C#. Para actualizar el código Rust tras cambiarlo, ejecuta `pwsh -File tools/Update-Protocol.ps1` desde la raíz con `flatc` 25.2.10 disponible. MSBuild genera C# durante la compilación.
 
 La [especificación técnica v1.2](docs/architecture/TeXSync_Arquitectura.tex) está disponible también en [PDF](docs/architecture/Texsync%20Arquitectura.pdf). Consulta [AGENTS.md](AGENTS.md) para las reglas de implementación y el [ADR del FFI v1](docs/adr/ADR-0001-contrato-binario-ffi-v1.md) para la decisión del puente Rust/C#.

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="FlatSharp.Runtime" Version="7.9.0" />
+    <PackageReference Include="FlatSharp.Compiler" Version="7.9.0" PrivateAssets="all"
+                      ExcludeAssets="build" GeneratePathProperty="true" />
+  </ItemGroup>
+  <PropertyGroup>
+    <ProtocolSchema>$(MSBuildProjectDirectory)/../../core/crates/texsync-ffi/schema/contract.fbs</ProtocolSchema>
+    <ProtocolCompiler>$(PkgFlatSharp_Compiler)/tools/net9.0/FlatSharp.Compiler.dll</ProtocolCompiler>
+  </PropertyGroup>
+  <!-- Run the compiler with the installed .NET 10 runtime. -->
+  <Target Name="GenerateTeXSyncProtocol" BeforeTargets="BeforeCompile"
+          Inputs="$(ProtocolSchema);$(ProtocolCompiler);$(MSBuildProjectFullPath)"
+          Outputs="$(IntermediateOutputPath)FlatSharp.generated.cs">
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Exec Command="dotnet exec --roll-forward Major &quot;$(ProtocolCompiler)&quot; --input &quot;$(ProtocolSchema)&quot; --output &quot;$(IntermediateOutputPath).&quot; --nullable-warnings true --deserializers Lazy" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)FlatSharp.generated.cs" />
+    </ItemGroup>
+  </Target>
+</Project>
