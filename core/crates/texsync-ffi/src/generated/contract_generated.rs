@@ -342,13 +342,13 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_PAYLOAD: u8 = 25;
+        pub const ENUM_MAX_PAYLOAD: u8 = 30;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_PAYLOAD: [Payload; 26] = [
+        pub const ENUM_VALUES_PAYLOAD: [Payload; 31] = [
             Payload::NONE,
             Payload::EditCommand,
             Payload::ChangeEvent,
@@ -375,6 +375,11 @@ pub mod te_xsync {
             Payload::MoveFigure,
             Payload::CropFigure,
             Payload::DownloadFont,
+            Payload::CompileLatex,
+            Payload::CompiledLatex,
+            Payload::ProjectRecents,
+            Payload::RecentList,
+            Payload::ReadSourceFile,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -408,9 +413,14 @@ pub mod te_xsync {
             pub const MoveFigure: Self = Self(23);
             pub const CropFigure: Self = Self(24);
             pub const DownloadFont: Self = Self(25);
+            pub const CompileLatex: Self = Self(26);
+            pub const CompiledLatex: Self = Self(27);
+            pub const ProjectRecents: Self = Self(28);
+            pub const RecentList: Self = Self(29);
+            pub const ReadSourceFile: Self = Self(30);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 25;
+            pub const ENUM_MAX: u8 = 30;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::NONE,
                 Self::EditCommand,
@@ -438,6 +448,11 @@ pub mod te_xsync {
                 Self::MoveFigure,
                 Self::CropFigure,
                 Self::DownloadFont,
+                Self::CompileLatex,
+                Self::CompiledLatex,
+                Self::ProjectRecents,
+                Self::RecentList,
+                Self::ReadSourceFile,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -468,6 +483,11 @@ pub mod te_xsync {
                     Self::MoveFigure => Some("MoveFigure"),
                     Self::CropFigure => Some("CropFigure"),
                     Self::DownloadFont => Some("DownloadFont"),
+                    Self::CompileLatex => Some("CompileLatex"),
+                    Self::CompiledLatex => Some("CompiledLatex"),
+                    Self::ProjectRecents => Some("ProjectRecents"),
+                    Self::RecentList => Some("RecentList"),
+                    Self::ReadSourceFile => Some("ReadSourceFile"),
                     _ => None,
                 }
             }
@@ -662,6 +682,7 @@ pub mod te_xsync {
             pub const VT_DOCUMENT_TEXT: flatbuffers::VOffsetT = 6;
             pub const VT_PROJECT_TITLE: flatbuffers::VOffsetT = 8;
             pub const VT_DIAGNOSTIC: flatbuffers::VOffsetT = 10;
+            pub const VT_PROJECT_SOURCE: flatbuffers::VOffsetT = 12;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -679,6 +700,9 @@ pub mod te_xsync {
             ) -> flatbuffers::WIPOffset<ChangeEvent<'bldr>> {
                 let mut builder = ChangeEventBuilder::new(_fbb);
                 builder.add_revision(args.revision);
+                if let Some(x) = args.project_source {
+                    builder.add_project_source(x);
+                }
                 if let Some(x) = args.diagnostic {
                     builder.add_diagnostic(x);
                 }
@@ -736,6 +760,18 @@ pub mod te_xsync {
                         .get::<flatbuffers::ForwardsUOffset<&str>>(ChangeEvent::VT_DIAGNOSTIC, None)
                 }
             }
+            #[inline]
+            pub fn project_source(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        ChangeEvent::VT_PROJECT_SOURCE,
+                        None,
+                    )
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for ChangeEvent<'_> {
@@ -762,6 +798,11 @@ pub mod te_xsync {
                         Self::VT_DIAGNOSTIC,
                         false,
                     )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "project_source",
+                        Self::VT_PROJECT_SOURCE,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -771,6 +812,7 @@ pub mod te_xsync {
             pub document_text: Option<flatbuffers::WIPOffset<&'a str>>,
             pub project_title: Option<flatbuffers::WIPOffset<&'a str>>,
             pub diagnostic: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub project_source: Option<flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for ChangeEventArgs<'a> {
             #[inline]
@@ -780,6 +822,7 @@ pub mod te_xsync {
                     document_text: None,
                     project_title: None,
                     diagnostic: None,
+                    project_source: None,
                 }
             }
         }
@@ -816,6 +859,13 @@ pub mod te_xsync {
                 );
             }
             #[inline]
+            pub fn add_project_source(&mut self, project_source: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    ChangeEvent::VT_PROJECT_SOURCE,
+                    project_source,
+                );
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> ChangeEventBuilder<'a, 'b, A> {
@@ -839,6 +889,7 @@ pub mod te_xsync {
                 ds.field("document_text", &self.document_text());
                 ds.field("project_title", &self.project_title());
                 ds.field("diagnostic", &self.diagnostic());
+                ds.field("project_source", &self.project_source());
                 ds.finish()
             }
         }
@@ -4076,6 +4127,8 @@ pub mod te_xsync {
             pub const VT_PATH: flatbuffers::VOffsetT = 4;
             pub const VT_TITLE: flatbuffers::VOffsetT = 6;
             pub const VT_CREATE_WORKSPACE: flatbuffers::VOffsetT = 8;
+            pub const VT_SOURCE: flatbuffers::VOffsetT = 10;
+            pub const VT_RESOURCES: flatbuffers::VOffsetT = 12;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -4092,6 +4145,12 @@ pub mod te_xsync {
                 args: &'args SaveProjectArgs<'args>,
             ) -> flatbuffers::WIPOffset<SaveProject<'bldr>> {
                 let mut builder = SaveProjectBuilder::new(_fbb);
+                if let Some(x) = args.resources {
+                    builder.add_resources(x);
+                }
+                if let Some(x) = args.source {
+                    builder.add_source(x);
+                }
                 if let Some(x) = args.title {
                     builder.add_title(x);
                 }
@@ -4135,6 +4194,26 @@ pub mod te_xsync {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn source(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(SaveProject::VT_SOURCE, None)
+                }
+            }
+            #[inline]
+            pub fn resources(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(SaveProject::VT_RESOURCES, None)
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for SaveProject<'_> {
@@ -4152,6 +4231,16 @@ pub mod te_xsync {
                         true,
                     )?
                     .visit_field::<bool>("create_workspace", Self::VT_CREATE_WORKSPACE, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source",
+                        Self::VT_SOURCE,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "resources",
+                        Self::VT_RESOURCES,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -4160,6 +4249,8 @@ pub mod te_xsync {
             pub path: Option<flatbuffers::WIPOffset<&'a str>>,
             pub title: Option<flatbuffers::WIPOffset<&'a str>>,
             pub create_workspace: bool,
+            pub source: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub resources: Option<flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for SaveProjectArgs<'a> {
             #[inline]
@@ -4168,6 +4259,8 @@ pub mod te_xsync {
                     path: None,  // required field
                     title: None, // required field
                     create_workspace: false,
+                    source: None,
+                    resources: None,
                 }
             }
         }
@@ -4196,6 +4289,18 @@ pub mod te_xsync {
                 );
             }
             #[inline]
+            pub fn add_source(&mut self, source: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(SaveProject::VT_SOURCE, source);
+            }
+            #[inline]
+            pub fn add_resources(&mut self, resources: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SaveProject::VT_RESOURCES,
+                    resources,
+                );
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> SaveProjectBuilder<'a, 'b, A> {
@@ -4220,6 +4325,8 @@ pub mod te_xsync {
                 ds.field("path", &self.path());
                 ds.field("title", &self.title());
                 ds.field("create_workspace", &self.create_workspace());
+                ds.field("source", &self.source());
+                ds.field("resources", &self.resources());
                 ds.finish()
             }
         }
@@ -5784,6 +5891,899 @@ pub mod te_xsync {
                 ds.finish()
             }
         }
+        pub enum CompileLatexOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct CompileLatex<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for CompileLatex<'a> {
+            type Inner = CompileLatex<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> CompileLatex<'a> {
+            pub const VT_SOURCE: flatbuffers::VOffsetT = 4;
+            pub const VT_RESOURCES: flatbuffers::VOffsetT = 6;
+            pub const VT_OUTPUT: flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                CompileLatex { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args CompileLatexArgs<'args>,
+            ) -> flatbuffers::WIPOffset<CompileLatex<'bldr>> {
+                let mut builder = CompileLatexBuilder::new(_fbb);
+                if let Some(x) = args.output {
+                    builder.add_output(x);
+                }
+                if let Some(x) = args.resources {
+                    builder.add_resources(x);
+                }
+                if let Some(x) = args.source {
+                    builder.add_source(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn source(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(CompileLatex::VT_SOURCE, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn resources(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(CompileLatex::VT_RESOURCES, None)
+                }
+            }
+            #[inline]
+            pub fn output(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(CompileLatex::VT_OUTPUT, None)
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for CompileLatex<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source",
+                        Self::VT_SOURCE,
+                        true,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "resources",
+                        Self::VT_RESOURCES,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "output",
+                        Self::VT_OUTPUT,
+                        false,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct CompileLatexArgs<'a> {
+            pub source: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub resources: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub output: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for CompileLatexArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                CompileLatexArgs {
+                    source: None, // required field
+                    resources: None,
+                    output: None,
+                }
+            }
+        }
+
+        pub struct CompileLatexBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> CompileLatexBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_source(&mut self, source: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(CompileLatex::VT_SOURCE, source);
+            }
+            #[inline]
+            pub fn add_resources(&mut self, resources: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    CompileLatex::VT_RESOURCES,
+                    resources,
+                );
+            }
+            #[inline]
+            pub fn add_output(&mut self, output: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(CompileLatex::VT_OUTPUT, output);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> CompileLatexBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                CompileLatexBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<CompileLatex<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, CompileLatex::VT_SOURCE, "source");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for CompileLatex<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("CompileLatex");
+                ds.field("source", &self.source());
+                ds.field("resources", &self.resources());
+                ds.field("output", &self.output());
+                ds.finish()
+            }
+        }
+        pub enum ReadSourceFileOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct ReadSourceFile<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for ReadSourceFile<'a> {
+            type Inner = ReadSourceFile<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> ReadSourceFile<'a> {
+            pub const VT_PATH: flatbuffers::VOffsetT = 4;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                ReadSourceFile { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args ReadSourceFileArgs<'args>,
+            ) -> flatbuffers::WIPOffset<ReadSourceFile<'bldr>> {
+                let mut builder = ReadSourceFileBuilder::new(_fbb);
+                if let Some(x) = args.path {
+                    builder.add_path(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn path(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(ReadSourceFile::VT_PATH, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for ReadSourceFile<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("path", Self::VT_PATH, true)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct ReadSourceFileArgs<'a> {
+            pub path: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for ReadSourceFileArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                ReadSourceFileArgs {
+                    path: None, // required field
+                }
+            }
+        }
+
+        pub struct ReadSourceFileBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ReadSourceFileBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_path(&mut self, path: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(ReadSourceFile::VT_PATH, path);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> ReadSourceFileBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                ReadSourceFileBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<ReadSourceFile<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, ReadSourceFile::VT_PATH, "path");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for ReadSourceFile<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("ReadSourceFile");
+                ds.field("path", &self.path());
+                ds.finish()
+            }
+        }
+        pub enum CompiledLatexOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct CompiledLatex<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for CompiledLatex<'a> {
+            type Inner = CompiledLatex<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> CompiledLatex<'a> {
+            pub const VT_PDF: flatbuffers::VOffsetT = 4;
+            pub const VT_DETAIL: flatbuffers::VOffsetT = 6;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                CompiledLatex { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args CompiledLatexArgs<'args>,
+            ) -> flatbuffers::WIPOffset<CompiledLatex<'bldr>> {
+                let mut builder = CompiledLatexBuilder::new(_fbb);
+                if let Some(x) = args.detail {
+                    builder.add_detail(x);
+                }
+                if let Some(x) = args.pdf {
+                    builder.add_pdf(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn pdf(&self) -> Option<flatbuffers::Vector<'a, u8>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, u8>>>(
+                            CompiledLatex::VT_PDF,
+                            None,
+                        )
+                }
+            }
+            #[inline]
+            pub fn detail(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(CompiledLatex::VT_DETAIL, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for CompiledLatex<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, u8>>>(
+                        "pdf",
+                        Self::VT_PDF,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "detail",
+                        Self::VT_DETAIL,
+                        true,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct CompiledLatexArgs<'a> {
+            pub pdf: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, u8>>>,
+            pub detail: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for CompiledLatexArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                CompiledLatexArgs {
+                    pdf: None,
+                    detail: None, // required field
+                }
+            }
+        }
+
+        pub struct CompiledLatexBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> CompiledLatexBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_pdf(&mut self, pdf: flatbuffers::WIPOffset<flatbuffers::Vector<'b, u8>>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(CompiledLatex::VT_PDF, pdf);
+            }
+            #[inline]
+            pub fn add_detail(&mut self, detail: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    CompiledLatex::VT_DETAIL,
+                    detail,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> CompiledLatexBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                CompiledLatexBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<CompiledLatex<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, CompiledLatex::VT_DETAIL, "detail");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for CompiledLatex<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("CompiledLatex");
+                ds.field("pdf", &self.pdf());
+                ds.field("detail", &self.detail());
+                ds.finish()
+            }
+        }
+        pub enum RecentProjectOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct RecentProject<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for RecentProject<'a> {
+            type Inner = RecentProject<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> RecentProject<'a> {
+            pub const VT_PATH: flatbuffers::VOffsetT = 4;
+            pub const VT_TITLE: flatbuffers::VOffsetT = 6;
+            pub const VT_PREVIEW: flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                RecentProject { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args RecentProjectArgs<'args>,
+            ) -> flatbuffers::WIPOffset<RecentProject<'bldr>> {
+                let mut builder = RecentProjectBuilder::new(_fbb);
+                if let Some(x) = args.preview {
+                    builder.add_preview(x);
+                }
+                if let Some(x) = args.title {
+                    builder.add_title(x);
+                }
+                if let Some(x) = args.path {
+                    builder.add_path(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn path(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(RecentProject::VT_PATH, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn title(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(RecentProject::VT_TITLE, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn preview(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(RecentProject::VT_PREVIEW, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for RecentProject<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("path", Self::VT_PATH, true)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "title",
+                        Self::VT_TITLE,
+                        true,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "preview",
+                        Self::VT_PREVIEW,
+                        true,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct RecentProjectArgs<'a> {
+            pub path: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub title: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub preview: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for RecentProjectArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                RecentProjectArgs {
+                    path: None,    // required field
+                    title: None,   // required field
+                    preview: None, // required field
+                }
+            }
+        }
+
+        pub struct RecentProjectBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> RecentProjectBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_path(&mut self, path: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(RecentProject::VT_PATH, path);
+            }
+            #[inline]
+            pub fn add_title(&mut self, title: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(RecentProject::VT_TITLE, title);
+            }
+            #[inline]
+            pub fn add_preview(&mut self, preview: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    RecentProject::VT_PREVIEW,
+                    preview,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> RecentProjectBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                RecentProjectBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<RecentProject<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, RecentProject::VT_PATH, "path");
+                self.fbb_.required(o, RecentProject::VT_TITLE, "title");
+                self.fbb_.required(o, RecentProject::VT_PREVIEW, "preview");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for RecentProject<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("RecentProject");
+                ds.field("path", &self.path());
+                ds.field("title", &self.title());
+                ds.field("preview", &self.preview());
+                ds.finish()
+            }
+        }
+        pub enum ProjectRecentsOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct ProjectRecents<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for ProjectRecents<'a> {
+            type Inner = ProjectRecents<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> ProjectRecents<'a> {
+            pub const VT_INDEX: flatbuffers::VOffsetT = 4;
+            pub const VT_PROJECT: flatbuffers::VOffsetT = 6;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                ProjectRecents { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args ProjectRecentsArgs<'args>,
+            ) -> flatbuffers::WIPOffset<ProjectRecents<'bldr>> {
+                let mut builder = ProjectRecentsBuilder::new(_fbb);
+                if let Some(x) = args.project {
+                    builder.add_project(x);
+                }
+                if let Some(x) = args.index {
+                    builder.add_index(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn index(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(ProjectRecents::VT_INDEX, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn project(&self) -> Option<RecentProject<'a>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<RecentProject>>(
+                            ProjectRecents::VT_PROJECT,
+                            None,
+                        )
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for ProjectRecents<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "index",
+                        Self::VT_INDEX,
+                        true,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<RecentProject>>(
+                        "project",
+                        Self::VT_PROJECT,
+                        false,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct ProjectRecentsArgs<'a> {
+            pub index: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub project: Option<flatbuffers::WIPOffset<RecentProject<'a>>>,
+        }
+        impl<'a> Default for ProjectRecentsArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                ProjectRecentsArgs {
+                    index: None, // required field
+                    project: None,
+                }
+            }
+        }
+
+        pub struct ProjectRecentsBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ProjectRecentsBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_index(&mut self, index: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(ProjectRecents::VT_INDEX, index);
+            }
+            #[inline]
+            pub fn add_project(&mut self, project: flatbuffers::WIPOffset<RecentProject<'b>>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<RecentProject>>(
+                        ProjectRecents::VT_PROJECT,
+                        project,
+                    );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> ProjectRecentsBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                ProjectRecentsBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<ProjectRecents<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, ProjectRecents::VT_INDEX, "index");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for ProjectRecents<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("ProjectRecents");
+                ds.field("index", &self.index());
+                ds.field("project", &self.project());
+                ds.finish()
+            }
+        }
+        pub enum RecentListOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct RecentList<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for RecentList<'a> {
+            type Inner = RecentList<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> RecentList<'a> {
+            pub const VT_ENTRIES: flatbuffers::VOffsetT = 4;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                RecentList { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args RecentListArgs<'args>,
+            ) -> flatbuffers::WIPOffset<RecentList<'bldr>> {
+                let mut builder = RecentListBuilder::new(_fbb);
+                if let Some(x) = args.entries {
+                    builder.add_entries(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn entries(
+                &self,
+            ) -> flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<RecentProject<'a>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<
+                            flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<RecentProject>>,
+                        >>(RecentList::VT_ENTRIES, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for RecentList<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<RecentProject>>,
+                    >>("entries", Self::VT_ENTRIES, true)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct RecentListArgs<'a> {
+            pub entries: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<RecentProject<'a>>>,
+                >,
+            >,
+        }
+        impl<'a> Default for RecentListArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                RecentListArgs {
+                    entries: None, // required field
+                }
+            }
+        }
+
+        pub struct RecentListBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> RecentListBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_entries(
+                &mut self,
+                entries: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<RecentProject<'b>>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(RecentList::VT_ENTRIES, entries);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> RecentListBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                RecentListBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<RecentList<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, RecentList::VT_ENTRIES, "entries");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for RecentList<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("RecentList");
+                ds.field("entries", &self.entries());
+                ds.finish()
+            }
+        }
         pub enum MessageOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -6201,6 +7201,76 @@ pub mod te_xsync {
                     None
                 }
             }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_compile_latex(&self) -> Option<CompileLatex<'a>> {
+                if self.payload_type() == Payload::CompileLatex {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { CompileLatex::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_compiled_latex(&self) -> Option<CompiledLatex<'a>> {
+                if self.payload_type() == Payload::CompiledLatex {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { CompiledLatex::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_project_recents(&self) -> Option<ProjectRecents<'a>> {
+                if self.payload_type() == Payload::ProjectRecents {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { ProjectRecents::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_recent_list(&self) -> Option<RecentList<'a>> {
+                if self.payload_type() == Payload::RecentList {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { RecentList::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_read_source_file(&self) -> Option<ReadSourceFile<'a>> {
+                if self.payload_type() == Payload::ReadSourceFile {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { ReadSourceFile::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for Message<'_> {
@@ -6238,6 +7308,11 @@ pub mod te_xsync {
           Payload::MoveFigure => v.verify_union_variant::<flatbuffers::ForwardsUOffset<MoveFigure>>("Payload::MoveFigure", pos),
           Payload::CropFigure => v.verify_union_variant::<flatbuffers::ForwardsUOffset<CropFigure>>("Payload::CropFigure", pos),
           Payload::DownloadFont => v.verify_union_variant::<flatbuffers::ForwardsUOffset<DownloadFont>>("Payload::DownloadFont", pos),
+          Payload::CompileLatex => v.verify_union_variant::<flatbuffers::ForwardsUOffset<CompileLatex>>("Payload::CompileLatex", pos),
+          Payload::CompiledLatex => v.verify_union_variant::<flatbuffers::ForwardsUOffset<CompiledLatex>>("Payload::CompiledLatex", pos),
+          Payload::ProjectRecents => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ProjectRecents>>("Payload::ProjectRecents", pos),
+          Payload::RecentList => v.verify_union_variant::<flatbuffers::ForwardsUOffset<RecentList>>("Payload::RecentList", pos),
+          Payload::ReadSourceFile => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReadSourceFile>>("Payload::ReadSourceFile", pos),
           _ => Ok(()),
         }
      })?
@@ -6545,6 +7620,56 @@ pub mod te_xsync {
                     }
                     Payload::DownloadFont => {
                         if let Some(x) = self.payload_as_download_font() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::CompileLatex => {
+                        if let Some(x) = self.payload_as_compile_latex() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::CompiledLatex => {
+                        if let Some(x) = self.payload_as_compiled_latex() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::ProjectRecents => {
+                        if let Some(x) = self.payload_as_project_recents() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::RecentList => {
+                        if let Some(x) = self.payload_as_recent_list() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::ReadSourceFile => {
+                        if let Some(x) = self.payload_as_read_source_file() {
                             ds.field("payload", &x)
                         } else {
                             ds.field(

@@ -872,6 +872,8 @@ dependencies = [
  "image",
  "krilla",
  "roxmltree",
+ "serde",
+ "serde_json",
  "tempfile",
  "texsync-ir",
  "texsync-pkg",

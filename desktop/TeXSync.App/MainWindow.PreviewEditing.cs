@@ -36,6 +36,11 @@ public sealed partial class MainWindow
             RequestedTheme = darkTheme && !keepWhitePaper ? ElementTheme.Dark : ElementTheme.Light,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(field, name);
+        field.Resources["TextControlBackgroundFocused"] = paperBackground;
+        field.Resources["TextControlBackgroundPointerOver"] = paperBackground;
+        field.Resources["TextControlBorderBrushFocused"] = transparent;
+        field.Resources["TextControlBorderBrushPointerOver"] = transparent;
+        field.BorderThickness = new Thickness(0);
         ToolTipService.SetToolTip(field, "Cambios en vivo · Esc para restaurar el texto inicial");
         return field;
     }

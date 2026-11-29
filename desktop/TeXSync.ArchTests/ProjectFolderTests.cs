@@ -43,6 +43,32 @@ public sealed class ProjectFolderTests
     }
 
     [Fact]
+    public void ExternalSourceAndItsReferencedGraphicArePreservedInTheWorkspace()
+    {
+        var scratch = Directory.CreateTempSubdirectory("texsync-external-workspace-");
+        try
+        {
+            using var document = new DocumentSession();
+            var imports = Directory.CreateDirectory(Path.Combine(scratch.FullName, "Original"));
+            byte[] graphic = [1, 2, 3];
+            File.WriteAllBytes(Path.Combine(imports.FullName, "diagram.jpg"), graphic);
+            var path = Path.Combine(scratch.FullName, "Proyecto");
+            const string source = "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\\includegraphics{diagram.jpg}\\end{document}\n";
+            document.SaveProject(path, "Fuente original", createWorkspace: true, externalSource: source, resources: imports.FullName);
+            Assert.Equal(source, File.ReadAllText(Path.Combine(path, "documento.tex")));
+            Assert.Equal(graphic, File.ReadAllBytes(Path.Combine(path, "diagram.jpg")));
+            using var reopened = new DocumentSession();
+            var restored = reopened.OpenProject(Path.Combine(path, "proyecto.tsync"));
+            Assert.Equal("Fuente original", restored.Title);
+            Assert.Equal(source, restored.ExternalSource);
+        }
+        finally
+        {
+            scratch.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void ManualPageBreakSurvivesWordLatexAndThePagedRenderer()
     {
         var scratch = Directory.CreateTempSubdirectory("texsync-page-break-");

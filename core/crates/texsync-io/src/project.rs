@@ -11,33 +11,42 @@ const MAGIC: &[u8] = b"TSYNC\r\n\x01";
 const MAX_BYTES: usize = 64 * 1024 * 1024;
 const MAX_TITLE: usize = 1024;
 
-pub fn create_workspace(document: &mut Document, root: &Path, title: &str) -> io::Result<()> {
+pub fn create_workspace(
+    document: &mut Document,
+    root: &Path,
+    title: &str,
+    source: Option<&str>,
+    resources: Option<&Path>,
+) -> io::Result<()> {
     if !root.is_absolute() || is_snapshot_path(root) {
         return Err(storage::invalid("expected a new TeXSync folder"));
     }
     std::fs::create_dir(root)?;
     storage::save_atomic(&root.join(".texsync"), |file| file.write_all(MAGIC))?;
-    save_project(document, root, title)
+    save_project(document, root, title, source, resources)
 }
 
-pub fn save_project(document: &mut Document, path: &Path, title: &str) -> io::Result<()> {
+pub fn save_project(
+    document: &mut Document,
+    path: &Path,
+    title: &str,
+    source: Option<&str>,
+    resources: Option<&Path>,
+) -> io::Result<()> {
     if !path.is_absolute() {
         return Err(storage::invalid("expected an absolute project path"));
     }
-    let workspace = if is_snapshot_path(path) {
-        path.parent().filter(|root| {
-            path.file_name()
-                .is_some_and(|name| name == "proyecto.tsync")
-                && is_workspace(root)
-        })
-    } else {
-        if !is_workspace(path) {
-            return Err(storage::invalid(
-                "choose a new folder for this TeXSync project",
-            ));
-        }
-        Some(path)
-    };
+    let workspace = workspace_root(path);
+    if workspace.is_none() && (!is_snapshot_path(path) || source.is_some()) {
+        return Err(storage::invalid(
+            "La fuente necesita una carpeta de proyecto TeXSync.",
+        ));
+    }
+    if source.is_some_and(|text| text.len() > 4 * 1024 * 1024) {
+        return Err(storage::invalid(
+            "La fuente externa supera el límite de tamaño.",
+        ));
+    }
     let destination = workspace.map(|root| root.join("proyecto.tsync"));
     let destination = destination.as_deref().unwrap_or(path);
     check_path(destination)?;
@@ -67,9 +76,21 @@ pub fn save_project(document: &mut Document, path: &Path, title: &str) -> io::Re
                 storage::save_atomic(&asset, |file| file.write_all(bytes))?;
             }
         }
-        storage::save_atomic(&root.join("documento.tex"), |file| {
-            file.write_all(crate::latex_source(document).as_bytes())
-        })?;
+        let marker = root.join(".texsync-externo");
+        if let Some(source) = source {
+            crate::latex::copy_source_graphics(source, resources, root)?;
+            storage::save_atomic(&root.join("documento.tex"), |file| {
+                file.write_all(source.as_bytes())
+            })?;
+            storage::save_atomic(&marker, |file| file.write_all(MAGIC))?;
+        } else {
+            storage::save_atomic(&root.join("documento.tex"), |file| {
+                file.write_all(crate::latex_source(document).as_bytes())
+            })?;
+            if marker.is_file() {
+                std::fs::remove_file(marker)?;
+            }
+        }
     }
     storage::save_atomic(destination, |file| {
         file.write_all(MAGIC)?;
@@ -110,6 +131,50 @@ pub fn open_project(document: &mut Document, path: &Path) -> io::Result<String> 
         .restore(snapshot)
         .map_err(|_| storage::invalid("invalid document snapshot"))?;
     Ok(title.to_owned())
+}
+
+pub fn project_source(path: &Path) -> io::Result<Option<String>> {
+    let Some(root) = workspace_root(path).filter(|root| root.join(".texsync-externo").is_file())
+    else {
+        return Ok(None);
+    };
+    read_source(&root.join("documento.tex")).map(Some)
+}
+
+pub fn read_source(path: &Path) -> io::Result<String> {
+    if !path.is_absolute()
+        || !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("tex"))
+    {
+        return Err(storage::invalid("Se esperaba un archivo .tex."));
+    }
+    const MAX: usize = 4 * 1024 * 1024;
+    let mut bytes = Vec::new();
+    File::open(path)?
+        .take((MAX + 1) as u64)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > MAX {
+        return Err(storage::invalid("La fuente supera el límite de tamaño."));
+    }
+    String::from_utf8(bytes)
+        .map(|source| source.trim_start_matches('\u{feff}').to_owned())
+        .map_err(storage::invalid)
+}
+
+fn workspace_root(path: &Path) -> Option<&Path> {
+    let root = if is_snapshot_path(path) {
+        if !path
+            .file_name()
+            .is_some_and(|name| name == "proyecto.tsync")
+        {
+            return None;
+        }
+        path.parent()?
+    } else {
+        path
+    };
+    is_workspace(root).then_some(root)
 }
 
 fn is_workspace(path: &Path) -> bool {

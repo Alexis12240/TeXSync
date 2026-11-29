@@ -39,8 +39,15 @@ public sealed partial class MainWindow : Window
         ApplyLayout(LayoutMode.Split);
         ApplyWindowTheme();
         Root.Loaded += (_, _) => LoadOfficeIcons();
+        Root.Loaded += OnLaunchWindow;
         AppWindow.Closing += OnWindowClosing;
         Closed += OnClosed;
+    }
+
+    private void OnLaunchWindow(object sender, RoutedEventArgs args)
+    {
+        Root.Loaded -= OnLaunchWindow;
+        ShowLauncher();
     }
 
     private void WirePane(DocumentPane pane, string side, bool isLeft)
@@ -112,6 +119,19 @@ public sealed partial class MainWindow : Window
         pane.SlideScroll.ViewChanged += (_, args) => OnOpticalZoom(pane, pane.SlideScroll, args);
         pane.PreviousPage.Click += (_, _) => MovePage(pane, -1);
         pane.NextPage.Click += (_, _) => MovePage(pane, 1);
+        pane.ExternalPdfScroll.SizeChanged += (_, args) =>
+            pane.ExternalImage.Width = Math.Clamp(args.NewSize.Width - 28, 1, 850);
+        pane.ExternalShowPdf.Click += (_, _) => pane.View = DocumentView.Pdf;
+        pane.ExternalPreviousPage.Click += (_, _) =>
+        {
+            pane.ExternalPageNumber--;
+            RenderExternalPage(pane);
+        };
+        pane.ExternalNextPage.Click += (_, _) =>
+        {
+            pane.ExternalPageNumber++;
+            RenderExternalPage(pane);
+        };
         pane.PageFit.SelectionChanged += (_, _) => OnPageFitChanged(pane);
         pane.WordRulerButton.Click += (_, _) => SetWordRuler(!showWordRuler);
     }
@@ -172,7 +192,15 @@ public sealed partial class MainWindow : Window
             }
 
             var titleField = new TextBox { Header = "Nombre de la carpeta del proyecto", Text = "Documento sin título", MaxLength = 120 };
-            if (!await ConfirmInsert("Nuevo proyecto", titleField))
+            var templates = new ComboBox
+            {
+                Header = "Plantilla", ItemsSource = new[] { "En blanco", "Informe", "Presentación" }, SelectedIndex = 0,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+            };
+            var form = new StackPanel { Spacing = 9 };
+            form.Children.Add(titleField);
+            form.Children.Add(templates);
+            if (!await ConfirmInsert("Nuevo proyecto", form))
             {
                 return;
             }
@@ -182,9 +210,16 @@ public sealed partial class MainWindow : Window
             {
                 return;
             }
+            var content = templates.SelectedIndex switch
+            {
+                1 => "Introducción\n\nObjetivo\n\nMetodología\n\nResultados\n\nConclusiones",
+                2 => $"{title}\n\nObjetivo\n\nResultados\n\nConclusiones",
+                _ => "",
+            };
             var created = new DocumentSession();
             try
             {
+                created.SetText(content);
                 await Task.Run(() => created.SaveProject(path, title, createWorkspace: true));
             }
             catch
@@ -195,12 +230,19 @@ public sealed partial class MainWindow : Window
             var previous = document;
             document = created;
             previous.Dispose();
-            await ShowWorkingDocument(title, "", path);
+            await ShowWorkingDocument(title, content, path);
             if (closed)
             {
                 return;
             }
-            SetDefaultViews();
+            if (templates.SelectedIndex == 2)
+            {
+                SetViews(DocumentView.Visual, DocumentView.PowerPoint);
+            }
+            else
+            {
+                SetDefaultViews();
+            }
             ApplyLayout(LayoutMode.Split);
             if (LeftPane.View == DocumentView.Latex)
             {
@@ -262,7 +304,9 @@ public sealed partial class MainWindow : Window
 
     private async Task ShowWorkingDocument(string title, string text, string? path = null)
     {
+        HideLauncher();
         showExample = false;
+        ClearExternalCompilation();
         latexDraft = null;
         ResetCodeHistory();
         foreach (var pane in panes)
@@ -272,6 +316,10 @@ public sealed partial class MainWindow : Window
             pane.CodeTargetPath = null;
         }
         projectPath = path;
+        if (path is not null)
+        {
+            RememberWorkspace(path, title, text);
+        }
         workingTitle = title;
         SetTitle(title);
         projectChanged = false;
@@ -318,6 +366,11 @@ public sealed partial class MainWindow : Window
         if (showExample)
         {
             FileStatus.Text = "Abre o crea un documento para exportarlo.";
+            return;
+        }
+        if (externalLatex && extension == ".pdf")
+        {
+            await RunFileOperation(ExportCompiledLatex);
             return;
         }
         if (latexDraft is not null)
@@ -388,6 +441,10 @@ public sealed partial class MainWindow : Window
             if (!closed)
             {
                 FileStatus.Text = error.Message;
+                if (launcherStatus is not null)
+                {
+                    launcherStatus.Text = error.Message;
+                }
             }
         }
         finally
@@ -408,7 +465,7 @@ public sealed partial class MainWindow : Window
     {
         ".docx" => academicElements.All(element => element is not (AcademicElement.Figure or AcademicElement.Citation)),
         ".pptx" => academicCount == 0,
-        ".pdf" => academicElements.All(element => element is not AcademicElement.Citation),
+        ".pdf" => externalLatex || academicElements.All(element => element is not AcademicElement.Citation),
         ".zip" => true,
         _ => false,
     };
@@ -440,6 +497,7 @@ public sealed partial class MainWindow : Window
         reviewTimer?.Stop();
         autoSaveTimer?.Stop();
         latexSyncTimer?.Stop();
+        ClearExternalCompilation();
         foreach (var pane in panes)
         {
             pane.PdfCanvas.RemoveFromVisualTree();

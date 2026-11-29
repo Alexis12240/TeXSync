@@ -168,7 +168,8 @@ public sealed partial class MainWindow
             Root.SizeChanged -= resize;
             Root.Children.Remove(shade);
             settingsOverlay = null;
-            WorkspaceContent.IsEnabled = true;
+            WorkspaceContent.IsEnabled = launcher is null;
+            if (launcher is not null) launcher.IsHitTestVisible = true;
             if (previousFocus?.Focus(FocusState.Programmatic) != true)
             {
                 SettingsButton.Focus(FocusState.Programmatic);
@@ -197,6 +198,7 @@ public sealed partial class MainWindow
         Root.SizeChanged += resize;
         Root.Children.Add(shade);
         WorkspaceContent.IsEnabled = false;
+        if (launcher is not null) launcher.IsHitTestVisible = false;
         ShowPage(activeTab);
         tabs[activeTab].Focus(FocusState.Programmatic);
     }
@@ -345,7 +347,7 @@ public sealed partial class MainWindow
         fontCards.ColumnDefinitions.Add(new ColumnDefinition());
         fontCards.ColumnDefinitions.Add(new ColumnDefinition());
         settings.Children.Add(fontCards);
-        AddFont("Fuente del código LaTeX", codeNames, codeFont, codeSize, 10, 26, @"\frac{a+b}{2}", true);
+        var codeChoice = AddFont("Fuente del código LaTeX", codeNames, codeFont, codeSize, 10, 26, @"\frac{a+b}{2}", true);
         var documentFont = AddFont("Fuente del editor visual", writingNames, writingFont, writingSize, 12, 32,
             "El modelo describe el movimiento del sistema.", false);
         var search = new AutoSuggestBox { PlaceholderText = "Buscar fuentes de Windows", QueryIcon = new SymbolIcon(Symbol.Find) };
@@ -411,6 +413,12 @@ public sealed partial class MainWindow
                     {
                         writingFont = family;
                     }
+                    var selector = source ? codeChoice : documentFont;
+                    if (selector.ItemsSource is string[] names && !names.Contains(family))
+                    {
+                        selector.ItemsSource = names.Append(family).ToArray();
+                    }
+                    selector.SelectedItem = family;
                     ApplyWindowTheme();
                     button.Content = "En uso";
                 }
@@ -655,6 +663,17 @@ public sealed partial class MainWindow
             pane.Editor.Foreground = paperInk;
             pane.Editor.FontFamily = new FontFamily(FontReference(writingFont));
             pane.LastColoredSource = null;
+            if (pane.View == DocumentView.Latex)
+            {
+                pane.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                {
+                    if (!closed && pane.View == DocumentView.Latex)
+                    {
+                        pane.LastColoredSource = null;
+                        ColorCode(pane, CodeText(pane));
+                    }
+                });
+            }
         }
         RefreshWorkspace();
 

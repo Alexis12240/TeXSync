@@ -12,6 +12,7 @@ table ChangeEvent {
   document_text:string;
   project_title:string;
   diagnostic:string;
+  project_source:string;
 }
 
 enum DocumentFormat:uint { Unknown = 0, Docx = 1, Pptx = 2, Pdf = 3, LatexProject = 4 }
@@ -123,7 +124,7 @@ table ApplyLatex {
 }
 
 table OpenProject { path:string (required); }
-table SaveProject { path:string (required); title:string (required); create_workspace:bool; }
+table SaveProject { path:string (required); title:string (required); create_workspace:bool; source:string; resources:string; }
 
 table ReadSlides {}
 table EditSlide { revision:ulong; index:uint; text:string (required); }
@@ -144,8 +145,14 @@ table MoveFigure { revision:ulong; asset:uint; page:uint; x:float; y:float; }
 
 table CropFigure { revision:ulong; asset:uint; left:uint; top:uint; right:uint; bottom:uint; }
 table DownloadFont { family:string (required); cache:string (required); }
+table CompileLatex { source:string (required); resources:string; output:string; }
+table ReadSourceFile { path:string (required); }
+table CompiledLatex { pdf:[ubyte] (fs_vector:"ReadOnlyMemory"); detail:string (required); }
+table RecentProject { path:string (required); title:string (required); preview:string (required); }
+table ProjectRecents { index:string (required); project:RecentProject; }
+table RecentList { entries:[RecentProject] (required); }
 
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont }
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile }
 
 table Message (fs_serializer:"Lazy") {
   payload:Payload (required);

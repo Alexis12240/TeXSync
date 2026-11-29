@@ -75,6 +75,11 @@ public sealed partial class MainWindow
                     latexSyncTimer.Start();
                     return;
                 }
+                if (externalLatex)
+                {
+                    await CompileDraft();
+                    return;
+                }
                 await RunFileOperation(async () =>
                 {
                     try
@@ -86,6 +91,10 @@ public sealed partial class MainWindow
                         latexSyncError = error.Message;
                     }
                 });
+                if (!closed && latexSyncError is not null && latexDraft is { } draft && IsCompleteSource(draft))
+                {
+                    await CompileDraft();
+                }
             };
         }
         latexSyncTimer.Start();
@@ -177,14 +186,17 @@ public sealed partial class MainWindow
 
     private void UpdateCodeActions(DocumentPane pane)
     {
-        pane.CodeActions.Visibility = VisibilityFor(!showExample && latexDraft is not null && latexSyncError is not null);
+        pane.CodeActions.Visibility = VisibilityFor(!showExample && latexDraft is not null && (externalLatex || latexSyncError is not null));
+        pane.ApplyCode.Content = externalLatex ? "Compilar" : "Aplicar";
         pane.Code.IsReadOnly = showExample || fileOperation;
-        pane.ApplyCode.IsEnabled = pane.DiscardCode.IsEnabled = !showExample && !fileOperation && latexDraft is not null;
+        pane.DiscardCode.IsEnabled = !showExample && !fileOperation && latexDraft is not null;
+        pane.ApplyCode.IsEnabled = pane.DiscardCode.IsEnabled && !compilingLatex;
         pane.CodeStatus.Text = showExample ? "Código LaTeX de la tesis · Ejemplo"
             : latexDraft is null ? "documento.tex"
+            : externalLatex ? (compilingLatex ? "Compilando LaTeX…" : compiledSource == latexDraft ? "PDF compilado" : "Revisa la compilación")
             : latexSyncError is null ? "Sincronizando LaTeX…"
             : "La vista conserva la última versión válida";
-        ToolTipService.SetToolTip(pane.CodeStatus, latexDraft is null ? null : latexSyncError);
+        ToolTipService.SetToolTip(pane.CodeStatus, latexDraft is null ? null : externalLatex ? compiledNotice : latexSyncError);
     }
 
     private void OnCodeChanged(DocumentPane pane)
@@ -292,8 +304,17 @@ public sealed partial class MainWindow
         lastCodeWriter = null;
     }
 
-    private async void OnApplyCode(object sender, RoutedEventArgs args) =>
-        await RunFileOperation(ApplyPendingLatexAsync);
+    private async void OnApplyCode(object sender, RoutedEventArgs args)
+    {
+        if (externalLatex)
+        {
+            await CompileDraft();
+        }
+        else
+        {
+            await RunFileOperation(ApplyPendingLatexAsync);
+        }
+    }
 
     private async Task ApplyPendingLatexAsync()
     {
@@ -344,6 +365,7 @@ public sealed partial class MainWindow
             if (await dialog.ShowAsync() == ContentDialogResult.Primary && !closed)
             {
                 latexDraft = null;
+                ClearExternalCompilation();
                 ScheduleLatexSync();
                 ResetCodeHistory();
                 ScheduleAutoSave();

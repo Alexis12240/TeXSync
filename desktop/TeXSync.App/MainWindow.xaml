@@ -34,6 +34,7 @@
                         <FontIcon Glyph="&#xE80F;" FontSize="17"/>
                         <Button.Flyout>
                             <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource WorkspaceMenu}" Placement="BottomEdgeAlignedLeft">
+                                <MenuFlyoutItem Text="Ir a proyectos" Click="OnLauncher"/>
                                 <MenuFlyoutItem Text="Nuevo proyecto" Click="OnNewDocument" KeyboardAcceleratorTextOverride="Ctrl+N">
                                     <MenuFlyoutItem.Icon><SymbolIcon Symbol="Page"/></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
@@ -250,6 +251,7 @@
             </Grid>
         </Border>
         <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="B" Modifiers="Control" Invoked="OnToggleNavigationShortcut"/>
             <KeyboardAccelerator Key="N" Modifiers="Control" Invoked="OnNewShortcut"/>
             <KeyboardAccelerator Key="O" Modifiers="Control" Invoked="OnOpenShortcut"/>
             <KeyboardAccelerator Key="S" Modifiers="Control" Invoked="OnSaveShortcut"/>

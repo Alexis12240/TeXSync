@@ -129,6 +129,12 @@ public sealed partial class MainWindow
         UpdateFooter();
     }
 
+    private void OnToggleNavigationShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        OnToggleNavigation(sender, new RoutedEventArgs());
+    }
+
     private void OnToggleNavigation(object sender, RoutedEventArgs args)
     {
         navigationChosen = true;
@@ -456,6 +462,7 @@ public sealed partial class MainWindow
             RefreshSlides(pane);
         }
         ApplyPaneZoom(pane);
+        RefreshExternalPreview(pane);
         if (!CanFind(pane))
         {
             CloseFind(pane);

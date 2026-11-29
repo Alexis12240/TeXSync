@@ -124,6 +124,7 @@ fn change_response(
             document_text,
             project_title,
             diagnostic,
+            project_source: None,
         },
     );
     finish_message(builder, wire::Payload::ChangeEvent, event.as_union_value())
@@ -267,13 +268,27 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                 Err(message) => change_response(&doc.0, None, None, Some(message)),
             });
         } else if let Some(open) = message.payload_as_open_project() {
-            let title = texsync_io::open_project(&mut doc.0, Path::new(open.path()))
-                .map_err(format_error)?;
-            return Ok(change_response(
-                &doc.0,
-                Some(doc.0.text()),
-                Some(&title),
-                None,
+            let path = Path::new(open.path());
+            let source = texsync_io::project_source(path).map_err(format_error)?;
+            let title = texsync_io::open_project(&mut doc.0, path).map_err(format_error)?;
+            let mut builder = FlatBufferBuilder::new();
+            let text = builder.create_string(doc.0.text());
+            let title = builder.create_string(&title);
+            let source = source.as_ref().map(|value| builder.create_string(value));
+            let frame = wire::ChangeEvent::create(
+                &mut builder,
+                &wire::ChangeEventArgs {
+                    revision: doc.0.revision(),
+                    document_text: Some(text),
+                    project_title: Some(title),
+                    project_source: source,
+                    ..Default::default()
+                },
+            );
+            return Ok(finish_message(
+                builder,
+                wire::Payload::ChangeEvent,
+                frame.as_union_value(),
             ));
         } else if let Some(save) = message.payload_as_save_project() {
             let save_project = if save.create_workspace() {
@@ -281,9 +296,82 @@ pub unsafe extern "C" fn ts_doc_dispatch(
             } else {
                 texsync_io::save_project
             };
-            save_project(&mut doc.0, Path::new(save.path()), save.title()).map_err(format_error)?;
+            let path = Path::new(save.path());
+            save_project(
+                &mut doc.0,
+                path,
+                save.title(),
+                save.source(),
+                save.resources().map(Path::new),
+            )
+            .map_err(format_error)?;
+        } else if let Some(file) = message.payload_as_read_source_file() {
+            let source = texsync_io::read_source(Path::new(file.path())).map_err(format_error)?;
+            return Ok(change_response(&doc.0, Some(&source), None, None));
         } else if let Some(crop) = message.payload_as_crop_figure() {
             academic::crop(&mut doc.0, crop)?;
+        } else if let Some(request) = message.payload_as_project_recents() {
+            let index = Path::new(request.index());
+            if let Some(entry) = request.project() {
+                let project = texsync_io::RecentProject {
+                    path: entry.path().into(),
+                    title: entry.title().chars().take(140).collect(),
+                    preview: entry.preview().chars().take(850).collect(),
+                };
+                texsync_io::remember_project(index, project).map_err(format_error)?;
+            }
+            let mut builder = FlatBufferBuilder::new();
+            let entries = texsync_io::recent_projects(index)
+                .map_err(format_error)?
+                .into_iter()
+                .map(|entry| {
+                    let path = builder.create_string(&entry.path);
+                    let title = builder.create_string(&entry.title);
+                    let preview = builder.create_string(&entry.preview);
+                    wire::RecentProject::create(
+                        &mut builder,
+                        &wire::RecentProjectArgs {
+                            path: Some(path),
+                            title: Some(title),
+                            preview: Some(preview),
+                        },
+                    )
+                })
+                .collect::<Vec<_>>();
+            let entries = builder.create_vector(&entries);
+            let response = wire::RecentList::create(
+                &mut builder,
+                &wire::RecentListArgs {
+                    entries: Some(entries),
+                },
+            );
+            return Ok(finish_message(
+                builder,
+                wire::Payload::RecentList,
+                response.as_union_value(),
+            ));
+        } else if let Some(compile) = message.payload_as_compile_latex() {
+            let compiled = texsync_io::compile_latex(
+                compile.source(),
+                compile.resources().map(Path::new),
+                compile.output().map(Path::new),
+            )
+            .map_err(format_error)?;
+            let mut builder = FlatBufferBuilder::new();
+            let pdf = compiled.pdf.as_ref().map(|pdf| builder.create_vector(pdf));
+            let detail = builder.create_string(&compiled.detail);
+            let frame = wire::CompiledLatex::create(
+                &mut builder,
+                &wire::CompiledLatexArgs {
+                    pdf,
+                    detail: Some(detail),
+                },
+            );
+            return Ok(finish_message(
+                builder,
+                wire::Payload::CompiledLatex,
+                frame.as_union_value(),
+            ));
         } else if let Some(font) = message.payload_as_download_font() {
             texsync_io::download_font(font.family(), Path::new(font.cache()))
                 .map_err(format_error)?;

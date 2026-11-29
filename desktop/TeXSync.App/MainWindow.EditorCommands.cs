@@ -15,19 +15,7 @@ public sealed partial class MainWindow
     {
         AddCodeShortcut(pane, VirtualKey.Z, (_, args) => RestoreCodeHistory(pane, redo: false, args));
         AddCodeShortcut(pane, VirtualKey.Y, (_, args) => RestoreCodeHistory(pane, redo: true, args));
-        AddCodeShortcut(pane, VirtualKey.B, (_, args) =>
-        {
-            args.Handled = true;
-            if (!pane.Code.IsReadOnly)
-            {
-                var selection = pane.Code.Document.Selection;
-                var start = selection.StartPosition;
-                const string prefix = @"\textbf{";
-                selection.GetText(TextGetOptions.UseLf, out var selected);
-                selection.Text = prefix + selected + "}";
-                SelectCode(pane, start + prefix.Length, selected.Length);
-            }
-        });
+        AddCodeShortcut(pane, VirtualKey.B, OnToggleNavigationShortcut);
         AddCodeShortcut(pane, VirtualKey.Space, (_, args) =>
         {
             args.Handled = true;

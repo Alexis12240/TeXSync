@@ -2,6 +2,8 @@ namespace TeXSync.Interop;
 
 public static class DocumentFileName
 {
+    public static string? SourceDirectory(string source) => Path.GetDirectoryName(source);
+
     public static string CreateWorkspacePath(string parent, string title)
     {
         var folderName = Suggest(title);

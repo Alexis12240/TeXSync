@@ -19,7 +19,7 @@ public sealed partial class MainWindow
     private bool autoSaveEnabled;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? autoSaveTimer;
 
-    private bool ProjectHasUnsavedChanges => projectChanged || latexDraft is not null;
+    private bool ProjectHasUnsavedChanges => projectChanged || latexDraft is not null && (!externalLatex || latexDraft != savedExternalSource);
 
     private void MarkProjectChanged()
     {
@@ -102,12 +102,16 @@ public sealed partial class MainWindow
         {
             return false;
         }
-        await Task.Run(() => document.SaveProject(path, workingTitle, createWorkspace: true));
+        var source = externalLatex ? latexDraft : null;
+        await Task.Run(() => document.SaveProject(path, workingTitle, createWorkspace: true, externalSource: source, resources: externalResources));
+        savedExternalSource = source;
         if (closed)
         {
             return false;
         }
         projectPath = path;
+        savedExternalSource = externalLatex ? latexDraft : null;
+        RememberWorkspace(path, workingTitle, externalLatex ? "Fuente LaTeX completa" : document.Render(640).Text);
         projectChanged = false;
         UpdateProjectStatus();
         return true;
@@ -146,6 +150,7 @@ public sealed partial class MainWindow
                 await ShowWorkingDocument(restored.Title, restored.Text, path);
                 SetDefaultViews();
                 ApplyLayout(LayoutMode.Split);
+                RestoreExternalSource(restored.ExternalSource);
                 FileStatus.Text = "Proyecto abierto.";
             }
         });
@@ -163,6 +168,12 @@ public sealed partial class MainWindow
             picker.FileTypeFilter.Add(".docx");
             picker.FileTypeFilter.Add(".dotx");
         }
+        else
+        {
+            picker.FileTypeFilter.Add(".tex");
+            picker.FileTypeFilter.Add(".docx");
+            picker.FileTypeFilter.Add(".pptx");
+        }
         var selected = await picker.PickSingleFileAsync();
         if (closed || selected is null ||
             !await ConfirmReplace(asTemplate ? "¿Crear desde plantilla?" : "¿Abrir otro proyecto?", "Continuar"))
@@ -170,6 +181,31 @@ public sealed partial class MainWindow
             return;
         }
         var path = selected.Path;
+        if (!asTemplate && path.EndsWith(".tex", StringComparison.OrdinalIgnoreCase))
+        {
+            var source = await Task.Run(() => document.ReadSourceFile(path));
+            if (!closed)
+            {
+                var previous = document;
+                document = new DocumentSession();
+                previous.Dispose();
+                await ShowWorkingDocument(DocumentFileName.TitleFromPath(path), "");
+                RestoreExternalSource(source, DocumentFileName.SourceDirectory(path), saved: false);
+            }
+            return;
+        }
+        if (!asTemplate && (path.EndsWith(".docx", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase)))
+        {
+            var text = await Task.Run(() => document.ImportOfficeText(path));
+            if (!closed)
+            {
+                await ShowWorkingDocument(DocumentFileName.TitleFromPath(path), text);
+                SetViews(DocumentView.Visual, path.EndsWith(".docx", StringComparison.OrdinalIgnoreCase) ? DocumentView.Word : DocumentView.PowerPoint);
+                ApplyLayout(LayoutMode.Split);
+                MarkProjectChanged();
+            }
+            return;
+        }
         var fromWord = asTemplate && !path.EndsWith(".tsync", StringComparison.OrdinalIgnoreCase);
         var restored = await Task.Run(() => fromWord
             ? new ProjectDocument(DocumentFileName.TitleFromPath(path), document.ImportOfficeText(path))
@@ -184,6 +220,7 @@ public sealed partial class MainWindow
             SetViews(asTemplate ? DocumentView.Latex : DocumentView.Visual,
                 fromWord ? DocumentView.Word : DocumentView.Pdf);
             ApplyLayout(LayoutMode.Split);
+            RestoreExternalSource(restored.ExternalSource, saved: !asTemplate);
             if (asTemplate)
             {
                 MarkProjectChanged();
@@ -215,7 +252,10 @@ public sealed partial class MainWindow
             FileStatus.Text = "Crea o abre un proyecto para guardarlo.";
             return false;
         }
-        await ApplyPendingLatexAsync();
+        if (!externalLatex)
+        {
+            await ApplyPendingLatexAsync();
+        }
         if (closed)
         {
             return false;
@@ -229,6 +269,23 @@ public sealed partial class MainWindow
             }
             FileStatus.Text = ProjectSavedMessage;
             return true;
+        }
+
+        if (externalLatex && (choosePath || asTemplate))
+        {
+            var folder = await ChooseProjectFolder(workingTitle);
+            if (folder is null) return false;
+            await Task.Run(() => document.SaveProject(folder, workingTitle, createWorkspace: true, externalSource: latexDraft, resources: externalResources));
+            if (!closed && !asTemplate)
+            {
+                projectPath = folder;
+                savedExternalSource = latexDraft;
+                projectChanged = false;
+                RememberWorkspace(folder, workingTitle, "Fuente LaTeX completa");
+                UpdateProjectStatus();
+            }
+            FileStatus.Text = asTemplate ? "Plantilla guardada." : ProjectSavedMessage;
+            return !closed;
         }
 
         var path = projectPath;
@@ -248,7 +305,7 @@ public sealed partial class MainWindow
         try
         {
             var title = workingTitle;
-            await Task.Run(() => document.SaveProject(path, title));
+            await Task.Run(() => document.SaveProject(path, title, externalSource: externalLatex ? latexDraft : null, resources: externalResources));
         }
         finally
         {
@@ -268,6 +325,8 @@ public sealed partial class MainWindow
             return true;
         }
         projectPath = path;
+        savedExternalSource = externalLatex ? latexDraft : null;
+        RememberWorkspace(path, workingTitle, externalLatex ? "Fuente LaTeX completa" : document.Render(640).Text);
         projectChanged = false;
         UpdateProjectStatus();
         FileStatus.Text = ProjectSavedMessage;

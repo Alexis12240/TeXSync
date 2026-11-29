@@ -9,6 +9,9 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 
 use crate::{office, storage};
 
+mod compile;
+pub use compile::compile_latex;
+pub(super) use compile::copy_source_graphics;
 mod edit;
 pub use edit::apply_latex;
 

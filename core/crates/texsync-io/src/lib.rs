@@ -13,12 +13,14 @@ mod office;
 mod pdf;
 mod pptx;
 mod project;
+mod recent;
+pub use recent::{RecentProject, recent_projects, remember_project};
 mod storage;
 
-pub use latex::{apply_latex, export_latex, figure_name, latex_source, save_latex};
+pub use latex::{apply_latex, compile_latex, export_latex, figure_name, latex_source, save_latex};
 pub use pdf::{PdfGlyph, PdfLine, PdfPicture, PdfRaster, export_pdf, save_pdf};
 pub use pptx::{is_slide_text, slide_ranges};
-pub use project::{create_workspace, open_project, save_project};
+pub use project::{create_workspace, open_project, project_source, read_source, save_project};
 pub use texsync_pkg::download_font;
 mod review;
 pub use review::{LatexReviewer, review_latex};

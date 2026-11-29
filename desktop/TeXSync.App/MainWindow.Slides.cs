@@ -141,7 +141,8 @@ public sealed partial class MainWindow
         var original = snapshot.Slides[index];
         var originalText = body.Children[0];
         var field = PreviewTextField(original, 29, "Texto de la diapositiva");
-        field.MinHeight = 45;
+        field.MinHeight = 42;
+        field.FontFamily = new FontFamily("Segoe UI");
         var revision = snapshot.Revision;
         StartPreviewEdit(pane, field, original, () => body.Children[0] = originalText, value =>
         {

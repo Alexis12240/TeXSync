@@ -224,6 +224,25 @@
                     </ScrollViewer>
                 </Grid>
             </Grid>
+            <Grid x:Name="ExternalSourceView" x:FieldModifier="internal" Background="{ThemeResource WorkspaceChrome}" Visibility="Collapsed">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <StackPanel Spacing="5" Padding="12,7">
+                    <TextBlock x:Name="ExternalStatus" x:FieldModifier="internal" TextWrapping="Wrap" FontSize="12"
+                        Foreground="{ThemeResource WorkspaceMuted}" AutomationProperties.LiveSetting="Polite"/>
+                    <Button x:Name="ExternalShowPdf" x:FieldModifier="internal" Content="Ver PDF compilado" Visibility="Collapsed"/>
+                    <StackPanel x:Name="ExternalPdfControls" x:FieldModifier="internal" Orientation="Horizontal"
+                        HorizontalAlignment="Center" Spacing="7">
+                        <Button x:Name="ExternalPreviousPage" x:FieldModifier="internal" Content="‹" AutomationProperties.Name="Página anterior"/>
+                        <TextBlock x:Name="ExternalPageLabel" x:FieldModifier="internal" VerticalAlignment="Center"/>
+                        <Button x:Name="ExternalNextPage" x:FieldModifier="internal" Content="›" AutomationProperties.Name="Página siguiente"/>
+                    </StackPanel>
+                </StackPanel>
+                <ScrollViewer x:Name="ExternalPdfScroll" x:FieldModifier="internal" Grid.Row="1" ZoomMode="Enabled" MinZoomFactor="0.5"
+                    MaxZoomFactor="3" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                    <Image x:Name="ExternalImage" x:FieldModifier="internal" Margin="12" MaxWidth="850"
+                        HorizontalAlignment="Center" VerticalAlignment="Top" Stretch="Uniform" AutomationProperties.Name="PDF compilado"/>
+                </ScrollViewer>
+            </Grid>
         </Grid>
     </Grid>
 </UserControl>

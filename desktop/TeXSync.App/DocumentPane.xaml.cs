@@ -19,6 +19,8 @@ public sealed partial class DocumentPane : UserControl
     internal Dictionary<DocumentView, int> ZoomLevels { get; } = [];
     internal int Zoom => ZoomLevels.GetValueOrDefault(View, 100);
 
+    internal int ExternalPageNumber { get; set; }
+    internal int ExternalPageRequest { get; set; }
     internal uint RequestedPage { get; set; }
     internal PdfPreview? LastPage { get; set; }
     internal Matrix3x2 PdfTransform { get; set; }
