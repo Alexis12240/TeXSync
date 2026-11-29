@@ -38,7 +38,16 @@ public sealed partial class MainWindow
             if (!closed && !pane.Code.IsReadOnly && pane.View == DocumentView.Latex &&
                 original == CodeText(pane) && selection.StartPosition == start && selection.EndPosition == end)
             {
-                selection.SetText(Microsoft.UI.Text.TextSetOptions.None, WithLf(text));
+                var pasted = WithLf(text);
+                // An untouched blank document already contains the generated LaTeX scaffold.
+                var replaceScaffold = !externalLatex && projectPath is null && !ProjectHasUnsavedChanges &&
+                    latexDraft is null && pane.Editor.Text.Length == 0 && IsCompleteSource(pasted);
+                if (replaceScaffold)
+                {
+                    selection.SetRange(0, original.Length);
+                }
+                selection.SetText(Microsoft.UI.Text.TextSetOptions.None, pasted);
+                SelectCode(pane, replaceScaffold ? 0 : selection.EndPosition, 0, focus: false);
             }
         }
         catch (System.Runtime.InteropServices.COMException)

@@ -1,3 +1,4 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Component, Path};
@@ -10,7 +11,8 @@ use image::{Rgb, RgbImage};
 use crate::storage::{invalid, save_atomic};
 
 const MAX_TEX: usize = 4 * 1024 * 1024;
-const MAX_PDF: usize = 32 * 1024 * 1024;
+const MAX_PDF: usize = 128 * 1024 * 1024;
+const MAX_GRAPHICS: usize = 512;
 
 pub struct Compilation {
     pub pdf: Option<Vec<u8>>,
@@ -78,7 +80,7 @@ pub fn compile_latex(
     if output.is_some() && !missing.is_empty() {
         return Ok(Compilation::failure(format!(
             "Agrega estos recursos antes de exportar: {}.",
-            missing.join(", ")
+            missing_graphics_summary(&missing)
         )));
     }
     let transcript = root.join("consola.txt");
@@ -176,9 +178,14 @@ pub fn compile_latex(
     File::open(root.join("documento-externo.pdf"))?
         .take((MAX_PDF + 1) as u64)
         .read_to_end(&mut pdf)?;
-    if pdf.len() > MAX_PDF || !pdf.starts_with(b"%PDF-") {
-        return Err(invalid(format!(
-            "{program} produjo un PDF inválido o demasiado grande."
+    if pdf.len() > MAX_PDF {
+        return Ok(Compilation::failure(
+            "El PDF compilado supera el límite de 128 MiB de TeXSync.",
+        ));
+    }
+    if !pdf.starts_with(b"%PDF-") {
+        return Ok(Compilation::failure(format!(
+            "{program} produjo un PDF inválido."
         )));
     }
     if let Some(path) = output {
@@ -193,8 +200,8 @@ pub fn compile_latex(
     }
     let detail = if !missing.is_empty() {
         format!(
-            "Vista previa con recursos faltantes: {}.",
-            missing.join(", ")
+            "Vista previa con recursos faltantes: {}. Vincula la carpeta que contiene esos archivos.",
+            missing_graphics_summary(&missing)
         )
     } else if references && fast_preview {
         "Vista rápida. Usa Compilar para actualizar las referencias cruzadas.".into()
@@ -213,6 +220,15 @@ pub fn compile_latex(
         package_file: None,
         needs_lua_consent: false,
     })
+}
+
+fn missing_graphics_summary(missing: &[String]) -> String {
+    let shown = missing[..missing.len().min(3)].join(", ");
+    if missing.len() <= 3 {
+        shown
+    } else {
+        format!("{} archivos ({shown}, …)", missing.len())
+    }
 }
 
 fn compiler(source: &str) -> Result<&'static str, String> {
@@ -349,43 +365,9 @@ fn stage_graphics(
         .filter(|path| path.is_dir());
     let destination = destination.canonicalize()?;
     let mut missing = Vec::new();
-    let mut names = std::collections::BTreeSet::new();
-    for (index, next) in source.match_indices(r"\includegraphics").take(128) {
-        let offset = index + next.len();
-        let mut rest = source[offset..].trim_start();
-        if let Some(options) = rest.strip_prefix('[') {
-            let Some((_, after)) = options.split_once(']') else {
-                continue;
-            };
-            rest = after.trim_start();
-        }
-        let Some((name, _)) = rest.strip_prefix('{').and_then(|rest| rest.split_once('}')) else {
-            continue;
-        };
-        let relative = Path::new(name);
-        if !relative
-            .components()
-            .all(|part| matches!(part, Component::Normal(_)))
-            || !relative.extension().is_some_and(|extension| {
-                ["png", "jpg", "jpeg", "pdf"]
-                    .iter()
-                    .any(|known| extension.eq_ignore_ascii_case(known))
-            })
-        {
-            continue;
-        }
-        if name.contains(':') || name.chars().any(char::is_control) {
-            continue;
-        }
-        if name.contains('#') {
-            if let Some(root) = &resources {
-                include_parameterized_graphics(root, relative, &mut names);
-            }
-        } else {
-            names.insert(name.to_owned());
-        }
-    }
-    for name in names.into_iter().take(128) {
+    let names = referenced_graphics(source, resources.as_deref());
+    let mut placeholders = BTreeMap::new();
+    for name in names.into_iter().take(MAX_GRAPHICS) {
         let relative = Path::new(&name);
         let target = destination.join(relative);
         if target.is_file() {
@@ -412,35 +394,151 @@ fn stage_graphics(
         if let Some(asset) = asset {
             fs::copy(asset, target)?;
         } else {
-            let is_pdf = relative
+            let format = relative
                 .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"));
+                .and_then(|value| value.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
             missing.push(name);
             if !substitute {
                 continue;
             }
-            if is_pdf {
-                fs::write(target, crate::pdf::missing_picture()?)?;
-                continue;
-            }
-            let image = RgbImage::from_fn(640, 420, |x, y| {
-                if x < 3 || y < 3 || x > 636 || y > 416 || (x / 20 + y / 20) % 2 == 0 {
-                    Rgb([223, 227, 232])
+            if let Some(template) = placeholders.get(&format) {
+                fs::copy(template, &target)?;
+            } else {
+                if format == "pdf" {
+                    fs::write(&target, crate::pdf::missing_picture()?)?;
                 } else {
-                    Rgb([242, 244, 246])
+                    let image = RgbImage::from_fn(320, 210, |x, y| {
+                        if (x / 10 + y / 10) % 2 == 0 {
+                            Rgb([223, 227, 232])
+                        } else {
+                            Rgb([242, 244, 246])
+                        }
+                    });
+                    image.save(&target).map_err(invalid)?;
                 }
-            });
-            image.save(target).map_err(invalid)?;
+                placeholders.insert(format, target);
+            }
         }
     }
     Ok(missing)
 }
 
-fn include_parameterized_graphics(
-    root: &Path,
-    pattern: &Path,
-    names: &mut std::collections::BTreeSet<String>,
-) {
+fn referenced_graphics(source: &str, resources: Option<&Path>) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    let mut image_macros = BTreeMap::<&str, BTreeSet<usize>>::new();
+    for (command, rest) in latex_commands(source) {
+        if command == "includegraphics" {
+            if let Some(path) = graphics_argument(rest) {
+                add_graphics_path(path, resources, &mut names);
+            }
+        } else if matches!(command, "newcommand" | "renewcommand" | "providecommand") {
+            let Some((name, rest)) = group_prefix(rest.trim_start_matches('*'), '{', '}') else {
+                continue;
+            };
+            let Some(name) = name.trim().strip_prefix('\\') else {
+                continue;
+            };
+            let Some((_, rest)) = group_prefix(rest, '[', ']') else {
+                continue;
+            };
+            let Some((body, _)) = group_prefix(rest, '{', '}') else {
+                continue;
+            };
+            let arguments: BTreeSet<_> = latex_commands(body)
+                .filter(|(tag, _)| *tag == "includegraphics")
+                .filter_map(|(_, rest)| graphics_argument(rest))
+                .filter_map(|value| value.strip_prefix('#')?.parse::<usize>().ok())
+                .filter(|index| (1..=9).contains(index))
+                .collect();
+            if !arguments.is_empty() {
+                image_macros.insert(name, arguments);
+            }
+        }
+    }
+    if !image_macros.is_empty() {
+        for (command, mut rest) in latex_commands(source) {
+            let Some(arguments) = image_macros.get(command) else {
+                continue;
+            };
+            if let Some(last) = arguments.last() {
+                for index in 1..=*last {
+                    let Some((path, after)) = group_prefix(rest, '{', '}') else {
+                        break;
+                    };
+                    if arguments.contains(&index) {
+                        add_graphics_path(path, resources, &mut names);
+                    }
+                    rest = after;
+                }
+            }
+        }
+    }
+    names
+}
+
+fn latex_commands(source: &str) -> impl Iterator<Item = (&str, &str)> {
+    source.match_indices('\\').filter_map(|(offset, _)| {
+        let tail = &source[offset + 1..];
+        let rest = tail.trim_start_matches(|ch: char| ch.is_ascii_alphabetic() || ch == '@');
+        (tail.len() != rest.len()).then(|| (&tail[..tail.len() - rest.len()], rest))
+    })
+}
+
+fn group_prefix(input: &str, open: char, close: char) -> Option<(&str, &str)> {
+    let body = input.trim_start().strip_prefix(open)?;
+    let mut depth = 1;
+    let mut escaped = false;
+    for (index, ch) in body.char_indices() {
+        if escaped {
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else if ch == open {
+            depth += 1;
+        } else if ch == close {
+            depth -= 1;
+            if depth == 0 {
+                return Some((&body[..index], &body[index + ch.len_utf8()..]));
+            }
+        }
+    }
+    None
+}
+
+fn graphics_argument(input: &str) -> Option<&str> {
+    let start = input.trim_start_matches('*');
+    let rest = group_prefix(start, '[', ']').map_or(start, |(_, rest)| rest);
+    group_prefix(rest, '{', '}').map(|(path, _)| path.trim())
+}
+
+fn add_graphics_path(name: &str, resources: Option<&Path>, names: &mut BTreeSet<String>) {
+    let relative = Path::new(name);
+    if names.len() >= MAX_GRAPHICS
+        || name.contains(':')
+        || name.chars().any(char::is_control)
+        || !relative
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+        || !relative.extension().is_some_and(|extension| {
+            ["png", "jpg", "jpeg", "pdf"]
+                .iter()
+                .any(|known| extension.eq_ignore_ascii_case(known))
+        })
+    {
+        return;
+    }
+    if name.contains('#') {
+        if let Some(root) = resources {
+            include_parameterized_graphics(root, relative, names);
+        }
+    } else {
+        names.insert(name.to_owned());
+    }
+}
+
+fn include_parameterized_graphics(root: &Path, pattern: &Path, names: &mut BTreeSet<String>) {
     let Some((directory, prefix, suffix)) = pattern.parent().and_then(|directory| {
         let (prefix, rest) = pattern.file_name()?.to_str()?.split_once('#')?;
         let (number, suffix) = rest.split_at_checked(1)?;
@@ -459,6 +557,9 @@ fn include_parameterized_graphics(
     };
     if let Ok(entries) = fs::read_dir(folder) {
         for entry in entries.take(256).flatten() {
+            if names.len() >= MAX_GRAPHICS {
+                break;
+            }
             let file = entry.file_name();
             if file.to_str().is_some_and(|file| {
                 file.starts_with(prefix)
@@ -516,6 +617,22 @@ mod tests {
                 .unwrap()
                 .starts_with(b"%PDF-")
         );
+    }
+
+    #[test]
+    fn stages_more_than_128_images_passed_through_a_wrapper() {
+        let output = tempfile::tempdir().unwrap();
+        let mut source = String::from(
+            r"\newcommand{\Photo}[2]{\begin{center}\includegraphics[height=#2]{#1}\end{center}}",
+        );
+        for index in 0..132 {
+            source.push_str(&format!("\n\\Photo{{recursos/{index:03}.jpg}}{{8cm}}"));
+        }
+        source.push_str("\n\\Photo{../outside.jpg}{8cm}");
+        let missing = stage_graphics(&source, None, output.path(), true).unwrap();
+        assert_eq!(missing.len(), 132);
+        assert!(output.path().join("recursos/131.jpg").is_file());
+        assert!(!missing.iter().any(|path| path.contains("outside")));
     }
 
     #[test]

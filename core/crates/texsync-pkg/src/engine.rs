@@ -185,6 +185,7 @@ pub fn package_for_missing_file(filename: &str) -> Option<&'static str> {
     match filename {
         "tikz.sty" | "pgf.sty" | "pgfcore.sty" => Some("pgf"),
         "booktabs.sty" => Some("booktabs"),
+        "xurl.sty" => Some("xurl"),
         "siunitx.sty" => Some("siunitx"),
         "enumitem.sty" => Some("enumitem"),
         "mathtools.sty" => Some("mathtools"),

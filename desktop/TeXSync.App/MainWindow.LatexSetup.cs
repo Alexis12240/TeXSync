@@ -80,6 +80,10 @@ public sealed partial class MainWindow
             if (!closed && engineIssue is null)
             {
                 FileStatus.Text = packageFile is null ? "Motor LaTeX listo." : "Paquete agregado.";
+                if (packageFile is not null)
+                {
+                    failedAutomaticPackages.Remove(packageFile);
+                }
                 missingLatexPackage = null;
                 retryCompilation = externalLatex && latexDraft is not null;
             }

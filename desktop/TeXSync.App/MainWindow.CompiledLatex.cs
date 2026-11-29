@@ -24,6 +24,7 @@ public sealed partial class MainWindow
     private ILookup<uint, LatexSourcePosition> compiledPositions = Array.Empty<LatexSourcePosition>().ToLookup(point => point.Page);
     private string compiledNotice = "";
     private int compilationGeneration;
+    private readonly HashSet<string> failedAutomaticPackages = new(StringComparer.Ordinal);
 
     private async void OnLinkLatexResources(object sender, RoutedEventArgs args)
     {
@@ -66,12 +67,8 @@ public sealed partial class MainWindow
         }
         try
         {
-            var result = await Task.Run(() =>
-            {
-                using var engine = new DocumentSession();
-                return engine.CompileLatexSource(source, resources, allowLua: luaEnabled, fastPreview: fastPreview);
-            });
-            if (closed || generation != compilationGeneration || latexDraft != source)
+            var result = await CompileExternalAsync(source, resources, null, luaEnabled, fastPreview, generation);
+            if (result is null || closed || generation != compilationGeneration || latexDraft != source)
             {
                 return;
             }
@@ -172,6 +169,7 @@ public sealed partial class MainWindow
         compiledPositions = Array.Empty<LatexSourcePosition>().ToLookup(point => point.Page);
         compiledNotice = "";
         missingLatexPackage = null;
+        failedAutomaticPackages.Clear();
         allowLua = needsLuaConsent = false;
         foreach (var pane in panes)
         {
@@ -366,6 +364,59 @@ public sealed partial class MainWindow
         }
     }
 
+    private async Task<LatexCompilation?> CompileExternalAsync(string source, string? resources, string? output,
+        bool luaEnabled, bool fastPreview, int generation)
+    {
+        var installedThisRun = new HashSet<string>(StringComparer.Ordinal);
+        while (!closed && compilationGeneration == generation && latexDraft == source)
+        {
+            var result = await Task.Run(() =>
+            {
+                using var engine = new DocumentSession();
+                return engine.CompileLatexSource(source, resources, output, luaEnabled, fastPreview);
+            });
+            if (closed || compilationGeneration != generation || latexDraft != source)
+            {
+                return null;
+            }
+            if (result.PackageFile is not { } package || failedAutomaticPackages.Contains(package) ||
+                latexEngine is { CanInstallPackages: false })
+            {
+                return result;
+            }
+            if (!installedThisRun.Add(package))
+            {
+                failedAutomaticPackages.Add(package);
+                return result;
+            }
+
+            compiledNotice = FileStatus.Text = $"Preparando el paquete LaTeX para {package}…";
+            if (output is null)
+            {
+                foreach (var pane in panes)
+                {
+                    RefreshExternalPreview(pane);
+                }
+            }
+            var prepared = await Task.Run(() =>
+            {
+                using var engine = new DocumentSession();
+                return engine.InstallLatexPackage(package);
+            });
+            if (closed || compilationGeneration != generation)
+            {
+                return null;
+            }
+            latexEngine = prepared;
+            if (prepared.Error is { } error)
+            {
+                failedAutomaticPackages.Add(package);
+                return result with { Detail = $"{result.Detail} {error}" };
+            }
+        }
+        return null;
+    }
+
     private async Task ExportCompiledLatex()
     {
         if (latexDraft is not { } source)
@@ -381,12 +432,9 @@ public sealed partial class MainWindow
         {
             return;
         }
-        var result = await Task.Run(() =>
-        {
-            using var engine = new DocumentSession();
-            return engine.CompileLatexSource(source, resources, selected.Path, luaEnabled);
-        });
-        if (!closed)
+        var result = await CompileExternalAsync(source, resources, selected.Path, luaEnabled, fastPreview: false,
+            compilationGeneration);
+        if (!closed && result is not null)
         {
             FileStatus.Text = result.Pdf is null ? result.Detail : "PDF compilado exportado.";
         }
