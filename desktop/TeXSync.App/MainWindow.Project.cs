@@ -113,6 +113,12 @@ public sealed partial class MainWindow
             FileStatus.Text = "Crea o abre un proyecto para guardarlo.";
             return false;
         }
+        await ApplyPendingLatexAsync();
+        if (closed)
+        {
+            return false;
+        }
+
         var path = projectPath;
         if (choosePath || path is null)
         {
@@ -129,11 +135,6 @@ public sealed partial class MainWindow
         UpdateProjectStatus();
         try
         {
-            await ApplyPendingLatexAsync();
-            if (closed)
-            {
-                return false;
-            }
             var title = workingTitle;
             await Task.Run(() => document.SaveProject(path, title));
         }

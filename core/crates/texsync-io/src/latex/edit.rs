@@ -14,10 +14,12 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
     }
     let source = source.replace("\r\n", "\n").replace('\r', "\n");
     let order = block_order(document);
+    let tail = source_tail(document, &order);
     let mut remaining = source
+        .trim_end_matches('\n')
         .strip_prefix(PREAMBLE)
         .ok_or("Conserva el preámbulo generado. Edita a partir de la primera línea del cuerpo.")?
-        .strip_suffix(&source_tail(document, &order))
+        .strip_suffix(tail.trim_end_matches('\n'))
         .ok_or("Conserva el cierre del documento y la bibliografía generada.")?;
 
     let mut text = String::new();

@@ -133,7 +133,7 @@ public sealed class WorkingProjectTests
         Assert.Equal(original, document.ReadLatexSource());
         var edited = original.Source.Replace("Resultado", "Medición", StringComparison.Ordinal)
             .Replace("E=mc^{2}", @"\frac{\pi}{x_3}", StringComparison.Ordinal);
-        Assert.Equal("Área & forma.\nMedición\tfinal.", document.ApplyLatex(original.Revision, edited));
+        Assert.Equal("Área & forma.\nMedición\tfinal.", document.ApplyLatex(original.Revision, edited.TrimEnd('\n')));
         var formula = Assert.IsType<AcademicElement.Fraction>(document.ReadAcademicElements()[1]);
         Assert.Equal("π", formula.Numerator);
         Assert.Equal("x₃", formula.Denominator);
