@@ -33,11 +33,13 @@ dotnet test --configuration Release --no-build
 
 El esquema FlatBuffers se comparte entre Rust y C#. MSBuild genera C# durante la compilación. Para regenerar el código Rust tras cambiar el esquema, usa el comando `protocol` de `TeXSync.Tools.exe` con `flatc` 25.2.10.
 
-## Primer lote de Fase 2
+## Avance de Fase 2
 
-**Abrir texto de Office** importa el cuerpo de un `.docx` o el texto de un `.pptx` en el orden de sus diapositivas, con una línea en blanco entre ellas. **Exportar texto** genera un `.docx` o un `.pptx`. En la salida a PowerPoint, una línea en blanco separa las diapositivas y cada diapositiva contiene texto editable en formato 16:9. Los estilos, las imágenes y la estructura de tablas o diapositivas del documento importado quedan en el archivo original.
+El launcher permite crear proyectos, abrir recientes e importar Word o PowerPoint. Los proyectos organizan archivos y figuras en una carpeta. El editor combina vistas de LaTeX, Word, PowerPoint y PDF. La importación conserva contenido estructurado que TeXSync admite, como tablas e imágenes. Las construcciones LaTeX que exceden el modelo editable se pueden consultar en la salida compilada.
 
-La **vista previa PDF** pagina el texto en A4. Haz clic en una línea para editar su contenido y usa los botones de página para recorrer el documento. **Exportar texto → Documento PDF** genera un PDF vectorial y seleccionable con la misma paginación. Este flujo utiliza la fuente Georgia de Windows y, si falta algún carácter en la fuente, conserva el archivo de destino y muestra el error.
+Para compilar fuentes LaTeX completas, TeXSync detecta un motor local o permite instalar una base de TinyTeX. La [decisión de preparación del motor](docs/adr/ADR-0016-motor-latex-y-preparacion.md) describe la instalación y la ampliación por paquetes.
+
+Las referencias de interfaz están disponibles en los prototipos [v3](docs/design/TeXSync_UI_Prototype_v3rev.html), [v4](docs/design/texsync_prototipo_interactivo_v4_temas_oscuros_y_fuentes.html) y [v5](docs/design/texsync_prototipo_interactivo_v5_launcher_editor.html). Los recursos de marca y sus usos se documentan en el [paquete de iconos](texsync-icon-pack/ICON_USAGE.md).
 
 ## Inicio de Fase 3
 
@@ -54,4 +56,4 @@ dotnet build tools/TeXSync.Tools -c Release /warnaserror
 
 La herramienta comprueba la arquitectura, el protocolo generado, Cargo, Clippy, formato, dependencias y las pruebas de WinUI y del ABI. Usa Rust, .NET, `flatc` 25.2.10 y `cargo-deny` ya disponibles. Si alguna herramienta está fuera del PATH, indica su ruta con `--flatc` o `--cargo-deny`.
 
-La [especificación técnica v1.2](docs/architecture/TeXSync_Arquitectura.tex) está disponible también en [PDF](docs/architecture/Texsync%20Arquitectura.pdf). Consulta [AGENTS.md](AGENTS.md) para las reglas de implementación y el [ADR del FFI v1](docs/adr/ADR-0001-contrato-binario-ffi-v1.md) para la decisión del puente Rust/C#.
+La [especificación técnica v1.2](docs/architecture/TeXSync_Arquitectura.tex) está disponible también en [PDF](docs/architecture/TeXSync_Arquitectura.pdf). Consulta [AGENTS.md](AGENTS.md) para las reglas de implementación y el [ADR del FFI v1](docs/adr/ADR-0001-contrato-binario-ffi-v1.md) para la decisión del puente Rust/C#.

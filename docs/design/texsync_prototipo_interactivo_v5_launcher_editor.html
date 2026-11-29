@@ -1,0 +1,1925 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TeXSync — Prototipo Interactivo v5 (Launcher + Editor)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600&family=Source+Code+Pro:wght@400;500&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-chrome: #F6F7F9;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #EEF0F4;
+      --bg-bar: #FAFBFD;
+      --border-hairline: #E2E5EC;
+      --text-primary: #18181B;
+      --text-secondary: #52525B;
+      --text-muted: #8B92A0;
+      --accent-primary: #1E40AF;
+      --accent-hover: #1D4ED8;
+      --accent-soft: rgba(30, 64, 175, 0.11);
+      --paper-bg: #FFFFFF;
+      --paper-ink: #18181B;
+      --paper-sub: #3F3F46;
+      --paper-border: #E2E5EC;
+      --doc-font-size: 13.5px;
+      --code-font-size: 12.5px;
+      --font-ui: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      --font-doc: 'Source Serif 4', Georgia, serif;
+      --font-code: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      --code-ligatures: normal;
+    }
+    /* Sepia: lectura cálida */
+    [data-theme="sepia"] {
+      --bg-chrome: #F3EFE6;
+      --bg-surface: #FBF8F1;
+      --bg-subtle: #EAE3D5;
+      --bg-bar: #F7F3EA;
+      --border-hairline: #DFD7C8;
+      --text-primary: #2B2620;
+      --text-secondary: #5F574D;
+      --text-muted: #8C8275;
+      --paper-bg: #FCF9F2;
+      --paper-ink: #26211B;
+      --paper-sub: #4E473E;
+      --paper-border: #DFD7C8;
+    }
+    /* Oscuro 1: Carbón Cálido (neutro sin tinte azul, estilo Notion/Linear) */
+    [data-theme="charcoal"] {
+      --bg-chrome: #19191B;
+      --bg-surface: #202023;
+      --bg-subtle: #2A2A2E;
+      --bg-bar: #1C1C1F;
+      --border-hairline: #313136;
+      --text-primary: #E4E4E7;
+      --text-secondary: #A1A1AA;
+      --text-muted: #71717A;
+      --paper-bg: #232327;
+      --paper-ink: #E4E4E7;
+      --paper-sub: #C4C4CC;
+      --paper-border: #34343A;
+    }
+    /* Oscuro 2: Pizarra Mate (bajo contraste relajado, estilo Nord/Atom) */
+    [data-theme="slate"] {
+      --bg-chrome: #1F2329;
+      --bg-surface: #262B33;
+      --bg-subtle: #313742;
+      --bg-bar: #22272E;
+      --border-hairline: #383F4B;
+      --text-primary: #D8DEE9;
+      --text-secondary: #9AA5B8;
+      --text-muted: #6E788A;
+      --paper-bg: #2A303A;
+      --paper-ink: #DCE2EC;
+      --paper-sub: #B8C2D1;
+      --paper-border: #3B4352;
+    }
+    /* Oscuro 3: Noche Cálida (tono espresso/piedra, cero fatiga por luz azul) */
+    [data-theme="espresso"] {
+      --bg-chrome: #1B1918;
+      --bg-surface: #23201E;
+      --bg-subtle: #2E2A27;
+      --bg-bar: #1F1C1A;
+      --border-hairline: #3A3531;
+      --text-primary: #E7E2DC;
+      --text-secondary: #A89F96;
+      --text-muted: #7A726A;
+      --paper-bg: #262320;
+      --paper-ink: #EAE4DD;
+      --paper-sub: #C7BEB5;
+      --paper-border: #3D3733;
+    }
+    /* Opción de mantener hoja blanca como papel real en cualquier tema oscuro */
+    [data-is-dark="true"][data-keep-white-paper="true"] {
+      --paper-bg: #FFFFFF;
+      --paper-ink: #18181B;
+      --paper-sub: #3F3F46;
+      --paper-border: #E2E5EC;
+    }
+
+    body {
+      font-family: var(--font-ui);
+      background-color: var(--bg-chrome);
+      color: var(--text-primary);
+      overflow: hidden;
+      transition: background-color 180ms ease, color 180ms ease;
+    }
+    .th-chrome { background-color: var(--bg-chrome); }
+    .th-surface { background-color: var(--bg-surface); }
+    .th-subtle { background-color: var(--bg-subtle); }
+    .th-bar { background-color: var(--bg-bar); }
+    .th-border { border-color: var(--border-hairline); }
+    .th-text { color: var(--text-primary); }
+    .th-sub { color: var(--text-secondary); }
+    .th-muted { color: var(--text-muted); }
+    .th-accent-bg { background-color: var(--accent-primary); }
+    .th-accent-bg:hover { background-color: var(--accent-hover); }
+    .th-accent-text { color: var(--accent-primary); }
+    .th-accent-soft { background-color: var(--accent-soft); }
+    .th-hover:hover { background-color: var(--bg-subtle); }
+
+    .font-doc-live { font-family: var(--font-doc); }
+    .font-code-live {
+      font-family: var(--font-code);
+      font-size: var(--code-font-size);
+      font-variant-ligatures: var(--code-ligatures);
+    }
+
+    .paper-sheet {
+      background-color: var(--paper-bg);
+      color: var(--paper-ink);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12), 0 0 0 1px var(--paper-border);
+    }
+    .preview-editable {
+      border-radius: 4px;
+      transition: outline-color 120ms ease;
+    }
+    .preview-editable:hover {
+      outline: 1.5px dashed var(--accent-primary);
+      outline-offset: 3px;
+    }
+    .preview-editable:focus, .preview-selected {
+      outline: 2px solid var(--accent-primary) !important;
+      outline-offset: 3px;
+    }
+    #split-divider {
+      width: 6px; cursor: col-resize; background: transparent;
+      position: relative; flex-shrink: 0; z-index: 20;
+    }
+    #split-divider::after {
+      content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 1px;
+      background: var(--border-hairline); transition: background 120ms ease, width 120ms ease;
+    }
+    #split-divider:hover::after, #split-divider.dragging::after {
+      background: var(--accent-primary); width: 2px;
+    }
+    .live-pointer {
+      position: absolute; pointer-events: none; z-index: 35;
+      transition: left 900ms cubic-bezier(0.22, 1, 0.36, 1), top 900ms cubic-bezier(0.22, 1, 0.36, 1), opacity 250ms ease;
+      will-change: left, top;
+    }
+    .live-pointer-tag {
+      margin-left: 12px; margin-top: -4px; padding: 1px 7px; border-radius: 999px;
+      font-size: 11px; font-weight: 500; color: #FFFFFF; white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+    }
+    .ts-switch {
+      width: 36px; height: 20px; border-radius: 999px;
+      background: var(--border-hairline); position: relative;
+      transition: background 150ms ease; cursor: pointer; flex-shrink: 0;
+    }
+    .ts-switch[aria-checked="true"] { background: var(--accent-primary); }
+    .ts-switch::after {
+      content: ''; position: absolute; top: 2px; left: 2px;
+      width: 16px; height: 16px; border-radius: 999px; background: #FFFFFF;
+      transition: transform 150ms ease; box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+    }
+    .ts-switch[aria-checked="true"]::after { transform: translateX(16px); }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(139, 146, 160, 0.42); border-radius: 999px; }
+
+    /* Editorial Gradient-Reveal Welcome Screen (inspired by atmospheric editorial motion) */
+    .editorial-launcher {
+      background-color: var(--bg-surface);
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      overflow: hidden;
+    }
+    /* Soft lingering atmospheric gradient mist at top edge */
+    .editorial-mist-top {
+      position: absolute;
+      top: -130px;
+      left: -10%;
+      right: -10%;
+      height: 230px;
+      background: radial-gradient(ellipse 65% 85% at 50% 0%, rgba(16, 24, 40, 0.88) 0%, rgba(30, 64, 175, 0.30) 48%, transparent 78%);
+      filter: blur(36px);
+      pointer-events: none;
+      z-index: 1;
+      transition: opacity 700ms ease;
+    }
+    [data-is-dark="true"] .editorial-mist-top {
+      background: radial-gradient(ellipse 65% 85% at 50% 0%, rgba(37, 99, 235, 0.28) 0%, rgba(15, 118, 110, 0.16) 45%, transparent 78%);
+    }
+    /* Animated Gradient Reveal Veil on open (unhurried, atmospheric ~2.7s welcome) */
+    .reveal-veil {
+      position: absolute;
+      inset: -18% -14% -28% -14%;
+      z-index: 50;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 110% 85% at 50% 38%, #0B0F17 0%, #111D33 48%, rgba(30, 64, 175, 0.52) 76%, rgba(30, 64, 175, 0) 100%);
+      filter: blur(34px);
+      transform: translateY(0%);
+      opacity: 1;
+      animation: editorialReveal 2.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes editorialReveal {
+      0%   { transform: translateY(0%); opacity: 1; }
+      24%  { transform: translateY(0%); opacity: 1; }
+      58%  { transform: translateY(-34%); opacity: 0.94; }
+      100% { transform: translateY(-118%); opacity: 0; }
+    }
+    .reveal-welcome-mark {
+      position: absolute;
+      inset: 0;
+      z-index: 55;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: #F8FAFC;
+      animation: welcomeMarkFade 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes welcomeMarkFade {
+      0%   { opacity: 0; transform: translateY(8px); }
+      22%  { opacity: 1; transform: translateY(0); }
+      62%  { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(-18px); }
+    }
+    .reveal-content {
+      animation: editorialFadeUp 1.25s cubic-bezier(0.22, 1, 0.36, 1) 0.95s both;
+    }
+    @keyframes editorialFadeUp {
+      from { opacity: 0; transform: translateY(18px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .editorial-row {
+      border-bottom: 1px solid var(--border-hairline);
+      transition: background-color 160ms ease, padding-left 160ms ease;
+    }
+    .editorial-row:hover {
+      background-color: var(--bg-chrome);
+    }
+    .editorial-row-active {
+      background-color: var(--bg-chrome);
+      box-shadow: inset 2.5px 0 0 var(--accent-primary);
+    }
+    .editorial-paper {
+      background-color: var(--paper-bg);
+      color: var(--paper-ink);
+      box-shadow: 0 22px 50px rgba(15, 23, 42, 0.09), 0 1px 3px rgba(15, 23, 42, 0.05), 0 0 0 1px var(--paper-border);
+      transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .editorial-paper:hover { transform: translateY(-3px); }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col select-none" data-theme="light" data-is-dark="false" data-keep-white-paper="true">
+
+  <!-- WELCOME LAUNCHER OVERLAY (Editorial Gradient-Reveal Screen) -->
+  <div id="launcher-view" class="editorial-launcher flex flex-col">
+    <!-- Atmospheric top mist & animated entrance veil -->
+    <div class="editorial-mist-top"></div>
+    <div id="reveal-veil" class="reveal-veil"></div>
+    <div id="reveal-welcome-mark" class="reveal-welcome-mark">
+      <div class="font-doc-live text-[28px] sm:text-[34px] tracking-tight font-normal text-white/95">TeXSync</div>
+      <div class="text-[12px] tracking-widest uppercase text-white/60">Bienvenido</div>
+    </div>
+
+    <!-- Main Centered Editorial Container -->
+    <div class="reveal-content relative z-10 flex-1 flex flex-col max-w-[1120px] w-full mx-auto px-6 sm:px-12 py-7 min-h-0 overflow-hidden">
+
+      <!-- Quiet Top Navigation (no heavy bar or box) -->
+      <div class="flex items-center justify-between shrink-0 mb-8">
+        <div class="flex items-center gap-2.5">
+          <img src="data:image/png;base64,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" alt="TeXSync" class="w-8 h-8 object-contain" />
+          <span class="text-[15px] font-semibold th-text tracking-tight">TeXSync</span>
+        </div>
+        <div class="flex items-center gap-5 text-[13px] th-sub">
+          <button id="launcher-btn-open" type="button" class="hover:opacity-75 transition-opacity">Abrir archivo</button>
+          <button id="launcher-btn-theme" type="button" class="hover:opacity-75 transition-opacity">Temas y fuentes</button>
+          <button id="launcher-replay-intro" type="button" class="hidden sm:inline text-[12px] th-muted hover:opacity-80 transition-opacity" title="Repetir transición de bienvenida">Ver intro</button>
+        </div>
+      </div>
+
+      <!-- Two-Tone Editorial Hero Row (inspired by the reference video) -->
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-7 border-b th-border shrink-0">
+        <div>
+          <h1 class="font-doc-live text-[32px] sm:text-[40px] leading-[1.08] tracking-tight font-normal th-text">
+            Tus documentos,<br/>
+            <span class="th-muted">listos para entregar.</span>
+          </h1>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <button id="launcher-btn-new" type="button"
+            class="px-5 py-2.5 rounded-full text-[13px] font-medium text-white bg-[#18181B] hover:opacity-90 transition-opacity shadow-sm">
+            + Nuevo proyecto
+          </button>
+        </div>
+      </div>
+
+      <!-- Inline New Project Creator (clean slide-down drawer) -->
+      <form id="launcher-new-form" class="hidden my-4 p-4 rounded-xl border th-border th-bar grid grid-cols-1 sm:grid-cols-12 gap-3 items-end shrink-0">
+        <div class="sm:col-span-4 space-y-1">
+          <label for="new-proj-name" class="text-[11.5px] th-sub">Nombre del proyecto</label>
+          <input id="new-proj-name" type="text" placeholder="Ej. Reporte Práctica PLC" required
+            class="w-full text-[13px] px-3 py-1.5 rounded-lg border th-border th-surface th-text focus:outline-none" />
+        </div>
+        <div class="sm:col-span-3 space-y-1">
+          <label for="new-proj-template" class="text-[11.5px] th-sub">Plantilla</label>
+          <select id="new-proj-template" class="w-full text-[12.5px] px-2.5 py-1.5 rounded-lg border th-border th-surface th-text focus:outline-none">
+            <option value="code-docx">Tesis (LaTeX ↔ Word)</option>
+            <option value="visual-docx">Visual (Word)</option>
+            <option value="code-pdf">Artículo IEEE (PDF)</option>
+            <option value="visual-pptx">Presentación (PPTX)</option>
+          </select>
+        </div>
+        <div class="sm:col-span-3 space-y-1">
+          <label for="new-proj-folder" class="text-[11.5px] th-sub">Carpeta local</label>
+          <input id="new-proj-folder" type="text" value="C:\Users\Usuario\Documentos\TeXSync"
+            class="w-full text-[11.5px] font-code-live px-2.5 py-1.5 rounded-lg border th-border th-surface th-text focus:outline-none" />
+        </div>
+        <div class="sm:col-span-2 flex items-center gap-1.5">
+          <button type="submit" class="flex-1 py-1.5 px-3 rounded-full text-[12.5px] font-medium text-white th-accent-bg">Crear</button>
+          <button id="launcher-cancel-new" type="button" class="px-2 py-1.5 text-[12px] th-muted hover:underline">✕</button>
+        </div>
+      </form>
+
+      <!-- Two-Column Editorial Content: Quiet Recent List + Serene Document Preview -->
+      <div class="flex-1 flex flex-col md:flex-row gap-10 pt-6 min-h-0 overflow-hidden">
+
+        <!-- Left: Quiet Recent Projects List -->
+        <div class="w-full md:w-[54%] flex flex-col min-h-0 overflow-hidden">
+          <div class="flex items-center justify-between mb-3 shrink-0">
+            <span class="text-[11.5px] font-medium th-muted uppercase tracking-widest">Recientes</span>
+            <div class="relative">
+              <i data-lucide="search" class="w-3.5 h-3.5 th-muted absolute left-0 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+              <input id="launcher-search" type="text" placeholder="Buscar proyecto o ruta..."
+                class="text-[12.5px] pl-5 pr-2 py-1 bg-transparent border-b th-border th-text focus:outline-none w-48" />
+            </div>
+          </div>
+          <div id="launcher-recents-list" class="flex-1 overflow-y-auto divide-y divide-transparent pr-1"></div>
+        </div>
+
+        <!-- Right: Serene Document Preview (no cluttered grid) -->
+        <div class="w-full md:w-[46%] flex flex-col justify-between min-h-0 overflow-y-auto pb-2">
+          <div id="launcher-preview-panel" class="flex flex-col justify-between h-full gap-4"></div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- TOP BAR (52px) -->
+  <header class="h-[52px] shrink-0 th-chrome border-b th-border px-3 flex items-center justify-between gap-2 z-30">
+    <!-- Left -->
+    <div class="flex items-center gap-1.5 min-w-0 relative">
+      <button id="btn-app-menu" type="button" title="Menú Archivo y TeXSync"
+        class="w-7 h-7 rounded-md overflow-hidden flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity">
+        <img src="data:image/png;base64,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" alt="TeXSync" class="w-7 h-7 object-contain" />
+      </button>
+
+      <!-- App / File Dropdown -->
+      <div id="app-menu-dropdown" class="hidden absolute left-0 top-[44px] w-64 th-surface border th-border rounded-lg shadow-xl p-1.5 z-50">
+        <button type="button" data-app-action="launcher" class="app-menu-item w-full text-left px-2.5 py-2 rounded-md th-hover flex items-center justify-between text-[13px] th-text">
+          <span class="flex items-center gap-2"><i data-lucide="home" class="w-3.5 h-3.5 th-sub"></i>Inicio / Launcher</span>
+          <span class="text-[11px] th-muted">Esc</span>
+        </button>
+        <button type="button" data-app-action="new" class="app-menu-item w-full text-left px-2.5 py-2 rounded-md th-hover flex items-center justify-between text-[13px] th-text">
+          <span class="flex items-center gap-2"><i data-lucide="file-plus" class="w-3.5 h-3.5 th-sub"></i>Nuevo documento</span>
+          <span class="text-[11px] th-muted">Ctrl+N</span>
+        </button>
+        <button type="button" data-app-action="open" class="app-menu-item w-full text-left px-2.5 py-2 rounded-md th-hover flex items-center justify-between text-[13px] th-text">
+          <span class="flex items-center gap-2"><i data-lucide="folder-open" class="w-3.5 h-3.5 th-sub"></i>Abrir (.tsync, .docx)</span>
+          <span class="text-[11px] th-muted">Ctrl+O</span>
+        </button>
+        <button type="button" data-app-action="history" class="app-menu-item w-full text-left px-2.5 py-2 rounded-md th-hover flex items-center justify-between text-[13px] th-text">
+          <span class="flex items-center gap-2"><i data-lucide="history" class="w-3.5 h-3.5 th-sub"></i>Historial de versiones</span>
+        </button>
+        <div class="my-1 border-t th-border"></div>
+        <div class="px-2.5 py-1 text-[11px] font-medium th-muted">Cambio rápido de tema</div>
+        <div class="grid grid-cols-3 gap-1 px-1.5 pb-1.5">
+          <button type="button" data-quick-theme="light" class="quick-theme-btn py-1 rounded text-[11px] font-medium border th-border th-hover th-text">Claro</button>
+          <button type="button" data-quick-theme="charcoal" class="quick-theme-btn py-1 rounded text-[11px] font-medium border th-border th-hover th-text">Carbón</button>
+          <button type="button" data-quick-theme="espresso" class="quick-theme-btn py-1 rounded text-[11px] font-medium border th-border th-hover th-text">Noche</button>
+        </div>
+        <div class="my-1 border-t th-border"></div>
+        <button type="button" data-app-action="fonts" class="app-menu-item w-full text-left px-2.5 py-2 rounded-md th-hover flex items-center justify-between text-[13px] th-text">
+          <span class="flex items-center gap-2"><i data-lucide="type" class="w-3.5 h-3.5 th-sub"></i>Tipografía y fuentes</span>
+        </button>
+        <button type="button" data-app-action="settings" class="app-menu-item w-full text-left px-2.5 py-2 rounded-md th-hover flex items-center justify-between text-[13px] th-text">
+          <span class="flex items-center gap-2"><i data-lucide="settings" class="w-3.5 h-3.5 th-sub"></i>Configuración</span>
+          <span class="text-[11px] th-muted">Ctrl+,</span>
+        </button>
+      </div>
+
+      <button id="btn-toggle-left" type="button" title="Mostrar u ocultar panel izquierdo"
+        class="p-1.5 rounded-md th-sub th-hover transition-colors">
+        <i data-lucide="panel-left" class="w-4 h-4"></i>
+      </button>
+
+      <input id="doc-title-input" type="text" value="Tesis — Control Inteligente"
+        aria-label="Título del documento"
+        class="bg-transparent text-[14px] font-semibold th-text px-1.5 py-0.5 rounded th-hover focus:outline-none w-36 sm:w-52 truncate" />
+
+      <button id="btn-toggle-offline" type="button" title="Alternar modo sin conexión"
+        class="hidden lg:inline-flex items-center gap-1.5 text-[12px] px-2 py-0.5 rounded-full th-hover transition-colors shrink-0">
+        <span id="status-dot" class="w-2 h-2 rounded-full bg-[#10B981]"></span>
+        <span id="status-text" class="th-sub">Guardado local</span>
+      </button>
+    </div>
+
+    <!-- Center -->
+    <div class="flex items-center th-subtle p-0.5 rounded-lg border th-border shrink-0" role="tablist">
+      <button type="button" data-layout="left-only" class="layout-btn px-2 py-1 text-[12px] font-medium rounded-md th-sub">1 Panel</button>
+      <button type="button" data-layout="split" class="layout-btn px-2.5 py-1 text-[12px] font-medium rounded-md th-surface th-text shadow-sm">Dividida</button>
+      <button type="button" data-layout="right-only" class="layout-btn px-2 py-1 text-[12px] font-medium rounded-md th-sub">Vista final</button>
+    </div>
+
+    <!-- Right -->
+    <div class="flex items-center gap-1.5 shrink-0 relative">
+      <button id="btn-toggle-pointers" type="button" title="Activar o pausar punteros en vivo"
+        class="hidden sm:inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[12px] font-medium border th-border th-surface th-hover transition-colors">
+        <span class="flex -space-x-1">
+          <span class="w-5 h-5 rounded-full bg-[#C2410C] text-white text-[10px] flex items-center justify-center ring-1 ring-black/20">M</span>
+          <span class="w-5 h-5 rounded-full bg-[#0F766E] text-white text-[10px] flex items-center justify-center ring-1 ring-black/20">C</span>
+        </span>
+        <span id="pointers-status-label" class="hidden md:inline th-text">En vivo</span>
+      </button>
+
+      <button id="btn-toggle-right" type="button" title="Comentarios"
+        class="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[12.5px] font-medium th-sub th-surface border th-border th-hover transition-colors">
+        <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
+        <span id="comment-count-badge" class="text-[11px] th-subtle th-text px-1.5 rounded-full">2</span>
+      </button>
+
+      <button id="btn-open-settings" type="button" title="Configuración, temas y fuentes (Ctrl+,)"
+        class="p-1.5 rounded-md th-sub th-surface border th-border th-hover transition-colors">
+        <i data-lucide="settings" class="w-4 h-4"></i>
+      </button>
+
+      <button id="btn-export-menu" type="button"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[13px] font-medium text-white th-accent-bg transition-colors shadow-sm">
+        <span>Exportar</span>
+        <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+      </button>
+
+      <!-- Export Dropdown -->
+      <div id="export-dropdown" class="hidden absolute right-0 top-[44px] w-64 th-surface border th-border rounded-lg shadow-xl p-1.5 z-50">
+        <div class="px-2.5 py-1.5 text-[11px] font-medium th-muted uppercase tracking-wide">Formato de entrega</div>
+        <button type="button" data-export="docx" class="export-option w-full text-left px-2.5 py-2 rounded-md th-hover flex items-center justify-between">
+          <div>
+            <div class="text-[13px] font-medium th-text">Microsoft Word (.docx)</div>
+            <div class="text-[11px] th-sub">Estilos, figuras y citas editables</div>
+          </div>
+          <span class="text-[11px] font-semibold th-accent-text">DOCX</span>
+        </button>
+        <button type="button" data-export="pptx" class="export-option w-full text-left px-2.5 py-2 rounded-md th-hover flex items-center justify-between">
+          <div>
+            <div class="text-[13px] font-medium th-text">PowerPoint (.pptx)</div>
+            <div class="text-[11px] th-sub">Diapositivas listas para defensa</div>
+          </div>
+          <span class="text-[11px] font-semibold text-[#D97706]">PPTX</span>
+        </button>
+        <button type="button" data-export="pdf" class="export-option w-full text-left px-2.5 py-2 rounded-md th-hover flex items-center justify-between">
+          <div>
+            <div class="text-[13px] font-medium th-text">Documento PDF (.pdf)</div>
+            <div class="text-[11px] th-sub">Maquetación final para imprimir</div>
+          </div>
+          <span class="text-[11px] font-semibold text-[#10B981]">PDF</span>
+        </button>
+        <button type="button" data-export="tex" class="export-option w-full text-left px-2.5 py-2 rounded-md th-hover flex items-center justify-between">
+          <div>
+            <div class="text-[13px] font-medium th-text">Código LaTeX (.tex)</div>
+            <div class="text-[11px] th-sub">Archivo fuente sincronizado</div>
+          </div>
+          <span class="text-[11px] font-semibold th-sub">TEX</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div id="workspace-root" class="flex-1 flex min-h-0 overflow-hidden relative">
+
+    <!-- LIVE POINTERS -->
+    <div id="pointer-maria" class="live-pointer" style="left: 58%; top: 34%;">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <path d="M1 1L6.2 14.2L8.4 8.6L14 6.4L1 1Z" fill="#C2410C" stroke="white" stroke-width="1.2" stroke-linejoin="round"/>
+      </svg>
+      <div class="live-pointer-tag" style="background:#C2410C;">María · Editando</div>
+    </div>
+    <div id="pointer-carlos" class="live-pointer" style="left: 28%; top: 56%;">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <path d="M1 1L6.2 14.2L8.4 8.6L14 6.4L1 1Z" fill="#0F766E" stroke="white" stroke-width="1.2" stroke-linejoin="round"/>
+      </svg>
+      <div class="live-pointer-tag" style="background:#0F766E;">Carlos · Revisando</div>
+    </div>
+
+    <!-- LEFT SIDEBAR -->
+    <aside id="left-sidebar" class="w-56 shrink-0 th-chrome border-r th-border flex flex-col min-h-0">
+      <div class="p-2 border-b th-border grid grid-cols-3 gap-1">
+        <button type="button" data-left-tab="outline" class="left-tab-btn py-1 text-[12px] font-medium rounded-md th-surface th-text shadow-sm">Esquema</button>
+        <button type="button" data-left-tab="citations" class="left-tab-btn py-1 text-[12px] font-medium rounded-md th-sub">Citas</button>
+        <button type="button" data-left-tab="templates" class="left-tab-btn py-1 text-[12px] font-medium rounded-md th-sub">Flujos</button>
+      </div>
+      <div id="left-panel-outline" class="flex-1 overflow-y-auto p-2.5 space-y-1"></div>
+      <div id="left-panel-citations" class="hidden flex-1 overflow-y-auto p-3 space-y-2.5">
+        <div class="flex items-center justify-between px-1">
+          <span class="text-[11px] font-medium th-muted uppercase tracking-wide">Referencias</span>
+          <span id="cite-style-pill" class="text-[10.5px] font-medium th-accent-text th-accent-soft px-1.5 py-0.5 rounded">APA 7</span>
+        </div>
+        <div id="citations-list" class="space-y-2"></div>
+        <form id="form-add-citation" class="pt-2 border-t th-border space-y-1.5">
+          <input id="cite-author" type="text" placeholder="Autor (ej. Ogata, 2010)" required
+            class="w-full text-[12px] px-2 py-1.5 rounded-md border th-border th-surface th-text focus:outline-none" />
+          <input id="cite-title" type="text" placeholder="Título del libro o artículo" required
+            class="w-full text-[12px] px-2 py-1.5 rounded-md border th-border th-surface th-text focus:outline-none" />
+          <button type="submit" class="w-full py-1.5 text-[12px] font-medium th-surface border th-border rounded-md th-text th-hover">
+            + Agregar referencia
+          </button>
+        </form>
+      </div>
+      <div id="left-panel-templates" class="hidden flex-1 overflow-y-auto p-3 space-y-2">
+        <div class="text-[11px] font-medium th-muted uppercase tracking-wide px-1">Combinaciones rápidas</div>
+        <button type="button" data-preset="code-pdf" class="preset-btn w-full text-left p-2.5 rounded-lg border th-border th-surface th-hover">
+          <div class="text-[12.5px] font-medium th-text">Código LaTeX ↔ PDF</div>
+          <div class="text-[11px] th-sub">Edición técnica con vista PDF en vivo.</div>
+        </button>
+        <button type="button" data-preset="visual-docx" class="preset-btn w-full text-left p-2.5 rounded-lg border th-border th-surface th-hover">
+          <div class="text-[12.5px] font-medium th-text">Visual ↔ Word (.docx)</div>
+          <div class="text-[11px] th-sub">Tesis sin código lista para Word.</div>
+        </button>
+        <button type="button" data-preset="code-docx" class="preset-btn w-full text-left p-2.5 rounded-lg border th-border th-surface th-hover">
+          <div class="text-[12.5px] font-medium th-text">Código LaTeX ↔ Word (.docx)</div>
+          <div class="text-[11px] th-sub">Escribe en LaTeX y revisa salida Word.</div>
+        </button>
+        <button type="button" data-preset="visual-pptx" class="preset-btn w-full text-left p-2.5 rounded-lg border th-border th-surface th-hover">
+          <div class="text-[12.5px] font-medium th-text">Visual ↔ PowerPoint (.pptx)</div>
+          <div class="text-[11px] th-sub">Diapositivas dinámicas 16:9.</div>
+        </button>
+      </div>
+    </aside>
+
+    <!-- DUAL-PANE WORKSPACE -->
+    <main id="split-container" class="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+      <!-- LEFT PANE -->
+      <section id="pane-left" class="flex flex-col min-w-[260px] th-surface overflow-hidden" style="flex: 0 0 48%;">
+        <div class="h-10 shrink-0 px-3 border-b th-border th-bar flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-[11px] font-medium th-muted shrink-0">Izq:</span>
+            <select id="select-left-mode" aria-label="Modo del panel izquierdo"
+              class="text-[12.5px] font-medium th-text th-surface border th-border rounded-md px-2 py-1 focus:outline-none cursor-pointer truncate">
+              <option value="visual">Editor Visual (Sin código)</option>
+              <option value="latex" selected>Código LaTeX (.tex)</option>
+              <option value="docx">Vista Word (.docx)</option>
+              <option value="pdf">Vista PDF (.pdf)</option>
+              <option value="pptx">Vista PowerPoint (.pptx)</option>
+            </select>
+          </div>
+          <div class="relative shrink-0">
+            <button id="btn-insert-menu" type="button" class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[12px] font-medium th-sub th-surface border th-border th-hover whitespace-nowrap">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>Insertar</span>
+            </button>
+            <div id="insert-dropdown" class="hidden absolute right-0 top-8 w-40 th-surface border th-border rounded-lg shadow-xl p-1 z-50">
+              <button type="button" data-add-block="section" class="add-block-btn w-full text-left px-2.5 py-1.5 rounded text-[12px] th-text th-hover">+ Nueva sección</button>
+              <button type="button" data-add-block="figure" class="add-block-btn w-full text-left px-2.5 py-1.5 rounded text-[12px] th-text th-hover">+ Figura</button>
+              <button type="button" data-add-block="equation" class="add-block-btn w-full text-left px-2.5 py-1.5 rounded text-[12px] th-text th-hover">+ Ecuación</button>
+            </div>
+          </div>
+        </div>
+        <div id="left-pane-body" class="flex-1 overflow-y-auto min-h-0"></div>
+      </section>
+
+      <div id="split-divider" title="Arrastra para ajustar el ancho de los paneles"></div>
+
+      <!-- RIGHT PANE -->
+      <section id="pane-right" class="flex-1 flex flex-col min-w-[260px] th-chrome overflow-hidden relative">
+        <div class="h-10 shrink-0 px-3 border-b th-border th-bar flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-[11px] font-medium th-muted shrink-0">Der:</span>
+            <select id="select-right-mode" aria-label="Modo del panel derecho"
+              class="text-[12.5px] font-medium th-text th-surface border th-border rounded-md px-2 py-1 focus:outline-none cursor-pointer truncate">
+              <option value="docx" selected>Vista Word (.docx)</option>
+              <option value="pdf">Vista PDF (.pdf)</option>
+              <option value="pptx">Vista PowerPoint (.pptx)</option>
+              <option value="visual">Editor Visual (Sin código)</option>
+              <option value="latex">Código LaTeX (.tex)</option>
+            </select>
+          </div>
+          <button id="btn-swap-panes" type="button" title="Intercambiar paneles"
+            class="inline-flex items-center gap-1 px-2 py-1 rounded text-[11.5px] th-sub th-hover shrink-0">
+            <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>
+            <span class="hidden xl:inline">Intercambiar</span>
+          </button>
+        </div>
+        <div id="right-pane-body" class="flex-1 overflow-y-auto min-h-0"></div>
+      </section>
+    </main>
+
+    <!-- RIGHT SIDEBAR: COMMENTS -->
+    <aside id="right-sidebar" class="w-68 sm:w-72 shrink-0 th-surface border-l th-border flex flex-col min-h-0">
+      <div class="h-10 shrink-0 px-3.5 border-b th-border flex items-center justify-between">
+        <span class="text-[13px] font-semibold th-text">Comentarios</span>
+        <button id="btn-close-right" type="button" class="p-1 rounded th-muted th-hover">
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+      <div id="comments-list" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
+      <form id="form-add-comment" class="p-3 border-t th-border th-bar space-y-2">
+        <div class="text-[11px] th-sub">
+          Anclado a: <strong id="comment-anchor-label" class="th-text">2. Marco Teórico</strong>
+        </div>
+        <textarea id="comment-input" rows="2" placeholder="Escribe un comentario..." required
+          class="w-full text-[12.5px] px-2.5 py-1.5 rounded-md border th-border th-surface th-text resize-none focus:outline-none"></textarea>
+        <button type="submit" class="w-full py-1.5 rounded-md text-[12px] font-medium text-white th-accent-bg transition-colors">
+          Publicar comentario
+        </button>
+      </form>
+    </aside>
+  </div>
+
+  <!-- QUIET BOTTOM BAR -->
+  <footer class="h-7 shrink-0 th-chrome border-t th-border px-3.5 flex items-center justify-between text-[11.5px] th-sub">
+    <div class="flex items-center gap-2">
+      <span id="footer-pair" class="font-medium th-text">Código LaTeX ↔ Word (.docx)</span>
+      <span>·</span>
+      <span id="footer-words">0 palabras</span>
+    </div>
+    <div class="flex items-center gap-3">
+      <span id="footer-font-badge" class="hidden md:inline th-muted">JetBrains Mono · Source Serif 4</span>
+      <div class="flex items-center gap-1">
+        <button id="btn-zoom-out" type="button" class="px-1 rounded th-hover" title="Alejar">−</button>
+        <span id="label-zoom" class="w-9 text-center font-medium th-text">100%</span>
+        <button id="btn-zoom-in" type="button" class="px-1 rounded th-hover" title="Acercar">+</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- SETTINGS MODAL (CONFIGURACIÓN, TEMAS OSCUROS RELAJADOS Y MARKETPLACE DE FUENTES) -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="th-surface border th-border rounded-xl shadow-2xl w-full max-w-[820px] h-[570px] max-h-[90vh] flex overflow-hidden">
+      <!-- Left Nav -->
+      <nav class="w-48 sm:w-52 shrink-0 th-chrome border-r th-border p-3 flex flex-col justify-between">
+        <div class="space-y-1">
+          <div class="px-2.5 py-1.5 text-[11px] font-semibold th-muted uppercase tracking-wider">Configuración</div>
+          <button type="button" data-settings-tab="appearance" class="settings-nav-btn w-full text-left px-2.5 py-2 rounded-lg text-[13px] font-medium flex items-center gap-2 th-accent-soft th-accent-text">
+            <i data-lucide="palette" class="w-4 h-4"></i><span>Apariencia y temas</span>
+          </button>
+          <button type="button" data-settings-tab="fonts" class="settings-nav-btn w-full text-left px-2.5 py-2 rounded-lg text-[13px] font-medium flex items-center gap-2 th-sub th-hover">
+            <i data-lucide="type" class="w-4 h-4"></i><span>Tipografía y fuentes</span>
+          </button>
+          <button type="button" data-settings-tab="editor" class="settings-nav-btn w-full text-left px-2.5 py-2 rounded-lg text-[13px] font-medium flex items-center gap-2 th-sub th-hover">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4"></i><span>Editor y vistas</span>
+          </button>
+          <button type="button" data-settings-tab="export" class="settings-nav-btn w-full text-left px-2.5 py-2 rounded-lg text-[13px] font-medium flex items-center gap-2 th-sub th-hover">
+            <i data-lucide="file-output" class="w-4 h-4"></i><span>Exportación y citas</span>
+          </button>
+          <button type="button" data-settings-tab="collab" class="settings-nav-btn w-full text-left px-2.5 py-2 rounded-lg text-[13px] font-medium flex items-center gap-2 th-sub th-hover">
+            <i data-lucide="users" class="w-4 h-4"></i><span>Colaboración y offline</span>
+          </button>
+        </div>
+        <div class="px-2.5 py-2 text-[11px] th-muted border-t th-border">
+          TeXSync para Windows 11<br/>Temas y fuentes en vivo
+        </div>
+      </nav>
+
+      <!-- Right Content -->
+      <div class="flex-1 flex flex-col min-w-0">
+        <div class="h-12 shrink-0 px-5 border-b th-border flex items-center justify-between">
+          <h2 id="settings-panel-title" class="text-[15px] font-semibold th-text">Apariencia y temas</h2>
+          <button id="btn-close-settings" type="button" class="p-1.5 rounded-md th-muted th-hover" title="Cerrar configuración">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-5 space-y-5">
+
+          <!-- TAB 1: APARIENCIA Y TEMAS (CON 3 COLORIMETRÍAS OSCURAS DESCANSADAS) -->
+          <div id="settings-tab-appearance" class="settings-pane space-y-5">
+            <div class="space-y-2">
+              <div class="text-[13px] font-medium th-text">Temas claros y de lectura</div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <button type="button" data-theme-choice="light" class="theme-card text-left p-2.5 rounded-lg border th-border th-bar flex items-center gap-3">
+                  <div class="w-12 h-9 rounded border border-[#E2E5EC] bg-[#F6F7F9] flex overflow-hidden shrink-0">
+                    <div class="w-1/3 bg-white border-r border-[#E2E5EC]"></div>
+                    <div class="flex-1 p-1"><div class="h-full bg-white rounded-sm"></div></div>
+                  </div>
+                  <div>
+                    <div class="text-[12.5px] font-medium th-text">Claro (Papel)</div>
+                    <div class="text-[11px] th-muted">Limpio y neutro</div>
+                  </div>
+                </button>
+                <button type="button" data-theme-choice="sepia" class="theme-card text-left p-2.5 rounded-lg border th-border th-bar flex items-center gap-3">
+                  <div class="w-12 h-9 rounded border border-[#DFD7C8] bg-[#F3EFE6] flex overflow-hidden shrink-0">
+                    <div class="w-1/3 bg-[#FBF8F1] border-r border-[#DFD7C8]"></div>
+                    <div class="flex-1 p-1"><div class="h-full bg-[#FCF9F2] rounded-sm"></div></div>
+                  </div>
+                  <div>
+                    <div class="text-[12.5px] font-medium th-text">Sepia</div>
+                    <div class="text-[11px] th-muted">Cálido para lectura</div>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[13px] font-medium th-text">Temas oscuros descansados (sin tinte azul frío)</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <button type="button" data-theme-choice="charcoal" class="theme-card text-left p-2.5 rounded-lg border-2 th-bar">
+                  <div class="h-10 rounded border border-[#313136] bg-[#19191B] flex overflow-hidden mb-2">
+                    <div class="w-1/3 bg-[#202023] border-r border-[#313136]"></div>
+                    <div class="flex-1 p-1.5"><div class="h-full bg-[#2A2A2E] rounded-sm"></div></div>
+                  </div>
+                  <div class="text-[12.5px] font-medium th-text">Carbón Cálido</div>
+                  <div class="text-[11px] th-muted">Neutro · estilo Notion</div>
+                </button>
+
+                <button type="button" data-theme-choice="slate" class="theme-card text-left p-2.5 rounded-lg border th-border th-bar">
+                  <div class="h-10 rounded border border-[#383F4B] bg-[#1F2329] flex overflow-hidden mb-2">
+                    <div class="w-1/3 bg-[#262B33] border-r border-[#383F4B]"></div>
+                    <div class="flex-1 p-1.5"><div class="h-full bg-[#313742] rounded-sm"></div></div>
+                  </div>
+                  <div class="text-[12.5px] font-medium th-text">Pizarra Mate</div>
+                  <div class="text-[11px] th-muted">Bajo contraste · Nord</div>
+                </button>
+
+                <button type="button" data-theme-choice="espresso" class="theme-card text-left p-2.5 rounded-lg border th-border th-bar">
+                  <div class="h-10 rounded border border-[#3A3531] bg-[#1B1918] flex overflow-hidden mb-2">
+                    <div class="w-1/3 bg-[#23201E] border-r border-[#3A3531]"></div>
+                    <div class="flex-1 p-1.5"><div class="h-full bg-[#2E2A27] rounded-sm"></div></div>
+                  </div>
+                  <div class="text-[12.5px] font-medium th-text">Noche Cálida</div>
+                  <div class="text-[11px] th-muted">Tono piedra · cero fatiga</div>
+                </button>
+              </div>
+            </div>
+
+            <!-- Accent Palette -->
+            <div class="space-y-2 pt-2 border-t th-border">
+              <div class="text-[13px] font-medium th-text">Color de acento</div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" data-accent="cobalt" class="accent-btn inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border-2 th-bar text-[12px] font-medium th-text">
+                  <span class="w-3.5 h-3.5 rounded-full bg-[#2563EB]"></span>Azul Editorial
+                </button>
+                <button type="button" data-accent="teal" class="accent-btn inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border th-border th-bar text-[12px] font-medium th-text">
+                  <span class="w-3.5 h-3.5 rounded-full bg-[#0D9488]"></span>Verde Petróleo
+                </button>
+                <button type="button" data-accent="amber" class="accent-btn inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border th-border th-bar text-[12px] font-medium th-text">
+                  <span class="w-3.5 h-3.5 rounded-full bg-[#D97706]"></span>Ámbar Cálido
+                </button>
+                <button type="button" data-accent="violet" class="accent-btn inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border th-border th-bar text-[12px] font-medium th-text">
+                  <span class="w-3.5 h-3.5 rounded-full bg-[#7C3AED]"></span>Lavanda
+                </button>
+                <button type="button" data-accent="rose" class="accent-btn inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border th-border th-bar text-[12px] font-medium th-text">
+                  <span class="w-3.5 h-3.5 rounded-full bg-[#E11D48]"></span>Carmín Suave
+                </button>
+              </div>
+            </div>
+
+            <!-- White Paper Toggle -->
+            <div class="flex items-center justify-between gap-4 pt-2 border-t th-border">
+              <div>
+                <div class="text-[13px] font-medium th-text">Hoja blanca en modo oscuro</div>
+                <div class="text-[11.5px] th-sub">Muestra el documento como papel real o adáptalo al tono oscuro del tema.</div>
+              </div>
+              <button id="toggle-white-paper" type="button" role="switch" aria-checked="true" class="ts-switch"></button>
+            </div>
+          </div>
+
+          <!-- TAB 2: TIPOGRAFÍA, IMPORTACIÓN LOCAL Y MARKETPLACE OPEN SOURCE -->
+          <div id="settings-tab-fonts" class="settings-pane hidden space-y-5">
+            <!-- Active Fonts Selectors -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="p-3 rounded-lg border th-border th-bar space-y-2">
+                <label for="select-code-font" class="text-[12.5px] font-medium th-text block">Fuente para Código (LaTeX / Bloques)</label>
+                <select id="select-code-font" class="w-full text-[12.5px] th-text th-surface border th-border rounded-md px-2.5 py-1.5 focus:outline-none"></select>
+                <div class="flex items-center justify-between pt-1">
+                  <span class="text-[11.5px] th-sub">Ligaduras tipográficas (<code>-&gt;</code>, <code>&lt;=</code>)</span>
+                  <button id="toggle-ligatures" type="button" role="switch" aria-checked="true" class="ts-switch"></button>
+                </div>
+              </div>
+
+              <div class="p-3 rounded-lg border th-border th-bar space-y-2">
+                <label for="select-doc-font" class="text-[12.5px] font-medium th-text block">Fuente de Documento y Lectura</label>
+                <select id="select-doc-font" class="w-full text-[12.5px] th-text th-surface border th-border rounded-md px-2.5 py-1.5 focus:outline-none"></select>
+                <div class="flex items-center justify-between pt-1">
+                  <span class="text-[11.5px] th-sub">Tamaño de lectura</span>
+                  <select id="select-doc-size" class="text-[11.5px] th-text th-surface border th-border rounded px-2 py-0.5 focus:outline-none">
+                    <option value="12.5px">Compacto</option>
+                    <option value="13.5px" selected>Cómodo</option>
+                    <option value="15px">Amplio</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Import Local Custom Font (.ttf, .otf, .woff2) -->
+            <div class="p-3.5 rounded-lg border border-dashed th-border th-bar flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div class="text-[13px] font-medium th-text">Importar tu propia fuente local</div>
+                <div class="text-[11.5px] th-sub">Carga cualquier archivo <code>.ttf</code>, <code>.otf</code> o <code>.woff2</code> desde tu equipo y úsalo al instante sin conexión.</div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <select id="import-font-target" class="text-[11.5px] th-text th-surface border th-border rounded-md px-2 py-1.5 focus:outline-none">
+                  <option value="code">Para Código</option>
+                  <option value="doc">Para Documento</option>
+                </select>
+                <label for="input-font-file" class="cursor-pointer px-3 py-1.5 rounded-md text-[12px] font-medium text-white th-accent-bg whitespace-nowrap">
+                  Cargar archivo
+                </label>
+                <input id="input-font-file" type="file" accept=".ttf,.otf,.woff2,.woff" class="hidden" />
+              </div>
+            </div>
+
+            <!-- Open Source Font Marketplace (Google Fonts / Fontsource / OFL) -->
+            <div class="space-y-2.5">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <div class="text-[13px] font-medium th-text">Catálogo de Fuentes Open Source (OFL)</div>
+                  <div class="text-[11px] th-muted">Descarga bajo demanda con guardado local para uso offline</div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <input id="font-search-input" type="text" placeholder="Buscar fuente (ej. JetBrains, Lora)..."
+                    class="text-[12px] px-2.5 py-1 rounded-md border th-border th-surface th-text focus:outline-none w-48" />
+                </div>
+              </div>
+
+              <div class="flex gap-1.5">
+                <button type="button" data-font-cat="all" class="font-cat-btn px-2.5 py-1 rounded-md text-[11.5px] font-medium th-accent-soft th-accent-text">Todas</button>
+                <button type="button" data-font-cat="code" class="font-cat-btn px-2.5 py-1 rounded-md text-[11.5px] font-medium th-sub th-hover">Código</button>
+                <button type="button" data-font-cat="doc" class="font-cat-btn px-2.5 py-1 rounded-md text-[11.5px] font-medium th-sub th-hover">Editorial / Tesis</button>
+                <button type="button" data-font-cat="ui" class="font-cat-btn px-2.5 py-1 rounded-md text-[11.5px] font-medium th-sub th-hover">Interfaz</button>
+              </div>
+
+              <div id="font-marketplace-list" class="space-y-2"></div>
+            </div>
+          </div>
+
+          <!-- TAB 3: EDITOR Y VISTAS -->
+          <div id="settings-tab-editor" class="settings-pane hidden space-y-4">
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <div class="text-[13px] font-medium th-text">Vista predeterminada al abrir</div>
+                <div class="text-[11.5px] th-sub">Define qué dos paneles se abren al crear un proyecto.</div>
+              </div>
+              <select id="select-default-pair" class="text-[12.5px] th-text th-surface border th-border rounded-md px-2.5 py-1.5 focus:outline-none">
+                <option value="code-docx" selected>Código LaTeX ↔ Word (.docx)</option>
+                <option value="visual-docx">Visual ↔ Word (.docx)</option>
+                <option value="code-pdf">Código LaTeX ↔ PDF (.pdf)</option>
+                <option value="visual-pptx">Visual ↔ PowerPoint (.pptx)</option>
+              </select>
+            </div>
+            <div class="flex items-center justify-between gap-4 pt-3 border-t th-border">
+              <div>
+                <div class="text-[13px] font-medium th-text">Guardado automático local</div>
+                <div class="text-[11.5px] th-sub">Guarda cada cambio al instante en tu equipo.</div>
+              </div>
+              <button type="button" role="switch" aria-checked="true" class="ts-switch generic-switch"></button>
+            </div>
+            <div class="flex items-center justify-between gap-4 pt-3 border-t th-border">
+              <div>
+                <div class="text-[13px] font-medium th-text">Edición directa sobre la vista previa</div>
+                <div class="text-[11.5px] th-sub">Haz clic en títulos y párrafos de Word o PDF para editarlos al momento.</div>
+              </div>
+              <button type="button" role="switch" aria-checked="true" class="ts-switch generic-switch"></button>
+            </div>
+          </div>
+
+          <!-- TAB 4: EXPORTACIÓN Y CITAS -->
+          <div id="settings-tab-export" class="settings-pane hidden space-y-4">
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <div class="text-[13px] font-medium th-text">Estilo de citas y bibliografía</div>
+                <div class="text-[11.5px] th-sub">Se aplica automáticamente al exportar a Word, PDF o EPUB.</div>
+              </div>
+              <select id="select-cite-style" class="text-[12.5px] th-text th-surface border th-border rounded-md px-2.5 py-1.5 focus:outline-none">
+                <option value="APA 7" selected>APA 7ª edición</option>
+                <option value="IEEE">IEEE (Ingeniería)</option>
+                <option value="Vancouver">Vancouver</option>
+                <option value="Chicago">Chicago</option>
+              </select>
+            </div>
+            <div class="flex items-center justify-between gap-4 pt-3 border-t th-border">
+              <div>
+                <div class="text-[13px] font-medium th-text">Incrustar fuentes al exportar</div>
+                <div class="text-[11.5px] th-sub">Garantiza que tus fuentes locales u open source se vean igual en Word y PDF.</div>
+              </div>
+              <button type="button" role="switch" aria-checked="true" class="ts-switch generic-switch"></button>
+            </div>
+          </div>
+
+          <!-- TAB 5: COLABORACIÓN Y OFFLINE -->
+          <div id="settings-tab-collab" class="settings-pane hidden space-y-4">
+            <div class="space-y-1.5">
+              <label for="input-user-name" class="text-[13px] font-medium th-text">Tu nombre en sesiones compartidas</label>
+              <input id="input-user-name" type="text" value="Usuario"
+                class="w-full text-[13px] px-3 py-1.5 rounded-md border th-border th-surface th-text focus:outline-none" />
+            </div>
+            <div class="flex items-center justify-between gap-4 pt-3 border-t th-border">
+              <div>
+                <div class="text-[13px] font-medium th-text">Mostrar punteros en vivo</div>
+                <div class="text-[11.5px] th-sub">Ver dónde están editando o revisando tus colaboradores.</div>
+              </div>
+              <button id="toggle-settings-pointers" type="button" role="switch" aria-checked="true" class="ts-switch"></button>
+            </div>
+            <div class="flex items-center justify-between gap-4 pt-3 border-t th-border">
+              <div>
+                <div class="text-[13px] font-medium th-text">Trabajo sin conexión prioritario</div>
+                <div class="text-[11.5px] th-sub">Sincroniza automáticamente al recuperar red sin perder cambios.</div>
+              </div>
+              <button type="button" role="switch" aria-checked="true" class="ts-switch generic-switch"></button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed bottom-10 left-1/2 -translate-x-1/2 bg-[#18181B] text-white text-[12.5px] px-4 py-2 rounded-full shadow-lg z-50 border border-white/10"></div>
+
+  <script>
+    const accents = {
+      cobalt: { primary: '#2563EB', hover: '#1D4ED8', soft: 'rgba(37, 99, 235, 0.14)' },
+      teal:   { primary: '#0D9488', hover: '#0F766E', soft: 'rgba(13, 148, 136, 0.15)' },
+      amber:  { primary: '#D97706', hover: '#B45309', soft: 'rgba(217, 119, 6, 0.15)' },
+      violet: { primary: '#7C3AED', hover: '#6D28D9', soft: 'rgba(124, 58, 237, 0.15)' },
+      rose:   { primary: '#E11D48', hover: '#BE123C', soft: 'rgba(225, 29, 72, 0.15)' }
+    };
+
+    const darkThemes = new Set(['charcoal', 'slate', 'espresso']);
+
+    const modeLabels = {
+      visual: 'Editor Visual',
+      latex: 'Código LaTeX (.tex)',
+      docx: 'Word (.docx)',
+      pdf: 'PDF (.pdf)',
+      pptx: 'PowerPoint (.pptx)'
+    };
+
+    const state = {
+      title: 'Tesis — Control Inteligente',
+      theme: 'light', // Serene warm editorial ivory default (with 3 restful dark themes in Settings)
+      accent: 'cobalt',
+      keepWhitePaper: true,
+      docFontSize: '13.5px',
+      codeFont: "'JetBrains Mono', monospace",
+      codeFontName: 'JetBrains Mono',
+      docFont: "'Source Serif 4', Georgia, serif",
+      docFontName: 'Source Serif 4',
+      uiFont: "'Inter', 'Segoe UI', system-ui, sans-serif",
+      ligatures: true,
+      citeStyle: 'APA 7',
+      userName: 'Usuario',
+      layout: 'split',
+      leftMode: 'latex',
+      rightMode: 'docx',
+      leftWidthPct: 48,
+      leftOpen: true,
+      rightOpen: true,
+      offline: false,
+      livePointers: true,
+      zoom: 100,
+      selectedBlockId: 'b2',
+      commentAnchor: '2. Marco Teórico',
+      fontFilterCat: 'all',
+      fontSearch: '',
+      fontCatalog: [
+        { id: 'jetbrains', name: 'JetBrains Mono', css: "'JetBrains Mono', monospace", cat: 'code', license: 'OFL 1.1', sample: 'u(t) -> Kp * e(t) != 0', installed: true },
+        { id: 'firacode', name: 'Fira Code', css: "'Fira Code', monospace", cat: 'code', license: 'OFL 1.1', sample: '\\section{Marco} => [1]', installed: true },
+        { id: 'ibmplex', name: 'IBM Plex Mono', css: "'IBM Plex Mono', monospace", cat: 'code', license: 'OFL 1.1', sample: '\\begin{equation} G(s)', installed: false },
+        { id: 'sourcecode', name: 'Source Code Pro', css: "'Source Code Pro', monospace", cat: 'code', license: 'OFL 1.1', sample: 'fn render_ir(&doc) -> Ok', installed: false },
+        { id: 'sourceserif', name: 'Source Serif 4', css: "'Source Serif 4', Georgia, serif", cat: 'doc', license: 'OFL 1.1', sample: 'Control Inteligente y Modelado', installed: true },
+        { id: 'lora', name: 'Lora', css: "'Lora', Georgia, serif", cat: 'doc', license: 'OFL 1.1', sample: 'Tesis de Ingeniería Mecatrónica', installed: false },
+        { id: 'inter', name: 'Inter', css: "'Inter', sans-serif", cat: 'ui', license: 'OFL 1.1', sample: 'Interfaz limpia y legible', installed: true },
+        { id: 'jakarta', name: 'Plus Jakarta Sans', css: "'Plus Jakarta Sans', sans-serif", cat: 'ui', license: 'OFL 1.1', sample: 'Diseño editorial contemporáneo', installed: false }
+      ],
+      blocks: [
+        {
+          id: 'b1',
+          type: 'section',
+          heading: '1. Introducción',
+          body: 'El control preciso de sistemas mecatrónicos exige documentar el modelado matemático y los resultados experimentales con claridad, manteniendo compatibilidad directa con Word, PowerPoint y PDF.'
+        },
+        {
+          id: 'b2',
+          type: 'section',
+          heading: '2. Marco Teórico',
+          body: 'Un controlador PID calcula la señal de control a partir del error instantáneo, su integral acumulada y su tasa de cambio [1]. Así se estabiliza la respuesta transitoria sin depender de un modelo no lineal completo.'
+        },
+        {
+          id: 'b3',
+          type: 'figure',
+          caption: 'Figura 2.1 — Respuesta al escalón con sintonización PID.',
+          scale: 85
+        },
+        {
+          id: 'b4',
+          type: 'equation',
+          latex: 'u(t) = K_p e(t) + K_i \\int e(t)\\,dt + K_d \\frac{de(t)}{dt}',
+          display: 'u(t) = Kp · e(t) + Ki · ∫ e(t) dt + Kd · de(t)/dt'
+        }
+      ],
+      citations: [
+        { id: 1, author: 'Åström & Murray (2021)', title: 'Feedback Systems: An Introduction for Scientists and Engineers' },
+        { id: 2, author: 'Ogata (2010)', title: 'Ingeniería de Control Moderna, 5ª ed.' }
+      ],
+      comments: [
+        { id: 1, author: 'María', color: '#C2410C', anchor: 'Figura 2.1', text: '¿Agrandamos un poco la figura para que luzca mejor en Word?', resolved: false },
+        { id: 2, author: 'Asesor', color: '#2563EB', anchor: '2. Marco Teórico', text: 'Agrega la cita [2] al final de esta sección.', resolved: false }
+      ]
+    };
+
+    const els = {
+      titleInput: document.getElementById('doc-title-input'),
+      leftSidebar: document.getElementById('left-sidebar'),
+      rightSidebar: document.getElementById('right-sidebar'),
+      paneLeft: document.getElementById('pane-left'),
+      paneRight: document.getElementById('pane-right'),
+      splitDivider: document.getElementById('split-divider'),
+      splitContainer: document.getElementById('split-container'),
+      leftBody: document.getElementById('left-pane-body'),
+      rightBody: document.getElementById('right-pane-body'),
+      selectLeftMode: document.getElementById('select-left-mode'),
+      selectRightMode: document.getElementById('select-right-mode'),
+      outlinePanel: document.getElementById('left-panel-outline'),
+      citationsList: document.getElementById('citations-list'),
+      citeStylePill: document.getElementById('cite-style-pill'),
+      commentsList: document.getElementById('comments-list'),
+      commentBadge: document.getElementById('comment-count-badge'),
+      commentAnchorLabel: document.getElementById('comment-anchor-label'),
+      statusDot: document.getElementById('status-dot'),
+      statusText: document.getElementById('status-text'),
+      appMenuDropdown: document.getElementById('app-menu-dropdown'),
+      exportDropdown: document.getElementById('export-dropdown'),
+      insertDropdown: document.getElementById('insert-dropdown'),
+      settingsModal: document.getElementById('settings-modal'),
+      settingsTitle: document.getElementById('settings-panel-title'),
+      selectCodeFont: document.getElementById('select-code-font'),
+      selectDocFont: document.getElementById('select-doc-font'),
+      fontMarketplaceList: document.getElementById('font-marketplace-list'),
+      footerPair: document.getElementById('footer-pair'),
+      footerWords: document.getElementById('footer-words'),
+      footerFontBadge: document.getElementById('footer-font-badge'),
+      labelZoom: document.getElementById('label-zoom'),
+      pointerMaria: document.getElementById('pointer-maria'),
+      pointerCarlos: document.getElementById('pointer-carlos'),
+      pointersStatusLabel: document.getElementById('pointers-status-label'),
+      toast: document.getElementById('toast')
+    };
+
+    let toastTimer = null;
+    function showToast(msg) {
+      els.toast.textContent = msg;
+      els.toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => els.toast.classList.add('hidden'), 2500);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function applyThemeAndFonts() {
+      document.body.setAttribute('data-theme', state.theme);
+      document.body.setAttribute('data-is-dark', String(darkThemes.has(state.theme)));
+      document.body.setAttribute('data-keep-white-paper', String(state.keepWhitePaper));
+
+      const a = accents[state.accent] || accents.cobalt;
+      document.documentElement.style.setProperty('--accent-primary', a.primary);
+      document.documentElement.style.setProperty('--accent-hover', a.hover);
+      document.documentElement.style.setProperty('--accent-soft', a.soft);
+      document.documentElement.style.setProperty('--doc-font-size', state.docFontSize);
+      document.documentElement.style.setProperty('--font-code', state.codeFont);
+      document.documentElement.style.setProperty('--font-doc', state.docFont);
+      document.documentElement.style.setProperty('--font-ui', state.uiFont);
+      document.documentElement.style.setProperty('--code-ligatures', state.ligatures ? 'normal' : 'none');
+
+      document.querySelectorAll('.theme-card').forEach(card => {
+        const active = card.getAttribute('data-theme-choice') === state.theme;
+        card.style.borderColor = active ? a.primary : '';
+        card.classList.toggle('border-2', active);
+        card.classList.toggle('border', !active);
+      });
+      document.querySelectorAll('.accent-btn').forEach(btn => {
+        const active = btn.getAttribute('data-accent') === state.accent;
+        btn.style.borderColor = active ? a.primary : '';
+        btn.classList.toggle('border-2', active);
+        btn.classList.toggle('border', !active);
+      });
+
+      els.footerFontBadge.textContent = `${state.codeFontName} · ${state.docFontName}`;
+      renderAllPanes();
+      if (typeof renderLauncherPreview === 'function' && !document.getElementById('launcher-view').classList.contains('hidden')) {
+        renderLauncherRecents();
+        renderLauncherPreview();
+      }
+    }
+
+    function populateFontSelects() {
+      const codeFonts = state.fontCatalog.filter(f => f.cat === 'code' && f.installed);
+      const docFonts = state.fontCatalog.filter(f => (f.cat === 'doc' || f.cat === 'ui') && f.installed);
+
+      els.selectCodeFont.innerHTML = codeFonts.map(f =>
+        `<option value="${escapeHtml(f.css)}" data-name="${escapeHtml(f.name)}" ${f.css === state.codeFont ? 'selected' : ''}>${escapeHtml(f.name)}</option>`
+      ).join('');
+
+      els.selectDocFont.innerHTML = docFonts.map(f =>
+        `<option value="${escapeHtml(f.css)}" data-name="${escapeHtml(f.name)}" ${f.css === state.docFont ? 'selected' : ''}>${escapeHtml(f.name)}</option>`
+      ).join('');
+    }
+
+    function renderFontMarketplace() {
+      const q = state.fontSearch.toLowerCase();
+      const list = state.fontCatalog.filter(f => {
+        const matchCat = state.fontFilterCat === 'all' || f.cat === state.fontFilterCat;
+        const matchQ = !q || f.name.toLowerCase().includes(q) || f.cat.includes(q);
+        return matchCat && matchQ;
+      });
+
+      if (!list.length) {
+        els.fontMarketplaceList.innerHTML = '<div class="text-[12px] th-muted text-center py-4">No se encontraron fuentes con ese filtro.</div>';
+        return;
+      }
+
+      els.fontMarketplaceList.innerHTML = list.map(f => {
+        const catTag = f.cat === 'code' ? 'Código' : f.cat === 'doc' ? 'Editorial' : 'Interfaz';
+        const isActive = (f.cat === 'code' && f.css === state.codeFont) || (f.cat === 'doc' && f.css === state.docFont) || (f.cat === 'ui' && f.css === state.uiFont);
+        return `
+          <div class="p-3 rounded-lg border th-border th-bar flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="text-[13px] font-medium th-text">${escapeHtml(f.name)}</span>
+                <span class="text-[10.5px] px-1.5 py-0.5 rounded th-subtle th-sub">${catTag}</span>
+                <span class="text-[10.5px] th-muted">${escapeHtml(f.license)}</span>
+              </div>
+              <div class="text-[12.5px] th-sub mt-1 truncate" style="font-family:${f.css}">${escapeHtml(f.sample)}</div>
+            </div>
+            <div class="shrink-0">
+              <button type="button" data-font-id="${f.id}" class="font-install-btn px-2.5 py-1.5 rounded-md text-[11.5px] font-medium ${isActive ? 'th-accent-soft th-accent-text' : f.installed ? 'th-surface border th-border th-text th-hover' : 'text-white th-accent-bg'}">
+                ${isActive ? 'Activa ✓' : f.installed ? 'Usar ahora' : 'Instalar y usar'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      els.fontMarketplaceList.querySelectorAll('.font-install-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const f = state.fontCatalog.find(x => x.id === btn.getAttribute('data-font-id'));
+          if (!f) return;
+          f.installed = true;
+          if (f.cat === 'code') { state.codeFont = f.css; state.codeFontName = f.name; }
+          else if (f.cat === 'doc') { state.docFont = f.css; state.docFontName = f.name; }
+          else { state.uiFont = f.css; }
+          populateFontSelects();
+          renderFontMarketplace();
+          applyThemeAndFonts();
+    renderLauncherRecents();
+    renderLauncherPreview();
+          showToast(`Fuente "${f.name}" aplicada al instante`);
+        });
+      });
+    }
+
+    function serializeToLatex() {
+      const lines = [`\\documentclass[11pt,a4paper]{article}`, `\\title{${state.title}}`, `\\begin{document}`, `\\maketitle`, ``];
+      state.blocks.forEach(b => {
+        if (b.type === 'section') { lines.push(`\\section{${b.heading}}`, b.body, ''); }
+        else if (b.type === 'figure') {
+          lines.push(`\\begin{figure}[h]`, `  \\centering`, `  \\includegraphics[width=${(b.scale / 100).toFixed(2)}\\linewidth]{respuesta_pid.svg}`, `  \\caption{${b.caption}}`, `\\end{figure}`, '');
+        } else if (b.type === 'equation') {
+          lines.push(`\\begin{equation}`, `  ${b.latex}`, `\\end{equation}`, '');
+        }
+      });
+      lines.push(`\\end{document}`);
+      return lines.join('\n');
+    }
+
+    function parseLatexToState(raw) {
+      const titleMatch = raw.match(/\\title\{([^}]*)\}/);
+      if (titleMatch) { state.title = titleMatch[1]; els.titleInput.value = state.title; }
+      const bodyMatch = raw.match(/\\begin\{document\}([\s\S]*?)\\end\{document\}/);
+      const body = bodyMatch ? bodyMatch[1].replace(/\\maketitle/g, '').trim() : raw.trim();
+      const newBlocks = [];
+      let idx = 1;
+      const tokenRegex = /\\section\{([^}]*)\}([\s\S]*?)(?=\\section\{|\\begin\{figure\}|\\begin\{equation\}|$)|\\begin\{figure\}[\s\S]*?\\end\{figure\}|\\begin\{equation\}([\s\S]*?)\\end\{equation\}/g;
+      let m;
+      while ((m = tokenRegex.exec(body)) !== null) {
+        if (m[1] !== undefined) newBlocks.push({ id: `b${idx++}`, type: 'section', heading: m[1].trim(), body: m[2].trim() });
+        else if (m[0].startsWith('\\begin{figure}')) {
+          const wMatch = m[0].match(/width=([0-9.]+)\\linewidth/);
+          const cMatch = m[0].match(/\\caption\{([^}]*)\}/);
+          newBlocks.push({ id: `b${idx++}`, type: 'figure', caption: cMatch ? cMatch[1].trim() : 'Figura', scale: wMatch ? Math.max(50, Math.min(100, Math.round(parseFloat(wMatch[1]) * 100))) : 85 });
+        } else if (m[3] !== undefined) {
+          const lx = m[3].trim();
+          newBlocks.push({ id: `b${idx++}`, type: 'equation', latex: lx, display: lx.replace(/\\int/g, '∫').replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)').replace(/\\,/g, ' ').replace(/_/g, '') });
+        }
+      }
+      if (newBlocks.length > 0) state.blocks = newBlocks;
+    }
+
+    function getBlockLabel(b) {
+      if (b.type === 'section') return b.heading || 'Sección';
+      if (b.type === 'figure') return b.caption.split('—')[0].trim() || 'Figura';
+      return 'Ecuación';
+    }
+
+    function renderSvgPlot(scale) {
+      const strokeColor = accents[state.accent].primary;
+      return `
+        <svg viewBox="0 0 320 105" style="width:${scale}%" class="max-w-[300px] mx-auto h-auto">
+          <line x1="26" y1="88" x2="305" y2="88" stroke="#94A3B8" stroke-width="1"/>
+          <line x1="26" y1="12" x2="26" y2="88" stroke="#94A3B8" stroke-width="1"/>
+          <line x1="26" y1="32" x2="305" y2="32" stroke="#94A3B8" stroke-width="1" stroke-dasharray="4 4"/>
+          <path d="M 26 88 C 52 88, 66 16, 94 22 C 120 28, 138 38, 168 31 C 195 29, 225 33, 302 32"
+            fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round"/>
+          <text x="242" y="25" font-size="9" fill="#64748B" font-family="Inter, sans-serif">Referencia</text>
+          <text x="150" y="101" font-size="9" fill="#64748B" font-family="Inter, sans-serif">Tiempo (s)</text>
+        </svg>
+      `;
+    }
+
+    function renderPane(container, mode, side) {
+      if (mode === 'latex') {
+        const existingTa = container.querySelector('textarea.latex-editor');
+        if (existingTa && document.activeElement === existingTa) return;
+        container.innerHTML = `
+          <div class="h-full flex flex-col th-bar">
+            <div class="px-4 py-2 border-b th-border th-surface flex items-center justify-between text-[11.5px] th-sub">
+              <span>Fuente activa: <strong class="th-text">${escapeHtml(state.codeFontName)}</strong></span>
+              <span class="text-[#10B981] font-medium">Sin errores</span>
+            </div>
+            <textarea class="latex-editor font-code-live flex-1 w-full p-5 th-bar th-text leading-relaxed resize-none focus:outline-none select-text" spellcheck="false">${escapeHtml(serializeToLatex())}</textarea>
+          </div>
+        `;
+        container.querySelector('textarea.latex-editor').addEventListener('input', (e) => {
+          parseLatexToState(e.target.value);
+          renderOtherPane(side); renderOutline(); updateFooter();
+        });
+        return;
+      }
+
+      if (mode === 'visual') {
+        container.innerHTML = `<div class="p-6 sm:p-8 max-w-2xl mx-auto space-y-4 select-text">${state.blocks.map(b => renderVisualBlockCard(b)).join('')}</div>`;
+        bindVisualPaneEvents(container, side);
+        return;
+      }
+
+      const isSlide = mode === 'pptx';
+      const isDocx = mode === 'docx';
+      const badgeText = isSlide ? 'Presentación PowerPoint (.pptx)' : isDocx ? 'Documento Word (.docx)' : 'Vista PDF (.pdf)';
+      const refsHtml = state.citations.map(c =>
+        `<li style="font-size:11.5px;color:var(--paper-sub)"><span style="font-weight:600;color:var(--paper-ink)">[${c.id}]</span> ${escapeHtml(c.author)}. <em>${escapeHtml(c.title)}</em>.</li>`
+      ).join('');
+
+      if (isSlide) {
+        const slidesHtml = state.blocks.map((b, idx) => `
+          <div class="paper-sheet rounded-[6px] w-full max-w-[660px] aspect-[16/9] p-8 flex flex-col justify-between transition-transform origin-top" style="transform:scale(${state.zoom / 100})">
+            <div>
+              <div class="flex items-center justify-between text-[11px] mb-3" style="color:var(--paper-sub)">
+                <span class="uppercase tracking-wider font-semibold th-accent-text">${escapeHtml(state.title)}</span>
+                <span>Diapositiva ${idx + 1}</span>
+              </div>
+              ${renderPreviewBlock(b, mode)}
+            </div>
+            <div class="pt-3 border-t flex justify-between text-[11px]" style="border-color:var(--paper-border);color:var(--paper-sub)">
+              <span>Haz clic en el texto para editar directamente</span><span>PowerPoint (.pptx)</span>
+            </div>
+          </div>
+        `).join('');
+        container.innerHTML = `<div class="p-6 flex flex-col items-center gap-6 select-text"><div class="text-[11.5px] px-2.5 py-1 rounded-full font-medium th-accent-soft th-accent-text">${badgeText}</div>${slidesHtml}</div>`;
+      } else {
+        container.innerHTML = `
+          <div class="p-6 sm:p-8 flex flex-col items-center gap-4 select-text">
+            <div class="text-[11.5px] px-2.5 py-1 rounded-full font-medium th-accent-soft th-accent-text">${badgeText} · ${escapeHtml(state.docFontName)}</div>
+            <article class="paper-sheet font-doc-live rounded-[4px] w-full max-w-[640px] p-10 sm:p-12 transition-transform origin-top" style="transform:scale(${state.zoom / 100})">
+              <div class="text-center pb-5 mb-6 border-b" style="border-color:var(--paper-border)">
+                <h1 contenteditable="true" data-edit-title="true" class="preview-editable text-[22px] font-bold px-1" style="color:var(--paper-ink)">${escapeHtml(state.title)}</h1>
+                <p class="text-[11.5px] mt-1 font-sans" style="color:var(--paper-sub)">${isDocx ? 'Compatible en tiempo real con Word (.docx)' : 'Renderizado vectorial PDF'} · Estilo ${escapeHtml(state.citeStyle)}</p>
+              </div>
+              <div class="space-y-5">${state.blocks.map(b => renderPreviewBlock(b, mode)).join('')}</div>
+              <div class="mt-7 pt-4 border-t" style="border-color:var(--paper-border)">
+                <h3 class="text-[13px] font-bold mb-1.5" style="color:var(--paper-ink)">Referencias (${escapeHtml(state.citeStyle)})</h3>
+                <ul class="space-y-1">${refsHtml}</ul>
+              </div>
+            </article>
+          </div>
+        `;
+      }
+      bindPreviewDirectEditEvents(container, side);
+    }
+
+    function renderVisualBlockCard(b) {
+      const controls = `<div class="flex items-center gap-1 opacity-70 group-hover:opacity-100"><button type="button" data-move-up="${b.id}" class="p-1 rounded th-hover th-sub">↑</button><button type="button" data-move-down="${b.id}" class="p-1 rounded th-hover th-sub">↓</button><button type="button" data-del-block="${b.id}" class="p-1 rounded th-hover th-sub hover:text-red-500">✕</button></div>`;
+      if (b.type === 'section') {
+        return `<div class="group rounded-lg border th-border th-surface p-4 space-y-2"><div class="flex items-center justify-between gap-2"><input type="text" data-field="heading" data-id="${b.id}" value="${escapeHtml(b.heading)}" class="flex-1 text-[16px] font-semibold th-text bg-transparent focus:outline-none rounded px-1 -mx-1" />${controls}</div><textarea rows="3" data-field="body" data-id="${b.id}" style="font-size:var(--doc-font-size)" class="w-full leading-relaxed th-text bg-transparent resize-y focus:outline-none rounded p-1 -m-1">${escapeHtml(b.body)}</textarea></div>`;
+      }
+      if (b.type === 'figure') {
+        return `<div class="group rounded-lg border th-border th-bar p-4 space-y-2.5"><div class="flex items-center justify-between gap-2"><span class="text-[12px] font-medium th-sub">Figura interactiva</span><div class="flex items-center gap-2"><input type="range" min="55" max="100" value="${b.scale}" data-field="scale" data-id="${b.id}" class="w-24" /><span class="text-[11.5px] font-medium th-text w-8">${b.scale}%</span>${controls}</div></div><div class="paper-sheet rounded p-3 flex justify-center">${renderSvgPlot(b.scale)}</div><input type="text" data-field="caption" data-id="${b.id}" value="${escapeHtml(b.caption)}" class="w-full text-[12px] th-sub th-surface border th-border rounded px-2.5 py-1.5 focus:outline-none" /></div>`;
+      }
+      return `<div class="group rounded-lg border th-border th-bar p-3.5 space-y-2"><div class="flex items-center justify-between"><span class="text-[12px] font-medium th-sub">Ecuación</span>${controls}</div><input type="text" data-field="display" data-id="${b.id}" value="${escapeHtml(b.display)}" class="w-full text-[14px] font-doc-live text-center th-text th-surface border th-border rounded px-3 py-2 focus:outline-none" /></div>`;
+    }
+
+    function renderPreviewBlock(b, mode) {
+      const sel = state.selectedBlockId === b.id ? 'preview-selected' : '';
+      if (b.type === 'section') {
+        const hSize = mode === 'pptx' ? 'text-[22px] mb-3' : 'text-[15.5px] mb-1.5';
+        return `<div class="space-y-1 ${sel} rounded p-1 -m-1"><h2 contenteditable="true" data-direct-field="heading" data-id="${b.id}" class="preview-editable ${hSize} font-bold" style="color:var(--paper-ink)">${escapeHtml(b.heading)}</h2><p contenteditable="true" data-direct-field="body" data-id="${b.id}" class="preview-editable leading-[1.65] text-justify" style="font-size:var(--doc-font-size);color:var(--paper-sub)">${escapeHtml(b.body)}</p></div>`;
+      }
+      if (b.type === 'figure') {
+        return `<figure class="${sel} rounded p-2 text-center">${renderSvgPlot(b.scale)}<figcaption contenteditable="true" data-direct-field="caption" data-id="${b.id}" class="preview-editable text-[11.5px] mt-2 inline-block px-1" style="color:var(--paper-sub)">${escapeHtml(b.caption)}</figcaption></figure>`;
+      }
+      return `<div class="${sel} rounded py-2 px-3 flex items-center justify-between border" style="border-color:var(--paper-border)"><span contenteditable="true" data-direct-field="display" data-id="${b.id}" class="preview-editable flex-1 text-center font-doc-live text-[14px]" style="color:var(--paper-ink)">${escapeHtml(b.display)}</span><span class="text-[11.5px] ml-2 font-sans" style="color:var(--paper-sub)">(Eq)</span></div>`;
+    }
+
+    function bindVisualPaneEvents(container, side) {
+      container.querySelectorAll('[data-field]').forEach(el => {
+        el.addEventListener('input', (e) => {
+          const b = state.blocks.find(x => x.id === el.getAttribute('data-id'));
+          if (!b) return;
+          const field = el.getAttribute('data-field');
+          if (field === 'scale') { b.scale = Number(e.target.value); renderPane(container, 'visual', side); }
+          else { b[field] = e.target.value; if (field === 'display') b.latex = e.target.value; }
+          renderOtherPane(side); renderOutline(); updateFooter();
+        });
+      });
+      container.querySelectorAll('[data-move-up]').forEach(btn => btn.addEventListener('click', () => moveBlock(btn.getAttribute('data-move-up'), -1)));
+      container.querySelectorAll('[data-move-down]').forEach(btn => btn.addEventListener('click', () => moveBlock(btn.getAttribute('data-move-down'), 1)));
+      container.querySelectorAll('[data-del-block]').forEach(btn => btn.addEventListener('click', () => deleteBlock(btn.getAttribute('data-del-block'))));
+    }
+
+    function bindPreviewDirectEditEvents(container, side) {
+      const titleEl = container.querySelector('[data-edit-title]');
+      if (titleEl) {
+        titleEl.addEventListener('input', () => { state.title = titleEl.textContent.trim(); els.titleInput.value = state.title; renderOtherPane(side); updateFooter(); });
+      }
+      container.querySelectorAll('[data-direct-field]').forEach(el => {
+        el.addEventListener('focus', () => {
+          const id = el.getAttribute('data-id'); state.selectedBlockId = id;
+          const b = state.blocks.find(x => x.id === id);
+          if (b) { state.commentAnchor = getBlockLabel(b); els.commentAnchorLabel.textContent = state.commentAnchor; }
+          renderOutline();
+        });
+        el.addEventListener('input', () => {
+          const b = state.blocks.find(x => x.id === el.getAttribute('data-id'));
+          if (!b) return;
+          const f = el.getAttribute('data-direct-field');
+          b[f] = el.textContent;
+          if (f === 'display') b.latex = el.textContent;
+          renderOtherPane(side); renderOutline(); updateFooter();
+        });
+      });
+    }
+
+    function renderOtherPane(side) {
+      if (side === 'left') renderPane(els.rightBody, state.rightMode, 'right');
+      else renderPane(els.leftBody, state.leftMode, 'left');
+    }
+
+    function renderAllPanes() {
+      renderPane(els.leftBody, state.leftMode, 'left');
+      renderPane(els.rightBody, state.rightMode, 'right');
+      els.selectLeftMode.value = state.leftMode;
+      els.selectRightMode.value = state.rightMode;
+      renderOutline(); updateFooter();
+    }
+
+    function addBlock(type) {
+      const id = `b${Date.now()}`;
+      if (type === 'section') {
+        const n = state.blocks.filter(b => b.type === 'section').length + 1;
+        state.blocks.push({ id, type: 'section', heading: `${n}. Nueva Sección`, body: 'Escribe aquí el contenido de esta sección.' });
+      } else if (type === 'figure') {
+        state.blocks.push({ id, type: 'figure', caption: `Figura ${state.blocks.length}.1 — Gráfica experimental.`, scale: 80 });
+      } else {
+        state.blocks.push({ id, type: 'equation', latex: 'G(s) = \\frac{K}{\\tau s + 1}', display: 'G(s) = K / (τs + 1)' });
+      }
+      state.selectedBlockId = id; renderAllPanes(); showToast('Bloque agregado');
+    }
+    function moveBlock(id, dir) {
+      const i = state.blocks.findIndex(b => b.id === id), t = i + dir;
+      if (i < 0 || t < 0 || t >= state.blocks.length) return;
+      const [item] = state.blocks.splice(i, 1); state.blocks.splice(t, 0, item); renderAllPanes();
+    }
+    function deleteBlock(id) {
+      if (state.blocks.length <= 1) return showToast('El documento debe conservar al menos un bloque');
+      state.blocks = state.blocks.filter(b => b.id !== id); renderAllPanes(); showToast('Bloque eliminado');
+    }
+
+    function renderOutline() {
+      els.outlinePanel.innerHTML = `<div class="text-[11px] font-medium th-muted uppercase tracking-wide px-2 pb-1">Estructura (${state.blocks.length})</div>${state.blocks.map(b => {
+        const active = state.selectedBlockId === b.id;
+        return `<button type="button" data-outline-id="${b.id}" class="w-full text-left px-2.5 py-1.5 rounded-md text-[12.5px] truncate transition-colors ${active ? 'th-accent-soft th-accent-text font-medium' : 'th-sub th-hover'}">${escapeHtml(getBlockLabel(b))}</button>`;
+      }).join('')}`;
+      els.outlinePanel.querySelectorAll('[data-outline-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedBlockId = btn.getAttribute('data-outline-id');
+          const b = state.blocks.find(x => x.id === state.selectedBlockId);
+          if (b) { state.commentAnchor = getBlockLabel(b); els.commentAnchorLabel.textContent = state.commentAnchor; }
+          renderAllPanes();
+        });
+      });
+    }
+
+    function renderCitations() {
+      els.citeStylePill.textContent = state.citeStyle;
+      els.citationsList.innerHTML = state.citations.map(c => `<div class="p-2.5 rounded-lg th-surface border th-border space-y-1"><div class="text-[12px] font-semibold th-text">[${c.id}] ${escapeHtml(c.author)}</div><div class="text-[11px] th-sub leading-snug">${escapeHtml(c.title)}</div><button type="button" data-cite-id="${c.id}" class="insert-cite-btn text-[11.5px] font-medium th-accent-text hover:underline">+ Insertar [${c.id}]</button></div>`).join('');
+      els.citationsList.querySelectorAll('.insert-cite-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-cite-id');
+          const sec = state.blocks.find(b => b.id === state.selectedBlockId && b.type === 'section') || state.blocks.find(b => b.type === 'section');
+          if (sec) { sec.body = `${sec.body.trim()} [${id}]`; renderAllPanes(); showToast(`Cita [${id}] insertada`); }
+        });
+      });
+    }
+
+    function renderComments() {
+      els.commentBadge.textContent = state.comments.filter(c => !c.resolved).length;
+      els.commentsList.innerHTML = state.comments.map(c => `<div class="p-3 rounded-lg border th-border ${c.resolved ? 'th-bar opacity-60' : 'th-surface'} space-y-1"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:${c.color}"></span><span class="text-[12px] font-semibold th-text">${escapeHtml(c.author)}</span></div><button type="button" data-resolve-id="${c.id}" class="resolve-btn text-[11px] font-medium ${c.resolved ? 'text-[#10B981]' : 'th-sub hover:underline'}">${c.resolved ? 'Resuelto ✓' : 'Resolver'}</button></div><div class="text-[11px] th-muted">En: ${escapeHtml(c.anchor)}</div><p class="text-[12.5px] th-text leading-snug">${escapeHtml(c.text)}</p></div>`).join('');
+      els.commentsList.querySelectorAll('.resolve-btn').forEach(btn => {
+        btn.addEventListener('click', () => { const item = state.comments.find(x => x.id === Number(btn.getAttribute('data-resolve-id'))); if (item) { item.resolved = !item.resolved; renderComments(); } });
+      });
+    }
+
+    function applyLayout() {
+      els.leftSidebar.classList.toggle('hidden', !state.leftOpen);
+      els.rightSidebar.classList.toggle('hidden', !state.rightOpen);
+      els.paneLeft.classList.toggle('hidden', state.layout === 'right-only');
+      els.paneRight.classList.toggle('hidden', state.layout === 'left-only');
+      els.splitDivider.classList.toggle('hidden', state.layout !== 'split');
+      els.paneLeft.style.flex = state.layout === 'split' ? `0 0 ${state.leftWidthPct}%` : '1 1 100%';
+      document.querySelectorAll('.layout-btn').forEach(btn => {
+        const active = btn.getAttribute('data-layout') === state.layout;
+        btn.className = active ? 'layout-btn px-2.5 py-1 text-[12px] font-medium rounded-md th-surface th-text shadow-sm' : 'layout-btn px-2 py-1 text-[12px] font-medium rounded-md th-sub';
+      });
+      updateFooter();
+    }
+
+    function updateFooter() {
+      const text = [state.title, ...state.blocks.map(b => `${b.heading || ''} ${b.body || ''} ${b.caption || ''}`)].join(' ');
+      els.footerWords.textContent = `${text.trim().split(/\s+/).filter(Boolean).length} palabras`;
+      els.footerPair.textContent = state.layout === 'split' ? `${modeLabels[state.leftMode]} ↔ ${modeLabels[state.rightMode]}` : state.layout === 'left-only' ? modeLabels[state.leftMode] : modeLabels[state.rightMode];
+    }
+
+    const settingsTitles = {
+      appearance: 'Apariencia y temas',
+      fonts: 'Tipografía y fuentes',
+      editor: 'Editor y vistas',
+      export: 'Exportación y citas',
+      collab: 'Colaboración y sin conexión'
+    };
+
+    function openSettings(tab = 'appearance') { els.settingsModal.classList.remove('hidden'); switchSettingsTab(tab); }
+    function closeSettings() { els.settingsModal.classList.add('hidden'); }
+    function switchSettingsTab(tab) {
+      els.settingsTitle.textContent = settingsTitles[tab] || 'Configuración';
+      document.querySelectorAll('.settings-pane').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`settings-tab-${tab}`).classList.remove('hidden');
+      document.querySelectorAll('.settings-nav-btn').forEach(btn => {
+        const active = btn.getAttribute('data-settings-tab') === tab;
+        btn.className = active
+          ? 'settings-nav-btn w-full text-left px-2.5 py-2 rounded-lg text-[13px] font-medium flex items-center gap-2 th-accent-soft th-accent-text'
+          : 'settings-nav-btn w-full text-left px-2.5 py-2 rounded-lg text-[13px] font-medium flex items-center gap-2 th-sub th-hover';
+      });
+    }
+
+    // Live Custom Font Upload via FontFace API
+    document.getElementById('input-font-file').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const target = document.getElementById('import-font-target').value;
+      const cleanName = file.name.replace(/\.[^.]+$/, '');
+      const familyName = `Custom_${cleanName.replace(/[^a-zA-Z0-9]/g, '_')}`;
+      try {
+        const buf = await file.arrayBuffer();
+        const face = new FontFace(familyName, buf);
+        await face.load();
+        document.fonts.add(face);
+        const cssVal = `'${familyName}', ${target === 'code' ? 'monospace' : 'serif'}`;
+        state.fontCatalog.unshift({
+          id: `custom-${Date.now()}`,
+          name: `${cleanName} (Local)`,
+          css: cssVal,
+          cat: target,
+          license: 'Archivo local',
+          sample: target === 'code' ? 'fn texsync_core() -> Ok' : 'Documento personalizado con tu fuente',
+          installed: true
+        });
+        if (target === 'code') { state.codeFont = cssVal; state.codeFontName = `${cleanName} (Local)`; }
+        else { state.docFont = cssVal; state.docFontName = `${cleanName} (Local)`; }
+        populateFontSelects();
+        renderFontMarketplace();
+        applyThemeAndFonts();
+        showToast(`Fuente local "${cleanName}" cargada y aplicada`);
+      } catch (err) {
+        showToast('No se pudo leer el archivo de fuente (.ttf, .otf o .woff2)');
+      }
+      e.target.value = '';
+    });
+
+    // Live pointers
+    const mariaWaypoints = [{ left: '58%', top: '34%', label: 'María · Revisando Marco Teórico' }, { left: '63%', top: '52%', label: 'María · Ajustando Figura 2.1' }, { left: '54%', top: '24%', label: 'María · Leyendo Introducción' }];
+    const carlosWaypoints = [{ left: '26%', top: '56%', label: 'Carlos · Editando código' }, { left: '32%', top: '36%', label: 'Carlos · Revisando citas' }, { left: '29%', top: '68%', label: 'Carlos · En línea' }];
+    let wpIdx = 0, pointerInterval = null;
+    function tickPointers() {
+      if (!state.livePointers) return;
+      wpIdx = (wpIdx + 1) % mariaWaypoints.length;
+      els.pointerMaria.style.left = mariaWaypoints[wpIdx].left; els.pointerMaria.style.top = mariaWaypoints[wpIdx].top;
+      els.pointerMaria.querySelector('.live-pointer-tag').textContent = mariaWaypoints[wpIdx].label;
+      els.pointerCarlos.style.left = carlosWaypoints[wpIdx].left; els.pointerCarlos.style.top = carlosWaypoints[wpIdx].top;
+      els.pointerCarlos.querySelector('.live-pointer-tag').textContent = carlosWaypoints[wpIdx].label;
+    }
+    function updatePointersVisibility() {
+      els.pointerMaria.style.opacity = state.livePointers ? '1' : '0';
+      els.pointerCarlos.style.opacity = state.livePointers ? '1' : '0';
+      els.pointersStatusLabel.textContent = state.livePointers ? 'En vivo' : 'Ocultos';
+      document.getElementById('toggle-settings-pointers').setAttribute('aria-checked', String(state.livePointers));
+    }
+
+    // Draggable divider
+    let isDragging = false;
+    els.splitDivider.addEventListener('mousedown', () => { isDragging = true; els.splitDivider.classList.add('dragging'); document.body.style.cursor = 'col-resize'; });
+    document.addEventListener('mousemove', (e) => {
+      if (!isDragging || state.layout !== 'split') return;
+      const rect = els.splitContainer.getBoundingClientRect();
+      state.leftWidthPct = Math.max(25, Math.min(75, ((e.clientX - rect.left) / rect.width) * 100));
+      els.paneLeft.style.flex = `0 0 ${state.leftWidthPct}%`;
+    });
+    document.addEventListener('mouseup', () => { if (!isDragging) return; isDragging = false; els.splitDivider.classList.remove('dragging'); document.body.style.cursor = ''; });
+
+    // Dropdowns
+    function closeAllDropdowns() { els.appMenuDropdown.classList.add('hidden'); els.exportDropdown.classList.add('hidden'); els.insertDropdown.classList.add('hidden'); }
+    document.addEventListener('click', closeAllDropdowns);
+    document.getElementById('btn-app-menu').addEventListener('click', (e) => { e.stopPropagation(); const h = els.appMenuDropdown.classList.contains('hidden'); closeAllDropdowns(); if (h) els.appMenuDropdown.classList.remove('hidden'); });
+    document.getElementById('btn-export-menu').addEventListener('click', (e) => { e.stopPropagation(); const h = els.exportDropdown.classList.contains('hidden'); closeAllDropdowns(); if (h) els.exportDropdown.classList.remove('hidden'); });
+    document.getElementById('btn-insert-menu').addEventListener('click', (e) => { e.stopPropagation(); const h = els.insertDropdown.classList.contains('hidden'); closeAllDropdowns(); if (h) els.insertDropdown.classList.remove('hidden'); });
+
+    document.querySelectorAll('.app-menu-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const act = btn.getAttribute('data-app-action'); closeAllDropdowns();
+        if (act === 'launcher') openLauncher();
+        else if (act === 'settings') openSettings('appearance');
+        else if (act === 'fonts') openSettings('fonts');
+        else if (act === 'new') showToast('Nuevo documento .tsync listo');
+        else if (act === 'open') showToast('Selector de archivos (.tsync, .docx, .pptx)');
+        else if (act === 'history') showToast('Historial local: 2 versiones guardadas');
+      });
+    });
+    document.querySelectorAll('.quick-theme-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => { e.stopPropagation(); state.theme = btn.getAttribute('data-quick-theme'); applyThemeAndFonts(); });
+    });
+
+    // Settings bindings
+    document.getElementById('btn-open-settings').addEventListener('click', () => openSettings('appearance'));
+    document.getElementById('btn-close-settings').addEventListener('click', closeSettings);
+    els.settingsModal.addEventListener('click', (e) => { if (e.target === els.settingsModal) closeSettings(); });
+    document.querySelectorAll('.settings-nav-btn').forEach(btn => btn.addEventListener('click', () => switchSettingsTab(btn.getAttribute('data-settings-tab'))));
+    document.querySelectorAll('.theme-card').forEach(card => card.addEventListener('click', () => { state.theme = card.getAttribute('data-theme-choice'); applyThemeAndFonts(); }));
+    document.querySelectorAll('.accent-btn').forEach(btn => btn.addEventListener('click', () => { state.accent = btn.getAttribute('data-accent'); applyThemeAndFonts(); }));
+    document.getElementById('toggle-white-paper').addEventListener('click', (e) => { state.keepWhitePaper = !state.keepWhitePaper; e.currentTarget.setAttribute('aria-checked', String(state.keepWhitePaper)); applyThemeAndFonts(); });
+    document.getElementById('toggle-ligatures').addEventListener('click', (e) => { state.ligatures = !state.ligatures; e.currentTarget.setAttribute('aria-checked', String(state.ligatures)); applyThemeAndFonts(); });
+    document.getElementById('select-doc-size').addEventListener('change', (e) => { state.docFontSize = e.target.value; applyThemeAndFonts(); });
+    els.selectCodeFont.addEventListener('change', (e) => {
+      state.codeFont = e.target.value;
+      state.codeFontName = e.target.options[e.target.selectedIndex].getAttribute('data-name');
+      renderFontMarketplace(); applyThemeAndFonts();
+    });
+    els.selectDocFont.addEventListener('change', (e) => {
+      state.docFont = e.target.value;
+      state.docFontName = e.target.options[e.target.selectedIndex].getAttribute('data-name');
+      renderFontMarketplace(); applyThemeAndFonts();
+    });
+    document.getElementById('font-search-input').addEventListener('input', (e) => { state.fontSearch = e.target.value; renderFontMarketplace(); });
+    document.querySelectorAll('.font-cat-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.fontFilterCat = btn.getAttribute('data-font-cat');
+        document.querySelectorAll('.font-cat-btn').forEach(b => {
+          const active = b.getAttribute('data-font-cat') === state.fontFilterCat;
+          b.className = active ? 'font-cat-btn px-2.5 py-1 rounded-md text-[11.5px] font-medium th-accent-soft th-accent-text' : 'font-cat-btn px-2.5 py-1 rounded-md text-[11.5px] font-medium th-sub th-hover';
+        });
+        renderFontMarketplace();
+      });
+    });
+
+    document.getElementById('select-default-pair').addEventListener('change', (e) => {
+      const p = e.target.value;
+      if (p === 'code-docx') { state.leftMode = 'latex'; state.rightMode = 'docx'; }
+      else if (p === 'visual-docx') { state.leftMode = 'visual'; state.rightMode = 'docx'; }
+      else if (p === 'code-pdf') { state.leftMode = 'latex'; state.rightMode = 'pdf'; }
+      else { state.leftMode = 'visual'; state.rightMode = 'pptx'; }
+      renderAllPanes();
+    });
+    document.getElementById('select-cite-style').addEventListener('change', (e) => { state.citeStyle = e.target.value; renderCitations(); renderAllPanes(); });
+    document.getElementById('input-user-name').addEventListener('input', (e) => { state.userName = e.target.value.trim() || 'Usuario'; });
+    document.getElementById('toggle-settings-pointers').addEventListener('click', () => { state.livePointers = !state.livePointers; updatePointersVisibility(); });
+    document.querySelectorAll('.generic-switch').forEach(sw => sw.addEventListener('click', () => sw.setAttribute('aria-checked', String(sw.getAttribute('aria-checked') !== 'true'))));
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); openSettings('appearance'); }
+      if (e.key === 'Escape') closeSettings();
+    });
+
+    // Workspace bindings
+    els.titleInput.addEventListener('input', (e) => { state.title = e.target.value; renderAllPanes(); });
+    els.selectLeftMode.addEventListener('change', (e) => { state.leftMode = e.target.value; renderAllPanes(); });
+    els.selectRightMode.addEventListener('change', (e) => { state.rightMode = e.target.value; renderAllPanes(); });
+    document.getElementById('btn-swap-panes').addEventListener('click', () => { const t = state.leftMode; state.leftMode = state.rightMode; state.rightMode = t; renderAllPanes(); });
+    document.querySelectorAll('.add-block-btn').forEach(btn => btn.addEventListener('click', () => { closeAllDropdowns(); addBlock(btn.getAttribute('data-add-block')); }));
+    document.querySelectorAll('.layout-btn').forEach(btn => btn.addEventListener('click', () => { state.layout = btn.getAttribute('data-layout'); applyLayout(); }));
+    document.getElementById('btn-toggle-left').addEventListener('click', () => { state.leftOpen = !state.leftOpen; applyLayout(); });
+    document.getElementById('btn-toggle-right').addEventListener('click', () => { state.rightOpen = !state.rightOpen; applyLayout(); });
+    document.getElementById('btn-close-right').addEventListener('click', () => { state.rightOpen = false; applyLayout(); });
+    document.getElementById('btn-toggle-offline').addEventListener('click', () => {
+      state.offline = !state.offline;
+      els.statusDot.className = state.offline ? 'w-2 h-2 rounded-full bg-[#D97706]' : 'w-2 h-2 rounded-full bg-[#10B981]';
+      els.statusText.textContent = state.offline ? 'Sin conexión · Guardado local' : 'Guardado local';
+    });
+    document.getElementById('btn-toggle-pointers').addEventListener('click', () => { state.livePointers = !state.livePointers; updatePointersVisibility(); });
+    document.querySelectorAll('.export-option').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const fmt = btn.getAttribute('data-export'); closeAllDropdowns();
+        if (fmt === 'docx' || fmt === 'pptx' || fmt === 'pdf') { state.rightMode = fmt; renderAllPanes(); }
+        showToast(`Documento listo para exportar en .${fmt}`);
+      });
+    });
+    document.querySelectorAll('.left-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tab = btn.getAttribute('data-left-tab');
+        document.querySelectorAll('.left-tab-btn').forEach(b => {
+          const active = b.getAttribute('data-left-tab') === tab;
+          b.className = active ? 'left-tab-btn py-1 text-[12px] font-medium rounded-md th-surface th-text shadow-sm' : 'left-tab-btn py-1 text-[12px] font-medium rounded-md th-sub';
+        });
+        document.getElementById('left-panel-outline').classList.toggle('hidden', tab !== 'outline');
+        document.getElementById('left-panel-citations').classList.toggle('hidden', tab !== 'citations');
+        document.getElementById('left-panel-templates').classList.toggle('hidden', tab !== 'templates');
+      });
+    });
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const p = btn.getAttribute('data-preset'); state.layout = 'split';
+        if (p === 'code-pdf') { state.leftMode = 'latex'; state.rightMode = 'pdf'; }
+        else if (p === 'visual-docx') { state.leftMode = 'visual'; state.rightMode = 'docx'; }
+        else if (p === 'code-docx') { state.leftMode = 'latex'; state.rightMode = 'docx'; }
+        else { state.leftMode = 'visual'; state.rightMode = 'pptx'; }
+        applyLayout(); renderAllPanes();
+      });
+    });
+    document.getElementById('form-add-citation').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const author = document.getElementById('cite-author').value.trim(), title = document.getElementById('cite-title').value.trim();
+      if (!author || !title) return;
+      state.citations.push({ id: state.citations.length + 1, author, title });
+      document.getElementById('cite-author').value = ''; document.getElementById('cite-title').value = '';
+      renderCitations(); renderAllPanes(); showToast('Referencia guardada');
+    });
+    document.getElementById('form-add-comment').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = document.getElementById('comment-input').value.trim();
+      if (!text) return;
+      state.comments.unshift({ id: Date.now(), author: state.userName, color: accents[state.accent].primary, anchor: state.commentAnchor, text, resolved: false });
+      document.getElementById('comment-input').value = '';
+      renderComments(); showToast('Comentario publicado');
+    });
+    document.getElementById('btn-zoom-in').addEventListener('click', () => { state.zoom = Math.min(130, state.zoom + 10); els.labelZoom.textContent = `${state.zoom}%`; renderAllPanes(); });
+    document.getElementById('btn-zoom-out').addEventListener('click', () => { state.zoom = Math.max(70, state.zoom - 10); els.labelZoom.textContent = `${state.zoom}%`; renderAllPanes(); });
+
+    if (window.innerWidth < 960) state.rightOpen = false;
+    if (window.innerWidth < 720) state.leftOpen = false;
+
+    // --- LAUNCHER PROJECTS DATA & LOGIC ---
+    const recentProjects = [
+      {
+        id: 'p1',
+        name: 'Tesis — Control Inteligente',
+        path: 'C:\\Users\\Usuario\\Documentos\\ITC\\Tesis_Control\\tesis.tsync',
+        updated: 'Hace 12 min',
+        formatBadge: 'Word + PDF',
+        leftMode: 'latex',
+        rightMode: 'docx',
+        collab: '2 colaboradores · Guardado local',
+        summary: 'Capítulo 1 y 2 con modelado PID, Figura 2.1 y referencias APA 7 sincronizadas.',
+        previewKind: 'doc',
+        blocks: state.blocks
+      },
+      {
+        id: 'p2',
+        name: 'Defensa Proyecto Mini-PLC',
+        path: 'C:\\Users\\Usuario\\Proyectos\\MiniPLC\\defensa_final.tsync',
+        updated: 'Ayer · 20:15',
+        formatBadge: 'PowerPoint (.pptx)',
+        leftMode: 'visual',
+        rightMode: 'pptx',
+        collab: 'Solo local · Listo offline',
+        summary: 'Presentación técnica 16:9 con arquitectura ESP32-S3/STM32H7 y diagramas de E/S.',
+        previewKind: 'slide',
+        blocks: [
+          { id: 's1', type: 'section', heading: 'Arquitectura Mini-PLC ResIoT', body: 'Controlador industrial compacto con aislamiento galvánico, entradas analógicas 4–20 mA y telemetría local.' },
+          { id: 's2', type: 'figure', caption: 'Figura 1.1 — Respuesta de lazo de control en tiempo real.', scale: 85 },
+          { id: 's3', type: 'equation', latex: 'I_{out} = 4 + 16 \cdot \frac{V_{in}}{V_{ref}}', display: 'I_out = 4 + 16 · (V_in / V_ref) mA' }
+        ]
+      },
+      {
+        id: 'p3',
+        name: 'Artículo IEEE — Control Difuso',
+        path: 'C:\\Users\\Usuario\\Documentos\\Articulos\\ieee_fuzzy_2026.tsync',
+        updated: '25 nov 2026',
+        formatBadge: 'PDF / IEEE',
+        leftMode: 'latex',
+        rightMode: 'pdf',
+        collab: '1 colaborador · Sincronizado',
+        summary: 'Manuscrito a doble columna con ecuaciones vectoriales y bibliografía IEEE.',
+        previewKind: 'doc',
+        blocks: [
+          { id: 'i1', type: 'section', heading: 'I. Introducción', body: 'Este artículo evalúa un controlador difuso tipo Mamdani implementado en microcontroladores de bajo consumo para regulación térmica.' },
+          { id: 'i2', type: 'equation', latex: '\mu_A(x) = \exp\left(-\frac{(x-c)^2}{2\sigma^2}\right)', display: 'μ_A(x) = exp(-(x - c)² / 2σ²)' }
+        ]
+      }
+    ];
+
+    let selectedProjectId = 'p1';
+    let launcherSearchQuery = '';
+    const launcherView = document.getElementById('launcher-view');
+    const launcherRecentsList = document.getElementById('launcher-recents-list');
+    const launcherPreviewPanel = document.getElementById('launcher-preview-panel');
+    const launcherNewForm = document.getElementById('launcher-new-form');
+
+    function openLauncher() {
+      launcherView.classList.remove('hidden');
+      renderLauncherRecents();
+      renderLauncherPreview();
+    }
+
+    function launchProject(proj) {
+      state.title = proj.name;
+      els.titleInput.value = proj.name;
+      state.leftMode = proj.leftMode;
+      state.rightMode = proj.rightMode;
+      state.layout = 'split';
+      state.blocks = JSON.parse(JSON.stringify(proj.blocks));
+      state.selectedBlockId = state.blocks[0] ? state.blocks[0].id : null;
+      launcherView.classList.add('hidden');
+      applyLayout();
+      renderAllPanes();
+      showToast(`Proyecto abierto: ${proj.name}`);
+    }
+
+    function renderLauncherRecents() {
+      const q = launcherSearchQuery.toLowerCase();
+      const filtered = recentProjects.filter(p =>
+        !q || p.name.toLowerCase().includes(q) || p.path.toLowerCase().includes(q) || p.formatBadge.toLowerCase().includes(q)
+      );
+      if (!filtered.length) {
+        launcherRecentsList.innerHTML = '<div class="text-[13px] th-muted py-8">No se encontraron proyectos.</div>';
+        return;
+      }
+      launcherRecentsList.innerHTML = filtered.map(p => {
+        const active = p.id === selectedProjectId;
+        return `
+          <button type="button" data-proj-id="${p.id}"
+            class="launcher-proj-item editorial-row w-full text-left py-3.5 px-3 flex items-center gap-3.5 ${active ? 'editorial-row-active' : ''}">
+            <img src="data:image/png;base64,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" alt=".tsync" class="w-8 h-8 object-contain shrink-0" />
+            <div class="min-w-0 flex-1">
+              <div class="flex items-baseline justify-between gap-3">
+                <span class="text-[14px] font-medium th-text truncate">${escapeHtml(p.name)}</span>
+                <span class="text-[11.5px] th-muted shrink-0">${escapeHtml(p.updated)}</span>
+              </div>
+              <div class="flex items-center justify-between gap-2 mt-0.5">
+                <span class="text-[11.5px] font-code-live th-muted truncate" title="${escapeHtml(p.path)}">${escapeHtml(p.path)}</span>
+                <span class="text-[11px] font-medium th-sub shrink-0">${escapeHtml(p.formatBadge)}</span>
+              </div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      launcherRecentsList.querySelectorAll('.launcher-proj-item').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedProjectId = btn.getAttribute('data-proj-id');
+          renderLauncherRecents();
+          renderLauncherPreview();
+        });
+        btn.addEventListener('dblclick', () => {
+          const p = recentProjects.find(x => x.id === btn.getAttribute('data-proj-id'));
+          if (p) launchProject(p);
+        });
+      });
+    }
+
+    function renderLauncherPreview() {
+      const p = recentProjects.find(x => x.id === selectedProjectId) || recentProjects[0];
+      if (!p) return;
+      const isSlide = p.previewKind === 'slide';
+      const firstSec = p.blocks.find(b => b.type === 'section') || { heading: p.name, body: p.summary };
+
+      launcherPreviewPanel.innerHTML = `
+        <div class="flex-1 flex items-center justify-center py-2">
+          <div class="editorial-paper ${isSlide ? 'w-full aspect-[16/9] rounded-lg p-6' : 'w-[280px] sm:w-[310px] aspect-[3/4] rounded-md p-7'} flex flex-col justify-between overflow-hidden">
+            <div class="${isSlide ? 'font-sans' : 'font-doc-live'} space-y-2.5">
+              <div class="text-[10px] uppercase tracking-widest font-sans font-medium th-accent-text">${escapeHtml(p.formatBadge)}</div>
+              <div class="text-[17px] font-semibold leading-snug" style="color:var(--paper-ink)">${escapeHtml(p.name)}</div>
+              <div class="h-px w-10" style="background:var(--paper-border)"></div>
+              <div class="text-[12px] font-semibold" style="color:var(--paper-ink)">${escapeHtml(firstSec.heading)}</div>
+              <p class="text-[10.5px] leading-relaxed" style="color:var(--paper-sub)">${escapeHtml(firstSec.body)}</p>
+              <div class="pt-1">${renderSvgPlot(78)}</div>
+            </div>
+            <div class="pt-2 border-t flex justify-between text-[9.5px] font-sans" style="border-color:var(--paper-border);color:var(--paper-sub)">
+              <span>${escapeHtml(p.collab)}</span>
+              <span>${escapeHtml(p.updated)}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-3 border-t th-border flex items-center justify-between gap-3">
+          <button id="launcher-copy-path" type="button" class="text-left min-w-0 group" title="Clic para copiar ruta">
+            <div class="text-[10.5px] th-muted uppercase tracking-wider">Ubicación · Clic para copiar</div>
+            <div class="text-[11.5px] font-code-live th-sub group-hover:underline truncate">${escapeHtml(p.path)}</div>
+          </button>
+          <button id="launcher-btn-enter" type="button"
+            class="px-5 py-2 rounded-full text-[12.5px] font-medium text-white th-accent-bg shadow-sm shrink-0 transition-opacity hover:opacity-90">
+            Abrir →
+          </button>
+        </div>
+      `;
+
+      document.getElementById('launcher-btn-enter').addEventListener('click', () => launchProject(p));
+      document.getElementById('launcher-copy-path').addEventListener('click', () => {
+        try {
+          if (navigator.clipboard) navigator.clipboard.writeText(p.path);
+          else { const t = document.createElement('textarea'); t.value = p.path; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+        } catch (_) {}
+        showToast('Ruta copiada al portapapeles');
+      });
+    }
+
+    // Replay full atmospheric welcome transition
+    function playWelcomeIntro() {
+      const veil = document.getElementById('reveal-veil');
+      const mark = document.getElementById('reveal-welcome-mark');
+      const content = document.querySelector('#launcher-view .reveal-content');
+      [veil, mark, content].forEach(el => { if (el) { el.style.animation = 'none'; void el.offsetWidth; } });
+      if (veil) veil.style.animation = 'editorialReveal 2.7s cubic-bezier(0.22, 1, 0.36, 1) forwards';
+      if (mark) mark.style.animation = 'welcomeMarkFade 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards';
+      if (content) content.style.animation = 'editorialFadeUp 1.25s cubic-bezier(0.22, 1, 0.36, 1) 0.95s both';
+    }
+    document.getElementById('launcher-replay-intro').addEventListener('click', playWelcomeIntro);
+
+    document.getElementById('launcher-btn-theme').addEventListener('click', () => openSettings('appearance'));
+    document.getElementById('launcher-btn-new').addEventListener('click', () => {
+      launcherNewForm.classList.toggle('hidden');
+      document.getElementById('new-proj-name').focus();
+    });
+    document.getElementById('launcher-cancel-new').addEventListener('click', () => launcherNewForm.classList.add('hidden'));
+    document.getElementById('launcher-btn-open').addEventListener('click', () => showToast('Explorador de Windows: selecciona un archivo .tsync, .docx o .pptx'));
+    document.getElementById('launcher-search').addEventListener('input', (e) => {
+      launcherSearchQuery = e.target.value;
+      renderLauncherRecents();
+    });
+    launcherNewForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('new-proj-name').value.trim();
+      const tpl = document.getElementById('new-proj-template').value;
+      const folder = document.getElementById('new-proj-folder').value.trim() || 'C:\\Users\\Usuario\\Documentos\\TeXSync';
+      if (!name) return;
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+      const pair = tpl === 'code-docx' ? ['latex', 'docx', 'Word + PDF', 'doc']
+        : tpl === 'visual-docx' ? ['visual', 'docx', 'Word (.docx)', 'doc']
+        : tpl === 'code-pdf' ? ['latex', 'pdf', 'PDF / IEEE', 'doc']
+        : ['visual', 'pptx', 'PowerPoint (.pptx)', 'slide'];
+      const newProj = {
+        id: `p${Date.now()}`,
+        name,
+        path: `${folder}\\${slug}.tsync`,
+        updated: 'Justo ahora',
+        formatBadge: pair[2],
+        leftMode: pair[0],
+        rightMode: pair[1],
+        collab: 'Solo local · Guardado automático',
+        summary: 'Proyecto recién creado con plantilla base lista para editar.',
+        previewKind: pair[3],
+        blocks: [
+          { id: `b${Date.now()}1`, type: 'section', heading: '1. Introducción', body: 'Empieza a escribir aquí o edita directamente sobre la vista previa.' }
+        ]
+      };
+      recentProjects.unshift(newProj);
+      selectedProjectId = newProj.id;
+      launcherNewForm.classList.add('hidden');
+      document.getElementById('new-proj-name').value = '';
+      launchProject(newProj);
+    });
+
+    applyLayout();
+    populateFontSelects();
+    renderFontMarketplace();
+    renderCitations();
+    renderComments();
+    applyThemeAndFonts();
+    updatePointersVisibility();
+    clearInterval(pointerInterval);
+    pointerInterval = setInterval(tickPointers, 2600);
+    if (window.lucide) window.lucide.createIcons();
+  </script>
+</body>
+</html>
