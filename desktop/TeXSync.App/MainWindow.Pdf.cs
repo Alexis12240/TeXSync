@@ -20,6 +20,16 @@ public sealed partial class MainWindow
     // The current paginated layout uses a fixed 48-point margin.
     private const float PageMargin = 48;
     private bool showWordRuler = true;
+    private void SetWordRuler(bool visible)
+    {
+        showWordRuler = visible;
+        foreach (var pane in panes.Where(pane => pane.View == DocumentView.Word))
+        {
+            ResizePdf(pane);
+            pane.PdfCanvas.Invalidate();
+        }
+    }
+
     private bool HasWordRuler(DocumentPane pane) => pane.View == DocumentView.Word && showWordRuler;
     private float PageOffset(DocumentPane pane) => HasWordRuler(pane) ? 30 : 12;
 
@@ -126,11 +136,11 @@ public sealed partial class MainWindow
             drawing.FillRectangle(new Rect(0, 0, frame.Width, frame.Height), paperBackground.Color);
             drawing.DrawRectangle(new Rect(0, 0, frame.Width, frame.Height),
                 paperBorder.Color, 1 / scale);
-            textFormat.FontSize = frame.FontSize;
             foreach (var row in frame.Rows)
             {
                 if (row.Text.Length > 0)
                 {
+                    textFormat.FontSize = row.FontSize > 0 ? row.FontSize : frame.FontSize;
                     using var line = new CanvasTextLayout(sender, row.Text, textFormat, 0, 0);
                     drawing.DrawTextLayout(line, row.X, row.Baseline - line.LineMetrics[0].Baseline, paperInk.Color);
                 }
@@ -248,7 +258,8 @@ public sealed partial class MainWindow
                 target = new PdfTextSelection(changed.Revision, target.Start,
                     target.Start + (uint)System.Text.Encoding.UTF8.GetByteCount(replacement), replacement);
                 return changed.Text;
-            }, target.Text.Length);
+            }, target.Text.Length, () => target.Start + (uint)System.Text.Encoding.UTF8.GetByteCount(
+                WithLf(field.Text[..field.SelectionStart])) + (appendParagraph && target.End > target.Start ? 1u : 0u));
             pane.PageTextEdit.Children.Add(field);
             args.Handled = true;
         }

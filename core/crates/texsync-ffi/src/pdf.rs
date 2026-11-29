@@ -64,10 +64,9 @@ pub(super) fn render_page(doc: &TsDocHandle, requested: u32) -> Result<TsByteSli
     let layout = &scene.layout;
     let count = layout.pages().len();
     let number = (requested as usize).min(count - 1);
-    let lines = layout.page(number).ok_or(TsResultCode::InternalError)?;
+    let lines = layout.draw_lines(number);
     let mut builder = FlatBufferBuilder::new();
     let offsets = lines
-        .iter()
         .map(|line| {
             let text = builder.create_string(&line.text);
             wire::PdfTextLine::create(
@@ -76,6 +75,7 @@ pub(super) fn render_page(doc: &TsDocHandle, requested: u32) -> Result<TsByteSli
                     text: Some(text),
                     x: line.x,
                     baseline: line.baseline,
+                    font_size: line.font_size,
                 },
             )
         })
@@ -187,12 +187,12 @@ pub(super) fn export(doc: &TsDocHandle) -> Result<Vec<u8>, TsResultCode> {
         layout.font.clone(),
         PAGE_WIDTH,
         PAGE_HEIGHT,
-        FONT_SIZE,
-        layout.pages().enumerate().map(|(number, page)| {
-            let lines = page.iter().map(|line| texsync_io::PdfLine {
+        layout.pages().enumerate().map(|(number, _)| {
+            let lines = layout.draw_lines(number).map(|line| texsync_io::PdfLine {
                 text: &line.text,
                 x: line.x,
                 baseline: line.baseline,
+                font_size: line.font_size,
                 glyphs: line
                     .glyphs
                     .iter()

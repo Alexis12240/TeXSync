@@ -4,6 +4,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use roxmltree::Node;
+use texsync_ir::PAGE_BREAK;
 use zip::ZipArchive;
 
 mod export;
@@ -32,19 +33,36 @@ pub fn slide_ranges(text: &str) -> io::Result<Vec<Range<usize>>> {
     }
     let mut ranges = Vec::new();
     let mut position = 0;
-    for slide in text.split(SLIDE_BREAK) {
+    loop {
         if ranges.len() == MAX_SLIDES {
             return Err(invalid("presentation exceeds the slide limit"));
         }
-        let end = position + slide.len();
+        let suffix = &text[position..];
+        let next = suffix
+            .find(SLIDE_BREAK)
+            .map(|start| (start, SLIDE_BREAK.len()));
+        let page = suffix
+            .find(PAGE_BREAK)
+            .map(|start| (start, PAGE_BREAK.len_utf8()));
+        let Some((start, width)) = [next, page]
+            .into_iter()
+            .flatten()
+            .min_by_key(|(start, _)| *start)
+        else {
+            ranges.push(position..text.len());
+            break;
+        };
+        let end = position + start;
         ranges.push(position..end);
-        position = end + SLIDE_BREAK.len();
+        position = end + width;
     }
     Ok(ranges)
 }
 
 pub fn is_slide_text(text: &str, followed_by_slide: bool) -> bool {
-    !text.contains(SLIDE_BREAK) && !(followed_by_slide && text.ends_with('\n'))
+    !text.contains(PAGE_BREAK)
+        && !text.contains(SLIDE_BREAK)
+        && !(followed_by_slide && text.ends_with('\n'))
 }
 
 pub(super) fn import_pptx(path: &Path) -> io::Result<String> {

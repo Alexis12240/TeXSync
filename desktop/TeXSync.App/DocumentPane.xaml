@@ -19,7 +19,7 @@
                     </ComboBoxItem>
                     <ComboBoxItem AutomationProperties.Name="Vista Word (.docx)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ImageIcon Source="ms-appx:///Assets/FormatWord.png" Width="18" Height="16"/>
+                            <ImageIcon x:Name="WordViewIcon" x:FieldModifier="internal" Source="ms-appx:///Assets/FormatWord.png" Width="18" Height="16"/>
                             <TextBlock Text="Vista Word (.docx)" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ComboBoxItem>
@@ -31,7 +31,7 @@
                     </ComboBoxItem>
                     <ComboBoxItem AutomationProperties.Name="Vista PowerPoint (.pptx)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <ImageIcon Source="ms-appx:///Assets/FormatPowerPoint.png" Width="18" Height="16"/>
+                            <ImageIcon x:Name="PowerPointViewIcon" x:FieldModifier="internal" Source="ms-appx:///Assets/FormatPowerPoint.png" Width="18" Height="16"/>
                             <TextBlock Text="Vista PowerPoint (.pptx)" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ComboBoxItem>
@@ -172,6 +172,8 @@
                         <ComboBoxItem Content="Página completa"/>
                         <ComboBoxItem Content="Ajustar ancho"/>
                     </ComboBox>
+                    <Button x:Name="WordRulerButton" x:FieldModifier="internal" Content="Regla" Padding="7,1" MinHeight="26"
+                        FontSize="11" Visibility="Collapsed" AutomationProperties.Name="Mostrar u ocultar regla de Word"/>
                 </StackPanel>
                 <ScrollViewer x:Name="PdfScroll" x:FieldModifier="internal" Grid.Row="1"
                     HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"

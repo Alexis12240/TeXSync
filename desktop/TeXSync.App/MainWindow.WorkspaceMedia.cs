@@ -1,0 +1,186 @@
+using System.Numerics;
+using System.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
+
+namespace TeXSync.App;
+
+public sealed partial class MainWindow
+{
+    private void PasteWorkspaceImage(DocumentPane pane, TextControlPasteEventArgs args, uint? position = null)
+    {
+        if (showExample || fileOperation || latexDraft is not null)
+        {
+            return;
+        }
+        try
+        {
+            var clipboard = Clipboard.GetContent();
+            if (!clipboard.Contains(StandardDataFormats.Bitmap))
+            {
+                return;
+            }
+            args.Handled = true;
+            PasteImage(clipboard, position ?? (uint)Encoding.UTF8.GetByteCount(WithLf(pane.Editor.Text[..pane.Editor.SelectionStart])));
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            FileStatus.Text = "No se pudo leer la imagen del portapapeles.";
+        }
+    }
+
+    private async void PasteImage(DataPackageView clipboard, uint position)
+    {
+        await RunFileOperation(async () =>
+        {
+            const int maximumBytes = 8 * 1024 * 1024;
+            var reference = await clipboard.GetBitmapAsync();
+            using var input = await reference.OpenReadAsync();
+            var decoder = await BitmapDecoder.CreateAsync(input);
+            if (decoder.PixelWidth > 8192 || decoder.PixelHeight > 8192 ||
+                (ulong)decoder.PixelWidth * decoder.PixelHeight > 32_000_000)
+            {
+                FileStatus.Text = "La imagen del portapapeles es demasiado grande.";
+                return;
+            }
+            using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+            using var encoded = new InMemoryRandomAccessStream();
+            var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, encoded);
+            encoder.SetSoftwareBitmap(bitmap);
+            await encoder.FlushAsync();
+            if (encoded.Size > maximumBytes)
+            {
+                FileStatus.Text = "La imagen PNG supera el límite de 8 MB.";
+                return;
+            }
+            using var reader = new DataReader(encoded.GetInputStreamAt(0));
+            var bytes = new byte[(int)encoded.Size];
+            if (await reader.LoadAsync((uint)bytes.Length) != bytes.Length || !await EnsureProjectLocation())
+            {
+                return;
+            }
+            reader.ReadBytes(bytes);
+            document.InsertClipboardFigure(position, bytes);
+            await AcademicChanged("Imagen pegada en el proyecto.");
+            await SaveProjectAssets();
+        });
+    }
+
+    private void ShowPageMenu(DocumentPane pane, RightTappedRoutedEventArgs args)
+    {
+        if (showExample || fileOperation || latexDraft is not null || pane.View != DocumentView.Word ||
+            pane.LastPage is not { } page || !Matrix3x2.Invert(pane.PdfTransform, out var inverse))
+        {
+            return;
+        }
+
+        var point = args.GetPosition(pane.PdfCanvas);
+        var location = Vector2.Transform(new Vector2((float)point.X, (float)point.Y), inverse);
+        if (!IsWithinPage(page, location))
+        {
+            return;
+        }
+
+        var menu = new MenuFlyout();
+        foreach (var figure in page.Figures)
+        {
+            if (location.X < figure.X || location.X > figure.X + figure.Width ||
+                location.Y < figure.Y || location.Y > figure.Y + figure.Height)
+            {
+                continue;
+            }
+            var above = page.Rows.LastOrDefault(row => row.Baseline > 0 && row.Baseline < figure.Y);
+            var below = page.Rows.FirstOrDefault(row => row.Baseline > figure.Y + figure.Height + page.FontSize);
+            AddMenuAction(menu, "Mover antes del párrafo anterior", async () =>
+            {
+                document.MoveFigure(page, figure.Asset, page.Width / 2, above.Baseline - page.FontSize);
+                await AcademicChanged("Figura reubicada.", reuseThumbnails: true);
+                await SaveProjectAssets();
+            }, above.Baseline > 0);
+            AddMenuAction(menu, "Mover después del párrafo siguiente", async () =>
+            {
+                document.MoveFigure(page, figure.Asset, page.Width / 2, Math.Min(page.Height, below.Baseline + page.FontSize));
+                await AcademicChanged("Figura reubicada.", reuseThumbnails: true);
+                await SaveProjectAssets();
+            }, below.Baseline > 0);
+            AddMenuAction(menu, "Recortar imagen…", () => CropImage(page.Revision, figure.Asset));
+            break;
+        }
+
+        if (menu.Items.Count == 0)
+        {
+            var paste = new MenuFlyoutItem { Text = "Pegar imagen desde el portapapeles" };
+            DataPackageView clipboard;
+            try
+            {
+                clipboard = Clipboard.GetContent();
+                paste.IsEnabled = clipboard.Contains(StandardDataFormats.Bitmap);
+            }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                return;
+            }
+            paste.Click += (_, _) =>
+            {
+                try
+                {
+                    var row = document.HitTestPdf(page, PageMargin + 0.5f, location.Y);
+                    var position = row?.End ?? (uint)Encoding.UTF8.GetByteCount(document.Render(page.Width).Text);
+                    PasteImage(clipboard, position);
+                }
+                catch (InvalidOperationException error)
+                {
+                    FileStatus.Text = error.Message;
+                }
+            };
+            menu.Items.Add(paste);
+        }
+        args.Handled = true;
+        menu.ShowAt(pane.PdfCanvas, point);
+    }
+
+    private void AttachSlideImageMenu(FrameworkElement card, ulong revision, uint asset)
+    {
+        var menu = new MenuFlyout();
+        AddMenuAction(menu, "Recortar imagen…", () => CropImage(revision, asset));
+        card.ContextFlyout = menu;
+    }
+
+    private void AddMenuAction(MenuFlyout menu, string label, Func<Task> action, bool enabled = true)
+    {
+        var item = new MenuFlyoutItem { Text = label, IsEnabled = enabled };
+        item.Click += async (_, _) => await RunFileOperation(action);
+        menu.Items.Add(item);
+    }
+
+    private async Task CropImage(ulong revision, uint asset)
+    {
+        string[] labels = ["Izquierda (%)", "Arriba (%)", "Derecha (%)", "Abajo (%)"];
+        var fields = labels.Select(label => new NumberBox
+        {
+            Header = label, Value = 0, Minimum = 0, Maximum = 95, SmallChange = 1,
+            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
+        }).ToArray();
+        var form = new StackPanel { Spacing = 8 };
+        foreach (var field in fields)
+        {
+            form.Children.Add(field);
+        }
+        if (!await ConfirmInsert("Recortar imagen", form))
+        {
+            return;
+        }
+        var insets = fields.Select(field => double.IsFinite(field.Value) ? (uint)field.Value : 0).ToArray();
+        if (insets.All(value => value == 0))
+        {
+            return;
+        }
+        await Task.Run(() => document.CropFigure(revision, asset, insets[0], insets[1], insets[2], insets[3]));
+        await AcademicChanged("Imagen recortada.");
+        await SaveProjectAssets();
+    }
+}

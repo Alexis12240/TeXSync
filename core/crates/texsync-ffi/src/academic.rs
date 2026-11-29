@@ -13,15 +13,23 @@ pub(super) fn insert(
     let primary = input.primary().trim().to_owned();
     let block = match input.kind() {
         wire::AcademicKind::Figure => {
-            let path = Path::new(input.path().ok_or(TsResultCode::InvalidArg)?);
-            if !path.is_absolute() {
-                return Err(TsResultCode::InvalidArg);
-            }
-            let file = File::open(path).map_err(format_error)?;
-            let mut bytes = Vec::new();
-            file.take((MAX_IMAGE_BYTES + 1) as u64)
-                .read_to_end(&mut bytes)
-                .map_err(format_error)?;
+            let bytes = if let Some(image) = input.image() {
+                if input.path().is_some() || image.len() > MAX_IMAGE_BYTES {
+                    return Err(TsResultCode::InvalidArg);
+                }
+                image.bytes().to_vec()
+            } else {
+                let path = Path::new(input.path().ok_or(TsResultCode::InvalidArg)?);
+                if !path.is_absolute() {
+                    return Err(TsResultCode::InvalidArg);
+                }
+                let file = File::open(path).map_err(format_error)?;
+                let mut bytes = Vec::new();
+                file.take((MAX_IMAGE_BYTES + 1) as u64)
+                    .read_to_end(&mut bytes)
+                    .map_err(format_error)?;
+                bytes
+            };
             AcademicBlock::Figure {
                 caption: primary,
                 bytes,
@@ -57,6 +65,29 @@ pub(super) fn insert(
         .map_err(|_| TsResultCode::InvalidAcademicContent)
 }
 
+pub(super) fn crop(
+    document: &mut Document,
+    crop: wire::CropFigure<'_>,
+) -> Result<(), TsResultCode> {
+    if crop.revision() != document.revision() {
+        return Err(TsResultCode::StaleRevision);
+    }
+    let index = crop.asset() as usize;
+    let Some(AcademicBlock::Figure { bytes, .. }) =
+        document.academic().get(index).map(|item| &item.block)
+    else {
+        return Err(TsResultCode::InvalidArg);
+    };
+    let cropped = texsync_io::crop_figure(
+        bytes,
+        [crop.left(), crop.top(), crop.right(), crop.bottom()],
+    )
+    .map_err(format_error)?;
+    document
+        .replace_figure(index, cropped)
+        .map_err(|_| TsResultCode::InvalidAcademicContent)
+}
+
 pub(super) fn read(document: &Document) -> TsByteSlice {
     let mut builder = FlatBufferBuilder::new();
     let entries = document
@@ -67,6 +98,40 @@ pub(super) fn read(document: &Document) -> TsByteSlice {
             let latex_path = if let AcademicBlock::Figure { bytes, .. } = &item.block {
                 let path = texsync_io::figure_name(index, bytes);
                 Some(builder.create_string(&path))
+            } else {
+                None
+            };
+            let math_display = if let AcademicBlock::Equation(formula) = &item.block {
+                texsync_layout::preview_formula(formula)
+                    .ok()
+                    .map(|display| {
+                        let runs = display
+                            .runs
+                            .iter()
+                            .map(|run| {
+                                let text = builder.create_string(&run.text);
+                                wire::PdfTextLine::create(
+                                    &mut builder,
+                                    &wire::PdfTextLineArgs {
+                                        text: Some(text),
+                                        x: run.x,
+                                        baseline: run.baseline,
+                                        font_size: run.size,
+                                    },
+                                )
+                            })
+                            .collect::<Vec<_>>();
+                        let runs = builder.create_vector(&runs);
+                        wire::MathDisplay::create(
+                            &mut builder,
+                            &wire::MathDisplayArgs {
+                                width: display.width,
+                                ascent: display.ascent,
+                                descent: display.descent,
+                                runs: Some(runs),
+                            },
+                        )
+                    })
             } else {
                 None
             };
@@ -88,6 +153,7 @@ pub(super) fn read(document: &Document) -> TsByteSlice {
                                 kind: wire::AcademicKind::Equation,
                                 primary: Some(primary),
                                 position: item.position as u32,
+                                math_display,
                                 ..Default::default()
                             },
                         );
@@ -132,6 +198,7 @@ pub(super) fn read(document: &Document) -> TsByteSlice {
                     image,
                     latex_path,
                     position: item.position as u32,
+                    math_display,
                 },
             )
         })

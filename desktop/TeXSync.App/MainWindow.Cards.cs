@@ -152,17 +152,53 @@ public sealed partial class MainWindow
         return card;
     }
 
-    private Border AcademicCard(int index, double scale, bool allowRemove)
+    private Border AcademicCard(int index, double scale, bool allowRemove, bool showHeading = true)
     {
         var element = academicElements[index];
         var (title, description) = ElementDescription(element);
         var body = new StackPanel { Spacing = 5 };
-        body.Children.Add(Label(title, 12 * scale, paperMuted, bold: true));
+        if (showHeading)
+        {
+            body.Children.Add(Label(title, 12 * scale, paperMuted, bold: true));
+        }
         if (thumbnails.TryGetValue(index, out var source))
         {
             body.Children.Add(new Image { Source = source, MaxWidth = 240 * scale, MaxHeight = 130 * scale });
         }
-        body.Children.Add(Label(description, 13 * scale, paperInk, serif: element is not AcademicElement.Citation));
+        if (element.MathDisplay is { } equation)
+        {
+            var canvas = new Canvas
+            {
+                Width = Math.Max(1, equation.Width * scale),
+                Height = Math.Max(1, (equation.Ascent + equation.Descent + 4) * scale),
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            foreach (var run in equation.Runs)
+            {
+                var text = Label(run.Text, run.FontSize * scale, paperInk, serif: true);
+                text.TextWrapping = TextWrapping.NoWrap;
+                Canvas.SetLeft(text, run.X * scale);
+                Canvas.SetTop(text, (equation.Ascent + run.Baseline - run.FontSize * 0.95) * scale);
+                canvas.Children.Add(text);
+            }
+            body.Children.Add(canvas);
+        }
+        else if (element is AcademicElement.Fraction fraction)
+        {
+            var fractionBody = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
+            var numerator = Label(fraction.Numerator, 14 * scale, paperInk, serif: true);
+            numerator.TextAlignment = TextAlignment.Center;
+            var denominator = Label(fraction.Denominator, 14 * scale, paperInk, serif: true);
+            denominator.TextAlignment = TextAlignment.Center;
+            fractionBody.Children.Add(numerator);
+            fractionBody.Children.Add(new Border { Background = paperInk, Height = 1 });
+            fractionBody.Children.Add(denominator);
+            body.Children.Add(fractionBody);
+        }
+        else
+        {
+            body.Children.Add(Label(description, 13 * scale, paperInk, serif: element is not AcademicElement.Citation));
+        }
         if (allowRemove)
         {
             var remove = QuietAction("Quitar");

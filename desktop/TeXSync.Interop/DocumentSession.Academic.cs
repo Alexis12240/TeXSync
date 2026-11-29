@@ -3,9 +3,12 @@ using TeXSync.Protocol;
 
 namespace TeXSync.Interop;
 
+public sealed record EquationDisplay(float Width, float Ascent, float Descent, IReadOnlyList<PdfTextRow> Runs);
+
 public abstract record AcademicElement
 {
     public uint TextPosition { get; init; }
+    public EquationDisplay? MathDisplay { get; init; }
     public sealed record Figure(string Caption, byte[] Image) : AcademicElement
     {
         public string LatexPath { get; init; } = "";
@@ -24,6 +27,16 @@ public sealed partial class DocumentSession
             Kind = AcademicKind.Figure, Position = AcademicPosition(precedingText),
             Primary = caption, Path = path,
         });
+
+    public void InsertClipboardFigure(uint position, byte[] image) =>
+        Insert(new InsertAcademic
+        {
+            Kind = AcademicKind.Figure, Position = position, Primary = "Imagen del portapapeles", Image = image,
+        });
+
+    public void CropFigure(ulong revision, uint asset, uint left, uint top, uint right, uint bottom) =>
+        Dispatch(new Payload(new CropFigure { Revision = revision, Asset = asset, Left = left, Top = top,
+            Right = right, Bottom = bottom }), static change => change.Revision);
 
     public void InsertEquation(string precedingText, string expression) =>
         Insert(new InsertAcademic
@@ -84,7 +97,13 @@ public sealed partial class DocumentSession
                 AcademicKind.Citation => new AcademicElement.Citation(entry.Primary,
                     entry.Secondary ?? throw UnexpectedPayload(), entry.Year ?? throw UnexpectedPayload()),
                 _ => throw UnexpectedPayload(),
-            }) with { TextPosition = entry.Position }).ToArray();
+            }) with
+            {
+                TextPosition = entry.Position,
+                MathDisplay = entry.MathDisplay is { } display ? new EquationDisplay(
+                    display.Width, display.Ascent, display.Descent,
+                    Array.AsReadOnly(display.Runs.Select(line => new PdfTextRow(line.Text, line.X, line.Baseline, line.FontSize)).ToArray())) : null,
+            }).ToArray();
             return Array.AsReadOnly(elements);
         });
 

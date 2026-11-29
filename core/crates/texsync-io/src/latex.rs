@@ -3,7 +3,7 @@ use std::io::{self, Cursor, Write};
 use std::path::Path;
 
 use texsync_ir::{
-    AcademicBlock, Document, Formula, ImageFormat, MathAtom, SUBSCRIPTS, SUPERSCRIPTS,
+    AcademicBlock, Document, Formula, ImageFormat, MathAtom, PAGE_BREAK, SUBSCRIPTS, SUPERSCRIPTS,
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -166,6 +166,7 @@ fn escape(tex: &mut String, text: &str) {
                 tex.push('\\');
                 tex.push(c);
             }
+            PAGE_BREAK => tex.push_str(r"\newpage{}"),
             '~' => tex.push_str("\\textasciitilde{}"),
             '^' => tex.push_str("\\textasciicircum{}"),
             c => tex.push(c),

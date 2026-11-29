@@ -293,6 +293,43 @@ impl Document {
         Ok(())
     }
 
+    pub fn replace_figure(&mut self, index: usize, bytes: Vec<u8>) -> Result<(), InvalidDelta> {
+        let Some(AcademicItem {
+            block: AcademicBlock::Figure {
+                bytes: previous, ..
+            },
+            ..
+        }) = self.academic.get(index)
+        else {
+            return Err(InvalidDelta);
+        };
+        let total: usize = self
+            .academic
+            .iter()
+            .filter_map(|item| match &item.block {
+                AcademicBlock::Figure { bytes, .. } => Some(bytes.len()),
+                AcademicBlock::Equation(_) | AcademicBlock::Citation { .. } => None,
+            })
+            .sum();
+        if bytes.len() > MAX_IMAGE_BYTES
+            || total - previous.len() + bytes.len() > MAX_MEDIA_BYTES
+            || AcademicBlock::image_format(&bytes).is_none()
+        {
+            return Err(InvalidDelta);
+        }
+        let entry = self
+            .engine
+            .get(&self.academic_list, index)
+            .map_err(|_| InvalidDelta)?
+            .ok_or(InvalidDelta)?
+            .1;
+        self.engine
+            .put(&entry, "bytes", bytes)
+            .map_err(|_| InvalidDelta)?;
+        self.commit_academic();
+        Ok(())
+    }
+
     pub fn remove_academic(&mut self, index: usize) -> Result<(), InvalidDelta> {
         if index >= self.academic.len() {
             return Err(InvalidDelta);

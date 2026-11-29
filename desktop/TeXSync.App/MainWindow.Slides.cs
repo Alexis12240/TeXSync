@@ -96,6 +96,25 @@ public sealed partial class MainWindow
         {
             var text = Label(slides[index].Length == 0 ? "Haz clic para escribir" : slides[index], 29, paperInk);
             body.Children.Add(text);
+            if (presentation is { } current && index < current.Starts.Count && index < current.Ends.Count)
+            {
+                var nextStart = index + 1 < current.Starts.Count ? current.Starts[index + 1] : uint.MaxValue;
+                for (var asset = 0; asset < academicElements.Count; asset++)
+                {
+                    var element = academicElements[asset];
+                    if (element.TextPosition < current.Starts[index] || element.TextPosition >= nextStart ||
+                        element is AcademicElement.Citation)
+                    {
+                        continue;
+                    }
+                    var card = AcademicCard(asset, 1.45, allowRemove: false, showHeading: false);
+                    body.Children.Add(card);
+                    if (element is AcademicElement.Figure)
+                    {
+                        AttachSlideImageMenu(card, current.Revision, (uint)asset);
+                    }
+                }
+            }
         }
         var frame = Frame(body, paperBackground, new Thickness(53), border: true);
         frame.Width = 960;
@@ -120,15 +139,18 @@ public sealed partial class MainWindow
             return;
         }
         var original = snapshot.Slides[index];
+        var originalText = body.Children[0];
         var field = PreviewTextField(original, 29, "Texto de la diapositiva");
-        field.MinHeight = 200;
+        field.MinHeight = 45;
         var revision = snapshot.Revision;
-        StartPreviewEdit(pane, field, original, () => frame.Child = body, value =>
+        StartPreviewEdit(pane, field, original, () => body.Children[0] = originalText, value =>
         {
             var changed = document.UpdateSlideText(revision, (uint)index, value);
             revision = changed.Revision;
             return changed.Text;
-        }, original.Length);
-        frame.Child = field;
+        }, original.Length, () => snapshot.Starts.Count > index
+            ? snapshot.Starts[index] + (uint)System.Text.Encoding.UTF8.GetByteCount(WithLf(field.Text[..field.SelectionStart]))
+            : 0);
+        body.Children[0] = field;
     }
 }

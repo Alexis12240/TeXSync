@@ -342,13 +342,13 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_PAYLOAD: u8 = 23;
+        pub const ENUM_MAX_PAYLOAD: u8 = 25;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_PAYLOAD: [Payload; 24] = [
+        pub const ENUM_VALUES_PAYLOAD: [Payload; 26] = [
             Payload::NONE,
             Payload::EditCommand,
             Payload::ChangeEvent,
@@ -373,6 +373,8 @@ pub mod te_xsync {
             Payload::ReviewLatex,
             Payload::LatexReviewReport,
             Payload::MoveFigure,
+            Payload::CropFigure,
+            Payload::DownloadFont,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -404,9 +406,11 @@ pub mod te_xsync {
             pub const ReviewLatex: Self = Self(21);
             pub const LatexReviewReport: Self = Self(22);
             pub const MoveFigure: Self = Self(23);
+            pub const CropFigure: Self = Self(24);
+            pub const DownloadFont: Self = Self(25);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 23;
+            pub const ENUM_MAX: u8 = 25;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::NONE,
                 Self::EditCommand,
@@ -432,6 +436,8 @@ pub mod te_xsync {
                 Self::ReviewLatex,
                 Self::LatexReviewReport,
                 Self::MoveFigure,
+                Self::CropFigure,
+                Self::DownloadFont,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -460,6 +466,8 @@ pub mod te_xsync {
                     Self::ReviewLatex => Some("ReviewLatex"),
                     Self::LatexReviewReport => Some("LatexReviewReport"),
                     Self::MoveFigure => Some("MoveFigure"),
+                    Self::CropFigure => Some("CropFigure"),
+                    Self::DownloadFont => Some("DownloadFont"),
                     _ => None,
                 }
             }
@@ -1480,6 +1488,7 @@ pub mod te_xsync {
             pub const VT_TEXT: flatbuffers::VOffsetT = 4;
             pub const VT_X: flatbuffers::VOffsetT = 6;
             pub const VT_BASELINE: flatbuffers::VOffsetT = 8;
+            pub const VT_FONT_SIZE: flatbuffers::VOffsetT = 10;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -1496,6 +1505,7 @@ pub mod te_xsync {
                 args: &'args PdfTextLineArgs<'args>,
             ) -> flatbuffers::WIPOffset<PdfTextLine<'bldr>> {
                 let mut builder = PdfTextLineBuilder::new(_fbb);
+                builder.add_font_size(args.font_size);
                 builder.add_baseline(args.baseline);
                 builder.add_x(args.x);
                 if let Some(x) = args.text {
@@ -1533,6 +1543,17 @@ pub mod te_xsync {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn font_size(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<f32>(PdfTextLine::VT_FONT_SIZE, Some(0.0))
+                        .unwrap()
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for PdfTextLine<'_> {
@@ -1546,6 +1567,7 @@ pub mod te_xsync {
                     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("text", Self::VT_TEXT, true)?
                     .visit_field::<f32>("x", Self::VT_X, false)?
                     .visit_field::<f32>("baseline", Self::VT_BASELINE, false)?
+                    .visit_field::<f32>("font_size", Self::VT_FONT_SIZE, false)?
                     .finish();
                 Ok(())
             }
@@ -1554,6 +1576,7 @@ pub mod te_xsync {
             pub text: Option<flatbuffers::WIPOffset<&'a str>>,
             pub x: f32,
             pub baseline: f32,
+            pub font_size: f32,
         }
         impl<'a> Default for PdfTextLineArgs<'a> {
             #[inline]
@@ -1562,6 +1585,7 @@ pub mod te_xsync {
                     text: None, // required field
                     x: 0.0,
                     baseline: 0.0,
+                    font_size: 0.0,
                 }
             }
         }
@@ -1584,6 +1608,11 @@ pub mod te_xsync {
             pub fn add_baseline(&mut self, baseline: f32) {
                 self.fbb_
                     .push_slot::<f32>(PdfTextLine::VT_BASELINE, baseline, 0.0);
+            }
+            #[inline]
+            pub fn add_font_size(&mut self, font_size: f32) {
+                self.fbb_
+                    .push_slot::<f32>(PdfTextLine::VT_FONT_SIZE, font_size, 0.0);
             }
             #[inline]
             pub fn new(
@@ -1609,6 +1638,7 @@ pub mod te_xsync {
                 ds.field("text", &self.text());
                 ds.field("x", &self.x());
                 ds.field("baseline", &self.baseline());
+                ds.field("font_size", &self.font_size());
                 ds.finish()
             }
         }
@@ -2580,6 +2610,7 @@ pub mod te_xsync {
             pub const VT_SECONDARY: flatbuffers::VOffsetT = 10;
             pub const VT_YEAR: flatbuffers::VOffsetT = 12;
             pub const VT_PATH: flatbuffers::VOffsetT = 14;
+            pub const VT_IMAGE: flatbuffers::VOffsetT = 16;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -2596,6 +2627,9 @@ pub mod te_xsync {
                 args: &'args InsertAcademicArgs<'args>,
             ) -> flatbuffers::WIPOffset<InsertAcademic<'bldr>> {
                 let mut builder = InsertAcademicBuilder::new(_fbb);
+                if let Some(x) = args.image {
+                    builder.add_image(x);
+                }
                 if let Some(x) = args.path {
                     builder.add_path(x);
                 }
@@ -2678,6 +2712,19 @@ pub mod te_xsync {
                         .get::<flatbuffers::ForwardsUOffset<&str>>(InsertAcademic::VT_PATH, None)
                 }
             }
+            #[inline]
+            pub fn image(&self) -> Option<flatbuffers::Vector<'a, u8>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, u8>>>(
+                            InsertAcademic::VT_IMAGE,
+                            None,
+                        )
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for InsertAcademic<'_> {
@@ -2710,6 +2757,11 @@ pub mod te_xsync {
                         Self::VT_PATH,
                         false,
                     )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, u8>>>(
+                        "image",
+                        Self::VT_IMAGE,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -2721,6 +2773,7 @@ pub mod te_xsync {
             pub secondary: Option<flatbuffers::WIPOffset<&'a str>>,
             pub year: Option<flatbuffers::WIPOffset<&'a str>>,
             pub path: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub image: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, u8>>>,
         }
         impl<'a> Default for InsertAcademicArgs<'a> {
             #[inline]
@@ -2732,6 +2785,7 @@ pub mod te_xsync {
                     secondary: None,
                     year: None,
                     path: None,
+                    image: None,
                 }
             }
         }
@@ -2779,6 +2833,14 @@ pub mod te_xsync {
                     .push_slot_always::<flatbuffers::WIPOffset<_>>(InsertAcademic::VT_PATH, path);
             }
             #[inline]
+            pub fn add_image(
+                &mut self,
+                image: flatbuffers::WIPOffset<flatbuffers::Vector<'b, u8>>,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(InsertAcademic::VT_IMAGE, image);
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> InsertAcademicBuilder<'a, 'b, A> {
@@ -2805,6 +2867,7 @@ pub mod te_xsync {
                 ds.field("secondary", &self.secondary());
                 ds.field("year", &self.year());
                 ds.field("path", &self.path());
+                ds.field("image", &self.image());
                 ds.finish()
             }
         }
@@ -3085,6 +3148,202 @@ pub mod te_xsync {
                 ds.finish()
             }
         }
+        pub enum MathDisplayOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct MathDisplay<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for MathDisplay<'a> {
+            type Inner = MathDisplay<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> MathDisplay<'a> {
+            pub const VT_WIDTH: flatbuffers::VOffsetT = 4;
+            pub const VT_ASCENT: flatbuffers::VOffsetT = 6;
+            pub const VT_DESCENT: flatbuffers::VOffsetT = 8;
+            pub const VT_RUNS: flatbuffers::VOffsetT = 10;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                MathDisplay { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args MathDisplayArgs<'args>,
+            ) -> flatbuffers::WIPOffset<MathDisplay<'bldr>> {
+                let mut builder = MathDisplayBuilder::new(_fbb);
+                if let Some(x) = args.runs {
+                    builder.add_runs(x);
+                }
+                builder.add_descent(args.descent);
+                builder.add_ascent(args.ascent);
+                builder.add_width(args.width);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn width(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<f32>(MathDisplay::VT_WIDTH, Some(0.0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn ascent(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<f32>(MathDisplay::VT_ASCENT, Some(0.0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn descent(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<f32>(MathDisplay::VT_DESCENT, Some(0.0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn runs(
+                &self,
+            ) -> flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<PdfTextLine<'a>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<
+                            flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<PdfTextLine>>,
+                        >>(MathDisplay::VT_RUNS, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for MathDisplay<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<f32>("width", Self::VT_WIDTH, false)?
+                    .visit_field::<f32>("ascent", Self::VT_ASCENT, false)?
+                    .visit_field::<f32>("descent", Self::VT_DESCENT, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<PdfTextLine>>,
+                    >>("runs", Self::VT_RUNS, true)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct MathDisplayArgs<'a> {
+            pub width: f32,
+            pub ascent: f32,
+            pub descent: f32,
+            pub runs: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<PdfTextLine<'a>>>,
+                >,
+            >,
+        }
+        impl<'a> Default for MathDisplayArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                MathDisplayArgs {
+                    width: 0.0,
+                    ascent: 0.0,
+                    descent: 0.0,
+                    runs: None, // required field
+                }
+            }
+        }
+
+        pub struct MathDisplayBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> MathDisplayBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_width(&mut self, width: f32) {
+                self.fbb_
+                    .push_slot::<f32>(MathDisplay::VT_WIDTH, width, 0.0);
+            }
+            #[inline]
+            pub fn add_ascent(&mut self, ascent: f32) {
+                self.fbb_
+                    .push_slot::<f32>(MathDisplay::VT_ASCENT, ascent, 0.0);
+            }
+            #[inline]
+            pub fn add_descent(&mut self, descent: f32) {
+                self.fbb_
+                    .push_slot::<f32>(MathDisplay::VT_DESCENT, descent, 0.0);
+            }
+            #[inline]
+            pub fn add_runs(
+                &mut self,
+                runs: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<PdfTextLine<'b>>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(MathDisplay::VT_RUNS, runs);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> MathDisplayBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                MathDisplayBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<MathDisplay<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, MathDisplay::VT_RUNS, "runs");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for MathDisplay<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("MathDisplay");
+                ds.field("width", &self.width());
+                ds.field("ascent", &self.ascent());
+                ds.field("descent", &self.descent());
+                ds.field("runs", &self.runs());
+                ds.finish()
+            }
+        }
         pub enum AcademicEntryOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -3110,6 +3369,7 @@ pub mod te_xsync {
             pub const VT_IMAGE: flatbuffers::VOffsetT = 12;
             pub const VT_LATEX_PATH: flatbuffers::VOffsetT = 14;
             pub const VT_POSITION: flatbuffers::VOffsetT = 16;
+            pub const VT_MATH_DISPLAY: flatbuffers::VOffsetT = 18;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -3126,6 +3386,9 @@ pub mod te_xsync {
                 args: &'args AcademicEntryArgs<'args>,
             ) -> flatbuffers::WIPOffset<AcademicEntry<'bldr>> {
                 let mut builder = AcademicEntryBuilder::new(_fbb);
+                if let Some(x) = args.math_display {
+                    builder.add_math_display(x);
+                }
                 builder.add_position(args.position);
                 if let Some(x) = args.latex_path {
                     builder.add_latex_path(x);
@@ -3226,6 +3489,18 @@ pub mod te_xsync {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn math_display(&self) -> Option<MathDisplay<'a>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<MathDisplay>>(
+                        AcademicEntry::VT_MATH_DISPLAY,
+                        None,
+                    )
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for AcademicEntry<'_> {
@@ -3263,6 +3538,11 @@ pub mod te_xsync {
                         false,
                     )?
                     .visit_field::<u32>("position", Self::VT_POSITION, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<MathDisplay>>(
+                        "math_display",
+                        Self::VT_MATH_DISPLAY,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -3275,6 +3555,7 @@ pub mod te_xsync {
             pub image: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, u8>>>,
             pub latex_path: Option<flatbuffers::WIPOffset<&'a str>>,
             pub position: u32,
+            pub math_display: Option<flatbuffers::WIPOffset<MathDisplay<'a>>>,
         }
         impl<'a> Default for AcademicEntryArgs<'a> {
             #[inline]
@@ -3287,6 +3568,7 @@ pub mod te_xsync {
                     image: None,
                     latex_path: None,
                     position: 0,
+                    math_display: None,
                 }
             }
         }
@@ -3344,6 +3626,17 @@ pub mod te_xsync {
                     .push_slot::<u32>(AcademicEntry::VT_POSITION, position, 0);
             }
             #[inline]
+            pub fn add_math_display(
+                &mut self,
+                math_display: flatbuffers::WIPOffset<MathDisplay<'b>>,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<MathDisplay>>(
+                        AcademicEntry::VT_MATH_DISPLAY,
+                        math_display,
+                    );
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> AcademicEntryBuilder<'a, 'b, A> {
@@ -3371,6 +3664,7 @@ pub mod te_xsync {
                 ds.field("image", &self.image());
                 ds.field("latex_path", &self.latex_path());
                 ds.field("position", &self.position());
+                ds.field("math_display", &self.math_display());
                 ds.finish()
             }
         }
@@ -3781,6 +4075,7 @@ pub mod te_xsync {
         impl<'a> SaveProject<'a> {
             pub const VT_PATH: flatbuffers::VOffsetT = 4;
             pub const VT_TITLE: flatbuffers::VOffsetT = 6;
+            pub const VT_CREATE_WORKSPACE: flatbuffers::VOffsetT = 8;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -3803,6 +4098,7 @@ pub mod te_xsync {
                 if let Some(x) = args.path {
                     builder.add_path(x);
                 }
+                builder.add_create_workspace(args.create_workspace);
                 builder.finish()
             }
 
@@ -3828,6 +4124,17 @@ pub mod te_xsync {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn create_workspace(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(SaveProject::VT_CREATE_WORKSPACE, Some(false))
+                        .unwrap()
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for SaveProject<'_> {
@@ -3844,6 +4151,7 @@ pub mod te_xsync {
                         Self::VT_TITLE,
                         true,
                     )?
+                    .visit_field::<bool>("create_workspace", Self::VT_CREATE_WORKSPACE, false)?
                     .finish();
                 Ok(())
             }
@@ -3851,6 +4159,7 @@ pub mod te_xsync {
         pub struct SaveProjectArgs<'a> {
             pub path: Option<flatbuffers::WIPOffset<&'a str>>,
             pub title: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub create_workspace: bool,
         }
         impl<'a> Default for SaveProjectArgs<'a> {
             #[inline]
@@ -3858,6 +4167,7 @@ pub mod te_xsync {
                 SaveProjectArgs {
                     path: None,  // required field
                     title: None, // required field
+                    create_workspace: false,
                 }
             }
         }
@@ -3876,6 +4186,14 @@ pub mod te_xsync {
             pub fn add_title(&mut self, title: flatbuffers::WIPOffset<&'b str>) {
                 self.fbb_
                     .push_slot_always::<flatbuffers::WIPOffset<_>>(SaveProject::VT_TITLE, title);
+            }
+            #[inline]
+            pub fn add_create_workspace(&mut self, create_workspace: bool) {
+                self.fbb_.push_slot::<bool>(
+                    SaveProject::VT_CREATE_WORKSPACE,
+                    create_workspace,
+                    false,
+                );
             }
             #[inline]
             pub fn new(
@@ -3901,6 +4219,7 @@ pub mod te_xsync {
                 let mut ds = f.debug_struct("SaveProject");
                 ds.field("path", &self.path());
                 ds.field("title", &self.title());
+                ds.field("create_workspace", &self.create_workspace());
                 ds.finish()
             }
         }
@@ -4161,6 +4480,8 @@ pub mod te_xsync {
         impl<'a> SlideList<'a> {
             pub const VT_REVISION: flatbuffers::VOffsetT = 4;
             pub const VT_SLIDES: flatbuffers::VOffsetT = 6;
+            pub const VT_STARTS: flatbuffers::VOffsetT = 8;
+            pub const VT_ENDS: flatbuffers::VOffsetT = 10;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -4178,6 +4499,12 @@ pub mod te_xsync {
             ) -> flatbuffers::WIPOffset<SlideList<'bldr>> {
                 let mut builder = SlideListBuilder::new(_fbb);
                 builder.add_revision(args.revision);
+                if let Some(x) = args.ends {
+                    builder.add_ends(x);
+                }
+                if let Some(x) = args.starts {
+                    builder.add_starts(x);
+                }
                 if let Some(x) = args.slides {
                     builder.add_slides(x);
                 }
@@ -4208,6 +4535,32 @@ pub mod te_xsync {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn starts(&self) -> Option<flatbuffers::Vector<'a, u32>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, u32>>>(
+                            SlideList::VT_STARTS,
+                            None,
+                        )
+                }
+            }
+            #[inline]
+            pub fn ends(&self) -> Option<flatbuffers::Vector<'a, u32>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, u32>>>(
+                            SlideList::VT_ENDS,
+                            None,
+                        )
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for SlideList<'_> {
@@ -4222,6 +4575,16 @@ pub mod te_xsync {
                     .visit_field::<flatbuffers::ForwardsUOffset<
                         flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<&'_ str>>,
                     >>("slides", Self::VT_SLIDES, true)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, u32>>>(
+                        "starts",
+                        Self::VT_STARTS,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, u32>>>(
+                        "ends",
+                        Self::VT_ENDS,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -4233,6 +4596,8 @@ pub mod te_xsync {
                     flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>,
                 >,
             >,
+            pub starts: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, u32>>>,
+            pub ends: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, u32>>>,
         }
         impl<'a> Default for SlideListArgs<'a> {
             #[inline]
@@ -4240,6 +4605,8 @@ pub mod te_xsync {
                 SlideListArgs {
                     revision: 0,
                     slides: None, // required field
+                    starts: None,
+                    ends: None,
                 }
             }
         }
@@ -4265,6 +4632,19 @@ pub mod te_xsync {
                     .push_slot_always::<flatbuffers::WIPOffset<_>>(SlideList::VT_SLIDES, slides);
             }
             #[inline]
+            pub fn add_starts(
+                &mut self,
+                starts: flatbuffers::WIPOffset<flatbuffers::Vector<'b, u32>>,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(SlideList::VT_STARTS, starts);
+            }
+            #[inline]
+            pub fn add_ends(&mut self, ends: flatbuffers::WIPOffset<flatbuffers::Vector<'b, u32>>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(SlideList::VT_ENDS, ends);
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> SlideListBuilder<'a, 'b, A> {
@@ -4287,6 +4667,8 @@ pub mod te_xsync {
                 let mut ds = f.debug_struct("SlideList");
                 ds.field("revision", &self.revision());
                 ds.field("slides", &self.slides());
+                ds.field("starts", &self.starts());
+                ds.field("ends", &self.ends());
                 ds.finish()
             }
         }
@@ -5055,6 +5437,353 @@ pub mod te_xsync {
                 ds.finish()
             }
         }
+        pub enum CropFigureOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct CropFigure<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for CropFigure<'a> {
+            type Inner = CropFigure<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> CropFigure<'a> {
+            pub const VT_REVISION: flatbuffers::VOffsetT = 4;
+            pub const VT_ASSET: flatbuffers::VOffsetT = 6;
+            pub const VT_LEFT: flatbuffers::VOffsetT = 8;
+            pub const VT_TOP: flatbuffers::VOffsetT = 10;
+            pub const VT_RIGHT: flatbuffers::VOffsetT = 12;
+            pub const VT_BOTTOM: flatbuffers::VOffsetT = 14;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                CropFigure { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args CropFigureArgs,
+            ) -> flatbuffers::WIPOffset<CropFigure<'bldr>> {
+                let mut builder = CropFigureBuilder::new(_fbb);
+                builder.add_revision(args.revision);
+                builder.add_bottom(args.bottom);
+                builder.add_right(args.right);
+                builder.add_top(args.top);
+                builder.add_left(args.left);
+                builder.add_asset(args.asset);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(CropFigure::VT_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn asset(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(CropFigure::VT_ASSET, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn left(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(CropFigure::VT_LEFT, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn top(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(CropFigure::VT_TOP, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn right(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(CropFigure::VT_RIGHT, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn bottom(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(CropFigure::VT_BOTTOM, Some(0))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for CropFigure<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<u32>("asset", Self::VT_ASSET, false)?
+                    .visit_field::<u32>("left", Self::VT_LEFT, false)?
+                    .visit_field::<u32>("top", Self::VT_TOP, false)?
+                    .visit_field::<u32>("right", Self::VT_RIGHT, false)?
+                    .visit_field::<u32>("bottom", Self::VT_BOTTOM, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct CropFigureArgs {
+            pub revision: u64,
+            pub asset: u32,
+            pub left: u32,
+            pub top: u32,
+            pub right: u32,
+            pub bottom: u32,
+        }
+        impl<'a> Default for CropFigureArgs {
+            #[inline]
+            fn default() -> Self {
+                CropFigureArgs {
+                    revision: 0,
+                    asset: 0,
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                }
+            }
+        }
+
+        pub struct CropFigureBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> CropFigureBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(CropFigure::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_asset(&mut self, asset: u32) {
+                self.fbb_.push_slot::<u32>(CropFigure::VT_ASSET, asset, 0);
+            }
+            #[inline]
+            pub fn add_left(&mut self, left: u32) {
+                self.fbb_.push_slot::<u32>(CropFigure::VT_LEFT, left, 0);
+            }
+            #[inline]
+            pub fn add_top(&mut self, top: u32) {
+                self.fbb_.push_slot::<u32>(CropFigure::VT_TOP, top, 0);
+            }
+            #[inline]
+            pub fn add_right(&mut self, right: u32) {
+                self.fbb_.push_slot::<u32>(CropFigure::VT_RIGHT, right, 0);
+            }
+            #[inline]
+            pub fn add_bottom(&mut self, bottom: u32) {
+                self.fbb_.push_slot::<u32>(CropFigure::VT_BOTTOM, bottom, 0);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> CropFigureBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                CropFigureBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<CropFigure<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for CropFigure<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("CropFigure");
+                ds.field("revision", &self.revision());
+                ds.field("asset", &self.asset());
+                ds.field("left", &self.left());
+                ds.field("top", &self.top());
+                ds.field("right", &self.right());
+                ds.field("bottom", &self.bottom());
+                ds.finish()
+            }
+        }
+        pub enum DownloadFontOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct DownloadFont<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for DownloadFont<'a> {
+            type Inner = DownloadFont<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> DownloadFont<'a> {
+            pub const VT_FAMILY: flatbuffers::VOffsetT = 4;
+            pub const VT_CACHE: flatbuffers::VOffsetT = 6;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                DownloadFont { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args DownloadFontArgs<'args>,
+            ) -> flatbuffers::WIPOffset<DownloadFont<'bldr>> {
+                let mut builder = DownloadFontBuilder::new(_fbb);
+                if let Some(x) = args.cache {
+                    builder.add_cache(x);
+                }
+                if let Some(x) = args.family {
+                    builder.add_family(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn family(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(DownloadFont::VT_FAMILY, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn cache(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(DownloadFont::VT_CACHE, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for DownloadFont<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "family",
+                        Self::VT_FAMILY,
+                        true,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "cache",
+                        Self::VT_CACHE,
+                        true,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct DownloadFontArgs<'a> {
+            pub family: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub cache: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for DownloadFontArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                DownloadFontArgs {
+                    family: None, // required field
+                    cache: None,  // required field
+                }
+            }
+        }
+
+        pub struct DownloadFontBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> DownloadFontBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_family(&mut self, family: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(DownloadFont::VT_FAMILY, family);
+            }
+            #[inline]
+            pub fn add_cache(&mut self, cache: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(DownloadFont::VT_CACHE, cache);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> DownloadFontBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                DownloadFontBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<DownloadFont<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, DownloadFont::VT_FAMILY, "family");
+                self.fbb_.required(o, DownloadFont::VT_CACHE, "cache");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for DownloadFont<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("DownloadFont");
+                ds.field("family", &self.family());
+                ds.field("cache", &self.cache());
+                ds.finish()
+            }
+        }
         pub enum MessageOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -5444,6 +6173,34 @@ pub mod te_xsync {
                     None
                 }
             }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_crop_figure(&self) -> Option<CropFigure<'a>> {
+                if self.payload_type() == Payload::CropFigure {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { CropFigure::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_download_font(&self) -> Option<DownloadFont<'a>> {
+                if self.payload_type() == Payload::DownloadFont {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { DownloadFont::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for Message<'_> {
@@ -5479,6 +6236,8 @@ pub mod te_xsync {
           Payload::ReviewLatex => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReviewLatex>>("Payload::ReviewLatex", pos),
           Payload::LatexReviewReport => v.verify_union_variant::<flatbuffers::ForwardsUOffset<LatexReviewReport>>("Payload::LatexReviewReport", pos),
           Payload::MoveFigure => v.verify_union_variant::<flatbuffers::ForwardsUOffset<MoveFigure>>("Payload::MoveFigure", pos),
+          Payload::CropFigure => v.verify_union_variant::<flatbuffers::ForwardsUOffset<CropFigure>>("Payload::CropFigure", pos),
+          Payload::DownloadFont => v.verify_union_variant::<flatbuffers::ForwardsUOffset<DownloadFont>>("Payload::DownloadFont", pos),
           _ => Ok(()),
         }
      })?
@@ -5766,6 +6525,26 @@ pub mod te_xsync {
                     }
                     Payload::MoveFigure => {
                         if let Some(x) = self.payload_as_move_figure() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::CropFigure => {
+                        if let Some(x) = self.payload_as_crop_figure() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::DownloadFont => {
+                        if let Some(x) = self.payload_as_download_font() {
                             ds.field("payload", &x)
                         } else {
                             ds.field(

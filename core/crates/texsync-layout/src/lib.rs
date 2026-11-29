@@ -2,8 +2,12 @@
 
 use texsync_ir::Document;
 
+mod formula;
+pub use formula::{MathDisplay, MathRun};
 mod pdf;
-pub use pdf::{FONT_SIZE, Figure, PAGE_HEIGHT, PAGE_WIDTH, PageBlock, PdfLayout, layout_pdf};
+pub use pdf::{
+    FONT_SIZE, Figure, PAGE_HEIGHT, PAGE_WIDTH, PageBlock, PdfLayout, layout_pdf, preview_formula,
+};
 
 pub struct TextRun<'doc> {
     pub text: &'doc str,

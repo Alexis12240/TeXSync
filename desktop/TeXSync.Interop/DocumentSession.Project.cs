@@ -14,12 +14,18 @@ public sealed partial class DocumentSession
                 change.DocumentText ?? throw UnexpectedPayload()));
     }
 
-    public void SaveProject(string path, string title)
+    public void SaveProject(string path, string title, bool createWorkspace = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(title);
-        Dispatch(new Payload(new SaveProject { Path = path, Title = title }), static change => change.Revision);
+        Dispatch(new Payload(new SaveProject { Path = path, Title = title, CreateWorkspace = createWorkspace }), static change => change.Revision);
     }
+
+    public void DownloadFont(string family) =>
+        Dispatch(new Payload(new DownloadFont
+        {
+            Family = family, Cache = Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts"),
+        }), static change => change.Revision);
 
     public string ApplyLatex(ulong revision, string source)
     {

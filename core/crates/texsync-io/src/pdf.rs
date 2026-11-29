@@ -24,6 +24,7 @@ pub struct PdfLine<'a> {
     pub text: &'a str,
     pub x: f32,
     pub baseline: f32,
+    pub font_size: f32,
     pub glyphs: Vec<PdfGlyph>,
 }
 
@@ -62,7 +63,6 @@ pub fn export_pdf<'a>(
     font: Arc<Vec<u8>>,
     width: f32,
     height: f32,
-    font_size: f32,
     pages: impl Iterator<
         Item = (
             impl Iterator<Item = PdfLine<'a>>,
@@ -105,7 +105,7 @@ pub fn export_pdf<'a>(
                 &glyphs,
                 font.clone(),
                 line.text,
-                font_size,
+                line.font_size,
                 false,
             );
         }

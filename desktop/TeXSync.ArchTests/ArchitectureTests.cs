@@ -28,7 +28,14 @@ public sealed class ArchitectureTests
                 "Windows.Storage.Streams.DataWriter" or
                 "Windows.Storage.Streams.IRandomAccessStream" or
                 "Windows.Storage.Streams.IOutputStream" or
-                "Windows.Storage.Streams.DataWriterStoreOperation"));
+                "Windows.Storage.Streams.DataWriterStoreOperation" or
+                "Windows.Storage.Streams.DataReader" or
+                "Windows.Storage.Streams.IBuffer" or
+                "Windows.Storage.Streams.IInputStream" or
+                "Windows.Storage.Streams.IRandomAccessStreamReference" or
+                "Windows.Storage.Streams.IRandomAccessStreamWithContentType" or
+                "Windows.Storage.Streams.RandomAccessStreamReference" or
+                "Windows.Storage.Streams.DataReaderLoadOperation"));
         Assert.Empty(storageTypes);
     }
 }

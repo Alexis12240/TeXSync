@@ -1,5 +1,8 @@
 //! Resolves resources used by the document engine.
 
+mod fonts;
+pub use fonts::download_font;
+
 use std::path::PathBuf;
 use std::{env, fs, io};
 

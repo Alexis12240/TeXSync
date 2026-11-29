@@ -3,9 +3,10 @@ use std::io;
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::formula::{MathDisplay, arrange_formula};
 use harfrust::{FontRef, GlyphBuffer, ShapeOptions, Shaper, ShaperData, UnicodeBuffer};
 use read_fonts::TableProvider;
-use texsync_ir::Formula;
+use texsync_ir::{Formula, PAGE_BREAK};
 use unicode_segmentation::UnicodeSegmentation;
 
 pub const PAGE_WIDTH: f32 = 595.28;
@@ -21,6 +22,7 @@ pub struct PdfLayout {
     pub missing_glyphs: bool,
     lines: Vec<Line>,
     pictures: Vec<Picture>,
+    math: Vec<(usize, Line)>,
 }
 
 pub enum PageBlock<'a> {
@@ -50,6 +52,7 @@ pub struct Line {
     pub width: f32,
     pub x: f32,
     pub baseline: f32,
+    pub font_size: f32,
     pub glyphs: Vec<Glyph>,
     editable: bool,
 }
@@ -73,6 +76,22 @@ impl PdfLayout {
             return None;
         }
         Some(&self.lines[start..(start + LINES_PER_PAGE).min(self.lines.len())])
+    }
+
+    pub fn draw_lines(&self, page: usize) -> impl Iterator<Item = &Line> {
+        let mut lines = self
+            .page(page)
+            .into_iter()
+            .flatten()
+            .chain(
+                self.math
+                    .iter()
+                    .filter(move |(number, _)| *number == page)
+                    .map(|(_, line)| line),
+            )
+            .collect::<Vec<_>>();
+        lines.sort_by(|left, right| left.baseline.total_cmp(&right.baseline));
+        lines.into_iter()
     }
 
     pub fn pictures(&self, page: usize) -> impl Iterator<Item = &Picture> {
@@ -171,6 +190,7 @@ impl LineBuilder<'_> {
             width: self.width(&shaped),
             x: MARGIN,
             baseline: self.baseline(index),
+            font_size: FONT_SIZE,
             glyphs,
             editable: true,
         }
@@ -181,9 +201,16 @@ impl LineBuilder<'_> {
     }
 
     fn paragraphs(&self, text: &str, mut offset: usize, lines: &mut Vec<Line>) {
-        for paragraph in text.split('\n') {
-            self.wrap(paragraph, offset, lines);
-            offset += paragraph.len() + 1;
+        let mut sections = text.split(PAGE_BREAK).peekable();
+        while let Some(section) = sections.next() {
+            for paragraph in section.split('\n') {
+                self.wrap(paragraph, offset, lines);
+                offset += paragraph.len() + 1;
+            }
+            if sections.peek().is_some() {
+                let remaining = (LINES_PER_PAGE - lines.len() % LINES_PER_PAGE) % LINES_PER_PAGE;
+                self.reserve(remaining, lines);
+            }
         }
     }
 
@@ -194,6 +221,7 @@ impl LineBuilder<'_> {
             width: 0.0,
             x: MARGIN,
             baseline: 0.0,
+            font_size: FONT_SIZE,
             glyphs: Vec::new(),
             editable: false,
         }));
@@ -236,51 +264,43 @@ impl LineBuilder<'_> {
         ));
     }
 
-    fn equation(&self, formula: &Formula, lines: &mut Vec<Line>) -> io::Result<()> {
-        let parts = match formula {
-            Formula::Expression(expression) => vec![expression.clone()],
-            Formula::Composition(atoms) => vec![
-                texsync_ir::math_label(atoms)
-                    .replace('ₚ', "[p]")
-                    .replace('ᵢ', "[i]"),
-            ],
-            Formula::SquareRoot(radicand) => vec![format!("√({radicand})")],
-            Formula::Fraction {
-                numerator,
-                denominator,
-            } => {
-                let width = [numerator, denominator]
-                    .iter()
-                    .map(|part| self.width(&self.shape(part)))
-                    .fold(0.0_f32, f32::max);
-                let stroke = if self
-                    .shape("─")
-                    .glyph_infos()
-                    .iter()
-                    .all(|glyph| glyph.glyph_id != 0)
-                {
-                    "─"
-                } else {
-                    "_"
-                };
-                let stroke_width = self.width(&self.shape(stroke)).max(1.0);
-                let bar = stroke.repeat((width / stroke_width).ceil().max(1.0) as usize);
-                vec![numerator.clone(), bar, denominator.clone()]
-            }
-        };
+    fn math_display(&self, formula: &Formula) -> MathDisplay {
+        arrange_formula(formula, FONT_SIZE, &|text, size| {
+            self.width(&self.shape(text)) * size / FONT_SIZE
+        })
+    }
+
+    fn equation(
+        &self,
+        formula: &Formula,
+        lines: &mut Vec<Line>,
+        math: &mut Vec<(usize, Line)>,
+    ) -> io::Result<()> {
+        let display = self.math_display(formula);
+        if display.width > PAGE_WIDTH - 2.0 * MARGIN {
+            return Err(invalid("equation exceeds the page width"));
+        }
+        let rows = ((display.ascent + display.descent + 5.0) / LINE_HEIGHT).ceil() as usize;
+        if rows > LINES_PER_PAGE {
+            return Err(invalid("equation exceeds the page height"));
+        }
         let used = lines.len() % LINES_PER_PAGE;
-        if used + parts.len() > LINES_PER_PAGE {
+        if used + rows > LINES_PER_PAGE {
             self.reserve(LINES_PER_PAGE - used, lines);
         }
-        for part in parts {
-            if !self.fits(&part) {
-                return Err(invalid("equation exceeds the page width"));
-            }
-            let mut line = self.line(&part, 0..0, lines.len());
-            line.x = (PAGE_WIDTH - line.width) / 2.0;
+        let page = lines.len() / LINES_PER_PAGE;
+        let baseline =
+            MARGIN + (lines.len() % LINES_PER_PAGE) as f32 * LINE_HEIGHT + display.ascent + 2.0;
+        let left = (PAGE_WIDTH - display.width) / 2.0;
+        for run in display.runs {
+            let mut line = self.line(&run.text, 0..0, lines.len());
+            line.x = left + run.x;
+            line.baseline = baseline + run.baseline;
+            line.font_size = run.size;
             line.editable = false;
-            lines.push(line);
+            math.push((page, line));
         }
+        self.reserve(rows, lines);
         Ok(())
     }
 
@@ -295,7 +315,19 @@ pub fn layout_pdf(text: &str, blocks: &[(usize, PageBlock<'_>)]) -> io::Result<P
         return Err(invalid("document exceeds the PDF layout size limit"));
     }
     let font = Arc::new(texsync_pkg::preview_font()?);
-    let shaping_font = FontRef::new(&font).map_err(|_| invalid("invalid preview font"))?;
+    with_font(&font.clone(), |builder| {
+        build_pdf(text, blocks, font, builder)
+    })
+}
+
+pub fn preview_formula(formula: &Formula) -> io::Result<MathDisplay> {
+    with_font(&texsync_pkg::preview_font()?, |builder| {
+        Ok(builder.math_display(formula))
+    })
+}
+
+fn with_font<T>(font: &[u8], run: impl FnOnce(&LineBuilder<'_>) -> io::Result<T>) -> io::Result<T> {
+    let shaping_font = FontRef::new(font).map_err(|_| invalid("invalid preview font"))?;
     let permissions = shaping_font
         .os2()
         .map_err(|_| invalid("unknown font embedding permissions"))?
@@ -317,8 +349,18 @@ pub fn layout_pdf(text: &str, blocks: &[(usize, PageBlock<'_>)]) -> io::Result<P
         ascent: (f32::from(ascent) * relative_scale * FONT_SIZE).min(LINE_HEIGHT),
         relative_scale,
     };
+    run(&builder)
+}
+
+fn build_pdf(
+    text: &str,
+    blocks: &[(usize, PageBlock<'_>)],
+    font: Arc<Vec<u8>>,
+    builder: &LineBuilder<'_>,
+) -> io::Result<PdfLayout> {
     let mut lines = Vec::new();
     let mut pictures = Vec::new();
+    let mut math = Vec::new();
     let mut offset = 0;
     for (position, block) in blocks {
         let before = text
@@ -331,7 +373,7 @@ pub fn layout_pdf(text: &str, blocks: &[(usize, PageBlock<'_>)]) -> io::Result<P
         let figure = match block {
             PageBlock::Figure(figure) => figure,
             PageBlock::Equation(formula) => {
-                builder.equation(formula, &mut lines)?;
+                builder.equation(formula, &mut lines, &mut math)?;
                 continue;
             }
         };
@@ -373,11 +415,13 @@ pub fn layout_pdf(text: &str, blocks: &[(usize, PageBlock<'_>)]) -> io::Result<P
     }
     let missing_glyphs = lines
         .iter()
+        .chain(math.iter().map(|(_, line)| line))
         .any(|line| line.glyphs.iter().any(|glyph| glyph.id == 0));
     Ok(PdfLayout {
         font,
         lines,
         pictures,
+        math,
         missing_glyphs,
     })
 }

@@ -80,8 +80,76 @@ public sealed partial class MainWindow
             ? $"Archivo: {DocumentFileName.DisplayName(path)}" : "Sin archivo de proyecto";
     }
 
+    private async Task<string?> ChooseProjectFolder(string title)
+    {
+        var picker = new FolderPicker(AppWindow.Id);
+        var parent = await picker.PickSingleFolderAsync();
+        if (closed || parent is null)
+        {
+            return null;
+        }
+        return DocumentFileName.CreateWorkspacePath(parent.Path, title);
+    }
+
+    private async Task<bool> EnsureProjectLocation()
+    {
+        if (projectPath is not null)
+        {
+            return true;
+        }
+        var path = await ChooseProjectFolder(workingTitle);
+        if (path is null)
+        {
+            return false;
+        }
+        await Task.Run(() => document.SaveProject(path, workingTitle, createWorkspace: true));
+        if (closed)
+        {
+            return false;
+        }
+        projectPath = path;
+        projectChanged = false;
+        UpdateProjectStatus();
+        return true;
+    }
+
+    private async Task SaveProjectAssets()
+    {
+        if (!closed && projectPath is { } path && latexDraft is null)
+        {
+            await Task.Run(() => document.SaveProject(path, workingTitle));
+            if (!closed)
+            {
+                projectChanged = false;
+                UpdateProjectStatus();
+            }
+        }
+    }
+
     private async void OnOpenProject(object sender, RoutedEventArgs args) =>
         await RunFileOperation(() => OpenProjectAsync(asTemplate: false));
+
+    private async void OnOpenProjectFolder(object sender, RoutedEventArgs args)
+    {
+        await RunFileOperation(async () =>
+        {
+            var picker = new FolderPicker(AppWindow.Id);
+            var folder = await picker.PickSingleFolderAsync();
+            if (closed || folder is null || !await ConfirmReplace("¿Abrir otro proyecto?", "Continuar"))
+            {
+                return;
+            }
+            var path = folder.Path;
+            var restored = await Task.Run(() => document.OpenProject(path));
+            if (!closed)
+            {
+                await ShowWorkingDocument(restored.Title, restored.Text, path);
+                SetDefaultViews();
+                ApplyLayout(LayoutMode.Split);
+                FileStatus.Text = "Proyecto abierto.";
+            }
+        });
+    }
 
     private async void OnOpenTemplate(object sender, RoutedEventArgs args) =>
         await RunFileOperation(() => OpenProjectAsync(asTemplate: true));
@@ -151,6 +219,16 @@ public sealed partial class MainWindow
         if (closed)
         {
             return false;
+        }
+
+        if (!choosePath && !asTemplate && projectPath is null)
+        {
+            if (!await EnsureProjectLocation())
+            {
+                return false;
+            }
+            FileStatus.Text = ProjectSavedMessage;
+            return true;
         }
 
         var path = projectPath;

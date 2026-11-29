@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
-use texsync_ir::{AcademicBlock, Document, Formula, MathAtom, SUBSCRIPTS, SUPERSCRIPTS};
+use texsync_ir::{
+    AcademicBlock, Document, Formula, MathAtom, PAGE_BREAK, SUBSCRIPTS, SUPERSCRIPTS,
+};
 
 use super::{
     EQUATION_END, EQUATION_START, FIGURE_IMAGE, FIGURE_START, MATH_COMMANDS, PREAMBLE, block_order,
@@ -164,6 +166,14 @@ fn read_text(text: &mut String, mut source: &str) -> Result<(), &'static str> {
     while let Some(c) = source.chars().next() {
         source = &source[c.len_utf8()..];
         if c == '\\' {
+            if let Some(rest) = source
+                .strip_prefix("newpage")
+                .filter(|rest| !rest.starts_with(|c: char| c.is_ascii_alphabetic()))
+            {
+                text.push(PAGE_BREAK);
+                source = rest.strip_prefix("{}").unwrap_or(rest);
+                continue;
+            }
             if let Some((token, symbol)) = [
                 ("textbackslash{}", '\\'),
                 ("textasciitilde{}", '~'),

@@ -38,6 +38,7 @@ public sealed partial class MainWindow : Window
         SetDefaultViews();
         ApplyLayout(LayoutMode.Split);
         ApplyWindowTheme();
+        Root.Loaded += (_, _) => LoadOfficeIcons();
         AppWindow.Closing += OnWindowClosing;
         Closed += OnClosed;
     }
@@ -70,6 +71,7 @@ public sealed partial class MainWindow : Window
         pane.InsertCitation.Click += OnInsertCitation;
         pane.SwapButton.Click += OnSwapPanes;
         pane.Editor.GotFocus += (_, _) => activeEditor = pane;
+        pane.Editor.Paste += (_, args) => PasteWorkspaceImage(pane, args);
         pane.Editor.TextChanged += (_, _) =>
         {
             OnEditorChanged(pane);
@@ -99,6 +101,7 @@ public sealed partial class MainWindow : Window
         pane.DiscardCode.Click += OnDiscardCode;
         pane.PdfCanvas.Draw += (sender, args) => DrawPdf(pane, sender, args);
         pane.PdfCanvas.PointerPressed += (_, args) => OnPreviewPointerPressed(pane, args);
+        pane.PdfCanvas.RightTapped += (_, args) => ShowPageMenu(pane, args);
         pane.PdfCanvas.PointerMoved += (_, args) => MoveFigurePointer(pane, args);
         pane.PdfCanvas.PointerReleased += (_, args) => ReleaseFigurePointer(pane, args);
         pane.PdfCanvas.PointerCaptureLost += (_, _) => CancelFigureDrag(pane);
@@ -110,6 +113,7 @@ public sealed partial class MainWindow : Window
         pane.PreviousPage.Click += (_, _) => MovePage(pane, -1);
         pane.NextPage.Click += (_, _) => MovePage(pane, 1);
         pane.PageFit.SelectionChanged += (_, _) => OnPageFitChanged(pane);
+        pane.WordRulerButton.Click += (_, _) => SetWordRuler(!showWordRuler);
     }
 
     private void OnEditorChanged(DocumentPane pane)
@@ -167,10 +171,31 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
+            var titleField = new TextBox { Header = "Nombre de la carpeta del proyecto", Text = "Documento sin título", MaxLength = 120 };
+            if (!await ConfirmInsert("Nuevo proyecto", titleField))
+            {
+                return;
+            }
+            var title = string.IsNullOrWhiteSpace(titleField.Text) ? "Documento sin título" : titleField.Text.Trim();
+            var path = await ChooseProjectFolder(title);
+            if (path is null)
+            {
+                return;
+            }
+            var created = new DocumentSession();
+            try
+            {
+                await Task.Run(() => created.SaveProject(path, title, createWorkspace: true));
+            }
+            catch
+            {
+                created.Dispose();
+                throw;
+            }
             var previous = document;
-            document = new DocumentSession();
+            document = created;
             previous.Dispose();
-            await ShowWorkingDocument("Documento sin título", "");
+            await ShowWorkingDocument(title, "", path);
             if (closed)
             {
                 return;

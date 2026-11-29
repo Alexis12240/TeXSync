@@ -6,6 +6,8 @@ use std::path::Path;
 use texsync_ir::Document;
 
 mod docx;
+mod figure;
+pub use figure::crop_figure;
 mod latex;
 mod office;
 mod pdf;
@@ -16,7 +18,8 @@ mod storage;
 pub use latex::{apply_latex, export_latex, figure_name, latex_source, save_latex};
 pub use pdf::{PdfGlyph, PdfLine, PdfPicture, PdfRaster, export_pdf, save_pdf};
 pub use pptx::{is_slide_text, slide_ranges};
-pub use project::{open_project, save_project};
+pub use project::{create_workspace, open_project, save_project};
+pub use texsync_pkg::download_font;
 mod review;
 pub use review::{LatexReviewer, review_latex};
 

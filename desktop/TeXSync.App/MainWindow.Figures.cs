@@ -87,6 +87,7 @@ public sealed partial class MainWindow
             if (revision != drag.Page.Revision)
             {
                 await AcademicChanged("Figura reubicada.", reuseThumbnails: true);
+                await SaveProjectAssets();
             }
         });
     }

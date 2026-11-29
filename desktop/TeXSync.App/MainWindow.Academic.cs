@@ -69,6 +69,7 @@ public sealed partial class MainWindow
                 var captionText = caption.Text;
                 await Task.Run(() => document.InsertFigure(preceding, path, captionText));
                 await AcademicChanged("Figura insertada.");
+                await SaveProjectAssets();
             }
         });
     }

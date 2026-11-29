@@ -329,6 +329,10 @@ public sealed partial class MainWindow
         return section;
     }
 
+    private readonly Dictionary<string, string> fontReferences = new(StringComparer.OrdinalIgnoreCase);
+
+    private string FontReference(string family) => fontReferences.GetValueOrDefault(family, family);
+
     private StackPanel BuildFontSettings()
     {
         var installed = CanvasTextFormat.GetSystemFontFamilies();
@@ -367,19 +371,77 @@ public sealed partial class MainWindow
         settings.Children.Add(Rule());
         settings.Children.Add(Label("Fuentes instaladas en Windows", 13, ink, bold: true));
         settings.Children.Add(search);
+        settings.Children.Add(Rule());
+        settings.Children.Add(Label("Fuentes abiertas para descargar", 13, ink, bold: true));
+        AddCatalogFont("IBM Plex Mono", "IBMPlexMono-Regular.ttf", "Código", source: true);
+        AddCatalogFont("IBM Plex Serif", "IBMPlexSerif-Regular.ttf", "Lectura", source: false);
         return settings;
+
+        void AddCatalogFont(string family, string file, string destination, bool source)
+        {
+            var button = new Button { Content = "Descargar y usar" };
+            var status = Label(destination + " · SIL Open Font License", 12, muted);
+            button.Click += async (_, _) =>
+            {
+                button.IsEnabled = false;
+                button.Content = "Descargando…";
+                try
+                {
+                    await Task.Run(() =>
+                    {
+                        using var downloader = new TeXSync.Interop.DocumentSession();
+                        downloader.DownloadFont(family);
+                    });
+                    if (closed)
+                    {
+                        return;
+                    }
+                    var uri = $"ms-appx:///Assets/Fonts/{file}";
+                    using var installedFont = new CanvasFontSet(new Uri(uri));
+                    if (installedFont.Fonts.Count == 0)
+                    {
+                        throw new InvalidOperationException("Windows no pudo cargar la fuente.");
+                    }
+                    fontReferences[family] = $"{uri}#{family}";
+                    if (source)
+                    {
+                        codeFont = family;
+                    }
+                    else
+                    {
+                        writingFont = family;
+                    }
+                    ApplyWindowTheme();
+                    button.Content = "En uso";
+                }
+                catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException)
+                {
+                    status.Text = error.Message;
+                    button.Content = "Reintentar";
+                }
+                finally
+                {
+                    button.IsEnabled = !closed;
+                }
+            };
+            var row = SettingsRow(family, "", button);
+            var label = (StackPanel)row.Children[0];
+            label.Children.RemoveAt(1);
+            label.Children.Add(status);
+            settings.Children.Add(Frame(row, chrome, new Thickness(9, 0, 9, 0)));
+        }
 
         ComboBox AddFont(string title, string[] names, string current, double value, double min, double max, string sample, bool source)
         {
             var font = SettingsChoice(title, names, Array.IndexOf(names, current));
             var size = FontSizeChoice("Tamaño", value, min, max);
             var example = Label(sample, value, source ? accent : ink);
-            example.FontFamily = new FontFamily(current);
+            example.FontFamily = new FontFamily(FontReference(current));
             void Apply()
             {
                 var name = (string?)font.SelectedItem ?? current;
                 var points = double.IsFinite(size.Value) ? Math.Clamp(size.Value, min, max) : value;
-                example.FontFamily = new FontFamily(name);
+                example.FontFamily = new FontFamily(FontReference(name));
                 example.FontSize = points;
                 if (source)
                 {
@@ -432,15 +494,7 @@ public sealed partial class MainWindow
             UpdateActions();
         };
         var ruler = SettingsToggle(showWordRuler);
-        ruler.Toggled += (_, _) =>
-        {
-            showWordRuler = ruler.IsOn;
-            foreach (var pane in panes.Where(pane => pane.View == DocumentView.Word))
-            {
-                ResizePdf(pane);
-                pane.PdfCanvas.Invalidate();
-            }
-        };
+        ruler.Toggled += (_, _) => SetWordRuler(ruler.IsOn);
         var language = SettingsChoice("", ["Español", "Inglés"], reviewLanguage);
         var review = SettingsToggle(reviewEnabled);
         language.IsEnabled = reviewEnabled;
@@ -594,12 +648,12 @@ public sealed partial class MainWindow
         }
         foreach (var pane in panes)
         {
-            pane.Code.FontFamily = pane.LineNumbers.FontFamily = new FontFamily(codeFont);
+            pane.Code.FontFamily = pane.LineNumbers.FontFamily = new FontFamily(FontReference(codeFont));
             pane.EditorView.RequestedTheme = page.Dark ? ElementTheme.Dark : ElementTheme.Light;
             pane.EditorView.Background = paperBackground;
             pane.EditorView.BorderBrush = paperBorder;
             pane.Editor.Foreground = paperInk;
-            pane.Editor.FontFamily = new FontFamily(writingFont);
+            pane.Editor.FontFamily = new FontFamily(FontReference(writingFont));
             pane.LastColoredSource = null;
         }
         RefreshWorkspace();

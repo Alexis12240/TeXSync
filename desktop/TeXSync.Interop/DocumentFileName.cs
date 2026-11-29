@@ -2,6 +2,16 @@ namespace TeXSync.Interop;
 
 public static class DocumentFileName
 {
+    public static string CreateWorkspacePath(string parent, string title)
+    {
+        var folderName = Suggest(title);
+        if (folderName.EndsWith(".tsync", StringComparison.OrdinalIgnoreCase))
+        {
+            folderName = folderName[..^6].TrimEnd(' ', '.');
+        }
+        return Path.Combine(parent, "TeXSync - " + folderName);
+    }
+
     public static string DisplayName(string path) => Path.GetFileName(path);
 
     public static string TitleFromPath(string path) => Path.GetFileNameWithoutExtension(path);

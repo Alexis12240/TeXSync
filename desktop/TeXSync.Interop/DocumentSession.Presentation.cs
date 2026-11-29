@@ -2,7 +2,7 @@ using TeXSync.Protocol;
 
 namespace TeXSync.Interop;
 
-public sealed record PresentationSlides(ulong Revision, IReadOnlyList<string> Slides);
+public sealed record PresentationSlides(ulong Revision, IReadOnlyList<string> Slides, IReadOnlyList<uint> Starts, IReadOnlyList<uint> Ends);
 
 public sealed partial class DocumentSession
 {
@@ -13,7 +13,8 @@ public sealed partial class DocumentSession
             {
                 throw UnexpectedPayload();
             }
-            return new PresentationSlides(content.Revision, Array.AsReadOnly(content.Slides.ToArray()));
+            return new PresentationSlides(content.Revision, Array.AsReadOnly(content.Slides.ToArray()),
+                Array.AsReadOnly(content.Starts?.ToArray() ?? []), Array.AsReadOnly(content.Ends?.ToArray() ?? []));
         });
 
     public string EditPresentationSlide(ulong revision, uint index, string text) => UpdateSlideText(revision, index, text).Text;

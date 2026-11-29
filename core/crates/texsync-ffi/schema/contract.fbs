@@ -44,6 +44,7 @@ table PdfTextLine {
   text:string (required);
   x:float;
   baseline:float;
+  font_size:float;
 }
 
 table PdfFigure {
@@ -94,11 +95,14 @@ table InsertAcademic {
   secondary:string;
   year:string;
   path:string;
+  image:[ubyte];
 }
 
 table RemoveAcademic { index:uint; }
 table ReadAcademic {}
 table ReadLatex {}
+
+table MathDisplay { width:float; ascent:float; descent:float; runs:[PdfTextLine] (required); }
 
 table AcademicEntry {
   kind:AcademicKind;
@@ -108,6 +112,7 @@ table AcademicEntry {
   image:[ubyte] (fs_vector:"ReadOnlyMemory");
   latex_path:string;
   position:uint;
+  math_display:MathDisplay;
 }
 
 table AcademicContent { entries:[AcademicEntry] (required); }
@@ -118,11 +123,11 @@ table ApplyLatex {
 }
 
 table OpenProject { path:string (required); }
-table SaveProject { path:string (required); title:string (required); }
+table SaveProject { path:string (required); title:string (required); create_workspace:bool; }
 
 table ReadSlides {}
 table EditSlide { revision:ulong; index:uint; text:string (required); }
-table SlideList { revision:ulong; slides:[string] (required); }
+table SlideList { revision:ulong; slides:[string] (required); starts:[uint]; ends:[uint]; }
 
 enum LatexReviewTool:ubyte { ChkTex, Textidote }
 table ReviewLatex {
@@ -137,7 +142,10 @@ table LatexReviewReport { notices:[LatexReviewNotice] (required); error:string; 
 
 table MoveFigure { revision:ulong; asset:uint; page:uint; x:float; y:float; }
 
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure }
+table CropFigure { revision:ulong; asset:uint; left:uint; top:uint; right:uint; bottom:uint; }
+table DownloadFont { family:string (required); cache:string (required); }
+
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont }
 
 table Message (fs_serializer:"Lazy") {
   payload:Payload (required);

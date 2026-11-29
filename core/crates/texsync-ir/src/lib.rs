@@ -10,6 +10,8 @@ use automerge::{
 };
 
 const BODY: &str = "body";
+/// Manual page break in the editable body.
+pub const PAGE_BREAK: char = '\u{000c}';
 mod academic;
 mod math;
 pub use academic::{

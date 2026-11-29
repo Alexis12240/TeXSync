@@ -428,6 +428,7 @@ public sealed partial class MainWindow
         pane.CodeView.Visibility = VisibilityFor(mode == DocumentView.Latex);
         pane.EditorView.Visibility = VisibilityFor(!showExample && mode == DocumentView.Visual);
         pane.PdfView.Visibility = VisibilityFor(pageLayout);
+        pane.WordRulerButton.Visibility = VisibilityFor(mode == DocumentView.Word);
         pane.CardsView.Visibility = VisibilityFor((mode == DocumentView.Word && !pageLayout) ||
             (showExample && mode is DocumentView.Visual or DocumentView.Pdf));
         pane.SlidesView.Visibility = VisibilityFor(mode == DocumentView.PowerPoint);

@@ -2,7 +2,7 @@ use std::io::{self, Read, Seek, Write};
 use std::path::Path;
 
 use roxmltree::Node;
-use texsync_ir::{AcademicBlock, Document, Formula, MathAtom};
+use texsync_ir::{AcademicBlock, Document, Formula, MathAtom, PAGE_BREAK};
 use zip::{ZipArchive, ZipWriter};
 
 use super::office::{
@@ -73,6 +73,9 @@ fn read_main_story(xml: &str) -> io::Result<String> {
             match node.tag_name().name() {
                 "t" => text.push_str(node.text().unwrap_or_default()),
                 "tab" => text.push('\t'),
+                "br" if node.attribute((namespace, "type")) == Some("page") => {
+                    text.push(PAGE_BREAK)
+                }
                 "br" | "cr" => text.push('\n'),
                 "noBreakHyphen" => text.push('\u{2011}'),
                 _ => {}
@@ -139,6 +142,8 @@ fn write_prose(xml: &mut String, text: &str) -> io::Result<()> {
         for character in paragraph.chars() {
             if character == '\t' {
                 xml.push_str(r#"</w:t><w:tab/><w:t xml:space="preserve">"#);
+            } else if character == PAGE_BREAK {
+                xml.push_str(r#"</w:t><w:br w:type="page"/><w:t xml:space="preserve">"#);
             } else {
                 push_xml_char(xml, character)?;
             }

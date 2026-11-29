@@ -29,7 +29,7 @@ public sealed partial class MainWindow
     {
         var field = new TextBox
         {
-            Text = value, FontSize = fontSize, FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(writingFont),
+            Text = value, FontSize = fontSize, FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(FontReference(writingFont)),
             Foreground = paperInk, Background = paperBackground, BorderBrush = paperAccent,
             Padding = new Thickness(4, 0, 4, 0), AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap, MinHeight = 0, MinWidth = 0,
@@ -40,7 +40,7 @@ public sealed partial class MainWindow
         return field;
     }
 
-    private void StartPreviewEdit(DocumentPane pane, TextBox field, string original, Action remove, Func<string, string> apply, int caret)
+    private void StartPreviewEdit(DocumentPane pane, TextBox field, string original, Action remove, Func<string, string> apply, int caret, Func<uint>? getPastePosition = null)
     {
         var published = WithLf(original);
         bool Publish(string value)
@@ -86,6 +86,7 @@ public sealed partial class MainWindow
                 FileStatus.Text = "";
             }
         };
+        field.Paste += (_, args) => PasteWorkspaceImage(pane, args, getPastePosition?.Invoke());
         field.LostFocus += (_, _) => Finish(true);
         field.PreviewKeyDown += (_, e) =>
         {
@@ -94,7 +95,22 @@ public sealed partial class MainWindow
                     .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
             {
                 e.Handled = true;
-                Finish(e.Key != VirtualKey.Escape);
+                if (e.Key == VirtualKey.Enter && pane.View == DocumentView.Word)
+                {
+                    var value = field.Text.Remove(field.SelectionStart, field.SelectionLength).Insert(field.SelectionStart, "\f");
+                    if (Publish(WithLf(value)))
+                    {
+                        finishPreviewEdit = null;
+                        previewEditingPane = null;
+                        remove();
+                        pane.RequestedPage++;
+                        RefreshPane(pane);
+                    }
+                }
+                else
+                {
+                    Finish(e.Key != VirtualKey.Escape);
+                }
             }
         };
         field.Loaded += (_, _) =>

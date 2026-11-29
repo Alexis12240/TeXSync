@@ -276,12 +276,31 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                 None,
             ));
         } else if let Some(save) = message.payload_as_save_project() {
-            texsync_io::save_project(&mut doc.0, Path::new(save.path()), save.title())
+            let save_project = if save.create_workspace() {
+                texsync_io::create_workspace
+            } else {
+                texsync_io::save_project
+            };
+            save_project(&mut doc.0, Path::new(save.path()), save.title()).map_err(format_error)?;
+        } else if let Some(crop) = message.payload_as_crop_figure() {
+            academic::crop(&mut doc.0, crop)?;
+        } else if let Some(font) = message.payload_as_download_font() {
+            texsync_io::download_font(font.family(), Path::new(font.cache()))
                 .map_err(format_error)?;
         } else if message.payload_as_read_slides().is_some() {
             let mut builder = FlatBufferBuilder::new();
-            let slides = texsync_io::slide_ranges(doc.0.text())
-                .map_err(format_error)?
+            let ranges = texsync_io::slide_ranges(doc.0.text()).map_err(format_error)?;
+            let starts = ranges
+                .iter()
+                .map(|range| range.start as u32)
+                .collect::<Vec<_>>();
+            let ends = ranges
+                .iter()
+                .map(|range| range.end as u32)
+                .collect::<Vec<_>>();
+            let starts = builder.create_vector(&starts);
+            let ends = builder.create_vector(&ends);
+            let slides = ranges
                 .into_iter()
                 .map(|range| builder.create_string(&doc.0.text()[range]))
                 .collect::<Vec<_>>();
@@ -291,6 +310,8 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                 &wire::SlideListArgs {
                     revision: doc.0.revision(),
                     slides: Some(slides),
+                    starts: Some(starts),
+                    ends: Some(ends),
                 },
             );
             return Ok(finish_message(
