@@ -99,6 +99,7 @@ public sealed partial class MainWindow
         SetSelected(OutlineTab, tab == 0);
         SetSelected(CitationsTab, tab == 1);
         SetSelected(TemplatesTab, tab == 2);
+        SetSelected(FilesTab, tab == 3);
         RenderNavigation();
     }
 
@@ -107,6 +108,9 @@ public sealed partial class MainWindow
         NavigationBody.Children.Clear();
         switch (navigationTab)
         {
+            case 3:
+                RenderProjectFiles();
+                break;
             case 0:
                 if (showExample)
                 {
@@ -124,15 +128,7 @@ public sealed partial class MainWindow
                 }
                 else
                 {
-                    NavigationBody.Children.Add(Label("Contenido del documento", 12, muted));
-                    if (academicElements.Count == 0)
-                    {
-                        NavigationBody.Children.Add(Label("Las figuras, ecuaciones y citas aparecerán aquí.", 12, muted));
-                    }
-                    foreach (var element in academicElements)
-                    {
-                        NavigationBody.Children.Add(Label(ElementDescription(element).Title, 12, ink));
-                    }
+                    RenderProjectOutline();
                 }
                 break;
             case 1:
@@ -148,7 +144,7 @@ public sealed partial class MainWindow
                         insert.Foreground = accent;
                         insert.Click += (_, _) => FileStatus.Text = "Crea un documento para insertar una cita.";
                         content.Children.Add(insert);
-                        NavigationBody.Children.Add(Frame(content, white, new Thickness(9)));
+                        NavigationBody.Children.Add(Frame(content, surface, new Thickness(9)));
                     }
                 }
                 else
@@ -156,7 +152,7 @@ public sealed partial class MainWindow
                     foreach (var citation in academicElements.OfType<TeXSync.Interop.AcademicElement.Citation>())
                     {
                         NavigationBody.Children.Add(Frame(Label($"{citation.Author} ({citation.Year})\n{citation.Title}", 12, ink),
-                            white, new Thickness(9)));
+                            surface, new Thickness(9)));
                     }
                     var add = QuietAction("+ Agregar referencia");
                     add.Click += OnInsertCitation;
@@ -191,7 +187,7 @@ public sealed partial class MainWindow
         content.Children.Add(Label(detail, 11, muted));
         var button = new Button
         {
-            Content = content, Background = white, BorderBrush = hairline, BorderThickness = new Thickness(1),
+            Content = content, Background = surface, BorderBrush = hairline, BorderThickness = new Thickness(1),
             Padding = new Thickness(8), HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Left,
         };
@@ -239,7 +235,7 @@ public sealed partial class MainWindow
             content.Children.Add(heading);
             content.Children.Add(Label($"En: {item.Anchor}", 11, muted));
             content.Children.Add(Label(item.Body, 12.5, ink));
-            CommentsBody.Children.Add(Frame(content, item.Resolved ? chrome : white, new Thickness(10)));
+            CommentsBody.Children.Add(Frame(content, item.Resolved ? chrome : surface, new Thickness(10)));
         }
         CommentAnchor.Text = $"Anclado a: {exampleBlocks[selectedBlock]}";
     }
@@ -263,11 +259,11 @@ public sealed partial class MainWindow
             Source = new SvgImageSource(new Uri("ms-appx:///Assets/respuesta_pid.svg")),
             Width = 320, Height = 105,
         });
-        var reference = Label("Referencia", 9, muted);
+        var reference = Label("Referencia", 9, paperMuted);
         Canvas.SetLeft(reference, 242);
         Canvas.SetTop(reference, 16);
         plot.Children.Add(reference);
-        var time = Label("Tiempo (s)", 9, muted);
+        var time = Label("Tiempo (s)", 9, paperMuted);
         Canvas.SetLeft(time, 150);
         Canvas.SetTop(time, 92);
         plot.Children.Add(time);

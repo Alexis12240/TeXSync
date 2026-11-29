@@ -5,7 +5,11 @@ namespace TeXSync.Interop;
 
 public abstract record AcademicElement
 {
-    public sealed record Figure(string Caption, byte[] Image) : AcademicElement;
+    public uint TextPosition { get; init; }
+    public sealed record Figure(string Caption, byte[] Image) : AcademicElement
+    {
+        public string LatexPath { get; init; } = "";
+    }
     public sealed record Equation(string Expression) : AcademicElement;
     public sealed record Fraction(string Numerator, string Denominator) : AcademicElement;
     public sealed record SquareRoot(string Radicand) : AcademicElement;
@@ -65,10 +69,10 @@ public sealed partial class DocumentSession
                 throw UnexpectedPayload();
             }
 
-            var elements = content.Entries.Select<AcademicEntry, AcademicElement>(entry => entry.Kind switch
+            var elements = content.Entries.Select(entry => (entry.Kind switch
             {
-                AcademicKind.Figure => new AcademicElement.Figure(entry.Primary,
-                    entry.Image?.ToArray() ?? throw UnexpectedPayload()),
+                AcademicKind.Figure => (AcademicElement)new AcademicElement.Figure(entry.Primary,
+                    entry.Image?.ToArray() ?? throw UnexpectedPayload()) { LatexPath = entry.LatexPath ?? "" },
                 AcademicKind.Equation => new AcademicElement.Equation(entry.Primary),
                 AcademicKind.Fraction => new AcademicElement.Fraction(entry.Primary,
                     entry.Secondary ?? throw UnexpectedPayload()),
@@ -76,7 +80,7 @@ public sealed partial class DocumentSession
                 AcademicKind.Citation => new AcademicElement.Citation(entry.Primary,
                     entry.Secondary ?? throw UnexpectedPayload(), entry.Year ?? throw UnexpectedPayload()),
                 _ => throw UnexpectedPayload(),
-            }).ToArray();
+            }) with { TextPosition = entry.Position }).ToArray();
             return Array.AsReadOnly(elements);
         });
 

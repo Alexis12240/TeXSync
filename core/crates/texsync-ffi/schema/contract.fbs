@@ -106,6 +106,8 @@ table AcademicEntry {
   secondary:string;
   year:string;
   image:[ubyte] (fs_vector:"ReadOnlyMemory");
+  latex_path:string;
+  position:uint;
 }
 
 table AcademicContent { entries:[AcademicEntry] (required); }

@@ -86,14 +86,14 @@ public sealed partial class MainWindow
         var body = new StackPanel { Spacing = 13 };
         if (showExample)
         {
-            body.Children.Add(Label(DocumentTitle.Text, 28, accent, bold: true));
+            body.Children.Add(Label(DocumentTitle.Text, 28, paperAccent, bold: true));
             body.Children.Add(Rule());
             body.Children.Add(ExampleBlockCard(index * 2, 1.5, onPaper: true));
             body.Children.Add(ExampleBlockCard(index * 2 + 1, 1.5, onPaper: true));
         }
         else
         {
-            body.Children.Add(Label(slides[index], 29, ink));
+            body.Children.Add(Label(slides[index], 29, paperInk));
         }
         var frame = Frame(body, white, new Thickness(53), border: true);
         frame.Width = 960;
@@ -123,7 +123,9 @@ public sealed partial class MainWindow
             };
             var dialog = new ContentDialog
             {
-                XamlRoot = Root.XamlRoot, Title = $"Editar diapositiva {index + 1}",
+                XamlRoot = Root.XamlRoot,
+                RequestedTheme = Root.RequestedTheme,
+                Title = $"Editar diapositiva {index + 1}",
                 Content = text, PrimaryButtonText = "Aplicar", CloseButtonText = "Cancelar",
                 DefaultButton = ContentDialogButton.Primary,
             };

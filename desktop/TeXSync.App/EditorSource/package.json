@@ -1,0 +1,12 @@
+{
+  "name": "texsync-code-editor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "monaco-editor": "0.58.0"
+  }
+}

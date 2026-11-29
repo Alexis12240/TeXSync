@@ -62,7 +62,14 @@ pub(super) fn read(document: &Document) -> TsByteSlice {
     let entries = document
         .academic()
         .iter()
-        .map(|item| {
+        .enumerate()
+        .map(|(index, item)| {
+            let latex_path = if let AcademicBlock::Figure { bytes, .. } = &item.block {
+                let path = texsync_io::figure_name(index, bytes);
+                Some(builder.create_string(&path))
+            } else {
+                None
+            };
             let (kind, primary, secondary, year, image) = match &item.block {
                 AcademicBlock::Figure { caption, bytes } => (
                     wire::AcademicKind::Figure,
@@ -110,6 +117,8 @@ pub(super) fn read(document: &Document) -> TsByteSlice {
                     secondary,
                     year,
                     image,
+                    latex_path,
+                    position: item.position as u32,
                 },
             )
         })

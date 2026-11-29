@@ -20,11 +20,14 @@ public sealed partial class DocumentPane : UserControl
     internal PdfPreview? LastPage { get; set; }
     internal Matrix3x2 PdfTransform { get; set; }
     internal (ulong Revision, uint Page, Matrix3x2 Transform)? FigureStamp { get; set; }
-    internal string? PendingCodeProjection { get; set; }
+    internal bool CodeStarted { get; set; }
+    internal bool CodeReady { get; set; }
+    internal int CodeGeneration { get; set; }
+    internal string? CodeProjection { get; set; }
+    internal (bool Dark, string Font, double Size, bool ReadOnly)? CodeOptions { get; set; }
+    internal string? CodeError { get; set; }
+    internal string? CodeTargetPath { get; set; }
     internal string? PendingEditorProjection { get; set; }
-    internal ScrollViewer? CodeScroll { get; set; }
-    internal int CodeLineCount { get; set; }
-    internal string? LastColoredSource { get; set; }
     internal IReadOnlyList<string>? SlideTexts { get; set; }
     internal int SelectedSlide { get; set; }
 }

@@ -1,0 +1,4 @@
+/desktop/TeXSync.App/Assets/Editor/monaco.js -diff linguist-generated=true
+/desktop/TeXSync.App/Assets/Editor/monaco.css -diff linguist-generated=true
+/desktop/TeXSync.App/Assets/Editor/worker.js -diff linguist-generated=true
+/desktop/TeXSync.App/Assets/Editor/Monaco-ThirdPartyNotices.txt whitespace=-blank-at-eof

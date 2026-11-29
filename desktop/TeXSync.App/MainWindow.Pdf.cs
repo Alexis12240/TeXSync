@@ -171,6 +171,7 @@ public sealed partial class MainWindow
             var dialog = new ContentDialog
             {
                 XamlRoot = Root.XamlRoot,
+                RequestedTheme = Root.RequestedTheme,
                 Title = "Editar texto de la página",
                 Content = text,
                 PrimaryButtonText = "Aplicar",

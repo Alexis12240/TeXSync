@@ -40,12 +40,6 @@ public sealed partial class MainWindow
         ToolTipService.SetToolTip(HeaderStatus, showExample ? null : ProjectFileName.Text);
     }
 
-    private void OnRenameTitle(object sender, RoutedEventArgs args)
-    {
-        DocumentTitle.Focus(FocusState.Programmatic);
-        DocumentTitle.SelectAll();
-    }
-
     private async void OnOpenProject(object sender, RoutedEventArgs args) =>
         await RunFileOperation(() => OpenProjectAsync(asTemplate: false));
 
@@ -113,11 +107,6 @@ public sealed partial class MainWindow
             FileStatus.Text = "Crea o abre un proyecto para guardarlo.";
             return false;
         }
-        if (latexDraft is not null)
-        {
-            FileStatus.Text = "Aplica o descarta el borrador LaTeX antes de guardar.";
-            return false;
-        }
         var path = projectPath;
         if (choosePath || path is null)
         {
@@ -129,6 +118,11 @@ public sealed partial class MainWindow
                 return false;
             }
             path = selected.Path;
+        }
+        await ApplyPendingLatexAsync();
+        if (closed)
+        {
+            return false;
         }
         var title = workingTitle;
         await Task.Run(() => document.SaveProject(path, title));
@@ -173,10 +167,11 @@ public sealed partial class MainWindow
             var dialog = new ContentDialog
             {
                 XamlRoot = Root.XamlRoot,
+                RequestedTheme = Root.RequestedTheme,
                 Title = "¿Cerrar TeXSync?",
                 Content = latexDraft is null ? "Hay cambios sin guardar en el proyecto."
-                    : "Hay un borrador LaTeX sin aplicar. Puedes volver al editor para aplicarlo.",
-                PrimaryButtonText = latexDraft is null ? "Guardar y cerrar" : "",
+                    : "Guardar aplicará los cambios del borrador LaTeX antes de cerrar.",
+                PrimaryButtonText = "Guardar y cerrar",
                 SecondaryButtonText = "Cerrar sin guardar",
                 CloseButtonText = "Cancelar",
                 DefaultButton = ContentDialogButton.Close,

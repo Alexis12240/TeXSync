@@ -8,6 +8,9 @@ namespace TeXSync.App;
 public sealed partial class MainWindow
 {
     private IReadOnlyList<AcademicElement> academicElements = [];
+    private static readonly SolidColorBrush paperInk = Brush(24, 24, 27);
+    private static readonly SolidColorBrush paperMuted = Brush(82, 82, 91);
+    private static readonly SolidColorBrush paperAccent = Brush(30, 64, 175);
     private readonly Dictionary<int, ImageSource> thumbnails = [];
 
     private void ResizeCards(DocumentPane pane)
@@ -43,7 +46,7 @@ public sealed partial class MainWindow
         }
 
         var word = mode == DocumentView.Word;
-        var color = word ? accent : Brush(15, 118, 110);
+        var color = word ? paperAccent : Brush(15, 118, 110);
         var badge = word ? "Documento Word (.docx)" : "Vista PDF (.pdf)";
         var badgeContent = Label($"{badge} · {(showExample ? "Ejemplo" : "Contenido del documento")}", 11.5, color);
         badgeContent.TextAlignment = TextAlignment.Center;
@@ -54,10 +57,10 @@ public sealed partial class MainWindow
         pane.Cards.Children.Add(badgeFrame);
 
         var page = new StackPanel { Spacing = 14 * scale };
-        var title = Label(DocumentTitle.Text, 22 * scale, ink, bold: true, serif: !word);
+        var title = Label(DocumentTitle.Text, 22 * scale, paperInk, bold: true, serif: !word);
         title.TextAlignment = TextAlignment.Center;
         page.Children.Add(title);
-        var subtitle = Label(word ? "Vista de documento Word (.docx)" : "Vista de documento PDF", 11.5 * scale, muted);
+        var subtitle = Label(word ? "Vista de documento Word (.docx)" : "Vista de documento PDF", 11.5 * scale, paperMuted);
         subtitle.TextAlignment = TextAlignment.Center;
         page.Children.Add(subtitle);
         page.Children.Add(Rule());
@@ -68,16 +71,16 @@ public sealed partial class MainWindow
                 page.Children.Add(ExampleBlockCard(index, scale, onPaper: true, serif: !word));
             }
             page.Children.Add(Rule());
-            page.Children.Add(Label("Referencias", 13 * scale, ink, bold: true, serif: !word));
+            page.Children.Add(Label("Referencias", 13 * scale, paperInk, bold: true, serif: !word));
             for (var index = 0; index < exampleAuthors.Length; index++)
             {
                 page.Children.Add(Label($"[{index + 1}] {exampleAuthors[index]}. {exampleTitles[index].TrimEnd('.')}.",
-                    11.5 * scale, ink, serif: !word));
+                    11.5 * scale, paperInk, serif: !word));
             }
         }
         else
         {
-            page.Children.Add(Label(LeftPane.Editor.Text, 14 * scale, ink));
+            page.Children.Add(Label(LeftPane.Editor.Text, 14 * scale, paperInk));
             for (var index = 0; index < academicElements.Count; index++)
             {
                 page.Children.Add(AcademicCard(index, scale, allowRemove: false));
@@ -95,17 +98,17 @@ public sealed partial class MainWindow
         var block = new StackPanel { Spacing = 6 * scale };
         if (index < 2)
         {
-            block.Children.Add(Label(exampleBlocks[index], (onPaper ? 15 : 16) * scale, ink, bold: true, serif: serif));
-            block.Children.Add(Label(index == 0 ? Introduction : Theory, 13 * scale, ink, serif: serif));
+            block.Children.Add(Label(exampleBlocks[index], (onPaper ? 15 : 16) * scale, paperInk, bold: true, serif: serif));
+            block.Children.Add(Label(index == 0 ? Introduction : Theory, 13 * scale, paperInk, serif: serif));
         }
         else if (index == 2)
         {
             if (!onPaper)
             {
-                block.Children.Add(Label("Figura interactiva · 85%", 12 * scale, muted));
+                block.Children.Add(Label("Figura interactiva · 85%", 12 * scale, paperMuted));
             }
             block.Children.Add(ExamplePlot(scale));
-            var caption = Label(FigureCaption, 11.5 * scale, muted, serif: serif);
+            var caption = Label(FigureCaption, 11.5 * scale, paperMuted, serif: serif);
             caption.TextAlignment = TextAlignment.Center;
             block.Children.Add(caption);
         }
@@ -113,9 +116,9 @@ public sealed partial class MainWindow
         {
             if (!onPaper)
             {
-                block.Children.Add(Label("Ecuación", 12 * scale, muted));
+                block.Children.Add(Label("Ecuación", 12 * scale, paperMuted));
             }
-            var equation = Label(EquationLabel, 14 * scale, ink, serif: true);
+            var equation = Label(EquationLabel, 14 * scale, paperInk, serif: true);
             equation.TextAlignment = TextAlignment.Center;
             block.Children.Add(equation);
         }
@@ -136,12 +139,12 @@ public sealed partial class MainWindow
         var element = academicElements[index];
         var (title, description) = ElementDescription(element);
         var body = new StackPanel { Spacing = 5 };
-        body.Children.Add(Label(title, 12 * scale, muted, bold: true));
+        body.Children.Add(Label(title, 12 * scale, paperMuted, bold: true));
         if (thumbnails.TryGetValue(index, out var source))
         {
             body.Children.Add(new Image { Source = source, MaxWidth = 240 * scale, MaxHeight = 130 * scale });
         }
-        body.Children.Add(Label(description, 13 * scale, ink, serif: element is not AcademicElement.Citation));
+        body.Children.Add(Label(description, 13 * scale, paperInk, serif: element is not AcademicElement.Citation));
         if (allowRemove)
         {
             var remove = QuietAction("Quitar");
@@ -152,7 +155,7 @@ public sealed partial class MainWindow
             });
             body.Children.Add(remove);
         }
-        return Frame(body, chrome, new Thickness(9));
+        return Frame(body, Brush(246, 247, 249), new Thickness(9));
     }
 
     private static (string Title, string Description) ElementDescription(AcademicElement element) => element switch
@@ -172,15 +175,15 @@ public sealed partial class MainWindow
         FontFamily = new FontFamily(serif ? "Georgia" : "Segoe UI"),
     };
 
-    private static Border Frame(UIElement content, Brush background, Thickness padding, bool border = true) => new()
+    private Border Frame(UIElement content, Brush background, Thickness padding, bool border = true) => new()
     {
         Child = content, Background = background, BorderBrush = hairline, BorderThickness = new Thickness(border ? 1 : 0),
         CornerRadius = new CornerRadius(7), Padding = padding,
     };
 
-    private static Border Rule() => new() { Background = hairline, Height = 1 };
+    private Border Rule() => new() { Background = hairline, Height = 1 };
 
-    private static Button QuietAction(string text) => new()
+    private Button QuietAction(string text) => new()
     {
         Content = text, FontSize = 12, Foreground = muted, Background = transparent, BorderThickness = new Thickness(0),
         HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 24, Padding = new Thickness(6, 3, 6, 3),

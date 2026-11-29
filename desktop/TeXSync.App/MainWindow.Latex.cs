@@ -1,21 +1,118 @@
+using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
+using Microsoft.Web.WebView2.Core;
 
 namespace TeXSync.App;
 
 public sealed partial class MainWindow
 {
+    private const string EditorHost = "texsync-editor.invalid";
+    private const string EditorPage = "https://" + EditorHost + "/index.html";
     private string? latexDraft;
     private ulong sourceRevision;
     private string codeBase = "";
-    private readonly List<string> codeUndo = [];
-    private readonly List<string> codeRedo = [];
-    private DocumentPane? lastCodeWriter;
-    private long lastCodeEdit;
+
+    private async Task InitializeCodeAsync(DocumentPane pane)
+    {
+        pane.CodeStarted = true;
+        try
+        {
+            await pane.Code.EnsureCoreWebView2Async();
+            if (closed)
+            {
+                return;
+            }
+
+            var web = pane.Code.CoreWebView2;
+            web.Settings.AreDefaultContextMenusEnabled = false;
+            web.Settings.AreDevToolsEnabled = false;
+            web.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            web.Settings.IsZoomControlEnabled = false;
+            web.SetVirtualHostNameToFolderMapping(EditorHost, AppContext.BaseDirectory + @"Assets\Editor",
+                CoreWebView2HostResourceAccessKind.Deny);
+            web.NavigationStarting += (_, args) => args.Cancel = args.Uri != EditorPage;
+            web.NewWindowRequested += (_, args) => args.Handled = true;
+            web.NavigationCompleted += (_, args) =>
+            {
+                if (!args.IsSuccess)
+                {
+                    CodeFailed(pane, "No se pudo cargar el editor LaTeX.");
+                }
+            };
+            web.WebMessageReceived += (_, args) => OnCodeMessage(pane, args);
+            web.Navigate(EditorPage);
+        }
+        catch (Exception error) when (error is System.Runtime.InteropServices.COMException or
+                                      InvalidOperationException)
+        {
+            if (!closed)
+            {
+                CodeFailed(pane, "No se pudo iniciar el editor LaTeX con WebView2.");
+            }
+        }
+    }
+
+    private void CodeFailed(DocumentPane pane, string message)
+    {
+        pane.CodeError = message;
+        UpdateCodeActions(pane);
+    }
+
+    private void OnCodeMessage(DocumentPane pane, CoreWebView2WebMessageReceivedEventArgs args)
+    {
+        if (closed || args.Source != EditorPage)
+        {
+            return;
+        }
+
+        using var message = JsonDocument.Parse(args.WebMessageAsJson);
+        var data = message.RootElement;
+        var kind = data.GetProperty("kind").GetString();
+        if (kind == "ready")
+        {
+            pane.CodeReady = true;
+            RefreshCode(pane);
+            return;
+        }
+        if (data.GetProperty("generation").GetInt32() != pane.CodeGeneration)
+        {
+            return;
+        }
+
+        switch (kind)
+        {
+            case "edit" when !showExample && !fileOperation:
+                var text = WithLf(data.GetProperty("source").GetString() ?? "");
+                pane.CodeProjection = text;
+                latexDraft = text == codeBase ? null : text;
+                foreach (var other in panes)
+                {
+                    if (other != pane && other.CodeReady)
+                    {
+                        ProjectCode(other, text);
+                    }
+                    UpdateCodeActions(other);
+                }
+                UpdateProjectStatus();
+                break;
+            case "position":
+                pane.CodePosition.Text =
+                    $"Línea {data.GetProperty("lineNumber").GetInt32()}, columna {data.GetProperty("column").GetInt32()}";
+                break;
+            case "save":
+                OnSaveProject(pane, new RoutedEventArgs());
+                break;
+        }
+    }
 
     private void RefreshCode(DocumentPane pane)
     {
+        if (!pane.CodeStarted)
+        {
+            _ = InitializeCodeAsync(pane);
+        }
+
         string source;
         if (showExample)
         {
@@ -27,172 +124,69 @@ public sealed partial class MainWindow
         }
         else
         {
-            var (revision, current) = document.ReadLatexSource();
-            if (sourceRevision != revision || codeBase != current)
-            {
-                ResetCodeHistory();
-            }
-            sourceRevision = revision;
-            codeBase = source = current;
+            (sourceRevision, codeBase) = document.ReadLatexSource();
+            source = codeBase;
         }
-        SetCodeText(pane, source);
+        ProjectCode(pane, WithLf(source));
         UpdateCodeActions(pane);
+        RevealCodeLocation(pane);
     }
 
-    private void SetCodeText(DocumentPane pane, string source)
+    private static void ProjectCode(DocumentPane pane, string source)
     {
-        var projected = WithLf(source);
-        if (CodeText(pane) == projected)
+        if (!pane.CodeReady || pane.CodeProjection == source)
         {
-            RefreshLineNumbers(pane, projected);
-            ColorCode(pane, projected);
             return;
         }
-        // WinUI can raise TextChanged after the assignment has returned.
-        pane.PendingCodeProjection = projected;
-        var readOnly = pane.Code.IsReadOnly;
-        pane.Code.IsReadOnly = false;
-        try
+        pane.CodeProjection = source;
+        PostCode(pane, new { kind = "source", generation = ++pane.CodeGeneration, source });
+    }
+
+    private static void PostCode(DocumentPane pane, object message)
+    {
+        if (pane.CodeReady)
         {
-            pane.Code.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, projected);
-            RefreshLineNumbers(pane, projected);
-            ColorCode(pane, projected);
+            pane.Code.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message));
         }
-        finally
-        {
-            pane.Code.IsReadOnly = readOnly;
-        }
-        pane.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            if (!closed && pane.View == DocumentView.Latex && CodeText(pane) == projected)
-            {
-                pane.LastColoredSource = null;
-                ColorCode(pane, projected);
-            }
-        });
     }
 
     private void UpdateCodeActions(DocumentPane pane)
     {
         pane.CodeActions.Visibility = VisibilityFor(!showExample);
-        pane.Code.IsReadOnly = showExample || fileOperation;
         pane.ApplyCode.IsEnabled = pane.DiscardCode.IsEnabled = !showExample && !fileOperation && latexDraft is not null;
-        pane.CodeStatus.Text = showExample ? "Código LaTeX de la tesis · Ejemplo"
-            : latexDraft is null ? "Edita texto y ecuaciones existentes"
-            : "Borrador sin aplicar";
-    }
-
-    private void OnCodeChanged(DocumentPane pane)
-    {
-        var text = CodeText(pane);
-        if (pane.LastColoredSource == text && pane.PendingCodeProjection is null)
+        pane.CodeStatus.Text = pane.CodeError ?? (!pane.CodeReady ? "Cargando editor LaTeX…"
+            : showExample ? "Ejemplo · Solo lectura"
+            : latexDraft is null ? "documento.tex"
+            : "documento.tex · Borrador sin aplicar");
+        var options = (Dark: darkTheme, Font: CodeFonts[codeFontIndex], Size: 13.5 * zoom / 100,
+            ReadOnly: showExample || fileOperation);
+        if (pane.CodeReady && pane.CodeOptions != options)
         {
-            return;
-        }
-        RefreshLineNumbers(pane, text);
-        var projected = pane.PendingCodeProjection;
-        pane.PendingCodeProjection = null;
-        if (projected == text || showExample)
-        {
-            ColorCode(pane, text);
-            return;
-        }
-        var previous = latexDraft ?? codeBase;
-        if (previous == text)
-        {
-            ColorCode(pane, text);
-            return;
-        }
-        var now = Environment.TickCount64;
-        if (lastCodeWriter != pane || now - lastCodeEdit > 600 || Math.Abs(text.Length - previous.Length) > 1)
-        {
-            RememberCode(codeUndo, previous);
-        }
-        lastCodeWriter = pane;
-        lastCodeEdit = now;
-        codeRedo.Clear();
-        latexDraft = text == codeBase ? null : text;
-        ColorCode(pane, text);
-        foreach (var other in panes)
-        {
-            if (other != pane && other.View == DocumentView.Latex)
+            pane.CodeOptions = options;
+            PostCode(pane, new
             {
-                SetCodeText(other, text);
-            }
-            UpdateCodeActions(other);
-        }
-        UpdateProjectStatus();
-    }
-
-    private static void RememberCode(List<string> history, string text)
-    {
-        if (history.Count == 32)
-        {
-            history.RemoveAt(0);
-        }
-        history.Add(text);
-        while (history.Count > 1 && history.Sum(value => (long)value.Length) > 2_000_000)
-        {
-            history.RemoveAt(0);
+                kind = "options", dark = options.Dark, font = options.Font, size = options.Size, readOnly = options.ReadOnly,
+            });
         }
     }
 
-    private void RestoreCodeHistory(DocumentPane pane, bool redo, KeyboardAcceleratorInvokedEventArgs args)
-    {
-        args.Handled = true;
-        if (showExample || fileOperation)
-        {
-            return;
-        }
-        var history = redo ? codeRedo : codeUndo;
-        if (history.Count == 0)
-        {
-            return;
-        }
-        RememberCode(redo ? codeUndo : codeRedo, latexDraft ?? codeBase);
-        var restored = history[^1];
-        history.RemoveAt(history.Count - 1);
-        lastCodeWriter = null;
-        latexDraft = restored == codeBase ? null : restored;
-        var caret = Math.Clamp(pane.Code.Document.Selection.StartPosition, 0, restored.Length);
-        foreach (var target in panes)
-        {
-            if (target.View == DocumentView.Latex)
-            {
-                SetCodeText(target, restored);
-            }
-            UpdateCodeActions(target);
-        }
-        pane.Code.Document.Selection.SetRange(caret, caret);
-        UpdateProjectStatus();
-    }
+    private async void OnApplyCode(object sender, RoutedEventArgs args) =>
+        await RunFileOperation(ApplyPendingLatexAsync);
 
-    private void ResetCodeHistory()
+    private async Task ApplyPendingLatexAsync()
     {
-        codeUndo.Clear();
-        codeRedo.Clear();
-        lastCodeWriter = null;
-    }
-
-    private async void OnApplyCode(object sender, RoutedEventArgs args)
-    {
-        var draft = latexDraft;
-        if (showExample || draft is null)
+        if (latexDraft is not { } draft)
         {
             return;
         }
         var revision = sourceRevision;
-        await RunFileOperation(async () =>
+        var text = await Task.Run(() => document.ApplyLatex(revision, draft));
+        if (!closed)
         {
-            var text = await Task.Run(() => document.ApplyLatex(revision, draft));
-            if (!closed)
-            {
-                latexDraft = null;
-                ResetCodeHistory();
-                UpdateEditors(text);
-                await AcademicChanged("Cambios LaTeX aplicados.");
-            }
-        });
+            latexDraft = null;
+            UpdateEditors(text);
+            await AcademicChanged("Cambios LaTeX aplicados.");
+        }
     }
 
     private async void OnDiscardCode(object sender, RoutedEventArgs args)
@@ -202,6 +196,7 @@ public sealed partial class MainWindow
             var dialog = new ContentDialog
             {
                 XamlRoot = Root.XamlRoot,
+                RequestedTheme = Root.RequestedTheme,
                 Title = "¿Descartar el borrador LaTeX?",
                 Content = "Se volverá a mostrar el código de la versión actual del documento.",
                 PrimaryButtonText = "Descartar",
@@ -211,10 +206,18 @@ public sealed partial class MainWindow
             if (await dialog.ShowAsync() == ContentDialogResult.Primary && !closed)
             {
                 latexDraft = null;
-                ResetCodeHistory();
                 RefreshWorkspace();
                 FileStatus.Text = "Borrador descartado.";
             }
         });
+    }
+
+    private static void RevealCodeLocation(DocumentPane pane)
+    {
+        if (pane.CodeReady && pane.CodeTargetPath is { } path)
+        {
+            PostCode(pane, new { kind = "reveal", path });
+            pane.CodeTargetPath = null;
+        }
     }
 }

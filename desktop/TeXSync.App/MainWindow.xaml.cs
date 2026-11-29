@@ -59,23 +59,7 @@ public sealed partial class MainWindow : Window
         pane.SwapButton.Click += OnSwapPanes;
         pane.Editor.GotFocus += (_, _) => activeEditor = pane;
         pane.Editor.TextChanged += (_, _) => OnEditorChanged(pane);
-        pane.Code.TextChanged += (_, _) => OnCodeChanged(pane);
-        pane.Code.Document.UndoLimit = 0;
-        var undoCode = new Microsoft.UI.Xaml.Input.KeyboardAccelerator
-        {
-            Key = Windows.System.VirtualKey.Z, Modifiers = Windows.System.VirtualKeyModifiers.Control,
-        };
-        undoCode.Invoked += (_, args) => RestoreCodeHistory(pane, redo: false, args);
-        pane.Code.KeyboardAccelerators.Add(undoCode);
-        var redoCode = new Microsoft.UI.Xaml.Input.KeyboardAccelerator
-        {
-            Key = Windows.System.VirtualKey.Y, Modifiers = Windows.System.VirtualKeyModifiers.Control,
-        };
-        redoCode.Invoked += (_, args) => RestoreCodeHistory(pane, redo: true, args);
-        pane.Code.KeyboardAccelerators.Add(redoCode);
-        pane.Code.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
-        pane.Code.Loaded += (_, _) => ConnectCodeScroll(pane);
-        pane.Code.SelectionChanged += (_, _) => UpdateCodePosition(pane);
+        pane.Code.DefaultBackgroundColor = chrome.Color;
         pane.SlidePicker.SelectionChanged += (_, _) => OnSlideSelection(pane);
         pane.SlideScroll.SizeChanged += (_, _) => SizeSlide(pane);
         pane.EditSlideButton.Click += (_, _) => OnEditSlide(pane);
@@ -205,7 +189,11 @@ public sealed partial class MainWindow : Window
     {
         showExample = false;
         latexDraft = null;
-        ResetCodeHistory();
+        foreach (var pane in panes)
+        {
+            pane.CodeProjection = null;
+            pane.CodeTargetPath = null;
+        }
         projectPath = path;
         workingTitle = title;
         DocumentTitle.Text = title;
@@ -294,6 +282,7 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Root.XamlRoot,
+            RequestedTheme = Root.RequestedTheme,
             Title = title,
             Content = "Los cambios pendientes del documento actual se perderán si continúas.",
             PrimaryButtonText = action,
@@ -339,13 +328,12 @@ public sealed partial class MainWindow : Window
     private void UpdateActions()
     {
         FileMenu.IsEnabled = !fileOperation;
-        SaveProjectItem.IsEnabled = SaveProjectAsItem.IsEnabled = !fileOperation && !showExample;
+        SaveButton.IsEnabled = SaveProjectAsItem.IsEnabled = !fileOperation && !showExample;
         ReturnToProject.Visibility = VisibilityFor(showExample);
         ExportOffice.IsEnabled = !fileOperation;
         ExportWord.IsEnabled = ExportPresentation.IsEnabled = showExample || academicCount == 0;
         ExportPdf.IsEnabled = showExample || academicElements.All(element => element is AcademicElement.Figure);
         DocumentTitle.IsReadOnly = fileOperation;
-        RenameTitle.IsEnabled = !fileOperation;
         foreach (var pane in panes)
         {
             pane.InsertButton.IsEnabled = !fileOperation;
@@ -361,6 +349,7 @@ public sealed partial class MainWindow : Window
         closed = true;
         foreach (var pane in panes)
         {
+            pane.Code.Close();
             pane.PdfCanvas.RemoveFromVisualTree();
         }
         textFormat.Dispose();

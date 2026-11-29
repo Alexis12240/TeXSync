@@ -28,7 +28,11 @@ public sealed class AcademicTests
             document.SetText("Datos: Área & forma\r\nResultado final.");
             var elements = document.ReadAcademicElements();
             Assert.Equal(5, elements.Count);
-            Assert.Equal(image, Assert.IsType<AcademicElement.Figure>(elements[4]).Image);
+            var asset = Assert.IsType<AcademicElement.Figure>(elements[4]);
+            Assert.Equal(image, asset.Image);
+            Assert.Equal("figuras/figura-5.png", asset.LatexPath);
+            Assert.Equal((uint)System.Text.Encoding.UTF8.GetByteCount("Datos: Área & forma"), asset.TextPosition);
+            Assert.True(elements[0].TextPosition > asset.TextPosition);
             var source = document.GetLatexSource();
             Assert.Contains(@"Datos: Área \& forma", source);
             Assert.Contains(@"Resultado~\cite{ref-1} final.", source);
@@ -46,7 +50,8 @@ public sealed class AcademicTests
             using var archive = ZipFile.OpenRead(archivePath);
             using var sourceFile = new StreamReader(archive.GetEntry("documento.tex")!.Open());
             Assert.Equal(source, sourceFile.ReadToEnd());
-            using var figure = archive.GetEntry("figuras/figura-5.png")!.Open();
+            Assert.Contains("{" + asset.LatexPath + "}", source);
+            using var figure = archive.GetEntry(asset.LatexPath)!.Open();
             using var contents = new MemoryStream();
             figure.CopyTo(contents);
             Assert.Equal(image, contents.ToArray());

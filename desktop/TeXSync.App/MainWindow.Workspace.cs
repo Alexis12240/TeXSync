@@ -10,12 +10,13 @@ public sealed partial class MainWindow
 {
     private enum LayoutMode { Left, Split, Right }
 
-    private static readonly SolidColorBrush hairline = Brush(226, 229, 236);
-    private static readonly SolidColorBrush chrome = Brush(246, 247, 249);
-    private static readonly SolidColorBrush muted = Brush(82, 82, 91);
-    private static readonly SolidColorBrush ink = Brush(24, 24, 27);
-    private static readonly SolidColorBrush accent = Brush(30, 64, 175);
-    private static readonly SolidColorBrush selectedSurface = Brush(238, 240, 244);
+    private readonly SolidColorBrush hairline = Brush(226, 229, 236);
+    private readonly SolidColorBrush chrome = Brush(246, 247, 249);
+    private readonly SolidColorBrush muted = Brush(82, 82, 91);
+    private readonly SolidColorBrush ink = Brush(24, 24, 27);
+    private readonly SolidColorBrush accent = Brush(30, 64, 175);
+    private readonly SolidColorBrush selectedSurface = Brush(238, 240, 244);
+    private readonly SolidColorBrush surface = new(Colors.White);
     private static readonly SolidColorBrush white = new(Colors.White);
     private static readonly SolidColorBrush transparent = new(Colors.Transparent);
 
@@ -64,6 +65,10 @@ public sealed partial class MainWindow
         {
             workingTitle = DocumentTitle.Text;
             MarkProjectChanged();
+            if (navigationTab == 3)
+            {
+                RenderNavigation();
+            }
         }
         foreach (var pane in panes)
         {
@@ -91,7 +96,7 @@ public sealed partial class MainWindow
 
     private void UpdateSidebars()
     {
-        NavigationColumn.Width = new GridLength(navigationOpen ? 224 : 0);
+        NavigationColumn.Width = new GridLength(navigationOpen ? 248 : 0);
         Navigation.Visibility = VisibilityFor(navigationOpen);
         CommentsColumn.Width = new GridLength(commentsOpen ? 288 : 0);
         Comments.Visibility = VisibilityFor(commentsOpen);
@@ -116,7 +121,8 @@ public sealed partial class MainWindow
             }
             UpdateSidebars();
         }
-        HeaderStatus.Visibility = VisibilityFor(args.NewSize.Width >= 1100);
+        HeaderStatus.Visibility = VisibilityFor(args.NewSize.Width >= 1200);
+        SaveButtonLabel.Visibility = VisibilityFor(args.NewSize.Width >= 950);
         CommentsLabel.Visibility = VisibilityFor(args.NewSize.Width >= 940);
         PresenceLabel.Visibility = VisibilityFor(args.NewSize.Width >= 990);
         Presence.Visibility = VisibilityFor(showExample && args.NewSize.Width >= 780);
@@ -350,10 +356,6 @@ public sealed partial class MainWindow
 
         if (mode == DocumentView.Latex)
         {
-            pane.Code.FontSize = 12.5 * zoom / 100;
-            pane.LineNumbers.FontSize = pane.Code.FontSize;
-            pane.Code.ApplyTemplate();
-            ConnectCodeScroll(pane);
             RefreshCode(pane);
         }
         if (pane.CardsView.Visibility == Visibility.Visible)
@@ -406,9 +408,9 @@ public sealed partial class MainWindow
 
     private static Visibility VisibilityFor(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 
-    private static void SetSelected(Button button, bool selected)
+    private void SetSelected(Button button, bool selected)
     {
-        button.Background = selected ? white : transparent;
+        button.Background = selected ? surface : transparent;
         button.BorderBrush = selected ? hairline : transparent;
         button.Foreground = selected ? ink : muted;
     }

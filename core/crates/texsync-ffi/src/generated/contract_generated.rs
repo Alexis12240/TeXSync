@@ -3006,6 +3006,8 @@ pub mod te_xsync {
             pub const VT_SECONDARY: flatbuffers::VOffsetT = 8;
             pub const VT_YEAR: flatbuffers::VOffsetT = 10;
             pub const VT_IMAGE: flatbuffers::VOffsetT = 12;
+            pub const VT_LATEX_PATH: flatbuffers::VOffsetT = 14;
+            pub const VT_POSITION: flatbuffers::VOffsetT = 16;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -3022,6 +3024,10 @@ pub mod te_xsync {
                 args: &'args AcademicEntryArgs<'args>,
             ) -> flatbuffers::WIPOffset<AcademicEntry<'bldr>> {
                 let mut builder = AcademicEntryBuilder::new(_fbb);
+                builder.add_position(args.position);
+                if let Some(x) = args.latex_path {
+                    builder.add_latex_path(x);
+                }
                 if let Some(x) = args.image {
                     builder.add_image(x);
                 }
@@ -3095,6 +3101,29 @@ pub mod te_xsync {
                         )
                 }
             }
+            #[inline]
+            pub fn latex_path(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        AcademicEntry::VT_LATEX_PATH,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn position(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(AcademicEntry::VT_POSITION, Some(0))
+                        .unwrap()
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for AcademicEntry<'_> {
@@ -3126,6 +3155,12 @@ pub mod te_xsync {
                         Self::VT_IMAGE,
                         false,
                     )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "latex_path",
+                        Self::VT_LATEX_PATH,
+                        false,
+                    )?
+                    .visit_field::<u32>("position", Self::VT_POSITION, false)?
                     .finish();
                 Ok(())
             }
@@ -3136,6 +3171,8 @@ pub mod te_xsync {
             pub secondary: Option<flatbuffers::WIPOffset<&'a str>>,
             pub year: Option<flatbuffers::WIPOffset<&'a str>>,
             pub image: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, u8>>>,
+            pub latex_path: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub position: u32,
         }
         impl<'a> Default for AcademicEntryArgs<'a> {
             #[inline]
@@ -3146,6 +3183,8 @@ pub mod te_xsync {
                     secondary: None,
                     year: None,
                     image: None,
+                    latex_path: None,
+                    position: 0,
                 }
             }
         }
@@ -3191,6 +3230,18 @@ pub mod te_xsync {
                     .push_slot_always::<flatbuffers::WIPOffset<_>>(AcademicEntry::VT_IMAGE, image);
             }
             #[inline]
+            pub fn add_latex_path(&mut self, latex_path: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    AcademicEntry::VT_LATEX_PATH,
+                    latex_path,
+                );
+            }
+            #[inline]
+            pub fn add_position(&mut self, position: u32) {
+                self.fbb_
+                    .push_slot::<u32>(AcademicEntry::VT_POSITION, position, 0);
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> AcademicEntryBuilder<'a, 'b, A> {
@@ -3216,6 +3267,8 @@ pub mod te_xsync {
                 ds.field("secondary", &self.secondary());
                 ds.field("year", &self.year());
                 ds.field("image", &self.image());
+                ds.field("latex_path", &self.latex_path());
+                ds.field("position", &self.position());
                 ds.finish()
             }
         }

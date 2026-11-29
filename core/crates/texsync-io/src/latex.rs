@@ -144,7 +144,7 @@ fn write_project<W: Write + io::Seek>(document: &Document, output: W) -> io::Res
     archive.finish().map_err(office::zip_error)
 }
 
-fn figure_name(index: usize, bytes: &[u8]) -> String {
+pub fn figure_name(index: usize, bytes: &[u8]) -> String {
     let ext = match AcademicBlock::image_format(bytes).expect("IR validates figure formats") {
         ImageFormat::Png => "png",
         ImageFormat::Jpeg => "jpg",
