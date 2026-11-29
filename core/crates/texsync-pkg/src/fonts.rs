@@ -121,7 +121,7 @@ fn cache_file(url: &str, path: &Path, digest: &str) -> io::Result<()> {
 }
 
 #[cfg(windows)]
-fn system_curl() -> io::Result<Command> {
+pub(super) fn system_curl() -> io::Result<Command> {
     use std::os::windows::process::CommandExt;
     let root = std::env::var_os("SystemRoot")
         .ok_or_else(|| io::Error::other("SystemRoot is unavailable"))?;
@@ -131,6 +131,6 @@ fn system_curl() -> io::Result<Command> {
 }
 
 #[cfg(not(windows))]
-fn system_curl() -> io::Result<Command> {
+pub(super) fn system_curl() -> io::Result<Command> {
     Ok(Command::new("curl"))
 }

@@ -70,7 +70,7 @@ public sealed partial class MainWindow
                 {
                     return;
                 }
-                if (fileOperation || settingsOverlay is not null)
+                if (fileOperation || preparingEngine || settingsOverlay is not null)
                 {
                     latexSyncTimer.Start();
                     return;

@@ -280,6 +280,12 @@
                 <StackPanel Spacing="5" Padding="12,7">
                     <TextBlock x:Name="ExternalStatus" x:FieldModifier="internal" TextWrapping="Wrap" FontSize="12"
                         Foreground="{ThemeResource WorkspaceMuted}" AutomationProperties.LiveSetting="Polite"/>
+                    <StackPanel x:Name="EngineSetupActions" x:FieldModifier="internal" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                        <ProgressRing x:Name="EngineSetupProgress" x:FieldModifier="internal" Width="18" Height="18" Visibility="Collapsed"/>
+                        <Button x:Name="EngineAction" x:FieldModifier="internal" Visibility="Collapsed"/>
+                    </StackPanel>
+                    <TextBlock x:Name="EngineSetupError" x:FieldModifier="internal" Visibility="Collapsed" TextWrapping="Wrap"
+                        Foreground="{ThemeResource WorkspaceMuted}" AutomationProperties.LiveSetting="Polite"/>
                     <StackPanel x:Name="ExternalPdfControls" x:FieldModifier="internal" Orientation="Horizontal"
                         HorizontalAlignment="Center" Spacing="7">
                         <Button x:Name="ExternalPreviousPage" x:FieldModifier="internal" Content="‹" AutomationProperties.Name="Página anterior"/>

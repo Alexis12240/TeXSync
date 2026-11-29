@@ -48,7 +48,7 @@ public sealed partial class MainWindow : Window
     private void OnLaunchWindow(object sender, RoutedEventArgs args)
     {
         Root.Loaded -= OnLaunchWindow;
-        ShowLauncher();
+        ShowLauncher(animate: true);
     }
 
     private void WirePane(DocumentPane pane, string side, bool isLeft)
@@ -132,6 +132,7 @@ public sealed partial class MainWindow : Window
         pane.SlideScroll.ViewChanged += (_, args) => OnOpticalZoom(pane, pane.SlideScroll, args);
         pane.PreviousPage.Click += (_, _) => MovePage(pane, -1);
         pane.NextPage.Click += (_, _) => MovePage(pane, 1);
+        pane.EngineAction.Click += OnEngineAction;
         pane.ExternalPdfScroll.SizeChanged += (_, _) => SizeExternalPages(pane);
         pane.ExternalPdfScroll.ViewChanged += (_, args) =>
         {

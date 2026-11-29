@@ -447,6 +447,10 @@ pub unsafe extern "C" fn ts_doc_dispatch(
             let mut builder = FlatBufferBuilder::new();
             let pdf = compiled.pdf.as_ref().map(|pdf| builder.create_vector(pdf));
             let detail = builder.create_string(&compiled.detail);
+            let package_file = compiled
+                .package_file
+                .as_deref()
+                .map(|file| builder.create_string(file));
             let positions = compiled
                 .positions
                 .iter()
@@ -469,12 +473,40 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                     pdf,
                     detail: Some(detail),
                     positions: Some(positions),
+                    package_file,
                 },
             );
             return Ok(finish_message(
                 builder,
                 wire::Payload::CompiledLatex,
                 frame.as_union_value(),
+            ));
+        } else if let Some(request) = message.payload_as_manage_latex_engine() {
+            let operation = match request.operation() {
+                wire::LatexEngineOperation::Check => Ok(()),
+                wire::LatexEngineOperation::Install => texsync_io::install_engine().map(|_| ()),
+                wire::LatexEngineOperation::AddPackage => texsync_io::install_package(
+                    request.package_file().ok_or(TsResultCode::InvalidArg)?,
+                ),
+                _ => return Err(TsResultCode::InvalidArg),
+            };
+            let kind = match texsync_io::engine_status() {
+                texsync_io::EngineStatus::Missing => wire::LatexEngineKind::Missing,
+                texsync_io::EngineStatus::Existing => wire::LatexEngineKind::Existing,
+                texsync_io::EngineStatus::Managed => wire::LatexEngineKind::Managed,
+            };
+            let mut builder = FlatBufferBuilder::new();
+            let error = operation
+                .err()
+                .map(|error| builder.create_string(&error.to_string()));
+            let result = wire::LatexEngineResult::create(
+                &mut builder,
+                &wire::LatexEngineResultArgs { kind, error },
+            );
+            return Ok(finish_message(
+                builder,
+                wire::Payload::LatexEngineResult,
+                result.as_union_value(),
             ));
         } else if let Some(font) = message.payload_as_download_font() {
             texsync_io::download_font(font.family(), Path::new(font.cache()))

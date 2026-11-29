@@ -1,6 +1,11 @@
 //! Resolves resources used by the document engine.
 
+mod engine;
 mod fonts;
+pub use engine::{
+    EngineStatus, engine_status, install_engine, install_package, latex_engine,
+    package_for_missing_file,
+};
 pub use fonts::download_font;
 
 /// Original LPPL distribution from CTAN, staged privately when a project needs it.

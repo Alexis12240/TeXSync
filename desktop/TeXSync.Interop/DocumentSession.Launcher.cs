@@ -8,7 +8,9 @@ public sealed record RecentWorkspace(string Path, string Title, string Preview)
 }
 
 public readonly record struct LatexSourcePosition(uint Page, uint Line, float X, float Y);
-public sealed record LatexCompilation(byte[]? Pdf, string Detail, IReadOnlyList<LatexSourcePosition> Positions);
+public sealed record LatexCompilation(byte[]? Pdf, string Detail, IReadOnlyList<LatexSourcePosition> Positions, string? PackageFile);
+public enum LatexEngineAvailability { Missing, Existing, Managed }
+public sealed record LatexEngineInfo(LatexEngineAvailability Kind, string? Error);
 
 public sealed partial class DocumentSession
 {
@@ -26,8 +28,31 @@ public sealed partial class DocumentSession
                 throw UnexpectedPayload();
             }
             return new LatexCompilation(compilation.Pdf?.ToArray(), compilation.Detail,
-                compilation.Positions?.Select(point => new LatexSourcePosition(point.Page, point.Line, point.X, point.Y)).ToArray() ?? []);
+                compilation.Positions?.Select(point => new LatexSourcePosition(point.Page, point.Line, point.X, point.Y)).ToArray() ?? [],
+                compilation.PackageFile);
         });
+
+    public LatexEngineInfo CheckLatexEngine() => ManageEngine(LatexEngineOperation.Check);
+    public LatexEngineInfo InstallLatexEngine() => ManageEngine(LatexEngineOperation.Install);
+    public LatexEngineInfo InstallLatexPackage(string packageFile) => ManageEngine(LatexEngineOperation.AddPackage, packageFile);
+
+    private LatexEngineInfo ManageEngine(LatexEngineOperation operation, string? packageFile = null) =>
+        DispatchPayload(new Payload(new ManageLatexEngine { Operation = operation, PackageFile = packageFile }),
+            static response =>
+            {
+                if (!response.TryGet(out LatexEngineResult? engine))
+                {
+                    throw UnexpectedPayload();
+                }
+                var kind = engine.Kind switch
+                {
+                    LatexEngineKind.Missing => LatexEngineAvailability.Missing,
+                    LatexEngineKind.Existing => LatexEngineAvailability.Existing,
+                    LatexEngineKind.Managed => LatexEngineAvailability.Managed,
+                    _ => throw UnexpectedPayload(),
+                };
+                return new LatexEngineInfo(kind, engine.Error);
+            });
 
     public IReadOnlyList<RecentWorkspace> ProjectHistory(RecentWorkspace? project = null) =>
         DispatchPayload(new Payload(new ProjectRecents

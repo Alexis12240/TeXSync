@@ -29,7 +29,7 @@ public sealed partial class MainWindow
 
     private async Task CompileDraft()
     {
-        if (latexDraft is not { } source || compilingLatex || closed)
+        if (latexDraft is not { } source || compilingLatex || preparingEngine || closed)
         {
             return;
         }
@@ -60,6 +60,7 @@ public sealed partial class MainWindow
                 return;
             }
             compiledNotice = result.Detail;
+            missingLatexPackage = result.PackageFile;
             if (result.Pdf is { } bytes)
             {
                 var stream = new InMemoryRandomAccessStream();
@@ -106,6 +107,10 @@ public sealed partial class MainWindow
         finally
         {
             compilingLatex = false;
+            if (!closed)
+            {
+                RefreshEngineActions();
+            }
             if (!closed && generation == compilationGeneration)
             {
                 foreach (var pane in panes)
@@ -149,6 +154,7 @@ public sealed partial class MainWindow
         compiledSelection = null;
         compiledPositions = Array.Empty<LatexSourcePosition>().ToLookup(point => point.Page);
         compiledNotice = "";
+        missingLatexPackage = null;
         foreach (var pane in panes)
         {
             pane.ExternalPageNumber = 0;
@@ -165,6 +171,7 @@ public sealed partial class MainWindow
         {
             return;
         }
+        RefreshEngineActions();
         var pdf = pane.View == DocumentView.Pdf;
         if (pane.View == DocumentView.Word)
         {

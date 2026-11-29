@@ -14,7 +14,7 @@ public sealed partial class MainWindow
 
     private void OnLauncher(object sender, RoutedEventArgs args) => ShowLauncher();
 
-    private async void ShowLauncher()
+    private async void ShowLauncher(bool animate = false)
     {
         if (launcher is not null || closed)
         {
@@ -39,7 +39,24 @@ public sealed partial class MainWindow
         AddAction("Temas y fuentes", OnAppearance);
         AddAction("Abrir editor", (_, _) => HideLauncher());
         header.Children.Add(new ScrollViewer { Content = actions, HorizontalScrollMode = ScrollMode.Enabled,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden });
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        var engineBar = new Grid { ColumnDefinitions =
+            { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } },
+            ColumnSpacing = 10 };
+        engineLauncherProgress = new ProgressRing { Width = 18, Height = 18, Visibility = Visibility.Collapsed };
+        engineLauncherStatus = Label("", 12, muted);
+        engineLauncherStatus.VerticalAlignment = VerticalAlignment.Center;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(engineLauncherStatus,
+            Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        engineLauncherAction = new Button { Visibility = Visibility.Collapsed };
+        engineLauncherAction.Click += OnEngineAction;
+        Grid.SetColumn(engineLauncherStatus, 1);
+        Grid.SetColumn(engineLauncherAction, 2);
+        engineBar.Children.Add(engineLauncherProgress);
+        engineBar.Children.Add(engineLauncherStatus);
+        engineBar.Children.Add(engineLauncherAction);
+        header.Children.Add(Frame(engineBar, surface, new Thickness(10, 7, 10, 7)));
         shell.Children.Add(header);
         var content = new Grid { ColumnSpacing = 20 };
         content.ColumnDefinitions.Add(new ColumnDefinition());
@@ -80,6 +97,12 @@ public sealed partial class MainWindow
         launcher = frame;
         Root.Children.Add(frame);
         WorkspaceContent.IsEnabled = false;
+        if (animate)
+        {
+            RevealLauncher(frame, shell);
+        }
+        _ = CheckLatexEngineAsync();
+        RefreshEngineActions();
         var load = ++launcherLoad;
 
         void Filter()
@@ -156,6 +179,9 @@ public sealed partial class MainWindow
             Root.Children.Remove(visible);
             launcher = null;
             launcherStatus = null;
+            engineLauncherStatus = null;
+            engineLauncherAction = null;
+            engineLauncherProgress = null;
             launcherLoad++;
         }
         WorkspaceContent.IsEnabled = true;

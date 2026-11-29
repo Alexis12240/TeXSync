@@ -1,6 +1,6 @@
 use std::fs::{self, File};
 use std::io::{self, Read};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -16,6 +16,7 @@ pub struct Compilation {
     pub pdf: Option<Vec<u8>>,
     pub detail: String,
     pub positions: Vec<SourcePosition>,
+    pub package_file: Option<String>,
 }
 
 #[derive(Debug)]
@@ -32,6 +33,7 @@ impl Compilation {
             pdf: None,
             detail: detail.into(),
             positions: Vec::new(),
+            package_file: None,
         }
     }
 }
@@ -45,6 +47,11 @@ pub fn compile_latex(
         return Err(invalid("El código supera el límite de compilación."));
     }
 
+    let Some(engine) = texsync_pkg::latex_engine() else {
+        return Ok(Compilation::failure(
+            "Instala un motor LaTeX para compilar esta fuente.",
+        ));
+    };
     let work = tempfile::tempdir()?;
     let root = work.path();
     let main = root.join("documento-externo.tex");
@@ -53,23 +60,6 @@ pub fn compile_latex(
         stage_tikz_cd(root)?;
     }
     let missing = stage_graphics(source, resources, root, true)?;
-    let engine = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .map(|directory| {
-            directory
-                .join("TinyTeX")
-                .join("bin")
-                .join("windows")
-                .join("pdflatex.exe")
-        })
-        .filter(|path| path.is_file())
-        .unwrap_or_else(|| {
-            PathBuf::from(if cfg!(windows) {
-                "pdflatex.exe"
-            } else {
-                "pdflatex"
-            })
-        });
     let transcript = root.join("consola.txt");
     let mut command = Command::new(engine);
     command
@@ -145,7 +135,9 @@ pub fn compile_latex(
             .unwrap_or("pdfLaTeX no pudo compilar el documento.")
             .trim_start_matches("./")
             .replace("documento-externo.tex:", "Línea ");
-        return Ok(Compilation::failure(detail));
+        let mut result = Compilation::failure(detail);
+        result.package_file = missing_package(&text).map(str::to_owned);
+        return Ok(result);
     }
     let mut pdf = Vec::new();
     File::open(root.join("documento-externo.pdf"))?
@@ -180,7 +172,17 @@ pub fn compile_latex(
         pdf: Some(pdf),
         detail,
         positions,
+        package_file: None,
     })
+}
+
+fn missing_package(log: &str) -> Option<&str> {
+    log.lines()
+        .filter_map(|line| {
+            let (_, rest) = line.split_once("LaTeX Error: File \x60")?;
+            rest.split_once("' not found").map(|(file, _)| file)
+        })
+        .find(|file| texsync_pkg::package_for_missing_file(file).is_some())
 }
 
 fn source_positions(path: &Path, source: &str) -> Vec<SourcePosition> {
@@ -352,6 +354,22 @@ fn stage_graphics(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recognizes_missing_packages_only_in_compiler_errors() {
+        assert_eq!(
+            missing_package("! LaTeX Error: File `tikz.sty\' not found."),
+            Some("tikz.sty")
+        );
+        assert_eq!(
+            missing_package("LaTeX Warning: File `tikz.sty\' not found."),
+            None
+        );
+        assert_eq!(
+            missing_package("! LaTeX Error: File `diagram.jpg\' not found."),
+            None
+        );
+    }
 
     #[test]
     #[ignore = "requires an installed pdfLaTeX with PGF and standard packages"]

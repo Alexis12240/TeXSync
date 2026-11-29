@@ -92,12 +92,13 @@ public sealed partial class MainWindow
                 PlaceholderText = "Ejemplo: E = mc²",
                 MaxLength = 240,
             };
-            var form = new StackPanel { Spacing = 8 };
-            var shape = new ComboBox
+            var form = new StackPanel { Spacing = 12 };
+            var shape = new RadioButtons
             {
                 Header = "Tipo de ecuación",
                 ItemsSource = new[] { "Expresión", "Fracción", "Raíz cuadrada" },
                 SelectedIndex = 0,
+                MaxColumns = 3,
             };
             var denominator = new TextBox { Header = "Denominador", MaxLength = 240, Visibility = Visibility.Collapsed };
             shape.SelectionChanged += (_, _) =>
@@ -119,7 +120,7 @@ public sealed partial class MainWindow
             var symbols = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             foreach (var symbol in new[] { "²", "³", "₁", "π", "θ", "∑", "∫", "≤" })
             {
-                var button = new Button { Content = symbol, MinWidth = 32 };
+                var button = new Button { Content = symbol, MinWidth = 32, AllowFocusOnInteraction = false };
                 button.Click += (_, _) =>
                 {
                     var field = activeField.Visibility == Visibility.Visible ? activeField : expression;
@@ -130,7 +131,10 @@ public sealed partial class MainWindow
                 };
                 symbols.Children.Add(button);
             }
-            form.Children.Add(symbols);
+            form.Children.Add(Label("Símbolos", 12, muted, bold: true));
+            form.Children.Add(new ScrollViewer { Content = symbols, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollMode = ScrollMode.Enabled, VerticalScrollMode = ScrollMode.Disabled,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
             var example = new StackPanel { Spacing = 5, HorizontalAlignment = HorizontalAlignment.Center };
             var numeratorPreview = Label("", 20, ink, serif: true);
             var denominatorPreview = Label("", 20, ink, serif: true);
@@ -139,8 +143,7 @@ public sealed partial class MainWindow
             example.Children.Add(numeratorPreview);
             example.Children.Add(fractionRule);
             example.Children.Add(denominatorPreview);
-            form.Children.Add(Label("Vista previa", 12, muted, bold: true));
-            form.Children.Add(Frame(example, chrome, new Thickness(12)));
+            var layout = InsertLayout(form, InsertPreview("Vista previa", example));
 
             void UpdateEquationPreview()
             {
@@ -157,7 +160,7 @@ public sealed partial class MainWindow
             shape.SelectionChanged += (_, _) => UpdateEquationPreview();
             expression.TextChanged += (_, _) => UpdateEquationPreview();
             denominator.TextChanged += (_, _) => UpdateEquationPreview();
-            if (await ConfirmInsert("Insertar ecuación", form,
+            if (await ConfirmInsert("Insertar ecuación", layout,
                 () => !string.IsNullOrWhiteSpace(expression.Text) &&
                     (shape.SelectedIndex != 1 || !string.IsNullOrWhiteSpace(denominator.Text)), expression, denominator, shape))
             {
@@ -194,7 +197,7 @@ public sealed partial class MainWindow
         await RunFileOperation(async () =>
         {
             var preceding = TextBeforeCaret();
-            var form = new StackPanel { Spacing = 8 };
+            var form = new StackPanel { Spacing = 12 };
             var author = new TextBox { Header = "Autores", PlaceholderText = "Apellido, N. y Apellido, N.", MaxLength = 240 };
             var title = new TextBox { Header = "Título", MaxLength = 240 };
             var year = new TextBox { Header = "Año", MaxLength = 4, InputScope = new Microsoft.UI.Xaml.Input.InputScope
@@ -206,11 +209,13 @@ public sealed partial class MainWindow
             form.Children.Add(author);
             form.Children.Add(title);
             form.Children.Add(year);
-            form.Children.Add(publication);
-            form.Children.Add(identifier);
+            var optional = new StackPanel { Spacing = 12 };
+            optional.Children.Add(publication);
+            optional.Children.Add(identifier);
+            form.Children.Add(new Expander { Header = "Datos de publicación", Content = optional,
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch });
             var preview = Label("", 13, ink, serif: true);
-            form.Children.Add(Label("Vista previa de la referencia", 12, muted, bold: true));
-            form.Children.Add(Frame(preview, chrome, new Thickness(12)));
+            var layout = InsertLayout(form, InsertPreview("Vista previa de la referencia", preview));
             var fields = new[] { author, title, year, publication, identifier };
             void UpdateCitationPreview() =>
                 preview.Text = $"{(author.Text.Trim() is { Length: > 0 } name ? name.TrimEnd('.') : "Autor")}. " +
@@ -223,7 +228,7 @@ public sealed partial class MainWindow
             {
                 field.TextChanged += (_, _) => UpdateCitationPreview();
             }
-            if (await ConfirmInsert("Insertar cita bibliográfica", form,
+            if (await ConfirmInsert("Insertar cita bibliográfica", layout,
                 () => !string.IsNullOrWhiteSpace(author.Text) && !string.IsNullOrWhiteSpace(title.Text) &&
                     year.Text.Length == 4 && year.Text.All(char.IsAsciiDigit), fields))
             {
@@ -294,16 +299,7 @@ public sealed partial class MainWindow
     private async Task<bool> ConfirmInsert(string title, UIElement body, Func<bool>? ready = null,
         params Control[] inputs)
     {
-        var dialog = new ContentDialog
-        {
-            XamlRoot = Root.XamlRoot,
-            RequestedTheme = Root.RequestedTheme,
-            Title = title,
-            Content = new ScrollViewer { Content = body, MaxHeight = 490, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            PrimaryButtonText = "Insertar",
-            CloseButtonText = "Cancelar",
-            DefaultButton = ContentDialogButton.Primary,
-        };
+        var dialog = CreateInsertDialog(title, body);
         if (ready is not null)
         {
             dialog.IsPrimaryButtonEnabled = ready();
@@ -313,9 +309,9 @@ public sealed partial class MainWindow
                 {
                     text.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = ready();
                 }
-                else if (input is ComboBox choice)
+                else if (input is RadioButtons choices)
                 {
-                    choice.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = ready();
+                    choices.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = ready();
                 }
             }
         }

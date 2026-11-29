@@ -166,12 +166,16 @@ table DownloadFont { family:string (required); cache:string (required); }
 table CompileLatex { source:string (required); resources:string; output:string; }
 table ReadSourceFile { path:string (required); }
 table CompiledPosition { page:uint; line:uint; x:float; y:float; }
-table CompiledLatex { pdf:[ubyte] (fs_vector:"ReadOnlyMemory"); detail:string (required); positions:[CompiledPosition]; }
+table CompiledLatex { pdf:[ubyte] (fs_vector:"ReadOnlyMemory"); detail:string (required); positions:[CompiledPosition]; package_file:string; }
+enum LatexEngineOperation:ubyte { Check, Install, AddPackage }
+enum LatexEngineKind:ubyte { Missing, Existing, Managed }
+table ManageLatexEngine { operation:LatexEngineOperation; package_file:string; }
+table LatexEngineResult { kind:LatexEngineKind; error:string; }
 table RecentProject { path:string (required); title:string (required); preview:string (required); }
 table ProjectRecents { index:string (required); project:RecentProject; }
 table RecentList { entries:[RecentProject] (required); }
 
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile, EditTableCell, LocateSource, SourceLocation, InsertSourceBlock, AlignFigure, ReplaceSourceLine }
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile, EditTableCell, LocateSource, SourceLocation, InsertSourceBlock, AlignFigure, ReplaceSourceLine, ManageLatexEngine, LatexEngineResult }
 
 table Message (fs_serializer:"Lazy") {
   payload:Payload (required);
