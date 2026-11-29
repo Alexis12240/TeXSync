@@ -342,13 +342,13 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_PAYLOAD: u8 = 22;
+        pub const ENUM_MAX_PAYLOAD: u8 = 23;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_PAYLOAD: [Payload; 23] = [
+        pub const ENUM_VALUES_PAYLOAD: [Payload; 24] = [
             Payload::NONE,
             Payload::EditCommand,
             Payload::ChangeEvent,
@@ -372,6 +372,7 @@ pub mod te_xsync {
             Payload::SlideList,
             Payload::ReviewLatex,
             Payload::LatexReviewReport,
+            Payload::MoveFigure,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -402,9 +403,10 @@ pub mod te_xsync {
             pub const SlideList: Self = Self(20);
             pub const ReviewLatex: Self = Self(21);
             pub const LatexReviewReport: Self = Self(22);
+            pub const MoveFigure: Self = Self(23);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 22;
+            pub const ENUM_MAX: u8 = 23;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::NONE,
                 Self::EditCommand,
@@ -429,6 +431,7 @@ pub mod te_xsync {
                 Self::SlideList,
                 Self::ReviewLatex,
                 Self::LatexReviewReport,
+                Self::MoveFigure,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -456,6 +459,7 @@ pub mod te_xsync {
                     Self::SlideList => Some("SlideList"),
                     Self::ReviewLatex => Some("ReviewLatex"),
                     Self::LatexReviewReport => Some("LatexReviewReport"),
+                    Self::MoveFigure => Some("MoveFigure"),
                     _ => None,
                 }
             }
@@ -4872,6 +4876,185 @@ pub mod te_xsync {
                 ds.finish()
             }
         }
+        pub enum MoveFigureOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct MoveFigure<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for MoveFigure<'a> {
+            type Inner = MoveFigure<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> MoveFigure<'a> {
+            pub const VT_REVISION: flatbuffers::VOffsetT = 4;
+            pub const VT_ASSET: flatbuffers::VOffsetT = 6;
+            pub const VT_PAGE: flatbuffers::VOffsetT = 8;
+            pub const VT_X: flatbuffers::VOffsetT = 10;
+            pub const VT_Y: flatbuffers::VOffsetT = 12;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                MoveFigure { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args MoveFigureArgs,
+            ) -> flatbuffers::WIPOffset<MoveFigure<'bldr>> {
+                let mut builder = MoveFigureBuilder::new(_fbb);
+                builder.add_revision(args.revision);
+                builder.add_y(args.y);
+                builder.add_x(args.x);
+                builder.add_page(args.page);
+                builder.add_asset(args.asset);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(MoveFigure::VT_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn asset(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(MoveFigure::VT_ASSET, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn page(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(MoveFigure::VT_PAGE, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn x(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<f32>(MoveFigure::VT_X, Some(0.0)).unwrap() }
+            }
+            #[inline]
+            pub fn y(&self) -> f32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<f32>(MoveFigure::VT_Y, Some(0.0)).unwrap() }
+            }
+        }
+
+        impl flatbuffers::Verifiable for MoveFigure<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<u32>("asset", Self::VT_ASSET, false)?
+                    .visit_field::<u32>("page", Self::VT_PAGE, false)?
+                    .visit_field::<f32>("x", Self::VT_X, false)?
+                    .visit_field::<f32>("y", Self::VT_Y, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct MoveFigureArgs {
+            pub revision: u64,
+            pub asset: u32,
+            pub page: u32,
+            pub x: f32,
+            pub y: f32,
+        }
+        impl<'a> Default for MoveFigureArgs {
+            #[inline]
+            fn default() -> Self {
+                MoveFigureArgs {
+                    revision: 0,
+                    asset: 0,
+                    page: 0,
+                    x: 0.0,
+                    y: 0.0,
+                }
+            }
+        }
+
+        pub struct MoveFigureBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> MoveFigureBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(MoveFigure::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_asset(&mut self, asset: u32) {
+                self.fbb_.push_slot::<u32>(MoveFigure::VT_ASSET, asset, 0);
+            }
+            #[inline]
+            pub fn add_page(&mut self, page: u32) {
+                self.fbb_.push_slot::<u32>(MoveFigure::VT_PAGE, page, 0);
+            }
+            #[inline]
+            pub fn add_x(&mut self, x: f32) {
+                self.fbb_.push_slot::<f32>(MoveFigure::VT_X, x, 0.0);
+            }
+            #[inline]
+            pub fn add_y(&mut self, y: f32) {
+                self.fbb_.push_slot::<f32>(MoveFigure::VT_Y, y, 0.0);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> MoveFigureBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                MoveFigureBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<MoveFigure<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for MoveFigure<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("MoveFigure");
+                ds.field("revision", &self.revision());
+                ds.field("asset", &self.asset());
+                ds.field("page", &self.page());
+                ds.field("x", &self.x());
+                ds.field("y", &self.y());
+                ds.finish()
+            }
+        }
         pub enum MessageOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -5247,6 +5430,20 @@ pub mod te_xsync {
                     None
                 }
             }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_move_figure(&self) -> Option<MoveFigure<'a>> {
+                if self.payload_type() == Payload::MoveFigure {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { MoveFigure::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for Message<'_> {
@@ -5281,6 +5478,7 @@ pub mod te_xsync {
           Payload::SlideList => v.verify_union_variant::<flatbuffers::ForwardsUOffset<SlideList>>("Payload::SlideList", pos),
           Payload::ReviewLatex => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReviewLatex>>("Payload::ReviewLatex", pos),
           Payload::LatexReviewReport => v.verify_union_variant::<flatbuffers::ForwardsUOffset<LatexReviewReport>>("Payload::LatexReviewReport", pos),
+          Payload::MoveFigure => v.verify_union_variant::<flatbuffers::ForwardsUOffset<MoveFigure>>("Payload::MoveFigure", pos),
           _ => Ok(()),
         }
      })?
@@ -5558,6 +5756,16 @@ pub mod te_xsync {
                     }
                     Payload::LatexReviewReport => {
                         if let Some(x) = self.payload_as_latex_review_report() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::MoveFigure => {
+                        if let Some(x) = self.payload_as_move_figure() {
                             ds.field("payload", &x)
                         } else {
                             ds.field(

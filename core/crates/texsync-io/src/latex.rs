@@ -18,6 +18,8 @@ const PREAMBLE: &str = concat!(
     "\\begin{document}\n",
     "\\renewcommand{\\figurename}{Figura}\n"
 );
+const FIGURE_START: &str = "\n\n\\begin{figure}[htbp]\n\\centering\n";
+const FIGURE_IMAGE: &str = "\\includegraphics[width=.85\\linewidth]{";
 const EQUATION_START: &str = "\n\n\\begin{equation}\n";
 const EQUATION_END: &str = "\n\\end{equation}\n\n";
 
@@ -48,8 +50,9 @@ fn block_source(document: &Document, index: usize) -> String {
     match &item.block {
         AcademicBlock::Figure { caption, bytes } => {
             let name = figure_name(index, bytes);
-            write!(tex, "\n\n\\begin{{figure}}[htbp]\n\\centering\n\\includegraphics[width=.85\\linewidth]{{{name}}}\n\\caption{{")
-                .expect("writing to a string cannot fail");
+            tex.push_str(FIGURE_START);
+            tex.push_str(FIGURE_IMAGE);
+            write!(tex, "{name}}}\n\\caption{{").expect("writing to a string cannot fail");
             escape(&mut tex, caption);
             tex.push_str("}\n\\end{figure}\n\n");
         }

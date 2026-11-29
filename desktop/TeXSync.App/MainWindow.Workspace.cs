@@ -157,6 +157,11 @@ public sealed partial class MainWindow
         SetSelected(SplitMode, split);
         SetSelected(FinalMode, mode == LayoutMode.Right);
         ResizeColumns();
+        foreach (var pane in panes.Where(pane => !CanFind(pane)))
+        {
+            CloseFind(pane);
+        }
+        ScheduleLatexReview();
         UpdateFooter();
     }
 
@@ -343,7 +348,8 @@ public sealed partial class MainWindow
     private void RefreshPane(DocumentPane pane)
     {
         var mode = pane.View;
-        var pageLayout = !showExample && (mode == DocumentView.Pdf || mode == DocumentView.Word && academicCount == 0);
+        var pageLayout = !showExample && (mode == DocumentView.Pdf || mode == DocumentView.Word &&
+            academicElements.All(element => element is TeXSync.Interop.AcademicElement.Figure));
         pane.CodeView.Visibility = VisibilityFor(mode == DocumentView.Latex);
         pane.EditorView.Visibility = VisibilityFor(!showExample && mode == DocumentView.Visual);
         pane.PdfView.Visibility = VisibilityFor(pageLayout);
@@ -378,6 +384,11 @@ public sealed partial class MainWindow
             MatchZoom(pane.SlideScroll);
         }
         pane.Editor.FontSize = 16.0 * zoom / 100;
+        if (!CanFind(pane))
+        {
+            CloseFind(pane);
+        }
+        ScheduleLatexReview();
     }
 
     private void UpdateFooter()

@@ -135,7 +135,9 @@ table ReviewLatex {
 table LatexReviewNotice { line:uint; column:uint; rule:string (required); message:string (required); }
 table LatexReviewReport { notices:[LatexReviewNotice] (required); error:string; }
 
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport }
+table MoveFigure { revision:ulong; asset:uint; page:uint; x:float; y:float; }
+
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure }
 
 table Message (fs_serializer:"Lazy") {
   payload:Payload (required);

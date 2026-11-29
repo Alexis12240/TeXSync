@@ -158,6 +158,10 @@ public sealed partial class MainWindow
 
         var position = Vector2.Transform(
             new Vector2((float)pointer.Position.X, (float)pointer.Position.Y), inverse);
+        if (pane.View == DocumentView.Word && BeginFigureDrag(pane, page, position, args))
+        {
+            return;
+        }
         try
         {
             if (document.HitTestPdf(page, position.X, position.Y) is not { } selection)

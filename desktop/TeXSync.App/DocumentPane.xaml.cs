@@ -29,4 +29,7 @@ public sealed partial class DocumentPane : UserControl
     internal string? PendingEditorProjection { get; set; }
     internal IReadOnlyList<string>? SlideTexts { get; set; }
     internal int SelectedSlide { get; set; }
+    internal List<int> FindMatches { get; } = [];
+    internal int FindIndex { get; set; } = -1;
+    internal (uint Pointer, PdfPreview Page, PdfFigurePlacement Figure, Vector2 Start)? FigureDrag { get; set; }
 }

@@ -1,173 +1,165 @@
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.Windows.Storage.Pickers;
 using TeXSync.Interop;
 
 namespace TeXSync.App;
 
 public sealed partial class MainWindow
 {
-    private string? chktexExecutable;
-    private string? textidoteJar;
-    private string? javaExecutable;
-    private int reviewEngine;
+    private sealed record ReviewRequest(string Source, string Language, string? GrammarJar);
+    private sealed record ReviewNotice(string Tool, LatexDiagnostic Diagnostic);
+    private DispatcherQueueTimer? reviewTimer;
+    private ReviewRequest? reviewRequested;
+    private ReviewRequest? reviewCompleted;
+    private IReadOnlyList<ReviewNotice> reviewNotices = [];
+    private bool reviewRunning;
+    private bool reviewAvailable;
+    private bool reviewEnabled = true;
     private int reviewLanguage;
 
-    private async void OnReviewLatex(DocumentPane pane) => await RunFileOperation(async () =>
+    private void ScheduleLatexReview()
     {
-        var source = CodeText(pane);
-        var body = new StackPanel { Spacing = 8, MinWidth = 315, MaxWidth = 520 };
-        var engine = new ComboBox
+        var pane = panes.FirstOrDefault(item => item.Visibility == Visibility.Visible && item.View == DocumentView.Latex);
+        var source = pane is null || !reviewEnabled ? null : showExample ? ExampleLatex() : latexDraft ?? codeBase;
+        var jar = Environment.GetEnvironmentVariable("TEXSYNC_TEXTIDOTE_JAR");
+        var request = source is null ? null
+            : new ReviewRequest(source, reviewLanguage == 1 ? "en" : "es", string.IsNullOrWhiteSpace(jar) ? null : jar);
+        if (request != reviewRequested)
         {
-            Header = "Herramienta", ItemsSource = new[] { "ChkTeX · sintaxis y puntuación", "TeXtidote · ortografía y gramática" },
-            SelectedIndex = reviewEngine, HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
-        var language = new ComboBox
-        {
-            Header = "Idioma del texto", ItemsSource = new[] { "Español", "Inglés" }, SelectedIndex = reviewLanguage,
-        };
-        var executable = new Button();
-        var jar = new Button();
-        var feedback = Label("", 12, muted);
-        var results = new ListView
-        {
-            IsItemClickEnabled = true, SelectionMode = ListViewSelectionMode.None, MaxHeight = 235,
-        };
-        var dialog = new ContentDialog
-        {
-            XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme,
-            Title = "Revisión de LaTeX", Content = body,
-            PrimaryButtonText = "Revisar", CloseButtonText = "Cerrar",
-            DefaultButton = ContentDialogButton.Primary,
-        };
-        body.Children.Add(engine);
-        body.Children.Add(language);
-        body.Children.Add(jar);
-        body.Children.Add(executable);
-        body.Children.Add(feedback);
-        body.Children.Add(results);
-        var isGrammar = engine.SelectedIndex == 1;
-        void RefreshChoices()
-        {
-            isGrammar = engine.SelectedIndex == 1;
-            language.Visibility = jar.Visibility = VisibilityFor(isGrammar);
-            var current = isGrammar ? javaExecutable : chktexExecutable;
-            executable.Content = current is null ? (isGrammar ? "Elegir Java…" : "Elegir ChkTeX…")
-                : DocumentFileName.DisplayName(current);
-            jar.Content = textidoteJar is null ? "Elegir JAR de TeXtidote…" : DocumentFileName.DisplayName(textidoteJar);
-            feedback.Text = isGrammar
-                ? "Elige el JAR de TeXtidote. Si dejas Java sin seleccionar, se busca en PATH."
-                : "Si dejas la ruta vacía, TeXSync busca ChkTeX en PATH y TinyTeX.";
-            results.Items.Clear();
+            reviewRequested = request;
+            reviewTimer?.Stop();
+            if (!reviewRunning && request is not null && request != reviewCompleted)
+            {
+                StartReviewTimer();
+            }
         }
-        engine.SelectionChanged += (_, _) => RefreshChoices();
-        language.SelectionChanged += (_, _) => results.Items.Clear();
-        executable.Click += async (_, _) =>
+        foreach (var item in panes)
         {
-            var grammar = isGrammar;
-            var path = await PickReviewFileAsync(".exe");
-            if (path is not null && !closed)
+            UpdateReviewStatus(item);
+        }
+    }
+
+    private void StartReviewTimer()
+    {
+        if (reviewTimer is null)
+        {
+            reviewTimer = DispatcherQueue.CreateTimer();
+            reviewTimer.Interval = TimeSpan.FromMilliseconds(750);
+            reviewTimer.IsRepeating = false;
+            reviewTimer.Tick += async (_, _) => await RunLatexReviewAsync();
+        }
+        reviewTimer.Start();
+    }
+
+    private async Task RunLatexReviewAsync()
+    {
+        if (closed || reviewRunning || reviewRequested is not { } request || request == reviewCompleted)
+        {
+            return;
+        }
+        reviewRunning = true;
+        try
+        {
+            var result = await Task.Run(() => ReviewSource(request));
+            if (!closed && request == reviewRequested)
             {
-                if (grammar)
+                reviewCompleted = request;
+                reviewAvailable = result.Available;
+                reviewNotices = result.Notices;
+                foreach (var pane in panes)
                 {
-                    javaExecutable = path;
+                    UpdateReviewStatus(pane);
                 }
-                else
-                {
-                    chktexExecutable = path;
-                }
-                RefreshChoices();
             }
-        };
-        jar.Click += async (_, _) =>
+        }
+        finally
         {
-            if (await PickReviewFileAsync(".jar") is { } path && !closed)
+            reviewRunning = false;
+            if (!closed && reviewRequested is not null && reviewRequested != reviewCompleted)
             {
-                textidoteJar = path;
-                RefreshChoices();
+                StartReviewTimer();
             }
-        };
-        LatexDiagnostic? selected = null;
-        var running = false;
-        dialog.Closing += (_, args) => args.Cancel = running;
-        results.ItemClick += (_, args) =>
+        }
+    }
+
+    private static (bool Available, List<ReviewNotice> Notices) ReviewSource(ReviewRequest request)
+    {
+        var notices = new List<ReviewNotice>();
+        var available = Read("ChkTeX", null);
+        if (request.GrammarJar is { } jar)
         {
-            if (args.ClickedItem is ListViewItem { Tag: LatexDiagnostic { Line: > 0 } diagnostic })
-            {
-                selected = diagnostic;
-                dialog.Hide();
-            }
-        };
-        dialog.PrimaryButtonClick += async (_, args) =>
+            available |= Read("TeXtidote", jar);
+        }
+        notices.Sort((left, right) => left.Diagnostic.Line.CompareTo(right.Diagnostic.Line));
+        return (available, notices);
+
+        bool Read(string tool, string? jarPath)
         {
-            args.Cancel = true;
-            if (isGrammar && textidoteJar is null)
-            {
-                feedback.Text = "Elige el JAR de TeXtidote para revisar la ortografía.";
-                return;
-            }
-            var deferral = args.GetDeferral();
-            running = true;
-            reviewEngine = engine.SelectedIndex;
-            reviewLanguage = language.SelectedIndex;
-            var current = isGrammar ? javaExecutable : chktexExecutable;
-            var package = isGrammar ? textidoteJar : null;
-            var locale = reviewLanguage == 1 ? "en" : "es";
-            engine.IsEnabled = language.IsEnabled = executable.IsEnabled = jar.IsEnabled = dialog.IsPrimaryButtonEnabled = false;
-            results.Items.Clear();
-            feedback.Text = "Revisando el código…";
             try
             {
-                var notices = await Task.Run(() => DocumentSession.ReviewLatexSource(source, current, package, locale));
-                feedback.Text = notices.Count switch
-                {
-                    0 => "La herramienta no encontró avisos.",
-                    500 => "Se muestran hasta 500 avisos. Elige uno para ir al código.",
-                    _ => $"{notices.Count} avisos. Elige uno para ir al código.",
-                };
-                foreach (var notice in notices)
-                {
-                    var location = notice.Line == 0 ? "" : $"Línea {notice.Line}, columna {notice.Column} · ";
-                    var rule = notice.Rule.Length == 0 ? "" : $"[{notice.Rule}] ";
-                    results.Items.Add(new ListViewItem { Content = Label(location + rule + notice.Message, 12, ink), Tag = notice });
-                }
+                var report = DocumentSession.ReviewLatexSource(request.Source, null, jarPath, request.Language);
+                notices.AddRange(report.Select(notice => new ReviewNotice(tool, notice)));
+                return true;
             }
-            catch (InvalidOperationException error)
+            catch (InvalidOperationException)
             {
-                feedback.Text = error.Message;
+                return false;
             }
-            finally
-            {
-                engine.IsEnabled = language.IsEnabled = executable.IsEnabled = jar.IsEnabled = dialog.IsPrimaryButtonEnabled = true;
-                running = false;
-                deferral.Complete();
-            }
-        };
-        RefreshChoices();
-        await dialog.ShowAsync();
-        if (!closed && selected is { } location && CodeText(pane) == source)
+        }
+    }
+
+    private void UpdateReviewStatus(DocumentPane pane)
+    {
+        var current = pane.View == DocumentView.Latex && reviewRequested is not null && reviewRequested == reviewCompleted;
+        pane.ReviewStatus.Visibility = VisibilityFor(current && reviewAvailable && reviewNotices.Count > 0);
+        if (current)
         {
-            var start = 0;
-            for (var row = 1u; row < location.Line; row++)
+            pane.ReviewStatus.Content = reviewNotices.Count == 1 ? "1 aviso" : $"{reviewNotices.Count} avisos";
+        }
+        ToolTipService.SetToolTip(pane.CodePosition, !current ? null :
+            !reviewAvailable ? "Revisión automática no disponible." :
+            reviewNotices.Count == 0 ? "Revisión automática sin avisos." : "Revisión automática");
+    }
+
+    private void ShowLatexNotices(DocumentPane pane)
+    {
+        if (reviewCompleted is not { } request || request != reviewRequested)
+        {
+            return;
+        }
+        var list = new ListView { MaxHeight = 260, MaxWidth = 440, IsItemClickEnabled = true, SelectionMode = ListViewSelectionMode.None };
+        foreach (var notice in reviewNotices.Take(100))
+        {
+            var item = notice.Diagnostic;
+            var location = item.Line == 0 ? "" : $" · Línea {item.Line}, columna {item.Column}";
+            list.Items.Add(new ListViewItem { Content = Label($"{notice.Tool}{location}\n{item.Message}", 12, ink), Tag = item });
+        }
+
+        var flyout = new Flyout { Content = list, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+        list.ItemClick += (_, args) =>
+        {
+            if (args.ClickedItem is not ListViewItem { Tag: LatexDiagnostic { Line: > 0 } diagnostic } ||
+                reviewRequested != request || CodeText(pane) != request.Source)
             {
-                var next = source.IndexOf('\n', start);
+                return;
+            }
+            var start = 0;
+            for (var line = 1u; line < diagnostic.Line; line++)
+            {
+                var next = request.Source.IndexOf('\n', start);
                 if (next < 0)
                 {
                     return;
                 }
                 start = next + 1;
             }
-            var end = source.IndexOf('\n', start);
-            end = end < 0 ? source.Length : end;
-            var column = Math.Clamp((long)location.Column - 1, 0, end - start);
-            SelectCode(pane, start + (int)column, 0);
-        }
-    });
-
-    private async Task<string?> PickReviewFileAsync(string extension)
-    {
-        var picker = new FileOpenPicker(AppWindow.Id);
-        picker.FileTypeFilter.Add(extension);
-        return (await picker.PickSingleFileAsync())?.Path;
+            var end = request.Source.IndexOf('\n', start);
+            end = end < 0 ? request.Source.Length : end;
+            var column = (int)Math.Clamp((long)diagnostic.Column - 1, 0, end - start);
+            flyout.Hide();
+            SelectCode(pane, start + column, 0);
+        };
+        flyout.ShowAt(pane.ReviewStatus);
     }
 }

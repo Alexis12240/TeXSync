@@ -1,11 +1,15 @@
+use std::collections::HashMap;
+
 use texsync_ir::{AcademicBlock, Document, Formula, SUBSCRIPTS, SUPERSCRIPTS};
 
 use super::{
-    EQUATION_END, EQUATION_START, MATH_COMMANDS, PREAMBLE, block_order, block_source, source_tail,
+    EQUATION_END, EQUATION_START, FIGURE_IMAGE, FIGURE_START, MATH_COMMANDS, PREAMBLE, block_order,
+    block_source, figure_name, source_tail,
 };
 
 const MAX_SOURCE_BYTES: usize = 8 * 1024 * 1024;
 const TEXT_SYNTAX: &str = "Usa los escapes LaTeX del editor para caracteres especiales. Los comandos adicionales aún no son compatibles.";
+const FIGURE_SYNTAX: &str = "Mueve cada bloque de figura completo y conserva su ruta y su pie.";
 const MATH_SYNTAX: &str = "Revisa la ecuación. Se admiten expresiones simples, símbolos disponibles, superíndices y subíndices numéricos, fracciones y raíces cuadradas.";
 
 pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static str> {
@@ -15,7 +19,7 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
     let source = source.replace("\r\n", "\n").replace('\r', "\n");
     let order = block_order(document);
     let tail = source_tail(document, &order);
-    let mut remaining = source
+    let body = source
         .trim_end_matches('\n')
         .strip_prefix(PREAMBLE)
         .ok_or("Conserva el preámbulo generado. Edita a partir de la primera línea del cuerpo.")?
@@ -24,10 +28,68 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
 
     let mut text = String::new();
     let mut entries = vec![(0, None); order.len()];
-    for index in order {
+    let mut remaining = body;
+    let figure_paths: HashMap<_, _> = order
+        .iter()
+        .filter_map(|&index| {
+            if let AcademicBlock::Figure { bytes, .. } = &document.academic()[index].block {
+                Some((figure_name(index, bytes), index))
+            } else {
+                None
+            }
+        })
+        .collect();
+    let mut seen_figures = 0;
+    let mut non_figures = order
+        .into_iter()
+        .filter(|&index| {
+            !matches!(
+                document.academic()[index].block,
+                AcademicBlock::Figure { .. }
+            )
+        })
+        .peekable();
+    let mut placed_figures = vec![false; entries.len()];
+    while !remaining.is_empty() {
+        let next_figure = remaining.find(FIGURE_START);
+        let next_block = non_figures.peek().and_then(|&index| {
+            let item = &document.academic()[index];
+            let expected = block_source(document, index);
+            let marker = if matches!(item.block, AcademicBlock::Equation(_)) {
+                EQUATION_START
+            } else {
+                expected.as_str()
+            };
+            remaining.find(marker)
+        });
+        if let Some(start) =
+            next_figure.filter(|start| next_block.is_none_or(|other| *start < other))
+        {
+            read_text(&mut text, &remaining[..start])?;
+            let markup = &remaining[start..];
+            let path = markup
+                .strip_prefix(FIGURE_START)
+                .and_then(|rest| rest.strip_prefix(FIGURE_IMAGE))
+                .and_then(|rest| rest.split_once('}'))
+                .map(|(path, _)| path)
+                .ok_or(FIGURE_SYNTAX)?;
+            let index = *figure_paths.get(path).ok_or(FIGURE_SYNTAX)?;
+            if placed_figures[index] {
+                return Err(FIGURE_SYNTAX);
+            }
+            remaining = markup
+                .strip_prefix(&block_source(document, index))
+                .ok_or(FIGURE_SYNTAX)?;
+            placed_figures[index] = true;
+            seen_figures += 1;
+            entries[index] = (text.len(), None);
+            continue;
+        }
+        let Some(index) = non_figures.next() else {
+            break;
+        };
         let expected = block_source(document, index);
-        let item = &document.academic()[index];
-        if matches!(item.block, AcademicBlock::Equation(_)) {
+        if matches!(document.academic()[index].block, AcademicBlock::Equation(_)) {
             let (prose, next) = remaining
                 .split_once(EQUATION_START)
                 .ok_or("Conserva el bloque de ecuación y edita la expresión en su interior.")?;
@@ -46,6 +108,9 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
             entries[index] = (text.len(), None);
             remaining = next;
         }
+    }
+    if seen_figures != figure_paths.len() || non_figures.next().is_some() {
+        return Err("Conserva todos los bloques de figura, ecuación y cita.");
     }
     read_text(&mut text, remaining)?;
     document.apply_projection(text, entries)

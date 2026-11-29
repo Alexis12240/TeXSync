@@ -238,6 +238,30 @@ impl Document {
         Ok(())
     }
 
+    pub fn move_figure(&mut self, index: usize, position: usize) -> Result<(), InvalidDelta> {
+        let item = self.academic.get(index).ok_or(InvalidDelta)?;
+        if !matches!(item.block, AcademicBlock::Figure { .. })
+            || !self.projected_text.is_char_boundary(position)
+        {
+            return Err(InvalidDelta);
+        }
+        if position == item.position {
+            return Ok(());
+        }
+        let anchor = make_anchor(&self.engine, &self.body, &self.projected_text, position)?;
+        let entry = self
+            .engine
+            .get(&self.academic_list, index)
+            .map_err(|_| InvalidDelta)?
+            .ok_or(InvalidDelta)?
+            .1;
+        self.engine
+            .put(&entry, "anchor", anchor.to_bytes())
+            .map_err(|_| InvalidDelta)?;
+        self.commit_academic();
+        Ok(())
+    }
+
     pub fn remove_academic(&mut self, index: usize) -> Result<(), InvalidDelta> {
         if index >= self.academic.len() {
             return Err(InvalidDelta);

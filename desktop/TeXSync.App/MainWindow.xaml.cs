@@ -66,7 +66,14 @@ public sealed partial class MainWindow : Window
         pane.InsertCitation.Click += OnInsertCitation;
         pane.SwapButton.Click += OnSwapPanes;
         pane.Editor.GotFocus += (_, _) => activeEditor = pane;
-        pane.Editor.TextChanged += (_, _) => OnEditorChanged(pane);
+        pane.Editor.TextChanged += (_, _) =>
+        {
+            OnEditorChanged(pane);
+            if (pane.View == DocumentView.Visual)
+            {
+                RefreshFind(pane, reveal: false);
+            }
+        };
         WireCodeShortcuts(pane);
         pane.Editor.GotFocus += (_, _) => textFocus = pane;
         pane.Code.GotFocus += (_, _) => textFocus = pane;
@@ -74,7 +81,8 @@ public sealed partial class MainWindow : Window
         pane.Code.Document.UndoLimit = 0;
         pane.Code.Loaded += (_, _) => ConnectCodeScroll(pane);
         pane.Code.SelectionChanged += (_, _) => UpdateCodePosition(pane);
-        pane.ReviewCode.Click += (_, _) => OnReviewLatex(pane);
+        WireFind(pane);
+        pane.ReviewStatus.Click += (_, _) => ShowLatexNotices(pane);
         pane.SlidePicker.SelectionChanged += (_, _) => OnSlideSelection(pane);
         pane.SlideScroll.SizeChanged += (_, _) => SizeSlide(pane);
         pane.EditSlideButton.Click += (_, _) => OnEditSlide(pane);
@@ -82,6 +90,9 @@ public sealed partial class MainWindow : Window
         pane.DiscardCode.Click += OnDiscardCode;
         pane.PdfCanvas.Draw += (sender, args) => DrawPdf(pane, sender, args);
         pane.PdfCanvas.PointerPressed += (_, args) => OnPreviewPointerPressed(pane, args);
+        pane.PdfCanvas.PointerMoved += (_, args) => MoveFigurePointer(pane, args);
+        pane.PdfCanvas.PointerReleased += (_, args) => ReleaseFigurePointer(pane, args);
+        pane.PdfCanvas.PointerCaptureLost += (_, _) => CancelFigureDrag(pane);
         pane.PdfScroll.SizeChanged += (_, _) => ResizePdf(pane);
         pane.CardsView.SizeChanged += (_, _) => ResizeCards(pane);
         pane.CardsView.ViewChanged += OnOpticalZoom;
@@ -311,7 +322,7 @@ public sealed partial class MainWindow : Window
 
     private async Task RunFileOperation(Func<Task> operation)
     {
-        if (fileOperation || editingPreview || findingText)
+        if (fileOperation || editingPreview)
         {
             return;
         }
@@ -364,6 +375,7 @@ public sealed partial class MainWindow : Window
     private void OnClosed(object sender, WindowEventArgs args)
     {
         closed = true;
+        reviewTimer?.Stop();
         foreach (var pane in panes)
         {
             pane.PdfCanvas.RemoveFromVisualTree();

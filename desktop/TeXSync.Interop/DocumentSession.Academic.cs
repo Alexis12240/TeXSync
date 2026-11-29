@@ -51,6 +51,10 @@ public sealed partial class DocumentSession
             Primary = author, Secondary = title, Year = year,
         });
 
+    public ulong MoveFigure(PdfPreview page, uint asset, float x, float y) =>
+        Dispatch(new Payload(new MoveFigure { Revision = page.Revision, Page = page.Page, Asset = asset, X = x, Y = y }),
+            static change => change.Revision);
+
     public void RemoveAcademicElement(int index) =>
         Dispatch(new Payload(new RemoveAcademic { Index = checked((uint)index) }),
             static change => change.Revision);

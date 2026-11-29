@@ -38,6 +38,7 @@ public sealed partial class MainWindow
         SetCodeText(pane, source);
         UpdateCodeActions(pane);
         RevealCodeLocation(pane);
+        RefreshFind(pane, reveal: false);
     }
 
     private void SetCodeText(DocumentPane pane, string source)
@@ -78,7 +79,6 @@ public sealed partial class MainWindow
     {
         pane.CodeActions.Visibility = VisibilityFor(!showExample);
         pane.Code.IsReadOnly = showExample || fileOperation;
-        pane.ReviewCode.IsEnabled = !fileOperation;
         pane.ApplyCode.IsEnabled = pane.DiscardCode.IsEnabled = !showExample && !fileOperation && latexDraft is not null;
         pane.CodeStatus.Text = showExample ? "Código LaTeX de la tesis · Ejemplo"
             : latexDraft is null ? "documento.tex"
@@ -126,6 +126,11 @@ public sealed partial class MainWindow
             UpdateCodeActions(other);
         }
         UpdateProjectStatus();
+        foreach (var paneWithFind in panes)
+        {
+            RefreshFind(paneWithFind, reveal: false);
+        }
+        ScheduleLatexReview();
     }
 
     private static void RememberCode(List<string> history, string text)
@@ -169,6 +174,11 @@ public sealed partial class MainWindow
         }
         pane.Code.Document.Selection.SetRange(caret, caret);
         UpdateProjectStatus();
+        foreach (var paneWithFind in panes)
+        {
+            RefreshFind(paneWithFind, reveal: false);
+        }
+        ScheduleLatexReview();
     }
 
     private void ResetCodeHistory()
@@ -194,7 +204,7 @@ public sealed partial class MainWindow
             latexDraft = null;
             ResetCodeHistory();
             UpdateEditors(text);
-            await AcademicChanged("Cambios LaTeX aplicados.");
+            await AcademicChanged("Cambios LaTeX aplicados.", reuseThumbnails: true);
         }
     }
 

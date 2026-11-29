@@ -76,6 +76,30 @@ impl PdfLayout {
             .filter(move |picture| picture.page == page)
     }
 
+    pub fn drop_anchor(&self, page: usize, x: f32, y: f32) -> Option<usize> {
+        if !(0.0..=PAGE_WIDTH).contains(&x) || !(0.0..=PAGE_HEIGHT).contains(&y) {
+            return None;
+        }
+        let lines = self.page(page)?;
+        let first_row = ((y - MARGIN) / LINE_HEIGHT).max(0.0) as usize;
+        if let Some(line) = lines.iter().skip(first_row).find(|line| line.editable) {
+            return Some(line.source.start);
+        }
+        lines
+            .iter()
+            .rev()
+            .find(|line| line.editable)
+            .map(|line| line.source.end)
+            .or_else(|| {
+                self.lines[..page * LINES_PER_PAGE]
+                    .iter()
+                    .rev()
+                    .find(|line| line.editable)
+                    .map(|line| line.source.end)
+            })
+            .or(Some(0))
+    }
+
     pub fn hit(&self, page: usize, x: f32, y: f32) -> Option<&Line> {
         if !x.is_finite() || !y.is_finite() || y < MARGIN || x < MARGIN {
             return None;

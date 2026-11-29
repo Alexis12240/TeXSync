@@ -232,6 +232,8 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                     .save(&doc.0, destination)
                     .map_err(format_error)?;
             }
+        } else if let Some(movement) = message.payload_as_move_figure() {
+            pdf::move_figure(doc, movement)?;
         } else if let Some(hit) = message.payload_as_hit_test_pdf() {
             return pdf::hit_test(doc, hit);
         } else if let Some(replace) = message.payload_as_replace_text() {

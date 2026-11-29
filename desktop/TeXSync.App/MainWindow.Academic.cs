@@ -192,7 +192,7 @@ public sealed partial class MainWindow
         return await dialog.ShowAsync() == ContentDialogResult.Primary && !closed;
     }
 
-    private async Task AcademicChanged(string status)
+    private async Task AcademicChanged(string status, bool reuseThumbnails = false)
     {
         if (closed)
         {
@@ -201,25 +201,28 @@ public sealed partial class MainWindow
         FileStatus.Text = status;
         MarkProjectChanged();
         presentation = null;
-        await RefreshAcademicList();
+        await RefreshAcademicList(reuseThumbnails);
         if (!closed)
         {
             RefreshWorkspace();
         }
     }
 
-    private async Task RefreshAcademicList()
+    private async Task RefreshAcademicList(bool reuseThumbnails = false)
     {
         academicElements = document.ReadAcademicElements();
         academicCount = academicElements.Count;
-        thumbnails.Clear();
+        if (!reuseThumbnails)
+        {
+            thumbnails.Clear();
+        }
         foreach (var pane in panes)
         {
             pane.FigureStamp = null;
         }
         for (var index = 0; index < academicCount && !closed; index++)
         {
-            if (academicElements[index] is AcademicElement.Figure image)
+            if (!thumbnails.ContainsKey(index) && academicElements[index] is AcademicElement.Figure image)
             {
                 var thumbnail = new BitmapImage { DecodePixelWidth = 320 };
                 try

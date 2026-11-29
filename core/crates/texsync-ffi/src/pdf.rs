@@ -119,6 +119,23 @@ pub(super) fn render_page(doc: &TsDocHandle, requested: u32) -> Result<TsByteSli
     ))
 }
 
+pub(super) fn move_figure(
+    doc: &mut TsDocHandle,
+    movement: wire::MoveFigure<'_>,
+) -> Result<(), TsResultCode> {
+    if movement.revision() != doc.0.revision() {
+        return Err(TsResultCode::StaleRevision);
+    }
+    let scene = current_scene(doc)?;
+    let position = scene
+        .layout
+        .drop_anchor(movement.page() as usize, movement.x(), movement.y())
+        .ok_or(TsResultCode::InvalidArg)?;
+    doc.0
+        .move_figure(movement.asset() as usize, position)
+        .map_err(|_| TsResultCode::InvalidArg)
+}
+
 pub(super) fn hit_test(
     doc: &TsDocHandle,
     hit: wire::HitTestPdf<'_>,

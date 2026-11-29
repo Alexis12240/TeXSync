@@ -16,35 +16,69 @@ public sealed partial class MainWindow
     {
         await RunFileOperation(async () =>
         {
-            var form = new StackPanel { Spacing = 10 };
-            var theme = new ComboBox
+            var categories = new ListView
             {
-                Header = "Tema de TeXSync", ItemsSource = new[] { "Claro", "Oscuro" }, SelectedIndex = darkTheme ? 1 : 0,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
+                ItemsSource = new[] { "Apariencia", "Editor" },
+                SelectionMode = ListViewSelectionMode.Single,
+                SelectedIndex = 0,
+                Padding = new Thickness(6),
             };
-            var writing = new ComboBox
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(categories, "Categorías de configuración");
+            var theme = SettingsChoice("Tema de TeXSync", ["Claro", "Oscuro"], darkTheme ? 1 : 0);
+            var writing = SettingsChoice("Fuente del editor visual", WritingFonts, writingFontIndex);
+            var code = SettingsChoice("Fuente del código", CodeFonts, codeFontIndex);
+            var language = SettingsChoice("Idioma de corrección", ["Español", "Inglés"], reviewLanguage);
+            var review = new ToggleSwitch
             {
-                Header = "Fuente del editor visual", ItemsSource = WritingFonts, SelectedIndex = writingFontIndex,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Header = "Revisión automática de LaTeX", IsOn = reviewEnabled,
+                OnContent = "Activada", OffContent = "Desactivada",
             };
-            var code = new ComboBox
+            language.IsEnabled = review.IsOn;
+            review.Toggled += (_, _) => language.IsEnabled = review.IsOn;
+
+            var appearance = new StackPanel { Spacing = 12 };
+            appearance.Children.Add(Label("Apariencia", 19, ink, bold: true));
+            appearance.Children.Add(theme);
+            var editor = new StackPanel { Spacing = 12 };
+            editor.Children.Add(Label("Editor", 19, ink, bold: true));
+            editor.Children.Add(writing);
+            editor.Children.Add(code);
+            editor.Children.Add(Rule());
+            editor.Children.Add(review);
+            editor.Children.Add(language);
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TEXSYNC_TEXTIDOTE_JAR")))
             {
-                Header = "Fuente del código", ItemsSource = CodeFonts, SelectedIndex = codeFontIndex,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
+                editor.Children.Add(Label("El idioma se usa cuando TeXtidote está disponible.", 11, muted));
+            }
+
+            var menu = new Grid { Width = Math.Clamp(Root.ActualWidth - 100, 390, 620), MinHeight = 250 };
+            menu.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(145) });
+            menu.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            menu.Children.Add(new Border
+            {
+                Child = categories, Background = chrome, BorderBrush = hairline,
+                BorderThickness = new Thickness(0, 0, 1, 0),
+            });
+            var settingsBody = new ScrollViewer
+            {
+                Content = appearance, Padding = new Thickness(18, 4, 4, 4), MaxHeight = 380,
             };
-            form.Children.Add(theme);
-            form.Children.Add(writing);
-            form.Children.Add(code);
+            Grid.SetColumn(settingsBody, 1);
+            menu.Children.Add(settingsBody);
+            categories.SelectionChanged += (_, _) => settingsBody.Content = categories.SelectedIndex == 1 ? editor : appearance;
+
             var dialog = new ContentDialog
             {
-                XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, Title = "Apariencia", Content = form,
-                PrimaryButtonText = "Aplicar", CloseButtonText = "Cancelar",
-                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, Title = "Configuración", Content = menu,
+                PrimaryButtonText = "Aplicar", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
             };
+            dialog.Resources["ContentDialogMaxWidth"] = 680d;
             if (await dialog.ShowAsync() == ContentDialogResult.Primary && !closed)
             {
                 writingFontIndex = writing.SelectedIndex;
                 codeFontIndex = code.SelectedIndex;
+                reviewEnabled = review.IsOn;
+                reviewLanguage = language.SelectedIndex;
                 foreach (var pane in panes)
                 {
                     pane.Editor.FontFamily = new FontFamily(WritingFonts[writingFontIndex]);
@@ -53,6 +87,12 @@ public sealed partial class MainWindow
             }
         });
     }
+
+    private static ComboBox SettingsChoice(string header, string[] values, int selected) => new()
+    {
+        Header = header, ItemsSource = values, SelectedIndex = selected,
+        HorizontalAlignment = HorizontalAlignment.Stretch,
+    };
 
     private void ApplyWindowTheme(bool dark)
     {

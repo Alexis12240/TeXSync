@@ -3,7 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:canvas="using:Microsoft.Graphics.Canvas.UI.Xaml">
     <Grid Background="{ThemeResource WorkspaceChrome}">
-        <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <Border Background="{ThemeResource WorkspaceSurface}" BorderBrush="{ThemeResource WorkspaceHairline}" BorderThickness="0,0,0,1" Padding="10,0">
             <Grid ColumnSpacing="6">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -47,7 +47,32 @@
                 </StackPanel>
             </Grid>
         </Border>
-        <Grid Grid.Row="1">
+        <Border x:Name="FindBar" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed"
+            Padding="9,5" Background="{ThemeResource WorkspaceSurface}" BorderBrush="{ThemeResource WorkspaceHairline}"
+            BorderThickness="0,0,0,1">
+            <StackPanel Spacing="4">
+                <Grid ColumnSpacing="4" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
+                    <TextBox x:Name="FindInput" x:FieldModifier="internal" PlaceholderText="Buscar" AutomationProperties.Name="Buscar"
+                        MinWidth="0" MinHeight="28" Padding="6,2" FontSize="12" MaxLength="300"/>
+                    <TextBlock x:Name="FindCount" x:FieldModifier="internal" Grid.Column="1" FontSize="11" VerticalAlignment="Center"
+                        Foreground="{ThemeResource WorkspaceMuted}" AutomationProperties.LiveSetting="Polite"/>
+                    <ToggleButton x:Name="FindCase" x:FieldModifier="internal" Grid.Column="2" Content="Aa" Padding="4,1" MinHeight="26"
+                        AutomationProperties.Name="Distinguir mayúsculas" ToolTipService.ToolTip="Distinguir mayúsculas"/>
+                    <Button x:Name="FindPrevious" x:FieldModifier="internal" Grid.Column="3" Content="↑" Padding="4,1" MinHeight="26"
+                        AutomationProperties.Name="Coincidencia anterior" ToolTipService.ToolTip="Anterior (Mayús+Enter)"/>
+                    <Button x:Name="FindNext" x:FieldModifier="internal" Grid.Column="4" Content="↓" Padding="4,1" MinHeight="26"
+                        AutomationProperties.Name="Coincidencia siguiente" ToolTipService.ToolTip="Siguiente (Enter)"/>
+                    <Button x:Name="FindClose" x:FieldModifier="internal" Grid.Column="5" Content="×" Padding="4,1" MinHeight="26"
+                        AutomationProperties.Name="Cerrar búsqueda" ToolTipService.ToolTip="Cerrar búsqueda (Esc)"/>
+                </Grid>
+                <Grid x:Name="ReplaceBar" x:FieldModifier="internal" ColumnDefinitions="*,Auto" ColumnSpacing="4" Visibility="Collapsed">
+                    <TextBox x:Name="ReplaceInput" x:FieldModifier="internal" PlaceholderText="Reemplazar por"
+                        AutomationProperties.Name="Reemplazar por" MinWidth="0" MinHeight="28" Padding="6,2" FontSize="12"/>
+                    <Button x:Name="ReplaceMatch" x:FieldModifier="internal" Grid.Column="1" Content="Reemplazar" Padding="6,1" MinHeight="26" FontSize="12"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+        <Grid Grid.Row="2">
             <Grid x:Name="CodeView" x:FieldModifier="internal" Background="{ThemeResource WorkspaceSurface}" Visibility="Collapsed">
                 <Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="*"/><RowDefinition Height="25"/></Grid.RowDefinitions>
                 <Border Background="{ThemeResource WorkspaceSurface}" BorderBrush="{ThemeResource WorkspaceHairline}" BorderThickness="0,0,0,1" Padding="12,0">
@@ -56,8 +81,8 @@
                         <TextBlock x:Name="CodeStatus" x:FieldModifier="internal" FontSize="11.5" VerticalAlignment="Center"
                             TextTrimming="CharacterEllipsis" Foreground="{ThemeResource WorkspaceMuted}"/>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                            <Button x:Name="ReviewCode" x:FieldModifier="internal" Padding="5,2" MinHeight="25" FontSize="11.5" Content="Revisar"
-                                AutomationProperties.Name="Revisar LaTeX"/>
+                            <Button x:Name="ReviewStatus" x:FieldModifier="internal" Padding="5,2" MinHeight="25" FontSize="11.5"
+                                Visibility="Collapsed" AutomationProperties.Name="Avisos LaTeX"/>
                             <StackPanel x:Name="CodeActions" x:FieldModifier="internal" Orientation="Horizontal" Spacing="3">
                                 <Button x:Name="DiscardCode" x:FieldModifier="internal" Content="Descartar" Padding="5,2" MinHeight="25" FontSize="11.5"/>
                                 <Button x:Name="ApplyCode" x:FieldModifier="internal" Content="Aplicar" Padding="5,2" MinHeight="25" FontSize="11.5"/>
@@ -129,6 +154,10 @@
                     <Grid>
                         <canvas:CanvasControl x:Name="PdfCanvas" x:FieldModifier="internal" AutomationProperties.Name="Vista PDF del documento"/>
                         <Canvas x:Name="PdfFigures" x:FieldModifier="internal" IsHitTestVisible="False"/>
+                        <Canvas IsHitTestVisible="False">
+                            <Border x:Name="FigureDropGuide" x:FieldModifier="internal" Height="2"
+                                Background="{ThemeResource WorkspaceAccent}" Visibility="Collapsed"/>
+                        </Canvas>
                     </Grid>
                 </ScrollViewer>
             </Grid>
