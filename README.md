@@ -68,3 +68,9 @@ El instalador usa la ruta de hooks definida por Git y conserva cualquier `pre-pu
 La especificación v1.2 conserva el diseño de partida y la hoja de ruta. Las reglas de implementación y las decisiones vigentes están en AGENTS.md y en el índice de ADR. [Especificación LaTeX](docs/architecture/TeXSync_Arquitectura.tex) · [PDF de referencia](docs/architecture/TeXSync_Arquitectura.pdf) · [AGENTS.md](AGENTS.md) · [Índice de ADR](docs/adr/README.md)
 
 La guía de contribución reúne los requisitos del entorno y el flujo para preparar y verificar cambios. [Guía de contribución](CONTRIBUTING.md)
+
+## Licencia y comunidad
+
+Copyright 2026 Oliver Alexis Guadalupe Díaz Pérez (Alexis12240). El código original de TeXSync se publica bajo Apache License 2.0. [Licencia](LICENSE) · [Avisos de terceros](THIRD_PARTY_NOTICES.md)
+
+Consulta las reglas de convivencia y los canales de reporte del proyecto. [Código de conducta](CODE_OF_CONDUCT.md) · [Política de seguridad](SECURITY.md)

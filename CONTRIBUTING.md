@@ -28,3 +28,5 @@ dotnet run --project tools/TeXSync.Tools -- verify
 `verify` compara el protocolo generado, comprueba la matriz de dependencias y ejecuta las pruebas, los linters y la compilación Release. Si alguna herramienta está fuera del PATH, consulta las opciones de ruta de la CLI. [Verificación local](README.md#verificación-local)
 
 Describe en la propuesta el comportamiento que cambia, los pasos para comprobarlo y cualquier validación pendiente.
+
+Para participar en el proyecto, consulta el [código de conducta](CODE_OF_CONDUCT.md). Si detectas una vulnerabilidad, sigue la [política de seguridad](SECURITY.md).
