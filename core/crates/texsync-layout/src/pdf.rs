@@ -43,6 +43,9 @@ pub struct Figure<'a> {
     pub caption: &'a str,
     pub alignment: texsync_ir::FigureAlignment,
     pub width_percent: Option<u8>,
+    pub overlay: Option<(i16, i16)>,
+    pub in_front: bool,
+    pub text_width: f32,
 }
 
 pub struct Picture {
@@ -52,6 +55,7 @@ pub struct Picture {
     pub y: f32,
     pub width: f32,
     pub height: f32,
+    pub in_front: bool,
 }
 
 pub struct TableCell {
@@ -479,10 +483,22 @@ fn build_pdf(
             return Err(invalid("invalid figure dimensions"));
         }
         let width_limit = figure.width_percent.map_or(360.0, |percent| {
-            (PAGE_WIDTH - 2.0 * MARGIN) * f32::from(percent) / 100.0
+            figure.text_width * f32::from(percent) / 100.0
         });
         let scale = (width_limit / width).min(252.0 / height);
         let (width, height) = (width * scale, height * scale);
+        if let Some((x, y)) = figure.overlay {
+            pictures.push(Picture {
+                page: lines.len().saturating_sub(1) / LINES_PER_PAGE,
+                asset: figure.asset,
+                x: f32::from(x),
+                y: f32::from(y),
+                width,
+                height,
+                in_front: figure.in_front,
+            });
+            continue;
+        }
         let rows = ((height + 7.0) / LINE_HEIGHT).ceil() as usize;
         let mut caption = Vec::new();
         if !figure.caption.is_empty() {
@@ -502,6 +518,7 @@ fn build_pdf(
             y: MARGIN + (lines.len() % LINES_PER_PAGE) as f32 * LINE_HEIGHT,
             width,
             height,
+            in_front: false,
         });
         builder.reserve(rows, &mut lines);
         for mut line in caption {
@@ -514,6 +531,7 @@ fn build_pdf(
     if offset < text.len() || lines.is_empty() {
         builder.paragraphs(&text[offset..], offset, &mut lines);
     }
+    pictures.sort_by_key(|picture| picture.in_front);
     let missing_glyphs = lines
         .iter()
         .chain(math.iter().map(|(_, line)| line))

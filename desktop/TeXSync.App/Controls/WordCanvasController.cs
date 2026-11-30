@@ -25,6 +25,8 @@ internal sealed class WordCanvasController : Grid
     private uint? pointerId;
     private Point origin;
     private Point pointer;
+    private UIElement? dragSpace;
+    private readonly CompositeTransform transform = new();
     private WordCrop? pendingCrop;
     private DragAction gesture;
     private (int X, int Y) edges;
@@ -43,10 +45,9 @@ internal sealed class WordCanvasController : Grid
             FigurePosition.Left => HorizontalAlignment.Left, FigurePosition.Right => HorizontalAlignment.Right,
             _ => HorizontalAlignment.Center,
         };
-        var overlay = figure.Visual.Wrap is WordFigureWrap.BehindText or WordFigureWrap.InFrontOfText;
         RenderTransformOrigin = new Point(.5, .5);
-        RenderTransform = new CompositeTransform { TranslateX = overlay ? figure.Visual.X : 0,
-            TranslateY = overlay ? figure.Visual.Y : 0, Rotation = figure.Visual.Rotation };
+        transform.Rotation = figure.Visual.Rotation;
+        RenderTransform = transform;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(canvas,
             string.IsNullOrWhiteSpace(figure.Caption) ? "Imagen de Word" : figure.Caption);
         Children.Add(canvas);
@@ -122,7 +123,6 @@ internal sealed class WordCanvasController : Grid
         if (gesture is DragAction.Move && pointerId is not null)
         {
             var delta = Delta();
-            area = new Rect(delta.X, delta.Y, ActualWidth, ActualHeight);
             if (Math.Abs(delta.X) < 1)
                 drawing.DrawLine((float)(ActualWidth / 2), 0, (float)(ActualWidth / 2), (float)ActualHeight, FocusColor, 1);
         }
@@ -182,6 +182,11 @@ internal sealed class WordCanvasController : Grid
         {
             gesture = point.Position.X >= ActualWidth - 16 && point.Position.Y >= ActualHeight - 16
                 ? DragAction.Resize : DragAction.Move;
+            if (gesture == DragAction.Move && Parent is UIElement parent)
+            {
+                dragSpace = parent;
+                origin = pointer = args.GetCurrentPoint(parent).Position;
+            }
         }
         args.Handled = true;
     }
@@ -189,7 +194,13 @@ internal sealed class WordCanvasController : Grid
     private void Moved(object sender, PointerRoutedEventArgs args)
     {
         if (pointerId != args.Pointer.PointerId || raster is not { } bitmap) return;
-        pointer = args.GetCurrentPoint(canvas).Position;
+        pointer = args.GetCurrentPoint(dragSpace ?? canvas).Position;
+        if (gesture == DragAction.Move)
+        {
+            var delta = Delta();
+            transform.TranslateX = delta.X;
+            transform.TranslateY = delta.Y;
+        }
         if (gesture == DragAction.Crop)
         {
             var pixels = bitmap.SizeInPixels;
@@ -227,6 +238,9 @@ internal sealed class WordCanvasController : Grid
         pointerId = null;
         pendingCrop = null;
         gesture = DragAction.None;
+        dragSpace = null;
+        transform.TranslateX = 0;
+        transform.TranslateY = 0;
         canvas.Invalidate();
     }
 

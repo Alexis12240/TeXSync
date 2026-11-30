@@ -16,7 +16,7 @@ public sealed partial class MainWindow
     private readonly AssetStagingService assetStaging = new();
     private AppSettings settings = new();
     private string[] downloadedFonts = [];
-    private SettingsWindow? settingsWindow;
+    private SettingsView? settingsView;
     private bool editProjectSettings;
 
     private void OpenSettings()
@@ -26,22 +26,33 @@ public sealed partial class MainWindow
             return;
         }
         finishPreviewEdit?.Invoke(true);
-        if (settingsWindow is null)
+        if (settingsView is not null)
         {
-            var window = new SettingsWindow(index => index switch
-            {
-                0 => BuildAppearanceSettings(),
-                1 => BuildFontSettings(),
-                2 => BuildLatexSettings(),
-                3 => BuildEditorSettings(),
-                4 => BuildStorageSettings(),
-                _ => throw new ArgumentOutOfRangeException(nameof(index)),
-            });
-            settingsWindow = window;
-            window.Closed += (_, _) => settingsWindow = null;
-            window.ApplyTheme(darkTheme, new FontFamily(settings.Typography.InterfaceFont), chrome.Color);
+            CloseSettings();
+            return;
         }
-        settingsWindow.Activate();
+        var view = new SettingsView(index => index switch
+        {
+            0 => BuildAppearanceSettings(),
+            1 => BuildFontSettings(),
+            2 => BuildLatexSettings(),
+            3 => BuildEditorSettings(),
+            4 => BuildStorageSettings(),
+            _ => throw new ArgumentOutOfRangeException(nameof(index)),
+        }, CloseSettings);
+        settingsView = view;
+        view.ApplyTheme(darkTheme, new FontFamily(settings.Typography.InterfaceFont), chrome.Color);
+        SettingsHost.Content = settingsView;
+        WorkspaceBody.Visibility = Visibility.Collapsed;
+        SettingsHost.Visibility = Visibility.Visible;
+    }
+
+    private void CloseSettings()
+    {
+        SettingsHost.Visibility = Visibility.Collapsed;
+        SettingsHost.Content = null;
+        settingsView = null;
+        WorkspaceBody.Visibility = Visibility.Visible;
     }
 
     private void ReloadSettings()
@@ -50,9 +61,9 @@ public sealed partial class MainWindow
         {
             downloadedFonts = FontCatalogService.Catalog.Where(fontCatalog.IsDownloaded).Select(font => font.Family).ToArray();
             var current = settingsService.Load(SettingsService.FindProjectRoot(projectPath));
-            if (settingsWindow is not null && current != settings)
+            if (settingsView is not null && current != settings)
             {
-                settingsWindow.Close();
+                CloseSettings();
             }
             settings = current;
             editProjectSettings = false;
@@ -71,13 +82,29 @@ public sealed partial class MainWindow
         {
             var root = editProjectSettings ? SettingsService.FindProjectRoot(projectPath) : null;
             settingsService.Save(settings, next, root);
+            var editorFontOnly = next == (settings with
+            {
+                Typography = settings.Typography with { EditorFont = next.Typography.EditorFont },
+            });
             settings = next;
-            ApplySettings();
-            settingsWindow?.ShowStatus(null);
+            if (editorFontOnly)
+            {
+                writingFont = next.Typography.EditorFont;
+                foreach (var pane in panes)
+                {
+                    pane.Editor.FontFamily = new FontFamily(writingFont);
+                    if (pane.View == DocumentView.Word && !showExample && !externalLatex)
+                        RenderWordDocument(pane);
+                    if (pane.WordEditingFont.Items.Contains(writingFont))
+                        pane.WordEditingFont.SelectedItem = writingFont;
+                }
+            }
+            else ApplySettings();
+            settingsView?.ShowStatus(null);
         }
         catch (Exception error)
         {
-            settingsWindow?.ShowStatus(error.Message);
+            settingsView?.ShowStatus(error.Message);
             ReportWindowError(error);
         }
     }
@@ -214,7 +241,7 @@ public sealed partial class MainWindow
                 catch (Exception error)
                 {
                     button.IsEnabled = true;
-                    settingsWindow?.ShowStatus(error.Message);
+                    settingsView?.ShowStatus(error.Message);
                 }
                 finally
                 {
@@ -282,7 +309,7 @@ public sealed partial class MainWindow
             else
             {
                 placement.Text = settings.Figures.Placement;
-                settingsWindow?.ShowStatus("Usa las letras h, t, b y p sin repetirlas. Puedes anteponer !.");
+                settingsView?.ShowStatus("Usa las letras h, t, b y p sin repetirlas. Puedes anteponer !.");
             }
         };
         return new StackPanel
@@ -328,7 +355,7 @@ public sealed partial class MainWindow
         var scope = Toggle("Guardar cambios como preferencias del proyecto", editProjectSettings, value =>
         {
             editProjectSettings = value;
-            settingsWindow?.ShowStatus(value ? "Los cambios se guardarán para este proyecto." : "Los cambios se guardarán para el usuario.");
+            settingsView?.ShowStatus(value ? "Los cambios se guardarán para este proyecto." : "Los cambios se guardarán para el usuario.");
         });
         scope.IsEnabled = SettingsService.FindProjectRoot(projectPath) is not null &&
             SettingsService.HasMetadataDirectoryAvailable(projectPath);

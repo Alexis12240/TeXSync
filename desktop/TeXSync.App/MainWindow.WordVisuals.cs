@@ -11,9 +11,9 @@ namespace TeXSync.App;
 
 public sealed partial class MainWindow
 {
-    private FrameworkElement CreateWordFigure(DocumentPane pane, int asset, AcademicElement.Figure figure, int groupSize = 1)
+    private FrameworkElement CreateWordFigure(DocumentPane pane, int asset, AcademicElement.Figure figure, int groupSize = 1, Canvas? page = null)
     {
-        var visual = new WordCanvasController(figure, Math.Max(40, (WordPageWidth(pane) - 2 * pane.WordMargin) / groupSize)) { Asset = asset };
+        var visual = new WordCanvasController(figure, Math.Max(40, (WordPageWidth(pane) - 2 * WordMarginDip(pane)) / groupSize)) { Asset = asset };
         pane.WordVisuals.Add(visual);
         visual.Present(pane.WordVisualSelection.Contains(asset), pane.WordCropMode);
         visual.SelectRequested += extend =>
@@ -24,6 +24,7 @@ public sealed partial class MainWindow
             if (!pane.WordVisualSelection.Add(asset) && extend) pane.WordVisualSelection.Remove(asset);
             pane.WordSelectedTable = null;
             textFocus = pane;
+            RefreshSharedRibbon();
             PresentWordVisuals(pane, activate: true);
             LinkSourceSelection(asset: (uint)asset);
         };
@@ -33,11 +34,14 @@ public sealed partial class MainWindow
             (uint)asset, visual: figure.Visual with { WidthPercent = width }), "Ancho actualizado.");
         visual.MoveCommitted += (x, y) =>
         {
+            if (page is null) return;
+            var scale = WordPaperWidthPoints(pane) / WordPageWidth(pane);
+            var origin = visual.TransformToVisual(page).TransformPoint(new Windows.Foundation.Point(0, 0));
             var next = figure.Visual with
             {
                 Wrap = figure.Visual.Wrap == WordFigureWrap.BehindText ? WordFigureWrap.BehindText : WordFigureWrap.InFrontOfText,
-                X = (short)Math.Clamp(figure.Visual.X + Math.Round(x), -1200, 1200),
-                Y = (short)Math.Clamp(figure.Visual.Y + Math.Round(y), -1200, 1200),
+                X = (short)Math.Clamp(Math.Round((origin.X + x) * scale), -1200, 1200),
+                Y = (short)Math.Clamp(Math.Round((origin.Y + y) * scale), -1200, 1200),
             };
             RunWordChange(() => document.UpdateFigurePlacement(WordRevision(), (uint)asset, visual: next), "Posición actualizada.");
         };
@@ -85,6 +89,8 @@ public sealed partial class MainWindow
     {
         pane.WordVisualSelection.Clear();
         pane.WordSelectedTable = asset;
+        textFocus = pane;
+        RefreshSharedRibbon();
         pane.WordSelectedCell = default;
         pane.WordCropMode = false;
         PresentWordVisuals(pane, activate: true);

@@ -19,6 +19,7 @@ public sealed partial class DocumentPane : UserControl
         set => ViewSelector.SelectedIndex = (int)value;
     }
 
+    internal Views.WordRibbonControl WordToolbar { get; } = new();
     internal Button WordCopy => WordToolbar.WordCopy;
     internal Button WordCut => WordToolbar.WordCut;
     internal Button WordPaste => WordToolbar.WordPaste;

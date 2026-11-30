@@ -54,7 +54,6 @@ public sealed partial class MainWindow
             return;
         }
         var enteredSourceMode = !externalLatex;
-        externalLatex = true;
         attemptedSource = source;
         compilingLatex = true;
         var generation = compilationGeneration;
@@ -62,18 +61,9 @@ public sealed partial class MainWindow
         var luaEnabled = allowLua;
         try
         {
-            if (enteredSourceMode)
-            {
-                RenderNavigation();
-            }
             compiledNotice = "Compilando LaTeX…";
             foreach (var pane in panes)
             {
-                if (enteredSourceMode)
-                {
-                    pane.PdfView.Visibility = Visibility.Collapsed;
-                    RequestPdfPreview(pane);
-                }
                 UpdateCodeActions(pane);
                 RefreshExternalPreview(pane);
             }
@@ -108,7 +98,12 @@ public sealed partial class MainWindow
                     next = null;
                     compiledSource = source;
                     compiledPositions = result.Positions.ToLookup(point => point.Page);
-                    foreach (var pane in panes) RefreshExternalPreview(pane);
+                    if (enteredSourceMode)
+                    {
+                        externalLatex = true;
+                        RefreshWorkspace();
+                    }
+                    else foreach (var pane in panes) RefreshExternalPreview(pane);
                     previous?.Dispose();
                     FileStatus.Text = result.Detail.Length == 0 ? "Documento LaTeX compilado." : result.Detail;
                     RenderNavigation();
@@ -121,6 +116,7 @@ public sealed partial class MainWindow
             }
             else
             {
+                if (enteredSourceMode) latexSyncError = result.Detail;
                 FileStatus.Text = result.Detail;
             }
         }

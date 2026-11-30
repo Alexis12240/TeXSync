@@ -256,9 +256,18 @@ pub fn compile_latex(
         return Ok(result);
     }
     let mut pdf = Vec::new();
-    File::open(root.join("documento-externo.pdf"))?
-        .take((MAX_PDF + 1) as u64)
-        .read_to_end(&mut pdf)?;
+    let pdf_file = match File::open(root.join("documento-externo.pdf")) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let mut result = Compilation::failure(
+                "La compilación no produjo páginas. Agrega contenido al documento para generar el PDF.",
+            );
+            result.log = log_tail(&transcript);
+            return Ok(result);
+        }
+        Err(error) => return Err(error),
+    };
+    pdf_file.take((MAX_PDF + 1) as u64).read_to_end(&mut pdf)?;
     if pdf.len() > MAX_PDF {
         return Ok(Compilation::failure(
             "El PDF compilado supera el límite de 128 MiB de TeXSync.",
@@ -764,6 +773,22 @@ fn include_parameterized_graphics(root: &Path, pattern: &Path, names: &mut BTree
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires an installed pdfLaTeX"]
+    fn blank_source_reports_no_pages_without_an_io_error() {
+        let source = concat!(
+            "\\documentclass[a4paper,11pt]{article}\n",
+            "\\usepackage[T1]{fontenc}\n",
+            "\\usepackage{amsmath,graphicx}\n",
+            "\\usepackage[margin=2.5cm]{geometry}\n",
+            "\\begin{document}\n\\renewcommand{\\figurename}{Figura}\n\n\\end{document}\n"
+        );
+        let result = compile_latex(source, None, None, CompileOptions::default()).unwrap();
+        assert!(result.pdf.is_none());
+        assert!(result.detail.contains("no produjo páginas"));
+        assert!(!result.log.is_empty());
+    }
 
     #[test]
     fn selects_only_supported_header_directives_and_requires_lua_consent() {

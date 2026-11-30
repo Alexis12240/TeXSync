@@ -68,6 +68,7 @@ public sealed partial class MainWindow
         var revision = snapshot.Revision;
         var length = (uint)text.Length;
         var sheets = new List<StackPanel>();
+        var overlays = new Dictionary<StackPanel, (Canvas Back, Canvas Front)>();
         var current = NewSheet();
         var position = 0u;
         var reachedEndWithObject = false;
@@ -83,7 +84,21 @@ public sealed partial class MainWindow
             AppendText(anchor);
             if (academicElements[asset] is AcademicElement.Figure figure)
             {
-                if (figure.Visual.GroupId is { } group)
+                var layer = figure.Visual.Wrap switch
+                {
+                    WordFigureWrap.BehindText => overlays[current].Back,
+                    WordFigureWrap.InFrontOfText => overlays[current].Front,
+                    _ => null,
+                };
+                if (layer is not null && figure.Visual.GroupId is null)
+                {
+                    var visual = CreateWordFigure(pane, asset, figure, page: layer);
+                    var scale = WordPageWidth(pane) / WordPaperWidthPoints(pane);
+                    Canvas.SetLeft(visual, figure.Visual.X * scale);
+                    Canvas.SetTop(visual, figure.Visual.Y * scale);
+                    layer.Children.Add(visual);
+                }
+                else if (figure.Visual.GroupId is { } group)
                 {
                     if (!wordGroups.TryGetValue(group, out var row))
                     {
@@ -98,7 +113,7 @@ public sealed partial class MainWindow
                 }
                 else
                 {
-                    current.Children.Add(CreateWordFigure(pane, asset, figure));
+                    current.Children.Add(CreateWordFigure(pane, asset, figure, page: overlays[current].Front));
                 }
             }
             else
@@ -124,7 +139,12 @@ public sealed partial class MainWindow
 
         StackPanel NewSheet()
         {
-            var body = new StackPanel { Spacing = 8 };
+            var margin = WordMarginDip(pane);
+            var body = new StackPanel { Spacing = 8, Margin = new Thickness(margin) };
+            var behind = new Canvas();
+            var front = new Canvas();
+            var sheet = new Grid { Children = { behind, body, front } };
+            overlays.Add(body, (behind, front));
             sheets.Add(body);
             if (pageOptions.Header.Length > 0) body.Children.Add(Label(pageOptions.Header, 11, paperMuted));
             if (pageOptions.Watermark.Length > 0)
@@ -137,7 +157,7 @@ public sealed partial class MainWindow
             var background = paperBackground;
             if (uint.TryParse(pageOptions.Color, System.Globalization.NumberStyles.HexNumber, null, out var color))
                 background = Brush((byte)(color >> 16), (byte)(color >> 8), (byte)color);
-            var paper = Frame(body, background, new Thickness(pane.WordMargin));
+            var paper = Frame(sheet, background, new Thickness(0));
             paper.Width = WordPageWidth(pane);
             paper.MinHeight = paper.Width * WordPageRatio(pane);
             paper.HorizontalAlignment = HorizontalAlignment.Center;
@@ -212,6 +232,9 @@ public sealed partial class MainWindow
                 host.Children.Add(formatted);
             }
             field.Padding = new Thickness(0, 0, 0, 3);
+            field.Background = transparent;
+            field.Resources["TextControlBackgroundFocused"] = transparent;
+            field.Resources["TextControlBackgroundPointerOver"] = transparent;
             field.MinHeight = 24;
             if (pageOptions.NumberLines) field.Header = $"Línea {Encoding.UTF8.GetString(text.AsSpan(0, (int)start)).Count(ch => ch == '\n') + 1}";
             field.IsReadOnly = !directPreviewEditing || fileOperation || pane.WordReadMode;
@@ -283,7 +306,7 @@ public sealed partial class MainWindow
                     pane.WordStoryRevision = null;
                     RenderWordDocument(pane);
                     var afterBreak = pane.WordPages.Children.OfType<Border>()
-                        .SelectMany(sheet => (sheet.Child as StackPanel)?.Children.OfType<Grid>() ?? [])
+                        .SelectMany(sheet => (sheet.Child as Grid)?.Children.OfType<StackPanel>().SelectMany(body => body.Children.OfType<Grid>()) ?? [])
                         .SelectMany(grid => grid.Children.OfType<TextBox>())
                         .FirstOrDefault(candidate => candidate.Tag is WordRange begin && begin.Start == caret);
                     afterBreak?.Focus(FocusState.Programmatic);
@@ -302,6 +325,7 @@ public sealed partial class MainWindow
                 }
                 finishPreviewEdit?.Invoke(true);
                 previewEditingPane = textFocus = pane;
+                RefreshSharedRibbon();
                 wordEditField = field;
                 wordInsertPageBreak = BreakPage;
                 field.IsReadOnly = pane.WordReadMode || !CanStartPreviewEdit();
@@ -414,20 +438,22 @@ public sealed partial class MainWindow
     private static double WordPageWidth(DocumentPane pane) =>
         pane.WordScroll.ActualWidth <= 0 ? 760 : Math.Clamp(pane.WordScroll.ActualWidth - 38, 360, 760);
 
+    private static double WordPaperWidthPoints(DocumentPane pane) =>
+        pane.WordLandscape ? (pane.WordLetter ? 792 : 841.89) : (pane.WordLetter ? 612 : 595.28);
+
+    private static double WordMarginDip(DocumentPane pane) =>
+        pane.WordMargin * WordPageWidth(pane) / WordPaperWidthPoints(pane);
+
     private static double WordPageRatio(DocumentPane pane) =>
         pane.WordLandscape ? (pane.WordLetter ? 8.5 / 11 : 210d / 297) : (pane.WordLetter ? 11 / 8.5 : 297d / 210);
 
-    private static void ResizeWordDocument(DocumentPane pane)
+    private void ResizeWordDocument(DocumentPane pane)
     {
-        var width = WordPageWidth(pane);
-        foreach (var sheet in pane.WordPages.Children.OfType<FrameworkElement>())
-        {
-            sheet.Width = width;
-            if (sheet is Border)
-            {
-                sheet.MinHeight = width * WordPageRatio(pane);
-            }
-        }
+        if (pane.View != DocumentView.Word || pane.WordScroll.ActualWidth <= 0 || externalLatex || showExample ||
+            pane.WordPages.Children.OfType<Border>().FirstOrDefault() is not { } sheet ||
+            Math.Abs(sheet.Width - WordPageWidth(pane)) < .5) return;
+        pane.WordStoryRevision = null;
+        RenderWordDocument(pane);
     }
 
 }

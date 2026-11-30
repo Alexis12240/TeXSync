@@ -276,7 +276,7 @@ public sealed partial class MainWindow
             child.FontFamily = uiFont;
         }
         ApplyInterfaceFont(Root, uiFont);
-        settingsWindow?.ApplyTheme(theme.Dark, uiFont, chrome.Color);
+        settingsView?.ApplyTheme(theme.Dark, uiFont, chrome.Color);
         var repaintExternal = paperBackground.Color != Tone(page.Paper) || paperInk.Color != Tone(page.PaperInk);
         paperBackground.Color = Tone(page.Paper);
         paperBorder.Color = Tone(page.PaperBorder);

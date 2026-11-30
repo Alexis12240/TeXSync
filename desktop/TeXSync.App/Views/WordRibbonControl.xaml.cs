@@ -16,7 +16,6 @@ public sealed partial class WordRibbonControl : UserControl
     private readonly Dictionary<WordRibbonTab, (ToggleButton Button, StackPanel Groups)> tabs = [];
     private readonly List<FrameworkElement> wordGroups = [];
     private WordRibbonTab selected;
-    private bool collapsed;
 
     public WordRibbonControl()
     {
@@ -54,15 +53,10 @@ public sealed partial class WordRibbonControl : UserControl
             void SetIcon()
             {
                 var theme = (ResourceDictionary)resources.ThemeDictionaries[button.ActualTheme == ElementTheme.Dark ? "Dark" : "Light"];
-                icon.Content = new SettingsWindow.DuotoneIcon(16, path, "M4,5 H20 V19 H4 Z", (Brush)theme[
+                icon.Content = new SettingsView.DuotoneIcon(16, path, "M4,5 H20 V19 H4 Z", (Brush)theme[
                     tab >= WordRibbonTab.Picture ? "DuotoneViolet" : "DuotoneBlue"]);
             }
         }
-        Fold.Click += (_, _) =>
-        {
-            collapsed = !collapsed;
-            Present();
-        };
         Present();
     }
 
@@ -101,7 +95,6 @@ public sealed partial class WordRibbonControl : UserControl
     private void Select(WordRibbonTab tab)
     {
         selected = tab;
-        collapsed = false;
         Present();
         Commands.ChangeView(0, null, null, disableAnimation: true);
         tabs[tab].Button.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
@@ -109,9 +102,6 @@ public sealed partial class WordRibbonControl : UserControl
 
     private void Present()
     {
-        Commands.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
-        FoldIcon.Glyph = collapsed ? "\uE70D" : "\uE70E";
-        AutomationProperties.SetName(Fold, collapsed ? "Expandir cinta" : "Contraer cinta");
         foreach (var (tab, (button, panel)) in tabs)
         {
             button.IsChecked = tab == selected;

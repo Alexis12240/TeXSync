@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using TeXSync.Core.Models;
 
 namespace TeXSync.App;
 
-internal sealed class SettingsWindow : Window
+internal sealed class SettingsView : UserControl
 {
     private readonly NavigationView navigation = new()
     {
@@ -23,16 +21,15 @@ internal sealed class SettingsWindow : Window
         .Single(dictionary => dictionary.ContainsKey("DuotoneIcon24Template"));
     private readonly Dictionary<int, StackPanel> pages = new();
 
-    internal SettingsWindow(Func<int, StackPanel> buildPage)
+    internal SettingsView(Func<int, StackPanel> buildPage, Action close)
     {
-        Title = "Configuración de TeXSync";
-        SystemBackdrop = new MicaBackdrop();
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(920, 680));
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.PreferredMinimumWidth = 610;
-            presenter.PreferredMinimumHeight = 420;
-        }
+        var header = new Grid { Margin = new Thickness(20, 8, 20, 8) };
+        header.Children.Add(new TextBlock { Text = "Configuración", FontSize = 20, VerticalAlignment = VerticalAlignment.Center });
+        var back = new Button { Content = "Volver al documento", HorizontalAlignment = HorizontalAlignment.Right };
+        back.Click += (_, _) => close();
+        header.Children.Add(back);
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.Children.Add(header);
         string[] sections = ["Apariencia", "Tipografía y Fuentes", "Motor LaTeX y Paquetes", "Editor y Visores", "Proyecto y Guardado"];
         string[] glyphs =
         [
@@ -75,8 +72,9 @@ internal sealed class SettingsWindow : Window
             Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         root.RowDefinitions.Add(new RowDefinition());
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(navigation, 1);
         root.Children.Add(navigation);
-        Grid.SetRow(status, 1);
+        Grid.SetRow(status, 2);
         root.Children.Add(status);
         Content = root;
 
@@ -109,7 +107,6 @@ internal sealed class SettingsWindow : Window
     {
         root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
         navigation.FontFamily = font;
-        chrome.A = 232;
         root.Background = new SolidColorBrush(chrome);
     }
 

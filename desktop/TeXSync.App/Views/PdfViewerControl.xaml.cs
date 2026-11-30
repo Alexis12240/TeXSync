@@ -183,7 +183,7 @@ public sealed partial class PdfViewerControl : UserControl
         {
             var theme = button.ActualTheme == ElementTheme.Dark ? "Dark" : "Light";
             var brush = (Brush)((ResourceDictionary)resources.ThemeDictionaries[theme])[role];
-            button.Content = new SettingsWindow.DuotoneIcon(18, stroke, fill, brush);
+            button.Content = new SettingsView.DuotoneIcon(18, stroke, fill, brush);
         }
         button.ContentTemplate = (DataTemplate)resources["DuotoneIcon24Template"];
         ToolTipService.SetToolTip(button, label);

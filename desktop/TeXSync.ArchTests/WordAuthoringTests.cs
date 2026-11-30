@@ -7,6 +7,26 @@ namespace TeXSync.ArchTests;
 public sealed class WordAuthoringTests
 {
     [Fact]
+    public void WordOverlayUsesTheSamePagePositionAndWidthInNativePdfAndLatex()
+    {
+        using var session = new DocumentSession();
+        session.SetText("Hola chicos");
+        var revision = session.InsertWordShape(session.Render(640).Revision, 9, WordVisualShape.Rectangle);
+        session.UpdateFigurePlacement(revision, 0,
+            visual: new WordFigureVisual(WordFigureWrap.InFrontOfText, 30, X: 94, Y: 187, Shape: WordVisualShape.Rectangle));
+
+        var picture = Assert.Single(session.RenderPdfPage(0).Figures);
+        Assert.Equal(94f, picture.X);
+        Assert.Equal(187f, picture.Y);
+        Assert.InRange(picture.Width, 135.9, 136.1);
+        Assert.Contains("xshift=94pt,yshift=-187pt", session.GetLatexSource());
+        Assert.Contains(@"0.30\textwidth", session.GetLatexSource());
+
+        session.InsertWordShape(session.Render(640).Revision, 9, WordVisualShape.Ellipse);
+        Assert.Equal(new[] { 1u, 0u }, session.RenderPdfPage(0).Figures.Select(figure => figure.Asset));
+    }
+
+    [Fact]
     public void FormattingNotesPlotsAndMergedCellsSurviveProjectReopen()
     {
         using var directory = new TemporaryDirectory();

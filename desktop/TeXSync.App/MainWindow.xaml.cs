@@ -218,8 +218,7 @@ public sealed partial class MainWindow : Window
         {
             if (pane.WordEditingFont.SelectedItem is string font && font != writingFont)
             {
-                writingFont = font;
-                ApplyWindowTheme();
+                ChangeSettings(settings with { Typography = settings.Typography with { EditorFont = font } });
             }
         };
     }
@@ -613,7 +612,7 @@ public sealed partial class MainWindow : Window
     private void OnClosed(object sender, WindowEventArgs args)
     {
         closed = true;
-        settingsWindow?.Close();
+        CloseSettings();
         var renderingPdf = panes.Any(pane => pane.PdfPreviewCancellation is not null);
         try
         {

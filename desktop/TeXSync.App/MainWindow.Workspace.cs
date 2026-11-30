@@ -448,8 +448,7 @@ public sealed partial class MainWindow
             RenderWordDocument(pane);
         }
         pane.WordRulerButton.Visibility = VisibilityFor(mode == DocumentView.Word);
-        pane.WordToolbar.Visibility = VisibilityFor((mode is DocumentView.Word or DocumentView.PowerPoint) && !showExample);
-        if (pane.WordToolbar.Visibility == Visibility.Visible)
+        if ((mode is DocumentView.Word or DocumentView.PowerPoint) && !showExample)
         {
             pane.WordToolbar.SetWordMode(mode == DocumentView.Word);
             if (mode == DocumentView.Word) PresentWordVisuals(pane);
@@ -498,8 +497,18 @@ public sealed partial class MainWindow
         ScheduleLatexReview();
     }
 
+    private void RefreshSharedRibbon()
+    {
+        var wordPanes = panes.Where(pane => pane.Visibility == Visibility.Visible && pane.View == DocumentView.Word);
+        var target = wordPanes.FirstOrDefault(pane => pane == textFocus) ?? wordPanes.FirstOrDefault() ??
+            panes.FirstOrDefault(pane => pane.Visibility == Visibility.Visible && pane.View == DocumentView.PowerPoint);
+        var toolbar = showExample ? null : target?.WordToolbar;
+        if (!ReferenceEquals(SharedRibbon.Content, toolbar)) SharedRibbon.Content = toolbar;
+    }
+
     private void UpdateFooter()
     {
+        RefreshSharedRibbon();
         var left = ViewLabel(LeftPane.View);
         var right = ViewLabel(RightPane.View);
         ViewPair.Text = layout switch

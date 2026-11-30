@@ -241,7 +241,7 @@ public sealed partial class MainWindow
             {
                 reporter.Report(error.Message);
                 log.IsExpanded = true;
-                settingsWindow?.ShowStatus(error.Message);
+                settingsView?.ShowStatus(error.Message);
             }
             finally
             {

@@ -69,7 +69,6 @@
             </Grid>
         </Border>
         <StackPanel Grid.Row="1">
-        <views:WordRibbonControl x:Name="WordToolbar" x:FieldModifier="internal" Visibility="Collapsed"/>
         <Border x:Name="FindBar" x:FieldModifier="internal" Visibility="Collapsed"
             Padding="9,5" Background="{ThemeResource WorkspaceSurface}" BorderBrush="{ThemeResource WorkspaceHairline}"
             BorderThickness="0,0,0,1">

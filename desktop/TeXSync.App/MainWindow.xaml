@@ -144,13 +144,14 @@
                 </StackPanel>
             </Grid>
         </Border>
-        <Grid Grid.Row="1">
+        <Grid x:Name="WorkspaceBody" Grid.Row="1">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="NavigationColumn" Width="248"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition x:Name="CommentsColumn" Width="288"/>
             </Grid.ColumnDefinitions>
-            <Border x:Name="Navigation" BorderBrush="{ThemeResource WorkspaceHairline}" BorderThickness="0,0,1,0">
+            <Border x:Name="Navigation" Grid.RowSpan="2" BorderBrush="{ThemeResource WorkspaceHairline}" BorderThickness="0,0,1,0">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="40"/>
@@ -179,7 +180,8 @@
                     </Expander>
                 </Grid>
             </Border>
-            <Grid x:Name="Panes" Grid.Column="1">
+            <ContentControl x:Name="SharedRibbon" Grid.Column="1" IsTabStop="False" HorizontalContentAlignment="Stretch"/>
+            <Grid x:Name="Panes" Grid.Column="1" Grid.Row="1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition x:Name="FirstPane" Width="48*"/>
                     <ColumnDefinition x:Name="DividerColumn" Width="6"/>
@@ -202,7 +204,7 @@
                     </Border>
                 </Canvas>
             </Grid>
-            <Border x:Name="Comments" Grid.Column="2" Background="{ThemeResource WorkspaceSurface}" BorderBrush="{ThemeResource WorkspaceHairline}" BorderThickness="1,0,0,0">
+            <Border x:Name="Comments" Grid.Column="2" Grid.RowSpan="2" Background="{ThemeResource WorkspaceSurface}" BorderBrush="{ThemeResource WorkspaceHairline}" BorderThickness="1,0,0,0">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="40"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
@@ -230,6 +232,8 @@
                 </Grid>
             </Border>
         </Grid>
+        <ContentControl x:Name="SettingsHost" Grid.Row="1" Visibility="Collapsed" IsTabStop="False"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
         <Border Grid.Row="2" BorderBrush="{ThemeResource WorkspaceHairline}" BorderThickness="0,1,0,0" Padding="13,0">
             <Grid ColumnSpacing="10">
                 <Grid.ColumnDefinitions>

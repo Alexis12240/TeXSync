@@ -37,6 +37,7 @@ fn build_scene(document: &Document) -> Result<CachedPdf, TsResultCode> {
             references.push(format!("[{}] {reference}", index + 1));
         }
     }
+    let page = document.word_page_settings();
     for (asset, item) in document.academic().iter().enumerate() {
         if let AcademicBlock::Figure {
             caption,
@@ -53,9 +54,37 @@ fn build_scene(document: &Document) -> Result<CachedPdf, TsResultCode> {
                     asset,
                     pixel_width,
                     pixel_height,
-                    caption,
+                    caption: if item.visual.as_ref().is_some_and(|visual| !visual.caption) {
+                        ""
+                    } else {
+                        caption
+                    },
                     alignment: *alignment,
-                    width_percent: format.as_ref().map(|f| f.width_percent),
+                    width_percent: item
+                        .visual
+                        .as_ref()
+                        .map(|v| v.width_percent)
+                        .or_else(|| format.as_ref().map(|f| f.width_percent)),
+                    text_width: if item.visual.is_some() {
+                        PAGE_WIDTH - 2.0 * f32::from(page.margin_pt)
+                    } else {
+                        PAGE_WIDTH - 96.0
+                    },
+                    in_front: item
+                        .visual
+                        .as_ref()
+                        .is_some_and(|v| v.wrap == texsync_ir::FigureWrap::InFrontOfText),
+                    overlay: item
+                        .visual
+                        .as_ref()
+                        .filter(|v| {
+                            matches!(
+                                v.wrap,
+                                texsync_ir::FigureWrap::BehindText
+                                    | texsync_ir::FigureWrap::InFrontOfText
+                            )
+                        })
+                        .map(|v| (v.x_pt, v.y_pt)),
                 }),
             ));
             images.push(Some(raster));
