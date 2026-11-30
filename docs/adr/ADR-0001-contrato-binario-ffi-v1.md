@@ -24,6 +24,12 @@ El [esquema canónico](../../core/crates/texsync-ffi/schema/contract.fbs) usa el
 
 Los punteros de entrada se prestan durante la llamada. El llamante aporta el almacenamiento de la estructura de salida. El núcleo rellena el puntero y el tamaño del búfer cuando tiene éxito y deja la salida vacía al devolver un error. Interop serializa las llamadas por documento, lee el FlatBuffer de salida directamente desde la memoria nativa y materializa los valores que consume WinUI antes de devolver el búfer a Rust.
 
+### Concurrencia y vida del handle
+
+`ts_doc_dispatch`, `ts_doc_render` y `ts_doc_export` pueden invocarse desde varios hilos sobre el mismo handle. Rust serializa estas operaciones por documento con un único mutex que protege la IR y su caché PDF. Cada resultado se construye con una sola revisión. Si un pánico deja el mutex envenenado, las llamadas válidas posteriores al mismo handle devuelven `InternalError` con la salida vacía.
+
+El llamante mantiene vivo el handle hasta que terminen todas las llamadas, incluidas las que esperan el mutex, y después llama una sola vez a `ts_doc_free`. Las llamadas concurrentes necesitan almacenamiento de salida independiente. Cada búfer devuelto puede sobrevivir al handle y se libera una sola vez con `ts_buffer_free` después de su último uso. Interop conserva su bloqueo de sesión para coordinar las llamadas con `Dispose`. Las firmas, el esquema y los códigos del ABI v1 se conservan.
+
 `TsResultCode` define `Ok = 0`, `InvalidArg = 1`, `InternalError = 2` y `NotImplemented = 3`. `ts_doc_new` devuelve un puntero nulo si la creación falla con un pánico recuperable. `ts_doc_export` reserva su firma ABI y devuelve `NotImplemented` hasta incorporar los adaptadores.
 
 ## Extensión del protocolo para Word

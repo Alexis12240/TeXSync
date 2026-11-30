@@ -1,42 +1,43 @@
-use std::sync::Arc;
-
 use flatbuffers::FlatBufferBuilder;
 use texsync_io::PdfRaster;
-use texsync_ir::AcademicBlock;
+use texsync_ir::{AcademicBlock, Document};
 use texsync_layout::{
     FONT_SIZE, Figure, PAGE_HEIGHT, PAGE_WIDTH, PageBlock, PdfLayout, layout_pdf,
 };
 
-use super::{TsByteSlice, TsDocHandle, TsResultCode, finish_message, format_error, wire};
+use super::{DocumentState, TsByteSlice, TsResultCode, finish_message, format_error, wire};
 
 pub(super) struct CachedPdf {
     revision: u64,
-    scene: Arc<Scene>,
-}
-
-struct Scene {
     layout: PdfLayout,
     images: Vec<Option<PdfRaster>>,
 }
 
-fn current_scene(doc: &TsDocHandle) -> Result<Arc<Scene>, TsResultCode> {
-    let mut cache = doc.1.lock().map_err(|_| TsResultCode::InternalError)?;
-    let revision = doc.0.revision();
-    if let Some(cached) = cache.as_ref().filter(|cached| cached.revision == revision) {
-        return Ok(cached.scene.clone());
+fn current_scene<'cache>(
+    document: &Document,
+    cache: &'cache mut Option<CachedPdf>,
+) -> Result<&'cache CachedPdf, TsResultCode> {
+    if cache
+        .as_ref()
+        .is_none_or(|cached| cached.revision != document.revision())
+    {
+        *cache = Some(build_scene(document)?);
     }
+    Ok(cache.as_ref().expect("the current scene is cached"))
+}
 
+fn build_scene(document: &Document) -> Result<CachedPdf, TsResultCode> {
     let mut blocks = Vec::new();
     let mut images = Vec::new();
     let mut citations = Vec::new();
     let mut references = Vec::new();
-    for (index, item) in doc.0.academic().iter().enumerate() {
+    for (index, item) in document.academic().iter().enumerate() {
         if let Some(reference) = item.block.citation_reference() {
             citations.push((item.position, format!("[{}]", index + 1)));
             references.push(format!("[{}] {reference}", index + 1));
         }
     }
-    for (asset, item) in doc.0.academic().iter().enumerate() {
+    for (asset, item) in document.academic().iter().enumerate() {
         if let AcademicBlock::Figure {
             caption,
             bytes,
@@ -75,7 +76,7 @@ fn current_scene(doc: &TsDocHandle) -> Result<Arc<Scene>, TsResultCode> {
             .map(|(position, marker)| (*position, PageBlock::Reference(marker))),
     );
     if !references.is_empty() {
-        let end = doc.0.text().len();
+        let end = document.text().len();
         blocks.push((end, PageBlock::Reference("Referencias")));
         blocks.extend(
             references
@@ -84,17 +85,19 @@ fn current_scene(doc: &TsDocHandle) -> Result<Arc<Scene>, TsResultCode> {
         );
     }
     blocks.sort_by_key(|(position, _)| *position);
-    let layout = layout_pdf(doc.0.text(), &blocks).map_err(format_error)?;
-    let scene = Arc::new(Scene { layout, images });
-    *cache = Some(CachedPdf {
-        revision,
-        scene: scene.clone(),
-    });
-    Ok(scene)
+    let layout = layout_pdf(document.text(), &blocks).map_err(format_error)?;
+    Ok(CachedPdf {
+        revision: document.revision(),
+        layout,
+        images,
+    })
 }
 
-pub(super) fn render_page(doc: &TsDocHandle, requested: u32) -> Result<TsByteSlice, TsResultCode> {
-    let scene = current_scene(doc)?;
+pub(super) fn render_page(
+    doc: &mut DocumentState,
+    requested: u32,
+) -> Result<TsByteSlice, TsResultCode> {
+    let scene = current_scene(&doc.document, &mut doc.pdf)?;
     let layout = &scene.layout;
     let count = layout.pages().len();
     let number = (requested as usize).min(count - 1);
@@ -166,7 +169,7 @@ pub(super) fn render_page(doc: &TsDocHandle, requested: u32) -> Result<TsByteSli
     let frame = wire::DisplayList::create(
         &mut builder,
         &wire::DisplayListArgs {
-            revision: doc.0.revision(),
+            revision: scene.revision,
             text: Some(text),
             pdf_page: Some(page),
             ..Default::default()
@@ -180,39 +183,39 @@ pub(super) fn render_page(doc: &TsDocHandle, requested: u32) -> Result<TsByteSli
 }
 
 pub(super) fn move_figure(
-    doc: &mut TsDocHandle,
+    doc: &mut DocumentState,
     movement: wire::MoveFigure<'_>,
 ) -> Result<(), TsResultCode> {
-    if movement.revision() != doc.0.revision() {
+    if movement.revision() != doc.document.revision() {
         return Err(TsResultCode::StaleRevision);
     }
-    let scene = current_scene(doc)?;
+    let scene = current_scene(&doc.document, &mut doc.pdf)?;
     let position = scene
         .layout
         .drop_anchor(movement.page() as usize, movement.x(), movement.y())
         .ok_or(TsResultCode::InvalidArg)?;
-    doc.0
+    doc.document
         .move_figure(movement.asset() as usize, position)
         .map_err(|_| TsResultCode::InvalidArg)
 }
 
 pub(super) fn hit_test(
-    doc: &TsDocHandle,
+    doc: &mut DocumentState,
     hit: wire::HitTestPdf<'_>,
 ) -> Result<TsByteSlice, TsResultCode> {
-    if hit.revision() != doc.0.revision() {
+    if hit.revision() != doc.document.revision() {
         return Err(TsResultCode::StaleRevision);
     }
-    let scene = current_scene(doc)?;
+    let scene = current_scene(&doc.document, &mut doc.pdf)?;
     let mut builder = FlatBufferBuilder::new();
     let mut values = wire::PdfHitArgs {
-        revision: doc.0.revision(),
+        revision: scene.revision,
         ..Default::default()
     };
     if let Some(line) = scene.layout.hit(hit.page() as usize, hit.x(), hit.y()) {
         values.start = line.source.start as u32;
         values.end = line.source.end as u32;
-        values.text = Some(builder.create_string(&doc.0.text()[line.source.clone()]));
+        values.text = Some(builder.create_string(&doc.document.text()[line.source.clone()]));
     }
     let result = wire::PdfHit::create(&mut builder, &values);
     Ok(finish_message(
@@ -222,8 +225,8 @@ pub(super) fn hit_test(
     ))
 }
 
-pub(super) fn export(doc: &TsDocHandle) -> Result<Vec<u8>, TsResultCode> {
-    let scene = current_scene(doc)?;
+pub(super) fn export(doc: &mut DocumentState) -> Result<Vec<u8>, TsResultCode> {
+    let scene = current_scene(&doc.document, &mut doc.pdf)?;
     let layout = &scene.layout;
     if layout.missing_glyphs {
         return Err(TsResultCode::UnsupportedGlyph);

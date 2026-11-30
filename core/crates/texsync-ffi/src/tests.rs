@@ -43,12 +43,13 @@ fn make_edit(text: &str) -> Buffer {
     ))
 }
 
-fn make_viewport(width: f32) -> Buffer {
+fn make_viewport(width: f32, paginated: bool) -> Buffer {
     let mut builder = FlatBufferBuilder::new();
     let viewport = wire::Viewport::create(
         &mut builder,
         &wire::ViewportArgs {
             width,
+            paginated,
             ..Default::default()
         },
     );
@@ -75,7 +76,7 @@ fn dispatch_and_render_round_trip() {
         1
     );
 
-    let viewport = make_viewport(500.0);
+    let viewport = make_viewport(500.0, false);
     let mut buffer = Buffer(TsByteSlice::EMPTY);
     assert_eq!(
         unsafe { ts_doc_render(doc.0, &viewport.0, &mut buffer.0) },
@@ -93,8 +94,8 @@ fn dispatch_and_render_round_trip() {
 #[test]
 fn invalid_calls_clear_the_output_and_leave_the_document_unchanged() {
     let doc = DocumentHandle::new();
-    let wrong_payload = make_viewport(500.0);
-    let invalid_width = make_viewport(f32::NAN);
+    let wrong_payload = make_viewport(500.0, false);
+    let invalid_width = make_viewport(f32::NAN, false);
     let invalid_bytes = [0; 8];
     let mut output = TsByteSlice::EMPTY;
 
@@ -154,15 +155,123 @@ fn panic_becomes_an_internal_error() {
 }
 
 #[test]
+fn document_operations_report_a_poisoned_handle() {
+    let doc = DocumentHandle::new();
+    let handle = unsafe { &*doc.0 };
+    let edit = make_edit("Edición");
+    let viewport = make_viewport(500.0, false);
+    let mut output = TsByteSlice::EMPTY;
+    assert_eq!(
+        unsafe {
+            respond(&mut output, || {
+                let _state = handle.state.lock().unwrap();
+                panic!("panic while changing document state");
+            })
+        },
+        TsResultCode::InternalError
+    );
+    for result in [
+        unsafe { ts_doc_dispatch(doc.0, edit.0.ptr, edit.0.len, &mut output) },
+        unsafe { ts_doc_render(doc.0, &viewport.0, &mut output) },
+        unsafe { ts_doc_export(doc.0, wire::DocumentFormat::Docx.0, &mut output) },
+    ] {
+        assert_eq!(result, TsResultCode::InternalError);
+        assert!(output.ptr.is_null());
+        assert_eq!(output.len, 0);
+    }
+}
+
+#[test]
+fn shared_handle_keeps_native_edits_renders_and_exports_consistent() {
+    use std::{sync::Barrier, thread};
+
+    fn edit_revision(handle: &TsDocHandle, revision: u64) {
+        let edit = make_edit(&format!("Revision {revision}"));
+        let mut event = Buffer(TsByteSlice::EMPTY);
+        let result = unsafe {
+            ts_doc_dispatch(
+                ptr::from_ref(handle).cast_mut(),
+                edit.0.ptr,
+                edit.0.len,
+                &mut event.0,
+            )
+        };
+        assert_eq!(result, TsResultCode::Ok);
+        let change = event.message().payload_as_change_event().unwrap();
+        assert_eq!(change.revision(), revision);
+    }
+
+    let doc = DocumentHandle::new();
+    let handle = unsafe { &*doc.0 };
+    let start = Barrier::new(4);
+    edit_revision(handle, 1);
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            start.wait();
+            for revision in 2..=64 {
+                edit_revision(handle, revision);
+                thread::yield_now();
+            }
+        });
+        for paginated in [false, true] {
+            let start = &start;
+            scope.spawn(move || {
+                start.wait();
+                let viewport = make_viewport(500.0, paginated);
+                let mut previous_revision = 0;
+                for _ in 0..64 {
+                    let mut result = Buffer(TsByteSlice::EMPTY);
+                    let code =
+                        unsafe { ts_doc_render(ptr::from_ref(handle), &viewport.0, &mut result.0) };
+                    assert_eq!(code, TsResultCode::Ok);
+                    let frame = result.message().payload_as_display_list().unwrap();
+                    assert!((previous_revision.max(1)..=64).contains(&frame.revision()));
+                    previous_revision = frame.revision();
+                    let text = if paginated {
+                        let lines = frame.pdf_page().unwrap().lines();
+                        assert_eq!(lines.len(), 1);
+                        lines.get(0).text()
+                    } else {
+                        frame.text()
+                    };
+                    assert_eq!(text, format!("Revision {previous_revision}"));
+                    thread::yield_now();
+                }
+            });
+        }
+        scope.spawn(|| {
+            start.wait();
+            for _ in 0..8 {
+                let mut result = Buffer(TsByteSlice::EMPTY);
+                let code = unsafe {
+                    ts_doc_export(
+                        ptr::from_ref(handle),
+                        wire::DocumentFormat::Pdf.0,
+                        &mut result.0,
+                    )
+                };
+                assert_eq!(code, TsResultCode::Ok);
+                let bytes = unsafe { slice::from_raw_parts(result.0.ptr, result.0.len) };
+                assert!(bytes.starts_with(b"%PDF-"));
+                thread::yield_now();
+            }
+        });
+    });
+}
+
+#[test]
 fn export_returns_office_packages_for_the_current_document() {
     let doc = DocumentHandle::new();
-    let edit = make_edit("Contenido de Word");
+    let text = "Contenido de Word";
+    let edit = make_edit(text);
     let mut event = Buffer(TsByteSlice::EMPTY);
     assert_eq!(
         unsafe { ts_doc_dispatch(doc.0, edit.0.ptr, edit.0.len, &mut event.0) },
         TsResultCode::Ok
     );
 
+    let mut expected = Document::default();
+    expected.set_text(text);
     for (value, format) in [
         (wire::DocumentFormat::Docx, OfficeFormat::Word),
         (wire::DocumentFormat::Pptx, OfficeFormat::PowerPoint),
@@ -174,7 +283,7 @@ fn export_returns_office_packages_for_the_current_document() {
         );
         let bytes = unsafe { slice::from_raw_parts(buffer.0.ptr, buffer.0.len) };
         assert!(bytes.starts_with(b"PK\x03\x04"));
-        assert_eq!(bytes, format.export(&unsafe { &*doc.0 }.0).unwrap());
+        assert_eq!(bytes, format.export(&expected).unwrap());
     }
 }
 

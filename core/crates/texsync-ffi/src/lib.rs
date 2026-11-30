@@ -18,7 +18,15 @@ mod pdf;
 use generated::te_xsync::protocol as wire;
 
 #[derive(Default)]
-pub struct TsDocHandle(Document, Mutex<Option<pdf::CachedPdf>>);
+pub struct TsDocHandle {
+    state: Mutex<DocumentState>,
+}
+
+#[derive(Default)]
+struct DocumentState {
+    document: Document,
+    pdf: Option<pdf::CachedPdf>,
+}
 
 #[repr(C)]
 pub struct TsByteSlice {
@@ -195,7 +203,7 @@ fn latex_review(request: wire::ReviewLatex<'_>) -> Result<TsByteSlice, TsResultC
 }
 
 /// # Safety
-/// A non-null document must be a live handle with exclusive access for the call.
+/// A non-null document must remain live throughout the call.
 /// A non-null command must point to `command_len` readable bytes. A non-null output
 /// must be aligned, writable and disjoint from the handle and command.
 #[unsafe(no_mangle)]
@@ -206,39 +214,44 @@ pub unsafe extern "C" fn ts_doc_dispatch(
     out: *mut TsByteSlice,
 ) -> TsResultCode {
     let operation = || {
-        let doc = unsafe { doc.as_mut() }.ok_or(TsResultCode::InvalidArg)?;
+        let handle = unsafe { doc.as_ref() }.ok_or(TsResultCode::InvalidArg)?;
         if command.is_null() || command_len > isize::MAX as usize {
             return Err(TsResultCode::InvalidArg);
         }
 
         let bytes = unsafe { slice::from_raw_parts(command, command_len) };
         let message = read_message(bytes)?;
+        let mut state = handle
+            .state
+            .lock()
+            .map_err(|_| TsResultCode::InternalError)?;
+        let doc = &mut *state;
         if let Some(edit) = message.payload_as_edit_command() {
-            doc.0.set_text(edit.text());
+            doc.document.set_text(edit.text());
         } else if let Some(import) = message.payload_as_import_document() {
             let imported =
                 texsync_io::import_office(Path::new(import.path())).map_err(format_error)?;
-            doc.0.replace_with_import(imported);
-            doc.1 = std::sync::Mutex::new(None);
-            return Ok(change_event(&doc.0, true));
+            doc.document.replace_with_import(imported);
+            doc.pdf = None;
+            return Ok(change_event(&doc.document, true));
         } else if let Some(save) = message.payload_as_save_document() {
             let destination = Path::new(save.path());
             if save.format() == wire::DocumentFormat::LatexProject {
-                texsync_io::save_latex(&doc.0, destination).map_err(format_error)?;
+                texsync_io::save_latex(&doc.document, destination).map_err(format_error)?;
             } else if save.format() == wire::DocumentFormat::Pdf {
                 texsync_io::save_pdf(destination, &pdf::export(doc)?).map_err(format_error)?;
-            } else if !office_export_supports(&doc.0, save.format()) {
+            } else if !office_export_supports(&doc.document, save.format()) {
                 return Err(TsResultCode::AcademicExportRequiresLatex);
             } else {
                 office_format(save.format())?
-                    .save(&doc.0, destination)
+                    .save(&doc.document, destination)
                     .map_err(format_error)?;
             }
         } else if let Some(cell) = message.payload_as_edit_table_cell() {
-            if cell.revision() != doc.0.revision() {
+            if cell.revision() != doc.document.revision() {
                 return Err(TsResultCode::StaleRevision);
             }
-            doc.0
+            doc.document
                 .replace_table_cell(
                     cell.asset() as usize,
                     cell.row() as usize,
@@ -246,7 +259,7 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                     cell.text().to_owned(),
                 )
                 .map_err(|_| TsResultCode::InvalidAcademicContent)?;
-            return Ok(change_event(&doc.0, true));
+            return Ok(change_event(&doc.document, true));
         } else if let Some(edit) = message.payload_as_replace_source_line() {
             let (updated, diagnostic) = match texsync_io::replace_source_line(
                 edit.source(),
@@ -257,7 +270,7 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                 Err(message) => (None, Some(message)),
             };
             return Ok(change_response(
-                &doc.0,
+                &doc.document,
                 updated.as_deref(),
                 None,
                 diagnostic,
@@ -272,13 +285,13 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                     Err(message) => (None, Some(message)),
                 };
             return Ok(change_response(
-                &doc.0,
+                &doc.document,
                 updated.as_deref(),
                 None,
                 diagnostic,
             ));
         } else if let Some(query) = message.payload_as_locate_source() {
-            if query.revision() != doc.0.revision() {
+            if query.revision() != doc.document.revision() {
                 return Err(TsResultCode::StaleRevision);
             }
             let target = if query.asset() == u32::MAX {
@@ -292,7 +305,7 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                     column: query.column() as usize,
                 }
             };
-            let location = texsync_io::source_range(&doc.0, target);
+            let location = texsync_io::source_range(&doc.document, target);
             let mut builder = FlatBufferBuilder::new();
             let response = wire::SourceLocation::create(
                 &mut builder,
@@ -308,7 +321,7 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                 response.as_union_value(),
             ));
         } else if let Some(align) = message.payload_as_align_figure() {
-            if align.revision() != doc.0.revision() {
+            if align.revision() != doc.document.revision() {
                 return Err(TsResultCode::StaleRevision);
             }
             let alignment = match align.alignment() {
@@ -317,14 +330,14 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                 wire::FigureAlignment::Right => texsync_ir::FigureAlignment::Right,
                 _ => return Err(TsResultCode::InvalidArg),
             };
-            doc.0
+            doc.document
                 .align_figure(align.asset() as usize, alignment)
                 .map_err(|_| TsResultCode::InvalidAcademicContent)?;
         } else if let Some(move_to_text) = message.payload_as_reanchor_figure() {
-            if move_to_text.revision() != doc.0.revision() {
+            if move_to_text.revision() != doc.document.revision() {
                 return Err(TsResultCode::StaleRevision);
             }
-            doc.0
+            doc.document
                 .move_figure(
                     move_to_text.asset() as usize,
                     move_to_text.position() as usize,
@@ -335,47 +348,49 @@ pub unsafe extern "C" fn ts_doc_dispatch(
         } else if let Some(hit) = message.payload_as_hit_test_pdf() {
             return pdf::hit_test(doc, hit);
         } else if let Some(replace) = message.payload_as_replace_text() {
-            if replace.revision() != doc.0.revision() {
+            if replace.revision() != doc.document.revision() {
                 return Err(TsResultCode::StaleRevision);
             }
             let range = replace.start() as usize..replace.end() as usize;
-            doc.0
+            doc.document
                 .replace_text(range, replace.text())
                 .ok_or(TsResultCode::InvalidArg)?;
-            return Ok(change_event(&doc.0, true));
+            return Ok(change_event(&doc.document, true));
         } else if let Some(insert) = message.payload_as_insert_academic() {
-            academic::insert(&mut doc.0, insert)?;
+            academic::insert(&mut doc.document, insert)?;
         } else if let Some(remove) = message.payload_as_remove_academic() {
-            doc.0
+            doc.document
                 .remove_academic(remove.index() as usize)
                 .map_err(|_| TsResultCode::InvalidArg)?;
         } else if message.payload_as_read_academic().is_some() {
-            return Ok(academic::read(&doc.0));
+            return Ok(academic::read(&doc.document));
         } else if message.payload_as_read_latex().is_some() {
-            let source = texsync_io::latex_source(&doc.0);
-            return Ok(change_response(&doc.0, Some(&source), None, None));
+            let source = texsync_io::latex_source(&doc.document);
+            return Ok(change_response(&doc.document, Some(&source), None, None));
         } else if let Some(review) = message.payload_as_review_latex() {
             return latex_review(review);
         } else if let Some(edit) = message.payload_as_apply_latex() {
-            if edit.revision() != doc.0.revision() {
+            if edit.revision() != doc.document.revision() {
                 return Err(TsResultCode::StaleRevision);
             }
-            return Ok(match texsync_io::apply_latex(&mut doc.0, edit.source()) {
-                Ok(()) => change_event(&doc.0, true),
-                Err(message) => change_response(&doc.0, None, None, Some(message)),
-            });
+            return Ok(
+                match texsync_io::apply_latex(&mut doc.document, edit.source()) {
+                    Ok(()) => change_event(&doc.document, true),
+                    Err(message) => change_response(&doc.document, None, None, Some(message)),
+                },
+            );
         } else if let Some(open) = message.payload_as_open_project() {
             let path = Path::new(open.path());
             let source = texsync_io::project_source(path).map_err(format_error)?;
-            let title = texsync_io::open_project(&mut doc.0, path).map_err(format_error)?;
+            let title = texsync_io::open_project(&mut doc.document, path).map_err(format_error)?;
             let mut builder = FlatBufferBuilder::new();
-            let text = builder.create_string(doc.0.text());
+            let text = builder.create_string(doc.document.text());
             let title = builder.create_string(&title);
             let source = source.as_ref().map(|value| builder.create_string(value));
             let frame = wire::ChangeEvent::create(
                 &mut builder,
                 &wire::ChangeEventArgs {
-                    revision: doc.0.revision(),
+                    revision: doc.document.revision(),
                     document_text: Some(text),
                     project_title: Some(title),
                     project_source: source,
@@ -395,7 +410,7 @@ pub unsafe extern "C" fn ts_doc_dispatch(
             };
             let path = Path::new(save.path());
             save_project(
-                &mut doc.0,
+                &mut doc.document,
                 path,
                 save.title(),
                 save.source(),
@@ -404,9 +419,9 @@ pub unsafe extern "C" fn ts_doc_dispatch(
             .map_err(format_error)?;
         } else if let Some(file) = message.payload_as_read_source_file() {
             let source = texsync_io::read_source(Path::new(file.path())).map_err(format_error)?;
-            return Ok(change_response(&doc.0, Some(&source), None, None));
+            return Ok(change_response(&doc.document, Some(&source), None, None));
         } else if let Some(crop) = message.payload_as_crop_figure() {
-            academic::crop(&mut doc.0, crop)?;
+            academic::crop(&mut doc.document, crop)?;
         } else if let Some(request) = message.payload_as_project_recents() {
             let index = Path::new(request.index());
             if let Some(entry) = request.project() {
@@ -530,7 +545,7 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                 .map_err(format_error)?;
         } else if message.payload_as_read_slides().is_some() {
             let mut builder = FlatBufferBuilder::new();
-            let ranges = texsync_io::slide_ranges(doc.0.text()).map_err(format_error)?;
+            let ranges = texsync_io::slide_ranges(doc.document.text()).map_err(format_error)?;
             let starts = ranges
                 .iter()
                 .map(|range| range.start as u32)
@@ -543,13 +558,13 @@ pub unsafe extern "C" fn ts_doc_dispatch(
             let ends = builder.create_vector(&ends);
             let slides = ranges
                 .into_iter()
-                .map(|range| builder.create_string(&doc.0.text()[range]))
+                .map(|range| builder.create_string(&doc.document.text()[range]))
                 .collect::<Vec<_>>();
             let slides = builder.create_vector(&slides);
             let response = wire::SlideList::create(
                 &mut builder,
                 &wire::SlideListArgs {
-                    revision: doc.0.revision(),
+                    revision: doc.document.revision(),
                     slides: Some(slides),
                     starts: Some(starts),
                     ends: Some(ends),
@@ -561,17 +576,17 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                 response.as_union_value(),
             ));
         } else if let Some(edit) = message.payload_as_edit_slide() {
-            if edit.revision() != doc.0.revision() {
+            if edit.revision() != doc.document.revision() {
                 return Err(TsResultCode::StaleRevision);
             }
-            let slides = texsync_io::slide_ranges(doc.0.text()).map_err(format_error)?;
+            let slides = texsync_io::slide_ranges(doc.document.text()).map_err(format_error)?;
             let range = slides
                 .get(edit.index() as usize)
                 .ok_or(TsResultCode::InvalidArg)?;
             let text = edit.text().replace("\r\n", "\n").replace('\r', "\n");
             if !texsync_io::is_slide_text(&text, edit.index() as usize + 1 < slides.len()) {
                 return Ok(change_response(
-                    &doc.0,
+                    &doc.document,
                     None,
                     None,
                     Some(
@@ -579,14 +594,14 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                     ),
                 ));
             }
-            doc.0
+            doc.document
                 .replace_text(range.clone(), &text)
                 .ok_or(TsResultCode::InvalidArg)?;
-            return Ok(change_event(&doc.0, true));
+            return Ok(change_event(&doc.document, true));
         } else {
             return Err(TsResultCode::InvalidArg);
         }
-        Ok(change_event(&doc.0, false))
+        Ok(change_event(&doc.document, false))
     };
     unsafe { respond(out, operation) }
 }
@@ -596,7 +611,7 @@ pub unsafe extern "C" fn ts_doc_dispatch(
 /// # Safety
 /// Non-null pointers must refer to a live, readable handle, readable viewport slice
 /// and bytes, and aligned writable output storage disjoint from the inputs.
-/// The handle may not be mutated or freed during the call.
+/// Other document operations may overlap this call, but the handle must remain live.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ts_doc_render(
     doc: *const TsDocHandle,
@@ -604,7 +619,7 @@ pub unsafe extern "C" fn ts_doc_render(
     out: *mut TsByteSlice,
 ) -> TsResultCode {
     let operation = || {
-        let doc = unsafe { doc.as_ref() }.ok_or(TsResultCode::InvalidArg)?;
+        let handle = unsafe { doc.as_ref() }.ok_or(TsResultCode::InvalidArg)?;
         let viewport = unsafe { viewport.as_ref() }.ok_or(TsResultCode::InvalidArg)?;
         if viewport.ptr.is_null() || viewport.len > isize::MAX as usize {
             return Err(TsResultCode::InvalidArg);
@@ -614,6 +629,11 @@ pub unsafe extern "C" fn ts_doc_render(
         let viewport = read_message(request)?
             .payload_as_viewport()
             .ok_or(TsResultCode::InvalidArg)?;
+        let mut state = handle
+            .state
+            .lock()
+            .map_err(|_| TsResultCode::InternalError)?;
+        let doc = &mut *state;
         if viewport.paginated() {
             return pdf::render_page(doc, viewport.page());
         }
@@ -622,13 +642,13 @@ pub unsafe extern "C" fn ts_doc_render(
             return Err(TsResultCode::InvalidArg);
         }
 
-        let run = texsync_layout::layout_document(&doc.0, width);
+        let run = texsync_layout::layout_document(&doc.document, width);
         let mut builder = FlatBufferBuilder::new();
         let text = builder.create_string(run.text);
         let frame = wire::DisplayList::create(
             &mut builder,
             &wire::DisplayListArgs {
-                revision: doc.0.revision(),
+                revision: doc.document.revision(),
                 text: Some(text),
                 x: run.x,
                 y: run.y,
@@ -652,7 +672,7 @@ fn office_export_supports(document: &texsync_ir::Document, format: wire::Documen
 /// Exports the document to a buffer of format bytes. An error leaves the output empty.
 ///
 /// # Safety
-/// A non-null handle must be live. A non-null output must be aligned, writable
+/// A non-null handle must remain live throughout the call. A non-null output must be aligned, writable
 /// and disjoint from the handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ts_doc_export(
@@ -661,17 +681,22 @@ pub unsafe extern "C" fn ts_doc_export(
     out: *mut TsByteSlice,
 ) -> TsResultCode {
     let operation = || {
-        let doc = unsafe { doc.as_ref() }.ok_or(TsResultCode::InvalidArg)?;
+        let handle = unsafe { doc.as_ref() }.ok_or(TsResultCode::InvalidArg)?;
+        let mut state = handle
+            .state
+            .lock()
+            .map_err(|_| TsResultCode::InternalError)?;
+        let doc = &mut *state;
         let format = wire::DocumentFormat(format_id);
         let bytes = if format == wire::DocumentFormat::LatexProject {
-            texsync_io::export_latex(&doc.0).map_err(format_error)?
+            texsync_io::export_latex(&doc.document).map_err(format_error)?
         } else if format == wire::DocumentFormat::Pdf {
             pdf::export(doc)?
-        } else if !office_export_supports(&doc.0, format) {
+        } else if !office_export_supports(&doc.document, format) {
             return Err(TsResultCode::AcademicExportRequiresLatex);
         } else {
             office_format(format)?
-                .export(&doc.0)
+                .export(&doc.document)
                 .map_err(format_error)?
         };
         Ok(TsByteSlice::from_buffer(bytes))
@@ -686,10 +711,12 @@ pub unsafe extern "C" fn ts_doc_export(
 /// Callers must stop using the bytes before releasing the buffer.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ts_buffer_free(buffer: TsByteSlice) {
-    if !buffer.ptr.is_null() {
-        let bytes = ptr::slice_from_raw_parts_mut(buffer.ptr, buffer.len);
-        unsafe { drop(Box::from_raw(bytes)) };
-    }
+    let _ = catch_unwind(|| {
+        if !buffer.ptr.is_null() {
+            let bytes = ptr::slice_from_raw_parts_mut(buffer.ptr, buffer.len);
+            unsafe { drop(Box::from_raw(bytes)) };
+        }
+    });
 }
 
 /// Releases a document.
@@ -698,9 +725,11 @@ pub unsafe extern "C" fn ts_buffer_free(buffer: TsByteSlice) {
 /// A non-null pointer must be a live handle with no outstanding calls.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ts_doc_free(doc: *mut TsDocHandle) {
-    if !doc.is_null() {
-        unsafe { drop(Box::from_raw(doc)) };
-    }
+    let _ = catch_unwind(|| {
+        if !doc.is_null() {
+            unsafe { drop(Box::from_raw(doc)) };
+        }
+    });
 }
 
 #[cfg(test)]
