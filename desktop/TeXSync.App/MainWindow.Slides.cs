@@ -168,7 +168,7 @@ public sealed partial class MainWindow
         var originalText = body.Children[0];
         var field = PreviewTextField(original, 29, "Texto de la diapositiva");
         field.MinHeight = 42;
-        field.FontFamily = new FontFamily(FontReference(writingFont));
+        field.FontFamily = new FontFamily(writingFont);
         var menu = new MenuFlyout();
         foreach (var (label, glyph, action) in new (string, string, Action)[]
         {

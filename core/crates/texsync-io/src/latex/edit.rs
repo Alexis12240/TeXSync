@@ -52,8 +52,8 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
     let figure_paths: HashMap<_, _> = order
         .iter()
         .filter_map(|&index| {
-            if let AcademicBlock::Figure { bytes, .. } = &document.academic()[index].block {
-                Some((figure_name(index, bytes), index))
+            if let AcademicBlock::Figure { bytes, format, .. } = &document.academic()[index].block {
+                Some((figure_name(index, bytes, format.as_ref()), index))
             } else {
                 None
             }
@@ -91,7 +91,8 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
             let markup = &remaining[start..];
             let (alignment, rest) = markup
                 .strip_prefix(FIGURE_START)
-                .and_then(|rest| rest.split_once('\n'))
+                .and_then(|rest| rest.split_once("]\n"))
+                .and_then(|(_, rest)| rest.split_once('\n'))
                 .ok_or(FIGURE_SYNTAX)?;
             let alignment = [
                 FigureAlignment::Left,
@@ -103,7 +104,8 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
             .ok_or(FIGURE_SYNTAX)?;
             let path = rest
                 .strip_prefix(FIGURE_IMAGE)
-                .and_then(|rest| rest.split_once('}'))
+                .and_then(|rest| rest.split_once("]{"))
+                .and_then(|(_, rest)| rest.split_once('}'))
                 .map(|(path, _)| path)
                 .ok_or(FIGURE_SYNTAX)?;
             let index = *figure_paths.get(path).ok_or(FIGURE_SYNTAX)?;

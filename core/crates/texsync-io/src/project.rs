@@ -7,6 +7,7 @@ use texsync_ir::Document;
 
 use crate::storage;
 
+const WORKSPACE_MARKER: &str = ".texsync-workspace";
 const MAGIC: &[u8] = b"TSYNC\r\n\x01";
 const MAX_BYTES: usize = 64 * 1024 * 1024;
 const MAX_TITLE: usize = 1024;
@@ -22,7 +23,7 @@ pub fn create_workspace(
         return Err(storage::invalid("expected a new TeXSync folder"));
     }
     std::fs::create_dir(root)?;
-    storage::save_atomic(&root.join(".texsync"), |file| file.write_all(MAGIC))?;
+    storage::save_atomic(&root.join(WORKSPACE_MARKER), |file| file.write_all(MAGIC))?;
     save_project(document, root, title, source, resources)
 }
 
@@ -58,6 +59,14 @@ pub fn save_project(
         return Err(storage::invalid("project exceeds the size limit"));
     }
     if let Some(root) = workspace {
+        let legacy = root.join(".texsync");
+        if has_marker(&legacy) && !root.join(WORKSPACE_MARKER).exists() {
+            match std::fs::rename(&legacy, root.join(WORKSPACE_MARKER)) {
+                Ok(()) => {}
+                Err(_) if has_marker(&root.join(WORKSPACE_MARKER)) => {}
+                Err(error) => return Err(error),
+            }
+        }
         let figures = root.join("figuras");
         if !figures.exists() {
             std::fs::create_dir(&figures)?;
@@ -71,8 +80,8 @@ pub fn save_project(
             ));
         }
         for (index, item) in document.academic().iter().enumerate() {
-            if let AcademicBlock::Figure { bytes, .. } = &item.block {
-                let asset = root.join(crate::figure_name(index, bytes));
+            if let AcademicBlock::Figure { bytes, format, .. } = &item.block {
+                let asset = root.join(crate::figure_name(index, bytes, format.as_ref()));
                 storage::save_atomic(&asset, |file| file.write_all(bytes))?;
             }
         }
@@ -178,7 +187,11 @@ fn workspace_root(path: &Path) -> Option<&Path> {
 }
 
 fn is_workspace(path: &Path) -> bool {
-    File::open(path.join(".texsync")).is_ok_and(|file| {
+    has_marker(&path.join(WORKSPACE_MARKER)) || has_marker(&path.join(".texsync"))
+}
+
+fn has_marker(path: &Path) -> bool {
+    File::open(path).is_ok_and(|file| {
         let mut marker = Vec::new();
         file.take((MAGIC.len() + 1) as u64)
             .read_to_end(&mut marker)

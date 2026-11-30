@@ -188,6 +188,7 @@ fn make_slide<W: Write + Seek>(
                 caption,
                 bytes,
                 alignment,
+                ..
             } => {
                 let extension = match AcademicBlock::image_format(bytes) {
                     Some(ImageFormat::Png) => "png",

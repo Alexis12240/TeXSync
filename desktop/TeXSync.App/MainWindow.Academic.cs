@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Windows.Storage.Pickers;
 using TeXSync.Interop;
+using TeXSync.Core.Services;
 using Windows.Storage.Streams;
 
 namespace TeXSync.App;
@@ -47,7 +48,7 @@ public sealed partial class MainWindow
 
     private void OnInsertFigure(object sender, RoutedEventArgs args)
     {
-        if (!CanInsert())
+        if (!CanInsert(supportedInSource: true))
         {
             return;
         }
@@ -64,15 +65,62 @@ public sealed partial class MainWindow
                 return;
             }
 
-            var caption = new TextBox { Header = "Pie de figura", MaxLength = 240 };
-            if (await ConfirmInsert("Insertar figura", caption))
+            var defaults = settings.Figures;
+            var includeCaption = new CheckBox { Content = "Incluir pie de figura", IsChecked = defaults.IncludeCaptionByDefault };
+            var caption = new TextBox { Header = "Pie de figura", MaxLength = 240,
+                Visibility = VisibilityFor(includeCaption.IsChecked == true) };
+            includeCaption.Checked += (_, _) => caption.Visibility = Visibility.Visible;
+            includeCaption.Unchecked += (_, _) => caption.Visibility = Visibility.Collapsed;
+            var form = new StackPanel { Spacing = 8, Children = { includeCaption, caption } };
+            if (!await ConfirmInsert("Insertar figura", form))
             {
-                var path = selected.Path;
-                var captionText = caption.Text;
-                await Task.Run(() => document.InsertFigure(preceding, path, captionText));
-                await AcademicChanged("Figura insertada.");
-                await RevealInsertedFigure();
-                await SaveProjectAssets();
+                return;
+            }
+
+            var captionText = includeCaption.IsChecked == true ? caption.Text : "";
+            var root = SettingsService.FindProjectRoot(projectPath);
+            if (externalLatex && latexDraft is { } source)
+            {
+                if (root is null)
+                {
+                    FileStatus.Text = "Guarda el proyecto para preparar sus figuras.";
+                    if (!await SaveProjectAsync(choosePath: false) || closed)
+                    {
+                        return;
+                    }
+                    root = SettingsService.FindProjectRoot(projectPath);
+                }
+                if (root is null)
+                {
+                    return;
+                }
+                if (!SettingsService.HasMetadataDirectoryAvailable(projectPath))
+                {
+                    await Task.Run(() => document.SaveProject(root, workingTitle, externalSource: source, resources: externalResources));
+                }
+                var externalAsset = await assetStaging.StageAsync(root, selected.Path);
+                var offset = ExternalInsertOffset(source);
+                var updated = await Task.Run(() => document.InsertLatexFigure(source, offset, externalAsset.FullPath,
+                    externalAsset.FileName, captionText, defaults));
+                if (!closed)
+                {
+                    externalResources = root;
+                    UpdateExternalDraft(source, updated, "Figura insertada.");
+                }
+                return;
+            }
+
+            var useProjectStaging = root is not null && SettingsService.HasMetadataDirectoryAvailable(projectPath);
+            var localAsset = useProjectStaging
+                ? await assetStaging.StageAsync(root!, selected.Path)
+                : await assetStaging.StageDraftAsync(selected.Path);
+            await Task.Run(() => document.InsertFigure(preceding, localAsset.FullPath, localAsset.FileName, captionText, defaults));
+            await AcademicChanged("Figura insertada.");
+            await RevealInsertedFigure();
+            await SaveProjectAssets();
+            if (!useProjectStaging && root is not null && !closed)
+            {
+                await assetStaging.StageAsync(root, localAsset.FullPath);
             }
         });
     }

@@ -42,6 +42,7 @@ pub struct Figure<'a> {
     pub pixel_height: u32,
     pub caption: &'a str,
     pub alignment: texsync_ir::FigureAlignment,
+    pub width_percent: Option<u8>,
 }
 
 pub struct Picture {
@@ -477,11 +478,16 @@ fn build_pdf(
         if width == 0.0 || height == 0.0 {
             return Err(invalid("invalid figure dimensions"));
         }
-        let scale = (360.0 / width).min(252.0 / height);
+        let width_limit = figure.width_percent.map_or(360.0, |percent| {
+            (PAGE_WIDTH - 2.0 * MARGIN) * f32::from(percent) / 100.0
+        });
+        let scale = (width_limit / width).min(252.0 / height);
         let (width, height) = (width * scale, height * scale);
         let rows = ((height + 7.0) / LINE_HEIGHT).ceil() as usize;
         let mut caption = Vec::new();
-        builder.wrap(figure.caption, 0, &mut caption);
+        if !figure.caption.is_empty() {
+            builder.wrap(figure.caption, 0, &mut caption);
+        }
         if rows + caption.len() > LINES_PER_PAGE {
             return Err(invalid("figure and caption exceed the page height"));
         }

@@ -3,6 +3,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using TeXSync.Interop;
 
+using TeXSync.Core.Services;
+
 namespace TeXSync.App;
 
 internal enum DocumentView { Visual, Latex, Word, Pdf, PowerPoint }
@@ -40,6 +42,10 @@ public sealed partial class DocumentPane : UserControl
     internal ScrollViewer? CodeScroll { get; set; }
     internal int CodeLineCount { get; set; }
     internal (int FirstLine, int LastLine)? CodeFold { get; set; }
+    internal Guid PaneId { get; } = Guid.NewGuid();
+    internal ulong AppliedRevision { get; set; }
+    internal DocumentChange? PendingEditorChange { get; set; }
+    internal DocumentChange? PendingCodeChange { get; set; }
     internal ulong? WordStoryRevision { get; set; }
     internal string? WordStoryFont { get; set; }
     internal bool WordStoryRuler { get; set; }

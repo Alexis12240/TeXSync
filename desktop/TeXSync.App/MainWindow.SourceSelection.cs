@@ -25,7 +25,7 @@ public sealed partial class MainWindow
     private void LinkSourceSelection(uint start = 0, uint end = 0, uint asset = uint.MaxValue,
         uint row = uint.MaxValue, uint column = 0)
     {
-        if (latexDraft is not null || !panes.Any(pane => pane.View == DocumentView.Latex && pane.Visibility == Visibility.Visible))
+        if (!settings.Editor.SyncTexEnabled || latexDraft is not null || !panes.Any(pane => pane.View == DocumentView.Latex && pane.Visibility == Visibility.Visible))
         {
             return;
         }
@@ -44,7 +44,7 @@ public sealed partial class MainWindow
 
     private void HighlightSourceLine(string source, uint line)
     {
-        if (SourceLineRange(source, line) is { } range)
+        if (settings.Editor.SyncTexEnabled && SourceLineRange(source, line) is { } range)
         {
             HighlightSource(range.Start, range.Length);
         }

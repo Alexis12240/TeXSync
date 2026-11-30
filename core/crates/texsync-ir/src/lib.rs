@@ -15,8 +15,9 @@ pub const PAGE_BREAK: char = '\u{000c}';
 mod academic;
 mod math;
 pub use academic::{
-    AcademicBlock, AcademicItem, FigureAlignment, Formula, ImageFormat, MAX_IMAGE_BYTES, MAX_ITEMS,
-    MAX_MEDIA_BYTES, ProjectionEdit, SUBSCRIPTS, SUPERSCRIPTS,
+    AcademicBlock, AcademicItem, FigureAlignment, FigureFormat, FigurePlacement, Formula,
+    ImageFormat, MAX_IMAGE_BYTES, MAX_ITEMS, MAX_MEDIA_BYTES, ProjectionEdit, SUBSCRIPTS,
+    SUPERSCRIPTS,
 };
 pub use math::{MathAtom, math_label};
 

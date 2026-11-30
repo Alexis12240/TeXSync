@@ -1,0 +1,40 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="DuotonePrimary" Color="#243148"/>
+      <SolidColorBrush x:Key="DuotoneBlue" Color="#2B7CD3"/>
+      <SolidColorBrush x:Key="DuotoneGreen" Color="#107C41"/>
+      <SolidColorBrush x:Key="DuotoneAmber" Color="#D97706"/>
+      <SolidColorBrush x:Key="DuotoneViolet" Color="#7C3AED"/>
+      <SolidColorBrush x:Key="DuotoneRed" Color="#D13438"/>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="DuotonePrimary" Color="#EDF1F8"/>
+      <SolidColorBrush x:Key="DuotoneBlue" Color="#7CB9FF"/>
+      <SolidColorBrush x:Key="DuotoneGreen" Color="#64D89D"/>
+      <SolidColorBrush x:Key="DuotoneAmber" Color="#FFC071"/>
+      <SolidColorBrush x:Key="DuotoneViolet" Color="#CAA6FF"/>
+      <SolidColorBrush x:Key="DuotoneRed" Color="#FF9294"/>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="HighContrast">
+      <SolidColorBrush x:Key="DuotonePrimary" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="DuotoneBlue" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="DuotoneGreen" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="DuotoneAmber" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="DuotoneViolet" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="DuotoneRed" Color="{ThemeResource SystemColorWindowTextColor}"/>
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+  <DataTemplate x:Key="DuotoneIcon24Template">
+    <Viewbox Width="{Binding Size}" Height="{Binding Size}">
+      <Canvas Width="24" Height="24">
+        <Path Data="{Binding SecondaryGeometry}" Fill="{Binding SecondaryBrush}" Opacity="0.30"/>
+        <Path Data="{Binding PrimaryGeometry}" Stroke="{ThemeResource DuotonePrimary}"
+              StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+      </Canvas>
+    </Viewbox>
+  </DataTemplate>
+</ResourceDictionary>

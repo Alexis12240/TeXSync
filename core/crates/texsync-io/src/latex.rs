@@ -11,8 +11,8 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 use crate::{office, storage};
 
 mod compile;
-pub use compile::compile_latex;
 pub(super) use compile::copy_source_graphics;
+pub use compile::{CompileOptions, compile_latex};
 mod edit;
 pub use edit::apply_latex;
 
@@ -24,8 +24,8 @@ const PREAMBLE: &str = concat!(
     "\\begin{document}\n",
     "\\renewcommand{\\figurename}{Figura}\n"
 );
-const FIGURE_START: &str = "\n\n\\begin{figure}[htbp]\n";
-const FIGURE_IMAGE: &str = "\\includegraphics[width=.85\\linewidth]{";
+const FIGURE_START: &str = "\n\n\\begin{figure}[";
+const FIGURE_IMAGE: &str = "\\includegraphics[width=";
 const EQUATION_START: &str = "\n\n\\begin{equation}\n";
 const EQUATION_END: &str = "\n\\end{equation}\n\n";
 
@@ -141,15 +141,16 @@ fn block_source_with_alignment(
             caption,
             bytes,
             alignment,
+            format,
         } => {
-            let name = figure_name(index, bytes);
-            tex.push_str(FIGURE_START);
-            tex.push_str(figure_alignment(align.unwrap_or(*alignment)));
-            tex.push('\n');
-            tex.push_str(FIGURE_IMAGE);
-            write!(tex, "{name}}}\n\\caption{{").expect("writing to a string cannot fail");
-            escape(&mut tex, caption);
-            tex.push_str("}\n\\end{figure}\n\n");
+            let name = figure_name(index, bytes, format.as_ref());
+            write_figure(
+                &mut tex,
+                &name,
+                caption,
+                align.unwrap_or(*alignment),
+                format.as_ref(),
+            );
         }
         AcademicBlock::Equation(formula) => {
             tex.push_str(EQUATION_START);
@@ -345,7 +346,23 @@ pub fn insert_source_block(
                 updated.push_str(&source[end..]);
             }
         }
-        AcademicBlock::Figure { .. } | AcademicBlock::Table(_) => {
+        AcademicBlock::Figure {
+            caption,
+            alignment,
+            format: Some(format),
+            ..
+        } => {
+            let name = format!(".texsync/staging/assets/{}", format.filename);
+            write_figure(&mut updated, &name, caption, *alignment, Some(format));
+            updated.push_str(&source[point..]);
+            if !source[..begin].contains("{graphicx}") {
+                updated.insert_str(
+                    begin - r"\begin{document}".len(),
+                    "\\usepackage{graphicx}\n",
+                );
+            }
+        }
+        AcademicBlock::Figure { format: None, .. } | AcademicBlock::Table(_) => {
             return Err("Este elemento se edita directamente en la fuente LaTeX.");
         }
     }
@@ -424,9 +441,12 @@ fn write_project<W: Write + io::Seek>(document: &Document, output: W) -> io::Res
     let mut archive = ZipWriter::new(output);
     office::write_part(&mut archive, "documento.tex", &latex_source(document))?;
     for (index, item) in document.academic().iter().enumerate() {
-        if let AcademicBlock::Figure { bytes, .. } = &item.block {
+        if let AcademicBlock::Figure { bytes, format, .. } = &item.block {
             archive
-                .start_file(figure_name(index, bytes), SimpleFileOptions::default())
+                .start_file(
+                    figure_name(index, bytes, format.as_ref()),
+                    SimpleFileOptions::default(),
+                )
                 .map_err(office::zip_error)?;
             archive.write_all(bytes)?;
         }
@@ -434,12 +454,71 @@ fn write_project<W: Write + io::Seek>(document: &Document, output: W) -> io::Res
     archive.finish().map_err(office::zip_error)
 }
 
-pub fn figure_name(index: usize, bytes: &[u8]) -> String {
+fn write_figure(
+    tex: &mut String,
+    name: &str,
+    caption: &str,
+    align: FigureAlignment,
+    format: Option<&texsync_ir::FigureFormat>,
+) {
+    tex.push_str(FIGURE_START);
+    if let Some(format) = format {
+        if format.relax_layout_limits {
+            tex.push('!');
+        }
+        for placement in &format.placement {
+            tex.push(match placement {
+                texsync_ir::FigurePlacement::Here => 'h',
+                texsync_ir::FigurePlacement::Top => 't',
+                texsync_ir::FigurePlacement::Bottom => 'b',
+                texsync_ir::FigurePlacement::FloatPage => 'p',
+            });
+        }
+    } else {
+        tex.push_str("htbp");
+    }
+    let width = format.map_or_else(
+        || r".85\linewidth".to_owned(),
+        |f| format!(r"{:.2}\textwidth", f64::from(f.width_percent) / 100.0),
+    );
+    let _ = write!(
+        tex,
+        "]\n{}\n{FIGURE_IMAGE}{width}]{{{name}}}\n",
+        figure_alignment(align)
+    );
+    if !caption.is_empty() || format.is_none() {
+        tex.push_str(r"\caption{");
+        escape(tex, caption);
+        tex.push_str("}\n");
+    }
+    tex.push_str("\\end{figure}\n\n");
+}
+
+pub fn figure_name(
+    index: usize,
+    bytes: &[u8],
+    format: Option<&texsync_ir::FigureFormat>,
+) -> String {
     let ext = match AcademicBlock::image_format(bytes).expect("IR validates figure formats") {
         ImageFormat::Png => "png",
         ImageFormat::Jpeg => "jpg",
     };
-    format!("figuras/figura-{}.{ext}", index + 1)
+    if let Some(format) = format {
+        let (stem, original_ext) = format
+            .filename
+            .rsplit_once('.')
+            .unwrap_or((&format.filename, ""));
+        let name = if original_ext.eq_ignore_ascii_case(ext)
+            || ext == "jpg" && original_ext.eq_ignore_ascii_case("jpeg")
+        {
+            format.filename.clone()
+        } else {
+            format!("{stem}.{ext}")
+        };
+        format!("figuras/{}-{name}", index + 1)
+    } else {
+        format!("figuras/figura-{}.{ext}", index + 1)
+    }
 }
 
 fn escape(tex: &mut String, text: &str) {

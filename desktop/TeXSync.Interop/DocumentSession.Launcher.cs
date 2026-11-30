@@ -14,7 +14,8 @@ public sealed record LatexEngineInfo(LatexEngineAvailability Kind, string? Error
 
 public sealed partial class DocumentSession
 {
-    public LatexCompilation CompileLatexSource(string source, string? project, string? output = null, bool allowLua = false, bool fastPreview = false) =>
+    public LatexCompilation CompileLatexSource(string source, string? project, string? output = null, bool allowLua = false, bool fastPreview = false,
+        string? defaultEngine = null, bool disableSyncTex = false, bool allowDefaultLua = false) =>
         DispatchPayload(new Payload(new CompileLatex
         {
             Source = source,
@@ -23,6 +24,9 @@ public sealed partial class DocumentSession
             Output = output,
             AllowLua = allowLua,
             FastPreview = fastPreview,
+            DefaultEngine = defaultEngine,
+            DisableSynctex = disableSyncTex,
+            AllowDefaultLua = allowDefaultLua,
         }), static response =>
         {
             if (!response.TryGet(out CompiledLatex? compilation))

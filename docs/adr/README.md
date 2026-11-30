@@ -15,10 +15,11 @@ Registra aquí las decisiones sobre contratos FFI, límites entre *crates*, alma
 | [0009](ADR-0009-anclas-de-figuras-desde-word-y-latex.md) | Ampliado por 0018 | `MoveFigure` traduce coordenadas de página a un ancla. También se pueden mover bloques de figura desde LaTeX. |
 | [0010](ADR-0010-edicion-directa-y-formulas-en-vistas.md) | Ampliado por 0011, 0014 y 0018 | Edición directa sobre una revisión del documento y salida de fórmulas a Word y PDF. |
 | [0011](ADR-0011-formulas-compuestas-y-edicion-en-vivo.md) | Vigente | Fórmulas compuestas en la IR y proyección a las vistas y exportadores. |
-| [0012](ADR-0012-carpetas-de-proyecto-y-vistas-enriquecidas.md) | Vigente | Carpetas con marcador `.texsync`, instantánea, fuente LaTeX y figuras. |
+| [0012](ADR-0012-carpetas-de-proyecto-y-vistas-enriquecidas.md) | Ampliado por 0019 | Carpetas con marcador `.texsync`, instantánea, fuente LaTeX y figuras. |
 | [0013](ADR-0013-inicio-y-compilacion-de-fuentes-completas.md) | Ampliado por 0016 y 0017 | Inicio nativo, proyectos recientes y compilación de fuentes LaTeX completas. |
 | [0014](ADR-0014-contenido-de-office-y-tablas.md) | Ampliado por 0018 | Importación del contenido admitido de Office, tablas en la IR y edición de celdas. |
 | [0015](ADR-0015-seleccion-y-edicion-entre-vistas.md) | Vigente | Selección entre vistas, edición de líneas LaTeX, SyncTeX y alineación de figuras. |
-| [0016](ADR-0016-motor-latex-y-preparacion.md) | Vigente | Preparación de TinyTeX-1 para Windows a partir del ejecutable autoextraíble verificado con SHA-256. |
+| [0016](ADR-0016-motor-latex-y-preparacion.md) | Ampliado por 0019 | Preparación de TinyTeX-1 para Windows a partir del ejecutable autoextraíble verificado con SHA-256. |
 | [0017](ADR-0017-compilacion-latex-y-recursos-vinculados.md) | Vigente | Selección de motor, recursos vinculados, paquetes auxiliares y vista rápida LaTeX. |
 | [0018](ADR-0018-edicion-de-hoja-y-reubicacion.md) | Vigente | Edición sobre la hoja, `ReanchorFigure` por desplazamiento UTF-8 y soporte de figuras y tablas en el adaptador PowerPoint. |
+| [0019](ADR-0019-preferencias-y-staging-v3.md) | Vigente | Preferencias de usuario y proyecto, staging de activos y ampliaciones compatibles del ABI v1. |

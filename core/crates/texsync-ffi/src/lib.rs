@@ -467,8 +467,13 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                 compile.source(),
                 compile.resources().map(Path::new),
                 compile.output().map(Path::new),
-                compile.allow_lua(),
-                compile.fast_preview(),
+                texsync_io::CompileOptions {
+                    allow_lua: compile.allow_lua(),
+                    fast_preview: compile.fast_preview(),
+                    default_engine: compile.default_engine(),
+                    disable_synctex: compile.disable_synctex(),
+                    allow_default_lua: compile.allow_default_lua(),
+                },
             )
             .map_err(format_error)?;
             let mut builder = FlatBufferBuilder::new();

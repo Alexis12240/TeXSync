@@ -1,8 +1,10 @@
+using Microsoft.Graphics.Canvas;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Windows.Storage.Pickers;
 using TeXSync.Interop;
+using TeXSync.Core.Models;
 using Windows.Data.Pdf;
 using Windows.Storage.Streams;
 
@@ -400,6 +402,8 @@ public sealed partial class MainWindow
         {
             return;
         }
+        var paper = paperBackground.Color;
+        var foreground = paperInk.Color;
         try
         {
             using var page = document.GetPage((uint)number);
@@ -407,8 +411,37 @@ public sealed partial class MainWindow
             await page.RenderToStreamAsync(stream, new PdfPageRenderOptions { DestinationWidth = 1250 });
             var bitmap = new BitmapImage();
             stream.Seek(0);
-            await bitmap.SetSourceAsync(stream);
-            if (!closed && pane.ExternalDocument == document &&
+            if (darkTheme && !keepWhitePaper)
+            {
+                using var tinted = new InMemoryRandomAccessStream();
+                using var canvasImage = await CanvasBitmap.LoadAsync(CanvasDevice.GetSharedDevice(), stream);
+                var colors = canvasImage.GetPixelColors();
+                await Task.Run(() =>
+                {
+                    for (var index = 0; index < colors.Length; index++)
+                    {
+                        var color = colors[index];
+                        var max = Math.Max(color.R, Math.Max(color.G, color.B));
+                        var min = Math.Min(color.R, Math.Min(color.G, color.B));
+                        var neutrality = Math.Clamp((44 - (max - min)) / 44f, 0, 1);
+                        var brightness = (color.R * .2126f + color.G * .7152f + color.B * .0722f) / 255f;
+                        byte Tint(byte original, byte ink, byte sheet) =>
+                            (byte)Math.Clamp(original + neutrality * (ink + brightness * (sheet - ink) - original), 0, 255);
+                        colors[index] = Windows.UI.Color.FromArgb(color.A, Tint(color.R, foreground.R, paper.R),
+                            Tint(color.G, foreground.G, paper.G), Tint(color.B, foreground.B, paper.B));
+                    }
+                });
+                canvasImage.SetPixelColors(colors);
+                await canvasImage.SaveAsync(tinted, CanvasBitmapFileFormat.Png);
+                tinted.Seek(0);
+                await bitmap.SetSourceAsync(tinted);
+            }
+            else
+            {
+                await bitmap.SetSourceAsync(stream);
+            }
+            if (!closed && pane.ExternalDocument == document && paper == paperBackground.Color &&
+                foreground == paperInk.Color &&
                 pane.ExternalImages.TryGetValue(image, out var current) && current == number)
             {
                 image.Source = bitmap;
@@ -426,20 +459,30 @@ public sealed partial class MainWindow
     private async Task<LatexCompilation?> CompileExternalAsync(string source, string? resources, string? output,
         bool luaEnabled, bool fastPreview, int generation)
     {
+        var defaultEngine = settings.Latex.DefaultEngine switch
+        {
+            LatexEngine.PdfLatex => "pdflatex",
+            LatexEngine.XeLatex => "xelatex",
+            LatexEngine.LuaLatex => "lualatex",
+            _ => throw new InvalidOperationException("Motor LaTeX no compatible."),
+        };
+        var disableSyncTex = !settings.Editor.SyncTexEnabled;
+        var allowDefaultLua = settings.Latex.LuaLatexConsentGranted;
         var installedThisRun = new HashSet<string>(StringComparer.Ordinal);
         while (!closed && compilationGeneration == generation && latexDraft == source)
         {
             var result = await Task.Run(() =>
             {
                 using var engine = new DocumentSession();
-                return engine.CompileLatexSource(source, resources, output, luaEnabled, fastPreview);
+                return engine.CompileLatexSource(source, resources, output, luaEnabled, fastPreview,
+                    defaultEngine, disableSyncTex, allowDefaultLua);
             });
             if (closed || compilationGeneration != generation || latexDraft != source)
             {
                 return null;
             }
             if (result.PackageFile is not { } package || failedAutomaticPackages.Contains(package) ||
-                latexEngine is { CanInstallPackages: false })
+                detectedDistribution is not { HasPackageManager: true } distribution)
             {
                 return result;
             }
@@ -457,20 +500,14 @@ public sealed partial class MainWindow
                     RefreshExternalPreview(pane);
                 }
             }
-            var prepared = await Task.Run(() =>
+            try
             {
-                using var engine = new DocumentSession();
-                return engine.InstallLatexPackage(package);
-            });
-            if (closed || compilationGeneration != generation)
-            {
-                return null;
+                await distributions.InstallMissingFileAsync(distribution, package);
             }
-            latexEngine = prepared;
-            if (prepared.Error is { } error)
+            catch (Exception error)
             {
                 failedAutomaticPackages.Add(package);
-                return result with { Detail = $"{result.Detail} {error}" };
+                return result with { Detail = $"{result.Detail} {error.Message}" };
             }
         }
         return null;

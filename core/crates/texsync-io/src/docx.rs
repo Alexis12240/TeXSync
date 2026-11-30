@@ -218,6 +218,7 @@ pub(super) fn write_docx<W: Write + Seek>(document: &Document, output: W) -> io:
                 caption,
                 bytes,
                 alignment,
+                ..
             } => {
                 let id = assets.len() + 1;
                 let extension = match AcademicBlock::image_format(bytes) {

@@ -1,12 +1,14 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using TeXSync.Interop;
+using TeXSync.Core.Services;
 
 namespace TeXSync.App;
 
 public sealed partial class MainWindow
 {
     private LatexEngineInfo? latexEngine;
+    private LatexDistribution? detectedDistribution;
     private bool checkingEngine;
     private bool preparingEngine;
     private string? missingLatexPackage;
@@ -27,14 +29,9 @@ public sealed partial class MainWindow
         try
         {
             RefreshEngineActions();
-            latexEngine = await Task.Run(() =>
-            {
-                using var session = new DocumentSession();
-                return session.CheckLatexEngine();
-            });
-            engineIssue = latexEngine.Error;
+            SetEngineStatus(await distributions.DetectAsync());
         }
-        catch (InvalidOperationException error)
+        catch (Exception error)
         {
             engineIssue = error.Message;
         }
@@ -71,12 +68,15 @@ public sealed partial class MainWindow
         try
         {
             RefreshEngineActions();
-            latexEngine = await Task.Run(() =>
+            if (packageFile is null)
             {
-                using var session = new DocumentSession();
-                return packageFile is null ? session.InstallLatexEngine() : session.InstallLatexPackage(packageFile);
-            });
-            engineIssue = latexEngine.Error;
+                await distributions.ManageTinyTeXAsync(TinyTeXOperation.Install);
+            }
+            else if (detectedDistribution is { } found)
+            {
+                await distributions.InstallMissingFileAsync(found, packageFile);
+            }
+            SetEngineStatus(await distributions.DetectAsync());
             if (!closed && engineIssue is null)
             {
                 FileStatus.Text = packageFile is null ? "Motor LaTeX listo." : "Paquete agregado.";
@@ -92,7 +92,7 @@ public sealed partial class MainWindow
                 FileStatus.Text = engineIssue;
             }
         }
-        catch (InvalidOperationException error)
+        catch (Exception error)
         {
             engineIssue = error.Message;
             if (!closed)
@@ -113,6 +113,17 @@ public sealed partial class MainWindow
             latexSyncTimer?.Stop();
             await CompileDraft();
         }
+    }
+
+    private void SetEngineStatus(LatexDistribution? distribution)
+    {
+        detectedDistribution = distribution;
+        latexEngine = new LatexEngineInfo(distribution is null ? LatexEngineAvailability.Missing :
+            distribution.Managed ? LatexEngineAvailability.Managed : LatexEngineAvailability.Existing,
+            null, distribution?.HasPackageManager == true);
+        engineIssue = null;
+        RefreshEngineActions();
+        ScheduleLatexReview();
     }
 
     private void RefreshEngineActions()

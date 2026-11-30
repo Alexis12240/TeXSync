@@ -3237,6 +3237,10 @@ pub mod te_xsync {
             pub const VT_IMAGE: flatbuffers::VOffsetT = 16;
             pub const VT_PUBLICATION: flatbuffers::VOffsetT = 18;
             pub const VT_IDENTIFIER: flatbuffers::VOffsetT = 20;
+            pub const VT_FIGURE_FILENAME: flatbuffers::VOffsetT = 22;
+            pub const VT_FIGURE_WIDTH_PERCENT: flatbuffers::VOffsetT = 24;
+            pub const VT_FIGURE_ALIGNMENT: flatbuffers::VOffsetT = 26;
+            pub const VT_FIGURE_PLACEMENT: flatbuffers::VOffsetT = 28;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -3253,6 +3257,12 @@ pub mod te_xsync {
                 args: &'args InsertAcademicArgs<'args>,
             ) -> flatbuffers::WIPOffset<InsertAcademic<'bldr>> {
                 let mut builder = InsertAcademicBuilder::new(_fbb);
+                if let Some(x) = args.figure_placement {
+                    builder.add_figure_placement(x);
+                }
+                if let Some(x) = args.figure_filename {
+                    builder.add_figure_filename(x);
+                }
                 if let Some(x) = args.identifier {
                     builder.add_identifier(x);
                 }
@@ -3275,6 +3285,8 @@ pub mod te_xsync {
                     builder.add_primary(x);
                 }
                 builder.add_position(args.position);
+                builder.add_figure_alignment(args.figure_alignment);
+                builder.add_figure_width_percent(args.figure_width_percent);
                 builder.add_kind(args.kind);
                 builder.finish()
             }
@@ -3381,6 +3393,55 @@ pub mod te_xsync {
                     )
                 }
             }
+            #[inline]
+            pub fn figure_filename(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        InsertAcademic::VT_FIGURE_FILENAME,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn figure_width_percent(&self) -> u8 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u8>(InsertAcademic::VT_FIGURE_WIDTH_PERCENT, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn figure_alignment(&self) -> FigureAlignment {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<FigureAlignment>(
+                            InsertAcademic::VT_FIGURE_ALIGNMENT,
+                            Some(FigureAlignment::Center),
+                        )
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn figure_placement(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        InsertAcademic::VT_FIGURE_PLACEMENT,
+                        None,
+                    )
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for InsertAcademic<'_> {
@@ -3428,6 +3489,26 @@ pub mod te_xsync {
                         Self::VT_IDENTIFIER,
                         false,
                     )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "figure_filename",
+                        Self::VT_FIGURE_FILENAME,
+                        false,
+                    )?
+                    .visit_field::<u8>(
+                        "figure_width_percent",
+                        Self::VT_FIGURE_WIDTH_PERCENT,
+                        false,
+                    )?
+                    .visit_field::<FigureAlignment>(
+                        "figure_alignment",
+                        Self::VT_FIGURE_ALIGNMENT,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "figure_placement",
+                        Self::VT_FIGURE_PLACEMENT,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -3442,6 +3523,10 @@ pub mod te_xsync {
             pub image: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, u8>>>,
             pub publication: Option<flatbuffers::WIPOffset<&'a str>>,
             pub identifier: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub figure_filename: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub figure_width_percent: u8,
+            pub figure_alignment: FigureAlignment,
+            pub figure_placement: Option<flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for InsertAcademicArgs<'a> {
             #[inline]
@@ -3456,6 +3541,10 @@ pub mod te_xsync {
                     image: None,
                     publication: None,
                     identifier: None,
+                    figure_filename: None,
+                    figure_width_percent: 0,
+                    figure_alignment: FigureAlignment::Center,
+                    figure_placement: None,
                 }
             }
         }
@@ -3525,6 +3614,42 @@ pub mod te_xsync {
                 );
             }
             #[inline]
+            pub fn add_figure_filename(
+                &mut self,
+                figure_filename: flatbuffers::WIPOffset<&'b str>,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    InsertAcademic::VT_FIGURE_FILENAME,
+                    figure_filename,
+                );
+            }
+            #[inline]
+            pub fn add_figure_width_percent(&mut self, figure_width_percent: u8) {
+                self.fbb_.push_slot::<u8>(
+                    InsertAcademic::VT_FIGURE_WIDTH_PERCENT,
+                    figure_width_percent,
+                    0,
+                );
+            }
+            #[inline]
+            pub fn add_figure_alignment(&mut self, figure_alignment: FigureAlignment) {
+                self.fbb_.push_slot::<FigureAlignment>(
+                    InsertAcademic::VT_FIGURE_ALIGNMENT,
+                    figure_alignment,
+                    FigureAlignment::Center,
+                );
+            }
+            #[inline]
+            pub fn add_figure_placement(
+                &mut self,
+                figure_placement: flatbuffers::WIPOffset<&'b str>,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    InsertAcademic::VT_FIGURE_PLACEMENT,
+                    figure_placement,
+                );
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> InsertAcademicBuilder<'a, 'b, A> {
@@ -3554,6 +3679,10 @@ pub mod te_xsync {
                 ds.field("image", &self.image());
                 ds.field("publication", &self.publication());
                 ds.field("identifier", &self.identifier());
+                ds.field("figure_filename", &self.figure_filename());
+                ds.field("figure_width_percent", &self.figure_width_percent());
+                ds.field("figure_alignment", &self.figure_alignment());
+                ds.field("figure_placement", &self.figure_placement());
                 ds.finish()
             }
         }
@@ -8048,6 +8177,9 @@ pub mod te_xsync {
             pub const VT_OUTPUT: flatbuffers::VOffsetT = 8;
             pub const VT_ALLOW_LUA: flatbuffers::VOffsetT = 10;
             pub const VT_FAST_PREVIEW: flatbuffers::VOffsetT = 12;
+            pub const VT_DEFAULT_ENGINE: flatbuffers::VOffsetT = 14;
+            pub const VT_DISABLE_SYNCTEX: flatbuffers::VOffsetT = 16;
+            pub const VT_ALLOW_DEFAULT_LUA: flatbuffers::VOffsetT = 18;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -8064,6 +8196,9 @@ pub mod te_xsync {
                 args: &'args CompileLatexArgs<'args>,
             ) -> flatbuffers::WIPOffset<CompileLatex<'bldr>> {
                 let mut builder = CompileLatexBuilder::new(_fbb);
+                if let Some(x) = args.default_engine {
+                    builder.add_default_engine(x);
+                }
                 if let Some(x) = args.output {
                     builder.add_output(x);
                 }
@@ -8073,6 +8208,8 @@ pub mod te_xsync {
                 if let Some(x) = args.source {
                     builder.add_source(x);
                 }
+                builder.add_allow_default_lua(args.allow_default_lua);
+                builder.add_disable_synctex(args.disable_synctex);
                 builder.add_fast_preview(args.fast_preview);
                 builder.add_allow_lua(args.allow_lua);
                 builder.finish()
@@ -8131,6 +8268,40 @@ pub mod te_xsync {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn default_engine(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        CompileLatex::VT_DEFAULT_ENGINE,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn disable_synctex(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(CompileLatex::VT_DISABLE_SYNCTEX, Some(false))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn allow_default_lua(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(CompileLatex::VT_ALLOW_DEFAULT_LUA, Some(false))
+                        .unwrap()
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for CompileLatex<'_> {
@@ -8158,6 +8329,13 @@ pub mod te_xsync {
                     )?
                     .visit_field::<bool>("allow_lua", Self::VT_ALLOW_LUA, false)?
                     .visit_field::<bool>("fast_preview", Self::VT_FAST_PREVIEW, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "default_engine",
+                        Self::VT_DEFAULT_ENGINE,
+                        false,
+                    )?
+                    .visit_field::<bool>("disable_synctex", Self::VT_DISABLE_SYNCTEX, false)?
+                    .visit_field::<bool>("allow_default_lua", Self::VT_ALLOW_DEFAULT_LUA, false)?
                     .finish();
                 Ok(())
             }
@@ -8168,6 +8346,9 @@ pub mod te_xsync {
             pub output: Option<flatbuffers::WIPOffset<&'a str>>,
             pub allow_lua: bool,
             pub fast_preview: bool,
+            pub default_engine: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub disable_synctex: bool,
+            pub allow_default_lua: bool,
         }
         impl<'a> Default for CompileLatexArgs<'a> {
             #[inline]
@@ -8178,6 +8359,9 @@ pub mod te_xsync {
                     output: None,
                     allow_lua: false,
                     fast_preview: false,
+                    default_engine: None,
+                    disable_synctex: false,
+                    allow_default_lua: false,
                 }
             }
         }
@@ -8215,6 +8399,29 @@ pub mod te_xsync {
                     .push_slot::<bool>(CompileLatex::VT_FAST_PREVIEW, fast_preview, false);
             }
             #[inline]
+            pub fn add_default_engine(&mut self, default_engine: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    CompileLatex::VT_DEFAULT_ENGINE,
+                    default_engine,
+                );
+            }
+            #[inline]
+            pub fn add_disable_synctex(&mut self, disable_synctex: bool) {
+                self.fbb_.push_slot::<bool>(
+                    CompileLatex::VT_DISABLE_SYNCTEX,
+                    disable_synctex,
+                    false,
+                );
+            }
+            #[inline]
+            pub fn add_allow_default_lua(&mut self, allow_default_lua: bool) {
+                self.fbb_.push_slot::<bool>(
+                    CompileLatex::VT_ALLOW_DEFAULT_LUA,
+                    allow_default_lua,
+                    false,
+                );
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> CompileLatexBuilder<'a, 'b, A> {
@@ -8240,6 +8447,9 @@ pub mod te_xsync {
                 ds.field("output", &self.output());
                 ds.field("allow_lua", &self.allow_lua());
                 ds.field("fast_preview", &self.fast_preview());
+                ds.field("default_engine", &self.default_engine());
+                ds.field("disable_synctex", &self.disable_synctex());
+                ds.field("allow_default_lua", &self.allow_default_lua());
                 ds.finish()
             }
         }

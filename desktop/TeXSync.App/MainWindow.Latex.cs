@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using TeXSync.Core.Services;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
@@ -67,14 +68,13 @@ public sealed partial class MainWindow
             UpdateCodeActions(pane);
         }
         latexSyncTimer?.Stop();
-        if (latexDraft is null || showExample)
+        if (latexDraft is null || showExample || externalLatex && !settings.Editor.AutoCompile)
         {
             return;
         }
         if (latexSyncTimer is null)
         {
             latexSyncTimer = DispatcherQueue.CreateTimer();
-            latexSyncTimer.Interval = TimeSpan.FromMilliseconds(350);
             latexSyncTimer.IsRepeating = false;
             latexSyncTimer.Tick += (_, _) => _ = RunWindowAction(async () =>
             {
@@ -82,7 +82,7 @@ public sealed partial class MainWindow
                 {
                     return;
                 }
-                if (fileOperation || closePrompt || preparingEngine || settingsOverlay is not null)
+                if (fileOperation || closePrompt || preparingEngine)
                 {
                     latexSyncTimer.Start();
                     return;
@@ -103,12 +103,14 @@ public sealed partial class MainWindow
                         latexSyncError = error.Message;
                     }
                 });
-                if (!closed && latexSyncError is not null && latexDraft is { } draft && IsCompleteSource(draft))
+                if (!closed && settings.Editor.AutoCompile && latexSyncError is not null &&
+                    latexDraft is { } draft && IsCompleteSource(draft))
                 {
                     await CompileDraft();
                 }
             });
         }
+        latexSyncTimer.Interval = TimeSpan.FromMilliseconds(settings.Editor.AutoCompileDelayMs);
         latexSyncTimer.Start();
     }
 
@@ -139,8 +141,14 @@ public sealed partial class MainWindow
         RefreshFind(pane, reveal: false);
     }
 
-    private void SetCodeText(DocumentPane pane, string source)
+    private void SetCodeText(DocumentPane pane, string source, DocumentChange? update = null)
     {
+        var stamp = update ?? syncCoordinator.Publish(Guid.Empty);
+        if (!syncCoordinator.ShouldApply(stamp, pane.PaneId, pane.AppliedRevision))
+        {
+            return;
+        }
+        pane.AppliedRevision = stamp.Revision;
         var projected = WithLf(source);
         var previous = CodeText(pane);
         if (previous == projected)
@@ -153,6 +161,7 @@ public sealed partial class MainWindow
         ClearCodeFold(pane);
         // WinUI can raise TextChanged after the assignment has returned.
         pane.PendingCodeProjection = projected;
+        pane.PendingCodeChange = stamp with { OriginPaneId = pane.PaneId };
         pane.LastColoredSource = null;
         var readOnly = pane.Code.IsReadOnly;
         var maintainSelection = pane.Code.FocusState != FocusState.Unfocused || lastCodeWriter == pane;
@@ -224,7 +233,9 @@ public sealed partial class MainWindow
         RefreshLineNumbers(pane, text);
         var projected = pane.PendingCodeProjection;
         pane.PendingCodeProjection = null;
-        if (projected == text || showExample)
+        var echo = IsProjectionEcho(pane, pane.PendingCodeChange, projected, text);
+        pane.PendingCodeChange = null;
+        if (echo || showExample)
         {
             return;
         }
@@ -243,12 +254,14 @@ public sealed partial class MainWindow
         lastCodeEdit = now;
         codeRedo.Clear();
         latexDraft = text == codeBase ? null : text;
+        var change = syncCoordinator.Publish(pane.PaneId);
+        pane.AppliedRevision = change.Revision;
         ColorCode(pane, text);
         foreach (var other in panes)
         {
             if (other != pane && other.View == DocumentView.Latex)
             {
-                SetCodeText(other, text);
+                SetCodeText(other, text, change);
             }
             UpdateCodeActions(other);
         }

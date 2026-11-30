@@ -35,23 +35,23 @@ public sealed partial class MainWindow
     private void ScheduleAutoSave()
     {
         autoSaveTimer?.Stop();
-        if (!autoSaveEnabled || closed || showExample || !projectChanged || projectPath is null || latexDraft is not null)
+        if (!autoSaveEnabled || closed || showExample || !ProjectHasUnsavedChanges || projectPath is null)
         {
             return;
         }
         if (autoSaveTimer is null)
         {
             autoSaveTimer = DispatcherQueue.CreateTimer();
-            autoSaveTimer.Interval = TimeSpan.FromMilliseconds(1200);
             autoSaveTimer.IsRepeating = false;
             autoSaveTimer.Tick += (_, _) => _ = RunWindowAction(AutoSaveProjectAsync);
         }
+        autoSaveTimer.Interval = TimeSpan.FromSeconds(settings.Storage.AutoSaveSeconds);
         autoSaveTimer.Start();
     }
 
     private async Task AutoSaveProjectAsync()
     {
-        if (!autoSaveEnabled || closed || showExample || !projectChanged || projectPath is null || latexDraft is not null)
+        if (!autoSaveEnabled || closed || showExample || !ProjectHasUnsavedChanges || projectPath is null)
         {
             return;
         }
@@ -263,6 +263,7 @@ public sealed partial class MainWindow
             if (!asTemplate)
             {
                 projectPath = folder;
+                ReloadSettings();
                 savedExternalSource = latexDraft;
                 projectChanged = false;
                 RememberWorkspace(folder, workingTitle, "Fuente LaTeX completa");
@@ -309,6 +310,7 @@ public sealed partial class MainWindow
             return true;
         }
         projectPath = path;
+        ReloadSettings();
         savedExternalSource = externalLatex ? latexDraft : null;
         RememberWorkspace(path, workingTitle, externalLatex ? "Fuente LaTeX completa" : document.Render(640).Text);
         projectChanged = false;

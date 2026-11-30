@@ -4,12 +4,14 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.Windows.Storage.Pickers;
 using TeXSync.Interop;
+using TeXSync.Core.Services;
 
 namespace TeXSync.App;
 
 public sealed partial class MainWindow : Window
 {
     private DocumentSession document = new();
+    private readonly DocumentSyncCoordinator syncCoordinator = new();
     private DocumentPane[] panes = [];
     private DocumentPane? activeEditor;
     private bool closed;
@@ -37,9 +39,9 @@ public sealed partial class MainWindow : Window
         commentsOpen = false;
         commentsChosen = true;
         UpdateSidebars();
+        ReloadSettings();
         SetDefaultViews();
         ApplyLayout(LayoutMode.Split);
-        ApplyWindowTheme();
         Root.Loaded += OnLaunchWindow;
 
         void OnLaunchWindow(object sender, RoutedEventArgs args)
@@ -209,7 +211,9 @@ public sealed partial class MainWindow : Window
         var text = WithLf(pane.Editor.Text);
         var projected = pane.PendingEditorProjection;
         pane.PendingEditorProjection = null;
-        if (projected == text || showExample)
+        var echo = IsProjectionEcho(pane, pane.PendingEditorChange, projected, text);
+        pane.PendingEditorChange = null;
+        if (echo || showExample)
         {
             return;
         }
@@ -224,15 +228,25 @@ public sealed partial class MainWindow : Window
     private void UpdateEditors(string text, DocumentPane? source = null)
     {
         text = WithLf(text);
+        var change = syncCoordinator.Publish((source ?? previewEditingPane ?? activeEditor)?.PaneId ?? Guid.Empty);
         foreach (var pane in panes)
         {
+            if (!syncCoordinator.ShouldApply(change, pane.PaneId, pane.AppliedRevision))
+            {
+                continue;
+            }
+            pane.AppliedRevision = change.Revision;
             if (pane != source && WithLf(pane.Editor.Text) != text)
             {
+                pane.PendingEditorChange = change with { OriginPaneId = pane.PaneId };
                 pane.PendingEditorProjection = text;
                 pane.Editor.Text = text;
             }
         }
     }
+
+    private bool IsProjectionEcho(DocumentPane pane, DocumentChange? change, string? projected, string current) =>
+        projected == current && change is { } stamp && syncCoordinator.IsEcho(stamp, pane.PaneId, pane.AppliedRevision);
 
     private static string WithLf(string text) =>
         text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
@@ -357,14 +371,18 @@ public sealed partial class MainWindow : Window
         ClearExternalCompilation();
         latexDraft = null;
         ResetCodeHistory();
+        syncCoordinator.Reset();
         foreach (var pane in panes)
         {
             pane.WordStoryRevision = null;
-            pane.PendingCodeProjection = null;
+            pane.AppliedRevision = 0;
+            pane.PendingCodeProjection = pane.PendingEditorProjection = null;
+            pane.PendingCodeChange = pane.PendingEditorChange = null;
             pane.LastColoredSource = null;
             pane.CodeTargetPath = null;
         }
         projectPath = path;
+        ReloadSettings();
         if (path is not null)
         {
             RememberWorkspace(path, title, text);
@@ -575,6 +593,7 @@ public sealed partial class MainWindow : Window
     private void OnClosed(object sender, WindowEventArgs args)
     {
         closed = true;
+        settingsWindow?.Close();
         var renderingPdf = panes.Any(pane => pane.PdfPreviewCancellation is not null);
         try
         {
@@ -598,6 +617,7 @@ public sealed partial class MainWindow : Window
             finally
             {
                 textFormat.Dispose();
+                assetStaging.Dispose();
             }
         }
         catch (Exception error)

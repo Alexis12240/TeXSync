@@ -2,12 +2,13 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using TeXSync.Interop;
+using TeXSync.Core.Models;
 
 namespace TeXSync.App;
 
 public sealed partial class MainWindow
 {
-    private sealed record ReviewRequest(string Source, string Language, string? GrammarJar);
+    private sealed record ReviewRequest(string Source, string Language, string? GrammarJar, bool CheckTex, string? ChktexExecutable, ChktexSeverity Severity);
     private sealed record ReviewNotice(string Tool, LatexDiagnostic Diagnostic);
     private DispatcherQueueTimer? reviewTimer;
     private ReviewRequest? reviewRequested;
@@ -24,7 +25,9 @@ public sealed partial class MainWindow
         var source = pane is null || !reviewEnabled ? null : showExample ? ExampleLatex() : latexDraft ?? codeBase;
         var jar = Environment.GetEnvironmentVariable("TEXSYNC_TEXTIDOTE_JAR");
         var request = source is null ? null
-            : new ReviewRequest(source, reviewLanguage == 1 ? "en" : "es", string.IsNullOrWhiteSpace(jar) ? null : jar);
+            : new ReviewRequest(source, reviewLanguage == 1 ? "en" : "es", string.IsNullOrWhiteSpace(jar) ? null : jar,
+                settings.Latex.ChktexEnabled, detectedDistribution?.ChktexVersion is not null
+                    ? detectedDistribution.Bin + "\\chktex.exe" : null, settings.Latex.ChktexSeverity);
         if (request != reviewRequested)
         {
             reviewRequested = request;
@@ -100,7 +103,7 @@ public sealed partial class MainWindow
     private static (bool Available, List<ReviewNotice> Notices) ReviewSource(ReviewRequest request)
     {
         var notices = new List<ReviewNotice>();
-        var available = Read("ChkTeX", null);
+        var available = request.CheckTex && Read(request.Severity == ChktexSeverity.Error ? "ChkTeX · Error" : "ChkTeX", null);
         if (request.GrammarJar is { } jar)
         {
             available |= Read("TeXtidote", jar);
@@ -112,7 +115,7 @@ public sealed partial class MainWindow
         {
             try
             {
-                var report = DocumentSession.ReviewLatexSource(request.Source, null, jarPath, request.Language);
+                var report = DocumentSession.ReviewLatexSource(request.Source, jarPath is null ? request.ChktexExecutable : null, jarPath, request.Language);
                 notices.AddRange(report.Select(notice => new ReviewNotice(tool, notice)));
                 return true;
             }

@@ -32,7 +32,7 @@ public sealed partial class MainWindow
         var field = new TextBox
         {
             AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Text = value, FontSize = fontSize,
-            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(FontReference(writingFont)),
+            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily(writingFont),
             Foreground = paperInk, Background = paperBackground, BorderBrush = paperAccent,
             Padding = new Thickness(4, 0, 4, 0), MinHeight = 0, MinWidth = 0,
             RequestedTheme = darkTheme && !keepWhitePaper ? ElementTheme.Dark : ElementTheme.Light,

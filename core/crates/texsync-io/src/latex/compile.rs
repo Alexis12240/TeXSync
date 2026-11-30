@@ -42,22 +42,36 @@ impl Compilation {
     }
 }
 
+#[derive(Default)]
+pub struct CompileOptions<'a> {
+    pub allow_lua: bool,
+    pub fast_preview: bool,
+    pub default_engine: Option<&'a str>,
+    pub disable_synctex: bool,
+    pub allow_default_lua: bool,
+}
+
 pub fn compile_latex(
     source: &str,
     resources: Option<&Path>,
     output: Option<&Path>,
-    allow_lua: bool,
-    fast_preview: bool,
+    options: CompileOptions<'_>,
 ) -> io::Result<Compilation> {
     if source.len() > MAX_TEX {
         return Err(invalid("El código supera el límite de compilación."));
     }
 
-    let program = match compiler(source) {
+    let requested = match compiler(source) {
         Ok(program) => program,
         Err(detail) => return Ok(Compilation::failure(detail)),
     };
-    if program == "lualatex" && !allow_lua {
+    let program = requested.or(options.default_engine).unwrap_or("pdflatex");
+    if !matches!(program, "pdflatex" | "xelatex" | "lualatex") {
+        return Err(invalid("Motor LaTeX no compatible."));
+    }
+    if program == "lualatex"
+        && !(options.allow_lua || requested.is_none() && options.allow_default_lua)
+    {
         let mut result = Compilation::failure(
             "Esta fuente pide LuaLaTeX. Si confías en el documento, habilítalo para actualizar la vista en esta sesión.",
         );
@@ -97,7 +111,11 @@ pub fn compile_latex(
             "-interaction=nonstopmode",
             "-halt-on-error",
             "-file-line-error",
-            "-synctex=-1",
+            if options.disable_synctex {
+                "-synctex=0"
+            } else {
+                "-synctex=-1"
+            },
             "documento-externo.tex",
         ])
         .env("openin_any", "p")
@@ -126,7 +144,11 @@ pub fn compile_latex(
     ]
     .iter()
     .any(|command| source.contains(command));
-    let passes = if references && !fast_preview { 2 } else { 1 };
+    let passes = if references && !options.fast_preview {
+        2
+    } else {
+        1
+    };
     for _ in 0..passes {
         let stdout = File::create(&transcript)?;
         command.stderr(stdout.try_clone()?).stdout(stdout);
@@ -204,7 +226,7 @@ pub fn compile_latex(
             "Vista previa con recursos faltantes: {}. Vincula la carpeta que contiene esos archivos.",
             missing_graphics_summary(&missing)
         )
-    } else if references && fast_preview {
+    } else if references && options.fast_preview {
         "Vista rápida. Usa Compilar para actualizar las referencias cruzadas.".into()
     } else {
         String::new()
@@ -316,7 +338,7 @@ fn missing_graphics_summary(missing: &[String]) -> String {
     }
 }
 
-fn compiler(source: &str) -> Result<&'static str, String> {
+fn compiler(source: &str) -> Result<Option<&'static str>, String> {
     for line in source.trim_start_matches('\u{feff}').lines().take(32) {
         let line = line.trim_start();
         if !line.is_empty() && !line.starts_with('%') {
@@ -337,13 +359,13 @@ fn compiler(source: &str) -> Result<&'static str, String> {
             continue;
         }
         return match value.trim().to_ascii_lowercase().as_str() {
-            "pdflatex" => Ok("pdflatex"),
-            "xelatex" => Ok("xelatex"),
-            "lualatex" | "luahblatex" => Ok("lualatex"),
+            "pdflatex" => Ok(Some("pdflatex")),
+            "xelatex" => Ok(Some("xelatex")),
+            "lualatex" | "luahblatex" => Ok(Some("lualatex")),
             _ => Err("La directiva % !TeX program especifica un motor no compatible.".into()),
         };
     }
-    Ok("pdflatex")
+    Ok(None)
 }
 
 fn missing_package(log: &str) -> Option<&str> {
@@ -667,17 +689,20 @@ mod tests {
     #[test]
     fn selects_only_supported_header_directives_and_requires_lua_consent() {
         let source = "% !TeX program = LuaLaTeX\r\n\\documentclass{article}";
-        assert_eq!(compiler(source).unwrap(), "lualatex");
+        assert_eq!(compiler(source).unwrap(), Some("lualatex"));
         assert!(
-            compile_latex(source, None, None, false, false)
+            compile_latex(source, None, None, CompileOptions::default())
                 .unwrap()
                 .needs_lua_consent
         );
-        assert_eq!(compiler("% !TEX program = xelatex").unwrap(), "xelatex");
+        assert_eq!(
+            compiler("% !TEX program = xelatex").unwrap(),
+            Some("xelatex")
+        );
         assert!(compiler("% !TeX program = cmd.exe").is_err());
         assert_eq!(
             compiler("\\documentclass{article}\n% !TEX program = xelatex").unwrap(),
-            "pdflatex"
+            None
         );
     }
 
@@ -780,8 +805,10 @@ Texto de prueba.
             &fs::read_to_string(&source).unwrap(),
             source.parent(),
             None,
-            true,
-            false,
+            CompileOptions {
+                allow_lua: true,
+                ..CompileOptions::default()
+            },
         )
         .unwrap();
         assert!(result.pdf.is_some(), "{}", result.detail);
@@ -821,7 +848,7 @@ A \arrow[r, "f"] \arrow[dr, "g"'] \& B \arrow[d, "h"]\\
 \end{multicols}
 \end{document}
 "#;
-        let result = compile_latex(source, None, None, false, false).unwrap();
+        let result = compile_latex(source, None, None, CompileOptions::default()).unwrap();
         assert!(result.pdf.is_some(), "{}", result.detail);
         assert!(result.detail.contains("diagram.jpg"));
         assert!(

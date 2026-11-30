@@ -262,6 +262,7 @@ pub(super) fn read_figure(
         caption,
         bytes,
         alignment: Default::default(),
+        format: None,
     }))
 }
 

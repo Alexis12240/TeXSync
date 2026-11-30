@@ -451,7 +451,7 @@ public sealed partial class MainWindow
         {
             UpdateWordEditingActions(pane);
             var fonts = new[] { "Georgia", "Cambria", "Arial", "Times New Roman", "Aptos", writingFont }
-                .Concat(fontReferences.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                .Concat(downloadedFonts).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             if (pane.WordEditingFont.ItemsSource is not string[] previous || !previous.SequenceEqual(fonts))
             {
                 pane.WordEditingFont.ItemsSource = fonts;

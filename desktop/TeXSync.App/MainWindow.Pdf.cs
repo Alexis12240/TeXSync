@@ -21,17 +21,8 @@ public sealed partial class MainWindow
     private const float PageMargin = 48;
     private bool showWordRuler = true;
     private long pdfPreviewVersion;
-    private void SetWordRuler(bool visible)
-    {
-        showWordRuler = visible;
-        foreach (var pane in panes.Where(pane => pane.View == DocumentView.Word))
-        {
-            if (pane.WordScroll.Visibility == Visibility.Visible)
-            {
-                RenderWordDocument(pane);
-            }
-        }
-    }
+    private void SetWordRuler(bool visible) =>
+        ChangeSettings(settings with { Editor = settings.Editor with { ShowWordRuler = visible } });
 
     private bool HasWordRuler(DocumentPane pane) => pane.View == DocumentView.Word && showWordRuler;
     private float PageOffset(DocumentPane pane) => HasWordRuler(pane) ? 30 : 12;

@@ -27,10 +27,10 @@ public sealed partial class DocumentSession
     public string ReadSourceFile(string path) =>
         Dispatch(new Payload(new ReadSourceFile { Path = path }), static change => change.DocumentText ?? throw UnexpectedPayload());
 
-    public void DownloadFont(string family) =>
+    public void DownloadFont(string family, string cache) =>
         Dispatch(new Payload(new DownloadFont
         {
-            Family = family, Cache = Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts"),
+            Family = family, Cache = cache,
         }), static change => change.Revision);
 
     public string ApplyLatex(ulong revision, string source)

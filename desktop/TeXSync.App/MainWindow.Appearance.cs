@@ -1,9 +1,8 @@
-using Microsoft.Graphics.Canvas.Text;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using TeXSync.Core.Models;
 using Color = Windows.UI.Color;
 
 namespace TeXSync.App;
@@ -27,8 +26,6 @@ public sealed partial class MainWindow
             0x262320, 0xEAE4DD, 0xC7BEB5, 0x3D3733),
     ];
 
-    private static readonly string[] monospaceFamilies =
-        ["Cascadia Mono", "Cascadia Code", "Consolas", "Courier New", "JetBrains Mono", "Fira Code", "Source Code Pro", "IBM Plex Mono"];
     private readonly SolidColorBrush paperBackground = new(Colors.White);
     private readonly SolidColorBrush paperBorder = Brush(226, 229, 236);
     private int themeIndex;
@@ -48,160 +45,7 @@ public sealed partial class MainWindow
         ("Carmín suave", 0xE11D48, 0xBE123C, 0xFFB3C4),
     ];
     private int? accentIndex;
-    private Grid? settingsOverlay;
-
-    private void OnAppearance(object sender, RoutedEventArgs args)
-    {
-        finishPreviewEdit?.Invoke(true);
-        if (settingsOverlay is not null || fileOperation)
-        {
-            return;
-        }
-
-        var previousFocus = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Root.XamlRoot) as Control;
-        var shade = new Grid { Background = new SolidColorBrush(ColorHelper.FromArgb(128, 0, 0, 0)) };
-        var panel = new Grid { ColumnSpacing = 0, TabFocusNavigation = KeyboardNavigationMode.Cycle };
-        var frame = Frame(panel, surface, new Thickness(0));
-        frame.CornerRadius = new CornerRadius(12);
-        frame.HorizontalAlignment = HorizontalAlignment.Center;
-        frame.VerticalAlignment = VerticalAlignment.Center;
-        shade.Children.Add(frame);
-
-        var rail = new Grid { Background = chrome, Padding = new Thickness(12), RowSpacing = 8 };
-        rail.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        rail.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(208) });
-        panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        panel.Children.Add(rail);
-        var categories = new StackPanel { Spacing = 5, Padding = new Thickness(2, 3, 2, 0) };
-        categories.Children.Add(Label("CONFIGURACIÓN", 11, muted, bold: true));
-        rail.Children.Add(categories);
-        var platform = new StackPanel { Spacing = 8 };
-        platform.Children.Add(Rule());
-        platform.Children.Add(Label("TeXSync para Windows", 11, muted));
-        Grid.SetRow(platform, 1);
-        rail.Children.Add(platform);
-
-        var right = new Grid();
-        right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        right.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        Grid.SetColumn(right, 1);
-        panel.Children.Add(right);
-
-        var title = Label("", 15, ink, bold: true);
-        title.VerticalAlignment = VerticalAlignment.Center;
-        var close = new Button
-        {
-            Content = new FontIcon { Glyph = "\uE711", FontSize = 13 }, Padding = new Thickness(8),
-            HorizontalAlignment = HorizontalAlignment.Right, Background = transparent, BorderThickness = new Thickness(0),
-        };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(close, "Cerrar configuración");
-        ToolTipService.SetToolTip(close, "Cerrar configuración (Esc)");
-        var header = new Grid { Padding = new Thickness(20, 4, 12, 4), MinHeight = 48 };
-        header.Children.Add(title);
-        header.Children.Add(close);
-        right.Children.Add(new Border
-        {
-            Child = header, BorderBrush = hairline, BorderThickness = new Thickness(1, 0, 0, 1),
-        });
-        var body = new ScrollViewer
-        {
-            Padding = new Thickness(20), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        };
-        var bodyFrame = new Border { Child = body, BorderBrush = hairline, BorderThickness = new Thickness(1, 0, 0, 0) };
-        Grid.SetRow(bodyFrame, 1);
-        right.Children.Add(bodyFrame);
-
-        string[] titles = ["Apariencia y temas", "Tipografía y fuentes", "Editor y vistas",
-            "Exportación y citas", "Colaboración y offline"];
-        string[] glyphs = ["\uE790", "\uE8D2", "\uE9E9", "\uE896", "\uE716"];
-        var pages = new UIElement?[titles.Length];
-        var tabs = new Button[titles.Length];
-        var navIcons = new FontIcon[titles.Length];
-        var activeTab = 0;
-        SizeChangedEventHandler resize = (_, _) => SizePanel();
-        void ShowPage(int index)
-        {
-            activeTab = index;
-            title.Text = titles[index];
-            body.Content = pages[index] ??= index switch
-            {
-                0 => BuildAppearanceSettings(),
-                1 => BuildFontSettings(),
-                2 => BuildEditorSettings(),
-                3 => BuildExportSettings(Close),
-                _ => BuildCollaborationSettings(),
-            };
-            body.ChangeView(0, 0, null, disableAnimation: true);
-            for (var i = 0; i < tabs.Length; i++)
-            {
-                tabs[i].Background = i == index ? selectedSurface : transparent;
-                tabs[i].Foreground = navIcons[i].Foreground = i == index ? accent : muted;
-            }
-        }
-
-        for (var i = 0; i < tabs.Length; i++)
-        {
-            var index = i;
-            var icon = new FontIcon { Glyph = glyphs[i], FontSize = 15, Width = 17 };
-            navIcons[i] = icon;
-            var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9 };
-            item.Children.Add(icon);
-            item.Children.Add(new TextBlock { Text = titles[i], VerticalAlignment = VerticalAlignment.Center });
-            var tab = QuietAction(titles[i]);
-            tab.Content = item;
-            tab.Padding = new Thickness(8, 8, 4, 8);
-            tab.HorizontalContentAlignment = HorizontalAlignment.Left;
-            tab.Click += (_, _) => ShowPage(index);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tab, titles[i]);
-            categories.Children.Add(tabs[i] = tab);
-        }
-
-        void SizePanel()
-        {
-            frame.Width = Math.Min(790, Math.Max(0, Root.ActualWidth - 28));
-            frame.Height = Math.Min(550, Math.Max(0, Root.ActualHeight - 28));
-            panel.ColumnDefinitions[0].Width = new GridLength(frame.Width >= 650 ? 208 : 172);
-        }
-        void Close()
-        {
-            Root.SizeChanged -= resize;
-            Root.Children.Remove(shade);
-            settingsOverlay = null;
-            WorkspaceContent.IsEnabled = launcher is null;
-            if (launcher is not null) launcher.IsHitTestVisible = true;
-            if (previousFocus?.Focus(FocusState.Programmatic) != true)
-            {
-                SettingsButton.Focus(FocusState.Programmatic);
-            }
-        }
-
-        close.Click += (_, _) => Close();
-        shade.PointerPressed += (_, e) =>
-        {
-            if (ReferenceEquals(e.OriginalSource, shade))
-            {
-                e.Handled = true;
-                Close();
-            }
-        };
-        shade.KeyDown += (_, e) =>
-        {
-            if (e.Key == Windows.System.VirtualKey.Escape)
-            {
-                e.Handled = true;
-                Close();
-            }
-        };
-        settingsOverlay = shade;
-        SizePanel();
-        Root.SizeChanged += resize;
-        Root.Children.Add(shade);
-        WorkspaceContent.IsEnabled = false;
-        if (launcher is not null) launcher.IsHitTestVisible = false;
-        ShowPage(activeTab);
-        tabs[activeTab].Focus(FocusState.Programmatic);
-    }
+    private void OnAppearance(object sender, RoutedEventArgs args) => OpenSettings();
 
     private StackPanel BuildAppearanceSettings()
     {
@@ -228,11 +72,10 @@ public sealed partial class MainWindow
             IsOn = keepWhitePaper, IsEnabled = palettes[themeIndex].Dark,
             OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center,
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(whitePaper, "Hoja blanca en modo oscuro");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(whitePaper, "Mantener papel blanco en temas oscuros");
         whitePaper.Toggled += (_, _) =>
         {
-            keepWhitePaper = whitePaper.IsOn;
-            ApplyWindowTheme();
+            ChangeSettings(settings with { KeepWhitePaperInDarkThemes = whitePaper.IsOn });
         };
 
         string[] descriptions = ["Limpio y neutro", "Cálido para lectura", "Gris neutro", "Contraste suave", "Tono cálido"];
@@ -273,9 +116,8 @@ public sealed partial class MainWindow
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, palette.Name);
                 button.Click += (_, _) =>
                 {
-                    themeIndex = index;
-                    whitePaper.IsEnabled = palette.Dark;
-                    ApplyWindowTheme();
+                    ChangeSettings(settings with { Theme = (AppTheme)index });
+                    whitePaper.IsEnabled = palettes[themeIndex].Dark;
                     UpdateSelection();
                 };
                 choices[index] = button;
@@ -308,8 +150,7 @@ public sealed partial class MainWindow
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, accents[i].Name);
             button.Click += (_, _) =>
             {
-                accentIndex = accentIndex == index ? null : index;
-                ApplyWindowTheme();
+                ChangeSettings(settings with { AccentIndex = accentIndex == index ? null : index });
                 UpdateSelection();
             };
             accentChoices[i] = button;
@@ -318,7 +159,7 @@ public sealed partial class MainWindow
         section.Children.Add(chips);
         section.Children.Add(Rule());
         var whiteText = new StackPanel { Spacing = 3 };
-        whiteText.Children.Add(Label("Hoja blanca en modo oscuro", 13, ink, bold: true));
+        whiteText.Children.Add(Label("Mantener papel blanco en temas oscuros", 13, ink, bold: true));
         whiteText.Children.Add(Label("Conserva el papel blanco en el editor y en los visores.", 12, muted));
         var whiteRow = new Grid { ColumnSpacing = 10 };
         whiteRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -331,265 +172,12 @@ public sealed partial class MainWindow
         return section;
     }
 
-    private readonly Dictionary<string, string> fontReferences = new(StringComparer.OrdinalIgnoreCase);
-
-    private string FontReference(string family) => fontReferences.GetValueOrDefault(family, family);
-
-    private StackPanel BuildFontSettings()
-    {
-        var installed = CanvasTextFormat.GetSystemFontFamilies();
-        var writingNames = installed.Append(writingFont).Distinct(StringComparer.OrdinalIgnoreCase)
-            .Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
-        var codeNames = monospaceFamilies.Where(name => installed.Contains(name, StringComparer.OrdinalIgnoreCase))
-            .Append(codeFont).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var settings = new StackPanel { Spacing = 12 };
-        var fontCards = new Grid { ColumnSpacing = 10 };
-        fontCards.ColumnDefinitions.Add(new ColumnDefinition());
-        fontCards.ColumnDefinitions.Add(new ColumnDefinition());
-        settings.Children.Add(fontCards);
-        var codeChoice = AddFont("Fuente del código LaTeX", codeNames, codeFont, codeSize, 10, 26, @"\frac{a+b}{2}", true);
-        var documentFont = AddFont("Fuente del editor visual", writingNames, writingFont, writingSize, 12, 32,
-            "El modelo describe el movimiento del sistema.", false);
-        var search = new AutoSuggestBox { PlaceholderText = "Buscar fuentes de Windows", QueryIcon = new SymbolIcon(Symbol.Find) };
-        search.TextChanged += (_, args) =>
-        {
-            if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
-            {
-                search.ItemsSource = search.Text.Length == 0 ? Array.Empty<string>() :
-                    writingNames.Where(name => name.Contains(search.Text.Trim(), StringComparison.CurrentCultureIgnoreCase))
-                        .Take(12).ToArray();
-            }
-        };
-        search.QuerySubmitted += (_, args) =>
-        {
-            var choice = args.ChosenSuggestion as string ?? args.QueryText.Trim();
-            var index = Array.FindIndex(writingNames, name => name.Equals(choice, StringComparison.CurrentCultureIgnoreCase));
-            if (index >= 0)
-            {
-                documentFont.SelectedIndex = index;
-                search.Text = writingNames[index];
-            }
-        };
-        settings.Children.Add(Rule());
-        settings.Children.Add(Label("Fuentes instaladas en Windows", 13, ink, bold: true));
-        settings.Children.Add(search);
-        settings.Children.Add(Rule());
-        settings.Children.Add(Label("Fuentes abiertas para descargar", 13, ink, bold: true));
-        AddCatalogFont("IBM Plex Mono", "IBMPlexMono-Regular.ttf", "Código", source: true);
-        AddCatalogFont("IBM Plex Serif", "IBMPlexSerif-Regular.ttf", "Lectura", source: false);
-        AddCatalogFont("Fira Code", "FiraCode.ttf", "Código", source: true);
-        AddCatalogFont("Inconsolata", "Inconsolata.ttf", "Código", source: true);
-        AddCatalogFont("Libre Baskerville", "LibreBaskerville.ttf", "Lectura", source: false);
-        return settings;
-
-        void AddCatalogFont(string family, string file, string destination, bool source)
-        {
-            var button = new Button { Content = "Descargar y usar" };
-            var status = Label(destination + " · SIL Open Font License", 12, muted);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-            var progress = new ProgressRing { Width = 18, Height = 18, Visibility = Visibility.Collapsed };
-            var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            controls.Children.Add(progress);
-            controls.Children.Add(button);
-            button.Click += (_, _) => _ = RunWindowAction(async () =>
-            {
-                try
-                {
-                    button.IsEnabled = false;
-                    button.Content = "Descargando…";
-                    status.Text = "Descargando y verificando la licencia…";
-                    progress.Visibility = Visibility.Visible;
-                    progress.IsActive = true;
-                    await Task.Run(() =>
-                    {
-                        using var downloader = new TeXSync.Interop.DocumentSession();
-                        downloader.DownloadFont(family);
-                    });
-                    if (closed)
-                    {
-                        return;
-                    }
-                    status.Text = "Aplicando la fuente…";
-                    fontReferences[family] = $"ms-appx:///Assets/Fonts/{file}#{family}";
-                    if (source)
-                    {
-                        codeFont = family;
-                    }
-                    else
-                    {
-                        writingFont = family;
-                    }
-                    var selector = source ? codeChoice : documentFont;
-                    if (selector.ItemsSource is string[] names && !names.Contains(family))
-                    {
-                        selector.ItemsSource = names.Append(family).ToArray();
-                    }
-                    selector.SelectedItem = family;
-                    ApplyWindowTheme();
-                    status.Text = $"Lista para usar · {destination} · Disponible sin conexión";
-                    button.Content = "En uso";
-                }
-                catch (Exception error) when (error is InvalidOperationException or ArgumentException or
-                    NotSupportedException or System.Runtime.InteropServices.COMException)
-                {
-                    if (!closed)
-                    {
-                        fontReferences.Remove(family);
-                        status.Text = error.Message;
-                        button.Content = "Reintentar";
-                    }
-                }
-                finally
-                {
-                    if (!closed)
-                    {
-                        progress.IsActive = false;
-                        progress.Visibility = Visibility.Collapsed;
-                        button.IsEnabled = true;
-                    }
-                }
-            });
-            var row = SettingsRow(family, "", controls);
-            var label = (StackPanel)row.Children[0];
-            label.Children.RemoveAt(1);
-            label.Children.Add(status);
-            settings.Children.Add(Frame(row, chrome, new Thickness(9, 0, 9, 0)));
-        }
-
-        ComboBox AddFont(string title, string[] names, string current, double value, double min, double max, string sample, bool source)
-        {
-            var font = SettingsChoice(title, names, Array.IndexOf(names, current));
-            var size = FontSizeChoice("Tamaño", value, min, max);
-            var example = Label(sample, value, source ? accent : ink);
-            example.FontFamily = new FontFamily(FontReference(current));
-            void Apply()
-            {
-                var name = (string?)font.SelectedItem ?? current;
-                var points = double.IsFinite(size.Value) ? Math.Clamp(size.Value, min, max) : value;
-                example.FontFamily = new FontFamily(FontReference(name));
-                example.FontSize = points;
-                if (source)
-                {
-                    codeFont = name;
-                    codeSize = points;
-                }
-                else
-                {
-                    writingFont = name;
-                    writingSize = points;
-                }
-                ApplyWindowTheme();
-            }
-
-            font.SelectionChanged += (_, _) => Apply();
-            size.ValueChanged += (_, _) => Apply();
-            var card = new StackPanel { Spacing = 8 };
-            card.Children.Add(font);
-            card.Children.Add(size);
-            card.Children.Add(Frame(example, surface, new Thickness(9)));
-            var frame = Frame(card, chrome, new Thickness(12));
-            Grid.SetColumn(frame, source ? 0 : 1);
-            fontCards.Children.Add(frame);
-            return font;
-        }
-    }
-
     private static readonly (DocumentView Left, DocumentView Right)[] defaultViewPairs =
         [(DocumentView.Visual, DocumentView.Pdf), (DocumentView.Latex, DocumentView.Word),
          (DocumentView.Latex, DocumentView.Pdf), (DocumentView.Visual, DocumentView.PowerPoint)];
     private int defaultViewPair;
 
     private void SetDefaultViews() => SetViews(defaultViewPairs[defaultViewPair].Left, defaultViewPairs[defaultViewPair].Right);
-
-    private StackPanel BuildEditorSettings()
-    {
-        var views = SettingsChoice("", ["Editor visual ↔ PDF", "Código LaTeX ↔ Word", "Código LaTeX ↔ PDF",
-            "Editor visual ↔ PowerPoint"], defaultViewPair);
-        views.SelectionChanged += (_, _) => defaultViewPair = Math.Max(0, views.SelectedIndex);
-        var save = SettingsToggle(autoSaveEnabled);
-        save.Toggled += (_, _) =>
-        {
-            autoSaveEnabled = save.IsOn;
-            ScheduleAutoSave();
-        };
-        var edit = SettingsToggle(directPreviewEditing);
-        edit.Toggled += (_, _) =>
-        {
-            directPreviewEditing = edit.IsOn;
-            UpdateActions();
-        };
-        var ruler = SettingsToggle(showWordRuler);
-        ruler.Toggled += (_, _) => SetWordRuler(ruler.IsOn);
-        var language = SettingsChoice("", ["Español", "Inglés"], reviewLanguage);
-        var review = SettingsToggle(reviewEnabled);
-        language.IsEnabled = reviewEnabled;
-        review.Toggled += (_, _) =>
-        {
-            language.IsEnabled = reviewEnabled = review.IsOn;
-            ScheduleLatexReview();
-        };
-        language.SelectionChanged += (_, _) =>
-        {
-            reviewLanguage = language.SelectedIndex;
-            ScheduleLatexReview();
-        };
-        return SettingsRows(
-            SettingsRow("Vista predeterminada al abrir", "Elige los paneles de un proyecto nuevo.", views),
-            SettingsRow("Guardado automático local", "Guarda los cambios después del primer guardado del proyecto.", save),
-            SettingsRow("Edición directa sobre la vista previa", "Haz clic en la página o en la diapositiva para escribir.", edit),
-            SettingsRow("Regla de Word", "Muestra la medida de la zona de escritura en centímetros.", ruler),
-            SettingsRow("Revisión automática de LaTeX", "Muestra avisos en el editor mientras escribes.", review),
-            SettingsRow("Idioma de corrección", "Se aplica cuando TeXtidote está disponible.", language));
-    }
-
-    private StackPanel BuildExportSettings(Action closeSettings)
-    {
-        var citations = new Button { Content = "Abrir citas", MinWidth = 108, HorizontalAlignment = HorizontalAlignment.Right };
-        citations.Click += (_, _) =>
-        {
-            closeSettings();
-            navigationOpen = true;
-            UpdateSidebars();
-            SetNavigationTab(1);
-        };
-        var format = SettingsChoice("", ["Documento Word", "Presentación PowerPoint", "Documento PDF", "Proyecto LaTeX"], 2);
-        var export = new Button { Content = "Exportar…", MinWidth = 108, VerticalAlignment = VerticalAlignment.Center };
-        format.VerticalAlignment = VerticalAlignment.Center;
-        string[] extensions = [".docx", ".pptx", ".pdf", ".zip"];
-        void UpdateExport()
-        {
-            export.Tag = format.SelectedIndex >= 0 ? extensions[format.SelectedIndex] : null;
-            export.IsEnabled = !showExample && export.Tag is string extension && CanExportFormat(extension);
-        }
-        format.SelectionChanged += (_, _) => UpdateExport();
-        UpdateExport();
-        export.Click += (_, _) =>
-        {
-            closeSettings();
-            OnExportOffice(export, new RoutedEventArgs());
-        };
-        var formats = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(format, "Formato de exportación");
-        formats.Children.Add(format);
-        formats.Children.Add(export);
-        return SettingsRows(
-            SettingsRow("Exportación del documento", "Elige el formato de salida.", formats),
-            SettingsRow("Citas y bibliografía", "Abre las referencias del proyecto.", citations),
-            SettingsRow("Incrustar fuentes al exportar", "El PDF incrusta la fuente que utiliza el motor de maquetación."));
-    }
-
-    private StackPanel BuildCollaborationSettings()
-    {
-        var pointers = SettingsToggle(pointersVisible);
-        pointers.Toggled += (_, _) =>
-        {
-            pointersVisible = pointers.IsOn;
-            UpdatePointers();
-        };
-        return SettingsRows(
-            SettingsRow("Punteros en vivo", "Muestra los punteros en el proyecto de ejemplo.", pointers),
-            SettingsRow("Trabajo sin conexión", "Los proyectos se guardan en tu equipo. La sincronización entre equipos está pendiente."));
-    }
 
     private StackPanel SettingsRows(params Grid[] rows)
     {
@@ -640,6 +228,31 @@ public sealed partial class MainWindow
         SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
     };
 
+    private static void ApplyInterfaceFont(DependencyObject parent, FontFamily font)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(parent);
+        for (var index = 0; index < count; index++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, index);
+            if (child is DocumentPane)
+            {
+                continue;
+            }
+            if (child is Control control)
+            {
+                control.FontFamily = font;
+            }
+            else if (child is TextBlock text)
+            {
+                text.FontFamily = font;
+            }
+            if (child is Panel or Border or ContentPresenter)
+            {
+                ApplyInterfaceFont(child, font);
+            }
+        }
+    }
+
     private static Color Tone(uint rgb) => ColorHelper.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
     private void ApplyWindowTheme()
@@ -657,6 +270,14 @@ public sealed partial class MainWindow
         SetBrush("WorkspaceAccent", accent, interfaceAccent);
         SetBrush("WorkspaceSelected", selectedSurface, theme.Selected);
         Root.RequestedTheme = theme.Dark ? ElementTheme.Dark : ElementTheme.Light;
+        var uiFont = new FontFamily(settings.Typography.InterfaceFont);
+        foreach (var child in Root.Children.OfType<Control>())
+        {
+            child.FontFamily = uiFont;
+        }
+        ApplyInterfaceFont(Root, uiFont);
+        settingsWindow?.ApplyTheme(theme.Dark, uiFont, chrome.Color);
+        var repaintExternal = paperBackground.Color != Tone(page.Paper) || paperInk.Color != Tone(page.PaperInk);
         paperBackground.Color = Tone(page.Paper);
         paperBorder.Color = Tone(page.PaperBorder);
         paperInk.Color = Tone(page.PaperInk);
@@ -674,13 +295,20 @@ public sealed partial class MainWindow
         }
         foreach (var pane in panes)
         {
-            pane.Code.FontFamily = pane.LineNumbers.FontFamily = new FontFamily(FontReference(codeFont));
+            pane.Code.FontFamily = pane.LineNumbers.FontFamily = new FontFamily(codeFont);
             pane.EditorView.RequestedTheme = page.Dark ? ElementTheme.Dark : ElementTheme.Light;
             pane.EditorView.Background = paperBackground;
             pane.EditorView.BorderBrush = paperBorder;
             pane.Editor.Foreground = paperInk;
-            pane.Editor.FontFamily = new FontFamily(FontReference(writingFont));
+            pane.Editor.FontFamily = new FontFamily(writingFont);
             pane.LastColoredSource = null;
+            if (repaintExternal && pane.ExternalDocument is not null)
+            {
+                foreach (var (image, number) in pane.ExternalImages.ToArray())
+                {
+                    _ = RunWindowAction(() => LoadExternalPageAsync(pane, image, number));
+                }
+            }
             if (pane.View == DocumentView.Latex)
             {
                 pane.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>

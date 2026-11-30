@@ -42,6 +42,7 @@ fn build_scene(document: &Document) -> Result<CachedPdf, TsResultCode> {
             caption,
             bytes,
             alignment,
+            format,
         } = &item.block
         {
             let raster = PdfRaster::from_bytes(bytes).map_err(format_error)?;
@@ -54,6 +55,7 @@ fn build_scene(document: &Document) -> Result<CachedPdf, TsResultCode> {
                     pixel_height,
                     caption,
                     alignment: *alignment,
+                    width_percent: format.as_ref().map(|f| f.width_percent),
                 }),
             ));
             images.push(Some(raster));

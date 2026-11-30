@@ -92,6 +92,8 @@ table ReplaceText {
 
 enum AcademicKind:ubyte { Unknown = 0, Figure, Equation, Citation, Fraction, SquareRoot, Table }
 
+enum FigureAlignment:ubyte { Center = 0, Left, Right }
+
 table InsertAcademic {
   kind:AcademicKind;
   position:uint;
@@ -102,6 +104,10 @@ table InsertAcademic {
   image:[ubyte];
   publication:string;
   identifier:string;
+  figure_filename:string;
+  figure_width_percent:ubyte;
+  figure_alignment:FigureAlignment = Center;
+  figure_placement:string;
 }
 
 table ReplaceSourceLine { source:string (required); line:uint; text:string (required); }
@@ -118,8 +124,6 @@ table MathDisplay { width:float; ascent:float; descent:float; runs:[PdfTextLine]
 
 table TableRow { cells:[string] (required); }
 
-enum FigureAlignment:ubyte { Center = 0, Left, Right }
-
 table AcademicEntry {
   kind:AcademicKind;
   primary:string (required);
@@ -132,7 +136,7 @@ table AcademicEntry {
   rows:[TableRow];
   publication:string;
   identifier:string;
-  figure_alignment:FigureAlignment;
+  figure_alignment:FigureAlignment = Center;
 }
 
 table AcademicContent { entries:[AcademicEntry] (required); }
@@ -166,7 +170,16 @@ table ReanchorFigure { revision:ulong; asset:uint; position:uint; }
 table AlignFigure { revision:ulong; asset:uint; alignment:FigureAlignment; }
 table CropFigure { revision:ulong; asset:uint; left:uint; top:uint; right:uint; bottom:uint; }
 table DownloadFont { family:string (required); cache:string (required); }
-table CompileLatex { source:string (required); resources:string; output:string; allow_lua:bool; fast_preview:bool; }
+table CompileLatex {
+  source:string (required);
+  resources:string;
+  output:string;
+  allow_lua:bool;
+  fast_preview:bool;
+  default_engine:string;
+  disable_synctex:bool;
+  allow_default_lua:bool;
+}
 table ReadSourceFile { path:string (required); }
 table CompiledPosition { page:uint; line:uint; x:float; y:float; }
 table CompiledLatex { pdf:[ubyte] (fs_vector:"ReadOnlyMemory"); detail:string (required); positions:[CompiledPosition]; package_file:string; needs_lua_consent:bool; }

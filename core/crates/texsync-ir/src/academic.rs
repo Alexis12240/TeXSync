@@ -35,6 +35,7 @@ pub enum AcademicBlock {
         caption: String,
         bytes: Vec<u8>,
         alignment: FigureAlignment,
+        format: Option<FigureFormat>,
     },
     Equation(Formula),
     Table(Vec<Vec<String>>),
@@ -62,6 +63,43 @@ impl FigureAlignment {
             Self::Center => "center",
             Self::Right => "right",
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum FigurePlacement {
+    Here,
+    Top,
+    Bottom,
+    FloatPage,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct FigureFormat {
+    pub filename: String,
+    pub width_percent: u8,
+    pub placement: Vec<FigurePlacement>,
+    pub relax_layout_limits: bool,
+}
+
+impl FigureFormat {
+    fn valid(&self) -> bool {
+        (5..=100).contains(&self.width_percent)
+            && !self.filename.is_empty()
+            && self.filename.len() <= 720
+            && self.filename.trim_matches(['.', ' ']) == self.filename
+            && self.filename.chars().all(|c| {
+                !c.is_ascii() && !c.is_control()
+                    || c.is_ascii_alphanumeric()
+                    || matches!(c, '.' | ' ' | '_' | '-')
+            })
+            && !self.placement.is_empty()
+            && self.placement.len() <= 4
+            && self
+                .placement
+                .iter()
+                .enumerate()
+                .all(|(i, p)| !self.placement[..i].contains(p))
     }
 }
 
@@ -125,8 +163,14 @@ impl AcademicBlock {
 
     fn validate(&self) -> Result<(), InvalidDelta> {
         let valid = match self {
-            Self::Figure { caption, bytes, .. } => {
-                valid_text(caption)
+            Self::Figure {
+                caption,
+                bytes,
+                format,
+                ..
+            } => {
+                (caption.is_empty() || valid_text(caption))
+                    && format.as_ref().is_none_or(FigureFormat::valid)
                     && bytes.len() <= MAX_IMAGE_BYTES
                     && Self::image_format(bytes).is_some()
             }
@@ -242,7 +286,17 @@ impl Document {
                 caption,
                 bytes,
                 alignment,
+                format,
             } => {
+                if let Some(format) = format {
+                    engine
+                        .put(
+                            &entry,
+                            "format",
+                            serde_json::to_string(&format).expect("figure format serializes"),
+                        )
+                        .expect("academic entry must be writable");
+                }
                 engine
                     .put(&entry, "bytes", bytes)
                     .expect("academic entry must be writable");
@@ -615,6 +669,10 @@ pub(super) fn read_academic(
                 AcademicBlock::Figure {
                     caption: field("caption")?,
                     bytes,
+                    format: match optional_string(engine, entry, "format")?.as_str() {
+                        "" => None,
+                        value => Some(serde_json::from_str(value).map_err(|_| InvalidDelta)?),
+                    },
                     alignment: match optional_string(engine, entry, "alignment")?.as_str() {
                         "left" => FigureAlignment::Left,
                         "" | "center" => FigureAlignment::Center,

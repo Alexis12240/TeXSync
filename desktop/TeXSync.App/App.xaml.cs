@@ -20,16 +20,5 @@ public sealed partial class App : Application
             .FirstOrDefault(path => path.EndsWith(".tsync", StringComparison.OrdinalIgnoreCase));
         window = new MainWindow(projectPath);
         window.Activate();
-        _ = Task.Run(() =>
-        {
-            try
-            {
-                ProjectShellAssociation.Register();
-            }
-            catch (Exception error)
-            {
-                Trace.TraceWarning($"No se pudo registrar el tipo de archivo TeXSync: {error}");
-            }
-        });
     }
 }

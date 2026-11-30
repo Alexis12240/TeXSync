@@ -3,6 +3,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/TeXSync.Core/**/*.cs" LinkBase="Core" />
     <PackageReference Include="FlatSharp.Runtime" Version="7.9.0" />
     <PackageReference Include="FlatSharp.Compiler" Version="7.9.0" PrivateAssets="all"
                       ExcludeAssets="build" GeneratePathProperty="true" />

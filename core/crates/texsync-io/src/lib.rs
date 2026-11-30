@@ -18,8 +18,8 @@ pub use recent::{RecentProject, recent_projects, remember_project};
 mod storage;
 
 pub use latex::{
-    SourceTarget, apply_latex, compile_latex, export_latex, figure_name, insert_source_block,
-    latex_source, replace_source_line, save_latex, source_range,
+    CompileOptions, SourceTarget, apply_latex, compile_latex, export_latex, figure_name,
+    insert_source_block, latex_source, replace_source_line, save_latex, source_range,
 };
 pub use pdf::{PdfGlyph, PdfLine, PdfPicture, PdfRaster, export_pdf, save_pdf};
 pub use pptx::{is_slide_text, slide_ranges};

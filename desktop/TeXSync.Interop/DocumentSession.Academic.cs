@@ -1,5 +1,7 @@
 using System.Text;
 using TeXSync.Protocol;
+using FigureDefaultsSettings = TeXSync.Core.Models.FigureDefaultsSettings;
+using Models = TeXSync.Core.Models;
 
 namespace TeXSync.Interop;
 
@@ -35,6 +37,34 @@ public sealed partial class DocumentSession
             Kind = AcademicKind.Figure, Position = AcademicPosition(precedingText),
             Primary = caption, Path = path,
         });
+
+    public void InsertFigure(string precedingText, string path, string filename, string caption, FigureDefaultsSettings defaults)
+    {
+        var item = CreateFigure(path, filename, caption, defaults);
+        item.Position = AcademicPosition(precedingText);
+        Insert(item);
+    }
+
+    public string InsertLatexFigure(string source, uint offset, string path, string filename, string caption,
+        FigureDefaultsSettings defaults) => InsertInSource(source, offset, CreateFigure(path, filename, caption, defaults));
+
+    private static InsertAcademic CreateFigure(string path, string filename, string caption, FigureDefaultsSettings defaults) =>
+        new()
+        {
+            Kind = AcademicKind.Figure,
+            Primary = caption,
+            Path = path,
+            FigureFilename = filename,
+            FigureWidthPercent = (byte)Math.Round(defaults.WidthFraction * 100),
+            FigurePlacement = defaults.Placement,
+            FigureAlignment = defaults.Alignment switch
+            {
+                Models.FigureAlignment.Left => TeXSync.Protocol.FigureAlignment.Left,
+                Models.FigureAlignment.Center => TeXSync.Protocol.FigureAlignment.Center,
+                Models.FigureAlignment.Right => TeXSync.Protocol.FigureAlignment.Right,
+                _ => throw new ArgumentOutOfRangeException(nameof(defaults)),
+            },
+        };
 
     public void InsertClipboardFigure(uint position, byte[] image) =>
         Insert(new InsertAcademic

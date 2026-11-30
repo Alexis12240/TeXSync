@@ -33,7 +33,33 @@ pub(super) fn insert(
             AcademicBlock::Figure {
                 caption: primary,
                 bytes,
-                alignment: Default::default(),
+                alignment: match input.figure_alignment() {
+                    wire::FigureAlignment::Left => texsync_ir::FigureAlignment::Left,
+                    wire::FigureAlignment::Center => texsync_ir::FigureAlignment::Center,
+                    wire::FigureAlignment::Right => texsync_ir::FigureAlignment::Right,
+                    _ => return Err(TsResultCode::InvalidArg),
+                },
+                format: if let Some(filename) = input.figure_filename() {
+                    let placement = input.figure_placement().ok_or(TsResultCode::InvalidArg)?;
+                    Some(texsync_ir::FigureFormat {
+                        filename: filename.to_owned(),
+                        width_percent: input.figure_width_percent(),
+                        placement: placement
+                            .trim_start_matches('!')
+                            .chars()
+                            .map(|symbol| match symbol {
+                                'h' => Ok(texsync_ir::FigurePlacement::Here),
+                                't' => Ok(texsync_ir::FigurePlacement::Top),
+                                'b' => Ok(texsync_ir::FigurePlacement::Bottom),
+                                'p' => Ok(texsync_ir::FigurePlacement::FloatPage),
+                                _ => Err(TsResultCode::InvalidArg),
+                            })
+                            .collect::<Result<_, _>>()?,
+                        relax_layout_limits: placement.starts_with('!'),
+                    })
+                } else {
+                    None
+                },
             }
         }
         wire::AcademicKind::Equation => AcademicBlock::Equation(Formula::Expression(primary)),
@@ -98,8 +124,8 @@ pub(super) fn read(document: &Document) -> TsByteSlice {
         .iter()
         .enumerate()
         .map(|(index, item)| {
-            let latex_path = if let AcademicBlock::Figure { bytes, .. } = &item.block {
-                let path = texsync_io::figure_name(index, bytes);
+            let latex_path = if let AcademicBlock::Figure { bytes, format, .. } = &item.block {
+                let path = texsync_io::figure_name(index, bytes, format.as_ref());
                 Some(builder.create_string(&path))
             } else {
                 None

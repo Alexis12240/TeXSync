@@ -75,6 +75,7 @@ fn preserves_the_horizontal_region_of_a_slide_picture() {
         Ok(Some(AcademicBlock::Figure {
             caption: "Figura".into(),
             bytes: vec![],
+            format: None,
             alignment: FigureAlignment::Center,
         }))
     })
@@ -102,6 +103,7 @@ fn round_trips_figures_and_native_tables_on_their_own_slides() {
             AcademicBlock::Figure {
                 caption: "Esquema".into(),
                 bytes: png.into_inner(),
+                format: None,
                 alignment: FigureAlignment::Right,
             },
         )
