@@ -32,6 +32,7 @@ pub enum PageBlock<'a> {
     Table {
         asset: usize,
         rows: &'a [Vec<String>],
+        width_percent: u8,
     },
     Reference(&'a str),
 }
@@ -45,6 +46,7 @@ pub struct Figure<'a> {
     pub width_percent: Option<u8>,
     pub overlay: Option<(i16, i16)>,
     pub in_front: bool,
+    pub layer: i16,
     pub text_width: f32,
 }
 
@@ -56,6 +58,7 @@ pub struct Picture {
     pub width: f32,
     pub height: f32,
     pub in_front: bool,
+    pub layer: i16,
 }
 
 pub struct TableCell {
@@ -342,6 +345,7 @@ impl LineBuilder<'_> {
         &self,
         asset: usize,
         table: &[Vec<String>],
+        width_percent: u8,
         lines: &mut Vec<Line>,
         overlays: &mut Vec<(usize, Line)>,
         placements: &mut Vec<TableCell>,
@@ -349,7 +353,7 @@ impl LineBuilder<'_> {
         let Some(columns) = table.first().map(Vec::len).filter(|columns| *columns > 0) else {
             return;
         };
-        let width = (PAGE_WIDTH - 2.0 * MARGIN) / columns as f32;
+        let width = (PAGE_WIDTH - 2.0 * MARGIN) * f32::from(width_percent) / 100.0 / columns as f32;
         for (row_number, row) in table.iter().enumerate() {
             let cells = row
                 .iter()
@@ -464,8 +468,19 @@ fn build_pdf(
                 builder.equation(formula, &mut lines, &mut math)?;
                 continue;
             }
-            PageBlock::Table { asset, rows } => {
-                builder.table(*asset, rows, &mut lines, &mut math, &mut cells);
+            PageBlock::Table {
+                asset,
+                rows,
+                width_percent,
+            } => {
+                builder.table(
+                    *asset,
+                    rows,
+                    *width_percent,
+                    &mut lines,
+                    &mut math,
+                    &mut cells,
+                );
                 continue;
             }
             PageBlock::Reference(reference) => {
@@ -496,6 +511,7 @@ fn build_pdf(
                 width,
                 height,
                 in_front: figure.in_front,
+                layer: figure.layer,
             });
             continue;
         }
@@ -519,6 +535,7 @@ fn build_pdf(
             width,
             height,
             in_front: false,
+            layer: figure.layer,
         });
         builder.reserve(rows, &mut lines);
         for mut line in caption {
@@ -531,7 +548,7 @@ fn build_pdf(
     if offset < text.len() || lines.is_empty() {
         builder.paragraphs(&text[offset..], offset, &mut lines);
     }
-    pictures.sort_by_key(|picture| picture.in_front);
+    pictures.sort_by_key(|picture| (picture.in_front, picture.layer));
     let missing_glyphs = lines
         .iter()
         .chain(math.iter().map(|(_, line)| line))
@@ -579,6 +596,7 @@ mod tests {
                     0,
                     PageBlock::Table {
                         asset: 0,
+                        width_percent: 100,
                         rows: &[],
                     },
                 ),
@@ -587,6 +605,7 @@ mod tests {
                     PageBlock::Table {
                         asset: 1,
                         rows: &[Vec::new()],
+                        width_percent: 100,
                     },
                 ),
             ],

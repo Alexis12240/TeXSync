@@ -20,7 +20,7 @@ public sealed partial class MainWindow
         {
             if (pane.WordReadMode || fileOperation) return;
             finishPreviewEdit?.Invoke(true);
-            if (!extend) pane.WordVisualSelection.Clear();
+            if (!extend && !pane.WordVisualSelection.Contains(asset)) pane.WordVisualSelection.Clear();
             if (!pane.WordVisualSelection.Add(asset) && extend) pane.WordVisualSelection.Remove(asset);
             pane.WordSelectedTable = null;
             textFocus = pane;
@@ -120,8 +120,81 @@ public sealed partial class MainWindow
         RunWordChange(() => mutate(WordRevision(), (uint)selected.Asset, selected.Figure), "Figura actualizada.");
     }
 
-    private void UpdateVisual(DocumentPane pane, Func<WordFigureVisual, WordFigureVisual> mutate) =>
-        UpdateSelectedFigure(pane, (revision, asset, figure) => document.UpdateFigurePlacement(revision, asset, visual: mutate(figure.Visual)));
+    private void UpdateVisual(DocumentPane pane, Func<WordFigureVisual, WordFigureVisual> mutate)
+    {
+        var figures = pane.WordVisualSelection.Order().Where(index => (uint)index < academicElements.Count)
+            .Select(index => (Index: index, Figure: academicElements[index] as AcademicElement.Figure))
+            .Where(item => item.Figure is not null).ToArray();
+        if (figures.Length == 0) return;
+        RunWordChange(() =>
+        {
+            var revision = WordRevision();
+            foreach (var item in figures)
+                revision = document.UpdateFigurePlacement(revision, (uint)item.Index, visual: mutate(item.Figure!.Visual));
+        }, "Objetos actualizados.");
+    }
+
+    private Button LayerPicker(DocumentPane pane) => Choices("Capas",
+        ("Traer al frente", () => ReorderObjects(pane, true)),
+        ("Enviar al fondo", () => ReorderObjects(pane, false)),
+        ("Delante del texto", () => WrapSelectedFigure(pane, WordFigureWrap.InFrontOfText)),
+        ("Detrás del texto", () => WrapSelectedFigure(pane, WordFigureWrap.BehindText)));
+
+    private void ReorderObjects(DocumentPane pane, bool front)
+    {
+        var layers = academicElements.OfType<AcademicElement.Figure>().Select(figure => (int)figure.Visual.Layer).Append(0);
+        var layer = front ? layers.Max() + 1 : layers.Min() - 1;
+        UpdateVisual(pane, visual => visual with { Layer = (short)Math.Clamp(layer, short.MinValue, short.MaxValue) });
+    }
+
+    private Button FramePicker(DocumentPane pane) => Choices("Estilo de imagen",
+        ("Sin marco", () => UpdateVisual(pane, visual => visual with { Frame = 0 })),
+        ("Borde fino", () => UpdateVisual(pane, visual => visual with { Frame = 1 })),
+        ("Marco doble", () => UpdateVisual(pane, visual => visual with { Frame = 2 })));
+
+    private Button ObjectPicker(DocumentPane pane)
+    {
+        var button = new Button { Content = "Seleccionar objetos", AllowFocusOnInteraction = false };
+        var flyout = new Flyout();
+        button.Flyout = flyout;
+        flyout.Opening += (_, _) =>
+        {
+            var items = new StackPanel { MinWidth = 185 };
+            for (var index = 0; index < academicElements.Count; index++)
+            {
+                if (academicElements[index] is not AcademicElement.Figure figure) continue;
+                var asset = index;
+                var label = figure.Visual.Shape != WordVisualShape.None ? "Forma" :
+                    string.IsNullOrWhiteSpace(figure.Caption) ? "Imagen" : figure.Caption;
+                var check = new CheckBox { Content = $"{asset + 1}. {label}", IsChecked = pane.WordVisualSelection.Contains(asset) };
+                check.Checked += (_, _) => Toggle(asset, true);
+                check.Unchecked += (_, _) => Toggle(asset, false);
+                items.Children.Add(check);
+            }
+            if (items.Children.Count == 0) items.Children.Add(new TextBlock { Text = "El documento todavía no contiene objetos." });
+            flyout.Content = new ScrollViewer { MaxHeight = 310, Content = items };
+        };
+        return button;
+
+        void Toggle(int asset, bool selected)
+        {
+            pane.WordSelectedTable = null;
+            pane.WordCropMode = false;
+            if (selected) pane.WordVisualSelection.Add(asset);
+            else pane.WordVisualSelection.Remove(asset);
+            PresentWordVisuals(pane);
+        }
+    }
+
+    private void SetWordTableLook(DocumentPane pane, byte? width = null, WordTableStyle? style = null, int? table = null)
+    {
+        if ((table ?? pane.WordSelectedTable) is not int asset) return;
+        var current = document.ReadWordAuthoring().Tables.FirstOrDefault(item => item.Asset == (uint)asset) ??
+            new WordTableAppearance((uint)asset);
+        var next = current with { WidthPercent = width ?? current.WidthPercent, Style = style ?? current.Style };
+        if (current != next)
+            RunWordChange(() => document.UpdateTableAppearance(WordRevision(), next), "Diseño de tabla actualizado.");
+    }
 
     private void ToggleSelectedCaption(DocumentPane pane) =>
         UpdateSelectedFigure(pane, (revision, asset, figure) => document.ToggleFigureCaption(revision, asset, !figure.Visual.Caption));

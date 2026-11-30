@@ -67,7 +67,8 @@ public sealed partial class MainWindow
         var ranges = new List<WordRange>();
         var revision = snapshot.Revision;
         var length = (uint)text.Length;
-        var sheets = new List<StackPanel>();
+        var sheets = 0;
+        var floating = new List<(Canvas Layer, FrameworkElement Visual, short Order)>();
         var overlays = new Dictionary<StackPanel, (Canvas Back, Canvas Front)>();
         var current = NewSheet();
         var position = 0u;
@@ -96,7 +97,7 @@ public sealed partial class MainWindow
                     var scale = WordPageWidth(pane) / WordPaperWidthPoints(pane);
                     Canvas.SetLeft(visual, figure.Visual.X * scale);
                     Canvas.SetTop(visual, figure.Visual.Y * scale);
-                    layer.Children.Add(visual);
+                    floating.Add((layer, visual, figure.Visual.Layer));
                 }
                 else if (figure.Visual.GroupId is { } group)
                 {
@@ -126,11 +127,8 @@ public sealed partial class MainWindow
             reachedEndWithObject = anchor == length;
         }
         AppendText(length, force: reachedEndWithObject || ranges.Count == 0);
-        for (var index = 0; index < sheets.Count; index++)
-        {
-            var footer = pageOptions.Footer + (pageOptions.NumberPages ? $"  {index + 1}" : "");
-            if (!string.IsNullOrWhiteSpace(footer)) sheets[index].Children.Add(Label(footer.Trim(), 11, paperMuted));
-        }
+        foreach (var floatingObject in floating.OrderBy(item => item.Order))
+            floatingObject.Layer.Children.Add(floatingObject.Visual);
         if (offset > 0)
         {
             pane.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
@@ -145,8 +143,15 @@ public sealed partial class MainWindow
             var front = new Canvas();
             var sheet = new Grid { Children = { behind, body, front } };
             overlays.Add(body, (behind, front));
-            sheets.Add(body);
-            if (pageOptions.Header.Length > 0) body.Children.Add(Label(pageOptions.Header, 11, paperMuted));
+            sheets++;
+            var header = WordPageBand(pane, pageOptions, footer: false, sheets);
+            var footer = WordPageBand(pane, pageOptions, footer: true, sheets);
+            header.VerticalAlignment = VerticalAlignment.Top;
+            header.Margin = new Thickness(margin, Math.Max(2, margin * .28), margin, 0);
+            footer.VerticalAlignment = VerticalAlignment.Bottom;
+            footer.Margin = new Thickness(margin, 0, margin, Math.Max(2, margin * .28));
+            sheet.Children.Add(header);
+            sheet.Children.Add(footer);
             if (pageOptions.Watermark.Length > 0)
             {
                 var watermark = Label(pageOptions.Watermark, 25, paperMuted);
@@ -433,6 +438,42 @@ public sealed partial class MainWindow
                 menu.Items.Add(item);
             }
         }
+    }
+
+    private ContentControl WordPageBand(DocumentPane pane, WordPageOptions options, bool footer, int page)
+    {
+        var title = footer ? "Pie de página" : "Encabezado";
+        var value = footer ? options.Footer : options.Header;
+        var number = footer && options.NumberPages ? page.ToString(System.Globalization.CultureInfo.CurrentCulture) : "";
+        var displayed = string.Join("   ", new[] { value, number }.Where(text => text.Length > 0));
+        var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        var button = new Button
+        {
+            Content = displayed.Length == 0 ? title : displayed, FontSize = 11, Foreground = paperMuted,
+            HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(4, 0, 4, 0), MinHeight = 20,
+            Background = transparent, BorderThickness = new Thickness(0), Opacity = displayed.Length == 0 ? .52 : 1,
+            IsEnabled = !pane.WordReadMode,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"Editar {title.ToLowerInvariant()}");
+        button.Click += (_, _) =>
+        {
+            if (!CanStartPreviewEdit()) return;
+            finishPreviewEdit?.Invoke(true);
+            var current = document.ReadWordPageOptions();
+            var original = footer ? current.Footer : current.Header;
+            var editor = PreviewTextField(original, 11, title);
+            editor.MaxLength = 240;
+            editor.AcceptsReturn = false;
+            host.Content = editor;
+            StartPreviewEdit(pane, editor, original, () => host.Content = button, text =>
+            {
+                var options = document.ReadWordPageOptions();
+                document.UpdateWordPageOptions(WordRevision(), footer ? options with { Footer = text } : options with { Header = text });
+                return document.Render(640).Text;
+            }, original.Length);
+        };
+        host.Content = button;
+        return host;
     }
 
     private static double WordPageWidth(DocumentPane pane) =>

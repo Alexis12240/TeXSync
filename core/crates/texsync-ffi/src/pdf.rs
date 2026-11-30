@@ -46,7 +46,17 @@ fn build_scene(document: &Document) -> Result<CachedPdf, TsResultCode> {
             format,
         } = &item.block
         {
-            let raster = PdfRaster::from_bytes(bytes).map_err(format_error)?;
+            let cropped = item
+                .visual
+                .as_ref()
+                .and_then(|v| v.crop)
+                .map(|crop| {
+                    texsync_io::crop_figure(bytes, [crop.left, crop.top, crop.right, crop.bottom])
+                })
+                .transpose()
+                .map_err(format_error)?;
+            let raster =
+                PdfRaster::from_bytes(cropped.as_deref().unwrap_or(bytes)).map_err(format_error)?;
             let (pixel_width, pixel_height) = raster.size();
             blocks.push((
                 item.position,
@@ -65,7 +75,10 @@ fn build_scene(document: &Document) -> Result<CachedPdf, TsResultCode> {
                         .as_ref()
                         .map(|v| v.width_percent)
                         .or_else(|| format.as_ref().map(|f| f.width_percent)),
-                    text_width: if item.visual.is_some() {
+                    layer: item.visual.as_ref().map_or(0, |visual| visual.layer),
+                    text_width: if item.visual.is_some()
+                        || format.as_ref().is_some_and(|f| f.preserve_filename)
+                    {
                         PAGE_WIDTH - 2.0 * f32::from(page.margin_pt)
                     } else {
                         PAGE_WIDTH - 96.0
@@ -93,9 +106,16 @@ fn build_scene(document: &Document) -> Result<CachedPdf, TsResultCode> {
                 AcademicBlock::Equation(formula) => {
                     blocks.push((item.position, PageBlock::Equation(formula)))
                 }
-                AcademicBlock::Table(rows) => {
-                    blocks.push((item.position, PageBlock::Table { asset, rows }))
-                }
+                AcademicBlock::Table(rows) => blocks.push((
+                    item.position,
+                    PageBlock::Table {
+                        asset,
+                        rows,
+                        width_percent: document
+                            .word_table_format(asset)
+                            .map_or(100, |format| format.width_percent),
+                    },
+                )),
                 AcademicBlock::Citation { .. } | AcademicBlock::Figure { .. } => {}
             }
             images.push(None);

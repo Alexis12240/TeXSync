@@ -209,16 +209,29 @@ pub(super) fn write_docx<W: Write + Seek>(document: &Document, output: W) -> io:
     blocks.sort_by_key(|(_, item)| item.position);
     let mut offset = 0;
     let mut references = Vec::new();
+    let page = document.word_page_settings();
+    let page_width = match (page.landscape, page.letter) {
+        (false, false) => 595.28,
+        (false, true) => 612.0,
+        (true, false) => 841.89,
+        (true, true) => 792.0,
+    };
+    let text_width = page_width - 2.0 * f64::from(page.margin_pt);
     for (index, item) in blocks {
         write_prose(&mut xml, &document.text()[offset..item.position])?;
         match &item.block {
             AcademicBlock::Equation(formula) => write_formula(&mut xml, formula)?,
-            AcademicBlock::Table(rows) => write_table(&mut xml, rows)?,
+            AcademicBlock::Table(rows) => write_table(
+                &mut xml,
+                rows,
+                document.word_table_format(index),
+                &document.word_cell_spans(index),
+            )?,
             AcademicBlock::Figure {
                 caption,
                 bytes,
                 alignment,
-                ..
+                format,
             } => {
                 let id = assets.len() + 1;
                 let extension = match AcademicBlock::image_format(bytes) {
@@ -244,7 +257,18 @@ pub(super) fn write_docx<W: Write + Seek>(document: &Document, output: W) -> io:
                     )
                     .unwrap();
                 }
-                write_picture(&mut xml, id, caption, bytes)?;
+                let visual = item.visual.as_ref();
+                let percentage = visual
+                    .map(|value| value.width_percent)
+                    .or_else(|| format.as_ref().map(|value| value.width_percent));
+                write_picture(
+                    &mut xml,
+                    id,
+                    caption,
+                    bytes,
+                    percentage.map(|p| text_width * f64::from(p) * 127.0),
+                    visual,
+                )?;
                 if *alignment != FigureAlignment::Center {
                     xml.push_str("</w:p><w:p>");
                 }
@@ -266,13 +290,62 @@ pub(super) fn write_docx<W: Write + Seek>(document: &Document, output: W) -> io:
             write_prose(&mut xml, &format!("\n{reference}"))?;
         }
     }
-    xml.push_str("</w:p></w:body></w:document>");
+    xml.push_str("</w:p>");
+    let bands = [
+        ("header", "hdr", page.header.as_str(), false),
+        ("footer", "ftr", page.footer.as_str(), page.number_pages),
+    ];
+    let mut band_parts = Vec::new();
+    let mut band_types = String::new();
+    if page != texsync_ir::WordPageSettings::default() {
+        xml.push_str("<w:sectPr>");
+        for (kind, tag, text, number) in bands {
+            if text.is_empty() && !number {
+                continue;
+            }
+            write!(
+                xml,
+                r#"<w:{kind}Reference w:type="default" r:id="{kind}1"/>"#
+            )
+            .unwrap();
+            write!(
+                image_rels,
+                r#"<Relationship Id="{kind}1" Type="{relations}/{kind}" Target="{kind}1.xml"/>"#
+            )
+            .unwrap();
+            write!(band_types, r#"<Override PartName="/word/{kind}1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml"/>"#).unwrap();
+            let mut part = format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?><w:{tag} xmlns:w="{WORD_NS}"><w:p>"#
+            );
+            write_prose(&mut part, text)?;
+            if number {
+                part.push_str(r#"<w:fldSimple w:instr=" PAGE "/>"#);
+            }
+            write!(part, "</w:p></w:{tag}>").unwrap();
+            band_parts.push((format!("word/{kind}1.xml"), part));
+        }
+        let (mut width, mut height) = if page.letter {
+            (12_240, 15_840)
+        } else {
+            (11_906, 16_838)
+        };
+        let landscape = if page.landscape {
+            std::mem::swap(&mut width, &mut height);
+            r#" w:orient="landscape""#
+        } else {
+            ""
+        };
+        let margins = u32::from(page.margin_pt) * 20;
+        write!(xml, r#"<w:pgSz w:w="{width}" w:h="{height}"{landscape}/><w:pgMar w:top="{margins}" w:right="{margins}" w:bottom="{margins}" w:left="{margins}" w:header="360" w:footer="360" w:gutter="0"/><w:cols w:num="{}"/>"#, page.columns).unwrap();
+        xml.push_str("</w:sectPr>");
+    }
+    xml.push_str("</w:body></w:document>");
     if xml.len() as u64 > MAX_XML_BYTES {
         return Err(invalid("Word export exceeds the size limit"));
     }
 
     let types = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="{CONTENT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="{WORD_CONTENT_TYPE}"/></Types>"#
+        r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="{CONTENT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="{WORD_CONTENT_TYPE}"/>{band_types}</Types>"#
     );
     let relationships = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{REL_NS}"><Relationship Id="rId1" Type="{OFFICE_DOCUMENT_REL}" Target="word/document.xml"/></Relationships>"#
@@ -286,9 +359,12 @@ pub(super) fn write_docx<W: Write + Seek>(document: &Document, output: W) -> io:
     ] {
         write_part(&mut archive, name, &content)?;
     }
-    if !assets.is_empty() {
+    if !assets.is_empty() || !band_parts.is_empty() {
         image_rels.push_str("</Relationships>");
         write_part(&mut archive, "word/_rels/document.xml.rels", &image_rels)?;
+        for (name, part) in band_parts {
+            write_part(&mut archive, &name, &part)?;
+        }
         for (name, bytes) in assets {
             archive
                 .start_file(format!("word/{name}"), SimpleFileOptions::default())
@@ -299,19 +375,68 @@ pub(super) fn write_docx<W: Write + Seek>(document: &Document, output: W) -> io:
     archive.finish().map_err(zip_error)
 }
 
-fn write_table(xml: &mut String, rows: &[Vec<String>]) -> io::Result<()> {
-    xml.push_str(r#"</w:p><w:tbl><w:tblPr><w:tblBorders><w:top w:val="single"/><w:left w:val="single"/><w:bottom w:val="single"/><w:right w:val="single"/><w:insideH w:val="single"/><w:insideV w:val="single"/></w:tblBorders></w:tblPr><w:tblGrid>"#);
-    let width = 9000 / rows[0].len();
+fn write_table(
+    xml: &mut String,
+    rows: &[Vec<String>],
+    format: Option<texsync_ir::TableFormat>,
+    spans: &[texsync_ir::CellSpan],
+) -> io::Result<()> {
+    let format = format.unwrap_or(texsync_ir::TableFormat {
+        width_percent: 100,
+        style: 0,
+    });
+    let style = if format.style == 3 { "nil" } else { "single" };
+    write!(
+        xml,
+        r#"</w:p><w:tbl><w:tblPr><w:tblW w:w="{}" w:type="pct"/><w:tblBorders>"#,
+        u16::from(format.width_percent) * 50
+    )
+    .unwrap();
+    for edge in ["top", "left", "bottom", "right", "insideH", "insideV"] {
+        write!(xml, r#"<w:{edge} w:val="{style}"/>"#).unwrap();
+    }
+    xml.push_str("</w:tblBorders></w:tblPr><w:tblGrid>");
+    let width = (9000 * usize::from(format.width_percent) / 100) / rows[0].len();
     for _ in &rows[0] {
         write!(xml, r#"<w:gridCol w:w="{width}"/>"#).unwrap();
     }
     xml.push_str("</w:tblGrid>");
-    for row in rows {
+    for (row_index, row) in rows.iter().enumerate() {
         xml.push_str("<w:tr>");
-        for cell in row {
-            xml.push_str("<w:tc><w:p>");
-            write_prose(xml, cell)?;
+        let header = format.style == 1 && row_index == 0;
+        if header {
+            xml.push_str("<w:trPr><w:tblHeader/></w:trPr>");
+        }
+        let shaded = header || format.style == 2 && row_index % 2 == 1;
+        let mut column = 0;
+        while column < row.len() {
+            let count = spans
+                .iter()
+                .find(|span| span.row == row_index && span.column == column)
+                .map_or(1, |span| span.columns);
+            xml.push_str("<w:tc>");
+            if shaded || count > 1 {
+                xml.push_str("<w:tcPr>");
+                if count > 1 {
+                    write!(xml, r#"<w:gridSpan w:val="{count}"/>"#).unwrap();
+                }
+                if shaded {
+                    xml.push_str(r#"<w:shd w:val="clear" w:fill="E2EBF7"/>"#);
+                }
+                xml.push_str("</w:tcPr>");
+            }
+            xml.push_str("<w:p>");
+            write_prose(
+                xml,
+                &row[column..column + count]
+                    .iter()
+                    .filter(|text| !text.is_empty())
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            )?;
             xml.push_str("</w:p></w:tc>");
+            column += count;
         }
         xml.push_str("</w:tr>");
     }
@@ -319,13 +444,49 @@ fn write_table(xml: &mut String, rows: &[Vec<String>]) -> io::Result<()> {
     Ok(())
 }
 
-fn write_picture(xml: &mut String, id: usize, caption: &str, bytes: &[u8]) -> io::Result<()> {
+fn write_picture(
+    xml: &mut String,
+    id: usize,
+    caption: &str,
+    bytes: &[u8],
+    width_emu: Option<f64>,
+    visual: Option<&texsync_ir::FigureVisual>,
+) -> io::Result<()> {
     let cursor = std::io::Cursor::new(bytes);
     let reader = image::ImageReader::new(cursor).with_guessed_format()?;
     let (width, height) = reader.into_dimensions().map_err(invalid)?;
-    let scale = (5_400_000_f64 / f64::from(width)).min(3_600_000_f64 / f64::from(height));
-    let cx = (f64::from(width) * scale) as u64;
-    let cy = (f64::from(height) * scale) as u64;
+    let crop = visual.and_then(|value| value.crop);
+    let (mut view_width, mut view_height) = (width, height);
+    let mut source = String::new();
+    if let Some(crop) = crop {
+        view_width = width.saturating_sub(crop.left).saturating_sub(crop.right);
+        view_height = height.saturating_sub(crop.top).saturating_sub(crop.bottom);
+        if view_width == 0 || view_height == 0 {
+            return Err(invalid("invalid picture crop"));
+        }
+        let percentage = |value, dimension| u64::from(value) * 100_000 / u64::from(dimension);
+        write!(
+            source,
+            r#"<a:srcRect l="{}" t="{}" r="{}" b="{}"/>"#,
+            percentage(crop.left, width),
+            percentage(crop.top, height),
+            percentage(crop.right, width),
+            percentage(crop.bottom, height)
+        )
+        .unwrap();
+    }
+    let scale = (width_emu.unwrap_or(5_400_000.) / f64::from(view_width))
+        .min(6_500_000. / f64::from(view_height));
+    let cx = (f64::from(view_width) * scale) as u64;
+    let cy = (f64::from(view_height) * scale) as u64;
+    let rotation = i32::from(visual.map_or(0, |value| value.rotation)).rem_euclid(360) * 60_000;
+    let border = match visual.map_or(0, |value| value.frame) {
+        1 => r#"<a:ln w="19050"><a:solidFill><a:srgbClr val="223652"/></a:solidFill></a:ln>"#,
+        2 => {
+            r#"<a:ln w="38100" cmpd="dbl"><a:solidFill><a:srgbClr val="223652"/></a:solidFill></a:ln>"#
+        }
+        _ => "",
+    };
     write!(xml, r#"<w:r><w:drawing><wp:inline><wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="{id}" name="Figura {id}" descr=""#).unwrap();
     for c in caption.chars() {
         match c {
@@ -333,7 +494,7 @@ fn write_picture(xml: &mut String, id: usize, caption: &str, bytes: &[u8]) -> io
             _ => push_xml_char(xml, c)?,
         }
     }
-    write!(xml, r#""/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="{id}" name="Figura {id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="picture{id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#).unwrap();
+    write!(xml, r#""/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="{id}" name="Figura {id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="picture{id}"/>{source}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm rot="{rotation}"><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>{border}</pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#).unwrap();
     Ok(())
 }
 

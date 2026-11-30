@@ -50,12 +50,17 @@ pub struct FigureVisual {
     pub group: Option<VisualGroup>,
     #[serde(default)]
     pub shape: VisualShape,
+    #[serde(default)]
+    pub layer: i16,
+    #[serde(default)]
+    pub frame: u8,
 }
 
 impl FigureVisual {
     pub fn validate(&self) -> bool {
         (5..=100).contains(&self.width_percent)
             && (-360..=360).contains(&self.rotation)
+            && self.frame <= 2
             && self.crop.is_none_or(|crop| {
                 [crop.left, crop.top, crop.right, crop.bottom]
                     .into_iter()
@@ -80,6 +85,8 @@ impl Default for FigureVisual {
             y_pt: 0,
             group: None,
             shape: VisualShape::None,
+            layer: 0,
+            frame: 0,
         }
     }
 }

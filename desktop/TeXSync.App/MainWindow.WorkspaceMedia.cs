@@ -46,24 +46,33 @@ public sealed partial class MainWindow
             FileStatus.Text = "La imagen del portapapeles es demasiado grande.";
             return;
         }
-        using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
         using var encoded = new InMemoryRandomAccessStream();
-        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, encoded);
-        encoder.SetSoftwareBitmap(bitmap);
-        await encoder.FlushAsync();
-        if (encoded.Size > maximumBytes)
+        IRandomAccessStream image = input;
+        if (decoder.DecoderInformation.CodecId != BitmapDecoder.PngDecoderId || input.Size > maximumBytes)
+        {
+            using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight);
+            var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, encoded);
+            encoder.SetSoftwareBitmap(bitmap);
+            await encoder.FlushAsync();
+            image = encoded;
+        }
+        if (image.Size > maximumBytes)
         {
             FileStatus.Text = "La imagen PNG supera el límite de 8 MB.";
             return;
         }
-        using var reader = new DataReader(encoded.GetInputStreamAt(0));
-        var bytes = new byte[(int)encoded.Size];
-        if (await reader.LoadAsync((uint)bytes.Length) != bytes.Length)
-        {
-            return;
-        }
+        using var reader = new DataReader(image.GetInputStreamAt(0));
+        var bytes = new byte[(int)image.Size];
+        if (await reader.LoadAsync((uint)bytes.Length) != bytes.Length) return;
         reader.ReadBytes(bytes);
-        document.InsertClipboardFigure(position, bytes);
+        byte? width = null;
+        if (previewInsertPoint?.Pane is { View: DocumentView.Word } word)
+        {
+            var pageWidth = Math.Max(1, WordPaperWidthPoints(word) - word.WordMargin * 2);
+            var dpi = decoder.DpiX is >= 36 and <= 1200 ? decoder.DpiX : 96;
+            width = (byte)Math.Clamp(Math.Round(decoder.PixelWidth * 72 / dpi / pageWidth * 100), 5, 100);
+        }
+        document.InsertClipboardFigure(position, bytes, width);
         await AcademicChanged("Imagen pegada en el proyecto.");
         await RevealInsertedFigure();
         await SaveProjectAssets();

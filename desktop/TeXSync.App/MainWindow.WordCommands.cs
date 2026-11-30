@@ -82,7 +82,7 @@ public sealed partial class MainWindow
         ribbon.AddGroup(WordRibbonTab.Layout, "Párrafo",
             Measure("Sangría", 0, 96, 0, value => EditField(pane, field => field.Padding = new Thickness(value, 0, 0, 3))),
             Measure("Espaciado después", 0, 64, 0, value => EditField(pane, field => field.Margin = new Thickness(0, 0, 0, value))));
-        ribbon.AddGroup(WordRibbonTab.Layout, "Organizar", WrapPicker(pane), AlignPicker(pane), GroupPicker(pane));
+        ribbon.AddGroup(WordRibbonTab.Layout, "Organizar", ObjectPicker(pane), LayerPicker(pane), WrapPicker(pane), AlignPicker(pane), GroupPicker(pane));
 
         var insertCitation = Command("Insertar cita", () => OpenQuickCitation(ribbon));
         ribbon.AddGroup(WordRibbonTab.References, "Citas y bibliografía", insertCitation,
@@ -132,12 +132,19 @@ public sealed partial class MainWindow
             Command("Restablecer recorte", () => UpdateSelectedFigure(pane, (revision, asset, _) => document.SetFigureCrop(revision, asset, null))),
             Command("Pie opcional", () => ToggleSelectedCaption(pane)),
             Measure("Ancho (% de textwidth)", 5, 100, 65, value => UpdateVisual(pane, visual => visual with { WidthPercent = (byte)value })));
-        ribbon.AddGroup(WordRibbonTab.Picture, "Organizar", WrapPicker(pane), AlignPicker(pane), GroupPicker(pane),
+        ribbon.AddGroup(WordRibbonTab.Picture, "Organizar", ObjectPicker(pane), LayerPicker(pane), FramePicker(pane), WrapPicker(pane), AlignPicker(pane), GroupPicker(pane),
             Command("Posición libre", () => UpdateVisual(pane, visual => visual with { Wrap = WordFigureWrap.InFrontOfText })),
             Measure("Girar", -360, 360, 0, value => UpdateVisual(pane, visual => visual with { Rotation = (short)value })));
-        ribbon.AddGroup(WordRibbonTab.Shape, "Forma", AlignPicker(pane), WrapPicker(pane), GroupPicker(pane),
+        ribbon.AddGroup(WordRibbonTab.Shape, "Forma", ObjectPicker(pane), LayerPicker(pane), FramePicker(pane), AlignPicker(pane), WrapPicker(pane), GroupPicker(pane),
             Measure("Girar", -360, 360, 0, value => UpdateVisual(pane, visual => visual with { Rotation = (short)value })),
             Measure("Ancho (%)", 5, 100, 30, value => UpdateVisual(pane, visual => visual with { WidthPercent = (byte)value })));
+        ribbon.AddGroup(WordRibbonTab.Table, "Diseño de tabla",
+            Choices("Estilo", ("Cuadrícula", () => SetWordTableLook(pane, style: WordTableStyle.Grid)),
+                ("Encabezado", () => SetWordTableLook(pane, style: WordTableStyle.Header)),
+                ("Filas alternas", () => SetWordTableLook(pane, style: WordTableStyle.Banded)),
+                ("Sin bordes", () => SetWordTableLook(pane, style: WordTableStyle.Borderless))),
+            Choices("Ancho", ("100 %", () => SetWordTableLook(pane, width: 100)),
+                ("75 %", () => SetWordTableLook(pane, width: 75)), ("50 %", () => SetWordTableLook(pane, width: 50))));
         ribbon.AddGroup(WordRibbonTab.Table, "Filas y columnas",
             Command("Agregar fila", () => ChangeTable(pane, (rows, _) => rows.Add(Enumerable.Repeat("", rows[0].Count).ToList()))),
             Command("Agregar columna", () => ChangeTable(pane, (rows, _) => rows.ForEach(row => row.Add("")))),

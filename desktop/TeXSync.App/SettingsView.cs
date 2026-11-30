@@ -25,8 +25,15 @@ internal sealed class SettingsView : UserControl
     {
         var header = new Grid { Margin = new Thickness(20, 8, 20, 8) };
         header.Children.Add(new TextBlock { Text = "Configuración", FontSize = 20, VerticalAlignment = VerticalAlignment.Center });
-        var back = new Button { Content = "Volver al documento", HorizontalAlignment = HorizontalAlignment.Right };
+        var back = new Button { Content = "Cerrar", HorizontalAlignment = HorizontalAlignment.Right };
         back.Click += (_, _) => close();
+        back.Loaded += (_, _) => back.Focus(FocusState.Programmatic);
+        KeyDown += (_, args) =>
+        {
+            if (args.Key != Windows.System.VirtualKey.Escape) return;
+            args.Handled = true;
+            close();
+        };
         header.Children.Add(back);
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.Children.Add(header);
@@ -103,10 +110,9 @@ internal sealed class SettingsView : UserControl
         return (Brush)theme["Duotone" + role];
     }
 
-    internal void ApplyTheme(bool dark, FontFamily font, Windows.UI.Color chrome)
+    internal void ApplyTheme(bool dark, Windows.UI.Color chrome)
     {
         root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
-        navigation.FontFamily = font;
         root.Background = new SolidColorBrush(chrome);
     }
 

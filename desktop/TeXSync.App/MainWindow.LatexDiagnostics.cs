@@ -197,6 +197,7 @@ public sealed partial class MainWindow
             }
             if (fix.PackageFile is { } file)
             {
+                if (detectedDistribution is null) await CheckLatexEngineAsync();
                 if (detectedDistribution is not { HasPackageManager: true })
                 {
                     FileStatus.Text = "Instala una distribución con tlmgr en Configuración.";

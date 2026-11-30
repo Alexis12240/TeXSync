@@ -232,8 +232,13 @@
                 </Grid>
             </Border>
         </Grid>
-        <ContentControl x:Name="SettingsHost" Grid.Row="1" Visibility="Collapsed" IsTabStop="False"
-                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        <Grid x:Name="SettingsOverlay" Grid.Row="1" Visibility="Collapsed" Background="#66000000">
+            <Border MaxWidth="920" MaxHeight="680" Margin="24" BorderBrush="{ThemeResource WorkspaceHairline}"
+                    BorderThickness="1" CornerRadius="12" Background="{ThemeResource WorkspaceChrome}">
+                <ContentControl x:Name="SettingsHost" IsTabStop="False"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+            </Border>
+        </Grid>
         <Border Grid.Row="2" BorderBrush="{ThemeResource WorkspaceHairline}" BorderThickness="0,1,0,0" Padding="13,0">
             <Grid ColumnSpacing="10">
                 <Grid.ColumnDefinitions>

@@ -10,7 +10,7 @@ public enum WordDocumentTheme { Academic, Ieee, ModernSans, Thesis, Executive }
 public readonly record struct WordCrop(uint Left, uint Top, uint Right, uint Bottom);
 public sealed record WordFigureVisual(WordFigureWrap Wrap = WordFigureWrap.TopAndBottom, byte WidthPercent = 65,
     WordCrop? Crop = null, bool Caption = false, short Rotation = 0, short X = 0, short Y = 0,
-    string? GroupId = null, WordGroupStyle GroupStyle = WordGroupStyle.Subfigure, WordVisualShape Shape = WordVisualShape.None);
+    string? GroupId = null, WordGroupStyle GroupStyle = WordGroupStyle.Subfigure, WordVisualShape Shape = WordVisualShape.None, short Layer = 0, byte Frame = 0);
 
 public sealed record WordPageOptions(bool Landscape = false, bool Letter = false, ushort Margin = 71, byte Columns = 1,
     string Language = "", string Header = "", string Footer = "", string Watermark = "", string Color = "",
@@ -144,11 +144,11 @@ public sealed partial class DocumentSession
     {
         Wrap = (FigureWrap)visual.Wrap, WidthPercent = visual.WidthPercent, Caption = visual.Caption,
         Crop = visual.Crop is { } rect ? new CropRect { Left = rect.Left, Top = rect.Top, Right = rect.Right, Bottom = rect.Bottom } : null,
-        Rotation = visual.Rotation, XPt = visual.X, YPt = visual.Y, GroupId = visual.GroupId, GroupStyle = (VisualGroupStyle)visual.GroupStyle,
+        Rotation = visual.Rotation, Layer = visual.Layer, Frame = visual.Frame, XPt = visual.X, YPt = visual.Y, GroupId = visual.GroupId, GroupStyle = (VisualGroupStyle)visual.GroupStyle,
         Shape = (WordShape)visual.Shape,
     };
 
     private static WordFigureVisual ReadVisual(FigureVisual? value) => value is null ? new() : new((WordFigureWrap)value.Wrap,
         value.WidthPercent, value.Crop is { } crop ? new(crop.Left, crop.Top, crop.Right, crop.Bottom) : null,
-        value.Caption, value.Rotation, value.XPt, value.YPt, value.GroupId, (WordGroupStyle)value.GroupStyle, (WordVisualShape)value.Shape);
+        value.Caption, value.Rotation, value.XPt, value.YPt, value.GroupId, (WordGroupStyle)value.GroupStyle, (WordVisualShape)value.Shape, value.Layer, value.Frame);
 }

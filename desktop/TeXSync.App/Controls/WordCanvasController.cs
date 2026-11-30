@@ -78,7 +78,12 @@ internal sealed class WordCanvasController : Grid
     internal void Present(bool isSelected, bool cropping)
     {
         selected = isSelected;
-        cropMode = cropping && selected;
+        var nextCropMode = cropping && selected;
+        if (cropMode != nextCropMode)
+        {
+            cropMode = nextCropMode;
+            SetHeight();
+        }
         canvas.Invalidate();
     }
 
@@ -111,7 +116,7 @@ internal sealed class WordCanvasController : Grid
     {
         if (raster is not { } bitmap) return;
         var region = cropMode ? bitmap.Bounds : CropSource(bitmap, figure.Visual.Crop);
-        Height = Math.Clamp(Width * region.Height / Math.Max(1, region.Width), 25, 480);
+        Height = Math.Max(1, Width * region.Height / Math.Max(1, region.Width));
     }
 
     private void Draw(CanvasControl sender, CanvasDrawEventArgs args)
@@ -132,12 +137,24 @@ internal sealed class WordCanvasController : Grid
             drawing.DrawRectangle(0, 0, (float)Math.Min(width, ActualWidth), (float)(ActualHeight * width / ActualWidth), FocusColor, 1);
         }
         drawing.DrawImage(bitmap, area, source);
+        if (!cropMode && figure.Visual.Frame > 0)
+        {
+            var ink = Color.FromArgb(255, 34, 54, 82);
+            drawing.DrawRectangle(1, 1, Math.Max(0, (float)ActualWidth - 2), Math.Max(0, (float)ActualHeight - 2), ink, 2);
+            if (figure.Visual.Frame == 2 && ActualWidth > 10 && ActualHeight > 10)
+                drawing.DrawRectangle(5, 5, (float)ActualWidth - 10, (float)ActualHeight - 10, ink, 1);
+        }
         if (!selected) return;
         if (cropMode)
         {
             var retained = CropSource(bitmap, pendingCrop ?? figure.Visual.Crop);
             var frame = new Rect(retained.X / bitmap.Bounds.Width * ActualWidth, retained.Y / bitmap.Bounds.Height * ActualHeight,
                 retained.Width / bitmap.Bounds.Width * ActualWidth, retained.Height / bitmap.Bounds.Height * ActualHeight);
+            var shade = Color.FromArgb(105, 0, 0, 0);
+            drawing.FillRectangle(new Rect(0, 0, ActualWidth, frame.Top), shade);
+            drawing.FillRectangle(new Rect(0, frame.Bottom, ActualWidth, Math.Max(0, ActualHeight - frame.Bottom)), shade);
+            drawing.FillRectangle(new Rect(0, frame.Top, frame.Left, frame.Height), shade);
+            drawing.FillRectangle(new Rect(frame.Right, frame.Top, Math.Max(0, ActualWidth - frame.Right), frame.Height), shade);
             drawing.DrawRectangle(frame, Color.FromArgb(255, 0, 0, 0), 1.5f);
             foreach (var x in new[] { frame.Left, frame.Left + frame.Width / 2, frame.Right })
                 foreach (var y in new[] { frame.Top, frame.Top + frame.Height / 2, frame.Bottom })
@@ -160,7 +177,9 @@ internal sealed class WordCanvasController : Grid
     {
         var point = args.GetCurrentPoint(canvas);
         if (!point.Properties.IsLeftButtonPressed || raster is null || !canvas.CapturePointer(args.Pointer)) return;
-        SelectRequested?.Invoke(args.KeyModifiers.HasFlag(VirtualKeyModifiers.Control));
+        var control = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        SelectRequested?.Invoke(control || args.KeyModifiers.HasFlag(VirtualKeyModifiers.Control));
         if (!selected)
         {
             canvas.ReleasePointerCapture(args.Pointer);
@@ -175,8 +194,13 @@ internal sealed class WordCanvasController : Grid
             var rect = CropSource(raster, figure.Visual.Crop);
             var x = point.Position.X / ActualWidth * raster.Bounds.Width;
             var y = point.Position.Y / ActualHeight * raster.Bounds.Height;
-            edges = (Edge(x, rect.Left, rect.Right, raster.Bounds.Width * .09),
-                Edge(y, rect.Top, rect.Bottom, raster.Bounds.Height * .09));
+            edges = (Edge(x, rect.Left, rect.Right, raster.Bounds.Width * Handle / ActualWidth),
+                Edge(y, rect.Top, rect.Bottom, raster.Bounds.Height * Handle / ActualHeight));
+            if (edges == (0, 0))
+            {
+                Cancel();
+                canvas.ReleasePointerCapture(args.Pointer);
+            }
         }
         else
         {

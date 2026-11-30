@@ -130,6 +130,18 @@ pub fn plot_coordinates(value: &str) -> Option<Vec<(f64, f64)>> {
     points.filter(|points| (2..=64).contains(&points.len()))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TableFormat {
+    pub width_percent: u8,
+    pub style: u8,
+}
+
+impl TableFormat {
+    fn valid(self) -> bool {
+        (25..=100).contains(&self.width_percent) && self.style <= 3
+    }
+}
+
 impl Document {
     pub fn word_marks(&self) -> Vec<WordMark> {
         self.engine
@@ -269,6 +281,39 @@ impl Document {
                 ROOT,
                 property,
                 serde_json::to_string(&field).map_err(|_| InvalidDelta)?,
+            )
+            .map_err(|_| InvalidDelta)?;
+        self.commit_word();
+        Ok(())
+    }
+
+    pub fn word_table_format(&self, asset: usize) -> Option<TableFormat> {
+        let item = self.academic().get(asset)?;
+        if !matches!(item.block, AcademicBlock::Table(_)) {
+            return None;
+        }
+        let (value, _) = self
+            .engine
+            .get(ROOT, format!("word-table-format/{}", item.node_id()))
+            .ok()??;
+        let format = serde_json::from_str::<TableFormat>(value.as_str()?).ok()?;
+        format.valid().then_some(format)
+    }
+
+    pub fn set_word_table_format(
+        &mut self,
+        asset: usize,
+        format: TableFormat,
+    ) -> Result<(), InvalidDelta> {
+        let item = self.academic().get(asset).ok_or(InvalidDelta)?;
+        if !matches!(item.block, AcademicBlock::Table(_)) || !format.valid() {
+            return Err(InvalidDelta);
+        }
+        self.engine
+            .put(
+                ROOT,
+                format!("word-table-format/{}", item.node_id()),
+                serde_json::to_string(&format).map_err(|_| InvalidDelta)?,
             )
             .map_err(|_| InvalidDelta)?;
         self.commit_word();

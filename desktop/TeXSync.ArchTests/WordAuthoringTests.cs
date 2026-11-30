@@ -7,6 +7,33 @@ namespace TeXSync.ArchTests;
 public sealed class WordAuthoringTests
 {
     [Fact]
+    public void TableAppearanceAndPageBandsPersistAndExportToWord()
+    {
+        using var directory = new TemporaryDirectory();
+        using var session = new DocumentSession();
+        var revision = session.SaveWordTable(session.Render(640).Revision, [new[] { "a", "b" }, new[] { "c", "d" }]);
+        var originalWidth = session.RenderPdfPage(0).Cells[0].Width;
+        var appearance = new WordTableAppearance(0, 60, WordTableStyle.Header);
+        revision = session.UpdateTableAppearance(revision, appearance);
+        Assert.InRange(session.RenderPdfPage(0).Cells[0].Width / originalWidth, .599, .601);
+        session.UpdateWordPageOptions(revision, new WordPageOptions(Header: "Encabezado", Footer: "Pie", NumberPages: true));
+
+        var project = Path.Combine(directory.Path, "formato.tsync");
+        session.SaveProject(project, "Formato");
+        using var reopened = new DocumentSession();
+        reopened.OpenProject(project);
+        Assert.Equal(appearance, Assert.Single(reopened.ReadWordAuthoring().Tables));
+        var file = Path.Combine(directory.Path, "formato.docx");
+        reopened.SaveDocument(file);
+        using var word = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(file, false);
+        Assert.Empty(new DocumentFormat.OpenXml.Validation.OpenXmlValidator().Validate(word));
+        var part = word.MainDocumentPart!;
+        Assert.Contains("Encabezado", Assert.Single(part.HeaderParts).Header!.InnerText);
+        Assert.Contains("Pie", Assert.Single(part.FooterParts).Footer!.InnerText);
+        Assert.Contains("3000", part.Document!.OuterXml);
+    }
+
+    [Fact]
     public void WordOverlayUsesTheSamePagePositionAndWidthInNativePdfAndLatex()
     {
         using var session = new DocumentSession();

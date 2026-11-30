@@ -41,18 +41,16 @@ public sealed partial class MainWindow
             _ => throw new ArgumentOutOfRangeException(nameof(index)),
         }, CloseSettings);
         settingsView = view;
-        view.ApplyTheme(darkTheme, new FontFamily(settings.Typography.InterfaceFont), chrome.Color);
+        view.ApplyTheme(darkTheme, chrome.Color);
         SettingsHost.Content = settingsView;
-        WorkspaceBody.Visibility = Visibility.Collapsed;
-        SettingsHost.Visibility = Visibility.Visible;
+        SettingsOverlay.Visibility = Visibility.Visible;
     }
 
     private void CloseSettings()
     {
-        SettingsHost.Visibility = Visibility.Collapsed;
+        SettingsOverlay.Visibility = Visibility.Collapsed;
         SettingsHost.Content = null;
         settingsView = null;
-        WorkspaceBody.Visibility = Visibility.Visible;
     }
 
     private void ReloadSettings()
@@ -111,7 +109,6 @@ public sealed partial class MainWindow
 
     private void ApplySettings()
     {
-        themeIndex = (int)settings.Theme;
         accentIndex = settings.AccentIndex;
         keepWhitePaper = settings.KeepWhitePaperInDarkThemes;
         writingFont = settings.Typography.EditorFont;
@@ -139,8 +136,7 @@ public sealed partial class MainWindow
         var section = new StackPanel { Spacing = 14 };
         var roles = new[]
         {
-            (Label: "Interfaz", Family: settings.Typography.InterfaceFont),
-            (Label: "Edición", Family: writingFont),
+            (Label: "Visores visuales", Family: writingFont),
             (Label: "Código LaTeX", Family: codeFont),
         };
         var installed = CanvasTextFormat.GetSystemFontFamilies()
@@ -158,7 +154,7 @@ public sealed partial class MainWindow
             };
             var sample = new TextBlock
             {
-                Text = role == 2 ? @"\frac{a+b}{2}" : "Aa · El modelo describe el movimiento.",
+                Text = role == 1 ? @"\frac{a+b}{2}" : "Aa · El modelo describe el movimiento.",
                 FontFamily = new FontFamily(roles[index].Family),
             };
             font.SelectionChanged += (_, _) =>
@@ -170,9 +166,8 @@ public sealed partial class MainWindow
                 sample.FontFamily = new FontFamily(family);
                 ChangeSettings(settings with { Typography = role switch
                 {
-                    0 => settings.Typography with { InterfaceFont = family },
-                    1 => settings.Typography with { EditorFont = family },
-                    2 => settings.Typography with { CodeFont = family },
+                    0 => settings.Typography with { EditorFont = family },
+                    1 => settings.Typography with { CodeFont = family },
                     _ => throw new ArgumentOutOfRangeException(nameof(role)),
                 } });
             };

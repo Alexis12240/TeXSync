@@ -42,6 +42,17 @@ pub(super) fn dispatch(
             r.columns() as usize,
         )
         .map_err(invalid)?;
+    } else if let Some(r) = m.payload_as_update_word_table_format() {
+        check(r.revision())?;
+        let format = r.format();
+        doc.set_word_table_format(
+            format.asset() as usize,
+            texsync_ir::TableFormat {
+                width_percent: format.width_percent(),
+                style: format.style(),
+            },
+        )
+        .map_err(invalid)?;
     } else if let Some(r) = m.payload_as_word_track_changes() {
         check(r.revision())?;
         doc.word_tracking(r.action()).map_err(invalid)?;
@@ -94,6 +105,20 @@ pub(super) fn dispatch(
                 ));
             }
         }
+        let table_formats = (0..doc.academic().len())
+            .filter_map(|asset| {
+                let format = doc.word_table_format(asset)?;
+                Some(wire::WordTableFormat::create(
+                    &mut b,
+                    &wire::WordTableFormatArgs {
+                        asset: asset as u32,
+                        width_percent: format.width_percent,
+                        style: format.style,
+                    },
+                ))
+            })
+            .collect::<Vec<_>>();
+        let table_formats = b.create_vector(&table_formats);
         let marks = b.create_vector(&marks);
         let fields = b.create_vector(&fields);
         let spans = b.create_vector(&spans);
@@ -104,6 +129,7 @@ pub(super) fn dispatch(
                 fields: Some(fields),
                 spans: Some(spans),
                 tracking: doc.tracking_baseline().is_some(),
+                table_formats: Some(table_formats),
             },
         );
         return Ok(Some(finish_message(

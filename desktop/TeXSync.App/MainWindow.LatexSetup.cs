@@ -76,6 +76,10 @@ public sealed partial class MainWindow
             {
                 await distributions.InstallMissingFileAsync(found, packageFile);
             }
+            else
+            {
+                throw new InvalidOperationException("No se detectó la distribución que debe instalar el paquete.");
+            }
             SetEngineStatus(await distributions.DetectAsync());
             if (!closed && engineIssue is null)
             {
@@ -85,7 +89,7 @@ public sealed partial class MainWindow
                     failedAutomaticPackages.Remove(packageFile);
                 }
                 missingLatexPackage = null;
-                retryCompilation = externalLatex && latexDraft is not null;
+                retryCompilation = latexDraft is not null && (externalLatex || packageFile is not null);
             }
             else if (!closed)
             {

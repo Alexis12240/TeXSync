@@ -253,7 +253,7 @@ enum DocumentTheme:ubyte { Academic, Ieee, ModernSans, Thesis, Executive }
 enum CitationStyle:ubyte { Apa, Ieee, Bibtex }
 enum BibliographyKind:ubyte { Article, Book, Conference, Online }
 struct CropRect { left:uint; top:uint; right:uint; bottom:uint; }
-table FigureVisual { wrap:FigureWrap = TopAndBottom; width_percent:ubyte = 65; crop:CropRect; caption:bool; rotation:short; x_pt:short; y_pt:short; group_id:string; group_style:VisualGroupStyle; shape:WordShape; }
+table FigureVisual { wrap:FigureWrap = TopAndBottom; width_percent:ubyte = 65; crop:CropRect; caption:bool; rotation:short; x_pt:short; y_pt:short; group_id:string; group_style:VisualGroupStyle; shape:WordShape; layer:short; frame:ubyte; }
 table UpdateFigurePlacement { revision:ulong; asset:uint; position:uint = 4294967295; use_page:bool; page:uint; x:float; y:float; set_alignment:bool; alignment:FigureAlignment; visual:FigureVisual; }
 table GroupVisualNodes { revision:ulong; assets:[uint] (required); style:VisualGroupStyle; ungroup:bool; }
 table WordPageSettings { landscape:bool; letter:bool; margin_pt:ushort = 71; columns:ubyte = 1; language:string; header:string; footer:string; watermark:string; color:string; number_pages:bool; number_lines:bool; }
@@ -285,12 +285,14 @@ table ReadWordAuthoring {}
 table WordMarkInfo { start:uint; end:uint; kind:string (required); value:string (required); }
 table WordFieldInfo { position:uint; kind:string (required); value:string (required); }
 table WordCellSpan { asset:uint; row:uint; column:uint; columns:uint; }
-table WordAuthoring { marks:[WordMarkInfo] (required); fields:[WordFieldInfo] (required); spans:[WordCellSpan] (required); tracking:bool; }
+table WordTableFormat { asset:uint; width_percent:ubyte = 100; style:ubyte; }
+table UpdateWordTableFormat { revision:ulong; format:WordTableFormat (required); }
+table WordAuthoring { marks:[WordMarkInfo] (required); fields:[WordFieldInfo] (required); spans:[WordCellSpan] (required); tracking:bool; table_formats:[WordTableFormat]; }
 table MergeWordCells { revision:ulong; asset:uint; row:uint; column:uint; columns:uint; }
 table WordTrackChanges { revision:ulong; action:string (required); }
 table CompareWordText { path:string; }
 table WordTextDifference { start:uint; before:string (required); after:string (required); }
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile, EditTableCell, LocateSource, SourceLocation, InsertSourceBlock, AlignFigure, ReplaceSourceLine, ManageLatexEngine, LatexEngineResult, ReanchorFigure, SyncLatex, SyncedLatex, FormatLatex, FormattedLatex, CompleteLatex, LatexCompletions, ForwardSyncResponse, ReverseSyncResponse, UpdateFigurePlacement, GroupVisualNodes, ToggleFigureCaption, ApplyDocumentTheme, ReadBibliography, BibliographyList, SaveCitationEntry, RenameCitationKey, DeleteCitationEntry, ParseBibtex, FormatCitationPreview, CitationPreview, QueryCitationUsages, CitationUsages, InsertCitationReference, SetCitationStyle, InsertWordShape, UpdateWordTable, ReadWordPageSettings, UpdateWordPageSettings, WordPageSettings, FormatWordText, InsertWordField, ReadWordAuthoring, WordAuthoring, MergeWordCells, WordTrackChanges, CompareWordText, WordTextDifference }
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile, EditTableCell, LocateSource, SourceLocation, InsertSourceBlock, AlignFigure, ReplaceSourceLine, ManageLatexEngine, LatexEngineResult, ReanchorFigure, SyncLatex, SyncedLatex, FormatLatex, FormattedLatex, CompleteLatex, LatexCompletions, ForwardSyncResponse, ReverseSyncResponse, UpdateFigurePlacement, GroupVisualNodes, ToggleFigureCaption, ApplyDocumentTheme, ReadBibliography, BibliographyList, SaveCitationEntry, RenameCitationKey, DeleteCitationEntry, ParseBibtex, FormatCitationPreview, CitationPreview, QueryCitationUsages, CitationUsages, InsertCitationReference, SetCitationStyle, InsertWordShape, UpdateWordTable, ReadWordPageSettings, UpdateWordPageSettings, WordPageSettings, FormatWordText, InsertWordField, ReadWordAuthoring, WordAuthoring, MergeWordCells, WordTrackChanges, CompareWordText, WordTextDifference, UpdateWordTableFormat }
 
 table Message (fs_serializer:"Greedy") {
   payload:Payload (required);

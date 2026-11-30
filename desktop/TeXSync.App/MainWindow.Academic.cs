@@ -359,7 +359,31 @@ public sealed partial class MainWindow
                     await writer.StoreAsync();
                     writer.DetachStream();
                     stream.Seek(0);
-                    await thumbnail.SetSourceAsync(stream);
+                    if (image.Visual.Crop is { } crop)
+                    {
+                        var decoder = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);
+                        var transform = new Windows.Graphics.Imaging.BitmapTransform
+                        {
+                            Bounds = new Windows.Graphics.Imaging.BitmapBounds
+                            {
+                                X = crop.Left, Y = crop.Top,
+                                Width = decoder.PixelWidth - crop.Left - crop.Right,
+                                Height = decoder.PixelHeight - crop.Top - crop.Bottom,
+                            },
+                        };
+                        using var bitmap = await decoder.GetSoftwareBitmapAsync(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8,
+                            Windows.Graphics.Imaging.BitmapAlphaMode.Straight, transform,
+                            Windows.Graphics.Imaging.ExifOrientationMode.IgnoreExifOrientation,
+                            Windows.Graphics.Imaging.ColorManagementMode.ColorManageToSRgb);
+                        using var cropped = new InMemoryRandomAccessStream();
+                        var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(
+                            Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, cropped);
+                        encoder.SetSoftwareBitmap(bitmap);
+                        await encoder.FlushAsync();
+                        cropped.Seek(0);
+                        await thumbnail.SetSourceAsync(cropped);
+                    }
+                    else await thumbnail.SetSourceAsync(stream);
                     thumbnails[index] = thumbnail;
                 }
                 catch (Exception error) when (error is ArgumentException or System.Runtime.InteropServices.COMException)

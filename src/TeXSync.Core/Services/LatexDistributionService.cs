@@ -253,6 +253,10 @@ public sealed class LatexDistributionService : IDisposable
             var package = await ResolvePackageAsync(distribution, file).ConfigureAwait(false) ??
                 throw new InvalidOperationException($"No se encontró un paquete de TeX Live para {file}.");
             await InstallPackagesCoreAsync(distribution, [package], log).ConfigureAwait(false);
+            var resolved = await RunAsync(Path.Combine(distribution.Bin, "kpsewhich.exe"), [file], distribution.Root)
+                .ConfigureAwait(false);
+            if (!resolved.Any(line => line.Trim().Replace('\\', '/').EndsWith("/" + file, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException($"La distribución todavía no encuentra {file} después de instalar {package}.");
         });
 
     private static async Task<string?> ResolvePackageAsync(LatexDistribution distribution, string file)

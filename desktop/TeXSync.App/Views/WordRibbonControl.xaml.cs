@@ -16,6 +16,7 @@ public sealed partial class WordRibbonControl : UserControl
     private readonly Dictionary<WordRibbonTab, (ToggleButton Button, StackPanel Groups)> tabs = [];
     private readonly List<FrameworkElement> wordGroups = [];
     private WordRibbonTab selected;
+    private bool collapsed;
 
     public WordRibbonControl()
     {
@@ -57,6 +58,11 @@ public sealed partial class WordRibbonControl : UserControl
                     tab >= WordRibbonTab.Picture ? "DuotoneViolet" : "DuotoneBlue"]);
             }
         }
+        Fold.Click += (_, _) =>
+        {
+            collapsed = !collapsed;
+            Present();
+        };
         Present();
     }
 
@@ -102,6 +108,9 @@ public sealed partial class WordRibbonControl : UserControl
 
     private void Present()
     {
+        Commands.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        FoldIcon.Glyph = collapsed ? "" : "";
+        AutomationProperties.SetName(Fold, collapsed ? "Expandir cinta" : "Contraer cinta");
         foreach (var (tab, (button, panel)) in tabs)
         {
             button.IsChecked = tab == selected;

@@ -70,10 +70,14 @@ public sealed partial class DocumentSession
             },
         };
 
-    public void InsertClipboardFigure(uint position, byte[] image) =>
+    public void InsertClipboardFigure(uint position, byte[] image, byte? widthPercent = null) =>
         Insert(new InsertAcademic
         {
             Kind = AcademicKind.Figure, Position = position, Primary = "Imagen del portapapeles", Image = image,
+            FigureWidthPercent = widthPercent ?? 0,
+            FigureFilename = widthPercent.HasValue ? $"portapapeles-{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(image))[..12].ToLowerInvariant()}.png" : null,
+            FigurePlacement = widthPercent.HasValue ? "htbp" : null,
+            PreserveFigureFilename = widthPercent.HasValue,
         });
 
     public void SetFigureAlignment(ulong revision, uint asset, FigurePosition position) =>

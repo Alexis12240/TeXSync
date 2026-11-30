@@ -22,7 +22,7 @@ pub use word::{
     VisualShape, WordPageSettings,
 };
 pub use word_authoring::{
-    CellSpan, TextDifference, WordField, WordMark, plot_coordinates, text_difference,
+    CellSpan, TableFormat, TextDifference, WordField, WordMark, plot_coordinates, text_difference,
 };
 mod bibliography;
 pub use academic::{

@@ -28,7 +28,19 @@ public sealed partial class MainWindow
 
     private readonly SolidColorBrush paperBackground = new(Colors.White);
     private readonly SolidColorBrush paperBorder = Brush(226, 229, 236);
-    private int themeIndex;
+    private readonly Windows.UI.ViewManagement.UISettings systemAppearance = new();
+
+    private void OnSystemColorsChanged(Windows.UI.ViewManagement.UISettings sender, object args) =>
+        Root.DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!closed && darkTheme != SystemIsDark()) ApplyWindowTheme();
+        });
+
+    private bool SystemIsDark()
+    {
+        var background = systemAppearance.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background);
+        return (299 * background.R + 587 * background.G + 114 * background.B) < 128_000;
+    }
     private string writingFont = "Georgia";
     private string codeFont = "Cascadia Mono";
     private double writingSize = 16;
@@ -50,16 +62,10 @@ public sealed partial class MainWindow
     private StackPanel BuildAppearanceSettings()
     {
         var section = new StackPanel { Spacing = 14 };
-        var choices = new Button[palettes.Length];
         var accentChoices = new Button[accents.Length];
 
         void UpdateSelection()
         {
-            for (var i = 0; i < choices.Length; i++)
-            {
-                choices[i].BorderBrush = i == themeIndex ? accent : hairline;
-                choices[i].Background = i == themeIndex ? selectedSurface : chrome;
-            }
             for (var i = 0; i < accentChoices.Length; i++)
             {
                 accentChoices[i].BorderBrush = i == accentIndex ? accent : hairline;
@@ -69,7 +75,7 @@ public sealed partial class MainWindow
 
         var whitePaper = new ToggleSwitch
         {
-            IsOn = keepWhitePaper, IsEnabled = palettes[themeIndex].Dark,
+            IsOn = keepWhitePaper,
             OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(whitePaper, "Mantener papel blanco en temas oscuros");
@@ -78,58 +84,7 @@ public sealed partial class MainWindow
             ChangeSettings(settings with { KeepWhitePaperInDarkThemes = whitePaper.IsOn });
         };
 
-        string[] descriptions = ["Limpio y neutro", "Cálido para lectura", "Gris neutro", "Contraste suave", "Tono cálido"];
-        void AddThemeGroup(string title, int first, int count)
-        {
-            section.Children.Add(Label(title, 13, ink, bold: true));
-            var row = new Grid { ColumnSpacing = 9 };
-            for (var column = 0; column < count; column++)
-            {
-                var index = first + column;
-                var palette = palettes[index];
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                var sample = new Grid
-                {
-                    Height = 38, Background = new SolidColorBrush(Tone(palette.Chrome)),
-                    Padding = new Thickness(5), ColumnSpacing = 5, CornerRadius = new CornerRadius(4),
-                };
-                sample.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                sample.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
-                sample.Children.Add(new Border { Background = new SolidColorBrush(Tone(palette.Surface)), CornerRadius = new CornerRadius(2) });
-                var paper = new Border { Background = new SolidColorBrush(Tone(palette.Dark ? palette.Selected : palette.Paper)),
-                    CornerRadius = new CornerRadius(2), BorderBrush = new SolidColorBrush(Tone(palette.Border)), BorderThickness = new Thickness(1) };
-                Grid.SetColumn(paper, 1);
-                sample.Children.Add(paper);
-
-                var caption = new StackPanel { Spacing = 2 };
-                caption.Children.Add(Label(palette.Name, 12.5, ink, bold: true));
-                caption.Children.Add(Label(descriptions[index], 11, muted));
-                var card = new StackPanel { Spacing = 7 };
-                card.Children.Add(sample);
-                card.Children.Add(caption);
-                var button = new Button
-                {
-                    Content = card, Padding = new Thickness(9), HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
-                    CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
-                };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, palette.Name);
-                button.Click += (_, _) =>
-                {
-                    ChangeSettings(settings with { Theme = (AppTheme)index });
-                    whitePaper.IsEnabled = palettes[themeIndex].Dark;
-                    UpdateSelection();
-                };
-                choices[index] = button;
-                Grid.SetColumn(button, column);
-                row.Children.Add(button);
-            }
-            section.Children.Add(row);
-        }
-
-        AddThemeGroup("Temas claros y de lectura", 0, 2);
-        AddThemeGroup("Temas oscuros", 2, 3);
-
+        section.Children.Add(Label("La apariencia sigue el tema de Windows.", 13, ink));
         section.Children.Add(Rule());
         section.Children.Add(Label("Color de acento", 13, ink, bold: true));
         var chips = new Microsoft.UI.Xaml.Controls.VariableSizedWrapGrid
@@ -228,36 +183,11 @@ public sealed partial class MainWindow
         SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
     };
 
-    private static void ApplyInterfaceFont(DependencyObject parent, FontFamily font)
-    {
-        var count = VisualTreeHelper.GetChildrenCount(parent);
-        for (var index = 0; index < count; index++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, index);
-            if (child is DocumentPane)
-            {
-                continue;
-            }
-            if (child is Control control)
-            {
-                control.FontFamily = font;
-            }
-            else if (child is TextBlock text)
-            {
-                text.FontFamily = font;
-            }
-            if (child is Panel or Border or ContentPresenter)
-            {
-                ApplyInterfaceFont(child, font);
-            }
-        }
-    }
-
     private static Color Tone(uint rgb) => ColorHelper.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
     private void ApplyWindowTheme()
     {
-        var theme = palettes[themeIndex];
+        var theme = palettes[SystemIsDark() ? 2 : 0];
         var page = theme.Dark && keepWhitePaper ? palettes[0] : theme;
         darkTheme = theme.Dark;
         var dictionary = (ResourceDictionary)Application.Current.Resources.ThemeDictionaries[theme.Dark ? "Dark" : "Light"];
@@ -270,13 +200,7 @@ public sealed partial class MainWindow
         SetBrush("WorkspaceAccent", accent, interfaceAccent);
         SetBrush("WorkspaceSelected", selectedSurface, theme.Selected);
         Root.RequestedTheme = theme.Dark ? ElementTheme.Dark : ElementTheme.Light;
-        var uiFont = new FontFamily(settings.Typography.InterfaceFont);
-        foreach (var child in Root.Children.OfType<Control>())
-        {
-            child.FontFamily = uiFont;
-        }
-        ApplyInterfaceFont(Root, uiFont);
-        settingsView?.ApplyTheme(theme.Dark, uiFont, chrome.Color);
+        settingsView?.ApplyTheme(theme.Dark, chrome.Color);
         var repaintExternal = paperBackground.Color != Tone(page.Paper) || paperInk.Color != Tone(page.PaperInk);
         paperBackground.Color = Tone(page.Paper);
         paperBorder.Color = Tone(page.PaperBorder);

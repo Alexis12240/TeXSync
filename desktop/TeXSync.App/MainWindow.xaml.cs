@@ -50,6 +50,7 @@ public sealed partial class MainWindow : Window
         commentsOpen = false;
         commentsChosen = true;
         UpdateSidebars();
+        systemAppearance.ColorValuesChanged += OnSystemColorsChanged;
         ReloadSettings();
         SetDefaultViews();
         ApplyLayout(LayoutMode.Split);
@@ -612,6 +613,7 @@ public sealed partial class MainWindow : Window
     private void OnClosed(object sender, WindowEventArgs args)
     {
         closed = true;
+        systemAppearance.ColorValuesChanged -= OnSystemColorsChanged;
         CloseSettings();
         var renderingPdf = panes.Any(pane => pane.PdfPreviewCancellation is not null);
         try

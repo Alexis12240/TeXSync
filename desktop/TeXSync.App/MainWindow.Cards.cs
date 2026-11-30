@@ -156,6 +156,9 @@ public sealed partial class MainWindow
     {
         var element = academicElements[index];
         var (title, description) = ElementDescription(element);
+        var wordTable = element is AcademicElement.Table && editingPane?.View == DocumentView.Word
+            ? document.ReadWordAuthoring() : null;
+        var appearance = wordTable?.Tables.FirstOrDefault(item => item.Asset == (uint)index);
         var body = new StackPanel { Spacing = 5 };
         if (showHeading)
         {
@@ -175,8 +178,7 @@ public sealed partial class MainWindow
         if (element is AcademicElement.Table table && table.Rows is [var firstRow, ..])
         {
             var grid = new Grid();
-            var spans = editingPane?.View == DocumentView.Word
-                ? document.ReadWordAuthoring().Spans.Where(span => span.Asset == (uint)index).ToArray() : [];
+            var spans = wordTable?.Spans.Where(span => span.Asset == (uint)index).ToArray() ?? [];
             foreach (var _ in firstRow)
             {
                 grid.ColumnDefinitions.Add(new ColumnDefinition());
@@ -190,9 +192,13 @@ public sealed partial class MainWindow
                     var span = spans.FirstOrDefault(item => item.Row == row && item.Column == column);
                     var width = (int)(span?.Columns ?? 1);
                     var display = width == 1 ? text : string.Join(" ", table.Rows[row].Skip(column).Take(width).Where(value => value.Length > 0));
-                    var label = Label(display, 12 * scale, paperInk, serif: true);
-                    var cell = new Border { BorderBrush = paperBorder, BorderThickness = new Thickness(0, 0, 1, 1),
-                        Padding = new Thickness(5), Background = paperBackground, Child = label };
+                    var header = row == 0 && appearance?.Style == WordTableStyle.Header;
+                    var tinted = header || appearance?.Style == WordTableStyle.Banded && row % 2 == 1;
+                    var label = Label(display, 12 * scale, paperInk, bold: header, serif: true);
+                    var cell = new Border { BorderBrush = paperBorder,
+                        BorderThickness = appearance?.Style == WordTableStyle.Borderless ? new Thickness(0) : new Thickness(0, 0, 1, 1),
+                        Padding = new Thickness(5), Background = tinted
+                            ? (paperBackground.Color.R < 128 ? Brush(49, 60, 77) : Brush(226, 235, 247)) : paperBackground, Child = label };
                     if (editingPane is not null)
                     {
                         var rowIndex = (uint)row;
@@ -265,7 +271,28 @@ public sealed partial class MainWindow
             });
             body.Children.Add(remove);
         }
-        return Frame(body, paperBackground, new Thickness(9));
+        var card = Frame(body, paperBackground, new Thickness(9));
+        if (wordTable is not null && editingPane is { } wordPane)
+        {
+            var available = Math.Max(80, WordPageWidth(wordPane) - 2 * WordMarginDip(wordPane));
+            card.HorizontalAlignment = HorizontalAlignment.Left;
+            card.Width = available * (appearance?.WidthPercent ?? 100) / 100;
+            if (wordPane.WordReadMode) return card;
+            var grip = new Microsoft.UI.Xaml.Controls.Primitives.Thumb
+            {
+                Width = 20, Height = 12, HorizontalAlignment = HorizontalAlignment.Right, Background = paperAccent,
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(grip, "Cambiar ancho de tabla");
+            ToolTipService.SetToolTip(grip, "Arrastra para cambiar el ancho de la tabla");
+            grip.DragDelta += (_, args) => card.Width = Math.Clamp(card.Width + args.HorizontalChange, available * .25, available);
+            grip.DragCompleted += (_, args) =>
+            {
+                if (!args.Canceled) SetWordTableLook(wordPane, (byte)Math.Round(card.Width / available * 100), table: index);
+                else card.Width = available * (appearance?.WidthPercent ?? 100) / 100;
+            };
+            body.Children.Add(grip);
+        }
+        return card;
     }
 
     private static (string Title, string Description) ElementDescription(AcademicElement element) => element switch
