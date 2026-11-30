@@ -4,7 +4,7 @@ Este archivo define las normas vinculantes de arquitectura, límites de módulos
 
 ## 1. Visión y Principio Rector (Día 0)
 
-**TeXSync** es una aplicación nativa de Windows de edición documental WYSIWYG (núcleo en **Rust** + interfaz nativa en **C# .NET**) con compatibilidad bidireccional en tiempo real para `.docx`, `.pptx` y `.pdf`, colaboración P2P gratuita mediante **WebRTC + CRDTs**, modo offline local y descarga progresiva de paquetes.
+**TeXSync** es una aplicación nativa de Windows de edición documental WYSIWYG con núcleo en **Rust** e interfaz en **C# .NET 10**. La fase 2 abarca proyectos locales, intercambio de Word y PowerPoint, edición en la vista previa PDF de TeXSync, exportación a PDF y descarga progresiva de paquetes. La fase 3 prevé colaboración P2P gratuita mediante **WebRTC y CRDTs** con un registro offline. El intercambio de deltas ya se prueba en memoria. El transporte WebRTC, la presencia y el registro SQLite se difieren mientras se consolidan los visores locales.
 
 El código base debe mantenerse permanentemente como un sistema ordenado, modular y con dependencias estrictamente unidireccionales (**matriz de diseño triangular inferior**), apto para el desarrollo paralelo de múltiples agentes sin regresiones ni código duplicado.
 
@@ -30,12 +30,12 @@ Ningún cambio puede introducir dependencias por encima de la diagonal (dependen
 
 3. **`texsync-io` y `texsync-layout` consumen `texsync-ir` y `texsync-pkg`, nunca entre sí.**
 
-4. **`TeXSync.UI` (C# .NET) solo se comunica con `texsync-ffi`.** Está prohibido que C# mantenga una copia mutable paralela del documento, resuelva conflictos CRDT o manipule archivos `.docx`/SQLite directamente.
+4. **`TeXSync.App` solo se comunica con el núcleo mediante `TeXSync.Interop` y `texsync-ffi`.** Está prohibido que C# mantenga una copia mutable paralela del documento, resuelva conflictos CRDT o manipule archivos `.docx`/SQLite directamente.
 
 
 ## 2.1 Decisiones Arquitectónicas Cerradas (Día 0)
 
-- **Framework de UI:** **WinUI 3 (Windows App SDK sobre .NET 8+)** con renderizado Win2D/Direct2D (se descarta WPF).
+- **Framework de UI**. **WinUI 3 (Windows App SDK sobre .NET 10)** con renderizado Win2D/Direct2D.
 - **Contrato Binario FFI v1 (`texsync-ffi`):** ABI `extern "C"` con handles opacos (`TsDocHandle*`), `TsByteSlice { ptr, len }`, códigos `TsResultCode` (sin cruzar `panic!`), serialización **FlatBuffers** y símbolos mínimos `ts_doc_new`, `ts_doc_dispatch`, `ts_doc_render`, `ts_doc_export`, `ts_buffer_free` y `ts_doc_free`.
 - **Alcance de PDF en Fase 2:** Edición directa en vivo sobre la vista previa PDF de proyectos TeXSync (vía *hit-testing* sobre `texsync-ir`) y exportación fiel a `.pdf`. La importación/exportación bidireccional de archivos externos en Fase 2 aplica a **Word (`.docx`)** y **PowerPoint (`.pptx`)**; importar archivos `.pdf` externos arbitrarios queda explícitamente fuera de Fase 2.
 
@@ -52,17 +52,19 @@ texsync/
 │   ├── Cargo.toml
 │   └── crates/
 │       ├── texsync-ir/              # AST semántico, IDs CRDT, citas y comentarios anclados
-│       ├── texsync-sync/            # Delta-state CRDT, WebRTC DataChannels, Awareness y SQLite WAL
+│       ├── texsync-sync/            # Intercambio y validación de deltas CRDT
 │       ├── texsync-pkg/             # Cargador progresivo de paquetes, fuentes y caché local
 │       ├── texsync-layout/          # Maquetación incremental, display lists e índice hit-testing
-│       ├── texsync-io/              # Transpiladores bidireccionales DOCX/PPTX y salidas PDF/EPUB/HTML
-│       └── texsync-ffi/             # ABI extern "C", comandos binarios y memoria zero-copy
-├── desktop/                         # Solución C# .NET (WinUI 3 sobre .NET 8+)
+│       ├── texsync-io/              # DOCX/PPTX, salida PDF, LaTeX y proyectos locales
+│       └── texsync-ffi/             # ABI extern "C", FlatBuffers y propiedad de búferes
+├── desktop/                         # Solución C# .NET 10 con WinUI 3
 │   ├── TeXSync.sln
 │   ├── TeXSync.Interop/             # Envoltorio mínimo P/Invoke + destructores seguros FFI
-│   ├── TeXSync.App/                 # Editor WYSIWYG, Canvas Direct2D, Panel P2P y Gestor
+│   ├── TeXSync.App/                 # Editor WYSIWYG, vistas, proyectos y recursos WinUI
 │   └── TeXSync.ArchTests/           # Pruebas de arquitectura (NetArchTest) y contratos
-└── .github/workflows/ci.yml         # Validación automática de arquitectura y pruebas
+├── tools/
+│   └── TeXSync.Tools/               # Verificación local, generación del protocolo e instalación del hook
+└── texsync-icon-pack/               # Recursos gráficos de referencia y guía de uso
 
 ```
 
@@ -80,7 +82,7 @@ texsync/
 
 6. **Eliminar antes que acumular:** Al reemplazar una implementación, migrar a todos los llamantes y eliminar el código obsoleto dentro del mismo lote de cambios.
 
-7. **Arquitectura aplicable por máquina:** Ninguna norma arquitectónica depende solo de disciplina humana; toda regla relevante debe respaldarse con tipos, linters o pruebas en CI.
+7. **Arquitectura aplicable por máquina.** Toda regla arquitectónica relevante debe respaldarse con tipos, linters o pruebas que se ejecuten en la verificación local.
 
 ### Prueba de eliminación para nuevas abstracciones
 
@@ -89,27 +91,16 @@ Antes de crear un nuevo *trait*, capa o archivo envolvente, responder:
 > *Si elimino esta capa, ¿la complejidad desaparece o se dispersa entre los llamantes?*
 > Solo se conservan abstracciones que encapsulan complejidad real.
 
-## 5. Verificaciones Automatizadas en CI (No Negociables)
+## 5. Verificación automatizada local obligatoria
 
-Todo commit o Pull Request debe superar:
+Todo commit o pull request debe superar `dotnet run --project tools/TeXSync.Tools -- verify` desde la raíz. La herramienta valida la matriz de dependencias y compara el código Rust generado con `flatc` 25.2.10. Después ejecuta las comprobaciones de ambos entornos.
 
-* **Rust (`core/`):**
+| Entorno | Comprobaciones |
+| --- | --- |
+| Rust (`core/`) | `cargo check --locked --workspace --all-targets`, `cargo test --locked --workspace`, `cargo clippy --locked --workspace --all-targets -- -D warnings`, `cargo fmt --all -- --check` y `cargo-deny --locked check`. Las pruebas cubren convergencia CRDT y contratos del ABI. |
+| .NET (`desktop/`) | `dotnet build --configuration Release /warnaserror` y `dotnet test --configuration Release --no-build`. `TeXSync.ArchTests` comprueba que la UI mantenga sus límites de persistencia, red e interoperabilidad. |
 
-  * `cargo check --workspace --all-targets`
-
-  * `cargo test --workspace` (incluyendo pruebas de convergencia CRDT y contratos ABI en `texsync-ffi`)
-
-  * `cargo clippy --workspace --all-targets -- -D warnings`
-
-  * `cargo fmt --all -- --check`
-
-  * `cargo deny check` (dependencias duplicadas, licencias y seguridad)
-
-* **C# .NET (`desktop/`):**
-
-  * `dotnet build --configuration Release /warnaserror`
-
-  * `dotnet test` (incluyendo `TeXSync.ArchTests` validando que las vistas nunca accedan a persistencia o red directamente)
+El comando `dotnet run --project tools/TeXSync.Tools -- install-hooks` instala la comprobación local previa a cada push. Consulta el README para configurar las rutas de las herramientas.
 
 ## 6. Protocolo de Ejecución para Agentes y Desarrollo Paralelo
 

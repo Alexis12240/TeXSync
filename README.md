@@ -1,24 +1,24 @@
 # TeXSync
 
-Entorno nativo de edición documental WYSIWYG para Windows con núcleo en **Rust**, interfaz nativa en **WinUI 3 (C# .NET 8+)**, importación y exportación de **Word (`.docx`)** y **PowerPoint (`.pptx`)**, y vista previa **PDF** editable con exportación, colaboración P2P gratuita mediante **WebRTC + CRDTs**, modo offline local y descarga progresiva de paquetes.
+Entorno nativo de edición documental WYSIWYG para Windows con núcleo en **Rust** e interfaz en **WinUI 3 (C# .NET 10)**. Permite trabajar con proyectos locales, importar y exportar el contenido admitido de **Word (`.docx`)** y **PowerPoint (`.pptx`)**, y editar documentos de TeXSync desde su vista previa **PDF** y exportarlos.
 
 ## Estructura base del repositorio
 
 ```text
 texsync/
-├── AGENTS.md                              # Reglas vinculantes de arquitectura y CI (Día 0)
-├── README.md                              # Resumen del proyecto
-├── .gitignore                             # Reglas para Rust, C# .NET y LaTeX
-└── docs/
-    ├── architecture/
-    │   └── TeXSync_Arquitectura.tex       # Especificación técnica maestra (LaTeX)
-    ├── design/
-    │   ├── DESIGN.md                      # Sistema de diseño "Calma Editorial" y prompt Stitch
-    │   └── TeXSync_UI_Prototype.html      # Prototipo interactivo de interfaz
-    └── adr/                               # Registro de Decisiones de Arquitectura (ADRs)
+├── AGENTS.md                 # Reglas de arquitectura y verificación local
+├── core/                     # Workspace Rust con seis crates
+├── desktop/                  # WinUI 3, Interop y pruebas .NET
+├── docs/
+│   ├── architecture/         # Especificación técnica
+│   ├── design/               # Sistema visual y prototipos
+│   └── adr/                  # Registro de decisiones de arquitectura
+├── tools/
+│   └── TeXSync.Tools/        # Verificación, protocolo y hook local
+└── texsync-icon-pack/        # Recursos gráficos de referencia
 ```
 
-## Primer lote de Fase 1
+## Desarrollo local
 
 El workspace Rust contiene los seis crates. La aplicación WinUI 3 permite editar texto en memoria y ver su proyección en Win2D a través del FFI v1 con FlatBuffers.
 
@@ -31,19 +31,19 @@ dotnet test --configuration Release --no-build
 .\TeXSync.App\bin\x64\Release\net10.0-windows10.0.19041.0\win-x64\TeXSync.App.exe
 ```
 
-El esquema FlatBuffers se comparte entre Rust y C#. MSBuild genera C# durante la compilación. Para regenerar el código Rust tras cambiar el esquema, usa el comando `protocol` de `TeXSync.Tools.exe` con `flatc` 25.2.10.
+El esquema FlatBuffers se comparte entre Rust y C#. MSBuild genera C# durante la compilación. Tras cambiar el esquema, ejecuta `dotnet run --project tools/TeXSync.Tools -- protocol` desde la raíz con `flatc` 25.2.10.
 
 ## Avance de Fase 2
 
-El launcher permite crear proyectos, abrir recientes e importar Word o PowerPoint. Los proyectos organizan archivos y figuras en una carpeta. El editor combina vistas de LaTeX, Word, PowerPoint y PDF. La importación conserva contenido estructurado que TeXSync admite, como tablas e imágenes. Las construcciones LaTeX que exceden el modelo editable se pueden consultar en la salida compilada.
+El launcher permite crear proyectos, abrir recientes e importar Word o PowerPoint. Los proyectos organizan archivos y figuras en una carpeta. El editor combina vistas de LaTeX, Word, PowerPoint y PDF. La importación conserva contenido estructurado que TeXSync admite, como tablas e imágenes. La exportación a `.pptx` desde la aplicación actualmente requiere un documento sin bloques académicos, entre ellos las figuras y las tablas. Las construcciones LaTeX que exceden el modelo editable se pueden consultar en la salida compilada.
 
 Para compilar fuentes LaTeX completas, TeXSync detecta un motor local o permite instalar una base de TinyTeX. La [decisión de preparación del motor](docs/adr/ADR-0016-motor-latex-y-preparacion.md) describe la instalación y la ampliación por paquetes.
 
 Las referencias de interfaz están disponibles en los prototipos [v3](docs/design/TeXSync_UI_Prototype_v3rev.html), [v4](docs/design/texsync_prototipo_interactivo_v4_temas_oscuros_y_fuentes.html) y [v5](docs/design/texsync_prototipo_interactivo_v5_launcher_editor.html). Los recursos de marca y sus usos se documentan en el [paquete de iconos](texsync-icon-pack/ICON_USAGE.md).
 
-## Inicio de Fase 3
+## Colaboración prevista para Fase 3
 
-El cuerpo de texto usa un CRDT dentro de `texsync-ir`. Las pruebas de `texsync-sync` bifurcan el mismo documento, aplican cambios a cada réplica y comprueban que converjan al intercambiar los cambios ausentes. El [ADR de convergencia](docs/adr/ADR-0002-convergencia-de-texto.md) registra el contrato en memoria.
+La edición y el guardado de proyectos funcionan en local. El cuerpo de texto usa un CRDT dentro de `texsync-ir`. Las pruebas de `texsync-sync` bifurcan el documento en memoria y comprueban la convergencia tras intercambiar deltas. El transporte entre equipos mediante WebRTC, la presencia y el registro offline en SQLite quedan diferidos mientras se consolidan los visores locales. [ADR de convergencia](docs/adr/ADR-0002-convergencia-de-texto.md)
 
 ## Verificación local
 
@@ -65,4 +65,4 @@ dotnet run --project tools/TeXSync.Tools -- install-hooks
 
 El instalador usa la ruta de hooks definida por Git y conserva cualquier `pre-push` existente. Funciona desde un worktree vinculado. Los argumentos opcionales `--flatc`, `--rustfmt` y `--cargo-deny` se guardan en el hook si se proporcionan al instalarlo.
 
-La [especificación técnica v1.2](docs/architecture/TeXSync_Arquitectura.tex) está disponible también en [PDF](docs/architecture/TeXSync_Arquitectura.pdf). Consulta [AGENTS.md](AGENTS.md) para las reglas de implementación y el [ADR del FFI v1](docs/adr/ADR-0001-contrato-binario-ffi-v1.md) para la decisión del puente Rust/C#.
+La especificación v1.2 conserva el diseño de partida y la hoja de ruta. Las reglas de implementación y las decisiones vigentes están en AGENTS.md y en el índice de ADR. [Especificación LaTeX](docs/architecture/TeXSync_Arquitectura.tex) · [PDF de referencia](docs/architecture/TeXSync_Arquitectura.pdf) · [AGENTS.md](AGENTS.md) · [Índice de ADR](docs/adr/README.md)

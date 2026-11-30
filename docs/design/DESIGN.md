@@ -1,6 +1,6 @@
 # DESIGN.md — Sistema de Diseño de TeXSync (Windows Nativo)
 
-Este documento define la identidad visual, los tokens de diseño, la ergonomía y las reglas de interfaz de **TeXSync**, optimizado tanto para iterar pantallas en **Google Stitch** (`stitch.google.com`) como para implementarlas posteriormente en **WinUI 3 (C# .NET 8+) con Win2D/Direct2D**.
+Este documento define la identidad visual, los tokens de diseño, la ergonomía y las reglas de interfaz de **TeXSync**. Sirve de referencia para las pantallas en **Google Stitch** (`stitch.google.com`) y para su implementación en **WinUI 3 (C# .NET 10) con Win2D/Direct2D**.
 
 ---
 

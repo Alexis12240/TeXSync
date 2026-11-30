@@ -4,6 +4,8 @@
 
 Aceptado para la fase 2.
 
+La descripción siguiente corresponde al lote original. Las decisiones posteriores ampliaron las fórmulas, el soporte de contenido estructurado de Office y la edición de figuras en la hoja. [ADR-0011](ADR-0011-formulas-compuestas-y-edicion-en-vivo.md) · [ADR-0014](ADR-0014-contenido-de-office-y-tablas.md) · [ADR-0018](ADR-0018-edicion-de-hoja-y-reubicacion.md)
+
 ## Decisión
 
 Las vistas paginadas de Word y PDF editan rangos de texto de la revisión dibujada mediante `HitTestPdf` y `ReplaceText`. La vista de PowerPoint usa la revisión de la diapositiva y `EditSlide`. Al salir del campo o confirmar, el núcleo aplica el cambio y WinUI vuelve a proyectar las vistas. Esc cancela la edición pendiente. El editor LaTeX envía el borrador al terminar una pausa de escritura y conserva el último documento válido si el núcleo rechaza la sintaxis.
