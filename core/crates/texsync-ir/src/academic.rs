@@ -1002,7 +1002,7 @@ fn optional_string(engine: &AutoCommit, entry: &ObjId, key: &str) -> Result<Stri
     string(engine, entry, key)
 }
 
-fn resolve_anchor(
+pub(super) fn resolve_anchor(
     engine: &AutoCommit,
     body: &ObjId,
     anchor: &Cursor,
@@ -1043,7 +1043,7 @@ fn resolve_anchor(
     }
 }
 
-fn make_anchor(
+pub(super) fn make_anchor(
     engine: &AutoCommit,
     body: &ObjId,
     text: &str,

@@ -11,13 +11,16 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 use crate::{office, storage};
 
 mod advisor;
+mod citation_project;
+pub use citation_project::CitationProject;
 mod citations;
 mod compile;
 pub use citations::{
-    citation_preview, citation_usages, insert_citation_reference, parse_bibtex,
-    rewrite_citation_source,
+    citation_preview, citation_usages, insert_citation_reference, insert_external_citation,
+    parse_bibtex, rewrite_citation_source,
 };
 mod word;
+mod word_authoring;
 pub use word::apply_theme_to_source;
 mod completion;
 mod formatter;
@@ -72,77 +75,86 @@ pub enum SourceTarget {
 pub fn source_range(document: &Document, target: SourceTarget) -> Option<std::ops::Range<usize>> {
     if let SourceTarget::Figure(asset) = target {
         let mut span = None;
-        let source = source_with_blocks(document, |index, range| {
-            if index == asset {
-                span = Some(range);
-            }
-        });
+        let source = source_with_blocks(
+            document,
+            |index, range| {
+                if index == asset {
+                    span = Some(range);
+                }
+            },
+            None,
+            &mut |_, _| {},
+        );
         let span = span?;
         let markup = &source[span.clone()];
         let start = span.start + markup.len() - markup.trim_start().len();
         let end = span.start + markup.trim_end().len();
         return Some(source[..start].encode_utf16().count()..source[..end].encode_utf16().count());
     }
-    let mut prefix = word::preamble(document);
-    let mut offset = 0;
-    let mut start = None;
-    let mut end = None;
-    let order = block_order(document);
-    for index in order.into_iter().map(Some).chain(std::iter::once(None)) {
-        let limit = index.map_or(document.text().len(), |index| {
-            document.academic()[index].position
-        });
-        let part = &document.text()[offset..limit];
-        if let SourceTarget::Text(range) = &target {
-            let position = |value: usize| {
-                let part = part.get(..value.checked_sub(offset)?)?;
-                let mut escaped = String::new();
-                escape(&mut escaped, part);
-                Some(prefix.encode_utf16().count() + escaped.encode_utf16().count())
-            };
-            if offset < limit || index.is_none() {
-                if range.start < limit || index.is_none() {
-                    start = start.or_else(|| position(range.start));
+    if let SourceTarget::Text(range) = target {
+        let (mut start, mut end) = (None, None);
+        let source =
+            source_with_blocks(document, |_, _| {}, Some(&range), &mut |is_end, offset| {
+                if is_end {
+                    end = Some(offset);
+                } else {
+                    start = Some(offset);
                 }
-                end = end.or_else(|| position(range.end));
-            }
-        }
-        escape(&mut prefix, part);
-        offset = limit;
-        let Some(index) = index else {
-            break;
-        };
-        match target {
-            SourceTarget::Cell { asset, row, column } if index == asset => {
-                let AcademicBlock::Table(rows) = &document.academic()[index].block else {
-                    return None;
-                };
-                prefix.push_str(&table_header(rows));
-                for (r, values) in rows.iter().enumerate() {
-                    for (c, value) in values.iter().enumerate() {
-                        if c > 0 {
-                            prefix.push_str(" & ");
-                        }
-                        let begin = prefix.encode_utf16().count();
-                        write_cell(&mut prefix, value);
-                        if (r, c) == (row, column) {
-                            return Some(begin..prefix.encode_utf16().count());
-                        }
-                    }
-                    prefix.push_str(TABLE_ROW_END);
-                }
-                return None;
-            }
-            _ => {}
-        }
-        prefix.push_str(&block_source(document, index));
+            });
+        let start = start?;
+        let end = if range.is_empty() { start } else { end? };
+        return (start <= end)
+            .then(|| source[..start].encode_utf16().count()..source[..end].encode_utf16().count());
     }
-    let (start, end) = (start?, end?);
-    (start <= end).then_some(start..end)
+    let SourceTarget::Cell { asset, row, column } = target else {
+        return None;
+    };
+    let AcademicBlock::Table(rows) = &document.academic().get(asset)?.block else {
+        return None;
+    };
+    let mut block = None;
+    let source = source_with_blocks(
+        document,
+        |index, range| {
+            if index == asset {
+                block = Some(range);
+            }
+        },
+        None,
+        &mut |_, _| {},
+    );
+    let mut preceding = block?.start + table_header(rows).len();
+    let spans = document.word_cell_spans(asset);
+    for (r, values) in rows.iter().enumerate() {
+        let mut c = 0;
+        while c < values.len() {
+            if c > 0 {
+                preceding += " & ".len();
+            }
+            let mut rendered = String::new();
+            let width = write_table_cells(&mut rendered, values, r, c, &spans);
+            if r == row && (c..c + width).contains(&column) {
+                let local = if width > 1 {
+                    rendered.find("{l}{")? + 4..rendered.len() - 1
+                } else {
+                    0..rendered.len()
+                };
+                let start = preceding + local.start;
+                let end = preceding + local.end;
+                return Some(
+                    source[..start].encode_utf16().count()..source[..end].encode_utf16().count(),
+                );
+            }
+            preceding += rendered.len();
+            c += width;
+        }
+        preceding += TABLE_ROW_END.len();
+    }
+    None
 }
 
 pub fn latex_source(document: &Document) -> String {
-    source_with_blocks(document, |_, _| {})
+    source_with_blocks(document, |_, _| {}, None, &mut |_, _| {})
 }
 
 pub fn latex_node_ranges(
@@ -150,9 +162,14 @@ pub fn latex_node_ranges(
     source: &str,
 ) -> Vec<(std::ops::Range<usize>, String)> {
     let mut blocks = Vec::new();
-    let projected = source_with_blocks(document, |index, range| {
-        blocks.push((range, document.academic()[index].node_id()));
-    });
+    let projected = source_with_blocks(
+        document,
+        |index, range| {
+            blocks.push((range, document.academic()[index].node_id()));
+        },
+        None,
+        &mut |_, _| {},
+    );
     if projected == source {
         blocks
     } else {
@@ -163,8 +180,11 @@ pub fn latex_node_ranges(
 fn source_with_blocks(
     document: &Document,
     mut visit: impl FnMut(usize, std::ops::Range<usize>),
+    selection: Option<&std::ops::Range<usize>>,
+    map: &mut impl FnMut(bool, usize),
 ) -> String {
     let mut tex = word::preamble(document);
+    let authoring = word_authoring::Authoring::new(document);
     let mut offset = 0;
     let order = block_order(document);
     let mut emitted = std::collections::BTreeSet::new();
@@ -173,7 +193,14 @@ fn source_with_blocks(
             continue;
         }
         let item = &document.academic()[index];
-        escape(&mut tex, &document.text()[offset..item.position]);
+        authoring.write(
+            &mut tex,
+            document.text(),
+            offset..item.position,
+            false,
+            selection,
+            map,
+        );
         offset = item.position;
         let group = item
             .visual
@@ -200,7 +227,14 @@ fn source_with_blocks(
             visit(index, start..tex.len());
         }
     }
-    escape(&mut tex, &document.text()[offset..]);
+    authoring.write(
+        &mut tex,
+        document.text(),
+        offset..document.text().len(),
+        true,
+        selection,
+        map,
+    );
     tex.push_str(&source_tail(document, &order));
     tex
 }
@@ -274,12 +308,14 @@ fn block_source_with_alignment(
         }
         AcademicBlock::Table(rows) => {
             tex.push_str(&table_header(rows));
-            for row in rows {
-                for (index, cell) in row.iter().enumerate() {
-                    if index > 0 {
+            let spans = document.word_cell_spans(index);
+            for (row_index, row) in rows.iter().enumerate() {
+                let mut column = 0;
+                while column < row.len() {
+                    if column > 0 {
                         tex.push_str(" & ");
                     }
-                    write_cell(&mut tex, cell);
+                    column += write_table_cells(&mut tex, row, row_index, column, &spans);
                 }
                 tex.push_str(TABLE_ROW_END);
             }
@@ -308,6 +344,33 @@ fn figure_alignment(alignment: FigureAlignment) -> &'static str {
 }
 
 const TABLE_ROW_END: &str = " \\\\\n";
+
+fn write_table_cells(
+    out: &mut String,
+    values: &[String],
+    row: usize,
+    column: usize,
+    spans: &[texsync_ir::CellSpan],
+) -> usize {
+    if let Some(span) = spans
+        .iter()
+        .find(|span| span.row == row && span.column == column)
+    {
+        let _ = write!(out, "\\multicolumn{{{}}}{{l}}{{", span.columns);
+        let joined = values[column..column + span.columns]
+            .iter()
+            .filter(|value| !value.is_empty())
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(" ");
+        write_cell(out, &joined);
+        out.push('}');
+        span.columns
+    } else {
+        write_cell(out, &values[column]);
+        1
+    }
+}
 
 fn table_header(rows: &[Vec<String>]) -> String {
     format!("\n\n\\begin{{tabular}}{{{}}}\n", "l".repeat(rows[0].len()))

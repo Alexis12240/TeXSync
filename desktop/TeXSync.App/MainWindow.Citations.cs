@@ -10,6 +10,7 @@ namespace TeXSync.App;
 public sealed partial class MainWindow
 {
     private string? ReferenceSource() => externalLatex ? latexDraft : null;
+    private CitationLocation CitationProjectLocation() => new(LatexProjectRoot(), LatexSourceFile());
     private ulong WordRevision() => document.Render(640).Revision;
 
     private void OpenQuickCitation(FrameworkElement anchor)
@@ -18,7 +19,7 @@ public sealed partial class MainWindow
         var source = ReferenceSource();
         var offset = CitationOffset(source);
         var session = document;
-        QuickCitationFlyout.Show(anchor, session.ReadBibliography().Entries,
+        QuickCitationFlyout.Show(anchor, session.ReadBibliography(source, CitationProjectLocation()).Entries,
             entry => _ = RunWindowAction(() => InsertProjectCitationAsync(session, entry, source, offset)),
             import => _ = RunWindowAction(() => ShowCitationManagerAsync(import ? 2 : 1, offset, source)));
     }
@@ -33,7 +34,7 @@ public sealed partial class MainWindow
         var session = document;
         original ??= ReferenceSource();
         var capturedOffset = offset ?? CitationOffset(original);
-        var dialog = new CitationManagerDialog(session, ReferenceSource,
+        var dialog = new CitationManagerDialog(session, ReferenceSource, CitationProjectLocation,
             entry =>
             {
                 var current = ReferenceSource();
@@ -45,19 +46,19 @@ public sealed partial class MainWindow
                 if (oldKey is not null && oldKey != entry.Key)
                 {
                     var source = ReferenceSource();
-                    var updated = session.RenameCitationKey(WordRevision(), oldKey, entry.Key, source, entry);
+                    var updated = session.RenameCitationKey(WordRevision(), oldKey, entry.Key, source, entry, CitationProjectLocation());
                     if (source is not null && updated is not null) UpdateExternalDraft(source, updated, "Clave actualizada.");
                 }
                 else
                 {
-                    session.SaveCitationEntry(WordRevision(), entry);
+                    session.SaveCitationEntry(WordRevision(), entry, ReferenceSource(), CitationProjectLocation());
                 }
                 BibliographyChanged();
             },
             (key, replacement) =>
             {
                 var source = ReferenceSource();
-                var updated = session.DeleteCitationEntry(WordRevision(), key, replacement, source);
+                var updated = session.DeleteCitationEntry(WordRevision(), key, replacement, source, CitationProjectLocation());
                 if (source is not null && updated is not null) UpdateExternalDraft(source, updated, "Fuente eliminada.");
                 BibliographyChanged();
             },
@@ -73,7 +74,7 @@ public sealed partial class MainWindow
     {
         if (closed || session != document || ReferenceSource() != source) return;
         finishPreviewEdit?.Invoke(true);
-        var updated = session.InsertCitationReference(WordRevision(), citation.Key, offset, source);
+        var updated = session.InsertCitationReference(WordRevision(), citation.Key, offset, source, CitationProjectLocation());
         if (source is not null && updated is not null)
         {
             UpdateExternalDraft(source, updated, "Cita insertada.");
@@ -93,7 +94,7 @@ public sealed partial class MainWindow
 
     private void RenderCitationNavigation()
     {
-        var bibliography = document.ReadBibliography();
+        var bibliography = document.ReadBibliography(ReferenceSource(), CitationProjectLocation());
         var filter = new TextBox { PlaceholderText = "Filtrar fuentes" };
         var style = new ComboBox { ItemsSource = new[] { "APA", "IEEE", "BibTeX" }, SelectedIndex = (int)bibliography.Style };
         var manage = QuietAction("Administrar fuentes");
@@ -120,7 +121,7 @@ public sealed partial class MainWindow
             var source = ReferenceSource();
             foreach (var entry in QuickCitationFlyout.Filter(bibliography.Entries, filter.Text).Take(100))
             {
-                var count = document.QueryCitationUsages(entry.Key, source).Count;
+                var count = document.QueryCitationUsages(entry.Key, source, CitationProjectLocation()).Count;
                 var row = new StackPanel { Spacing = 3 };
                 row.Children.Add(Label(entry.Title, 12, ink));
                 row.Children.Add(Label($"{entry.Key} · {(count == 0 ? "Sin usar" : $"{count} usos")}", 11, muted));

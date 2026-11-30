@@ -97,6 +97,217 @@ pub fn parse_bibtex(source: &str) -> Result<Vec<BibliographyEntry>, &'static str
     Ok(entries)
 }
 
+pub(super) fn rewrite_bibtex(
+    source: &str,
+    old: &str,
+    new: Option<&str>,
+    rename: bool,
+    details: Option<&BibliographyEntry>,
+) -> Result<String, &'static str> {
+    let mut cursor = 0;
+    let mut edits = Vec::new();
+    while let Some(offset) = source[cursor..].find('@') {
+        let at = cursor + offset;
+        if source[..at]
+            .rsplit('\n')
+            .next()
+            .is_some_and(|line| line.contains('%'))
+        {
+            cursor = source[at..]
+                .find('\n')
+                .map_or(source.len(), |end| at + end + 1);
+            continue;
+        }
+        let rest = &source[at + 1..];
+        let kind_len = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
+        let open =
+            at + 1 + kind_len + (rest[kind_len..].len() - rest[kind_len..].trim_start().len());
+        let close = match source.as_bytes().get(open) {
+            Some(b'{') => b'}',
+            Some(b'(') => b')',
+            _ => {
+                cursor = at + 1;
+                continue;
+            }
+        };
+        let end = delimiter_end(source, open, close).ok_or("Entrada BibTeX sin cerrar.")?;
+        cursor = end + 1;
+        if ["comment", "preamble", "string"]
+            .iter()
+            .any(|kind| rest[..kind_len].eq_ignore_ascii_case(kind))
+        {
+            continue;
+        }
+        let Some((key, _)) = source[open + 1..end].split_once(',') else {
+            continue;
+        };
+        if key.trim() != old {
+            continue;
+        }
+        let start = open + 1 + key.len() - key.trim_start().len();
+        if rename {
+            edits.push((
+                start..start + old.len(),
+                new.ok_or("Falta la clave nueva.")?.to_owned(),
+            ));
+            if let Some(details) = details {
+                let entry = &source[at..end + 1];
+                let current = parse_bibtex(entry)?
+                    .pop()
+                    .ok_or("Falta la entrada BibTeX.")?;
+                if details.kind != current.kind {
+                    edits.push((
+                        at + 1..at + 1 + kind_len,
+                        bibtex_names(details.kind).0.to_owned(),
+                    ));
+                }
+                edits.extend(bibtex_metadata(
+                    source,
+                    start + old.len(),
+                    end,
+                    &current,
+                    details,
+                )?);
+            }
+        } else {
+            edits.push((at..end + 1, String::new()));
+        }
+    }
+    edits.sort_by_key(|(range, _)| range.start);
+    let mut result = source.to_owned();
+    for (span, text) in edits.into_iter().rev() {
+        result.replace_range(span, &text);
+    }
+    Ok(result)
+}
+
+fn bibtex_names(kind: BibliographyKind) -> (&'static str, &'static str) {
+    match kind {
+        BibliographyKind::Article => ("article", "journal"),
+        BibliographyKind::Book => ("book", "publisher"),
+        BibliographyKind::Conference => ("inproceedings", "booktitle"),
+        BibliographyKind::Online => ("online", "organization"),
+    }
+}
+
+fn bibtex_metadata(
+    source: &str,
+    from: usize,
+    end: usize,
+    current: &BibliographyEntry,
+    updated: &BibliographyEntry,
+) -> Result<Vec<(Range<usize>, String)>, &'static str> {
+    let names = [
+        "author",
+        "title",
+        "year",
+        bibtex_names(updated.kind).1,
+        "doi",
+        "url",
+    ];
+    let current_values = [
+        &current.author,
+        &current.title,
+        &current.year,
+        &current.publication,
+        &current.doi,
+        &current.url,
+    ];
+    let values = [
+        &updated.author,
+        &updated.title,
+        &updated.year,
+        &updated.publication,
+        &updated.doi,
+        &updated.url,
+    ];
+    let mut edits = Vec::new();
+    let mut consumed = [false; 6];
+    let mut position = from;
+    while position < end {
+        let remaining = &source[position..end];
+        let trimmed = remaining.trim_start_matches([',', ' ', '\r', '\n', '\t']);
+        if trimmed.is_empty() {
+            break;
+        }
+        let field_start = end - trimmed.len();
+        let equals = field_start + trimmed.find('=').ok_or("Campo BibTeX sin valor.")?;
+        let name = source[field_start..equals].trim_end();
+        let value = source[equals + 1..end].trim_start();
+        let start = end - value.len();
+        let last = match value.as_bytes().first() {
+            Some(b'{' | b'"') => {
+                let close = if value.starts_with('{') { b'}' } else { b'"' };
+                delimiter_end(source, start, close).ok_or("Campo BibTeX sin cerrar.")? + 1
+            }
+            _ => start + value.split(',').next().unwrap_or("").trim_end().len(),
+        };
+        if last <= position || last > end {
+            return Err("Campo BibTeX no válido.");
+        }
+        position = last;
+        let index = names
+            .iter()
+            .position(|known| name.eq_ignore_ascii_case(known))
+            .or_else(|| {
+                ["journal", "publisher", "booktitle", "organization"]
+                    .iter()
+                    .any(|known| name.eq_ignore_ascii_case(known))
+                    .then_some(3)
+            });
+        if let Some(index) = index {
+            if consumed[index] {
+                return Err("Hay campos BibTeX duplicados.");
+            }
+            consumed[index] = true;
+            if index == 3 && current.kind != updated.kind {
+                edits.push((
+                    field_start..field_start + name.len(),
+                    names[index].to_owned(),
+                ));
+            }
+            if current_values[index] != values[index] {
+                edits.push((start..last, bibtex_value(values[index])?));
+            }
+        }
+        if source[position..end].trim_start().starts_with('#') {
+            return Err("La edición manual de campos BibTeX concatenados no es compatible.");
+        }
+    }
+    let mut extra = String::new();
+    let newline = if source.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    for (index, value) in values.into_iter().enumerate() {
+        if !consumed[index] && current_values[index] != value && !value.is_empty() {
+            use std::fmt::Write;
+            let _ = write!(
+                extra,
+                ",{newline}  {} = {}",
+                names[index],
+                bibtex_value(value)?
+            );
+        }
+    }
+    if !extra.is_empty() {
+        let insertion = source[..end].trim_end().trim_end_matches(',').len();
+        edits.push((insertion..insertion, extra));
+    }
+    edits.sort_by_key(|(range, _)| range.start);
+    Ok(edits)
+}
+
+fn bibtex_value(value: &str) -> Result<String, &'static str> {
+    let wrapped = format!("{{{value}}}");
+    if delimiter_end(&wrapped, 0, b'}') == Some(wrapped.len() - 1) {
+        Ok(wrapped)
+    } else {
+        Err("Las llaves del campo BibTeX no están equilibradas.")
+    }
+}
+
 fn delimiter_end(text: &str, start: usize, close: u8) -> Option<usize> {
     let (mut braces, mut escaped, mut quoted) = (0usize, false, false);
     for (i, ch) in text.bytes().enumerate().skip(start + 1) {
@@ -168,12 +379,7 @@ pub fn citation_preview(
             ),
         ),
         CitationStyle::Bibtex => {
-            let (kind, venue) = match entry.kind {
-                BibliographyKind::Article => ("article", "journal"),
-                BibliographyKind::Book => ("book", "publisher"),
-                BibliographyKind::Conference => ("inproceedings", "booktitle"),
-                BibliographyKind::Online => ("online", "organization"),
-            };
+            let (kind, venue) = bibtex_names(entry.kind);
             let fields = [
                 ("author", &entry.author),
                 ("title", &entry.title),
@@ -344,6 +550,34 @@ pub fn rewrite_citation_source(
             updated.replace_range(start..end, "");
         }
     }
+    Some(updated)
+}
+
+pub fn insert_external_citation(source: &str, offset: usize, key: &str) -> Option<String> {
+    if !BibliographyEntry::valid_key(key) {
+        return None;
+    }
+    let tokens = commands(source);
+    let body_start = tokens
+        .iter()
+        .find(|c| c.name == "begin" && super::syntax::environment(source, c) == Some("document"))
+        .and_then(|c| super::syntax::group(source, c.span.end, b'{', b'}'))
+        .map_or(0, |body| body.end + 1);
+    let body_end = tokens
+        .iter()
+        .rfind(|c| c.name == "end" && super::syntax::environment(source, c) == Some("document"))
+        .map_or(source.len(), |c| c.span.start);
+    let at = if offset == u32::MAX as usize {
+        body_end
+    } else {
+        offset
+    };
+    if body_start > body_end || !source.is_char_boundary(at) {
+        return None;
+    }
+    let at = at.clamp(body_start, body_end);
+    let mut updated = source.to_owned();
+    updated.insert_str(at, &format!("\\cite{{{key}}}"));
     Some(updated)
 }
 

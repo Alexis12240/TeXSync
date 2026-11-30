@@ -265,21 +265,32 @@ table ToggleFigureCaption { revision:ulong; asset:uint; enabled:bool; }
 table ApplyDocumentTheme { revision:ulong; theme:DocumentTheme; source:string; }
 
 table BibliographyEntry { key:string (required); kind:BibliographyKind; author:string; title:string (required); year:string; publication:string; doi:string; url:string; }
-table ReadBibliography { source:string; }
+table ReadBibliography { source:string; project_root:string; source_file:string; }
 table BibliographyList { entries:[BibliographyEntry] (required); style:CitationStyle; error:string; }
-table SaveCitationEntry { revision:ulong; entry:BibliographyEntry (required); }
-table RenameCitationKey { revision:ulong; old_key:string (required); new_key:string (required); source:string; details:BibliographyEntry; }
-table DeleteCitationEntry { revision:ulong; key:string (required); replacement:string; source:string; }
+table SaveCitationEntry { revision:ulong; entry:BibliographyEntry (required); source:string; project_root:string; source_file:string; }
+table RenameCitationKey { revision:ulong; old_key:string (required); new_key:string (required); source:string; details:BibliographyEntry; project_root:string; source_file:string; }
+table DeleteCitationEntry { revision:ulong; key:string (required); replacement:string; source:string; project_root:string; source_file:string; }
 table ParseBibtex { text:string (required); }
 table FormatCitationPreview { entry:BibliographyEntry (required); style:CitationStyle; number:uint = 1; }
 table CitationPreview { inline_text:string (required); bibliography:string (required); }
-table QueryCitationUsages { key:string (required); source:string; }
-table CitationUsage { start:uint; end:uint; line:uint; }
+table QueryCitationUsages { key:string (required); source:string; project_root:string; source_file:string; }
+table CitationUsage { start:uint; end:uint; line:uint; file:string; }
 table CitationUsages { usages:[CitationUsage] (required); }
-table InsertCitationReference { revision:ulong; key:string (required); position:uint; source:string; }
+table InsertCitationReference { revision:ulong; key:string (required); position:uint; source:string; project_root:string; source_file:string; }
 table SetCitationStyle { revision:ulong; style:CitationStyle; }
 
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile, EditTableCell, LocateSource, SourceLocation, InsertSourceBlock, AlignFigure, ReplaceSourceLine, ManageLatexEngine, LatexEngineResult, ReanchorFigure, SyncLatex, SyncedLatex, FormatLatex, FormattedLatex, CompleteLatex, LatexCompletions, ForwardSyncResponse, ReverseSyncResponse, UpdateFigurePlacement, GroupVisualNodes, ToggleFigureCaption, ApplyDocumentTheme, ReadBibliography, BibliographyList, SaveCitationEntry, RenameCitationKey, DeleteCitationEntry, ParseBibtex, FormatCitationPreview, CitationPreview, QueryCitationUsages, CitationUsages, InsertCitationReference, SetCitationStyle, InsertWordShape, UpdateWordTable, ReadWordPageSettings, UpdateWordPageSettings, WordPageSettings }
+table FormatWordText { revision:ulong; start:uint; end:uint; kind:string (required); value:string; remove:bool; }
+table InsertWordField { revision:ulong; position:uint; kind:string (required); value:string; }
+table ReadWordAuthoring {}
+table WordMarkInfo { start:uint; end:uint; kind:string (required); value:string (required); }
+table WordFieldInfo { position:uint; kind:string (required); value:string (required); }
+table WordCellSpan { asset:uint; row:uint; column:uint; columns:uint; }
+table WordAuthoring { marks:[WordMarkInfo] (required); fields:[WordFieldInfo] (required); spans:[WordCellSpan] (required); tracking:bool; }
+table MergeWordCells { revision:ulong; asset:uint; row:uint; column:uint; columns:uint; }
+table WordTrackChanges { revision:ulong; action:string (required); }
+table CompareWordText { path:string; }
+table WordTextDifference { start:uint; before:string (required); after:string (required); }
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile, EditTableCell, LocateSource, SourceLocation, InsertSourceBlock, AlignFigure, ReplaceSourceLine, ManageLatexEngine, LatexEngineResult, ReanchorFigure, SyncLatex, SyncedLatex, FormatLatex, FormattedLatex, CompleteLatex, LatexCompletions, ForwardSyncResponse, ReverseSyncResponse, UpdateFigurePlacement, GroupVisualNodes, ToggleFigureCaption, ApplyDocumentTheme, ReadBibliography, BibliographyList, SaveCitationEntry, RenameCitationKey, DeleteCitationEntry, ParseBibtex, FormatCitationPreview, CitationPreview, QueryCitationUsages, CitationUsages, InsertCitationReference, SetCitationStyle, InsertWordShape, UpdateWordTable, ReadWordPageSettings, UpdateWordPageSettings, WordPageSettings, FormatWordText, InsertWordField, ReadWordAuthoring, WordAuthoring, MergeWordCells, WordTrackChanges, CompareWordText, WordTextDifference }
 
 table Message (fs_serializer:"Greedy") {
   payload:Payload (required);

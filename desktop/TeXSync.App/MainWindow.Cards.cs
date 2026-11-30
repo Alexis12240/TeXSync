@@ -175,6 +175,8 @@ public sealed partial class MainWindow
         if (element is AcademicElement.Table table && table.Rows is [var firstRow, ..])
         {
             var grid = new Grid();
+            var spans = editingPane?.View == DocumentView.Word
+                ? document.ReadWordAuthoring().Spans.Where(span => span.Asset == (uint)index).ToArray() : [];
             foreach (var _ in firstRow)
             {
                 grid.ColumnDefinitions.Add(new ColumnDefinition());
@@ -185,7 +187,10 @@ public sealed partial class MainWindow
                 for (var column = 0; column < table.Rows[row].Count; column++)
                 {
                     var text = table.Rows[row][column];
-                    var label = Label(text, 12 * scale, paperInk, serif: true);
+                    var span = spans.FirstOrDefault(item => item.Row == row && item.Column == column);
+                    var width = (int)(span?.Columns ?? 1);
+                    var display = width == 1 ? text : string.Join(" ", table.Rows[row].Skip(column).Take(width).Where(value => value.Length > 0));
+                    var label = Label(display, 12 * scale, paperInk, serif: true);
                     var cell = new Border { BorderBrush = paperBorder, BorderThickness = new Thickness(0, 0, 1, 1),
                         Padding = new Thickness(5), Background = paperBackground, Child = label };
                     if (editingPane is not null)
@@ -209,7 +214,9 @@ public sealed partial class MainWindow
                     }
                     Grid.SetRow(cell, row);
                     Grid.SetColumn(cell, column);
+                    Grid.SetColumnSpan(cell, width);
                     grid.Children.Add(cell);
+                    column += width - 1;
                 }
             }
             body.Children.Add(grid);

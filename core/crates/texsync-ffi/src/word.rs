@@ -6,7 +6,10 @@ use texsync_ir::{
     VisualGroupStyle, VisualShape,
 };
 
-use super::{DocumentState, TsByteSlice, TsResultCode, change_response, finish_message, pdf, wire};
+use super::{
+    DocumentState, TsByteSlice, TsResultCode, change_response, finish_message, format_error, pdf,
+    wire,
+};
 
 pub(super) fn dispatch(
     doc: &mut DocumentState,
@@ -149,9 +152,24 @@ pub(super) fn dispatch(
             })
             .transpose()?;
         document.apply_document_theme(theme).map_err(invalid)?;
-    } else if message.payload_as_read_bibliography().is_some() {
+    } else if let Some(request) = message.payload_as_read_bibliography() {
+        let mut entries = document.bibliography();
+        if let Some(project) = citation_project(
+            request.source(),
+            request.project_root(),
+            request.source_file(),
+        ) {
+            let mut keys: std::collections::BTreeSet<_> =
+                entries.iter().map(|entry| entry.key.clone()).collect();
+            entries.extend(
+                project
+                    .bibliography()
+                    .into_iter()
+                    .filter(|entry| keys.insert(entry.key.clone())),
+            );
+        }
         return Ok(Some(write_entries(
-            document.bibliography(),
+            entries,
             document.citation_style(),
             None,
         )));
@@ -167,46 +185,127 @@ pub(super) fn dispatch(
         )));
     } else if let Some(request) = message.payload_as_save_citation_entry() {
         revision(document, request.revision())?;
-        document
-            .save_bibliography_entry(read_entry(request.entry())?)
-            .map_err(invalid)?;
+        let entry = read_entry(request.entry())?;
+        if let Some(project) = citation_project(
+            request.source(),
+            request.project_root(),
+            request.source_file(),
+        ) && project
+            .bibliography()
+            .iter()
+            .any(|item| item.key == entry.key)
+        {
+            source = Some(
+                project
+                    .rewrite(&entry.key, Some(&entry.key), true, Some(&entry))
+                    .map_err(format_error)?,
+            );
+        } else {
+            document.save_bibliography_entry(entry).map_err(invalid)?;
+        }
     } else if let Some(request) = message.payload_as_rename_citation_key() {
         revision(document, request.revision())?;
-        source = rewrite(
-            request.source(),
-            request.old_key(),
-            Some(request.new_key()),
-            true,
-        )?;
         let details = request.details().map(read_entry).transpose()?;
-        document
-            .rename_citation_entry(request.old_key(), request.new_key(), details)
-            .map_err(invalid)?;
+        if let Some(project) = citation_project(
+            request.source(),
+            request.project_root(),
+            request.source_file(),
+        ) {
+            let old = request.old_key();
+            let new = request.new_key();
+            let library = project.bibliography();
+            if old == new
+                || !BibliographyEntry::valid_key(new)
+                || library.iter().any(|entry| entry.key == new)
+                || document.bibliography_entry(new).is_some()
+            {
+                return Err(TsResultCode::InvalidArg);
+            }
+            let mut next = document.fork();
+            if document.bibliography_entry(old).is_some() {
+                next.rename_citation_entry(old, new, details.clone())
+                    .map_err(invalid)?;
+            } else if !library.iter().any(|entry| entry.key == old) {
+                return Err(TsResultCode::InvalidArg);
+            }
+            source = Some(
+                project
+                    .rewrite(old, Some(new), true, details.as_ref())
+                    .map_err(format_error)?,
+            );
+            *document = next;
+        } else {
+            document
+                .rename_citation_entry(request.old_key(), request.new_key(), details)
+                .map_err(invalid)?;
+        }
     } else if let Some(request) = message.payload_as_delete_citation_entry() {
         revision(document, request.revision())?;
-        source = rewrite(
+        if let Some(project) = citation_project(
             request.source(),
-            request.key(),
-            request.replacement(),
-            false,
-        )?;
-        document
-            .delete_or_replace_citation(request.key(), request.replacement())
-            .map_err(invalid)?;
+            request.project_root(),
+            request.source_file(),
+        ) {
+            let key = request.key();
+            let replacement = request.replacement();
+            let library = project.bibliography();
+            let contains = |key| library.iter().any(|entry| entry.key == key);
+            if replacement.is_some_and(|new| {
+                new == key || (!contains(new) && document.bibliography_entry(new).is_none())
+            }) {
+                return Err(TsResultCode::InvalidArg);
+            }
+            let mut next = document.fork();
+            if document.bibliography_entry(key).is_some() {
+                if let Some(entry) =
+                    replacement.and_then(|new| library.iter().find(|entry| entry.key == new))
+                    && next.bibliography_entry(&entry.key).is_none()
+                {
+                    next.save_bibliography_entry(entry.clone())
+                        .map_err(invalid)?;
+                }
+                next.delete_or_replace_citation(key, replacement)
+                    .map_err(invalid)?;
+            } else if !contains(key) {
+                return Err(TsResultCode::InvalidArg);
+            }
+            source = Some(
+                project
+                    .rewrite(key, replacement, false, None)
+                    .map_err(format_error)?,
+            );
+            *document = next;
+        } else {
+            document
+                .delete_or_replace_citation(request.key(), request.replacement())
+                .map_err(invalid)?;
+        }
     } else if let Some(request) = message.payload_as_insert_citation_reference() {
         revision(document, request.revision())?;
         let key = request.key();
         if let Some(text) = request.source() {
-            let entry = document
-                .bibliography_entry(key)
-                .ok_or(TsResultCode::InvalidArg)?;
+            let external =
+                citation_project(Some(text), request.project_root(), request.source_file())
+                    .is_some_and(|project| {
+                        project
+                            .bibliography()
+                            .into_iter()
+                            .any(|entry| entry.key == key)
+                    });
             source = Some(
-                texsync_io::insert_citation_reference(
-                    text,
-                    request.position() as usize,
-                    &entry,
-                    document.citation_style(),
-                )
+                if external {
+                    texsync_io::insert_external_citation(text, request.position() as usize, key)
+                } else {
+                    let entry = document
+                        .bibliography_entry(key)
+                        .ok_or(TsResultCode::InvalidArg)?;
+                    texsync_io::insert_citation_reference(
+                        text,
+                        request.position() as usize,
+                        &entry,
+                        document.citation_style(),
+                    )
+                }
                 .ok_or(TsResultCode::InvalidArg)?,
             );
         } else {
@@ -216,31 +315,25 @@ pub(super) fn dispatch(
         }
     } else if let Some(request) = message.payload_as_query_citation_usages() {
         let generated;
-        let text = if let Some(source) = request.source() {
-            source
+        let project = if let Some(source) = request.source() {
+            citation_project(Some(source), request.project_root(), request.source_file()).unwrap()
         } else {
             generated = texsync_io::latex_source(document);
-            &generated
+            texsync_io::CitationProject::read(&generated, None, None)
         };
         let mut builder = FlatBufferBuilder::new();
-        let mut lines = text
-            .match_indices('\n')
-            .map(|(offset, _)| offset)
-            .peekable();
-        let mut line = 1;
-        let usages: Vec<_> = texsync_io::citation_usages(text, request.key())
+        let usages: Vec<_> = project
+            .usages(request.key())
             .into_iter()
-            .map(|span| {
-                while lines.peek().is_some_and(|offset| *offset < span.start) {
-                    lines.next();
-                    line += 1;
-                }
+            .map(|(file, span, line)| {
+                let file = builder.create_string(&file);
                 wire::CitationUsage::create(
                     &mut builder,
                     &wire::CitationUsageArgs {
                         start: span.start as u32,
                         end: span.end as u32,
                         line,
+                        file: Some(file),
                     },
                 )
             })
@@ -295,18 +388,18 @@ pub(super) fn dispatch(
     )))
 }
 
-fn rewrite(
+fn citation_project(
     source: Option<&str>,
-    old: &str,
-    new: Option<&str>,
-    rename: bool,
-) -> Result<Option<String>, TsResultCode> {
-    source
-        .map(|source| {
-            texsync_io::rewrite_citation_source(source, old, new, rename)
-                .ok_or(TsResultCode::InvalidArg)
-        })
-        .transpose()
+    root: Option<&str>,
+    file: Option<&str>,
+) -> Option<texsync_io::CitationProject> {
+    source.map(|source| {
+        texsync_io::CitationProject::read(
+            source,
+            root.map(std::path::Path::new),
+            file.map(std::path::Path::new),
+        )
+    })
 }
 
 pub(super) fn update_visual(

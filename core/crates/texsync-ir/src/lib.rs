@@ -16,9 +16,13 @@ mod academic;
 pub mod latex;
 mod math;
 mod word;
+mod word_authoring;
 pub use word::{
     DocumentTheme, FigureCrop, FigureVisual, FigureWrap, VisualGroup, VisualGroupStyle,
     VisualShape, WordPageSettings,
+};
+pub use word_authoring::{
+    CellSpan, TextDifference, WordField, WordMark, plot_coordinates, text_difference,
 };
 mod bibliography;
 pub use academic::{

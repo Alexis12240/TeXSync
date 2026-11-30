@@ -16,6 +16,7 @@ mod generated;
 mod latex_editor;
 mod pdf;
 mod word;
+mod word_authoring;
 
 pub use pdf::{
     texsync_synctex_forward, texsync_synctex_load, texsync_synctex_reverse, texsync_synctex_unload,
@@ -343,6 +344,8 @@ unsafe fn dispatch(
                 wire::Payload::SourceLocation,
                 response.as_union_value(),
             ));
+        } else if let Some(response) = word_authoring::dispatch(&mut doc.document, message)? {
+            return Ok(response);
         } else if let Some(response) = word::dispatch(doc, message)? {
             return Ok(response);
         } else if let Some(align) = message.payload_as_align_figure() {

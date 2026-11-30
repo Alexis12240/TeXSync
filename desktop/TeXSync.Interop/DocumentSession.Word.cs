@@ -24,7 +24,8 @@ public sealed record ProjectCitation(string Key, CitationKind Kind, string Autho
     public override string ToString() => $"{Key} · {Author} · {Title}";
 }
 public sealed record ProjectBibliography(IReadOnlyList<ProjectCitation> Entries, BibliographyStyle Style, string? Error);
-public readonly record struct ProjectCitationUsage(uint Start, uint End, uint Line);
+public readonly record struct ProjectCitationUsage(uint Start, uint End, uint Line, string? File = null);
+public sealed record CitationLocation(string? Root, string? File);
 
 public sealed partial class DocumentSession
 {
@@ -87,24 +88,29 @@ public sealed partial class DocumentSession
         Dispatch(new Payload(new ApplyDocumentTheme { Revision = revision, Theme = (DocumentTheme)theme, Source = source }),
             static change => change.DocumentText);
 
-    public ProjectBibliography ReadBibliography() => DispatchPayload(new Payload(new ReadBibliography()), ReadBibliographyResponse);
+    public ProjectBibliography ReadBibliography(string? source = null, CitationLocation? location = null) =>
+        DispatchPayload(new Payload(new ReadBibliography { Source = source, ProjectRoot = location?.Root, SourceFile = location?.File }),
+            ReadBibliographyResponse);
     public ProjectBibliography ParseBibtex(string text) => DispatchPayload(new Payload(new ParseBibtex { Text = text }), ReadBibliographyResponse);
 
-    public ulong SaveCitationEntry(ulong revision, ProjectCitation citation) =>
-        Dispatch(new Payload(new SaveCitationEntry { Revision = revision, Entry = WriteCitation(citation) }),
+    public ulong SaveCitationEntry(ulong revision, ProjectCitation citation, string? source = null, CitationLocation? location = null) =>
+        Dispatch(new Payload(new SaveCitationEntry { Revision = revision, Entry = WriteCitation(citation), Source = source,
+            ProjectRoot = location?.Root, SourceFile = location?.File }),
             static change => change.Revision);
 
-    public string? RenameCitationKey(ulong revision, string oldKey, string newKey, string? source = null, ProjectCitation? details = null) =>
+    public string? RenameCitationKey(ulong revision, string oldKey, string newKey, string? source = null, ProjectCitation? details = null, CitationLocation? location = null) =>
         Dispatch(new Payload(new RenameCitationKey { Revision = revision, OldKey = oldKey, NewKey = newKey, Source = source,
-            Details = details is null ? null : WriteCitation(details) }),
+            Details = details is null ? null : WriteCitation(details), ProjectRoot = location?.Root, SourceFile = location?.File }),
             static change => change.DocumentText);
 
-    public string? DeleteCitationEntry(ulong revision, string key, string? replacement, string? source = null) =>
-        Dispatch(new Payload(new DeleteCitationEntry { Revision = revision, Key = key, Replacement = replacement, Source = source }),
+    public string? DeleteCitationEntry(ulong revision, string key, string? replacement, string? source = null, CitationLocation? location = null) =>
+        Dispatch(new Payload(new DeleteCitationEntry { Revision = revision, Key = key, Replacement = replacement, Source = source,
+            ProjectRoot = location?.Root, SourceFile = location?.File }),
             static change => change.DocumentText);
 
-    public string? InsertCitationReference(ulong revision, string key, uint position, string? source = null) =>
-        Dispatch(new Payload(new InsertCitationReference { Revision = revision, Key = key, Position = position, Source = source }),
+    public string? InsertCitationReference(ulong revision, string key, uint position, string? source = null, CitationLocation? location = null) =>
+        Dispatch(new Payload(new InsertCitationReference { Revision = revision, Key = key, Position = position, Source = source,
+            ProjectRoot = location?.Root, SourceFile = location?.File }),
             static change => change.DocumentText);
 
     public ulong SetCitationStyle(ulong revision, BibliographyStyle style) =>
@@ -115,10 +121,11 @@ public sealed partial class DocumentSession
             static payload => payload.TryGet(out CitationPreview? result)
                 ? (result.InlineText, result.Bibliography) : throw UnexpectedPayload());
 
-    public IReadOnlyList<ProjectCitationUsage> QueryCitationUsages(string key, string? source = null) =>
-        DispatchPayload(new Payload(new QueryCitationUsages { Key = key, Source = source }), static payload =>
+    public IReadOnlyList<ProjectCitationUsage> QueryCitationUsages(string key, string? source = null, CitationLocation? location = null) =>
+        DispatchPayload(new Payload(new QueryCitationUsages { Key = key, Source = source,
+            ProjectRoot = location?.Root, SourceFile = location?.File }), static payload =>
             payload.TryGet(out CitationUsages? result)
-                ? result.Usages.Select(use => new ProjectCitationUsage(use.Start, use.End, use.Line)).ToArray()
+                ? result.Usages.Select(use => new ProjectCitationUsage(use.Start, use.End, use.Line, use.File)).ToArray()
                 : throw UnexpectedPayload());
 
     private static ProjectBibliography ReadBibliographyResponse(Payload payload) =>

@@ -1871,13 +1871,13 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_PAYLOAD: u8 = 68;
+        pub const ENUM_MAX_PAYLOAD: u8 = 76;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_PAYLOAD: [Payload; 69] = [
+        pub const ENUM_VALUES_PAYLOAD: [Payload; 77] = [
             Payload::NONE,
             Payload::EditCommand,
             Payload::ChangeEvent,
@@ -1947,6 +1947,14 @@ pub mod te_xsync {
             Payload::ReadWordPageSettings,
             Payload::UpdateWordPageSettings,
             Payload::WordPageSettings,
+            Payload::FormatWordText,
+            Payload::InsertWordField,
+            Payload::ReadWordAuthoring,
+            Payload::WordAuthoring,
+            Payload::MergeWordCells,
+            Payload::WordTrackChanges,
+            Payload::CompareWordText,
+            Payload::WordTextDifference,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -2023,9 +2031,17 @@ pub mod te_xsync {
             pub const ReadWordPageSettings: Self = Self(66);
             pub const UpdateWordPageSettings: Self = Self(67);
             pub const WordPageSettings: Self = Self(68);
+            pub const FormatWordText: Self = Self(69);
+            pub const InsertWordField: Self = Self(70);
+            pub const ReadWordAuthoring: Self = Self(71);
+            pub const WordAuthoring: Self = Self(72);
+            pub const MergeWordCells: Self = Self(73);
+            pub const WordTrackChanges: Self = Self(74);
+            pub const CompareWordText: Self = Self(75);
+            pub const WordTextDifference: Self = Self(76);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 68;
+            pub const ENUM_MAX: u8 = 76;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::NONE,
                 Self::EditCommand,
@@ -2096,6 +2112,14 @@ pub mod te_xsync {
                 Self::ReadWordPageSettings,
                 Self::UpdateWordPageSettings,
                 Self::WordPageSettings,
+                Self::FormatWordText,
+                Self::InsertWordField,
+                Self::ReadWordAuthoring,
+                Self::WordAuthoring,
+                Self::MergeWordCells,
+                Self::WordTrackChanges,
+                Self::CompareWordText,
+                Self::WordTextDifference,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -2169,6 +2193,14 @@ pub mod te_xsync {
                     Self::ReadWordPageSettings => Some("ReadWordPageSettings"),
                     Self::UpdateWordPageSettings => Some("UpdateWordPageSettings"),
                     Self::WordPageSettings => Some("WordPageSettings"),
+                    Self::FormatWordText => Some("FormatWordText"),
+                    Self::InsertWordField => Some("InsertWordField"),
+                    Self::ReadWordAuthoring => Some("ReadWordAuthoring"),
+                    Self::WordAuthoring => Some("WordAuthoring"),
+                    Self::MergeWordCells => Some("MergeWordCells"),
+                    Self::WordTrackChanges => Some("WordTrackChanges"),
+                    Self::CompareWordText => Some("CompareWordText"),
+                    Self::WordTextDifference => Some("WordTextDifference"),
                     _ => None,
                 }
             }
@@ -17930,6 +17962,8 @@ pub mod te_xsync {
 
         impl<'a> ReadBibliography<'a> {
             pub const VT_SOURCE: flatbuffers::VOffsetT = 4;
+            pub const VT_PROJECT_ROOT: flatbuffers::VOffsetT = 6;
+            pub const VT_SOURCE_FILE: flatbuffers::VOffsetT = 8;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -17946,6 +17980,12 @@ pub mod te_xsync {
                 args: &'args ReadBibliographyArgs<'args>,
             ) -> flatbuffers::WIPOffset<ReadBibliography<'bldr>> {
                 let mut builder = ReadBibliographyBuilder::new(_fbb);
+                if let Some(x) = args.source_file {
+                    builder.add_source_file(x);
+                }
+                if let Some(x) = args.project_root {
+                    builder.add_project_root(x);
+                }
                 if let Some(x) = args.source {
                     builder.add_source(x);
                 }
@@ -17960,6 +18000,30 @@ pub mod te_xsync {
                 unsafe {
                     self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
                         ReadBibliography::VT_SOURCE,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn project_root(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        ReadBibliography::VT_PROJECT_ROOT,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn source_file(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        ReadBibliography::VT_SOURCE_FILE,
                         None,
                     )
                 }
@@ -17979,17 +18043,33 @@ pub mod te_xsync {
                         Self::VT_SOURCE,
                         false,
                     )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "project_root",
+                        Self::VT_PROJECT_ROOT,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source_file",
+                        Self::VT_SOURCE_FILE,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
         }
         pub struct ReadBibliographyArgs<'a> {
             pub source: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub project_root: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub source_file: Option<flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for ReadBibliographyArgs<'a> {
             #[inline]
             fn default() -> Self {
-                ReadBibliographyArgs { source: None }
+                ReadBibliographyArgs {
+                    source: None,
+                    project_root: None,
+                    source_file: None,
+                }
             }
         }
 
@@ -18003,6 +18083,20 @@ pub mod te_xsync {
                 self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
                     ReadBibliography::VT_SOURCE,
                     source,
+                );
+            }
+            #[inline]
+            pub fn add_project_root(&mut self, project_root: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    ReadBibliography::VT_PROJECT_ROOT,
+                    project_root,
+                );
+            }
+            #[inline]
+            pub fn add_source_file(&mut self, source_file: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    ReadBibliography::VT_SOURCE_FILE,
+                    source_file,
                 );
             }
             #[inline]
@@ -18026,6 +18120,8 @@ pub mod te_xsync {
             fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
                 let mut ds = f.debug_struct("ReadBibliography");
                 ds.field("source", &self.source());
+                ds.field("project_root", &self.project_root());
+                ds.field("source_file", &self.source_file());
                 ds.finish()
             }
         }
@@ -18239,6 +18335,9 @@ pub mod te_xsync {
         impl<'a> SaveCitationEntry<'a> {
             pub const VT_REVISION: flatbuffers::VOffsetT = 4;
             pub const VT_ENTRY: flatbuffers::VOffsetT = 6;
+            pub const VT_SOURCE: flatbuffers::VOffsetT = 8;
+            pub const VT_PROJECT_ROOT: flatbuffers::VOffsetT = 10;
+            pub const VT_SOURCE_FILE: flatbuffers::VOffsetT = 12;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -18256,6 +18355,15 @@ pub mod te_xsync {
             ) -> flatbuffers::WIPOffset<SaveCitationEntry<'bldr>> {
                 let mut builder = SaveCitationEntryBuilder::new(_fbb);
                 builder.add_revision(args.revision);
+                if let Some(x) = args.source_file {
+                    builder.add_source_file(x);
+                }
+                if let Some(x) = args.project_root {
+                    builder.add_project_root(x);
+                }
+                if let Some(x) = args.source {
+                    builder.add_source(x);
+                }
                 if let Some(x) = args.entry {
                     builder.add_entry(x);
                 }
@@ -18287,6 +18395,42 @@ pub mod te_xsync {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn source(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        SaveCitationEntry::VT_SOURCE,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn project_root(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        SaveCitationEntry::VT_PROJECT_ROOT,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn source_file(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        SaveCitationEntry::VT_SOURCE_FILE,
+                        None,
+                    )
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for SaveCitationEntry<'_> {
@@ -18303,6 +18447,21 @@ pub mod te_xsync {
                         Self::VT_ENTRY,
                         true,
                     )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source",
+                        Self::VT_SOURCE,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "project_root",
+                        Self::VT_PROJECT_ROOT,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source_file",
+                        Self::VT_SOURCE_FILE,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -18310,6 +18469,9 @@ pub mod te_xsync {
         pub struct SaveCitationEntryArgs<'a> {
             pub revision: u64,
             pub entry: Option<flatbuffers::WIPOffset<BibliographyEntry<'a>>>,
+            pub source: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub project_root: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub source_file: Option<flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for SaveCitationEntryArgs<'a> {
             #[inline]
@@ -18317,6 +18479,9 @@ pub mod te_xsync {
                 SaveCitationEntryArgs {
                     revision: 0,
                     entry: None, // required field
+                    source: None,
+                    project_root: None,
+                    source_file: None,
                 }
             }
         }
@@ -18338,6 +18503,27 @@ pub mod te_xsync {
                         SaveCitationEntry::VT_ENTRY,
                         entry,
                     );
+            }
+            #[inline]
+            pub fn add_source(&mut self, source: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SaveCitationEntry::VT_SOURCE,
+                    source,
+                );
+            }
+            #[inline]
+            pub fn add_project_root(&mut self, project_root: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SaveCitationEntry::VT_PROJECT_ROOT,
+                    project_root,
+                );
+            }
+            #[inline]
+            pub fn add_source_file(&mut self, source_file: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SaveCitationEntry::VT_SOURCE_FILE,
+                    source_file,
+                );
             }
             #[inline]
             pub fn new(
@@ -18362,6 +18548,9 @@ pub mod te_xsync {
                 let mut ds = f.debug_struct("SaveCitationEntry");
                 ds.field("revision", &self.revision());
                 ds.field("entry", &self.entry());
+                ds.field("source", &self.source());
+                ds.field("project_root", &self.project_root());
+                ds.field("source_file", &self.source_file());
                 ds.finish()
             }
         }
@@ -18388,6 +18577,8 @@ pub mod te_xsync {
             pub const VT_NEW_KEY: flatbuffers::VOffsetT = 8;
             pub const VT_SOURCE: flatbuffers::VOffsetT = 10;
             pub const VT_DETAILS: flatbuffers::VOffsetT = 12;
+            pub const VT_PROJECT_ROOT: flatbuffers::VOffsetT = 14;
+            pub const VT_SOURCE_FILE: flatbuffers::VOffsetT = 16;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -18405,6 +18596,12 @@ pub mod te_xsync {
             ) -> flatbuffers::WIPOffset<RenameCitationKey<'bldr>> {
                 let mut builder = RenameCitationKeyBuilder::new(_fbb);
                 builder.add_revision(args.revision);
+                if let Some(x) = args.source_file {
+                    builder.add_source_file(x);
+                }
+                if let Some(x) = args.project_root {
+                    builder.add_project_root(x);
+                }
                 if let Some(x) = args.details {
                     builder.add_details(x);
                 }
@@ -18484,6 +18681,30 @@ pub mod te_xsync {
                         )
                 }
             }
+            #[inline]
+            pub fn project_root(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        RenameCitationKey::VT_PROJECT_ROOT,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn source_file(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        RenameCitationKey::VT_SOURCE_FILE,
+                        None,
+                    )
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for RenameCitationKey<'_> {
@@ -18515,6 +18736,16 @@ pub mod te_xsync {
                         Self::VT_DETAILS,
                         false,
                     )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "project_root",
+                        Self::VT_PROJECT_ROOT,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source_file",
+                        Self::VT_SOURCE_FILE,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -18525,6 +18756,8 @@ pub mod te_xsync {
             pub new_key: Option<flatbuffers::WIPOffset<&'a str>>,
             pub source: Option<flatbuffers::WIPOffset<&'a str>>,
             pub details: Option<flatbuffers::WIPOffset<BibliographyEntry<'a>>>,
+            pub project_root: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub source_file: Option<flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for RenameCitationKeyArgs<'a> {
             #[inline]
@@ -18535,6 +18768,8 @@ pub mod te_xsync {
                     new_key: None, // required field
                     source: None,
                     details: None,
+                    project_root: None,
+                    source_file: None,
                 }
             }
         }
@@ -18579,6 +18814,20 @@ pub mod te_xsync {
                     );
             }
             #[inline]
+            pub fn add_project_root(&mut self, project_root: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    RenameCitationKey::VT_PROJECT_ROOT,
+                    project_root,
+                );
+            }
+            #[inline]
+            pub fn add_source_file(&mut self, source_file: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    RenameCitationKey::VT_SOURCE_FILE,
+                    source_file,
+                );
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> RenameCitationKeyBuilder<'a, 'b, A> {
@@ -18607,6 +18856,8 @@ pub mod te_xsync {
                 ds.field("new_key", &self.new_key());
                 ds.field("source", &self.source());
                 ds.field("details", &self.details());
+                ds.field("project_root", &self.project_root());
+                ds.field("source_file", &self.source_file());
                 ds.finish()
             }
         }
@@ -18632,6 +18883,8 @@ pub mod te_xsync {
             pub const VT_KEY: flatbuffers::VOffsetT = 6;
             pub const VT_REPLACEMENT: flatbuffers::VOffsetT = 8;
             pub const VT_SOURCE: flatbuffers::VOffsetT = 10;
+            pub const VT_PROJECT_ROOT: flatbuffers::VOffsetT = 12;
+            pub const VT_SOURCE_FILE: flatbuffers::VOffsetT = 14;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -18649,6 +18902,12 @@ pub mod te_xsync {
             ) -> flatbuffers::WIPOffset<DeleteCitationEntry<'bldr>> {
                 let mut builder = DeleteCitationEntryBuilder::new(_fbb);
                 builder.add_revision(args.revision);
+                if let Some(x) = args.source_file {
+                    builder.add_source_file(x);
+                }
+                if let Some(x) = args.project_root {
+                    builder.add_project_root(x);
+                }
                 if let Some(x) = args.source {
                     builder.add_source(x);
                 }
@@ -18710,6 +18969,30 @@ pub mod te_xsync {
                     )
                 }
             }
+            #[inline]
+            pub fn project_root(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        DeleteCitationEntry::VT_PROJECT_ROOT,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn source_file(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        DeleteCitationEntry::VT_SOURCE_FILE,
+                        None,
+                    )
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for DeleteCitationEntry<'_> {
@@ -18732,6 +19015,16 @@ pub mod te_xsync {
                         Self::VT_SOURCE,
                         false,
                     )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "project_root",
+                        Self::VT_PROJECT_ROOT,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source_file",
+                        Self::VT_SOURCE_FILE,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -18741,6 +19034,8 @@ pub mod te_xsync {
             pub key: Option<flatbuffers::WIPOffset<&'a str>>,
             pub replacement: Option<flatbuffers::WIPOffset<&'a str>>,
             pub source: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub project_root: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub source_file: Option<flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for DeleteCitationEntryArgs<'a> {
             #[inline]
@@ -18750,6 +19045,8 @@ pub mod te_xsync {
                     key: None, // required field
                     replacement: None,
                     source: None,
+                    project_root: None,
+                    source_file: None,
                 }
             }
         }
@@ -18786,6 +19083,20 @@ pub mod te_xsync {
                 );
             }
             #[inline]
+            pub fn add_project_root(&mut self, project_root: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    DeleteCitationEntry::VT_PROJECT_ROOT,
+                    project_root,
+                );
+            }
+            #[inline]
+            pub fn add_source_file(&mut self, source_file: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    DeleteCitationEntry::VT_SOURCE_FILE,
+                    source_file,
+                );
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> DeleteCitationEntryBuilder<'a, 'b, A> {
@@ -18810,6 +19121,8 @@ pub mod te_xsync {
                 ds.field("key", &self.key());
                 ds.field("replacement", &self.replacement());
                 ds.field("source", &self.source());
+                ds.field("project_root", &self.project_root());
+                ds.field("source_file", &self.source_file());
                 ds.finish()
             }
         }
@@ -19281,6 +19594,8 @@ pub mod te_xsync {
         impl<'a> QueryCitationUsages<'a> {
             pub const VT_KEY: flatbuffers::VOffsetT = 4;
             pub const VT_SOURCE: flatbuffers::VOffsetT = 6;
+            pub const VT_PROJECT_ROOT: flatbuffers::VOffsetT = 8;
+            pub const VT_SOURCE_FILE: flatbuffers::VOffsetT = 10;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -19297,6 +19612,12 @@ pub mod te_xsync {
                 args: &'args QueryCitationUsagesArgs<'args>,
             ) -> flatbuffers::WIPOffset<QueryCitationUsages<'bldr>> {
                 let mut builder = QueryCitationUsagesBuilder::new(_fbb);
+                if let Some(x) = args.source_file {
+                    builder.add_source_file(x);
+                }
+                if let Some(x) = args.project_root {
+                    builder.add_project_root(x);
+                }
                 if let Some(x) = args.source {
                     builder.add_source(x);
                 }
@@ -19332,6 +19653,30 @@ pub mod te_xsync {
                     )
                 }
             }
+            #[inline]
+            pub fn project_root(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        QueryCitationUsages::VT_PROJECT_ROOT,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn source_file(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        QueryCitationUsages::VT_SOURCE_FILE,
+                        None,
+                    )
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for QueryCitationUsages<'_> {
@@ -19348,6 +19693,16 @@ pub mod te_xsync {
                         Self::VT_SOURCE,
                         false,
                     )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "project_root",
+                        Self::VT_PROJECT_ROOT,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source_file",
+                        Self::VT_SOURCE_FILE,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -19355,6 +19710,8 @@ pub mod te_xsync {
         pub struct QueryCitationUsagesArgs<'a> {
             pub key: Option<flatbuffers::WIPOffset<&'a str>>,
             pub source: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub project_root: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub source_file: Option<flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for QueryCitationUsagesArgs<'a> {
             #[inline]
@@ -19362,6 +19719,8 @@ pub mod te_xsync {
                 QueryCitationUsagesArgs {
                     key: None, // required field
                     source: None,
+                    project_root: None,
+                    source_file: None,
                 }
             }
         }
@@ -19383,6 +19742,20 @@ pub mod te_xsync {
                 self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
                     QueryCitationUsages::VT_SOURCE,
                     source,
+                );
+            }
+            #[inline]
+            pub fn add_project_root(&mut self, project_root: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    QueryCitationUsages::VT_PROJECT_ROOT,
+                    project_root,
+                );
+            }
+            #[inline]
+            pub fn add_source_file(&mut self, source_file: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    QueryCitationUsages::VT_SOURCE_FILE,
+                    source_file,
                 );
             }
             #[inline]
@@ -19408,6 +19781,8 @@ pub mod te_xsync {
                 let mut ds = f.debug_struct("QueryCitationUsages");
                 ds.field("key", &self.key());
                 ds.field("source", &self.source());
+                ds.field("project_root", &self.project_root());
+                ds.field("source_file", &self.source_file());
                 ds.finish()
             }
         }
@@ -19432,6 +19807,7 @@ pub mod te_xsync {
             pub const VT_START: flatbuffers::VOffsetT = 4;
             pub const VT_END: flatbuffers::VOffsetT = 6;
             pub const VT_LINE: flatbuffers::VOffsetT = 8;
+            pub const VT_FILE: flatbuffers::VOffsetT = 10;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -19445,9 +19821,12 @@ pub mod te_xsync {
                 A: flatbuffers::Allocator + 'bldr,
             >(
                 _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
-                args: &'args CitationUsageArgs,
+                args: &'args CitationUsageArgs<'args>,
             ) -> flatbuffers::WIPOffset<CitationUsage<'bldr>> {
                 let mut builder = CitationUsageBuilder::new(_fbb);
+                if let Some(x) = args.file {
+                    builder.add_file(x);
+                }
                 builder.add_line(args.line);
                 builder.add_end(args.end);
                 builder.add_start(args.start);
@@ -19487,6 +19866,16 @@ pub mod te_xsync {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn file(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(CitationUsage::VT_FILE, None)
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for CitationUsage<'_> {
@@ -19500,22 +19889,29 @@ pub mod te_xsync {
                     .visit_field::<u32>("start", Self::VT_START, false)?
                     .visit_field::<u32>("end", Self::VT_END, false)?
                     .visit_field::<u32>("line", Self::VT_LINE, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "file",
+                        Self::VT_FILE,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
         }
-        pub struct CitationUsageArgs {
+        pub struct CitationUsageArgs<'a> {
             pub start: u32,
             pub end: u32,
             pub line: u32,
+            pub file: Option<flatbuffers::WIPOffset<&'a str>>,
         }
-        impl<'a> Default for CitationUsageArgs {
+        impl<'a> Default for CitationUsageArgs<'a> {
             #[inline]
             fn default() -> Self {
                 CitationUsageArgs {
                     start: 0,
                     end: 0,
                     line: 0,
+                    file: None,
                 }
             }
         }
@@ -19537,6 +19933,11 @@ pub mod te_xsync {
             #[inline]
             pub fn add_line(&mut self, line: u32) {
                 self.fbb_.push_slot::<u32>(CitationUsage::VT_LINE, line, 0);
+            }
+            #[inline]
+            pub fn add_file(&mut self, file: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(CitationUsage::VT_FILE, file);
             }
             #[inline]
             pub fn new(
@@ -19561,6 +19962,7 @@ pub mod te_xsync {
                 ds.field("start", &self.start());
                 ds.field("end", &self.end());
                 ds.field("line", &self.line());
+                ds.field("file", &self.file());
                 ds.finish()
             }
         }
@@ -19718,6 +20120,8 @@ pub mod te_xsync {
             pub const VT_KEY: flatbuffers::VOffsetT = 6;
             pub const VT_POSITION: flatbuffers::VOffsetT = 8;
             pub const VT_SOURCE: flatbuffers::VOffsetT = 10;
+            pub const VT_PROJECT_ROOT: flatbuffers::VOffsetT = 12;
+            pub const VT_SOURCE_FILE: flatbuffers::VOffsetT = 14;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -19735,6 +20139,12 @@ pub mod te_xsync {
             ) -> flatbuffers::WIPOffset<InsertCitationReference<'bldr>> {
                 let mut builder = InsertCitationReferenceBuilder::new(_fbb);
                 builder.add_revision(args.revision);
+                if let Some(x) = args.source_file {
+                    builder.add_source_file(x);
+                }
+                if let Some(x) = args.project_root {
+                    builder.add_project_root(x);
+                }
                 if let Some(x) = args.source {
                     builder.add_source(x);
                 }
@@ -19793,6 +20203,30 @@ pub mod te_xsync {
                     )
                 }
             }
+            #[inline]
+            pub fn project_root(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        InsertCitationReference::VT_PROJECT_ROOT,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn source_file(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        InsertCitationReference::VT_SOURCE_FILE,
+                        None,
+                    )
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for InsertCitationReference<'_> {
@@ -19811,6 +20245,16 @@ pub mod te_xsync {
                         Self::VT_SOURCE,
                         false,
                     )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "project_root",
+                        Self::VT_PROJECT_ROOT,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source_file",
+                        Self::VT_SOURCE_FILE,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -19820,6 +20264,8 @@ pub mod te_xsync {
             pub key: Option<flatbuffers::WIPOffset<&'a str>>,
             pub position: u32,
             pub source: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub project_root: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub source_file: Option<flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for InsertCitationReferenceArgs<'a> {
             #[inline]
@@ -19829,6 +20275,8 @@ pub mod te_xsync {
                     key: None, // required field
                     position: 0,
                     source: None,
+                    project_root: None,
+                    source_file: None,
                 }
             }
         }
@@ -19863,6 +20311,20 @@ pub mod te_xsync {
                 );
             }
             #[inline]
+            pub fn add_project_root(&mut self, project_root: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    InsertCitationReference::VT_PROJECT_ROOT,
+                    project_root,
+                );
+            }
+            #[inline]
+            pub fn add_source_file(&mut self, source_file: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    InsertCitationReference::VT_SOURCE_FILE,
+                    source_file,
+                );
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> InsertCitationReferenceBuilder<'a, 'b, A> {
@@ -19888,6 +20350,8 @@ pub mod te_xsync {
                 ds.field("key", &self.key());
                 ds.field("position", &self.position());
                 ds.field("source", &self.source());
+                ds.field("project_root", &self.project_root());
+                ds.field("source_file", &self.source_file());
                 ds.finish()
             }
         }
@@ -20024,6 +20488,1895 @@ pub mod te_xsync {
                 let mut ds = f.debug_struct("SetCitationStyle");
                 ds.field("revision", &self.revision());
                 ds.field("style", &self.style());
+                ds.finish()
+            }
+        }
+        pub enum FormatWordTextOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct FormatWordText<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for FormatWordText<'a> {
+            type Inner = FormatWordText<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> FormatWordText<'a> {
+            pub const VT_REVISION: flatbuffers::VOffsetT = 4;
+            pub const VT_START: flatbuffers::VOffsetT = 6;
+            pub const VT_END: flatbuffers::VOffsetT = 8;
+            pub const VT_KIND: flatbuffers::VOffsetT = 10;
+            pub const VT_VALUE: flatbuffers::VOffsetT = 12;
+            pub const VT_REMOVE: flatbuffers::VOffsetT = 14;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                FormatWordText { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args FormatWordTextArgs<'args>,
+            ) -> flatbuffers::WIPOffset<FormatWordText<'bldr>> {
+                let mut builder = FormatWordTextBuilder::new(_fbb);
+                builder.add_revision(args.revision);
+                if let Some(x) = args.value {
+                    builder.add_value(x);
+                }
+                if let Some(x) = args.kind {
+                    builder.add_kind(x);
+                }
+                builder.add_end(args.end);
+                builder.add_start(args.start);
+                builder.add_remove(args.remove);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(FormatWordText::VT_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn start(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(FormatWordText::VT_START, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn end(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(FormatWordText::VT_END, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn kind(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(FormatWordText::VT_KIND, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn value(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(FormatWordText::VT_VALUE, None)
+                }
+            }
+            #[inline]
+            pub fn remove(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(FormatWordText::VT_REMOVE, Some(false))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for FormatWordText<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<u32>("start", Self::VT_START, false)?
+                    .visit_field::<u32>("end", Self::VT_END, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("kind", Self::VT_KIND, true)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "value",
+                        Self::VT_VALUE,
+                        false,
+                    )?
+                    .visit_field::<bool>("remove", Self::VT_REMOVE, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct FormatWordTextArgs<'a> {
+            pub revision: u64,
+            pub start: u32,
+            pub end: u32,
+            pub kind: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub value: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub remove: bool,
+        }
+        impl<'a> Default for FormatWordTextArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                FormatWordTextArgs {
+                    revision: 0,
+                    start: 0,
+                    end: 0,
+                    kind: None, // required field
+                    value: None,
+                    remove: false,
+                }
+            }
+        }
+
+        pub struct FormatWordTextBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> FormatWordTextBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(FormatWordText::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_start(&mut self, start: u32) {
+                self.fbb_
+                    .push_slot::<u32>(FormatWordText::VT_START, start, 0);
+            }
+            #[inline]
+            pub fn add_end(&mut self, end: u32) {
+                self.fbb_.push_slot::<u32>(FormatWordText::VT_END, end, 0);
+            }
+            #[inline]
+            pub fn add_kind(&mut self, kind: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(FormatWordText::VT_KIND, kind);
+            }
+            #[inline]
+            pub fn add_value(&mut self, value: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(FormatWordText::VT_VALUE, value);
+            }
+            #[inline]
+            pub fn add_remove(&mut self, remove: bool) {
+                self.fbb_
+                    .push_slot::<bool>(FormatWordText::VT_REMOVE, remove, false);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> FormatWordTextBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                FormatWordTextBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<FormatWordText<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, FormatWordText::VT_KIND, "kind");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for FormatWordText<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("FormatWordText");
+                ds.field("revision", &self.revision());
+                ds.field("start", &self.start());
+                ds.field("end", &self.end());
+                ds.field("kind", &self.kind());
+                ds.field("value", &self.value());
+                ds.field("remove", &self.remove());
+                ds.finish()
+            }
+        }
+        pub enum InsertWordFieldOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct InsertWordField<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for InsertWordField<'a> {
+            type Inner = InsertWordField<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> InsertWordField<'a> {
+            pub const VT_REVISION: flatbuffers::VOffsetT = 4;
+            pub const VT_POSITION: flatbuffers::VOffsetT = 6;
+            pub const VT_KIND: flatbuffers::VOffsetT = 8;
+            pub const VT_VALUE: flatbuffers::VOffsetT = 10;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                InsertWordField { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args InsertWordFieldArgs<'args>,
+            ) -> flatbuffers::WIPOffset<InsertWordField<'bldr>> {
+                let mut builder = InsertWordFieldBuilder::new(_fbb);
+                builder.add_revision(args.revision);
+                if let Some(x) = args.value {
+                    builder.add_value(x);
+                }
+                if let Some(x) = args.kind {
+                    builder.add_kind(x);
+                }
+                builder.add_position(args.position);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(InsertWordField::VT_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn position(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(InsertWordField::VT_POSITION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn kind(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(InsertWordField::VT_KIND, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn value(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(InsertWordField::VT_VALUE, None)
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for InsertWordField<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<u32>("position", Self::VT_POSITION, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("kind", Self::VT_KIND, true)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "value",
+                        Self::VT_VALUE,
+                        false,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct InsertWordFieldArgs<'a> {
+            pub revision: u64,
+            pub position: u32,
+            pub kind: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub value: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for InsertWordFieldArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                InsertWordFieldArgs {
+                    revision: 0,
+                    position: 0,
+                    kind: None, // required field
+                    value: None,
+                }
+            }
+        }
+
+        pub struct InsertWordFieldBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> InsertWordFieldBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(InsertWordField::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_position(&mut self, position: u32) {
+                self.fbb_
+                    .push_slot::<u32>(InsertWordField::VT_POSITION, position, 0);
+            }
+            #[inline]
+            pub fn add_kind(&mut self, kind: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(InsertWordField::VT_KIND, kind);
+            }
+            #[inline]
+            pub fn add_value(&mut self, value: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    InsertWordField::VT_VALUE,
+                    value,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> InsertWordFieldBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                InsertWordFieldBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<InsertWordField<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, InsertWordField::VT_KIND, "kind");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for InsertWordField<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("InsertWordField");
+                ds.field("revision", &self.revision());
+                ds.field("position", &self.position());
+                ds.field("kind", &self.kind());
+                ds.field("value", &self.value());
+                ds.finish()
+            }
+        }
+        pub enum ReadWordAuthoringOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct ReadWordAuthoring<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for ReadWordAuthoring<'a> {
+            type Inner = ReadWordAuthoring<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> ReadWordAuthoring<'a> {
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                ReadWordAuthoring { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                _args: &'args ReadWordAuthoringArgs,
+            ) -> flatbuffers::WIPOffset<ReadWordAuthoring<'bldr>> {
+                let mut builder = ReadWordAuthoringBuilder::new(_fbb);
+                builder.finish()
+            }
+        }
+
+        impl flatbuffers::Verifiable for ReadWordAuthoring<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?.finish();
+                Ok(())
+            }
+        }
+        pub struct ReadWordAuthoringArgs {}
+        impl<'a> Default for ReadWordAuthoringArgs {
+            #[inline]
+            fn default() -> Self {
+                ReadWordAuthoringArgs {}
+            }
+        }
+
+        pub struct ReadWordAuthoringBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ReadWordAuthoringBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> ReadWordAuthoringBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                ReadWordAuthoringBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<ReadWordAuthoring<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for ReadWordAuthoring<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("ReadWordAuthoring");
+                ds.finish()
+            }
+        }
+        pub enum WordMarkInfoOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct WordMarkInfo<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for WordMarkInfo<'a> {
+            type Inner = WordMarkInfo<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> WordMarkInfo<'a> {
+            pub const VT_START: flatbuffers::VOffsetT = 4;
+            pub const VT_END: flatbuffers::VOffsetT = 6;
+            pub const VT_KIND: flatbuffers::VOffsetT = 8;
+            pub const VT_VALUE: flatbuffers::VOffsetT = 10;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                WordMarkInfo { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args WordMarkInfoArgs<'args>,
+            ) -> flatbuffers::WIPOffset<WordMarkInfo<'bldr>> {
+                let mut builder = WordMarkInfoBuilder::new(_fbb);
+                if let Some(x) = args.value {
+                    builder.add_value(x);
+                }
+                if let Some(x) = args.kind {
+                    builder.add_kind(x);
+                }
+                builder.add_end(args.end);
+                builder.add_start(args.start);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn start(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(WordMarkInfo::VT_START, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn end(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(WordMarkInfo::VT_END, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn kind(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(WordMarkInfo::VT_KIND, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn value(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(WordMarkInfo::VT_VALUE, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for WordMarkInfo<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u32>("start", Self::VT_START, false)?
+                    .visit_field::<u32>("end", Self::VT_END, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("kind", Self::VT_KIND, true)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "value",
+                        Self::VT_VALUE,
+                        true,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct WordMarkInfoArgs<'a> {
+            pub start: u32,
+            pub end: u32,
+            pub kind: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub value: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for WordMarkInfoArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                WordMarkInfoArgs {
+                    start: 0,
+                    end: 0,
+                    kind: None,  // required field
+                    value: None, // required field
+                }
+            }
+        }
+
+        pub struct WordMarkInfoBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> WordMarkInfoBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_start(&mut self, start: u32) {
+                self.fbb_.push_slot::<u32>(WordMarkInfo::VT_START, start, 0);
+            }
+            #[inline]
+            pub fn add_end(&mut self, end: u32) {
+                self.fbb_.push_slot::<u32>(WordMarkInfo::VT_END, end, 0);
+            }
+            #[inline]
+            pub fn add_kind(&mut self, kind: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(WordMarkInfo::VT_KIND, kind);
+            }
+            #[inline]
+            pub fn add_value(&mut self, value: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(WordMarkInfo::VT_VALUE, value);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> WordMarkInfoBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                WordMarkInfoBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<WordMarkInfo<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, WordMarkInfo::VT_KIND, "kind");
+                self.fbb_.required(o, WordMarkInfo::VT_VALUE, "value");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for WordMarkInfo<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("WordMarkInfo");
+                ds.field("start", &self.start());
+                ds.field("end", &self.end());
+                ds.field("kind", &self.kind());
+                ds.field("value", &self.value());
+                ds.finish()
+            }
+        }
+        pub enum WordFieldInfoOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct WordFieldInfo<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for WordFieldInfo<'a> {
+            type Inner = WordFieldInfo<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> WordFieldInfo<'a> {
+            pub const VT_POSITION: flatbuffers::VOffsetT = 4;
+            pub const VT_KIND: flatbuffers::VOffsetT = 6;
+            pub const VT_VALUE: flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                WordFieldInfo { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args WordFieldInfoArgs<'args>,
+            ) -> flatbuffers::WIPOffset<WordFieldInfo<'bldr>> {
+                let mut builder = WordFieldInfoBuilder::new(_fbb);
+                if let Some(x) = args.value {
+                    builder.add_value(x);
+                }
+                if let Some(x) = args.kind {
+                    builder.add_kind(x);
+                }
+                builder.add_position(args.position);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn position(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(WordFieldInfo::VT_POSITION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn kind(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(WordFieldInfo::VT_KIND, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn value(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(WordFieldInfo::VT_VALUE, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for WordFieldInfo<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u32>("position", Self::VT_POSITION, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("kind", Self::VT_KIND, true)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "value",
+                        Self::VT_VALUE,
+                        true,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct WordFieldInfoArgs<'a> {
+            pub position: u32,
+            pub kind: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub value: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for WordFieldInfoArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                WordFieldInfoArgs {
+                    position: 0,
+                    kind: None,  // required field
+                    value: None, // required field
+                }
+            }
+        }
+
+        pub struct WordFieldInfoBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> WordFieldInfoBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_position(&mut self, position: u32) {
+                self.fbb_
+                    .push_slot::<u32>(WordFieldInfo::VT_POSITION, position, 0);
+            }
+            #[inline]
+            pub fn add_kind(&mut self, kind: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(WordFieldInfo::VT_KIND, kind);
+            }
+            #[inline]
+            pub fn add_value(&mut self, value: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(WordFieldInfo::VT_VALUE, value);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> WordFieldInfoBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                WordFieldInfoBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<WordFieldInfo<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, WordFieldInfo::VT_KIND, "kind");
+                self.fbb_.required(o, WordFieldInfo::VT_VALUE, "value");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for WordFieldInfo<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("WordFieldInfo");
+                ds.field("position", &self.position());
+                ds.field("kind", &self.kind());
+                ds.field("value", &self.value());
+                ds.finish()
+            }
+        }
+        pub enum WordCellSpanOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct WordCellSpan<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for WordCellSpan<'a> {
+            type Inner = WordCellSpan<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> WordCellSpan<'a> {
+            pub const VT_ASSET: flatbuffers::VOffsetT = 4;
+            pub const VT_ROW: flatbuffers::VOffsetT = 6;
+            pub const VT_COLUMN: flatbuffers::VOffsetT = 8;
+            pub const VT_COLUMNS: flatbuffers::VOffsetT = 10;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                WordCellSpan { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args WordCellSpanArgs,
+            ) -> flatbuffers::WIPOffset<WordCellSpan<'bldr>> {
+                let mut builder = WordCellSpanBuilder::new(_fbb);
+                builder.add_columns(args.columns);
+                builder.add_column(args.column);
+                builder.add_row(args.row);
+                builder.add_asset(args.asset);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn asset(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(WordCellSpan::VT_ASSET, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn row(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(WordCellSpan::VT_ROW, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn column(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(WordCellSpan::VT_COLUMN, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn columns(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(WordCellSpan::VT_COLUMNS, Some(0))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for WordCellSpan<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u32>("asset", Self::VT_ASSET, false)?
+                    .visit_field::<u32>("row", Self::VT_ROW, false)?
+                    .visit_field::<u32>("column", Self::VT_COLUMN, false)?
+                    .visit_field::<u32>("columns", Self::VT_COLUMNS, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct WordCellSpanArgs {
+            pub asset: u32,
+            pub row: u32,
+            pub column: u32,
+            pub columns: u32,
+        }
+        impl<'a> Default for WordCellSpanArgs {
+            #[inline]
+            fn default() -> Self {
+                WordCellSpanArgs {
+                    asset: 0,
+                    row: 0,
+                    column: 0,
+                    columns: 0,
+                }
+            }
+        }
+
+        pub struct WordCellSpanBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> WordCellSpanBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_asset(&mut self, asset: u32) {
+                self.fbb_.push_slot::<u32>(WordCellSpan::VT_ASSET, asset, 0);
+            }
+            #[inline]
+            pub fn add_row(&mut self, row: u32) {
+                self.fbb_.push_slot::<u32>(WordCellSpan::VT_ROW, row, 0);
+            }
+            #[inline]
+            pub fn add_column(&mut self, column: u32) {
+                self.fbb_
+                    .push_slot::<u32>(WordCellSpan::VT_COLUMN, column, 0);
+            }
+            #[inline]
+            pub fn add_columns(&mut self, columns: u32) {
+                self.fbb_
+                    .push_slot::<u32>(WordCellSpan::VT_COLUMNS, columns, 0);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> WordCellSpanBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                WordCellSpanBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<WordCellSpan<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for WordCellSpan<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("WordCellSpan");
+                ds.field("asset", &self.asset());
+                ds.field("row", &self.row());
+                ds.field("column", &self.column());
+                ds.field("columns", &self.columns());
+                ds.finish()
+            }
+        }
+        pub enum WordAuthoringOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct WordAuthoring<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for WordAuthoring<'a> {
+            type Inner = WordAuthoring<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> WordAuthoring<'a> {
+            pub const VT_MARKS: flatbuffers::VOffsetT = 4;
+            pub const VT_FIELDS: flatbuffers::VOffsetT = 6;
+            pub const VT_SPANS: flatbuffers::VOffsetT = 8;
+            pub const VT_TRACKING: flatbuffers::VOffsetT = 10;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                WordAuthoring { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args WordAuthoringArgs<'args>,
+            ) -> flatbuffers::WIPOffset<WordAuthoring<'bldr>> {
+                let mut builder = WordAuthoringBuilder::new(_fbb);
+                if let Some(x) = args.spans {
+                    builder.add_spans(x);
+                }
+                if let Some(x) = args.fields {
+                    builder.add_fields(x);
+                }
+                if let Some(x) = args.marks {
+                    builder.add_marks(x);
+                }
+                builder.add_tracking(args.tracking);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn marks(
+                &self,
+            ) -> flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<WordMarkInfo<'a>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<
+                            flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<WordMarkInfo>>,
+                        >>(WordAuthoring::VT_MARKS, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn fields(
+                &self,
+            ) -> flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<WordFieldInfo<'a>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<
+                            flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<WordFieldInfo>>,
+                        >>(WordAuthoring::VT_FIELDS, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn spans(
+                &self,
+            ) -> flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<WordCellSpan<'a>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<
+                            flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<WordCellSpan>>,
+                        >>(WordAuthoring::VT_SPANS, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn tracking(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(WordAuthoring::VT_TRACKING, Some(false))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for WordAuthoring<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<WordMarkInfo>>,
+                    >>("marks", Self::VT_MARKS, true)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<WordFieldInfo>>,
+                    >>("fields", Self::VT_FIELDS, true)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<WordCellSpan>>,
+                    >>("spans", Self::VT_SPANS, true)?
+                    .visit_field::<bool>("tracking", Self::VT_TRACKING, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct WordAuthoringArgs<'a> {
+            pub marks: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<WordMarkInfo<'a>>>,
+                >,
+            >,
+            pub fields: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<WordFieldInfo<'a>>>,
+                >,
+            >,
+            pub spans: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<WordCellSpan<'a>>>,
+                >,
+            >,
+            pub tracking: bool,
+        }
+        impl<'a> Default for WordAuthoringArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                WordAuthoringArgs {
+                    marks: None,  // required field
+                    fields: None, // required field
+                    spans: None,  // required field
+                    tracking: false,
+                }
+            }
+        }
+
+        pub struct WordAuthoringBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> WordAuthoringBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_marks(
+                &mut self,
+                marks: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<WordMarkInfo<'b>>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(WordAuthoring::VT_MARKS, marks);
+            }
+            #[inline]
+            pub fn add_fields(
+                &mut self,
+                fields: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<WordFieldInfo<'b>>>,
+                >,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    WordAuthoring::VT_FIELDS,
+                    fields,
+                );
+            }
+            #[inline]
+            pub fn add_spans(
+                &mut self,
+                spans: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<WordCellSpan<'b>>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(WordAuthoring::VT_SPANS, spans);
+            }
+            #[inline]
+            pub fn add_tracking(&mut self, tracking: bool) {
+                self.fbb_
+                    .push_slot::<bool>(WordAuthoring::VT_TRACKING, tracking, false);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> WordAuthoringBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                WordAuthoringBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<WordAuthoring<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, WordAuthoring::VT_MARKS, "marks");
+                self.fbb_.required(o, WordAuthoring::VT_FIELDS, "fields");
+                self.fbb_.required(o, WordAuthoring::VT_SPANS, "spans");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for WordAuthoring<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("WordAuthoring");
+                ds.field("marks", &self.marks());
+                ds.field("fields", &self.fields());
+                ds.field("spans", &self.spans());
+                ds.field("tracking", &self.tracking());
+                ds.finish()
+            }
+        }
+        pub enum MergeWordCellsOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct MergeWordCells<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for MergeWordCells<'a> {
+            type Inner = MergeWordCells<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> MergeWordCells<'a> {
+            pub const VT_REVISION: flatbuffers::VOffsetT = 4;
+            pub const VT_ASSET: flatbuffers::VOffsetT = 6;
+            pub const VT_ROW: flatbuffers::VOffsetT = 8;
+            pub const VT_COLUMN: flatbuffers::VOffsetT = 10;
+            pub const VT_COLUMNS: flatbuffers::VOffsetT = 12;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                MergeWordCells { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args MergeWordCellsArgs,
+            ) -> flatbuffers::WIPOffset<MergeWordCells<'bldr>> {
+                let mut builder = MergeWordCellsBuilder::new(_fbb);
+                builder.add_revision(args.revision);
+                builder.add_columns(args.columns);
+                builder.add_column(args.column);
+                builder.add_row(args.row);
+                builder.add_asset(args.asset);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(MergeWordCells::VT_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn asset(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(MergeWordCells::VT_ASSET, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn row(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(MergeWordCells::VT_ROW, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn column(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(MergeWordCells::VT_COLUMN, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn columns(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(MergeWordCells::VT_COLUMNS, Some(0))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for MergeWordCells<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<u32>("asset", Self::VT_ASSET, false)?
+                    .visit_field::<u32>("row", Self::VT_ROW, false)?
+                    .visit_field::<u32>("column", Self::VT_COLUMN, false)?
+                    .visit_field::<u32>("columns", Self::VT_COLUMNS, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct MergeWordCellsArgs {
+            pub revision: u64,
+            pub asset: u32,
+            pub row: u32,
+            pub column: u32,
+            pub columns: u32,
+        }
+        impl<'a> Default for MergeWordCellsArgs {
+            #[inline]
+            fn default() -> Self {
+                MergeWordCellsArgs {
+                    revision: 0,
+                    asset: 0,
+                    row: 0,
+                    column: 0,
+                    columns: 0,
+                }
+            }
+        }
+
+        pub struct MergeWordCellsBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> MergeWordCellsBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(MergeWordCells::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_asset(&mut self, asset: u32) {
+                self.fbb_
+                    .push_slot::<u32>(MergeWordCells::VT_ASSET, asset, 0);
+            }
+            #[inline]
+            pub fn add_row(&mut self, row: u32) {
+                self.fbb_.push_slot::<u32>(MergeWordCells::VT_ROW, row, 0);
+            }
+            #[inline]
+            pub fn add_column(&mut self, column: u32) {
+                self.fbb_
+                    .push_slot::<u32>(MergeWordCells::VT_COLUMN, column, 0);
+            }
+            #[inline]
+            pub fn add_columns(&mut self, columns: u32) {
+                self.fbb_
+                    .push_slot::<u32>(MergeWordCells::VT_COLUMNS, columns, 0);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> MergeWordCellsBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                MergeWordCellsBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<MergeWordCells<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for MergeWordCells<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("MergeWordCells");
+                ds.field("revision", &self.revision());
+                ds.field("asset", &self.asset());
+                ds.field("row", &self.row());
+                ds.field("column", &self.column());
+                ds.field("columns", &self.columns());
+                ds.finish()
+            }
+        }
+        pub enum WordTrackChangesOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct WordTrackChanges<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for WordTrackChanges<'a> {
+            type Inner = WordTrackChanges<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> WordTrackChanges<'a> {
+            pub const VT_REVISION: flatbuffers::VOffsetT = 4;
+            pub const VT_ACTION: flatbuffers::VOffsetT = 6;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                WordTrackChanges { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args WordTrackChangesArgs<'args>,
+            ) -> flatbuffers::WIPOffset<WordTrackChanges<'bldr>> {
+                let mut builder = WordTrackChangesBuilder::new(_fbb);
+                builder.add_revision(args.revision);
+                if let Some(x) = args.action {
+                    builder.add_action(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(WordTrackChanges::VT_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn action(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(
+                            WordTrackChanges::VT_ACTION,
+                            None,
+                        )
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for WordTrackChanges<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "action",
+                        Self::VT_ACTION,
+                        true,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct WordTrackChangesArgs<'a> {
+            pub revision: u64,
+            pub action: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for WordTrackChangesArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                WordTrackChangesArgs {
+                    revision: 0,
+                    action: None, // required field
+                }
+            }
+        }
+
+        pub struct WordTrackChangesBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> WordTrackChangesBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(WordTrackChanges::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_action(&mut self, action: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    WordTrackChanges::VT_ACTION,
+                    action,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> WordTrackChangesBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                WordTrackChangesBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<WordTrackChanges<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, WordTrackChanges::VT_ACTION, "action");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for WordTrackChanges<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("WordTrackChanges");
+                ds.field("revision", &self.revision());
+                ds.field("action", &self.action());
+                ds.finish()
+            }
+        }
+        pub enum CompareWordTextOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct CompareWordText<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for CompareWordText<'a> {
+            type Inner = CompareWordText<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> CompareWordText<'a> {
+            pub const VT_PATH: flatbuffers::VOffsetT = 4;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                CompareWordText { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args CompareWordTextArgs<'args>,
+            ) -> flatbuffers::WIPOffset<CompareWordText<'bldr>> {
+                let mut builder = CompareWordTextBuilder::new(_fbb);
+                if let Some(x) = args.path {
+                    builder.add_path(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn path(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(CompareWordText::VT_PATH, None)
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for CompareWordText<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "path",
+                        Self::VT_PATH,
+                        false,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct CompareWordTextArgs<'a> {
+            pub path: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for CompareWordTextArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                CompareWordTextArgs { path: None }
+            }
+        }
+
+        pub struct CompareWordTextBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> CompareWordTextBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_path(&mut self, path: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(CompareWordText::VT_PATH, path);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> CompareWordTextBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                CompareWordTextBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<CompareWordText<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for CompareWordText<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("CompareWordText");
+                ds.field("path", &self.path());
+                ds.finish()
+            }
+        }
+        pub enum WordTextDifferenceOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct WordTextDifference<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for WordTextDifference<'a> {
+            type Inner = WordTextDifference<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> WordTextDifference<'a> {
+            pub const VT_START: flatbuffers::VOffsetT = 4;
+            pub const VT_BEFORE: flatbuffers::VOffsetT = 6;
+            pub const VT_AFTER: flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                WordTextDifference { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args WordTextDifferenceArgs<'args>,
+            ) -> flatbuffers::WIPOffset<WordTextDifference<'bldr>> {
+                let mut builder = WordTextDifferenceBuilder::new(_fbb);
+                if let Some(x) = args.after {
+                    builder.add_after(x);
+                }
+                if let Some(x) = args.before {
+                    builder.add_before(x);
+                }
+                builder.add_start(args.start);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn start(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(WordTextDifference::VT_START, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn before(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(
+                            WordTextDifference::VT_BEFORE,
+                            None,
+                        )
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn after(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(
+                            WordTextDifference::VT_AFTER,
+                            None,
+                        )
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for WordTextDifference<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u32>("start", Self::VT_START, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "before",
+                        Self::VT_BEFORE,
+                        true,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "after",
+                        Self::VT_AFTER,
+                        true,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct WordTextDifferenceArgs<'a> {
+            pub start: u32,
+            pub before: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub after: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for WordTextDifferenceArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                WordTextDifferenceArgs {
+                    start: 0,
+                    before: None, // required field
+                    after: None,  // required field
+                }
+            }
+        }
+
+        pub struct WordTextDifferenceBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> WordTextDifferenceBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_start(&mut self, start: u32) {
+                self.fbb_
+                    .push_slot::<u32>(WordTextDifference::VT_START, start, 0);
+            }
+            #[inline]
+            pub fn add_before(&mut self, before: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    WordTextDifference::VT_BEFORE,
+                    before,
+                );
+            }
+            #[inline]
+            pub fn add_after(&mut self, after: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    WordTextDifference::VT_AFTER,
+                    after,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> WordTextDifferenceBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                WordTextDifferenceBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<WordTextDifference<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_
+                    .required(o, WordTextDifference::VT_BEFORE, "before");
+                self.fbb_.required(o, WordTextDifference::VT_AFTER, "after");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for WordTextDifference<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("WordTextDifference");
+                ds.field("start", &self.start());
+                ds.field("before", &self.before());
+                ds.field("after", &self.after());
                 ds.finish()
             }
         }
@@ -21050,6 +23403,118 @@ pub mod te_xsync {
                     None
                 }
             }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_format_word_text(&self) -> Option<FormatWordText<'a>> {
+                if self.payload_type() == Payload::FormatWordText {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { FormatWordText::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_insert_word_field(&self) -> Option<InsertWordField<'a>> {
+                if self.payload_type() == Payload::InsertWordField {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { InsertWordField::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_read_word_authoring(&self) -> Option<ReadWordAuthoring<'a>> {
+                if self.payload_type() == Payload::ReadWordAuthoring {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { ReadWordAuthoring::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_word_authoring(&self) -> Option<WordAuthoring<'a>> {
+                if self.payload_type() == Payload::WordAuthoring {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { WordAuthoring::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_merge_word_cells(&self) -> Option<MergeWordCells<'a>> {
+                if self.payload_type() == Payload::MergeWordCells {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { MergeWordCells::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_word_track_changes(&self) -> Option<WordTrackChanges<'a>> {
+                if self.payload_type() == Payload::WordTrackChanges {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { WordTrackChanges::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_compare_word_text(&self) -> Option<CompareWordText<'a>> {
+                if self.payload_type() == Payload::CompareWordText {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { CompareWordText::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_word_text_difference(&self) -> Option<WordTextDifference<'a>> {
+                if self.payload_type() == Payload::WordTextDifference {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { WordTextDifference::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for Message<'_> {
@@ -21130,6 +23595,14 @@ pub mod te_xsync {
           Payload::ReadWordPageSettings => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReadWordPageSettings>>("Payload::ReadWordPageSettings", pos),
           Payload::UpdateWordPageSettings => v.verify_union_variant::<flatbuffers::ForwardsUOffset<UpdateWordPageSettings>>("Payload::UpdateWordPageSettings", pos),
           Payload::WordPageSettings => v.verify_union_variant::<flatbuffers::ForwardsUOffset<WordPageSettings>>("Payload::WordPageSettings", pos),
+          Payload::FormatWordText => v.verify_union_variant::<flatbuffers::ForwardsUOffset<FormatWordText>>("Payload::FormatWordText", pos),
+          Payload::InsertWordField => v.verify_union_variant::<flatbuffers::ForwardsUOffset<InsertWordField>>("Payload::InsertWordField", pos),
+          Payload::ReadWordAuthoring => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReadWordAuthoring>>("Payload::ReadWordAuthoring", pos),
+          Payload::WordAuthoring => v.verify_union_variant::<flatbuffers::ForwardsUOffset<WordAuthoring>>("Payload::WordAuthoring", pos),
+          Payload::MergeWordCells => v.verify_union_variant::<flatbuffers::ForwardsUOffset<MergeWordCells>>("Payload::MergeWordCells", pos),
+          Payload::WordTrackChanges => v.verify_union_variant::<flatbuffers::ForwardsUOffset<WordTrackChanges>>("Payload::WordTrackChanges", pos),
+          Payload::CompareWordText => v.verify_union_variant::<flatbuffers::ForwardsUOffset<CompareWordText>>("Payload::CompareWordText", pos),
+          Payload::WordTextDifference => v.verify_union_variant::<flatbuffers::ForwardsUOffset<WordTextDifference>>("Payload::WordTextDifference", pos),
           _ => Ok(()),
         }
      })?
@@ -21867,6 +24340,86 @@ pub mod te_xsync {
                     }
                     Payload::WordPageSettings => {
                         if let Some(x) = self.payload_as_word_page_settings() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::FormatWordText => {
+                        if let Some(x) = self.payload_as_format_word_text() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::InsertWordField => {
+                        if let Some(x) = self.payload_as_insert_word_field() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::ReadWordAuthoring => {
+                        if let Some(x) = self.payload_as_read_word_authoring() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::WordAuthoring => {
+                        if let Some(x) = self.payload_as_word_authoring() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::MergeWordCells => {
+                        if let Some(x) = self.payload_as_merge_word_cells() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::WordTrackChanges => {
+                        if let Some(x) = self.payload_as_word_track_changes() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::CompareWordText => {
+                        if let Some(x) = self.payload_as_compare_word_text() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::WordTextDifference => {
+                        if let Some(x) = self.payload_as_word_text_difference() {
                             ds.field("payload", &x)
                         } else {
                             ds.field(

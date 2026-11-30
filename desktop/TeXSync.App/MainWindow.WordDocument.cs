@@ -50,6 +50,8 @@ public sealed partial class MainWindow
             return;
         }
         var pageOptions = document.ReadWordPageOptions();
+        var authoring = document.ReadWordAuthoring();
+        var nextField = 0;
         pane.WordLandscape = pageOptions.Landscape;
         pane.WordLetter = pageOptions.Letter;
         pane.WordMargin = pageOptions.Margin;
@@ -156,7 +158,7 @@ public sealed partial class MainWindow
             pane.WordPages.Children.Add(paper);
             paper.Tapped += (_, args) =>
             {
-                if (ReferenceEquals(args.OriginalSource, paper) && body.Children.OfType<TextBox>().LastOrDefault() is { } field)
+                if (ReferenceEquals(args.OriginalSource, paper) && body.Children.OfType<Grid>().SelectMany(grid => grid.Children.OfType<TextBox>()).LastOrDefault() is { } field)
                 {
                     field.Focus(FocusState.Pointer);
                     field.Select(field.Text.Length, 0);
@@ -166,6 +168,17 @@ public sealed partial class MainWindow
         }
 
         void AppendText(uint end, bool force = false)
+        {
+            while (nextField < authoring.Fields.Length && authoring.Fields[nextField].Position <= end)
+            {
+                var field = authoring.Fields[nextField++];
+                AppendSegment(field.Position, false);
+                current.Children.Add(WordFieldView(field, authoring, text));
+            }
+            AppendSegment(end, force);
+        }
+
+        void AppendSegment(uint end, bool force)
         {
             var split = Array.IndexOf(text, (byte)'\f', (int)position, (int)(end - position));
             while (split >= 0)
@@ -189,6 +202,15 @@ public sealed partial class MainWindow
             ranges.Add(range);
             var previous = Encoding.UTF8.GetString(text.AsSpan((int)start, (int)(end - start)));
             var field = PreviewTextField(previous, 16, "Texto de Word");
+            var marks = authoring.Marks.Where(mark => mark.Start < end && mark.End > start).ToArray();
+            var formatted = marks.Length > 0 ? WordFormattedText(text, start, end, marks) : null;
+            var host = new Grid { Children = { field } };
+            if (formatted is not null)
+            {
+                field.Opacity = 0;
+                formatted.IsHitTestVisible = false;
+                host.Children.Add(formatted);
+            }
             field.Padding = new Thickness(0, 0, 0, 3);
             field.MinHeight = 24;
             if (pageOptions.NumberLines) field.Header = $"Línea {Encoding.UTF8.GetString(text.AsSpan(0, (int)start)).Count(ch => ch == '\n') + 1}";
@@ -261,17 +283,23 @@ public sealed partial class MainWindow
                     pane.WordStoryRevision = null;
                     RenderWordDocument(pane);
                     var afterBreak = pane.WordPages.Children.OfType<Border>()
-                        .SelectMany(sheet => (sheet.Child as StackPanel)?.Children.OfType<TextBox>() ?? [])
-                        .FirstOrDefault(candidate => candidate.Tag is uint begin && begin == caret);
+                        .SelectMany(sheet => (sheet.Child as StackPanel)?.Children.OfType<Grid>() ?? [])
+                        .SelectMany(grid => grid.Children.OfType<TextBox>())
+                        .FirstOrDefault(candidate => candidate.Tag is WordRange begin && begin.Start == caret);
                     afterBreak?.Focus(FocusState.Programmatic);
                 }
             }
 
-            field.Tag = start;
+            field.Tag = range;
             (string Formatted, string Original, int Caret)? autoFormatUndo = null;
             var projecting = false;
             field.GotFocus += (_, _) =>
             {
+                if (formatted is not null)
+                {
+                    formatted.Visibility = Visibility.Collapsed;
+                    field.Opacity = 1;
+                }
                 finishPreviewEdit?.Invoke(true);
                 previewEditingPane = textFocus = pane;
                 wordEditField = field;
@@ -366,8 +394,13 @@ public sealed partial class MainWindow
                 {
                     previewEditingPane = null;
                 }
+                if (formatted is not null && WithLf(field.Text) == Encoding.UTF8.GetString(text.AsSpan((int)start, (int)(end - start))))
+                {
+                    formatted.Visibility = Visibility.Visible;
+                    field.Opacity = 0;
+                }
             };
-            current.Children.Add(field);
+            current.Children.Add(host);
 
             void MenuAction(string name, string glyph, Action action, bool enabled)
             {

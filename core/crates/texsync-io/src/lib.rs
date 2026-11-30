@@ -10,8 +10,9 @@ mod figure;
 pub use figure::{crop_figure, render_word_shape, valid_trim};
 mod latex;
 pub use latex::{
-    apply_theme_to_source, citation_preview, citation_usages, insert_citation_reference,
-    latex_node_ranges, parse_bibtex, rewrite_citation_source, synctex,
+    CitationProject, apply_theme_to_source, citation_preview, citation_usages,
+    insert_citation_reference, insert_external_citation, latex_node_ranges, parse_bibtex,
+    rewrite_citation_source, synctex,
 };
 mod office;
 mod pdf;

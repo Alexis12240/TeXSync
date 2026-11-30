@@ -188,6 +188,7 @@ pub fn compile_latex(
         r"\ref{",
         r"\pageref{",
         r"\tableofcontents",
+        r"\listoffigures",
         "lastpage",
     ]
     .iter()

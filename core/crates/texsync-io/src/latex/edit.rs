@@ -117,7 +117,9 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
             let expected = block_source(document, index);
             let marker = if matches!(item.block, AcademicBlock::Equation(_)) {
                 return find_equation(remaining).map(|(start, _)| start);
-            } else if matches!(item.block, AcademicBlock::Table(_)) {
+            } else if matches!(item.block, AcademicBlock::Table(_))
+                && document.word_cell_spans(index).is_empty()
+            {
                 "\n\n\\begin{tabular}"
             } else {
                 expected.as_str()
@@ -195,7 +197,9 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
             let formula = (math != original).then(|| read_formula(math)).transpose()?;
             entries[index] = (text.len(), formula.map(ProjectionEdit::Equation));
             remaining = next;
-        } else if let AcademicBlock::Table(rows) = &document.academic()[index].block {
+        } else if let AcademicBlock::Table(rows) = &document.academic()[index].block
+            && document.word_cell_spans(index).is_empty()
+        {
             let (prose, table) = remaining
                 .split_once("\n\n\\begin{tabular}{")
                 .ok_or("Conserva el bloque de tabla y edita sus celdas.")?;
@@ -289,6 +293,13 @@ fn read_text(text: &mut String, mut source: &str) -> Result<(), &'static str> {
     while let Some(c) = source.chars().next() {
         source = &source[c.len_utf8()..];
         if c == '\\' {
+            if let Some((body, rest)) = super::word_authoring::read_marker(source) {
+                if let Some(body) = body {
+                    read_text(text, body)?;
+                }
+                source = rest;
+                continue;
+            }
             if let Some(rest) = source
                 .strip_prefix("newpage")
                 .filter(|rest| !rest.starts_with(|c: char| c.is_ascii_alphabetic()))

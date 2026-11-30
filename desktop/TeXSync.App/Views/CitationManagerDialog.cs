@@ -10,6 +10,7 @@ internal sealed class CitationManagerDialog : ContentDialog
 {
     private readonly DocumentSession session;
     private readonly Func<string?> source;
+    private readonly Func<CitationLocation> location;
     private readonly Action<ProjectCitation> insert;
     private readonly Action<ProjectCitation, string?> save;
     private readonly Action<string, string?> delete;
@@ -36,11 +37,12 @@ internal sealed class CitationManagerDialog : ContentDialog
     private bool filling;
     private bool disposed;
 
-    internal CitationManagerDialog(DocumentSession session, Func<string?> source, Action<ProjectCitation> insert,
+    internal CitationManagerDialog(DocumentSession session, Func<string?> source, Func<CitationLocation> location, Action<ProjectCitation> insert,
         Action<ProjectCitation, string?> save, Action<string, string?> delete, Action<BibliographyStyle> changeStyle, int section)
     {
         this.session = session;
         this.source = source;
+        this.location = location;
         this.insert = insert;
         this.save = save;
         this.delete = delete;
@@ -59,7 +61,7 @@ internal sealed class CitationManagerDialog : ContentDialog
         Place(preview, 2);
         Place(feedback, 3);
         Content = layout;
-        styles.SelectedIndex = (int)session.ReadBibliography().Style;
+        styles.SelectedIndex = (int)session.ReadBibliography(source(), location()).Style;
         styles.SelectionChanged += (_, _) =>
         {
             if (styles.SelectedIndex < 0) return;
@@ -119,10 +121,10 @@ internal sealed class CitationManagerDialog : ContentDialog
         content.Children.Add(filter);
         content.Children.Add(typeFilter);
         content.Children.Add(ActionButton("Nueva fuente", () => Edit(null)));
-        var entries = QuickCitationFlyout.Filter(session.ReadBibliography().Entries, filter.Text);
+        var entries = QuickCitationFlyout.Filter(session.ReadBibliography(source(), location()).Entries, filter.Text);
         foreach (var entry in entries)
         {
-            var usages = session.QueryCitationUsages(entry.Key, source()).Count;
+            var usages = session.QueryCitationUsages(entry.Key, source(), location()).Count;
             if (typeFilter.SelectedIndex == 5 && usages > 0 || typeFilter.SelectedIndex is >= 1 and <= 4 &&
                 (int)entry.Kind != typeFilter.SelectedIndex - 1) continue;
             var details = new TextBlock { Text = $"{entry.Key} · {entry.Title} · {(usages == 0 ? "Sin usar" : $"{usages} usos")}", TextWrapping = TextWrapping.Wrap };
@@ -138,13 +140,13 @@ internal sealed class CitationManagerDialog : ContentDialog
 
     private void ShowDelete(ProjectCitation entry)
     {
-        var uses = session.QueryCitationUsages(entry.Key, source());
+        var uses = session.QueryCitationUsages(entry.Key, source(), location());
         content.Children.Clear();
         selected = entry;
         RefreshPreview();
         content.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = uses.Count == 0
-            ? $"Eliminar {entry.Key}" : $"Eliminar {entry.Key}. Usos en líneas {string.Join(", ", uses.Take(30).Select(x => x.Line))}." });
-        var replacements = session.ReadBibliography().Entries.Where(other => other.Key != entry.Key).ToArray();
+            ? $"Eliminar {entry.Key}" : $"Eliminar {entry.Key}. Usos en {string.Join(", ", uses.Take(30).Select(x => $"{x.File} ({x.Line})"))}." });
+        var replacements = session.ReadBibliography(source(), location()).Entries.Where(other => other.Key != entry.Key).ToArray();
         var replacement = new ComboBox { Header = "Reemplazar por", ItemsSource = replacements, MinWidth = 270 };
         content.Children.Add(replacement);
         var confirm = ActionButton("Eliminar y reemplazar", () => Run(() =>
@@ -182,7 +184,7 @@ internal sealed class CitationManagerDialog : ContentDialog
             {
                 var result = session.ParseBibtex(raw.Text);
                 candidates.ItemsSource = result.Entries;
-                var known = session.ReadBibliography().Entries;
+                var known = session.ReadBibliography(source(), location()).Entries;
                 var unique = new HashSet<string>(StringComparer.Ordinal);
                 var dois = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var count = result.Entries.Count(entry => !unique.Add(entry.Key) || entry.Doi.Length > 0 && !dois.Add(entry.Doi) ||
@@ -242,7 +244,7 @@ internal sealed class CitationManagerDialog : ContentDialog
     private void SaveForm()
     {
         var entry = ReadForm();
-        var known = session.ReadBibliography().Entries;
+        var known = session.ReadBibliography(source(), location()).Entries;
         if (entry.Title.Length == 0) { Report("Escribe un título."); return; }
         if (entry.Key.Length == 0)
         {

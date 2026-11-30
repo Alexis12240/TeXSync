@@ -19,7 +19,7 @@ public sealed partial class MainWindow
         ribbon.AddGroup(WordRibbonTab.Home, "Fuente",
             Choices("Cambiar mayúsculas", ("MAYÚSCULAS", () => MapText(pane, text => text.ToUpperInvariant())),
                 ("minúsculas", () => MapText(pane, text => text.ToLowerInvariant()))),
-            Measure("Tamaño", 8, 72, 16, value => EditField(pane, field => field.FontSize = value)));
+            Measure("Tamaño", 8, 72, 16, value => FormatWord(pane, "Size", value.ToString("0", System.Globalization.CultureInfo.InvariantCulture))));
         ribbon.AddGroup(WordRibbonTab.Home, "Párrafo",
             Command("Viñetas", () => MapText(pane, text => ListText(text, ordered: false))),
             Command("Numeración", () => MapText(pane, text => ListText(text, ordered: true))),
@@ -27,12 +27,11 @@ public sealed partial class MainWindow
                 ("Derecha", () => AlignText(TextAlignment.Right)), ("Justificado", () => AlignText(TextAlignment.Justify))));
         ribbon.AddGroup(WordRibbonTab.Home, "Estilos",
             Gallery(["Normal", "Sin espaciado", "Título 1", "Título 2", "Título", "Subtítulo", "Énfasis sutil"], index =>
-                EditField(pane, field =>
-                {
-                    field.FontSize = new double[] { 16, 16, 24, 20, 30, 21, 16 }[index];
-                    field.FontWeight = index is 2 or 3 or 4 ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
-                    field.FontStyle = index == 6 ? Windows.UI.Text.FontStyle.Italic : Windows.UI.Text.FontStyle.Normal;
-                })));
+            {
+                if (index == 6) FormatWord(pane, "Italic");
+                else if (index < 2) FormatWord(pane, "", toggle: true, paragraph: true);
+                else FormatWord(pane, "Heading", new[] { "1", "2", "title", "subtitle" }[index - 2], paragraph: true);
+            }));
         ribbon.AddGroup(WordRibbonTab.Home, "Edición",
             Command("Buscar", () => FindWord(pane, false)), Command("Reemplazar", () => FindWord(pane, true)),
             Command("Seleccionar todo", () => EditField(pane, field => field.SelectAll())),
@@ -147,7 +146,9 @@ public sealed partial class MainWindow
                 if (rows[0].Count > 1) rows.ForEach(row => row.RemoveAt(Math.Min(selection.Column, row.Count - 1)));
             })));
 
-        void AlignText(TextAlignment alignment) => EditField(pane, field => field.TextAlignment = alignment);
+        AddWordAuthoringCommands(pane);
+
+        void AlignText(TextAlignment alignment) => FormatWord(pane, "Alignment", alignment.ToString(), paragraph: true);
         void Paper(bool landscape, bool letter) => UpdateWordOptions(page => page with { Landscape = landscape, Letter = letter });
         void ColumnCount(byte count) => UpdateWordOptions(page => page with { Columns = count });
         void ReadMode(bool reading) { pane.WordReadMode = reading; ReflowWord(pane); }

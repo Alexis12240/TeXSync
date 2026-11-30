@@ -154,6 +154,14 @@ pub(super) fn preamble(document: &Document) -> String {
             .expect("generated begin document");
         source.insert_str(at, &settings_source);
     }
+    let mut authoring = String::new();
+    super::word_authoring::Authoring::new(document).preamble(&mut authoring);
+    if !authoring.is_empty() {
+        let at = source
+            .find(r"\begin{document}")
+            .expect("generated begin document");
+        source.insert_str(at, &authoring);
+    }
     apply_theme_to_source(&source, document.document_theme()).unwrap_or(source)
 }
 
