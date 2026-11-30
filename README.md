@@ -66,3 +66,5 @@ dotnet run --project tools/TeXSync.Tools -- install-hooks
 El instalador usa la ruta de hooks definida por Git y conserva cualquier `pre-push` existente. Funciona desde un worktree vinculado. Los argumentos opcionales `--flatc`, `--rustfmt` y `--cargo-deny` se guardan en el hook si se proporcionan al instalarlo.
 
 La especificación v1.2 conserva el diseño de partida y la hoja de ruta. Las reglas de implementación y las decisiones vigentes están en AGENTS.md y en el índice de ADR. [Especificación LaTeX](docs/architecture/TeXSync_Arquitectura.tex) · [PDF de referencia](docs/architecture/TeXSync_Arquitectura.pdf) · [AGENTS.md](AGENTS.md) · [Índice de ADR](docs/adr/README.md)
+
+La guía de contribución reúne los requisitos del entorno y el flujo para preparar y verificar cambios. [Guía de contribución](CONTRIBUTING.md)

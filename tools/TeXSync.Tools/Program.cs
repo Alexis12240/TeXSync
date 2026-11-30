@@ -182,9 +182,12 @@ internal sealed class VerificationTool
     private static void GenerateProtocol(string root, string flatc, string rustfmt, bool check)
     {
         const string file = "contract_generated.rs";
-        if (Execute(root, flatc, true, ProbeTimeout, ["--version"]).Trim() != "flatc version 25.2.10")
+        const string expectedVersion = "flatc version 25.2.10";
+        var reportedVersion = Execute(root, flatc, true, ProbeTimeout, ["--version"]).Trim();
+        if (reportedVersion != expectedVersion)
         {
-            throw new InvalidOperationException("The protocol requires flatc 25.2.10.");
+            throw new InvalidOperationException(
+                $"Expected '{expectedVersion}' from '{flatc}'. Got '{reportedVersion}'. Use --flatc to select the required executable.");
         }
 
         var ffi = Path.Combine(root, "core", "crates", "texsync-ffi");
