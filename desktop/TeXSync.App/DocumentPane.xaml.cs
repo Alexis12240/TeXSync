@@ -62,6 +62,7 @@ public sealed partial class DocumentPane : UserControl
     internal bool SyntaxReady { get; set; }
     internal string? CodeTargetPath { get; set; }
     internal CrossPaneHighlightEvent? SourceHighlight { get; set; }
+    internal ulong HighlightRevision { get; set; }
     internal string? PendingEditorProjection { get; set; }
     internal IReadOnlyList<string>? SlideTexts { get; set; }
     internal int SelectedSlide { get; set; }

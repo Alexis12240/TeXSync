@@ -185,8 +185,8 @@
                     HorizontalAlignment="Center"/>
             </ScrollViewer>
             <Grid x:Name="PdfView" x:FieldModifier="internal" Visibility="Collapsed">
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="7" Margin="0,6,0,1">
+                <Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="7">
                     <Button x:Name="PreviousPage" x:FieldModifier="internal" Content="‹" Padding="6,0" MinHeight="24"
                         AutomationProperties.Name="Página anterior"/>
                     <TextBlock x:Name="PageLabel" x:FieldModifier="internal" VerticalAlignment="Center" FontSize="12"/>
@@ -259,6 +259,7 @@
                     </ScrollViewer>
                 </Grid>
             </Grid>
+            <views:PdfViewerControl x:Name="CompiledPdfView" x:FieldModifier="internal" Visibility="Collapsed"/>
             <Grid x:Name="ExternalSourceView" x:FieldModifier="internal" Background="{ThemeResource WorkspaceChrome}" Visibility="Collapsed">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <StackPanel Spacing="5" Padding="12,7">

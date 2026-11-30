@@ -274,3 +274,292 @@ pub(super) fn export(doc: &mut DocumentState) -> Result<Vec<u8>, TsResultCode> {
     )
     .map_err(format_error)
 }
+
+use texsync_io::synctex::{
+    Match, NodeKind, PdfHighlightRect, SyncTexIndex, matches_input, source_block,
+};
+
+/// Immutable index owned by the caller until unloaded.
+pub struct SyncTexHandle {
+    index: SyncTexIndex,
+    source: String,
+    input: String,
+    anchors: Vec<(std::ops::Range<usize>, String)>,
+}
+
+/// Loads an in-memory SyncTeX snapshot and its active source.
+///
+/// # Safety
+/// Slices must be readable for their lengths. The optional document must be live.
+/// The output must be writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn texsync_synctex_load(
+    sync: TsByteSlice,
+    source: TsByteSlice,
+    input: TsByteSlice,
+    doc: *mut super::TsDocHandle,
+    out: *mut *mut SyncTexHandle,
+) -> TsResultCode {
+    use super::{AssertUnwindSafe, catch_unwind};
+    if out.is_null() {
+        return TsResultCode::InvalidArg;
+    }
+    unsafe { out.write(std::ptr::null_mut()) };
+    let parsed = catch_unwind(AssertUnwindSafe(|| {
+        let sync = borrowed(&sync, 16 * 1024 * 1024).ok_or(TsResultCode::InvalidArg)?;
+        let source = text(&source, 4 * 1024 * 1024).ok_or(TsResultCode::InvalidArg)?;
+        let input = text(&input, 8192)
+            .filter(|name| !name.is_empty())
+            .ok_or(TsResultCode::InvalidArg)?;
+        let index = SyncTexIndex::parse(sync).map_err(super::format_error)?;
+        let anchors = if let Some(doc) = unsafe { doc.as_ref() } {
+            let state = doc.state.lock().map_err(|_| TsResultCode::InternalError)?;
+            texsync_io::latex_node_ranges(&state.document, source)
+        } else {
+            Vec::new()
+        };
+        Ok(Box::new(SyncTexHandle {
+            index,
+            source: source.into(),
+            input: input.into(),
+            anchors,
+        }))
+    }));
+    match parsed {
+        Ok(Ok(handle)) => {
+            unsafe { out.write(Box::into_raw(handle)) };
+            TsResultCode::Ok
+        }
+        Ok(Err(code)) => code,
+        Err(_) => TsResultCode::InternalError,
+    }
+}
+
+fn borrowed(bytes: &TsByteSlice, maximum: usize) -> Option<&[u8]> {
+    if bytes.len == 0 {
+        return Some(&[]);
+    }
+    (!bytes.ptr.is_null() && bytes.len <= maximum)
+        .then(|| unsafe { std::slice::from_raw_parts(bytes.ptr, bytes.len) })
+}
+
+fn text(bytes: &TsByteSlice, maximum: usize) -> Option<&str> {
+    std::str::from_utf8(borrowed(bytes, maximum)?).ok()
+}
+
+/// Releases a SyncTeX index.
+///
+/// # Safety
+/// The pointer must be null or returned by load. No queries may be active when releasing it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn texsync_synctex_unload(handle: *mut SyncTexHandle) {
+    if !handle.is_null() {
+        drop(unsafe { Box::from_raw(handle) });
+    }
+}
+
+/// Resolves source coordinates to PDF rectangles.
+///
+/// # Safety
+/// The handle and input must be valid for this call. Free the output with ts_buffer_free.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn texsync_synctex_forward(
+    handle: *const SyncTexHandle,
+    file: TsByteSlice,
+    line: u32,
+    column: u32,
+    out: *mut TsByteSlice,
+) -> TsResultCode {
+    unsafe {
+        super::respond(out, || {
+            let handle = handle.as_ref().ok_or(TsResultCode::InvalidArg)?;
+            if line == 0 {
+                return Err(TsResultCode::InvalidArg);
+            }
+            let name = text(&file, 8192).ok_or(TsResultCode::InvalidArg)?;
+            let file = if name.is_empty() { &handle.input } else { name };
+            let source_range = matches_input(file, &handle.input)
+                .then(|| source_block(&handle.source, line, column, line))
+                .flatten()
+                .map(|(span, _)| {
+                    (
+                        line_column(&handle.source, span.start).0,
+                        line_column(&handle.source, span.end).0,
+                    )
+                });
+            let hit = handle
+                .index
+                .forward_sync_in_block(file, line, column, source_range);
+            let mut builder = FlatBufferBuilder::new();
+            let (node_id, node_kind, _) = describe(handle, hit.as_ref());
+            let node_id = node_id.map(|id| builder.create_string(id));
+            let resolved_file = hit.as_ref().map(|hit| builder.create_string(hit.file));
+            let rects = hit.as_ref().map(|hit| builder.create_vector(&rects(hit)));
+            let response = wire::ForwardSyncResponse::create(
+                &mut builder,
+                &wire::ForwardSyncResponseArgs {
+                    quality: if hit.as_ref().is_some_and(|hit| {
+                        !hit.exact
+                            && source_range
+                                .is_some_and(|(start, end)| (start..=end).contains(&hit.line))
+                    }) {
+                        wire::SyncMatchQuality::FallbackBlock
+                    } else {
+                        quality(hit.as_ref())
+                    },
+                    node_id,
+                    node_kind,
+                    rects,
+                    resolved_file,
+                    resolved_line: hit.as_ref().map_or(0, |hit| hit.line),
+                },
+            );
+            Ok(finish_message(
+                builder,
+                wire::Payload::ForwardSyncResponse,
+                response.as_union_value(),
+            ))
+        })
+    }
+}
+
+/// Resolves a PDF point and an optional selection to source coordinates.
+///
+/// # Safety
+/// A non-null selection must point to a readable wire rectangle. The handle must be live.
+/// Free the output with ts_buffer_free.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn texsync_synctex_reverse(
+    handle: *const SyncTexHandle,
+    page: u32,
+    x: f32,
+    y: f32,
+    selection: *const wire::PdfRectPt,
+    out: *mut TsByteSlice,
+) -> TsResultCode {
+    unsafe {
+        super::respond(out, || {
+            let handle = handle.as_ref().ok_or(TsResultCode::InvalidArg)?;
+            let selection = selection.as_ref().map(|r| PdfHighlightRect {
+                page: r.page(),
+                x: r.x(),
+                y: r.y(),
+                width: r.width(),
+                height: r.height(),
+            });
+            if page == 0
+                || !x.is_finite()
+                || !y.is_finite()
+                || selection.is_some_and(|r| {
+                    r.page != page
+                        || r.width <= 0.
+                        || r.height <= 0.
+                        || ![r.x, r.y, r.width, r.height].iter().all(|v| v.is_finite())
+                })
+            {
+                return Err(TsResultCode::InvalidArg);
+            }
+            let hit = handle.index.reverse_sync(page, x, y, selection);
+            let mut builder = FlatBufferBuilder::new();
+            let (node_id, node_kind, span) = describe(handle, hit.as_ref());
+            let node_id = node_id.map(|id| builder.create_string(id));
+            let source_file = hit.as_ref().map(|hit| {
+                builder.create_string(if matches_input(hit.file, &handle.input) {
+                    &handle.input
+                } else {
+                    hit.file
+                })
+            });
+            let matched_rects = hit.as_ref().map(|hit| builder.create_vector(&rects(hit)));
+            let response = wire::ReverseSyncResponse::create(
+                &mut builder,
+                &wire::ReverseSyncResponseArgs {
+                    quality: quality(hit.as_ref()),
+                    node_id,
+                    node_kind,
+                    span: span.as_ref(),
+                    source_file,
+                    line: hit.as_ref().map_or(0, |hit| hit.line),
+                    column: hit.as_ref().map_or(0, |hit| hit.column),
+                    matched_rects,
+                },
+            );
+            Ok(finish_message(
+                builder,
+                wire::Payload::ReverseSyncResponse,
+                response.as_union_value(),
+            ))
+        })
+    }
+}
+
+fn quality(hit: Option<&Match<'_>>) -> wire::SyncMatchQuality {
+    match hit {
+        Some(hit) if hit.exact => wire::SyncMatchQuality::Exact,
+        Some(_) => wire::SyncMatchQuality::NearestLine,
+        None => wire::SyncMatchQuality::NotFound,
+    }
+}
+
+fn rects(hit: &Match<'_>) -> Vec<wire::PdfRectPt> {
+    hit.rects
+        .iter()
+        .map(|r| wire::PdfRectPt::new(r.page, r.x, r.y, r.width, r.height))
+        .collect()
+}
+
+fn describe<'a>(
+    handle: &'a SyncTexHandle,
+    hit: Option<&Match<'_>>,
+) -> (Option<&'a str>, wire::IrNodeKind, Option<wire::SourceSpan>) {
+    let Some((span, kind)) = hit
+        .filter(|hit| matches_input(hit.file, &handle.input))
+        .and_then(|hit| source_block(&handle.source, hit.line, hit.column, hit.last_line))
+    else {
+        return (None, wire::IrNodeKind::Unknown, None);
+    };
+    let node_id = handle
+        .anchors
+        .iter()
+        .find(|(range, _)| range.start <= span.start && range.end >= span.end)
+        .map(|(_, id)| id.as_str());
+    let (first, first_column) = line_column(&handle.source, span.start);
+    let (last, last_column) = line_column(&handle.source, span.end);
+    let kind = match kind {
+        NodeKind::Paragraph => wire::IrNodeKind::Paragraph,
+        NodeKind::Heading => wire::IrNodeKind::Heading,
+        NodeKind::MathInline => wire::IrNodeKind::MathInline,
+        NodeKind::MathBlock => wire::IrNodeKind::MathBlock,
+        NodeKind::Figure => wire::IrNodeKind::Figure,
+        NodeKind::Table => wire::IrNodeKind::Table,
+        NodeKind::Citation => wire::IrNodeKind::Citation,
+        NodeKind::ListItem => wire::IrNodeKind::ListItem,
+        NodeKind::Footnote => wire::IrNodeKind::Footnote,
+        NodeKind::SlideFrame => wire::IrNodeKind::SlideFrame,
+    };
+    (
+        node_id,
+        kind,
+        Some(wire::SourceSpan::new(
+            span.start as u32,
+            span.end as u32,
+            first,
+            first_column,
+            last,
+            last_column,
+        )),
+    )
+}
+
+fn line_column(source: &str, offset: usize) -> (u32, u32) {
+    let prefix = &source[..offset];
+    let line = prefix.bytes().filter(|&value| value == b'\n').count() as u32 + 1;
+    let column = prefix
+        .rsplit('\n')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .count() as u32
+        + 1;
+    (line, column)
+}

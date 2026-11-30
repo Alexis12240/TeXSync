@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Windows.Storage.Pickers;
 using TeXSync.Interop;
+using TeXSync.App.Services.Pdf;
 using TeXSync.Core.Models;
 using Windows.Data.Pdf;
 using Windows.Storage.Streams;
@@ -18,13 +19,15 @@ public sealed partial class MainWindow
     private bool compilingLatex;
     private bool allowLua;
     private bool needsLuaConsent;
-    private PdfDocument? compiledDocument;
-    private InMemoryRandomAccessStream? compiledStream;
+    private readonly PdfDoubleBufferedDocumentService compiledPdfService = new();
+    private PdfDoubleBufferedDocumentService.Snapshot? compiledPdf;
+    private PdfDocument? compiledDocument => compiledPdf?.Document;
     private string? compiledSource;
     private string? attemptedSource;
     private (string Source, uint Line)? compiledSelection;
     private ILookup<uint, LatexSourcePosition> compiledPositions = Array.Empty<LatexSourcePosition>().ToLookup(point => point.Page);
     private string compiledNotice = "";
+    private string? compiledLog;
     private int compilationGeneration;
     private readonly HashSet<string> failedAutomaticPackages = new(StringComparer.Ordinal);
 
@@ -80,6 +83,7 @@ public sealed partial class MainWindow
                 return;
             }
             compiledNotice = result.Detail;
+            compiledLog = result.Log;
             missingLatexPackage = result.PackageFile;
             needsLuaConsent = result.NeedsLuaConsent;
             compilationIssue = result.Pdf is null && (result.ErrorLine > 0 || result.PackageFile is not null)
@@ -87,33 +91,32 @@ public sealed partial class MainWindow
             ScheduleLatexReview();
             if (result.Pdf is { } bytes)
             {
-                var stream = new InMemoryRandomAccessStream();
+                var session = document;
+                var syncTask = Task.Run(() => LoadCompiledSync(session, result, source));
+                PdfDoubleBufferedDocumentService.Snapshot? next = await compiledPdfService.OpenAsync(bytes, syncTask);
                 try
                 {
-                    using var writer = new DataWriter(stream);
-                    writer.WriteBytes(bytes);
-                    await writer.StoreAsync();
-                    writer.DetachStream();
-                    stream.Seek(0);
-                    var rendered = await PdfDocument.LoadFromStreamAsync(stream);
+                    await Task.WhenAll(panes.Where(IsVisibleCompiledPdf)
+                        .Select(pane => pane.CompiledPdfView.PrepareAsync(next)));
                     if (closed || generation != compilationGeneration || latexDraft != source)
                     {
                         return;
                     }
-                    compiledDocument = rendered;
-                    compiledStream?.Dispose();
-                    compiledStream = stream;
-                    stream = null;
+                    var previous = compiledPdf;
+                    ClearCrossPanePdfHighlights();
+                    compiledPdf = next;
+                    next = null;
                     compiledSource = source;
                     compiledPositions = result.Positions.ToLookup(point => point.Page);
-                    compiledNotice = result.Detail;
+                    foreach (var pane in panes) RefreshExternalPreview(pane);
+                    previous?.Dispose();
                     FileStatus.Text = result.Detail.Length == 0 ? "Documento LaTeX compilado." : result.Detail;
                     RenderNavigation();
                     UpdateFooter();
                 }
                 finally
                 {
-                    stream?.Dispose();
+                    next?.Dispose();
                 }
             }
             else
@@ -171,45 +174,54 @@ public sealed partial class MainWindow
         compilationGeneration++;
         externalLatex = false;
         savedExternalSource = externalResources = null;
-        compiledDocument = null;
-        compiledStream?.Dispose();
-        compiledStream = null;
+        pdfFollowTimer?.Stop();
+        pdfFollowTarget = null;
+        var previous = compiledPdf;
+        compiledPdf = null;
         compiledSource = attemptedSource = null;
         compilationIssue = null;
         externalSourcePath = null;
         compiledSelection = null;
         compiledPositions = Array.Empty<LatexSourcePosition>().ToLookup(point => point.Page);
         compiledNotice = "";
+        compiledLog = null;
         missingLatexPackage = null;
         failedAutomaticPackages.Clear();
         allowLua = needsLuaConsent = false;
         foreach (var pane in panes)
         {
+            pane.CompiledPdfView.Show(null);
+            pane.CompiledPdfView.Visibility = Visibility.Collapsed;
+            ClearSourceHighlight(pane);
             pane.ExternalPageNumber = 0;
             pane.ExternalDocument = null;
             pane.ExternalPages.ItemsSource = null;
             pane.ExternalSourceView.Visibility = Visibility.Collapsed;
         }
+        previous?.Dispose();
     }
 
     private void RefreshExternalPreview(DocumentPane pane)
     {
-        pane.ExternalSourceView.Visibility = VisibilityFor(externalLatex && !showExample && pane.View != DocumentView.Latex);
+        var pdf = externalLatex && !showExample && pane.View == DocumentView.Pdf;
+        pane.CompiledPdfView.Visibility = VisibilityFor(pdf);
+        pane.CompiledPdfView.Show(pdf ? compiledPdf : null);
+        pane.CompiledPdfView.SetCompilationStatus(compiledNotice, compilingLatex,
+            externalLatex && !preparingEngine && !fileOperation, settings.Editor.SyncTexEnabled, compiledLog);
+        pane.ExternalSourceView.Visibility = VisibilityFor(externalLatex && !showExample &&
+            pane.View is not (DocumentView.Latex or DocumentView.Pdf));
         if (pane.ExternalSourceView.Visibility != Visibility.Visible)
         {
             return;
         }
         RefreshEngineActions();
-        var pdf = pane.View == DocumentView.Pdf;
         if (pane.View == DocumentView.Word)
         {
             UpdateWordEditingActions(pane);
         }
         pane.ExternalPdfControls.Visibility = VisibilityFor(compiledDocument is not null);
         pane.ExternalPdfScroll.Visibility = VisibilityFor(compiledDocument is not null);
-        pane.ExternalStatus.Text = pdf
-            ? (compiledNotice.Length == 0 ? "PDF compilado" : compiledNotice)
-            : $"Maquetación LaTeX. {compiledNotice}".TrimEnd();
+        pane.ExternalStatus.Text = $"Maquetación LaTeX. {compiledNotice}".TrimEnd();
         if (pane.ExternalDocument != compiledDocument)
         {
             var scroll = pane.ExternalPdfScroll;

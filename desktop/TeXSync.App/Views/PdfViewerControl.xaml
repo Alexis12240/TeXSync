@@ -1,0 +1,65 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<UserControl x:Class="TeXSync.App.Views.PdfViewerControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:canvas="using:Microsoft.Graphics.Canvas.UI.Xaml">
+    <Grid RowDefinitions="38,*" Background="{ThemeResource WorkspaceChrome}">
+        <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden"
+                      VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled"
+                      Background="{ThemeResource WorkspaceSurface}">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="3" Padding="5,0">
+                <Button x:Name="ZoomOutButton" Width="30" Height="30" MinHeight="0" Padding="0" Click="ZoomOutClick"/>
+                <ComboBox x:Name="ZoomChoice" Width="132" Height="30" MinHeight="0" Padding="6,2"
+                          AutomationProperties.Name="Zoom del PDF" SelectionChanged="ZoomChanged">
+                    <ComboBoxItem Content="Ajustar ancho"/>
+                    <ComboBoxItem Content="Ajustar página"/>
+                    <ComboBoxItem Content="50 %"/>
+                    <ComboBoxItem Content="75 %"/>
+                    <ComboBoxItem Content="100 %"/>
+                    <ComboBoxItem Content="125 %"/>
+                    <ComboBoxItem Content="150 %"/>
+                    <ComboBoxItem Content="200 %"/>
+                </ComboBox>
+                <Button x:Name="ZoomInButton" Width="30" Height="30" MinHeight="0" Padding="0" Click="ZoomInClick"/>
+                <Button x:Name="PreviousButton" Width="30" Height="30" MinHeight="0" Padding="0" Click="PreviousClick"/>
+                <NumberBox x:Name="PageNumber" Width="55" Height="30" MinHeight="0" Minimum="1"
+                           SpinButtonPlacementMode="Hidden" AutomationProperties.Name="Página del PDF" ValueChanged="PageNumberChanged"/>
+                <TextBlock x:Name="PageCount" Text="/ 0" VerticalAlignment="Center" Foreground="{ThemeResource WorkspaceMuted}"/>
+                <Button x:Name="NextButton" Width="30" Height="30" MinHeight="0" Padding="0" Click="NextClick"/>
+                <ToggleButton x:Name="FacingButton" Width="30" Height="30" MinHeight="0" Padding="0" Click="FacingClick"/>
+                <ToggleButton x:Name="HighlightButton" IsChecked="True" Width="30" Height="30" MinHeight="0" Padding="0"/>
+                <ToggleButton x:Name="FollowButton" IsChecked="True" Width="30" Height="30" MinHeight="0" Padding="0"/>
+                <Button x:Name="RecompileButton" Width="30" Height="30" MinHeight="0" Padding="0" Click="RecompileClick"/>
+                <Button x:Name="StatusButton" Width="30" Height="30" MinHeight="0" Padding="0">
+                    <Button.Flyout>
+                        <Flyout Placement="Bottom">
+                            <StackPanel Width="320" Spacing="8">
+                                <TextBlock x:Name="CompileMessage" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                                <ProgressBar x:Name="CompileProgress" IsIndeterminate="True" Visibility="Collapsed"/>
+                                <ScrollViewer x:Name="LogScroll" MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                                    <TextBlock x:Name="CompileLog" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap"
+                                               IsTextSelectionEnabled="True" AutomationProperties.Name="Salida de LaTeX"/>
+                                </ScrollViewer>
+                                <Button x:Name="EngineButton" Click="EngineClick" Visibility="Collapsed"/>
+                                <Button x:Name="LuaButton" Content="Permitir LuaLaTeX" Click="LuaClick" Visibility="Collapsed"/>
+                                <Button x:Name="ResourcesButton" Content="Carpeta de recursos…" Click="ResourcesClick"/>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </ScrollViewer>
+        <Grid Grid.Row="1">
+            <ScrollViewer x:Name="DocumentScroll" ZoomMode="Enabled" MinZoomFactor="0.25" MaxZoomFactor="4"
+                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollMode="Enabled" SizeChanged="ViewportChanged" ViewChanged="ScrollChanged">
+                <canvas:CanvasVirtualControl x:Name="Pages" Width="1" Height="1"
+                    AutomationProperties.Name="Páginas del PDF compilado" RegionsInvalidated="DrawRegions"
+                    PointerPressed="StartSelection" PointerMoved="MoveSelection" PointerReleased="CommitSelection"
+                    PointerCaptureLost="CancelSelection" PointerCanceled="CancelSelection"/>
+            </ScrollViewer>
+            <TextBlock x:Name="EmptyMessage" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Margin="20" TextWrapping="Wrap" Foreground="{ThemeResource WorkspaceMuted}"/>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -15,6 +15,7 @@ mod compile;
 mod completion;
 mod formatter;
 mod symbols;
+pub mod synctex;
 mod syntax;
 pub use advisor::{LatexAdvice, LatexFix, LatexSeverity};
 pub use completion::{Completion, CompletionKind, complete_latex};
@@ -127,6 +128,28 @@ pub fn source_range(document: &Document, target: SourceTarget) -> Option<std::op
 }
 
 pub fn latex_source(document: &Document) -> String {
+    source_with_blocks(document, |_, _| {})
+}
+
+pub fn latex_node_ranges(
+    document: &Document,
+    source: &str,
+) -> Vec<(std::ops::Range<usize>, String)> {
+    let mut blocks = Vec::new();
+    let projected = source_with_blocks(document, |index, range| {
+        blocks.push((range, document.academic()[index].node_id()));
+    });
+    if projected == source {
+        blocks
+    } else {
+        Vec::new()
+    }
+}
+
+fn source_with_blocks(
+    document: &Document,
+    mut visit: impl FnMut(usize, std::ops::Range<usize>),
+) -> String {
     let mut tex = String::from(PREAMBLE);
     let mut offset = 0;
     let order = block_order(document);
@@ -134,7 +157,9 @@ pub fn latex_source(document: &Document) -> String {
         let item = &document.academic()[index];
         escape(&mut tex, &document.text()[offset..item.position]);
         offset = item.position;
+        let start = tex.len();
         tex.push_str(&block_source(document, index));
+        visit(index, start..tex.len());
     }
     escape(&mut tex, &document.text()[offset..]);
     tex.push_str(&source_tail(document, &order));

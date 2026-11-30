@@ -23,7 +23,7 @@ internal sealed class TsDocumentHandle : SafeHandleZeroOrMinusOneIsInvalid
     }
 }
 
-internal static unsafe class NativeMethods
+internal static unsafe partial class NativeMethods
 {
     private const string Library = "texsync_core";
 

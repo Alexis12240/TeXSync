@@ -16,6 +16,10 @@ mod generated;
 mod latex_editor;
 mod pdf;
 
+pub use pdf::{
+    texsync_synctex_forward, texsync_synctex_load, texsync_synctex_reverse, texsync_synctex_unload,
+};
+
 pub use latex_editor::{texsync_ir_complete, texsync_ir_format_latex, texsync_ir_sync_from_latex};
 
 use generated::te_xsync::protocol as wire;
@@ -525,12 +529,24 @@ unsafe fn dispatch(
                 })
                 .collect::<Vec<_>>();
             let positions = builder.create_vector(&positions);
+            let synctex = compiled
+                .synctex
+                .as_deref()
+                .map(|bytes| builder.create_vector(bytes));
+            let sync_input = compiled
+                .sync_input
+                .as_deref()
+                .map(|input| builder.create_string(input));
+            let log = (!compiled.log.is_empty()).then(|| builder.create_string(&compiled.log));
             let frame = wire::CompiledLatex::create(
                 &mut builder,
                 &wire::CompiledLatexArgs {
                     pdf,
                     detail: Some(detail),
                     positions: Some(positions),
+                    synctex,
+                    sync_input,
+                    log,
                     package_file,
                     needs_lua_consent: compiled.needs_lua_consent,
                     error_line: compiled.error_line,

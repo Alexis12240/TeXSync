@@ -19,6 +19,9 @@ pub struct Compilation {
     pub detail: String,
     pub error_line: u32,
     pub positions: Vec<SourcePosition>,
+    pub synctex: Option<Vec<u8>>,
+    pub sync_input: Option<String>,
+    pub log: String,
     pub package_file: Option<String>,
     pub needs_lua_consent: bool,
 }
@@ -38,6 +41,9 @@ impl Compilation {
             detail: detail.into(),
             error_line: 0,
             positions: Vec::new(),
+            synctex: None,
+            sync_input: None,
+            log: String::new(),
             package_file: None,
             needs_lua_consent: false,
         }
@@ -156,7 +162,7 @@ pub fn compile_latex(
             if options.disable_synctex {
                 "-synctex=0"
             } else {
-                "-synctex=-1"
+                "-synctex=1"
             },
             "documento-externo.tex",
         ])
@@ -245,6 +251,7 @@ pub fn compile_latex(
                 line.parse().ok()
             })
             .unwrap_or(0);
+        result.log = log_tail(&transcript);
         return Ok(result);
     }
     let mut pdf = Vec::new();
@@ -286,24 +293,61 @@ pub fn compile_latex(
         (Some(typography), true) => typography,
         (None, _) => detail,
     };
-    let positions = if output.is_none() {
-        let input = if graph.root_source.is_some() {
-            graph.active_file.to_string_lossy()
-        } else {
-            std::borrow::Cow::Borrowed("documento-externo.tex")
-        };
-        source_positions(&root.join("documento-externo.synctex"), source, &input)
+    let input = if graph.root_source.is_some() {
+        graph.active_file.to_string_lossy().into_owned()
     } else {
-        Vec::new()
+        "documento-externo.tex".to_owned()
     };
+    let synctex = if output.is_none() && !options.disable_synctex {
+        ["documento-externo.synctex.gz", "documento-externo.synctex"]
+            .into_iter()
+            .find_map(|name| {
+                let file = File::open(root.join(name)).ok()?;
+                let mut bytes = Vec::new();
+                file.take(16 * 1024 * 1024 + 1)
+                    .read_to_end(&mut bytes)
+                    .ok()?;
+                (bytes.len() <= 16 * 1024 * 1024).then_some(bytes)
+            })
+    } else {
+        None
+    };
+    let positions = synctex
+        .as_deref()
+        .and_then(|bytes| super::synctex::SyncTexIndex::parse(bytes).ok())
+        .map(|index| {
+            index
+                .baseline_samples(&input, source.lines().count() as u32)
+                .take(120_000)
+                .map(|(page, line, x, y)| SourcePosition { page, line, x, y })
+                .collect()
+        })
+        .unwrap_or_default();
     Ok(Compilation {
         pdf: Some(pdf),
         detail,
         error_line: 0,
         positions,
+        sync_input: synctex.as_ref().map(|_| input),
+        synctex,
+        log: log_tail(&transcript),
         package_file: None,
         needs_lua_consent: false,
     })
+}
+
+fn log_tail(path: &Path) -> String {
+    use std::io::{Seek, SeekFrom};
+    const LIMIT: u64 = 36 * 1024;
+    let read = || -> io::Result<String> {
+        let mut file = File::open(path)?;
+        let start = file.metadata()?.len().saturating_sub(LIMIT);
+        file.seek(SeekFrom::Start(start))?;
+        let mut bytes = Vec::new();
+        file.take(LIMIT).read_to_end(&mut bytes)?;
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    };
+    read().unwrap_or_default()
 }
 
 fn stage_class_typography<'a>(
@@ -433,82 +477,6 @@ fn missing_package(log: &str) -> Option<&str> {
                 .map(|(file, _)| file)
         })
         .find(|file| super::advisor::valid_package_file(file))
-}
-
-fn source_positions(path: &Path, source: &str, input: &str) -> Vec<SourcePosition> {
-    let mut sync = String::new();
-    let Ok(file) = File::open(path) else {
-        return Vec::new();
-    };
-    if file
-        .take(16 * 1024 * 1024)
-        .read_to_string(&mut sync)
-        .is_err()
-    {
-        return Vec::new();
-    }
-    let input = input.replace('\\', "/");
-    let Some(tag) = sync.lines().find_map(|line| {
-        let (tag, name) = line.strip_prefix("Input:")?.split_once(':')?;
-        let name = name.replace('\\', "/");
-        (name == input
-            || name
-                .strip_suffix(&input)
-                .is_some_and(|prefix| prefix.ends_with('/')))
-        .then_some(tag)
-    }) else {
-        return Vec::new();
-    };
-    let point_prefix = format!("x{tag},");
-    let box_prefix = format!("({tag},");
-    let mut page = 0;
-    let mut positions = Vec::new();
-    let max_line = source.lines().count() as u32;
-    // SyncTeX positions are in TeX scaled points. Windows PDF presents geometry in DIPs.
-    const DIP_PER_SP: f32 = 96.0 / (72.27 * 65536.0);
-    for entry in sync.lines() {
-        if let Some(number) = entry.strip_prefix('{') {
-            page = number.parse::<u32>().unwrap_or_default();
-        }
-        if entry.starts_with('}') {
-            page = 0;
-        }
-        if page == 0 {
-            continue;
-        }
-        let Some((location, coords)) = entry
-            .strip_prefix(&point_prefix)
-            .or_else(|| entry.strip_prefix(&box_prefix))
-            .and_then(|entry| entry.split_once(':'))
-        else {
-            continue;
-        };
-        let Some(line) = location
-            .split(',')
-            .next()
-            .and_then(|value| value.parse::<u32>().ok())
-            .filter(|line| (1..=max_line).contains(line))
-        else {
-            continue;
-        };
-        let mut coords = coords.split(':').next().unwrap_or_default().split(',');
-        let (Some(x), Some(y)) = (
-            coords.next().and_then(|x| x.parse::<i32>().ok()),
-            coords.next().and_then(|y| y.parse::<i32>().ok()),
-        ) else {
-            continue;
-        };
-        positions.push(SourcePosition {
-            page: page - 1,
-            line,
-            x: x as f32 * DIP_PER_SP,
-            y: y as f32 * DIP_PER_SP,
-        });
-        if positions.len() == 120_000 {
-            break;
-        }
-    }
-    positions
 }
 
 fn write_dependency(root: &Path, relative: &Path, text: &str) -> io::Result<()> {

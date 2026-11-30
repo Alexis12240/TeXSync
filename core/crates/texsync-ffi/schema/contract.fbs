@@ -183,7 +183,7 @@ table CompileLatex {
 }
 table ReadSourceFile { path:string (required); }
 table CompiledPosition { page:uint; line:uint; x:float; y:float; }
-table CompiledLatex { pdf:[ubyte] (fs_vector:"ReadOnlyMemory"); detail:string (required); positions:[CompiledPosition]; package_file:string; needs_lua_consent:bool; error_line:uint; auto_prepare_package:bool; }
+table CompiledLatex { pdf:[ubyte] (fs_vector:"ReadOnlyMemory"); detail:string (required); positions:[CompiledPosition]; package_file:string; needs_lua_consent:bool; error_line:uint; auto_prepare_package:bool; synctex:[ubyte] (fs_vector:"ReadOnlyMemory"); sync_input:string; log:string; }
 enum LatexEngineOperation:ubyte { Check, Install, AddPackage }
 enum LatexEngineKind:ubyte { Missing, Existing, Managed }
 table ManageLatexEngine { operation:LatexEngineOperation; package_file:string; }
@@ -236,7 +236,14 @@ table FormattedLatex { edits:[LatexSourceEdit] (required); text:string (required
 table CompleteLatex { source:string (required); cursor:uint; project_root:string; file_id:string; installed_packages:[string]; }
 table LatexCompletions { items:[LatexCompletionItem] (required); }
 
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile, EditTableCell, LocateSource, SourceLocation, InsertSourceBlock, AlignFigure, ReplaceSourceLine, ManageLatexEngine, LatexEngineResult, ReanchorFigure, SyncLatex, SyncedLatex, FormatLatex, FormattedLatex, CompleteLatex, LatexCompletions }
+enum SyncMatchQuality : ubyte { Exact, NearestLine, FallbackBlock, NotFound }
+enum IrNodeKind : ubyte { Unknown, Paragraph, Heading, MathInline, MathBlock, Figure, Table, Citation, ListItem, Footnote, SlideFrame }
+struct PdfRectPt { page:uint; x:float; y:float; width:float; height:float; }
+struct SourceSpan { start_byte:uint; end_byte:uint; start_line:uint; start_col:uint; end_line:uint; end_col:uint; }
+table ForwardSyncResponse { quality:SyncMatchQuality = NotFound; node_id:string; node_kind:IrNodeKind; rects:[PdfRectPt]; resolved_file:string; resolved_line:uint; }
+table ReverseSyncResponse { quality:SyncMatchQuality = NotFound; node_id:string; node_kind:IrNodeKind; span:SourceSpan; source_file:string; line:uint; column:uint; matched_rects:[PdfRectPt]; }
+
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile, EditTableCell, LocateSource, SourceLocation, InsertSourceBlock, AlignFigure, ReplaceSourceLine, ManageLatexEngine, LatexEngineResult, ReanchorFigure, SyncLatex, SyncedLatex, FormatLatex, FormattedLatex, CompleteLatex, LatexCompletions, ForwardSyncResponse, ReverseSyncResponse }
 
 table Message (fs_serializer:"Greedy") {
   payload:Payload (required);

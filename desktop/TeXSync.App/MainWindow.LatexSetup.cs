@@ -181,6 +181,9 @@ public sealed partial class MainWindow
             pane.EngineAction.Visibility = VisibilityFor(needsEngine || offersPackage);
             pane.EngineAction.IsEnabled = !preparingEngine && !checkingEngine && !compilingLatex;
             pane.EngineAction.Tag = offersPackage ? missingLatexPackage : null;
+            pane.CompiledPdfView.SetEngineActions(
+                offersPackage ? $"Agregar {missingLatexPackage}" : needsEngine ? "Instalar motor LaTeX" : null,
+                needsLuaConsent, preparingEngine || checkingEngine || compilingLatex);
             pane.EngineAction.Content = preparingEngine ? "Preparando…" :
                 offersPackage ? $"Agregar {missingLatexPackage}" : "Instalar motor LaTeX";
             pane.EngineSetupProgress.IsActive = preparingEngine;

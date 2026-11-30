@@ -10,6 +10,9 @@ public sealed record RecentWorkspace(string Path, string Title, string Preview)
 public readonly record struct LatexSourcePosition(uint Page, uint Line, float X, float Y);
 public sealed record LatexCompilation(byte[]? Pdf, string Detail, IReadOnlyList<LatexSourcePosition> Positions, string? PackageFile, bool NeedsLuaConsent)
 {
+    public byte[]? SyncTex { get; init; }
+    public string? SyncInput { get; init; }
+    public string? Log { get; init; }
     public uint ErrorLine { get; init; }
     public bool AutoPreparePackage { get; init; }
 }
@@ -40,7 +43,12 @@ public sealed partial class DocumentSession
             }
             return new LatexCompilation(compilation.Pdf is { } pdf ? TakeResponseBytes(pdf) : null, compilation.Detail,
                 compilation.Positions?.Select(point => new LatexSourcePosition(point.Page, point.Line, point.X, point.Y)).ToArray() ?? [],
-                compilation.PackageFile, compilation.NeedsLuaConsent) { ErrorLine = compilation.ErrorLine, AutoPreparePackage = compilation.AutoPreparePackage };
+                compilation.PackageFile, compilation.NeedsLuaConsent) {
+                    ErrorLine = compilation.ErrorLine, AutoPreparePackage = compilation.AutoPreparePackage,
+                    SyncTex = compilation.Synctex is { } sync ? TakeResponseBytes(sync) : null,
+                    SyncInput = compilation.SyncInput,
+                    Log = compilation.Log,
+                };
         });
 
     public LatexEngineInfo CheckLatexEngine() => ManageEngine(LatexEngineOperation.Check);

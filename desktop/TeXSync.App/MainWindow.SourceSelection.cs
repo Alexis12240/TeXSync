@@ -77,13 +77,15 @@ public sealed partial class MainWindow
         }
     }
 
-    private static void ReceiveCrossPaneHighlight(DocumentPane pane, CrossPaneHighlightEvent highlight)
+    private void ReceiveCrossPaneHighlight(DocumentPane pane, CrossPaneHighlightEvent highlight)
     {
-        if (!highlight.Matches(CodeText(pane)))
+        if (!highlight.Matches(CodeText(pane)) || highlight.Change is { } change &&
+            !syncCoordinator.ShouldApply(change, pane.PaneId, pane.HighlightRevision))
         {
             return;
         }
-        ClearCodeFold(pane);
+        if (highlight.Change is { } applied) pane.HighlightRevision = applied.Revision;
+        latexEditor.ApplyPatch(() => ClearCodeFold(pane));
         pane.SourceHighlight = highlight;
         var at = highlight.Range.Start;
         var target = pane.Code.Document.GetRange(at, at + highlight.Range.Length);

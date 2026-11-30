@@ -366,6 +366,7 @@ public sealed partial class MainWindow
     }
 
     private static ScrollViewer? OpticalViewer(DocumentPane pane) =>
+        pane.CompiledPdfView.Visibility == Visibility.Visible ? pane.CompiledPdfView.ViewerScroll :
         pane.ExternalSourceView.Visibility == Visibility.Visible ? pane.ExternalPdfScroll :
         pane.PdfView.Visibility == Visibility.Visible ? pane.PdfScroll :
         pane.WordScroll.Visibility == Visibility.Visible ? pane.WordScroll :

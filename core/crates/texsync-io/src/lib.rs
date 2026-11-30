@@ -9,6 +9,7 @@ mod docx;
 mod figure;
 pub use figure::crop_figure;
 mod latex;
+pub use latex::{latex_node_ranges, synctex};
 mod office;
 mod pdf;
 mod pptx;

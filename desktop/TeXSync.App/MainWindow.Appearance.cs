@@ -297,6 +297,7 @@ public sealed partial class MainWindow
         {
             pane.Code.FontFamily = new FontFamily(codeFont);
             pane.CodeView.Overlay.Invalidate();
+            pane.CompiledPdfView.UpdateAppearance(darkTheme && !keepWhitePaper);
             pane.EditorView.RequestedTheme = page.Dark ? ElementTheme.Dark : ElementTheme.Light;
             pane.EditorView.Background = paperBackground;
             pane.EditorView.BorderBrush = paperBorder;

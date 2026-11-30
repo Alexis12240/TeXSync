@@ -1,3 +1,4 @@
+using System.Text;
 using System.Numerics;
 using Microsoft.Graphics.Canvas.Text;
 using Microsoft.Graphics.Canvas.UI.Xaml;
@@ -6,6 +7,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using TeXSync.Interop;
+using TeXSync.Core.Services;
+using Microsoft.UI.Dispatching;
 using Windows.Foundation;
 
 namespace TeXSync.App;
@@ -21,6 +24,148 @@ public sealed partial class MainWindow
     private const float PageMargin = 48;
     private bool showWordRuler = true;
     private long pdfPreviewVersion;
+    private DispatcherQueueTimer? pdfFollowTimer;
+    private (DocumentPane Pane, string Source, uint Line, uint Column, DocumentChange Change)? pdfFollowTarget;
+
+    private static bool IsVisibleCompiledPdf(DocumentPane pane) =>
+        pane.View == DocumentView.Pdf && pane.Visibility == Visibility.Visible &&
+        pane.CompiledPdfView.Visibility == Visibility.Visible;
+
+    private static DocumentSession.SyncTexSnapshot? LoadCompiledSync(DocumentSession session, LatexCompilation compilation,
+        string source)
+    {
+        if (compilation.SyncTex is not { Length: > 0 } bytes || compilation.SyncInput is not { } file)
+        {
+            return null;
+        }
+        try
+        {
+            return session.LoadSyncTex(bytes, source, file);
+        }
+        catch (TeXSyncNativeException error) when (error.ResultCode is TsResultCode.InvalidDocument or TsResultCode.InvalidArg)
+        {
+            return null;
+        }
+    }
+
+    private void WireCompiledPdf(DocumentPane pane)
+    {
+        var viewer = pane.CompiledPdfView;
+        viewer.ViewerScroll.ViewChanged += (_, args) => OnOpticalZoom(pane, viewer.ViewerScroll, args);
+        viewer.RecompileRequested += () => _ = RunWindowAction(() => CompileDraft(fastPreview: false));
+        viewer.ResourcesRequested += () => OnLinkLatexResources(viewer, new RoutedEventArgs());
+        viewer.EngineRequested += () => _ = RunWindowAction(() => PrepareLatexEngineAsync(
+            latexEngine?.CanInstallPackages == true ? missingLatexPackage : null));
+        viewer.LuaRequested += () => OnAllowLua(viewer, new RoutedEventArgs());
+        viewer.ClearRequested += ClearCrossPanePdfHighlights;
+        viewer.RenderFailed += error =>
+        {
+            if (!closed) viewer.SetCompilationStatus(error.Message, false, true, settings.Editor.SyncTexEnabled);
+        };
+        viewer.SelectionResolved += match =>
+        {
+            if (compiledSource is not { } source || source != latexDraft || !settings.Editor.SyncTexEnabled) return;
+            pdfFollowTimer?.Stop();
+            pdfFollowTarget = null;
+            textFocus = pane;
+            foreach (var sibling in panes) ClearSourceHighlight(sibling);
+            if (match.Span is not { } span)
+            {
+                FileStatus.Text = $"SyncTeX: {match.File}, línea {match.Line}.";
+                return;
+            }
+            compiledSelection = (source, match.Line);
+            var positions = LatexSourceOffsets.Utf16Boundaries(source, [span.StartByte, span.EndByte]);
+            if (!positions.TryGetValue(span.StartByte, out var start) || !positions.TryGetValue(span.EndByte, out var end))
+                return;
+            var change = syncCoordinator.Publish(pane.PaneId);
+            pane.HighlightRevision = change.Revision;
+            var highlight = new CrossPaneHighlightEvent(source, new SourceTextRange(start, end - start))
+            {
+                Change = change,
+                SourceFile = match.File,
+                NodeId = match.NodeId,
+            };
+            foreach (var sibling in panes.Where(item => item.Visibility == Visibility.Visible && item.View == DocumentView.Latex))
+            {
+                ReceiveCrossPaneHighlight(sibling, highlight);
+            }
+        };
+        pane.Code.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key == Windows.System.VirtualKey.Escape && !args.Handled)
+                ClearCrossPanePdfHighlights();
+        };
+    }
+
+    private void ClearCrossPanePdfHighlights()
+    {
+        pdfFollowTimer?.Stop();
+        pdfFollowTarget = null;
+        compiledSelection = null;
+        foreach (var pane in panes)
+        {
+            pane.CompiledPdfView.Clear();
+            ClearSourceHighlight(pane);
+        }
+    }
+
+    private void QueuePdfFollow(DocumentPane pane)
+    {
+        if (pane.View != DocumentView.Latex || pane.Code.FocusState == FocusState.Unfocused ||
+            latexEditor.IsApplyingPatch || pane.PendingCodeProjection is not null || compiledSource is not { } source ||
+            source != latexDraft || source != CodeText(pane)) return;
+        var end = Math.Clamp(pane.Code.Document.Selection.StartPosition, 0, source.Length);
+        var line = 1u;
+        var start = 0;
+        for (var i = 0; i < end; i++)
+        {
+            if (source[i] == '\n')
+            {
+                line++;
+                start = i + 1;
+            }
+        }
+        var column = 1u;
+        foreach (var _ in source.AsSpan(start, end - start).EnumerateRunes()) column++;
+        QueuePdfFollow(pane, source, line, column);
+    }
+
+    private void QueuePdfFollow(DocumentPane pane, string source, uint line, uint column)
+    {
+        if (closed || !settings.Editor.SyncTexEnabled || source != compiledSource || compiledPdf?.Sync is null ||
+            !panes.Any(other => other != pane && IsVisibleCompiledPdf(other) && other.CompiledPdfView.FollowCursor))
+            return;
+        pdfFollowTarget = (pane, source, line, column, syncCoordinator.Publish(pane.PaneId));
+        if (pdfFollowTimer is null)
+        {
+            pdfFollowTimer = DispatcherQueue.CreateTimer();
+            pdfFollowTimer.IsRepeating = false;
+            pdfFollowTimer.Interval = TimeSpan.FromMilliseconds(100);
+            pdfFollowTimer.Tick += (_, _) => _ = RunWindowAction(FollowPdfCursorAsync);
+        }
+        pdfFollowTimer.Start();
+    }
+
+    private async Task FollowPdfCursorAsync()
+    {
+        if (pdfFollowTarget is not { } target || compiledPdf is not { Sync: { } sync } snapshot || target.Source != latexDraft)
+            return;
+        var match = await Task.Run(() => sync.Forward(target.Line, target.Column));
+        if (closed || compiledPdf != snapshot || pdfFollowTarget != target || target.Source != latexDraft ||
+            !settings.Editor.SyncTexEnabled) return;
+        foreach (var pane in panes)
+        {
+            if (pane != target.Pane && IsVisibleCompiledPdf(pane) && pane.CompiledPdfView.FollowCursor &&
+                pane.CompiledPdfView.HasSnapshot(snapshot) &&
+                syncCoordinator.ShouldApply(target.Change, pane.PaneId, pane.HighlightRevision))
+            {
+                pane.HighlightRevision = target.Change.Revision;
+                pane.CompiledPdfView.Pulse(match.Rectangles);
+            }
+        }
+    }
+
     private void SetWordRuler(bool visible) =>
         ChangeSettings(settings with { Editor = settings.Editor with { ShowWordRuler = visible } });
 

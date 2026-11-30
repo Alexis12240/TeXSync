@@ -110,7 +110,12 @@ public sealed partial class MainWindow : Window
         };
         pane.Code.Document.UndoLimit = 0;
         pane.Code.Loaded += (_, _) => ConnectCodeScroll(pane);
-        pane.Code.SelectionChanged += (_, _) => UpdateCodePosition(pane);
+        pane.Code.SelectionChanged += (_, _) =>
+        {
+            UpdateCodePosition(pane);
+            QueuePdfFollow(pane);
+        };
+        WireCompiledPdf(pane);
         WireFind(pane);
         pane.ReviewStatus.Click += (_, _) => ShowLatexNotices(pane);
         pane.SlidePicker.SelectionChanged += (_, _) => OnSlideSelection(pane);
@@ -165,6 +170,7 @@ public sealed partial class MainWindow : Window
                             compiledSelection = location;
                             textFocus = pane;
                             HighlightSourceLine(location.Source, location.Line);
+                            QueuePdfFollow(pane, location.Source, location.Line, 0);
                             if (pane.View is DocumentView.Word or DocumentView.PowerPoint)
                             {
                                 EditCompiledProse(pane, page, image, e.GetPosition(image), location);
@@ -373,6 +379,7 @@ public sealed partial class MainWindow : Window
         latexDraft = null;
         ResetCodeHistory();
         syncCoordinator.Reset();
+        foreach (var pane in panes) pane.HighlightRevision = 0;
         foreach (var pane in panes)
         {
             pane.WordStoryRevision = null;
@@ -612,6 +619,7 @@ public sealed partial class MainWindow : Window
                 foreach (var pane in panes)
                 {
                     pane.CodeView.Overlay.RemoveFromVisualTree();
+                    pane.CompiledPdfView.ReleaseCanvas();
                     pane.PdfCanvas.RemoveFromVisualTree();
                     pane.PreviousCanvas.RemoveFromVisualTree();
                     pane.NextCanvas.RemoveFromVisualTree();

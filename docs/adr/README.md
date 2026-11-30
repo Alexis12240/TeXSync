@@ -24,3 +24,4 @@ Registra aquí las decisiones sobre contratos FFI, límites entre *crates*, alma
 | [0018](ADR-0018-edicion-de-hoja-y-reubicacion.md) | Vigente | Edición sobre la hoja, `ReanchorFigure` por desplazamiento UTF-8 y soporte de figuras y tablas en el adaptador PowerPoint. |
 | [0019](ADR-0019-preferencias-y-staging-v3.md) | Vigente | Preferencias de usuario y proyecto, staging de activos y ampliaciones compatibles del ABI v1. |
 | [0020](ADR-0020-visor-latex-v3.md) | Vigente | Contrato TSV1 del visor LaTeX y separación entre IR, adaptador de sintaxis y editor nativo. |
+| [0021](ADR-0021-visor-pdf-v3.md) | Vigente | Contrato SyncTeX v1 e intercambio del PDF compilado en memoria. |

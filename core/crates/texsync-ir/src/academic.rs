@@ -239,9 +239,16 @@ fn valid_text(text: &str) -> bool {
 
 #[derive(Clone, PartialEq)]
 pub struct AcademicItem {
+    id: ObjId,
     anchor: Cursor,
     pub position: usize,
     pub block: AcademicBlock,
+}
+
+impl AcademicItem {
+    pub fn node_id(&self) -> String {
+        self.id.to_string()
+    }
 }
 
 impl Document {
@@ -707,6 +714,7 @@ pub(super) fn read_academic(
         };
         block.validate()?;
         result.push(AcademicItem {
+            id: entry.clone(),
             anchor,
             position,
             block,

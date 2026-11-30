@@ -38,6 +38,10 @@ public readonly record struct SourceTextRange(int Start, int Length);
 
 public sealed record CrossPaneHighlightEvent(string Source, SourceTextRange Range)
 {
+    public DocumentChange? Change { get; init; }
+    public string? SourceFile { get; init; }
+    public string? NodeId { get; init; }
+
     public bool Matches(string source) => source == Source && Range.Start >= 0 && Range.Length > 0 &&
         Range.Start <= source.Length && Range.Length <= source.Length - Range.Start;
 }

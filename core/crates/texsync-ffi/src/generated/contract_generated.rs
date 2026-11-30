@@ -1025,18 +1025,252 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MIN_PAYLOAD: u8 = 0;
+        pub const ENUM_MIN_SYNC_MATCH_QUALITY: u8 = 0;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_PAYLOAD: u8 = 45;
+        pub const ENUM_MAX_SYNC_MATCH_QUALITY: u8 = 3;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_PAYLOAD: [Payload; 46] = [
+        pub const ENUM_VALUES_SYNC_MATCH_QUALITY: [SyncMatchQuality; 4] = [
+            SyncMatchQuality::Exact,
+            SyncMatchQuality::NearestLine,
+            SyncMatchQuality::FallbackBlock,
+            SyncMatchQuality::NotFound,
+        ];
+
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        #[repr(transparent)]
+        pub struct SyncMatchQuality(pub u8);
+        #[allow(non_upper_case_globals)]
+        impl SyncMatchQuality {
+            pub const Exact: Self = Self(0);
+            pub const NearestLine: Self = Self(1);
+            pub const FallbackBlock: Self = Self(2);
+            pub const NotFound: Self = Self(3);
+
+            pub const ENUM_MIN: u8 = 0;
+            pub const ENUM_MAX: u8 = 3;
+            pub const ENUM_VALUES: &'static [Self] = &[
+                Self::Exact,
+                Self::NearestLine,
+                Self::FallbackBlock,
+                Self::NotFound,
+            ];
+            /// Returns the variant's name or "" if unknown.
+            pub fn variant_name(self) -> Option<&'static str> {
+                match self {
+                    Self::Exact => Some("Exact"),
+                    Self::NearestLine => Some("NearestLine"),
+                    Self::FallbackBlock => Some("FallbackBlock"),
+                    Self::NotFound => Some("NotFound"),
+                    _ => None,
+                }
+            }
+        }
+        impl core::fmt::Debug for SyncMatchQuality {
+            fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+                if let Some(name) = self.variant_name() {
+                    f.write_str(name)
+                } else {
+                    f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+                }
+            }
+        }
+        impl<'a> flatbuffers::Follow<'a> for SyncMatchQuality {
+            type Inner = Self;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                let b = flatbuffers::read_scalar_at::<u8>(buf, loc);
+                Self(b)
+            }
+        }
+
+        impl flatbuffers::Push for SyncMatchQuality {
+            type Output = SyncMatchQuality;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                flatbuffers::emplace_scalar::<u8>(dst, self.0);
+            }
+        }
+
+        impl flatbuffers::EndianScalar for SyncMatchQuality {
+            type Scalar = u8;
+            #[inline]
+            fn to_little_endian(self) -> u8 {
+                self.0.to_le()
+            }
+            #[inline]
+            #[allow(clippy::wrong_self_convention)]
+            fn from_little_endian(v: u8) -> Self {
+                let b = u8::from_le(v);
+                Self(b)
+            }
+        }
+
+        impl<'a> flatbuffers::Verifiable for SyncMatchQuality {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                u8::run_verifier(v, pos)
+            }
+        }
+
+        impl flatbuffers::SimpleToVerifyInSlice for SyncMatchQuality {}
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MIN_IR_NODE_KIND: u8 = 0;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MAX_IR_NODE_KIND: u8 = 10;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        #[allow(non_camel_case_types)]
+        pub const ENUM_VALUES_IR_NODE_KIND: [IrNodeKind; 11] = [
+            IrNodeKind::Unknown,
+            IrNodeKind::Paragraph,
+            IrNodeKind::Heading,
+            IrNodeKind::MathInline,
+            IrNodeKind::MathBlock,
+            IrNodeKind::Figure,
+            IrNodeKind::Table,
+            IrNodeKind::Citation,
+            IrNodeKind::ListItem,
+            IrNodeKind::Footnote,
+            IrNodeKind::SlideFrame,
+        ];
+
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        #[repr(transparent)]
+        pub struct IrNodeKind(pub u8);
+        #[allow(non_upper_case_globals)]
+        impl IrNodeKind {
+            pub const Unknown: Self = Self(0);
+            pub const Paragraph: Self = Self(1);
+            pub const Heading: Self = Self(2);
+            pub const MathInline: Self = Self(3);
+            pub const MathBlock: Self = Self(4);
+            pub const Figure: Self = Self(5);
+            pub const Table: Self = Self(6);
+            pub const Citation: Self = Self(7);
+            pub const ListItem: Self = Self(8);
+            pub const Footnote: Self = Self(9);
+            pub const SlideFrame: Self = Self(10);
+
+            pub const ENUM_MIN: u8 = 0;
+            pub const ENUM_MAX: u8 = 10;
+            pub const ENUM_VALUES: &'static [Self] = &[
+                Self::Unknown,
+                Self::Paragraph,
+                Self::Heading,
+                Self::MathInline,
+                Self::MathBlock,
+                Self::Figure,
+                Self::Table,
+                Self::Citation,
+                Self::ListItem,
+                Self::Footnote,
+                Self::SlideFrame,
+            ];
+            /// Returns the variant's name or "" if unknown.
+            pub fn variant_name(self) -> Option<&'static str> {
+                match self {
+                    Self::Unknown => Some("Unknown"),
+                    Self::Paragraph => Some("Paragraph"),
+                    Self::Heading => Some("Heading"),
+                    Self::MathInline => Some("MathInline"),
+                    Self::MathBlock => Some("MathBlock"),
+                    Self::Figure => Some("Figure"),
+                    Self::Table => Some("Table"),
+                    Self::Citation => Some("Citation"),
+                    Self::ListItem => Some("ListItem"),
+                    Self::Footnote => Some("Footnote"),
+                    Self::SlideFrame => Some("SlideFrame"),
+                    _ => None,
+                }
+            }
+        }
+        impl core::fmt::Debug for IrNodeKind {
+            fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+                if let Some(name) = self.variant_name() {
+                    f.write_str(name)
+                } else {
+                    f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+                }
+            }
+        }
+        impl<'a> flatbuffers::Follow<'a> for IrNodeKind {
+            type Inner = Self;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                let b = flatbuffers::read_scalar_at::<u8>(buf, loc);
+                Self(b)
+            }
+        }
+
+        impl flatbuffers::Push for IrNodeKind {
+            type Output = IrNodeKind;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                flatbuffers::emplace_scalar::<u8>(dst, self.0);
+            }
+        }
+
+        impl flatbuffers::EndianScalar for IrNodeKind {
+            type Scalar = u8;
+            #[inline]
+            fn to_little_endian(self) -> u8 {
+                self.0.to_le()
+            }
+            #[inline]
+            #[allow(clippy::wrong_self_convention)]
+            fn from_little_endian(v: u8) -> Self {
+                let b = u8::from_le(v);
+                Self(b)
+            }
+        }
+
+        impl<'a> flatbuffers::Verifiable for IrNodeKind {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                u8::run_verifier(v, pos)
+            }
+        }
+
+        impl flatbuffers::SimpleToVerifyInSlice for IrNodeKind {}
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MIN_PAYLOAD: u8 = 0;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MAX_PAYLOAD: u8 = 47;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        #[allow(non_camel_case_types)]
+        pub const ENUM_VALUES_PAYLOAD: [Payload; 48] = [
             Payload::NONE,
             Payload::EditCommand,
             Payload::ChangeEvent,
@@ -1083,6 +1317,8 @@ pub mod te_xsync {
             Payload::FormattedLatex,
             Payload::CompleteLatex,
             Payload::LatexCompletions,
+            Payload::ForwardSyncResponse,
+            Payload::ReverseSyncResponse,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -1136,9 +1372,11 @@ pub mod te_xsync {
             pub const FormattedLatex: Self = Self(43);
             pub const CompleteLatex: Self = Self(44);
             pub const LatexCompletions: Self = Self(45);
+            pub const ForwardSyncResponse: Self = Self(46);
+            pub const ReverseSyncResponse: Self = Self(47);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 45;
+            pub const ENUM_MAX: u8 = 47;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::NONE,
                 Self::EditCommand,
@@ -1186,6 +1424,8 @@ pub mod te_xsync {
                 Self::FormattedLatex,
                 Self::CompleteLatex,
                 Self::LatexCompletions,
+                Self::ForwardSyncResponse,
+                Self::ReverseSyncResponse,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -1236,6 +1476,8 @@ pub mod te_xsync {
                     Self::FormattedLatex => Some("FormattedLatex"),
                     Self::CompleteLatex => Some("CompleteLatex"),
                     Self::LatexCompletions => Some("LatexCompletions"),
+                    Self::ForwardSyncResponse => Some("ForwardSyncResponse"),
+                    Self::ReverseSyncResponse => Some("ReverseSyncResponse"),
                     _ => None,
                 }
             }
@@ -1293,6 +1535,486 @@ pub mod te_xsync {
 
         impl flatbuffers::SimpleToVerifyInSlice for Payload {}
         pub struct PayloadUnionTableOffset {}
+
+        // struct PdfRectPt, aligned to 4
+        #[repr(transparent)]
+        #[derive(Clone, Copy, PartialEq)]
+        pub struct PdfRectPt(pub [u8; 20]);
+        impl Default for PdfRectPt {
+            fn default() -> Self {
+                Self([0; 20])
+            }
+        }
+        impl core::fmt::Debug for PdfRectPt {
+            fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+                f.debug_struct("PdfRectPt")
+                    .field("page", &self.page())
+                    .field("x", &self.x())
+                    .field("y", &self.y())
+                    .field("width", &self.width())
+                    .field("height", &self.height())
+                    .finish()
+            }
+        }
+
+        impl flatbuffers::SimpleToVerifyInSlice for PdfRectPt {}
+        impl<'a> flatbuffers::Follow<'a> for PdfRectPt {
+            type Inner = &'a PdfRectPt;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                <&'a PdfRectPt>::follow(buf, loc)
+            }
+        }
+        impl<'a> flatbuffers::Follow<'a> for &'a PdfRectPt {
+            type Inner = &'a PdfRectPt;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                flatbuffers::follow_cast_ref::<PdfRectPt>(buf, loc)
+            }
+        }
+        impl<'b> flatbuffers::Push for PdfRectPt {
+            type Output = PdfRectPt;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                let src = ::core::slice::from_raw_parts(
+                    self as *const PdfRectPt as *const u8,
+                    <Self as flatbuffers::Push>::size(),
+                );
+                dst.copy_from_slice(src);
+            }
+            #[inline]
+            fn alignment() -> flatbuffers::PushAlignment {
+                flatbuffers::PushAlignment::new(4)
+            }
+        }
+
+        impl<'a> flatbuffers::Verifiable for PdfRectPt {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.in_buffer::<Self>(pos)
+            }
+        }
+
+        impl<'a> PdfRectPt {
+            #[allow(clippy::too_many_arguments)]
+            pub fn new(page: u32, x: f32, y: f32, width: f32, height: f32) -> Self {
+                let mut s = Self([0; 20]);
+                s.set_page(page);
+                s.set_x(x);
+                s.set_y(y);
+                s.set_width(width);
+                s.set_height(height);
+                s
+            }
+
+            pub fn page(&self) -> u32 {
+                let mut mem = core::mem::MaybeUninit::<<u32 as EndianScalar>::Scalar>::uninit();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                EndianScalar::from_little_endian(unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        self.0[0..].as_ptr(),
+                        mem.as_mut_ptr() as *mut u8,
+                        core::mem::size_of::<<u32 as EndianScalar>::Scalar>(),
+                    );
+                    mem.assume_init()
+                })
+            }
+
+            pub fn set_page(&mut self, x: u32) {
+                let x_le = x.to_little_endian();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        &x_le as *const _ as *const u8,
+                        self.0[0..].as_mut_ptr(),
+                        core::mem::size_of::<<u32 as EndianScalar>::Scalar>(),
+                    );
+                }
+            }
+
+            pub fn x(&self) -> f32 {
+                let mut mem = core::mem::MaybeUninit::<<f32 as EndianScalar>::Scalar>::uninit();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                EndianScalar::from_little_endian(unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        self.0[4..].as_ptr(),
+                        mem.as_mut_ptr() as *mut u8,
+                        core::mem::size_of::<<f32 as EndianScalar>::Scalar>(),
+                    );
+                    mem.assume_init()
+                })
+            }
+
+            pub fn set_x(&mut self, x: f32) {
+                let x_le = x.to_little_endian();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        &x_le as *const _ as *const u8,
+                        self.0[4..].as_mut_ptr(),
+                        core::mem::size_of::<<f32 as EndianScalar>::Scalar>(),
+                    );
+                }
+            }
+
+            pub fn y(&self) -> f32 {
+                let mut mem = core::mem::MaybeUninit::<<f32 as EndianScalar>::Scalar>::uninit();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                EndianScalar::from_little_endian(unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        self.0[8..].as_ptr(),
+                        mem.as_mut_ptr() as *mut u8,
+                        core::mem::size_of::<<f32 as EndianScalar>::Scalar>(),
+                    );
+                    mem.assume_init()
+                })
+            }
+
+            pub fn set_y(&mut self, x: f32) {
+                let x_le = x.to_little_endian();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        &x_le as *const _ as *const u8,
+                        self.0[8..].as_mut_ptr(),
+                        core::mem::size_of::<<f32 as EndianScalar>::Scalar>(),
+                    );
+                }
+            }
+
+            pub fn width(&self) -> f32 {
+                let mut mem = core::mem::MaybeUninit::<<f32 as EndianScalar>::Scalar>::uninit();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                EndianScalar::from_little_endian(unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        self.0[12..].as_ptr(),
+                        mem.as_mut_ptr() as *mut u8,
+                        core::mem::size_of::<<f32 as EndianScalar>::Scalar>(),
+                    );
+                    mem.assume_init()
+                })
+            }
+
+            pub fn set_width(&mut self, x: f32) {
+                let x_le = x.to_little_endian();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        &x_le as *const _ as *const u8,
+                        self.0[12..].as_mut_ptr(),
+                        core::mem::size_of::<<f32 as EndianScalar>::Scalar>(),
+                    );
+                }
+            }
+
+            pub fn height(&self) -> f32 {
+                let mut mem = core::mem::MaybeUninit::<<f32 as EndianScalar>::Scalar>::uninit();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                EndianScalar::from_little_endian(unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        self.0[16..].as_ptr(),
+                        mem.as_mut_ptr() as *mut u8,
+                        core::mem::size_of::<<f32 as EndianScalar>::Scalar>(),
+                    );
+                    mem.assume_init()
+                })
+            }
+
+            pub fn set_height(&mut self, x: f32) {
+                let x_le = x.to_little_endian();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        &x_le as *const _ as *const u8,
+                        self.0[16..].as_mut_ptr(),
+                        core::mem::size_of::<<f32 as EndianScalar>::Scalar>(),
+                    );
+                }
+            }
+        }
+
+        // struct SourceSpan, aligned to 4
+        #[repr(transparent)]
+        #[derive(Clone, Copy, PartialEq)]
+        pub struct SourceSpan(pub [u8; 24]);
+        impl Default for SourceSpan {
+            fn default() -> Self {
+                Self([0; 24])
+            }
+        }
+        impl core::fmt::Debug for SourceSpan {
+            fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+                f.debug_struct("SourceSpan")
+                    .field("start_byte", &self.start_byte())
+                    .field("end_byte", &self.end_byte())
+                    .field("start_line", &self.start_line())
+                    .field("start_col", &self.start_col())
+                    .field("end_line", &self.end_line())
+                    .field("end_col", &self.end_col())
+                    .finish()
+            }
+        }
+
+        impl flatbuffers::SimpleToVerifyInSlice for SourceSpan {}
+        impl<'a> flatbuffers::Follow<'a> for SourceSpan {
+            type Inner = &'a SourceSpan;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                <&'a SourceSpan>::follow(buf, loc)
+            }
+        }
+        impl<'a> flatbuffers::Follow<'a> for &'a SourceSpan {
+            type Inner = &'a SourceSpan;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                flatbuffers::follow_cast_ref::<SourceSpan>(buf, loc)
+            }
+        }
+        impl<'b> flatbuffers::Push for SourceSpan {
+            type Output = SourceSpan;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                let src = ::core::slice::from_raw_parts(
+                    self as *const SourceSpan as *const u8,
+                    <Self as flatbuffers::Push>::size(),
+                );
+                dst.copy_from_slice(src);
+            }
+            #[inline]
+            fn alignment() -> flatbuffers::PushAlignment {
+                flatbuffers::PushAlignment::new(4)
+            }
+        }
+
+        impl<'a> flatbuffers::Verifiable for SourceSpan {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.in_buffer::<Self>(pos)
+            }
+        }
+
+        impl<'a> SourceSpan {
+            #[allow(clippy::too_many_arguments)]
+            pub fn new(
+                start_byte: u32,
+                end_byte: u32,
+                start_line: u32,
+                start_col: u32,
+                end_line: u32,
+                end_col: u32,
+            ) -> Self {
+                let mut s = Self([0; 24]);
+                s.set_start_byte(start_byte);
+                s.set_end_byte(end_byte);
+                s.set_start_line(start_line);
+                s.set_start_col(start_col);
+                s.set_end_line(end_line);
+                s.set_end_col(end_col);
+                s
+            }
+
+            pub fn start_byte(&self) -> u32 {
+                let mut mem = core::mem::MaybeUninit::<<u32 as EndianScalar>::Scalar>::uninit();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                EndianScalar::from_little_endian(unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        self.0[0..].as_ptr(),
+                        mem.as_mut_ptr() as *mut u8,
+                        core::mem::size_of::<<u32 as EndianScalar>::Scalar>(),
+                    );
+                    mem.assume_init()
+                })
+            }
+
+            pub fn set_start_byte(&mut self, x: u32) {
+                let x_le = x.to_little_endian();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        &x_le as *const _ as *const u8,
+                        self.0[0..].as_mut_ptr(),
+                        core::mem::size_of::<<u32 as EndianScalar>::Scalar>(),
+                    );
+                }
+            }
+
+            pub fn end_byte(&self) -> u32 {
+                let mut mem = core::mem::MaybeUninit::<<u32 as EndianScalar>::Scalar>::uninit();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                EndianScalar::from_little_endian(unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        self.0[4..].as_ptr(),
+                        mem.as_mut_ptr() as *mut u8,
+                        core::mem::size_of::<<u32 as EndianScalar>::Scalar>(),
+                    );
+                    mem.assume_init()
+                })
+            }
+
+            pub fn set_end_byte(&mut self, x: u32) {
+                let x_le = x.to_little_endian();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        &x_le as *const _ as *const u8,
+                        self.0[4..].as_mut_ptr(),
+                        core::mem::size_of::<<u32 as EndianScalar>::Scalar>(),
+                    );
+                }
+            }
+
+            pub fn start_line(&self) -> u32 {
+                let mut mem = core::mem::MaybeUninit::<<u32 as EndianScalar>::Scalar>::uninit();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                EndianScalar::from_little_endian(unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        self.0[8..].as_ptr(),
+                        mem.as_mut_ptr() as *mut u8,
+                        core::mem::size_of::<<u32 as EndianScalar>::Scalar>(),
+                    );
+                    mem.assume_init()
+                })
+            }
+
+            pub fn set_start_line(&mut self, x: u32) {
+                let x_le = x.to_little_endian();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        &x_le as *const _ as *const u8,
+                        self.0[8..].as_mut_ptr(),
+                        core::mem::size_of::<<u32 as EndianScalar>::Scalar>(),
+                    );
+                }
+            }
+
+            pub fn start_col(&self) -> u32 {
+                let mut mem = core::mem::MaybeUninit::<<u32 as EndianScalar>::Scalar>::uninit();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                EndianScalar::from_little_endian(unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        self.0[12..].as_ptr(),
+                        mem.as_mut_ptr() as *mut u8,
+                        core::mem::size_of::<<u32 as EndianScalar>::Scalar>(),
+                    );
+                    mem.assume_init()
+                })
+            }
+
+            pub fn set_start_col(&mut self, x: u32) {
+                let x_le = x.to_little_endian();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        &x_le as *const _ as *const u8,
+                        self.0[12..].as_mut_ptr(),
+                        core::mem::size_of::<<u32 as EndianScalar>::Scalar>(),
+                    );
+                }
+            }
+
+            pub fn end_line(&self) -> u32 {
+                let mut mem = core::mem::MaybeUninit::<<u32 as EndianScalar>::Scalar>::uninit();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                EndianScalar::from_little_endian(unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        self.0[16..].as_ptr(),
+                        mem.as_mut_ptr() as *mut u8,
+                        core::mem::size_of::<<u32 as EndianScalar>::Scalar>(),
+                    );
+                    mem.assume_init()
+                })
+            }
+
+            pub fn set_end_line(&mut self, x: u32) {
+                let x_le = x.to_little_endian();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        &x_le as *const _ as *const u8,
+                        self.0[16..].as_mut_ptr(),
+                        core::mem::size_of::<<u32 as EndianScalar>::Scalar>(),
+                    );
+                }
+            }
+
+            pub fn end_col(&self) -> u32 {
+                let mut mem = core::mem::MaybeUninit::<<u32 as EndianScalar>::Scalar>::uninit();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                EndianScalar::from_little_endian(unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        self.0[20..].as_ptr(),
+                        mem.as_mut_ptr() as *mut u8,
+                        core::mem::size_of::<<u32 as EndianScalar>::Scalar>(),
+                    );
+                    mem.assume_init()
+                })
+            }
+
+            pub fn set_end_col(&mut self, x: u32) {
+                let x_le = x.to_little_endian();
+                // Safety:
+                // Created from a valid Table for this object
+                // Which contains a valid value in this slot
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        &x_le as *const _ as *const u8,
+                        self.0[20..].as_mut_ptr(),
+                        core::mem::size_of::<<u32 as EndianScalar>::Scalar>(),
+                    );
+                }
+            }
+        }
 
         pub enum EditCommandOffset {}
         #[derive(Copy, Clone, PartialEq)]
@@ -9219,6 +9941,9 @@ pub mod te_xsync {
             pub const VT_NEEDS_LUA_CONSENT: flatbuffers::VOffsetT = 12;
             pub const VT_ERROR_LINE: flatbuffers::VOffsetT = 14;
             pub const VT_AUTO_PREPARE_PACKAGE: flatbuffers::VOffsetT = 16;
+            pub const VT_SYNCTEX: flatbuffers::VOffsetT = 18;
+            pub const VT_SYNC_INPUT: flatbuffers::VOffsetT = 20;
+            pub const VT_LOG: flatbuffers::VOffsetT = 22;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -9235,6 +9960,15 @@ pub mod te_xsync {
                 args: &'args CompiledLatexArgs<'args>,
             ) -> flatbuffers::WIPOffset<CompiledLatex<'bldr>> {
                 let mut builder = CompiledLatexBuilder::new(_fbb);
+                if let Some(x) = args.log {
+                    builder.add_log(x);
+                }
+                if let Some(x) = args.sync_input {
+                    builder.add_sync_input(x);
+                }
+                if let Some(x) = args.synctex {
+                    builder.add_synctex(x);
+                }
                 builder.add_error_line(args.error_line);
                 if let Some(x) = args.package_file {
                     builder.add_package_file(x);
@@ -9336,6 +10070,41 @@ pub mod te_xsync {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn synctex(&self) -> Option<flatbuffers::Vector<'a, u8>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, u8>>>(
+                            CompiledLatex::VT_SYNCTEX,
+                            None,
+                        )
+                }
+            }
+            #[inline]
+            pub fn sync_input(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        CompiledLatex::VT_SYNC_INPUT,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn log(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(CompiledLatex::VT_LOG, None)
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for CompiledLatex<'_> {
@@ -9371,6 +10140,17 @@ pub mod te_xsync {
                         Self::VT_AUTO_PREPARE_PACKAGE,
                         false,
                     )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, u8>>>(
+                        "synctex",
+                        Self::VT_SYNCTEX,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "sync_input",
+                        Self::VT_SYNC_INPUT,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("log", Self::VT_LOG, false)?
                     .finish();
                 Ok(())
             }
@@ -9387,6 +10167,9 @@ pub mod te_xsync {
             pub needs_lua_consent: bool,
             pub error_line: u32,
             pub auto_prepare_package: bool,
+            pub synctex: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, u8>>>,
+            pub sync_input: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub log: Option<flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for CompiledLatexArgs<'a> {
             #[inline]
@@ -9399,6 +10182,9 @@ pub mod te_xsync {
                     needs_lua_consent: false,
                     error_line: 0,
                     auto_prepare_package: false,
+                    synctex: None,
+                    sync_input: None,
+                    log: None,
                 }
             }
         }
@@ -9461,6 +10247,28 @@ pub mod te_xsync {
                 );
             }
             #[inline]
+            pub fn add_synctex(
+                &mut self,
+                synctex: flatbuffers::WIPOffset<flatbuffers::Vector<'b, u8>>,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    CompiledLatex::VT_SYNCTEX,
+                    synctex,
+                );
+            }
+            #[inline]
+            pub fn add_sync_input(&mut self, sync_input: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    CompiledLatex::VT_SYNC_INPUT,
+                    sync_input,
+                );
+            }
+            #[inline]
+            pub fn add_log(&mut self, log: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(CompiledLatex::VT_LOG, log);
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> CompiledLatexBuilder<'a, 'b, A> {
@@ -9488,6 +10296,9 @@ pub mod te_xsync {
                 ds.field("needs_lua_consent", &self.needs_lua_consent());
                 ds.field("error_line", &self.error_line());
                 ds.field("auto_prepare_package", &self.auto_prepare_package());
+                ds.field("synctex", &self.synctex());
+                ds.field("sync_input", &self.sync_input());
+                ds.field("log", &self.log());
                 ds.finish()
             }
         }
@@ -13093,6 +13904,555 @@ pub mod te_xsync {
                 ds.finish()
             }
         }
+        pub enum ForwardSyncResponseOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct ForwardSyncResponse<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for ForwardSyncResponse<'a> {
+            type Inner = ForwardSyncResponse<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> ForwardSyncResponse<'a> {
+            pub const VT_QUALITY: flatbuffers::VOffsetT = 4;
+            pub const VT_NODE_ID: flatbuffers::VOffsetT = 6;
+            pub const VT_NODE_KIND: flatbuffers::VOffsetT = 8;
+            pub const VT_RECTS: flatbuffers::VOffsetT = 10;
+            pub const VT_RESOLVED_FILE: flatbuffers::VOffsetT = 12;
+            pub const VT_RESOLVED_LINE: flatbuffers::VOffsetT = 14;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                ForwardSyncResponse { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args ForwardSyncResponseArgs<'args>,
+            ) -> flatbuffers::WIPOffset<ForwardSyncResponse<'bldr>> {
+                let mut builder = ForwardSyncResponseBuilder::new(_fbb);
+                builder.add_resolved_line(args.resolved_line);
+                if let Some(x) = args.resolved_file {
+                    builder.add_resolved_file(x);
+                }
+                if let Some(x) = args.rects {
+                    builder.add_rects(x);
+                }
+                if let Some(x) = args.node_id {
+                    builder.add_node_id(x);
+                }
+                builder.add_node_kind(args.node_kind);
+                builder.add_quality(args.quality);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn quality(&self) -> SyncMatchQuality {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<SyncMatchQuality>(
+                            ForwardSyncResponse::VT_QUALITY,
+                            Some(SyncMatchQuality::NotFound),
+                        )
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn node_id(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        ForwardSyncResponse::VT_NODE_ID,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn node_kind(&self) -> IrNodeKind {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<IrNodeKind>(
+                            ForwardSyncResponse::VT_NODE_KIND,
+                            Some(IrNodeKind::Unknown),
+                        )
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn rects(&self) -> Option<flatbuffers::Vector<'a, PdfRectPt>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, PdfRectPt>>>(
+                            ForwardSyncResponse::VT_RECTS,
+                            None,
+                        )
+                }
+            }
+            #[inline]
+            pub fn resolved_file(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        ForwardSyncResponse::VT_RESOLVED_FILE,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn resolved_line(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(ForwardSyncResponse::VT_RESOLVED_LINE, Some(0))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for ForwardSyncResponse<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+     .visit_field::<SyncMatchQuality>("quality", Self::VT_QUALITY, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("node_id", Self::VT_NODE_ID, false)?
+     .visit_field::<IrNodeKind>("node_kind", Self::VT_NODE_KIND, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, PdfRectPt>>>("rects", Self::VT_RECTS, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("resolved_file", Self::VT_RESOLVED_FILE, false)?
+     .visit_field::<u32>("resolved_line", Self::VT_RESOLVED_LINE, false)?
+     .finish();
+                Ok(())
+            }
+        }
+        pub struct ForwardSyncResponseArgs<'a> {
+            pub quality: SyncMatchQuality,
+            pub node_id: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub node_kind: IrNodeKind,
+            pub rects: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, PdfRectPt>>>,
+            pub resolved_file: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub resolved_line: u32,
+        }
+        impl<'a> Default for ForwardSyncResponseArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                ForwardSyncResponseArgs {
+                    quality: SyncMatchQuality::NotFound,
+                    node_id: None,
+                    node_kind: IrNodeKind::Unknown,
+                    rects: None,
+                    resolved_file: None,
+                    resolved_line: 0,
+                }
+            }
+        }
+
+        pub struct ForwardSyncResponseBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ForwardSyncResponseBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_quality(&mut self, quality: SyncMatchQuality) {
+                self.fbb_.push_slot::<SyncMatchQuality>(
+                    ForwardSyncResponse::VT_QUALITY,
+                    quality,
+                    SyncMatchQuality::NotFound,
+                );
+            }
+            #[inline]
+            pub fn add_node_id(&mut self, node_id: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    ForwardSyncResponse::VT_NODE_ID,
+                    node_id,
+                );
+            }
+            #[inline]
+            pub fn add_node_kind(&mut self, node_kind: IrNodeKind) {
+                self.fbb_.push_slot::<IrNodeKind>(
+                    ForwardSyncResponse::VT_NODE_KIND,
+                    node_kind,
+                    IrNodeKind::Unknown,
+                );
+            }
+            #[inline]
+            pub fn add_rects(
+                &mut self,
+                rects: flatbuffers::WIPOffset<flatbuffers::Vector<'b, PdfRectPt>>,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    ForwardSyncResponse::VT_RECTS,
+                    rects,
+                );
+            }
+            #[inline]
+            pub fn add_resolved_file(&mut self, resolved_file: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    ForwardSyncResponse::VT_RESOLVED_FILE,
+                    resolved_file,
+                );
+            }
+            #[inline]
+            pub fn add_resolved_line(&mut self, resolved_line: u32) {
+                self.fbb_
+                    .push_slot::<u32>(ForwardSyncResponse::VT_RESOLVED_LINE, resolved_line, 0);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> ForwardSyncResponseBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                ForwardSyncResponseBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<ForwardSyncResponse<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for ForwardSyncResponse<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("ForwardSyncResponse");
+                ds.field("quality", &self.quality());
+                ds.field("node_id", &self.node_id());
+                ds.field("node_kind", &self.node_kind());
+                ds.field("rects", &self.rects());
+                ds.field("resolved_file", &self.resolved_file());
+                ds.field("resolved_line", &self.resolved_line());
+                ds.finish()
+            }
+        }
+        pub enum ReverseSyncResponseOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct ReverseSyncResponse<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for ReverseSyncResponse<'a> {
+            type Inner = ReverseSyncResponse<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> ReverseSyncResponse<'a> {
+            pub const VT_QUALITY: flatbuffers::VOffsetT = 4;
+            pub const VT_NODE_ID: flatbuffers::VOffsetT = 6;
+            pub const VT_NODE_KIND: flatbuffers::VOffsetT = 8;
+            pub const VT_SPAN: flatbuffers::VOffsetT = 10;
+            pub const VT_SOURCE_FILE: flatbuffers::VOffsetT = 12;
+            pub const VT_LINE: flatbuffers::VOffsetT = 14;
+            pub const VT_COLUMN: flatbuffers::VOffsetT = 16;
+            pub const VT_MATCHED_RECTS: flatbuffers::VOffsetT = 18;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                ReverseSyncResponse { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args ReverseSyncResponseArgs<'args>,
+            ) -> flatbuffers::WIPOffset<ReverseSyncResponse<'bldr>> {
+                let mut builder = ReverseSyncResponseBuilder::new(_fbb);
+                if let Some(x) = args.matched_rects {
+                    builder.add_matched_rects(x);
+                }
+                builder.add_column(args.column);
+                builder.add_line(args.line);
+                if let Some(x) = args.source_file {
+                    builder.add_source_file(x);
+                }
+                if let Some(x) = args.span {
+                    builder.add_span(x);
+                }
+                if let Some(x) = args.node_id {
+                    builder.add_node_id(x);
+                }
+                builder.add_node_kind(args.node_kind);
+                builder.add_quality(args.quality);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn quality(&self) -> SyncMatchQuality {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<SyncMatchQuality>(
+                            ReverseSyncResponse::VT_QUALITY,
+                            Some(SyncMatchQuality::NotFound),
+                        )
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn node_id(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        ReverseSyncResponse::VT_NODE_ID,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn node_kind(&self) -> IrNodeKind {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<IrNodeKind>(
+                            ReverseSyncResponse::VT_NODE_KIND,
+                            Some(IrNodeKind::Unknown),
+                        )
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn span(&self) -> Option<&'a SourceSpan> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<SourceSpan>(ReverseSyncResponse::VT_SPAN, None)
+                }
+            }
+            #[inline]
+            pub fn source_file(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        ReverseSyncResponse::VT_SOURCE_FILE,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn line(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(ReverseSyncResponse::VT_LINE, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn column(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(ReverseSyncResponse::VT_COLUMN, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn matched_rects(&self) -> Option<flatbuffers::Vector<'a, PdfRectPt>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'a, PdfRectPt>>>(
+                            ReverseSyncResponse::VT_MATCHED_RECTS,
+                            None,
+                        )
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for ReverseSyncResponse<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+     .visit_field::<SyncMatchQuality>("quality", Self::VT_QUALITY, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("node_id", Self::VT_NODE_ID, false)?
+     .visit_field::<IrNodeKind>("node_kind", Self::VT_NODE_KIND, false)?
+     .visit_field::<SourceSpan>("span", Self::VT_SPAN, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<&str>>("source_file", Self::VT_SOURCE_FILE, false)?
+     .visit_field::<u32>("line", Self::VT_LINE, false)?
+     .visit_field::<u32>("column", Self::VT_COLUMN, false)?
+     .visit_field::<flatbuffers::ForwardsUOffset<flatbuffers::Vector<'_, PdfRectPt>>>("matched_rects", Self::VT_MATCHED_RECTS, false)?
+     .finish();
+                Ok(())
+            }
+        }
+        pub struct ReverseSyncResponseArgs<'a> {
+            pub quality: SyncMatchQuality,
+            pub node_id: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub node_kind: IrNodeKind,
+            pub span: Option<&'a SourceSpan>,
+            pub source_file: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub line: u32,
+            pub column: u32,
+            pub matched_rects: Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, PdfRectPt>>>,
+        }
+        impl<'a> Default for ReverseSyncResponseArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                ReverseSyncResponseArgs {
+                    quality: SyncMatchQuality::NotFound,
+                    node_id: None,
+                    node_kind: IrNodeKind::Unknown,
+                    span: None,
+                    source_file: None,
+                    line: 0,
+                    column: 0,
+                    matched_rects: None,
+                }
+            }
+        }
+
+        pub struct ReverseSyncResponseBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> ReverseSyncResponseBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_quality(&mut self, quality: SyncMatchQuality) {
+                self.fbb_.push_slot::<SyncMatchQuality>(
+                    ReverseSyncResponse::VT_QUALITY,
+                    quality,
+                    SyncMatchQuality::NotFound,
+                );
+            }
+            #[inline]
+            pub fn add_node_id(&mut self, node_id: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    ReverseSyncResponse::VT_NODE_ID,
+                    node_id,
+                );
+            }
+            #[inline]
+            pub fn add_node_kind(&mut self, node_kind: IrNodeKind) {
+                self.fbb_.push_slot::<IrNodeKind>(
+                    ReverseSyncResponse::VT_NODE_KIND,
+                    node_kind,
+                    IrNodeKind::Unknown,
+                );
+            }
+            #[inline]
+            pub fn add_span(&mut self, span: &SourceSpan) {
+                self.fbb_
+                    .push_slot_always::<&SourceSpan>(ReverseSyncResponse::VT_SPAN, span);
+            }
+            #[inline]
+            pub fn add_source_file(&mut self, source_file: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    ReverseSyncResponse::VT_SOURCE_FILE,
+                    source_file,
+                );
+            }
+            #[inline]
+            pub fn add_line(&mut self, line: u32) {
+                self.fbb_
+                    .push_slot::<u32>(ReverseSyncResponse::VT_LINE, line, 0);
+            }
+            #[inline]
+            pub fn add_column(&mut self, column: u32) {
+                self.fbb_
+                    .push_slot::<u32>(ReverseSyncResponse::VT_COLUMN, column, 0);
+            }
+            #[inline]
+            pub fn add_matched_rects(
+                &mut self,
+                matched_rects: flatbuffers::WIPOffset<flatbuffers::Vector<'b, PdfRectPt>>,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    ReverseSyncResponse::VT_MATCHED_RECTS,
+                    matched_rects,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> ReverseSyncResponseBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                ReverseSyncResponseBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<ReverseSyncResponse<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for ReverseSyncResponse<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("ReverseSyncResponse");
+                ds.field("quality", &self.quality());
+                ds.field("node_id", &self.node_id());
+                ds.field("node_kind", &self.node_kind());
+                ds.field("span", &self.span());
+                ds.field("source_file", &self.source_file());
+                ds.field("line", &self.line());
+                ds.field("column", &self.column());
+                ds.field("matched_rects", &self.matched_rects());
+                ds.finish()
+            }
+        }
         pub enum MessageOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -13790,6 +15150,34 @@ pub mod te_xsync {
                     None
                 }
             }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_forward_sync_response(&self) -> Option<ForwardSyncResponse<'a>> {
+                if self.payload_type() == Payload::ForwardSyncResponse {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { ForwardSyncResponse::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_reverse_sync_response(&self) -> Option<ReverseSyncResponse<'a>> {
+                if self.payload_type() == Payload::ReverseSyncResponse {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { ReverseSyncResponse::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for Message<'_> {
@@ -13847,6 +15235,8 @@ pub mod te_xsync {
           Payload::FormattedLatex => v.verify_union_variant::<flatbuffers::ForwardsUOffset<FormattedLatex>>("Payload::FormattedLatex", pos),
           Payload::CompleteLatex => v.verify_union_variant::<flatbuffers::ForwardsUOffset<CompleteLatex>>("Payload::CompleteLatex", pos),
           Payload::LatexCompletions => v.verify_union_variant::<flatbuffers::ForwardsUOffset<LatexCompletions>>("Payload::LatexCompletions", pos),
+          Payload::ForwardSyncResponse => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ForwardSyncResponse>>("Payload::ForwardSyncResponse", pos),
+          Payload::ReverseSyncResponse => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReverseSyncResponse>>("Payload::ReverseSyncResponse", pos),
           _ => Ok(()),
         }
      })?
@@ -14354,6 +15744,26 @@ pub mod te_xsync {
                     }
                     Payload::LatexCompletions => {
                         if let Some(x) = self.payload_as_latex_completions() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::ForwardSyncResponse => {
+                        if let Some(x) = self.payload_as_forward_sync_response() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::ReverseSyncResponse => {
+                        if let Some(x) = self.payload_as_reverse_sync_response() {
                             ds.field("payload", &x)
                         } else {
                             ds.field(
