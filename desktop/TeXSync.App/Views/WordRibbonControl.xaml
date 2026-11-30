@@ -7,16 +7,16 @@
   <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="5">
    <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
                  VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
-    <StackPanel x:Name="Tabs" Orientation="Horizontal" Spacing="4"/>
+    <StackPanel x:Name="Tabs" Orientation="Horizontal" Spacing="4" Margin="0,0,0,12"/>
    </ScrollViewer>
-   <Button x:Name="Fold" Grid.Column="1" Width="32" Height="30" Padding="0"
+   <Button x:Name="Fold" Grid.Column="1" Width="32" Height="30" Padding="0" VerticalAlignment="Top"
            AutomationProperties.Name="Contraer cinta">
     <FontIcon x:Name="FoldIcon" Glyph="&#xE70E;" FontSize="12"/>
    </Button>
-   <ScrollViewer x:Name="Commands" Grid.Row="1" Grid.ColumnSpan="2" Padding="0,0,0,8"
+   <ScrollViewer x:Name="Commands" Grid.Row="1" Grid.ColumnSpan="2"
                  HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
                  VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
-    <Grid x:Name="Pages">
+    <Grid x:Name="Pages" Margin="0,0,0,12">
                     <StackPanel x:Name="HomeGroups" Orientation="Horizontal" Spacing="10">
                         <StackPanel Spacing="3">
                             <TextBlock Text="Portapapeles" FontSize="11" Foreground="{ThemeResource WorkspaceMuted}"/>

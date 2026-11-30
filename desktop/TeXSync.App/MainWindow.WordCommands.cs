@@ -99,6 +99,7 @@ public sealed partial class MainWindow
 
         ribbon.AddGroup(WordRibbonTab.Review, "Revisión",
             Command("Ortografía", () => _ = RunWindowAction(() => ReviewWordAsync(pane))),
+            Command("Sinónimos", () => _ = RunWindowAction(() => ShowWordSynonymsAsync(pane))),
             Command("Contar palabras", () =>
             {
                 var text = document.Render(640).Text;

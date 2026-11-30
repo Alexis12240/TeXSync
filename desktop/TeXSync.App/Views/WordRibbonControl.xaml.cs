@@ -104,6 +104,7 @@ public sealed partial class WordRibbonControl : UserControl
         collapsed = false;
         Present();
         Commands.ChangeView(0, null, null, disableAnimation: true);
+        tabs[tab].Button.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
     }
 
     private void Present()
