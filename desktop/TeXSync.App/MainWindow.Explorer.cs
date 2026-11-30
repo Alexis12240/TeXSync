@@ -141,9 +141,9 @@ public sealed partial class MainWindow
         LeftPane.Editor.Select(offset, 0);
     }
 
-    private async void PreviewFigure(string fileName, string caption, UIElement preview, string? path = null)
+    private void PreviewFigure(string fileName, string caption, UIElement preview, string? path = null)
     {
-        await RunFileOperation(async () =>
+        _ = RunFileOperation(async () =>
         {
             var body = new StackPanel { Spacing = 9 };
             body.Children.Add(preview);

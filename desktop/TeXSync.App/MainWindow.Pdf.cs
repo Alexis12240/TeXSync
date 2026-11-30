@@ -81,7 +81,7 @@ public sealed partial class MainWindow
         UpdatePdfNavigation(pane);
         if (target is not null && pane.PdfPreviewCancellation is null)
         {
-            _ = LoadPdfPreviewAsync(pane);
+            _ = RunWindowAction(() => LoadPdfPreviewAsync(pane));
         }
     }
 

@@ -174,7 +174,7 @@ public sealed partial class MainWindow
         {
             ("Cortar", "\uE8C6", () => CopyWordSelection(pane, cut: true)),
             ("Copiar", "\uE8C8", () => CopyWordSelection(pane, cut: false)),
-            ("Pegar", "\uE77F", async () => await PasteWordSelection(pane)),
+            ("Pegar", "\uE77F", () => _ = RunWindowAction(() => PasteWordSelectionAsync(pane))),
             ("Mostrar en LaTeX", "\uE943", () => RevealLinkedSource(pane, SelectionStart(),
                 SelectionStart() + (uint)System.Text.Encoding.UTF8.GetByteCount(WithLf(field.SelectedText)))),
         })

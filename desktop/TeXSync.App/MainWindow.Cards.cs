@@ -249,7 +249,7 @@ public sealed partial class MainWindow
         if (allowRemove)
         {
             var remove = QuietAction("Quitar");
-            remove.Click += async (_, _) => await RunFileOperation(async () =>
+            remove.Click += (_, _) => _ = RunFileOperation(async () =>
             {
                 document.RemoveAcademicElement(index);
                 await AcademicChanged("Elemento quitado.");

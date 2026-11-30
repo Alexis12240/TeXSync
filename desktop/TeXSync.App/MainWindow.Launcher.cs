@@ -17,9 +17,9 @@ public sealed partial class MainWindow
     private int launcherLoad;
     private Task recentWrites = Task.CompletedTask;
 
-    private void OnLauncher(object sender, RoutedEventArgs args) => ShowLauncher();
+    private void OnLauncher(object sender, RoutedEventArgs args) => _ = RunWindowAction(() => ShowLauncherAsync());
 
-    private async void ShowLauncher(bool animate = false)
+    private async Task ShowLauncherAsync(bool animate = false)
     {
         if (launcher is not null || closed)
         {
@@ -289,7 +289,7 @@ public sealed partial class MainWindow
             RevealLauncher(frame, shell);
         }
         Root.Children.Add(frame);
-        _ = CheckLatexEngineAsync();
+        _ = RunWindowAction(CheckLatexEngineAsync);
         RefreshEngineActions();
         var load = ++launcherLoad;
 
@@ -588,9 +588,9 @@ public sealed partial class MainWindow
         WorkspaceContent.IsEnabled = true;
     }
 
-    private async void OpenRecent(RecentWorkspace workspace)
+    private void OpenRecent(RecentWorkspace workspace)
     {
-        await RunFileOperation(async () =>
+        _ = RunFileOperation(async () =>
         {
             if (!await ConfirmReplace("¿Abrir otro proyecto?", "Abrir"))
             {
@@ -613,15 +613,15 @@ public sealed partial class MainWindow
         var previous = recentWrites;
         recentWrites = Task.Run(async () =>
         {
-            await previous;
             try
             {
+                await previous;
                 using var index = new DocumentSession();
                 index.ProjectHistory(new RecentWorkspace(path, title, preview));
             }
-            catch (InvalidOperationException)
+            catch (Exception error)
             {
-                // An unavailable recent-project index does not prevent opening or saving a project.
+                System.Diagnostics.Trace.TraceWarning($"No se pudo actualizar el historial de proyectos: {error}");
             }
         });
     }

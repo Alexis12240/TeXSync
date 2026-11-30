@@ -26,7 +26,7 @@ public sealed partial class MainWindow
                 return;
             }
             args.Handled = true;
-            PasteImage(clipboard, position ?? (uint)Encoding.UTF8.GetByteCount(WithLf(pane.Editor.Text[..pane.Editor.SelectionStart])));
+            _ = PasteImageAsync(clipboard, position ?? (uint)Encoding.UTF8.GetByteCount(WithLf(pane.Editor.Text[..pane.Editor.SelectionStart])));
         }
         catch (System.Runtime.InteropServices.COMException)
         {
@@ -34,43 +34,40 @@ public sealed partial class MainWindow
         }
     }
 
-    private async void PasteImage(DataPackageView clipboard, uint position)
+    private Task PasteImageAsync(DataPackageView clipboard, uint position) => RunFileOperation(async () =>
     {
-        await RunFileOperation(async () =>
+        const int maximumBytes = 8 * 1024 * 1024;
+        var reference = await clipboard.GetBitmapAsync();
+        using var input = await reference.OpenReadAsync();
+        var decoder = await BitmapDecoder.CreateAsync(input);
+        if (decoder.PixelWidth > 8192 || decoder.PixelHeight > 8192 ||
+            (ulong)decoder.PixelWidth * decoder.PixelHeight > 32_000_000)
         {
-            const int maximumBytes = 8 * 1024 * 1024;
-            var reference = await clipboard.GetBitmapAsync();
-            using var input = await reference.OpenReadAsync();
-            var decoder = await BitmapDecoder.CreateAsync(input);
-            if (decoder.PixelWidth > 8192 || decoder.PixelHeight > 8192 ||
-                (ulong)decoder.PixelWidth * decoder.PixelHeight > 32_000_000)
-            {
-                FileStatus.Text = "La imagen del portapapeles es demasiado grande.";
-                return;
-            }
-            using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
-            using var encoded = new InMemoryRandomAccessStream();
-            var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, encoded);
-            encoder.SetSoftwareBitmap(bitmap);
-            await encoder.FlushAsync();
-            if (encoded.Size > maximumBytes)
-            {
-                FileStatus.Text = "La imagen PNG supera el límite de 8 MB.";
-                return;
-            }
-            using var reader = new DataReader(encoded.GetInputStreamAt(0));
-            var bytes = new byte[(int)encoded.Size];
-            if (await reader.LoadAsync((uint)bytes.Length) != bytes.Length)
-            {
-                return;
-            }
-            reader.ReadBytes(bytes);
-            document.InsertClipboardFigure(position, bytes);
-            await AcademicChanged("Imagen pegada en el proyecto.");
-            await RevealInsertedFigure();
-            await SaveProjectAssets();
-        });
-    }
+            FileStatus.Text = "La imagen del portapapeles es demasiado grande.";
+            return;
+        }
+        using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+        using var encoded = new InMemoryRandomAccessStream();
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, encoded);
+        encoder.SetSoftwareBitmap(bitmap);
+        await encoder.FlushAsync();
+        if (encoded.Size > maximumBytes)
+        {
+            FileStatus.Text = "La imagen PNG supera el límite de 8 MB.";
+            return;
+        }
+        using var reader = new DataReader(encoded.GetInputStreamAt(0));
+        var bytes = new byte[(int)encoded.Size];
+        if (await reader.LoadAsync((uint)bytes.Length) != bytes.Length)
+        {
+            return;
+        }
+        reader.ReadBytes(bytes);
+        document.InsertClipboardFigure(position, bytes);
+        await AcademicChanged("Imagen pegada en el proyecto.");
+        await RevealInsertedFigure();
+        await SaveProjectAssets();
+    });
 
     private void ShowPageMenu(DocumentPane pane, RightTappedRoutedEventArgs args)
     {
@@ -153,7 +150,7 @@ public sealed partial class MainWindow
                 {
                     var row = document.HitTestPdf(page, PageMargin + 0.5f, location.Y);
                     var position = row?.End ?? (uint)Encoding.UTF8.GetByteCount(document.Render(page.Width).Text);
-                    PasteImage(clipboard, position);
+                    _ = PasteImageAsync(clipboard, position);
                 }
                 catch (InvalidOperationException error)
                 {
@@ -169,7 +166,7 @@ public sealed partial class MainWindow
     private void AddMenuAction(IList<MenuFlyoutItemBase> items, string label, Func<Task> action, bool enabled = true)
     {
         var item = new MenuFlyoutItem { Text = label, IsEnabled = enabled };
-        item.Click += async (_, _) => await RunFileOperation(action);
+        item.Click += (_, _) => _ = RunFileOperation(action);
         items.Add(item);
     }
 

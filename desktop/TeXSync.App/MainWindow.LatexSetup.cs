@@ -24,9 +24,9 @@ public sealed partial class MainWindow
             return;
         }
         checkingEngine = true;
-        RefreshEngineActions();
         try
         {
+            RefreshEngineActions();
             latexEngine = await Task.Run(() =>
             {
                 using var session = new DocumentSession();
@@ -48,18 +48,18 @@ public sealed partial class MainWindow
         }
     }
 
-    private async void OnAllowLua(object sender, RoutedEventArgs args)
+    private void OnAllowLua(object sender, RoutedEventArgs args) => _ = RunWindowAction(async () =>
     {
         allowLua = true;
         needsLuaConsent = false;
         RefreshEngineActions();
         await CompileDraft();
-    }
+    });
 
     private void OnEngineAction(object sender, RoutedEventArgs args) =>
-        PrepareLatexEngine(sender is FrameworkElement { Tag: string file } ? file : null);
+        _ = RunWindowAction(() => PrepareLatexEngineAsync(sender is FrameworkElement { Tag: string file } ? file : null));
 
-    private async void PrepareLatexEngine(string? packageFile)
+    private async Task PrepareLatexEngineAsync(string? packageFile)
     {
         if (preparingEngine || checkingEngine || closed)
         {
@@ -68,9 +68,9 @@ public sealed partial class MainWindow
         var retryCompilation = false;
         preparingEngine = true;
         engineIssue = null;
-        RefreshEngineActions();
         try
         {
+            RefreshEngineActions();
             latexEngine = await Task.Run(() =>
             {
                 using var session = new DocumentSession();

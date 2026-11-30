@@ -8,6 +8,19 @@ namespace TeXSync.ArchTests;
 public sealed class ArchitectureTests
 {
     [Fact]
+    public void WinUiAsyncWorkReturnsAnObservableTask()
+    {
+        using var app = ModuleDefinition.ReadModule(typeof(MainWindow).Assembly.Location);
+        var asyncVoidMethods = app.GetTypes().SelectMany(type => type.Methods)
+            .Where(method => method.ReturnType.MetadataType == MetadataType.Void &&
+                method.CustomAttributes.Any(attribute =>
+                    attribute.AttributeType.FullName == typeof(System.Runtime.CompilerServices.AsyncStateMachineAttribute).FullName))
+            .Select(method => method.FullName);
+
+        Assert.Empty(asyncVoidMethods);
+    }
+
+    [Fact]
     public void AppDoesNotUsePersistenceNetworkingOrTheWireProtocol()
     {
         var result = Types.InAssembly(typeof(MainWindow).Assembly)

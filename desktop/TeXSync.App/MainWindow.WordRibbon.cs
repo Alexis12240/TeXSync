@@ -19,7 +19,7 @@ public sealed partial class MainWindow
         pane.WordInsertTab.Click += (_, _) => SelectRibbon(pane.WordInsertTab.IsChecked == true ? 1 : -1);
         pane.WordCopy.Click += (_, _) => CopyWordSelection(pane, cut: false);
         pane.WordCut.Click += (_, _) => CopyWordSelection(pane, cut: true);
-        pane.WordPaste.Click += async (_, _) => await PasteWordSelection(pane);
+        pane.WordPaste.Click += (_, _) => _ = RunWindowAction(() => PasteWordSelectionAsync(pane));
         pane.WordBreak.Click += (_, _) => wordInsertPageBreak?.Invoke();
         pane.WordShowRuler.Click += (_, _) => SetWordRuler(pane.WordShowRuler.IsChecked == true);
         pane.WordSource.Click += (_, _) =>
@@ -82,7 +82,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task PasteWordSelection(DocumentPane pane)
+    private async Task PasteWordSelectionAsync(DocumentPane pane)
     {
         if (previewInsertPoint?.Pane != pane || wordEditField is not { } field)
         {
@@ -93,7 +93,7 @@ public sealed partial class MainWindow
             var clipboard = Clipboard.GetContent();
             if (clipboard.Contains(StandardDataFormats.Bitmap) && previewInsertPoint is { } anchor && anchor.Pane == pane)
             {
-                PasteImage(clipboard, anchor.Position);
+                await PasteImageAsync(clipboard, anchor.Position);
             }
             else if (clipboard.Contains(StandardDataFormats.Text))
             {
@@ -106,7 +106,10 @@ public sealed partial class MainWindow
         }
         catch (COMException)
         {
-            FileStatus.Text = "No se pudo pegar el contenido.";
+            if (!closed)
+            {
+                FileStatus.Text = "No se pudo pegar el contenido.";
+            }
         }
     }
 }

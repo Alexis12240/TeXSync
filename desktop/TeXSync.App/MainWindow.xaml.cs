@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -41,13 +42,13 @@ public sealed partial class MainWindow : Window
         ApplyWindowTheme();
         Root.Loaded += OnLaunchWindow;
 
-        async void OnLaunchWindow(object sender, RoutedEventArgs args)
+        void OnLaunchWindow(object sender, RoutedEventArgs args)
         {
             Root.Loaded -= OnLaunchWindow;
-            ShowLauncher(animate: launchProjectPath is null);
+            _ = RunWindowAction(() => ShowLauncherAsync(animate: launchProjectPath is null));
             if (launchProjectPath is not null)
             {
-                await RunFileOperation(() => OpenProjectPathAsync(launchProjectPath, asTemplate: false));
+                _ = RunFileOperation(() => OpenProjectPathAsync(launchProjectPath, asTemplate: false));
             }
         }
         AppWindow.Closing += OnWindowClosing;
@@ -99,10 +100,10 @@ public sealed partial class MainWindow : Window
             ClearSourceHighlight(pane);
         };
         pane.Code.TextChanged += (_, _) => OnCodeChanged(pane);
-        pane.Code.Paste += (_, args) =>
+        pane.Code.Paste += (sender, args) =>
         {
             args.Handled = true;
-            PasteCodeText(pane);
+            _ = RunWindowAction(() => PasteCodeTextAsync(pane));
         };
         pane.Code.Document.UndoLimit = 0;
         pane.Code.Loaded += (_, _) => ConnectCodeScroll(pane);
@@ -124,7 +125,7 @@ public sealed partial class MainWindow : Window
         pane.WordScroll.ViewChanged += (_, args) => OnOpticalZoom(pane, pane.WordScroll, args);
         pane.WordScroll.SizeChanged += (_, _) => ResizeWordDocument(pane);
         pane.PdfCanvas.PointerMoved += (_, args) => MoveFigurePointer(pane, args);
-        pane.PdfCanvas.PointerReleased += (_, args) => ReleaseFigurePointer(pane, args);
+        pane.PdfCanvas.PointerReleased += (sender, args) => _ = RunWindowAction(() => ReleaseFigurePointerAsync(pane, args));
         pane.PdfCanvas.PointerCaptureLost += (_, _) => CancelFigureDrag(pane);
         pane.PdfScroll.SizeChanged += (_, _) => ResizePdf(pane);
         pane.CardsView.SizeChanged += (_, _) => ResizeCards(pane);
@@ -146,7 +147,7 @@ public sealed partial class MainWindow : Window
             OnOpticalZoom(pane, pane.ExternalPdfScroll, args);
             TrackExternalScroll(pane);
         };
-        pane.ExternalPages.ElementPrepared += (_, args) =>
+        pane.ExternalPages.ElementPrepared += (sender, args) =>
         {
             if (args.Element is Grid page && page.Children[0] is Image image)
             {
@@ -170,7 +171,7 @@ public sealed partial class MainWindow : Window
                     };
                 }
                 SizeExternalPage(pane, image);
-                LoadExternalPage(pane, image, args.Index);
+                _ = RunWindowAction(() => LoadExternalPageAsync(pane, image, args.Index));
             }
         };
         pane.ExternalPages.ElementClearing += (_, args) =>
@@ -256,9 +257,9 @@ public sealed partial class MainWindow : Window
 
     private void OnNewDocument(object sender, RoutedEventArgs args) => NewProject(0);
 
-    private async void NewProject(int template)
+    private void NewProject(int template)
     {
-        await RunFileOperation(async () =>
+        _ = RunFileOperation(async () =>
         {
             if (!await ConfirmReplace("Nuevo documento", "Crear"))
             {
@@ -316,18 +317,18 @@ public sealed partial class MainWindow : Window
         _ => "",
     };
 
-    private async void OnShowExample(object sender, RoutedEventArgs args)
+    private void OnShowExample(object sender, RoutedEventArgs args)
     {
-        await RunFileOperation(() =>
+        _ = RunFileOperation(() =>
         {
             SetExample();
             return Task.CompletedTask;
         });
     }
 
-    private async void OnOpenOffice(object sender, RoutedEventArgs args)
+    private void OnOpenOffice(object sender, RoutedEventArgs args)
     {
-        await RunFileOperation(async () =>
+        _ = RunFileOperation(async () =>
         {
             var picker = new FileOpenPicker(AppWindow.Id);
             if (sender is FrameworkElement { Tag: string format })
@@ -392,9 +393,9 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async void OnReturnToDocument(object sender, RoutedEventArgs args)
+    private void OnReturnToDocument(object sender, RoutedEventArgs args)
     {
-        await RunFileOperation(async () =>
+        _ = RunFileOperation(async () =>
         {
             showExample = false;
             SetTitle(workingTitle);
@@ -409,7 +410,7 @@ public sealed partial class MainWindow : Window
         });
     }
 
-    private async void OnExportOffice(object sender, RoutedEventArgs args)
+    private void OnExportOffice(object sender, RoutedEventArgs args)
     {
         if (sender is not FrameworkElement { Tag: string extension })
         {
@@ -422,7 +423,7 @@ public sealed partial class MainWindow : Window
         }
         if (externalLatex && extension == ".pdf")
         {
-            await RunFileOperation(ExportCompiledLatex);
+            _ = RunFileOperation(ExportCompiledLatex);
             return;
         }
         if (latexDraft is not null)
@@ -430,7 +431,7 @@ public sealed partial class MainWindow : Window
             FileStatus.Text = "Aplica o descarta el borrador LaTeX antes de exportar.";
             return;
         }
-        await RunFileOperation(async () =>
+        _ = RunFileOperation(async () =>
         {
             var picker = new FileSavePicker(AppWindow.Id) { SuggestedFileName = SuggestedName(extension) };
             var label = extension switch
@@ -474,34 +475,28 @@ public sealed partial class MainWindow : Window
         return await dialog.ShowAsync() == ContentDialogResult.Primary && !closed;
     }
 
-    private async Task RunFileOperation(Func<Task> operation)
+    private Task RunFileOperation(Func<Task> operation) => RunWindowAction(async () =>
     {
-        FinishTitleEdit(commit: true);
-        finishPreviewEdit?.Invoke(true);
         if (fileOperation)
         {
             return;
         }
-        fileOperation = true;
-        foreach (var pane in panes)
+        FinishTitleEdit(commit: true);
+        finishPreviewEdit?.Invoke(true);
+        if (closed || fileOperation)
         {
-            RequestPdfPreview(pane);
+            return;
         }
-        UpdateActions();
+
+        fileOperation = true;
         try
         {
-            await operation();
-        }
-        catch (Exception error)
-        {
-            if (!closed)
+            foreach (var pane in panes)
             {
-                FileStatus.Text = error.Message;
-                if (launcherStatus is not null)
-                {
-                    launcherStatus.Text = error.Message;
-                }
+                RequestPdfPreview(pane);
             }
+            UpdateActions();
+            await operation();
         }
         finally
         {
@@ -514,6 +509,35 @@ public sealed partial class MainWindow : Window
                 {
                     RequestPdfPreview(pane);
                 }
+            }
+        }
+    });
+
+    private async Task RunWindowAction(Func<Task> action)
+    {
+        if (closed)
+        {
+            return;
+        }
+        try
+        {
+            await action();
+        }
+        catch (Exception error)
+        {
+            ReportWindowError(error);
+        }
+    }
+
+    private void ReportWindowError(Exception error)
+    {
+        Trace.TraceError($"Error en la ventana de TeXSync: {error}");
+        if (!closed)
+        {
+            FileStatus.Text = error.Message;
+            if (launcherStatus is not null)
+            {
+                launcherStatus.Text = error.Message;
             }
         }
     }
@@ -551,26 +575,57 @@ public sealed partial class MainWindow : Window
     private void OnClosed(object sender, WindowEventArgs args)
     {
         closed = true;
-        reviewTimer?.Stop();
-        autoSaveTimer?.Stop();
-        latexSyncTimer?.Stop();
-        ClearExternalCompilation();
         var renderingPdf = panes.Any(pane => pane.PdfPreviewCancellation is not null);
-        foreach (var pane in panes)
+        try
         {
-            CancelPdfPreview(pane);
-            pane.PdfCanvas.RemoveFromVisualTree();
-            pane.PreviousCanvas.RemoveFromVisualTree();
-            pane.NextCanvas.RemoveFromVisualTree();
+            try
+            {
+                foreach (var pane in panes)
+                {
+                    CancelPdfPreview(pane);
+                }
+                reviewTimer?.Stop();
+                autoSaveTimer?.Stop();
+                latexSyncTimer?.Stop();
+                ClearExternalCompilation();
+                foreach (var pane in panes)
+                {
+                    pane.PdfCanvas.RemoveFromVisualTree();
+                    pane.PreviousCanvas.RemoveFromVisualTree();
+                    pane.NextCanvas.RemoveFromVisualTree();
+                }
+            }
+            finally
+            {
+                textFormat.Dispose();
+            }
         }
-        textFormat.Dispose();
-        if (renderingPdf)
+        catch (Exception error)
         {
-            _ = Task.Run(document.Dispose);
+            ReportWindowError(error);
         }
-        else
+        finally
         {
-            document.Dispose();
+            _ = DisposeDocumentAsync(document, renderingPdf);
+        }
+    }
+
+    private static async Task DisposeDocumentAsync(DocumentSession session, bool renderingPdf)
+    {
+        try
+        {
+            if (renderingPdf)
+            {
+                await Task.Run(session.Dispose).ConfigureAwait(false);
+            }
+            else
+            {
+                session.Dispose();
+            }
+        }
+        catch (Exception error)
+        {
+            Trace.TraceError($"No se pudo liberar el documento al cerrar TeXSync: {error}");
         }
     }
 }

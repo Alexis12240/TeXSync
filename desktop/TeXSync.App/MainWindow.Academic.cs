@@ -21,13 +21,13 @@ public sealed partial class MainWindow
         return false;
     }
 
-    private async void OnInsertSection(object sender, RoutedEventArgs args)
+    private void OnInsertSection(object sender, RoutedEventArgs args)
     {
         if (!CanInsert())
         {
             return;
         }
-        await RunFileOperation(async () =>
+        _ = RunFileOperation(async () =>
         {
             var heading = new TextBox { Header = "Título de la sección", MaxLength = 140 };
             if (await ConfirmInsert("Nueva sección", heading) && heading.Text.Trim() is { Length: > 0 } title)
@@ -45,13 +45,13 @@ public sealed partial class MainWindow
         });
     }
 
-    private async void OnInsertFigure(object sender, RoutedEventArgs args)
+    private void OnInsertFigure(object sender, RoutedEventArgs args)
     {
         if (!CanInsert())
         {
             return;
         }
-        await RunFileOperation(async () =>
+        _ = RunFileOperation(async () =>
         {
             var preceding = TextBeforeCaret();
             var picker = new FileOpenPicker(AppWindow.Id);
@@ -77,13 +77,13 @@ public sealed partial class MainWindow
         });
     }
 
-    private async void OnInsertEquation(object sender, RoutedEventArgs args)
+    private void OnInsertEquation(object sender, RoutedEventArgs args)
     {
         if (!CanInsert(supportedInSource: true))
         {
             return;
         }
-        await RunFileOperation(async () =>
+        _ = RunFileOperation(async () =>
         {
             var preceding = TextBeforeCaret();
             var expression = new TextBox
@@ -188,13 +188,13 @@ public sealed partial class MainWindow
         });
     }
 
-    private async void OnInsertCitation(object sender, RoutedEventArgs args)
+    private void OnInsertCitation(object sender, RoutedEventArgs args)
     {
         if (!CanInsert(supportedInSource: true))
         {
             return;
         }
-        await RunFileOperation(async () =>
+        _ = RunFileOperation(async () =>
         {
             var preceding = TextBeforeCaret();
             var form = new StackPanel { Spacing = 12 };

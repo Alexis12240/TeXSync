@@ -391,15 +391,15 @@ public sealed partial class MainWindow
             var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             controls.Children.Add(progress);
             controls.Children.Add(button);
-            button.Click += async (_, _) =>
+            button.Click += (_, _) => _ = RunWindowAction(async () =>
             {
-                button.IsEnabled = false;
-                button.Content = "Descargando…";
-                status.Text = "Descargando y verificando la licencia…";
-                progress.Visibility = Visibility.Visible;
-                progress.IsActive = true;
                 try
                 {
+                    button.IsEnabled = false;
+                    button.Content = "Descargando…";
+                    status.Text = "Descargando y verificando la licencia…";
+                    progress.Visibility = Visibility.Visible;
+                    progress.IsActive = true;
                     await Task.Run(() =>
                     {
                         using var downloader = new TeXSync.Interop.DocumentSession();
@@ -432,17 +432,23 @@ public sealed partial class MainWindow
                 catch (Exception error) when (error is InvalidOperationException or ArgumentException or
                     NotSupportedException or System.Runtime.InteropServices.COMException)
                 {
-                    fontReferences.Remove(family);
-                    status.Text = error.Message;
-                    button.Content = "Reintentar";
+                    if (!closed)
+                    {
+                        fontReferences.Remove(family);
+                        status.Text = error.Message;
+                        button.Content = "Reintentar";
+                    }
                 }
                 finally
                 {
-                    progress.IsActive = false;
-                    progress.Visibility = Visibility.Collapsed;
-                    button.IsEnabled = !closed;
+                    if (!closed)
+                    {
+                        progress.IsActive = false;
+                        progress.Visibility = Visibility.Collapsed;
+                        button.IsEnabled = true;
+                    }
                 }
-            };
+            });
             var row = SettingsRow(family, "", controls);
             var label = (StackPanel)row.Children[0];
             label.Children.RemoveAt(1);

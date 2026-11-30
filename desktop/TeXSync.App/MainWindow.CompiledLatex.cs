@@ -26,7 +26,7 @@ public sealed partial class MainWindow
     private int compilationGeneration;
     private readonly HashSet<string> failedAutomaticPackages = new(StringComparer.Ordinal);
 
-    private async void OnLinkLatexResources(object sender, RoutedEventArgs args)
+    private void OnLinkLatexResources(object sender, RoutedEventArgs args) => _ = RunWindowAction(async () =>
     {
         var generation = compilationGeneration;
         var selection = await new FolderPicker(AppWindow.Id).PickSingleFolderAsync();
@@ -35,7 +35,7 @@ public sealed partial class MainWindow
             externalResources = selection.Path;
             await CompileDraft();
         }
-    }
+    });
 
     private static bool IsCompleteSource(string source) =>
         source.Contains(@"\documentclass", StringComparison.Ordinal) &&
@@ -50,28 +50,28 @@ public sealed partial class MainWindow
         }
         var enteredSourceMode = !externalLatex;
         externalLatex = true;
-        if (enteredSourceMode)
-        {
-            RenderNavigation();
-        }
         attemptedSource = source;
         compilingLatex = true;
         var generation = compilationGeneration;
         var resources = externalResources ?? projectPath;
         var luaEnabled = allowLua;
-        compiledNotice = "Compilando LaTeX…";
-        foreach (var pane in panes)
+        try
         {
             if (enteredSourceMode)
             {
-                pane.PdfView.Visibility = Visibility.Collapsed;
-                RequestPdfPreview(pane);
+                RenderNavigation();
             }
-            UpdateCodeActions(pane);
-            RefreshExternalPreview(pane);
-        }
-        try
-        {
+            compiledNotice = "Compilando LaTeX…";
+            foreach (var pane in panes)
+            {
+                if (enteredSourceMode)
+                {
+                    pane.PdfView.Visibility = Visibility.Collapsed;
+                    RequestPdfPreview(pane);
+                }
+                UpdateCodeActions(pane);
+                RefreshExternalPreview(pane);
+            }
             var result = await CompileExternalAsync(source, resources, null, luaEnabled, fastPreview, generation);
             if (result is null || closed || generation != compilationGeneration || latexDraft != source)
             {
@@ -394,7 +394,7 @@ public sealed partial class MainWindow
         scroll.ChangeView(null, (pane.ExternalPageNumber + direction) * stride, null, disableAnimation: true);
     }
 
-    private async void LoadExternalPage(DocumentPane pane, Image image, int number)
+    private async Task LoadExternalPageAsync(DocumentPane pane, Image image, int number)
     {
         if (pane.ExternalDocument is not { } document)
         {

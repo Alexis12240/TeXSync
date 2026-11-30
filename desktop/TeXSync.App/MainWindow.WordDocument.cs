@@ -256,7 +256,7 @@ public sealed partial class MainWindow
                 var selected = field.SelectionLength != 0;
                 MenuAction("Cortar", "\uE8C6", () => CopyWordSelection(pane, cut: true), selected && !field.IsReadOnly);
                 MenuAction("Copiar", "\uE8C8", () => CopyWordSelection(pane, cut: false), selected);
-                MenuAction("Pegar", "\uE77F", async () => await PasteWordSelection(pane), !field.IsReadOnly);
+                MenuAction("Pegar", "\uE77F", () => _ = RunWindowAction(() => PasteWordSelectionAsync(pane)), !field.IsReadOnly);
                 menu.Items.Add(new MenuFlyoutSeparator());
                 MenuAction("Seleccionar todo el texto", "\uE8B3", field.SelectAll, field.Text.Length > 0);
                 MenuAction("Salto de página", "\uE7C3", BreakPage, !field.IsReadOnly);
@@ -302,7 +302,7 @@ public sealed partial class MainWindow
         var menu = new MenuFlyout();
         var move = new MenuFlyoutItem { Text = "Mover al cursor de texto", Icon = new FontIcon { Glyph = "\uE7C2" } };
         menu.Opening += (_, _) => move.IsEnabled = previewInsertPoint is { } anchor && anchor.Pane == pane;
-        move.Click += async (_, _) => await RunFileOperation(async () =>
+        move.Click += (_, _) => _ = RunFileOperation(async () =>
         {
             if (previewInsertPoint is not { } anchor || anchor.Pane != pane)
             {

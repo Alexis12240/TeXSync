@@ -47,7 +47,7 @@ public sealed partial class MainWindow
             reviewTimer = DispatcherQueue.CreateTimer();
             reviewTimer.Interval = TimeSpan.FromMilliseconds(750);
             reviewTimer.IsRepeating = false;
-            reviewTimer.Tick += async (_, _) => await RunLatexReviewAsync();
+            reviewTimer.Tick += (_, _) => _ = RunWindowAction(RunLatexReviewAsync);
         }
         reviewTimer.Start();
     }
@@ -72,6 +72,20 @@ public sealed partial class MainWindow
                     UpdateReviewStatus(pane);
                 }
             }
+        }
+        catch
+        {
+            if (!closed && request == reviewRequested)
+            {
+                reviewCompleted = request;
+                reviewAvailable = false;
+                reviewNotices = [];
+                foreach (var pane in panes)
+                {
+                    UpdateReviewStatus(pane);
+                }
+            }
+            throw;
         }
         finally
         {

@@ -44,7 +44,7 @@ public sealed partial class MainWindow
             autoSaveTimer = DispatcherQueue.CreateTimer();
             autoSaveTimer.Interval = TimeSpan.FromMilliseconds(1200);
             autoSaveTimer.IsRepeating = false;
-            autoSaveTimer.Tick += async (_, _) => await AutoSaveProjectAsync();
+            autoSaveTimer.Tick += (_, _) => _ = RunWindowAction(AutoSaveProjectAsync);
         }
         autoSaveTimer.Start();
     }
@@ -55,7 +55,7 @@ public sealed partial class MainWindow
         {
             return;
         }
-        if (fileOperation || finishPreviewEdit is not null || renamingTitle)
+        if (fileOperation || closePrompt || finishPreviewEdit is not null || renamingTitle)
         {
             ScheduleAutoSave();
             return;
@@ -104,12 +104,12 @@ public sealed partial class MainWindow
         }
     }
 
-    private async void OnOpenProject(object sender, RoutedEventArgs args) =>
-        await RunFileOperation(() => OpenProjectAsync(asTemplate: false));
+    private void OnOpenProject(object sender, RoutedEventArgs args) =>
+        _ = RunFileOperation(() => OpenProjectAsync(asTemplate: false));
 
-    private async void OnOpenProjectFolder(object sender, RoutedEventArgs args)
+    private void OnOpenProjectFolder(object sender, RoutedEventArgs args)
     {
-        await RunFileOperation(async () =>
+        _ = RunFileOperation(async () =>
         {
             var picker = new FolderPicker(AppWindow.Id);
             var folder = await picker.PickSingleFolderAsync();
@@ -130,8 +130,8 @@ public sealed partial class MainWindow
         });
     }
 
-    private async void OnOpenTemplate(object sender, RoutedEventArgs args) =>
-        await RunFileOperation(() => OpenProjectAsync(asTemplate: true));
+    private void OnOpenTemplate(object sender, RoutedEventArgs args) =>
+        _ = RunFileOperation(() => OpenProjectAsync(asTemplate: true));
 
     private async Task OpenProjectAsync(bool asTemplate)
     {
@@ -220,19 +220,19 @@ public sealed partial class MainWindow
         FileStatus.Text = powerPoint ? "Presentación de PowerPoint importada." : "Documento de Word importado.";
     }
 
-    private async void OnSaveProject(object sender, RoutedEventArgs args) =>
-        await RunFileOperation(() => SaveProjectAsync(choosePath: false));
+    private void OnSaveProject(object sender, RoutedEventArgs args) =>
+        _ = RunFileOperation(() => SaveProjectAsync(choosePath: false));
 
-    private async void OnSaveProjectAs(object sender, RoutedEventArgs args) =>
-        await RunFileOperation(() => SaveProjectAsync(choosePath: true));
+    private void OnSaveProjectAs(object sender, RoutedEventArgs args) =>
+        _ = RunFileOperation(() => SaveProjectAsync(choosePath: true));
 
-    private async void OnSaveTemplate(object sender, RoutedEventArgs args) =>
-        await RunFileOperation(() => SaveProjectAsync(choosePath: true, asTemplate: true));
+    private void OnSaveTemplate(object sender, RoutedEventArgs args) =>
+        _ = RunFileOperation(() => SaveProjectAsync(choosePath: true, asTemplate: true));
 
-    private async void OnSaveShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    private void OnSaveShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
-        await RunFileOperation(() => SaveProjectAsync(choosePath: false));
+        _ = RunFileOperation(() => SaveProjectAsync(choosePath: false));
     }
 
     private async Task<bool> SaveProjectAsync(bool choosePath, bool asTemplate = false)
@@ -256,7 +256,11 @@ public sealed partial class MainWindow
             var folder = await ChooseProjectFolder(workingTitle);
             if (folder is null) return false;
             await Task.Run(() => document.SaveProject(folder, workingTitle, createWorkspace: true, externalSource: latexDraft, resources: externalResources));
-            if (!closed && !asTemplate)
+            if (closed)
+            {
+                return false;
+            }
+            if (!asTemplate)
             {
                 projectPath = folder;
                 savedExternalSource = latexDraft;
@@ -265,7 +269,7 @@ public sealed partial class MainWindow
                 UpdateProjectStatus();
             }
             FileStatus.Text = asTemplate ? "Plantilla guardada." : ProjectSavedMessage;
-            return !closed;
+            return true;
         }
 
         var path = projectPath;
@@ -343,21 +347,41 @@ public sealed partial class MainWindow
         story.Begin();
     }
 
-    private async void OnWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    private void OnWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         if (closeApproved)
         {
             return;
         }
-        FinishTitleEdit(commit: true);
-        finishPreviewEdit?.Invoke(true);
-        args.Cancel = fileOperation || ProjectHasUnsavedChanges;
-        if (!args.Cancel || fileOperation || closePrompt)
+        // The close event cannot be deferred. Hold it while edits or a dialog can fail.
+        args.Cancel = true;
+        if (closed || fileOperation || closePrompt)
         {
             return;
         }
 
+        try
+        {
+            FinishTitleEdit(commit: true);
+            finishPreviewEdit?.Invoke(true);
+        }
+        catch (Exception error)
+        {
+            ReportWindowError(error);
+            return;
+        }
+        if (!ProjectHasUnsavedChanges)
+        {
+            args.Cancel = false;
+            return;
+        }
+
         closePrompt = true;
+        _ = RunWindowAction(ConfirmWindowCloseAsync);
+    }
+
+    private async Task ConfirmWindowCloseAsync()
+    {
         try
         {
             var dialog = new ContentDialog
@@ -373,15 +397,27 @@ public sealed partial class MainWindow
                 DefaultButton = ContentDialogButton.Close,
             };
             var result = await dialog.ShowAsync();
+            if (closed)
+            {
+                return;
+            }
             var canClose = result == ContentDialogResult.Secondary;
             if (result == ContentDialogResult.Primary)
             {
                 await RunFileOperation(async () => canClose = await SaveProjectAsync(choosePath: false));
             }
-            if (canClose && !closed)
+            if (canClose && !closed && !fileOperation)
             {
                 closeApproved = true;
-                Close();
+                try
+                {
+                    Close();
+                }
+                catch
+                {
+                    closeApproved = false;
+                    throw;
+                }
             }
         }
         finally

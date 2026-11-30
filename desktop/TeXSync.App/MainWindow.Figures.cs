@@ -61,7 +61,7 @@ public sealed partial class MainWindow
         pane.FigureDropGuide.Visibility = Visibility.Visible;
     }
 
-    private async void ReleaseFigurePointer(DocumentPane pane, PointerRoutedEventArgs args)
+    private async Task ReleaseFigurePointerAsync(DocumentPane pane, PointerRoutedEventArgs args)
     {
         if (pane.FigureDrag is not { } drag || drag.Pointer != args.Pointer.PointerId)
         {

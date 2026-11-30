@@ -16,7 +16,7 @@ public sealed partial class MainWindow
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? latexSyncTimer;
     private string? latexSyncError;
 
-    private async void PasteCodeText(DocumentPane pane)
+    private async Task PasteCodeTextAsync(DocumentPane pane)
     {
         if (pane.Code.IsReadOnly)
         {
@@ -52,7 +52,10 @@ public sealed partial class MainWindow
         }
         catch (System.Runtime.InteropServices.COMException)
         {
-            FileStatus.Text = "No se pudo leer el texto del portapapeles.";
+            if (!closed)
+            {
+                FileStatus.Text = "No se pudo leer el texto del portapapeles.";
+            }
         }
     }
 
@@ -73,13 +76,13 @@ public sealed partial class MainWindow
             latexSyncTimer = DispatcherQueue.CreateTimer();
             latexSyncTimer.Interval = TimeSpan.FromMilliseconds(350);
             latexSyncTimer.IsRepeating = false;
-            latexSyncTimer.Tick += async (_, _) =>
+            latexSyncTimer.Tick += (_, _) => _ = RunWindowAction(async () =>
             {
                 if (closed || latexDraft is null || showExample)
                 {
                     return;
                 }
-                if (fileOperation || preparingEngine || settingsOverlay is not null)
+                if (fileOperation || closePrompt || preparingEngine || settingsOverlay is not null)
                 {
                     latexSyncTimer.Start();
                     return;
@@ -104,7 +107,7 @@ public sealed partial class MainWindow
                 {
                     await CompileDraft();
                 }
-            };
+            });
         }
         latexSyncTimer.Start();
     }
@@ -314,17 +317,9 @@ public sealed partial class MainWindow
         lastCodeWriter = null;
     }
 
-    private async void OnApplyCode(object sender, RoutedEventArgs args)
-    {
-        if (externalLatex)
-        {
-            await CompileDraft(fastPreview: false);
-        }
-        else
-        {
-            await RunFileOperation(ApplyPendingLatexAsync);
-        }
-    }
+    private void OnApplyCode(object sender, RoutedEventArgs args) =>
+        _ = externalLatex ? RunWindowAction(() => CompileDraft(fastPreview: false))
+            : RunFileOperation(ApplyPendingLatexAsync);
 
     private async Task ApplyPendingLatexAsync()
     {
@@ -358,9 +353,9 @@ public sealed partial class MainWindow
         }
     }
 
-    private async void OnDiscardCode(object sender, RoutedEventArgs args)
+    private void OnDiscardCode(object sender, RoutedEventArgs args)
     {
-        await RunFileOperation(async () =>
+        _ = RunFileOperation(async () =>
         {
             var dialog = new ContentDialog
             {
