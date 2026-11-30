@@ -75,6 +75,7 @@ public sealed partial class MainWindow
     private void ShowPageMenu(DocumentPane pane, RightTappedRoutedEventArgs args)
     {
         if (showExample || fileOperation || latexDraft is not null || pane.View != DocumentView.Pdf ||
+            !IsCurrentPdfPreview(pane) ||
             pane.LastPage is not { } page || !Matrix3x2.Invert(pane.PdfTransform, out var inverse))
         {
             return;

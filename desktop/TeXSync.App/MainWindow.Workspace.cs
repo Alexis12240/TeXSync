@@ -213,6 +213,10 @@ public sealed partial class MainWindow
         SetSelected(SplitMode, split);
         SetSelected(FinalMode, mode == LayoutMode.Right);
         ResizeColumns();
+        foreach (var pane in panes)
+        {
+            RequestPdfPreview(pane);
+        }
         foreach (var pane in panes.Where(pane => !CanFind(pane)))
         {
             CloseFind(pane);
@@ -431,7 +435,7 @@ public sealed partial class MainWindow
     private void RefreshPane(DocumentPane pane)
     {
         var mode = pane.View;
-        var pageLayout = !showExample && mode == DocumentView.Pdf;
+        var pageLayout = !showExample && !externalLatex && mode == DocumentView.Pdf;
         var wordStory = !showExample && !externalLatex && mode == DocumentView.Word;
         pane.CodeView.Visibility = VisibilityFor(mode == DocumentView.Latex);
         pane.EditorView.Visibility = VisibilityFor(!showExample && mode == DocumentView.Visual);
@@ -474,8 +478,8 @@ public sealed partial class MainWindow
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pane.PdfCanvas,
                 mode == DocumentView.Word ? "Hoja Word editable" : "Vista PDF del documento");
             ResizePdf(pane);
-            pane.PdfCanvas.Invalidate();
         }
+        RequestPdfPreview(pane);
         if (pane.SlidesView.Visibility == Visibility.Visible)
         {
             RefreshSlides(pane);

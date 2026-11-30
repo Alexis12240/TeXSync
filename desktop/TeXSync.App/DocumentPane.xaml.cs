@@ -1,5 +1,6 @@
 using System.Numerics;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using TeXSync.Interop;
 
 namespace TeXSync.App;
@@ -24,13 +25,17 @@ public sealed partial class DocumentPane : UserControl
     internal Dictionary<Image, int> ExternalImages { get; } = [];
     internal double ExternalPageHeight { get; set; }
     internal uint RequestedPage { get; set; }
-    internal PdfPreview? LastPage { get; set; }
-    internal PdfPreview? PreviousPreview { get; set; }
-    internal PdfPreview? NextPreview { get; set; }
+    internal PdfPreviewPages? PdfPages { get; set; }
+    internal PdfPreview? LastPage => PdfPages?.Current;
+    internal long? PdfPreviewVersion { get; set; }
+    internal (long Version, uint Page)? PdfPreviewTarget { get; set; }
+    internal CancellationTokenSource? PdfPreviewCancellation { get; set; }
     internal bool ScrollToRequestedPage { get; set; }
+    internal bool UpdatingPdfLayout { get; set; }
     internal double PageStride { get; set; }
     internal Matrix3x2 PdfTransform { get; set; }
-    internal (ulong Revision, uint Page, Matrix3x2 Transform)? FigureStamp { get; set; }
+    internal Dictionary<uint, (ImageSource Source, string Caption)> PdfFigureAssets { get; } = [];
+    internal (PdfPreviewPages Pages, Matrix3x2 Transform)? FigureStamp { get; set; }
     internal string? PendingCodeProjection { get; set; }
     internal ScrollViewer? CodeScroll { get; set; }
     internal int CodeLineCount { get; set; }

@@ -116,9 +116,9 @@ public sealed partial class MainWindow : Window
         pane.EditSlideButton.Click += (_, _) => OnEditSlide(pane);
         pane.ApplyCode.Click += OnApplyCode;
         pane.DiscardCode.Click += OnDiscardCode;
-        pane.PdfCanvas.Draw += (sender, args) => DrawPdf(pane, sender, args);
-        pane.PreviousCanvas.Draw += (sender, args) => DrawAdjacentPdf(pane, sender, args, pane.PreviousPreview, pane.PreviousFigures);
-        pane.NextCanvas.Draw += (sender, args) => DrawAdjacentPdf(pane, sender, args, pane.NextPreview, pane.NextFigures);
+        pane.PdfCanvas.Draw += (sender, args) => DrawPdf(pane, sender, args, pane.LastPage);
+        pane.PreviousCanvas.Draw += (sender, args) => DrawPdf(pane, sender, args, pane.PdfPages?.Previous);
+        pane.NextCanvas.Draw += (sender, args) => DrawPdf(pane, sender, args, pane.PdfPages?.Next);
         pane.PdfCanvas.PointerPressed += (_, args) => OnPreviewPointerPressed(pane, args);
         pane.PdfCanvas.RightTapped += (_, args) => ShowPageMenu(pane, args);
         pane.WordScroll.ViewChanged += (_, args) => OnOpticalZoom(pane, pane.WordScroll, args);
@@ -238,10 +238,15 @@ public sealed partial class MainWindow : Window
 
     private void RefreshPanelsAfterEdit()
     {
+        pdfPreviewVersion++;
         presentation = null;
         foreach (var pane in panes)
         {
-            if (pane.View != DocumentView.Visual && pane != previewEditingPane)
+            if (pane == previewEditingPane)
+            {
+                CancelPdfPreview(pane);
+            }
+            else if (pane.View != DocumentView.Visual)
             {
                 RefreshPane(pane);
             }
@@ -375,7 +380,7 @@ public sealed partial class MainWindow : Window
         foreach (var pane in panes)
         {
             pane.RequestedPage = 0;
-            pane.LastPage = pane.PreviousPreview = pane.NextPreview = null;
+            ClearPdfPreview(pane);
             pane.ScrollToRequestedPage = true;
             pane.SelectedSlide = 0;
         }
@@ -478,6 +483,10 @@ public sealed partial class MainWindow : Window
             return;
         }
         fileOperation = true;
+        foreach (var pane in panes)
+        {
+            RequestPdfPreview(pane);
+        }
         UpdateActions();
         try
         {
@@ -499,10 +508,11 @@ public sealed partial class MainWindow : Window
             fileOperation = false;
             if (!closed)
             {
+                pdfPreviewVersion++;
                 UpdateActions();
                 foreach (var pane in panes)
                 {
-                    pane.PdfCanvas.Invalidate();
+                    RequestPdfPreview(pane);
                 }
             }
         }
@@ -545,13 +555,22 @@ public sealed partial class MainWindow : Window
         autoSaveTimer?.Stop();
         latexSyncTimer?.Stop();
         ClearExternalCompilation();
+        var renderingPdf = panes.Any(pane => pane.PdfPreviewCancellation is not null);
         foreach (var pane in panes)
         {
+            CancelPdfPreview(pane);
             pane.PdfCanvas.RemoveFromVisualTree();
             pane.PreviousCanvas.RemoveFromVisualTree();
             pane.NextCanvas.RemoveFromVisualTree();
         }
         textFormat.Dispose();
-        document.Dispose();
+        if (renderingPdf)
+        {
+            _ = Task.Run(document.Dispose);
+        }
+        else
+        {
+            document.Dispose();
+        }
     }
 }

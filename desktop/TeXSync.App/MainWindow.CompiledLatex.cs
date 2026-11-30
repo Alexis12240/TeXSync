@@ -62,6 +62,11 @@ public sealed partial class MainWindow
         compiledNotice = "Compilando LaTeX…";
         foreach (var pane in panes)
         {
+            if (enteredSourceMode)
+            {
+                pane.PdfView.Visibility = Visibility.Collapsed;
+                RequestPdfPreview(pane);
+            }
             UpdateCodeActions(pane);
             RefreshExternalPreview(pane);
         }

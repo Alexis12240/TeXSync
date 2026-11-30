@@ -13,6 +13,7 @@ public sealed record PdfPreview(ulong Revision, uint Page, uint Count, float Wid
 {
     public IReadOnlyList<TableCellPlacement> Cells { get; init; } = [];
 }
+public sealed record PdfPreviewPages(PdfPreview Current, PdfPreview? Previous, PdfPreview? Next);
 public readonly record struct PdfTextSelection(ulong Revision, uint Start, uint End, string Text);
 
 public sealed partial class DocumentSession : IDisposable
@@ -130,6 +131,22 @@ public sealed partial class DocumentSession : IDisposable
                     cell.Asset, cell.Row, cell.Column, cell.X, cell.Y, cell.Width, cell.Height)).ToArray() ?? []),
             };
         });
+
+    public PdfPreviewPages RenderPdfPages(uint page, CancellationToken cancellationToken)
+    {
+        // All three calls must see the same revision. RenderPdfPage reenters this monitor.
+        lock (gate)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var current = RenderPdfPage(page);
+            cancellationToken.ThrowIfCancellationRequested();
+            var previous = current.Page > 0 ? RenderPdfPage(current.Page - 1) : null;
+            cancellationToken.ThrowIfCancellationRequested();
+            var next = current.Page + 1 < current.Count ? RenderPdfPage(current.Page + 1) : null;
+            cancellationToken.ThrowIfCancellationRequested();
+            return new(current, previous, next);
+        }
+    }
 
     private unsafe T RenderFrame<T>(Viewport viewport, Func<DisplayList, T> read)
     {

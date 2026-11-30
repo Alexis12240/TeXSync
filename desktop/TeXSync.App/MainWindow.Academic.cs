@@ -352,10 +352,6 @@ public sealed partial class MainWindow
         {
             thumbnails.Clear();
         }
-        foreach (var pane in panes)
-        {
-            pane.FigureStamp = null;
-        }
         for (var index = 0; index < academicCount && !closed; index++)
         {
             if (!thumbnails.ContainsKey(index) && academicElements[index] is AcademicElement.Figure image)

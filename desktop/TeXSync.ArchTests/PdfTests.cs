@@ -8,6 +8,46 @@ namespace TeXSync.ArchTests;
 public sealed class PdfTests
 {
     [Fact]
+    public void PreviewLoadsAdjacentPagesFromOneRevisionAndClampsTheRequestedPage()
+    {
+        using var document = new DocumentSession();
+        var revision = document.SetText("Primera\fSegunda\fTercera");
+
+        var middle = document.RenderPdfPages(1, CancellationToken.None);
+        Assert.Collection(new[] { middle.Previous, middle.Current, middle.Next },
+            first => VerifyPage(first, 0, "Primera"),
+            second => VerifyPage(second, 1, "Segunda"),
+            third => VerifyPage(third, 2, "Tercera"));
+
+        revision = document.SetText("Primera\fÚltima");
+        var end = document.RenderPdfPages(20, CancellationToken.None);
+        VerifyPage(end.Previous, 0, "Primera");
+        VerifyPage(end.Current, 1, "Última");
+        Assert.Equal(2u, end.Current.Count);
+        Assert.Null(end.Next);
+        Assert.Null(document.RenderPdfPages(0, CancellationToken.None).Previous);
+
+        void VerifyPage(PdfPreview? page, uint number, string text)
+        {
+            Assert.NotNull(page);
+            Assert.Equal(revision, page.Revision);
+            Assert.Equal(number, page.Page);
+            Assert.Contains(page.Rows, row => row.Text == text);
+        }
+    }
+
+    [Fact]
+    public void ACancelledPreviewRequestLeavesTheSessionUsable()
+    {
+        using var document = new DocumentSession();
+        var revision = document.SetText("Documento");
+        var cancelled = new CancellationToken(canceled: true);
+
+        Assert.Throws<OperationCanceledException>(() => document.RenderPdfPages(0, cancelled));
+        Assert.Equal(revision, document.RenderPdfPages(0, CancellationToken.None).Current.Revision);
+    }
+
+    [Fact]
     public async Task AnAnchoredFigureAppearsBetweenTextInPreviewAndExport()
     {
         var directory = Directory.CreateTempSubdirectory("texsync-pdf-figure-");
