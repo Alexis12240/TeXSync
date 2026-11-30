@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 
@@ -6,6 +7,11 @@ return new VerificationTool().Run(args);
 
 internal sealed class VerificationTool
 {
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan ProtocolTimeout = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan VerificationTimeout = TimeSpan.FromMinutes(15);
+    private static readonly string[] ToolOptions = ["--flatc", "--rustfmt", "--cargo-deny"];
+
     private static readonly Dictionary<string, string[]> Allowed = new(StringComparer.Ordinal)
     {
         ["texsync-ir"] = [],
@@ -22,27 +28,35 @@ internal sealed class VerificationTool
         {
             if (args.Length == 0 || args[0] is "-h" or "--help")
             {
-                Console.WriteLine("TeXSync.Tools verify|protocol [--root path] [--flatc path] [--cargo-deny path]");
+                Console.WriteLine("""
+                    TeXSync.Tools verify [--root path] [--flatc path] [--rustfmt path] [--cargo-deny path] [--continue-on-error]
+                    TeXSync.Tools protocol [--root path] [--flatc path] [--rustfmt path]
+                    TeXSync.Tools install-hooks [--root path] [--flatc path] [--rustfmt path] [--cargo-deny path]
+                    """);
                 return args.Length == 0 ? 2 : 0;
             }
 
-            var options = ParseOptions(args.AsSpan(1));
+            var command = args[0];
+            var options = ParseOptions(command, args.AsSpan(1));
             var root = FindRoot(options.GetValueOrDefault("--root") ?? Environment.CurrentDirectory);
-            var flatc = options.GetValueOrDefault("--flatc") ?? "flatc";
-
-            switch (args[0])
+            if (command == "install-hooks")
             {
-                case "verify":
-                    VerifyArchitecture(root);
-                    GenerateProtocol(root, flatc, check: true);
-                    VerifyBuilds(root, options.GetValueOrDefault("--cargo-deny") ?? "cargo-deny");
-                    return 0;
-                case "protocol":
-                    GenerateProtocol(root, flatc, check: false);
-                    return 0;
-                default:
-                    throw new ArgumentException($"Unknown command '{args[0]}'. Use --help.");
+                InstallPrePushHook(root, options);
+                return 0;
             }
+
+            var flatc = ToolPath(options.GetValueOrDefault("--flatc") ?? "flatc");
+            var rustfmt = ToolPath(options.GetValueOrDefault("--rustfmt") ??
+                Environment.GetEnvironmentVariable("RUSTFMT") ?? "rustfmt");
+
+            if (command == "verify")
+            {
+                return Verify(root, flatc, rustfmt, ToolPath(options.GetValueOrDefault("--cargo-deny") ?? "cargo-deny"),
+                    options.ContainsKey("--continue-on-error"));
+            }
+
+            GenerateProtocol(root, flatc, rustfmt, check: false);
+            return 0;
         }
         catch (Exception error)
         {
@@ -51,21 +65,39 @@ internal sealed class VerificationTool
         }
     }
 
-    private static Dictionary<string, string> ParseOptions(ReadOnlySpan<string> args)
+    private static Dictionary<string, string> ParseOptions(string command, ReadOnlySpan<string> args)
     {
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        for (var i = 0; i < args.Length; i += 2)
+        string[] allowed = command switch
         {
-            var key = args[i];
-            if (key is not ("--root" or "--flatc" or "--cargo-deny")
-                || i + 1 == args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal)
-                || !result.TryAdd(key, args[i + 1]))
+            "verify" => ["--root", .. ToolOptions, "--continue-on-error"],
+            "protocol" => ["--root", "--flatc", "--rustfmt"],
+            "install-hooks" => ["--root", .. ToolOptions],
+            _ => throw new ArgumentException($"Unknown command '{command}'. Use --help."),
+        };
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var i = 0; i < args.Length;)
+        {
+            var key = args[i++];
+            if (!allowed.Contains(key, StringComparer.Ordinal) || result.ContainsKey(key))
             {
                 throw new ArgumentException($"Invalid option '{key}'. Use --help.");
             }
+            if (key == "--continue-on-error")
+            {
+                result.Add(key, "");
+                continue;
+            }
+            if (i == args.Length || string.IsNullOrWhiteSpace(args[i]) ||
+                args[i].StartsWith("--", StringComparison.Ordinal))
+            {
+                throw new ArgumentException($"Missing value for '{key}'. Use --help.");
+            }
+            result.Add(key, args[i++]);
         }
         return result;
     }
+
+    private static string ToolPath(string value) => Path.GetFileName(value) == value ? value : Path.GetFullPath(value);
 
     private static string FindRoot(string from)
     {
@@ -84,8 +116,8 @@ internal sealed class VerificationTool
     private static void VerifyArchitecture(string root)
     {
         var core = Path.Combine(root, "core");
-        using var metadata = JsonDocument.Parse(Execute(core, "cargo", true,
-            "metadata", "--locked", "--format-version", "1", "--no-deps"));
+        using var metadata = JsonDocument.Parse(Execute(core, "cargo", true, ProbeTimeout,
+            ["metadata", "--locked", "--format-version", "1", "--no-deps"]));
         var workspace = metadata.RootElement;
         var memberIds = workspace.GetProperty("workspace_members").EnumerateArray()
             .Select(id => id.GetString()).ToHashSet(StringComparer.Ordinal);
@@ -147,10 +179,10 @@ internal sealed class VerificationTool
         string.Equals(Path.GetFullPath(left), Path.GetFullPath(right),
             OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
-    private static void GenerateProtocol(string root, string flatc, bool check)
+    private static void GenerateProtocol(string root, string flatc, string rustfmt, bool check)
     {
         const string file = "contract_generated.rs";
-        if (Execute(root, flatc, true, "--version").Trim() != "flatc version 25.2.10")
+        if (Execute(root, flatc, true, ProbeTimeout, ["--version"]).Trim() != "flatc version 25.2.10")
         {
             throw new InvalidOperationException("The protocol requires flatc 25.2.10.");
         }
@@ -159,9 +191,9 @@ internal sealed class VerificationTool
         var canonical = Path.Combine(ffi, "src", "generated");
         var destination = check ? Path.Combine(root, "core", "target", "protocol-check") : canonical;
         Directory.CreateDirectory(destination);
-        Execute(root, flatc, false, "--rust", "--gen-onefile", "-o", destination,
-            Path.Combine(ffi, "schema", "contract.fbs"));
-        Execute(root, "rustfmt", false, "--edition", "2024", Path.Combine(destination, file));
+        Execute(root, flatc, false, ProtocolTimeout, ["--rust", "--gen-onefile", "-o", destination,
+            Path.Combine(ffi, "schema", "contract.fbs")]);
+        Execute(root, rustfmt, false, ProtocolTimeout, ["--edition", "2024", Path.Combine(destination, file)]);
 
         if (check && !string.Equals(
             File.ReadAllText(Path.Combine(destination, file)).ReplaceLineEndings("\n"),
@@ -172,21 +204,131 @@ internal sealed class VerificationTool
         }
     }
 
-    private static void VerifyBuilds(string root, string cargoDeny)
+    private static int Verify(string root, string flatc, string rustfmt, string cargoDeny, bool continueOnError)
     {
+        var failures = 0;
+        Check("Architecture", () => VerifyArchitecture(root));
+        Check("FlatBuffers protocol", () => GenerateProtocol(root, flatc, rustfmt, check: true));
+
         var core = Path.Combine(root, "core");
-        Execute(core, "cargo", false, "check", "--locked", "--workspace", "--all-targets");
-        Execute(core, "cargo", false, "test", "--locked", "--workspace");
-        Execute(core, "cargo", false, "clippy", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings");
-        Execute(core, "cargo", false, "fmt", "--all", "--", "--check");
-        Execute(core, cargoDeny, false, "--locked", "check");
+        Check("Cargo check", () => Execute(core, "cargo", false, VerificationTimeout,
+            ["check", "--locked", "--workspace", "--all-targets"]));
+        Check("Rust tests", () => Execute(core, "cargo", false, VerificationTimeout,
+            ["test", "--locked", "--workspace"]));
+        Check("Clippy", () => Execute(core, "cargo", false, VerificationTimeout,
+            ["clippy", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings"]));
+        Check("Rust format", () => Execute(core, "cargo", false, ProtocolTimeout,
+            ["fmt", "--all", "--", "--check"], rustfmt));
+        Check("Cargo deny", () => Execute(core, cargoDeny, false, VerificationTimeout, ["--locked", "check"]));
 
         var desktop = Path.Combine(root, "desktop");
-        Execute(desktop, "dotnet", false, "build", "--configuration", "Release", "/warnaserror");
-        Execute(desktop, "dotnet", false, "test", "--configuration", "Release", "--no-build");
+        if (Check(".NET build", () => Execute(desktop, "dotnet", false, VerificationTimeout,
+            ["build", "--configuration", "Release", "/warnaserror"])))
+        {
+            Check(".NET tests", () => Execute(desktop, "dotnet", false, VerificationTimeout,
+                ["test", "--configuration", "Release", "--no-build"]));
+        }
+        else
+        {
+            Console.Error.WriteLine("Skipped .NET tests because the Release build failed.");
+        }
+        return failures == 0 ? 0 : 1;
+
+        bool Check(string label, Action action)
+        {
+            try
+            {
+                action();
+                return true;
+            }
+            catch (Exception error) when (continueOnError)
+            {
+                failures++;
+                Console.Error.WriteLine($"{label}: {error.Message}");
+                return false;
+            }
+        }
     }
 
-    private static string Execute(string folder, string program, bool capture, params string[] args)
+    private static void InstallPrePushHook(string root, IReadOnlyDictionary<string, string> options)
+    {
+        var prefix = Execute(root, "git", true, ProbeTimeout, ["rev-parse", "--show-prefix"]).TrimEnd('\r', '\n');
+        if (prefix.Length != 0)
+        {
+            throw new InvalidOperationException("TeXSync must be the root of the Git worktree to install the hook.");
+        }
+
+        var path = Execute(root, "git", true, ProbeTimeout,
+            ["rev-parse", "--path-format=absolute", "--git-path", "hooks/pre-push"]).TrimEnd('\r', '\n');
+        if (!Path.IsPathFullyQualified(path))
+        {
+            throw new InvalidOperationException("Git did not return an absolute pre-push hook path.");
+        }
+
+        var hook = "#!/usr/bin/env sh\n" +
+            "set -eu\n" +
+            "root=$(git rev-parse --show-toplevel)\n" +
+            "exec dotnet run --project \"$root/tools/TeXSync.Tools\" -- verify --root \"$root\"";
+        foreach (var key in ToolOptions)
+        {
+            if (options.TryGetValue(key, out var value))
+            {
+                hook += $" {key} '{ToolPath(value).Replace("'", "'\"'\"'", StringComparison.Ordinal)}'";
+            }
+        }
+        hook += " </dev/null\n";
+        var bytes = Encoding.UTF8.GetBytes(hook);
+
+        if (CheckExistingHook())
+        {
+            return;
+        }
+
+        var directory = Path.GetDirectoryName(path)!;
+        Directory.CreateDirectory(directory);
+        var temporary = Path.Combine(directory, $".pre-push-{Guid.NewGuid():N}");
+        try
+        {
+            File.WriteAllBytes(temporary, bytes);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(temporary, File.GetUnixFileMode(temporary) | UnixFileMode.UserExecute);
+            }
+            try
+            {
+                File.Move(temporary, path);
+                Console.WriteLine($"Installed pre-push hook at {path}.");
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                if (!CheckExistingHook())
+                {
+                    throw;
+                }
+            }
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+
+        bool CheckExistingHook()
+        {
+            if (!File.Exists(path))
+            {
+                return false;
+            }
+            if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes))
+            {
+                throw new InvalidOperationException($"An existing pre-push hook was preserved at {path}.");
+            }
+            Console.WriteLine($"TeXSync pre-push hook is already installed at {path}.");
+            return true;
+        }
+    }
+
+    private static string Execute(string folder, string program, bool capture, TimeSpan timeout,
+        string[] args, string? rustfmt = null)
     {
         var start = new ProcessStartInfo(program)
         {
@@ -198,15 +340,41 @@ internal sealed class VerificationTool
         {
             start.ArgumentList.Add(arg);
         }
+        if (rustfmt is not null)
+        {
+            start.Environment["RUSTFMT"] = rustfmt;
+        }
 
         using var process = Process.Start(start)
             ?? throw new InvalidOperationException($"Could not start {program}.");
-        var output = capture ? process.StandardOutput.ReadToEnd() : string.Empty;
-        process.WaitForExit();
+        using var deadline = new CancellationTokenSource(timeout);
+        var output = capture ? process.StandardOutput.ReadToEndAsync(deadline.Token) : Task.FromResult(string.Empty);
+        try
+        {
+            Task.WhenAll(process.WaitForExitAsync(deadline.Token), output)
+                .WaitAsync(deadline.Token).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        {
+            var message = $"{program} {string.Join(' ', args)} timed out after {timeout.TotalSeconds:0} seconds.";
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException) when (process.HasExited)
+            {
+                // The process can exit while handling the timeout.
+            }
+            catch (Exception error) when (error is System.ComponentModel.Win32Exception or AggregateException)
+            {
+                throw new TimeoutException($"{message} Could not stop the process tree: {error.Message}", error);
+            }
+            throw new TimeoutException(message);
+        }
         if (process.ExitCode != 0)
         {
             throw new InvalidOperationException($"{program} {string.Join(' ', args)} exited with {process.ExitCode}.");
         }
-        return output;
+        return output.GetAwaiter().GetResult();
     }
 }

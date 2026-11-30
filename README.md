@@ -47,13 +47,22 @@ El cuerpo de texto usa un CRDT dentro de `texsync-ir`. Las pruebas de `texsync-s
 
 ## Verificación local
 
-Desde la raíz de TeXSync, compila y ejecuta la herramienta local.
+Desde la raíz de TeXSync, ejecuta la herramienta local.
 
 ```text
-dotnet build tools/TeXSync.Tools -c Release /warnaserror
-.\tools\TeXSync.Tools\bin\Release\net10.0\TeXSync.Tools.exe verify
+dotnet run --project tools/TeXSync.Tools -- verify
 ```
 
-La herramienta comprueba la arquitectura, el protocolo generado, Cargo, Clippy, formato, dependencias y las pruebas de WinUI y del ABI. Usa Rust, .NET, `flatc` 25.2.10 y `cargo-deny` ya disponibles. Si alguna herramienta está fuera del PATH, indica su ruta con `--flatc` o `--cargo-deny`.
+La herramienta comprueba la arquitectura, el protocolo generado, Cargo, Clippy, formato, dependencias y las pruebas de WinUI y del ABI. Usa Rust, .NET, `flatc` 25.2.10 y `cargo-deny` ya disponibles. Si alguna herramienta está fuera del PATH, indica su ruta con `--flatc`, `--rustfmt` o `--cargo-deny`. El comando `protocol` también acepta `--flatc` y `--rustfmt`.
+
+`verify` se detiene ante el primer fallo. Con `--continue-on-error` completa las comprobaciones independientes y devuelve un código distinto de cero si alguna falla. Las pruebas de .NET requieren un build Release correcto. Las consultas breves tienen un límite de 30 segundos. La generación y el formato tienen dos minutos, y los builds y las pruebas tienen 15 minutos por subproceso.
+
+Para ejecutar `verify` automáticamente antes de cada push, instala el hook local.
+
+```text
+dotnet run --project tools/TeXSync.Tools -- install-hooks
+```
+
+El instalador usa la ruta de hooks definida por Git y conserva cualquier `pre-push` existente. Funciona desde un worktree vinculado. Los argumentos opcionales `--flatc`, `--rustfmt` y `--cargo-deny` se guardan en el hook si se proporcionan al instalarlo.
 
 La [especificación técnica v1.2](docs/architecture/TeXSync_Arquitectura.tex) está disponible también en [PDF](docs/architecture/TeXSync_Arquitectura.pdf). Consulta [AGENTS.md](AGENTS.md) para las reglas de implementación y el [ADR del FFI v1](docs/adr/ADR-0001-contrato-binario-ffi-v1.md) para la decisión del puente Rust/C#.
