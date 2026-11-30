@@ -50,7 +50,9 @@ public sealed partial class MainWindow
             {
                 pane.SlidePicker.ItemsSource = slides.Select((text, index) =>
                     new SlideThumbnail((index + 1).ToString(), text.Split('\n', 2)[0])).ToArray();
-                pane.SlidePicker.SelectedIndex = Math.Clamp(pane.SelectedSlide, 0, slides.Count - 1);
+                pane.SlidePicker.SelectedIndex = slides.Count == 0
+                    ? -1
+                    : Math.Clamp(pane.SelectedSlide, 0, slides.Count - 1);
                 pane.SelectedSlide = pane.SlidePicker.SelectedIndex;
             }
             finally
@@ -101,6 +103,9 @@ public sealed partial class MainWindow
     {
         if (pane.SlideTexts is not { } slides || pane.SelectedSlide < 0 || pane.SelectedSlide >= slides.Count)
         {
+            pane.SlideStage.Child = null;
+            pane.EditSlideButton.IsEnabled = false;
+            pane.SlideStatus.Text = "Presentación sin diapositivas";
             return;
         }
         var index = pane.SelectedSlide;

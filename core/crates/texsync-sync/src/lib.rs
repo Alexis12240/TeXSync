@@ -86,6 +86,43 @@ mod tests {
     }
 
     #[test]
+    fn academic_anchor_stays_at_the_gap_after_its_character_is_deleted() {
+        use texsync_ir::{AcademicBlock, Formula};
+
+        for (text, deletion, remaining, position) in [
+            ("ABC", 0..1, "BC", 0),
+            ("áBC", 0.."á".len(), "BC", 0),
+            ("áBC", "á".len().."áB".len(), "áC", "á".len()),
+            ("áBC", 0.."áB".len(), "C", 0),
+            ("ABá", 2.."ABá".len(), "AB", 2),
+            ("á", 0.."á".len(), "", 0),
+        ] {
+            let mut author = Document::default();
+            author.set_text(text);
+            let mut editor = author.fork();
+            let formula = AcademicBlock::Equation(Formula::Expression("x".into()));
+            author
+                .insert_academic(deletion.end, formula.clone())
+                .unwrap();
+            let mut local = author.fork();
+            local.replace_text(deletion.clone(), "").unwrap();
+            editor.replace_text(deletion, "").unwrap();
+            let from_author = missing_delta(&mut author, &editor.frontier()).unwrap();
+            let from_editor = missing_delta(&mut editor, &author.frontier()).unwrap();
+            integrate_delta(&mut author, &from_editor).unwrap();
+            integrate_delta(&mut editor, &from_author).unwrap();
+
+            for replica in [&author, &editor, &local] {
+                assert_eq!(replica.text(), remaining);
+                let entry = &replica.academic()[0];
+                assert_eq!(entry.block, formula);
+                assert_eq!(entry.position, position, "after editing {text:?}");
+            }
+            assert_eq!(author.frontier(), editor.frontier());
+        }
+    }
+
+    #[test]
     fn corrupt_or_foreign_changes_leave_the_replica_unchanged() {
         let mut a = Document::default();
         a.set_text("propio");

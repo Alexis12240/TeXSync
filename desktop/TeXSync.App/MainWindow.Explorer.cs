@@ -128,7 +128,12 @@ public sealed partial class MainWindow
         {
             ApplyLayout(LayoutMode.Split);
         }
-        var element = document.ReadAcademicElements()[index];
+        var elements = document.ReadAcademicElements();
+        if (index < 0 || index >= elements.Count)
+        {
+            return;
+        }
+        var element = elements[index];
         var text = Encoding.UTF8.GetBytes(WithLf(LeftPane.Editor.Text));
         var byteOffset = (int)Math.Min(element.TextPosition, (uint)text.Length);
         var offset = Encoding.UTF8.GetCharCount(text.AsSpan(0, byteOffset));

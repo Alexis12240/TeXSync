@@ -341,7 +341,10 @@ impl LineBuilder<'_> {
         overlays: &mut Vec<(usize, Line)>,
         placements: &mut Vec<TableCell>,
     ) {
-        let width = (PAGE_WIDTH - 2.0 * MARGIN) / table[0].len() as f32;
+        let Some(columns) = table.first().map(Vec::len).filter(|columns| *columns > 0) else {
+            return;
+        };
+        let width = (PAGE_WIDTH - 2.0 * MARGIN) / columns as f32;
         for (row_number, row) in table.iter().enumerate() {
             let cells = row
                 .iter()
@@ -542,6 +545,32 @@ fn invalid(message: &'static str) -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ignores_empty_tables_when_laying_out_text() {
+        let layout = layout_pdf(
+            "Texto",
+            &[
+                (
+                    0,
+                    PageBlock::Table {
+                        asset: 0,
+                        rows: &[],
+                    },
+                ),
+                (
+                    0,
+                    PageBlock::Table {
+                        asset: 1,
+                        rows: &[Vec::new()],
+                    },
+                ),
+            ],
+        )
+        .unwrap();
+        assert_eq!(layout.cells(0).count(), 0);
+        assert_eq!(layout.lines[0].text, "Texto");
+    }
 
     #[test]
     fn wraps_and_paginates_with_valid_source_ranges() {

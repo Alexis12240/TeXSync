@@ -172,10 +172,10 @@ public sealed partial class MainWindow
             body.Children.Add(new Image { Source = source, MaxWidth = 240 * scale, MaxHeight = 130 * scale,
                 HorizontalAlignment = alignment });
         }
-        if (element is AcademicElement.Table table)
+        if (element is AcademicElement.Table table && table.Rows is [var firstRow, ..])
         {
             var grid = new Grid();
-            foreach (var _ in table.Rows[0])
+            foreach (var _ in firstRow)
             {
                 grid.ColumnDefinitions.Add(new ColumnDefinition());
             }
@@ -265,7 +265,7 @@ public sealed partial class MainWindow
         AcademicElement.Equation equation => ("Ecuación", equation.Expression),
         AcademicElement.Fraction fraction => ("Fracción", $"({fraction.Numerator}) / ({fraction.Denominator})"),
         AcademicElement.SquareRoot root => ("Raíz", $"√({root.Radicand})"),
-        AcademicElement.Table table => ("Tabla", $"{table.Rows.Count} filas · {table.Rows[0].Count} columnas"),
+        AcademicElement.Table table => ("Tabla", $"{table.Rows.Count} filas · {table.Rows.FirstOrDefault()?.Count ?? 0} columnas"),
         AcademicElement.Citation citation => ("Cita", string.Join(" · ",
             new[] { $"{citation.Author} ({citation.Year})", citation.Title, citation.Publication, citation.Identifier }
                 .Where(part => part.Length > 0))),

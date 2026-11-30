@@ -548,6 +548,8 @@ public sealed partial class MainWindow : Window
         foreach (var pane in panes)
         {
             pane.PdfCanvas.RemoveFromVisualTree();
+            pane.PreviousCanvas.RemoveFromVisualTree();
+            pane.NextCanvas.RemoveFromVisualTree();
         }
         textFormat.Dispose();
         document.Dispose();

@@ -1,8 +1,9 @@
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Cursor, MoveCursor, ObjId, ObjType, ReadDoc, ScalarValue, Value};
 
+use crate::math::format_math_label;
 use crate::math::valid_math_tree;
-use crate::{Document, InvalidDelta, MathAtom, math_label};
+use crate::{Document, InvalidDelta, MathAtom};
 
 pub(super) const CONTENT: &str = "academic_content";
 pub const MAX_ITEMS: usize = 128;
@@ -677,7 +678,29 @@ fn resolve_anchor(
                 .get_cursor_position(body, anchor, None)
                 .map_err(|_| InvalidDelta)?;
             let suffix = text.get(left..).ok_or(InvalidDelta)?;
-            Ok(left + suffix.chars().next().map_or(0, char::len_utf8))
+            let Some(first) = suffix.chars().next() else {
+                return Ok(left);
+            };
+            if left == 0 {
+                let visible = engine
+                    .get_cursor_moving(body, left, None, MoveCursor::Before)
+                    .map_err(|_| InvalidDelta)?;
+                if visible != *anchor {
+                    // Before resolves to zero both for a surviving first character and for a
+                    // deletion with no predecessor. After distinguishes the original boundary.
+                    let encoded = anchor.to_string();
+                    if let Some(operation) = encoded.strip_prefix('-') {
+                        let after = Cursor::try_from(operation).map_err(|_| InvalidDelta)?;
+                        let boundary = engine
+                            .get_cursor_position(body, &after, None)
+                            .map_err(|_| InvalidDelta)?;
+                        if boundary == 0 {
+                            return Ok(0);
+                        }
+                    }
+                }
+            }
+            Ok(left + first.len_utf8())
         }
     }
 }
@@ -726,7 +749,7 @@ fn formula_fields(formula: Formula) -> (&'static str, Vec<(&'static str, String)
 }
 
 fn compatibility_label(atoms: &[MathAtom]) -> String {
-    math_label(atoms)
+    format_math_label(atoms, false)
         .chars()
         .map(|c| match c {
             'ₚ' => 'p',

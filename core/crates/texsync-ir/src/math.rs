@@ -44,36 +44,46 @@ pub(crate) fn valid_math_tree(atoms: &[MathAtom]) -> bool {
 
 /// Describes a formula on surfaces that only receive a linear text label.
 pub fn math_label(atoms: &[MathAtom]) -> String {
-    fn append(text: &mut String, atoms: &[MathAtom]) {
+    format_math_label(atoms, true)
+}
+
+// Persisted formula expressions keep the original linear label for older readers.
+pub(super) fn format_math_label(atoms: &[MathAtom], distinguish_scripts: bool) -> String {
+    fn append(text: &mut String, atoms: &[MathAtom], distinguish_scripts: bool) {
         for atom in atoms {
             match atom {
                 MathAtom::Symbol(c) => text.push(*c),
-                MathAtom::Group(items) => append(text, items),
+                MathAtom::Group(items) => append(text, items, distinguish_scripts),
                 MathAtom::Fraction(top, bottom) => {
                     text.push('(');
-                    append(text, top);
+                    append(text, top, distinguish_scripts);
                     text.push_str(")/(");
-                    append(text, bottom);
+                    append(text, bottom, distinguish_scripts);
                     text.push(')');
                 }
                 MathAtom::Root(items) => {
                     text.push_str("√(");
-                    append(text, items);
+                    append(text, items, distinguish_scripts);
                     text.push(')');
                 }
                 MathAtom::Script { base, lower, upper } => {
-                    append(text, std::slice::from_ref(base.as_ref()));
-                    for (items, digits) in
-                        [(lower, crate::SUBSCRIPTS), (upper, crate::SUPERSCRIPTS)]
-                    {
+                    append(
+                        text,
+                        std::slice::from_ref(base.as_ref()),
+                        distinguish_scripts,
+                    );
+                    for (items, digits, marker) in [
+                        (lower, crate::SUBSCRIPTS, '_'),
+                        (upper, crate::SUPERSCRIPTS, '^'),
+                    ] {
                         if let Some(items) = items {
                             if let [MathAtom::Symbol(c)] = items.as_slice() {
                                 let script = c
                                     .to_digit(10)
                                     .and_then(|n| digits.chars().nth(n as usize))
-                                    .or_else(|| match (digits == crate::SUBSCRIPTS, c) {
-                                        (true, 'p') => Some('ₚ'),
-                                        (true, 'i') => Some('ᵢ'),
+                                    .or(match (marker, c) {
+                                        ('_', 'p') => Some('ₚ'),
+                                        ('_', 'i') => Some('ᵢ'),
                                         _ => None,
                                     });
                                 if let Some(script) = script {
@@ -81,8 +91,11 @@ pub fn math_label(atoms: &[MathAtom]) -> String {
                                     continue;
                                 }
                             }
+                            if distinguish_scripts {
+                                text.push(marker);
+                            }
                             text.push('[');
-                            append(text, items);
+                            append(text, items, distinguish_scripts);
                             text.push(']');
                         }
                     }
@@ -91,6 +104,38 @@ pub fn math_label(atoms: &[MathAtom]) -> String {
         }
     }
     let mut text = String::new();
-    append(&mut text, atoms);
+    append(&mut text, atoms, distinguish_scripts);
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn distinguishes_complex_scripts_without_changing_persisted_labels() {
+        let base = Box::new(MathAtom::Symbol('x'));
+        let items = vec![MathAtom::Symbol('a'), MathAtom::Symbol('b')];
+        let lower = MathAtom::Script {
+            base: base.clone(),
+            lower: Some(items.clone()),
+            upper: None,
+        };
+        let upper = MathAtom::Script {
+            base: base.clone(),
+            lower: None,
+            upper: Some(items),
+        };
+        assert_eq!(math_label(std::slice::from_ref(&lower)), "x_[ab]");
+        assert_eq!(math_label(std::slice::from_ref(&upper)), "x^[ab]");
+        assert_eq!(format_math_label(&[lower, upper], false), "x[ab]x[ab]");
+        assert_eq!(
+            math_label(&[MathAtom::Script {
+                base,
+                lower: Some(vec![MathAtom::Symbol('i')]),
+                upper: Some(vec![MathAtom::Symbol('2')]),
+            }]),
+            "xᵢ²"
+        );
+    }
 }
