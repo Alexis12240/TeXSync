@@ -808,3 +808,28 @@ fn bytes(engine: &AutoCommit, entry: &ObjId, key: &str) -> Result<Vec<u8>, Inval
         _ => Err(InvalidDelta),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn anchor_distinguishes_a_live_first_character_from_its_deleted_boundary() {
+        let mut document = Document::default();
+        document.set_text("áβC");
+        let position = "á".len();
+        let anchor =
+            make_anchor(&document.engine, &document.body, document.text(), position).unwrap();
+        assert_eq!(
+            resolve_anchor(&document.engine, &document.body, &anchor, document.text()),
+            Ok(position)
+        );
+
+        assert!(document.replace_text(0..position, "").is_some());
+        assert_eq!(document.text(), "βC");
+        assert_eq!(
+            resolve_anchor(&document.engine, &document.body, &anchor, document.text()),
+            Ok(0)
+        );
+    }
+}

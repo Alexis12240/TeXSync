@@ -141,7 +141,9 @@ fn fraction(
     let mut line = rule(top.width.max(bottom.width) + size * 0.18, size, measure);
     let baseline = -size * 0.27;
     // The horizontal glyph sits above its own baseline.
-    line.runs[0].baseline = baseline + size * 0.31;
+    if let Some(bar) = line.runs.first_mut() {
+        bar.baseline = baseline + size * 0.31;
+    }
     let top_y = baseline - size * 0.13 - top.descent;
     let bottom_y = baseline + size * 0.13 + bottom.ascent;
     let top_x = (line.width - top.width) / 2.0;
@@ -159,4 +161,47 @@ fn root(body: MathDisplay, size: f32, measure: &impl Fn(&str, f32) -> f32) -> Ma
     stem.place(body, x, 0.0);
     stem.place(bar, x, bar_y);
     stem
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn measure(text: &str, size: f32) -> f32 {
+        text.chars().count() as f32 * size
+    }
+
+    #[test]
+    fn fraction_places_text_on_opposite_sides_of_the_rule() {
+        let display = arrange_formula(
+            &Formula::Fraction {
+                numerator: "12".into(),
+                denominator: "3".into(),
+            },
+            12.0,
+            &measure,
+        );
+        let [bar, top, bottom] = display.runs.as_slice() else {
+            panic!("expected the rule, numerator and denominator");
+        };
+        assert!(bar.text.chars().all(|glyph| glyph == '─'));
+        assert_eq!((top.text.as_str(), bottom.text.as_str()), ("12", "3"));
+        assert!(top.baseline < bar.baseline && bar.baseline < bottom.baseline);
+        assert!(top.x < bottom.x);
+    }
+
+    #[test]
+    fn empty_composition_and_empty_fraction_operands_are_safe() {
+        let empty = arrange_formula(&Formula::Composition(Vec::new()), 12.0, &measure);
+        assert!(empty.runs.is_empty());
+        assert_eq!(empty.width, 0.0);
+
+        let fraction = Formula::Composition(vec![MathAtom::Fraction(Vec::new(), Vec::new())]);
+        let display = arrange_formula(&fraction, 12.0, &measure);
+        let [bar] = display.runs.as_slice() else {
+            panic!("expected only the fraction rule");
+        };
+        assert_eq!(bar.text, "─");
+        assert!(display.width > 0.0);
+    }
 }
