@@ -180,7 +180,7 @@ table RecentList { entries:[RecentProject] (required); }
 
 union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile, EditTableCell, LocateSource, SourceLocation, InsertSourceBlock, AlignFigure, ReplaceSourceLine, ManageLatexEngine, LatexEngineResult, ReanchorFigure }
 
-table Message (fs_serializer:"Lazy") {
+table Message (fs_serializer:"Greedy") {
   payload:Payload (required);
 }
 

@@ -267,7 +267,7 @@ Entre WPF y WinUI 3, se selecciona oficialmente \textbf{WinUI 3 (Windows App SDK
 
 \subsection{Contrato Binario Inicial FFI v1 (\texttt{texsync-ffi})}
 
-Para eliminar cualquier ambigüedad en la Fase 1, la frontera FFI entre \texttt{TeXSync.Interop} (C\#) y \texttt{texsync-ffi} (Rust) fija una ABI C estable con serialización binaria \textbf{FlatBuffers} (lectura \textit{zero-copy} sin deserializar objetos intermedios) y gestión explícita de propiedad de memoria:
+La frontera FFI entre \texttt{TeXSync.Interop} (C\#) y \texttt{texsync-ffi} (Rust) fija una ABI C estable con serialización binaria \textbf{FlatBuffers} y gestión explícita de propiedad de memoria. Interop lee el búfer nativo y materializa la respuesta en memoria administrada antes de liberarlo.
 
 \begin{table}[!htbp]
   \centering

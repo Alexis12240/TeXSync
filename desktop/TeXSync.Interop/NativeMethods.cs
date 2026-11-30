@@ -3,20 +3,6 @@ using Microsoft.Win32.SafeHandles;
 
 namespace TeXSync.Interop;
 
-internal enum TsResultCode : uint
-{
-    Ok = 0,
-    InvalidArg = 1,
-    InternalError = 2,
-    NotImplemented = 3,
-    IoError = 4,
-    InvalidDocument = 5,
-    UnsupportedGlyph = 6,
-    StaleRevision = 7,
-    InvalidAcademicContent = 8,
-    AcademicExportRequiresLatex = 9,
-}
-
 [StructLayout(LayoutKind.Sequential)]
 internal readonly struct TsByteSlice
 {

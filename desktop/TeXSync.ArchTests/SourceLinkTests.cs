@@ -35,7 +35,8 @@ public sealed class SourceLinkTests
         Assert.True(Assert.Single(document.RenderPdfPage(0).Figures).X < center);
         document.ApplyLatex(left.Revision, left.Source.Replace(@"\raggedright", @"\raggedleft"));
         Assert.True(Assert.Single(document.RenderPdfPage(0).Figures).X > center);
-        Assert.Throws<InvalidOperationException>(() => document.LocateLatex(origin.Revision, asset: 0));
+        Assert.Equal(TsResultCode.StaleRevision,
+            Assert.Throws<TeXSyncNativeException>(() => document.LocateLatex(origin.Revision, asset: 0)).ResultCode);
     }
 
     [Fact]

@@ -18,8 +18,8 @@ public sealed class DocumentSurfaceTests
         Assert.Equal(initial.Revision, document.ReadPresentation().Revision);
         Assert.Equal("Uno (α)\nDetalles\n\nSegundo\nMás texto\n\nTres",
             document.EditPresentationSlide(initial.Revision, 1, "Segundo\r\nMás texto"));
-        Assert.Throws<InvalidOperationException>(() =>
-            document.EditPresentationSlide(initial.Revision, 0, "Revisión anterior"));
+        Assert.Equal(TsResultCode.StaleRevision,
+            Assert.Throws<TeXSyncNativeException>(() => document.EditPresentationSlide(initial.Revision, 0, "Revisión anterior")).ResultCode);
 
         var directory = Directory.CreateTempSubdirectory("texsync-slides-");
         try

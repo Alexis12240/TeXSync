@@ -42,7 +42,8 @@ public sealed class AcademicTests
             Assert.Contains(@"\sqrt{y^{3}}", source);
             Assert.Contains(@"\caption{Curva 100\%}", source);
 
-            Assert.Throws<InvalidOperationException>(() => document.InsertEquation("", @"\input"));
+            Assert.Equal(TsResultCode.InvalidAcademicContent,
+                Assert.Throws<TeXSyncNativeException>(() => document.InsertEquation("", @"\input")).ResultCode);
             Assert.Equal(5, document.ReadAcademicElements().Count);
 
             var archivePath = Path.Combine(directory.FullName, "proyecto.zip");

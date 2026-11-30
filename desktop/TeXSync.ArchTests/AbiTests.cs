@@ -33,6 +33,31 @@ public sealed class AbiTests
     }
 
     [Fact]
+    public void LargeRequestsAndResponseSnapshotsSurviveSubsequentCalls()
+    {
+        var text = new string('á', 48 * 1024);
+        var png = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAAQSURBVBhXY2Bg6P7PgBUAACQMAYuLa9I5AAAAAElFTkSuQmCC");
+        RenderedDocument earlier;
+        AcademicElement.Figure figure;
+        using (var document = new DocumentSession())
+        {
+            document.SetText(text);
+            earlier = document.Render(400);
+            document.SetText("Figura");
+            document.InsertClipboardFigure(0, png);
+            figure = Assert.IsType<AcademicElement.Figure>(Assert.Single(document.ReadAcademicElements()));
+            var nextRead = Assert.IsType<AcademicElement.Figure>(Assert.Single(document.ReadAcademicElements()));
+            nextRead.Image[0] ^= 0xff;
+            document.RemoveAcademicElement(0);
+            Assert.Empty(document.ReadAcademicElements());
+            Assert.Equal("Figura", document.Render(400).Text);
+        }
+        Assert.Equal(text, earlier.Text);
+        Assert.Equal(png, figure.Image);
+    }
+
+    [Fact]
     public void ManagedWordWorkflowRoundTripsWithoutChangingTheSource()
     {
         var directory = Directory.CreateTempSubdirectory("texsync-docx-");
@@ -67,7 +92,8 @@ public sealed class AbiTests
             File.WriteAllText(path, "archivo inválido");
             using var document = new DocumentSession();
             document.SetText("texto que debe conservarse");
-            Assert.Throws<InvalidOperationException>(() => document.ImportOfficeText(path));
+            Assert.Equal(TsResultCode.InvalidDocument,
+                Assert.Throws<TeXSyncNativeException>(() => document.ImportOfficeText(path)).ResultCode);
             Assert.Equal(new RenderedDocument(1, "texto que debe conservarse", 24, 24, 352), document.Render(400));
         }
         finally

@@ -98,7 +98,8 @@ public sealed class PdfTests
         Assert.NotNull(hit);
         Assert.Equal("Página inicial", hit.Value.Text);
         Assert.StartsWith("Línea corregida\n", document.ReplacePdfText(hit.Value, "Línea corregida"));
-        Assert.Throws<InvalidOperationException>(() => document.ReplacePdfText(hit.Value, "Edición anterior"));
+        Assert.Equal(TsResultCode.StaleRevision,
+            Assert.Throws<TeXSyncNativeException>(() => document.ReplacePdfText(hit.Value, "Edición anterior")).ResultCode);
 
         var changed = document.RenderPdfPage(0);
         Assert.Equal("Línea corregida", changed.Rows[0].Text);
@@ -136,7 +137,8 @@ public sealed class PdfTests
             var previous = File.ReadAllBytes(output);
 
             document.SetText("Carácter sin fuente: 🐢");
-            Assert.Throws<InvalidOperationException>(() => document.SaveDocument(output));
+            Assert.Equal(TsResultCode.UnsupportedGlyph,
+                Assert.Throws<TeXSyncNativeException>(() => document.SaveDocument(output)).ResultCode);
             Assert.Equal(previous, File.ReadAllBytes(output));
         }
         finally

@@ -24,7 +24,8 @@ public sealed class ProjectFolderTests
             var asset = Path.Combine(path, "figuras", "figura-1.png");
             Assert.Equal(source, File.ReadAllBytes(asset));
             Assert.Contains("figuras/figura-1.png", File.ReadAllText(Path.Combine(path, "documento.tex")));
-            Assert.Throws<InvalidOperationException>(() => document.SaveProject(path, "Otro", createWorkspace: true));
+            Assert.Equal(TsResultCode.IoError,
+                Assert.Throws<TeXSyncNativeException>(() => document.SaveProject(path, "Otro", createWorkspace: true)).ResultCode);
 
             using var opened = new DocumentSession();
             Assert.Equal("Proyecto", opened.OpenProject(path).Title);

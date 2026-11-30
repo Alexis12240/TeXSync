@@ -47,7 +47,8 @@ public sealed class OfficeContentTests
             Assert.Single(page.Figures);
             var cell = Assert.Single(page.Cells, cell => cell is { Row: 0, Column: 0 });
             var edited = document.EditCell(page.Revision, cell.Asset, 0, 0, "Fecha límite\nDiciembre");
-            Assert.Throws<InvalidOperationException>(() => document.EditCell(page.Revision, cell.Asset, 0, 0, "Viejo"));
+            Assert.Equal(TsResultCode.StaleRevision,
+                Assert.Throws<TeXSyncNativeException>(() => document.EditCell(page.Revision, cell.Asset, 0, 0, "Viejo")).ResultCode);
             Assert.Contains(@"\shortstack[l]{Fecha límite\\Diciembre} & Actividad", document.GetLatexSource());
             document.ApplyLatex(edited.Revision, document.GetLatexSource());
             Assert.Equal("Fecha límite\nDiciembre", Assert.Single(document.ReadAcademicElements().OfType<AcademicElement.Table>()).Rows[0][0]);

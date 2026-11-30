@@ -157,7 +157,7 @@ public sealed partial class DocumentSession
             var elements = content.Entries.Select(entry => (entry.Kind switch
             {
                 AcademicKind.Figure => (AcademicElement)new AcademicElement.Figure(entry.Primary,
-                    entry.Image?.ToArray() ?? throw UnexpectedPayload())
+                    entry.Image is { } image ? TakeResponseBytes(image) : throw UnexpectedPayload())
                 {
                     LatexPath = entry.LatexPath ?? "",
                     Alignment = entry.FigureAlignment switch

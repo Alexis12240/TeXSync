@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
 using FlatSharp;
 using TeXSync.Protocol;
 
@@ -93,18 +94,8 @@ public sealed partial class DocumentSession : IDisposable
             ? read(change)
             : throw UnexpectedPayload());
 
-    private unsafe T DispatchPayload<T>(Payload payload, Func<Payload, T> read)
-    {
-        var request = Serialize(payload);
-        lock (gate)
-        {
-            fixed (byte* command = request)
-            {
-                var status = NativeMethods.ts_doc_dispatch(document, command, (nuint)request.Length, out var output);
-                return ReadResponse(status, output, read);
-            }
-        }
-    }
+    private T DispatchPayload<T>(Payload payload, Func<Payload, T> read) =>
+        SendRequest(payload, read);
 
     public RenderedDocument Render(float width)
     {
@@ -148,22 +139,10 @@ public sealed partial class DocumentSession : IDisposable
         }
     }
 
-    private unsafe T RenderFrame<T>(Viewport viewport, Func<DisplayList, T> read)
-    {
-        var request = Serialize(new Payload(viewport));
-        lock (gate)
-        {
-            fixed (byte* pointer = request)
-            {
-                var slice = new TsByteSlice((nint)pointer, (nuint)request.Length);
-                var status = NativeMethods.ts_doc_render(document, in slice, out var output);
-                return ReadResponse(status, output, payload =>
-                    payload.TryGet(out DisplayList? frame)
-                        ? read(frame)
-                        : throw UnexpectedPayload());
-            }
-        }
-    }
+    private T RenderFrame<T>(Viewport viewport, Func<DisplayList, T> read) =>
+        SendRequest(new Payload(viewport), payload => payload.TryGet(out DisplayList? frame)
+            ? read(frame)
+            : throw UnexpectedPayload(), render: true);
 
     public void Dispose()
     {
@@ -173,43 +152,69 @@ public sealed partial class DocumentSession : IDisposable
         }
     }
 
-    private static Span<byte> Serialize(Payload payload)
+    private unsafe T SendRequest<T>(Payload payload, Func<Payload, T> read, bool render = false)
     {
         var message = new Message { Payload = payload };
-        var bytes = new byte[Message.Serializer.GetMaxSize(message)];
-        var length = Message.Serializer.Write(bytes, message);
-        return bytes.AsSpan(0, length);
+        var capacity = Message.Serializer.GetMaxSize(message);
+        var bytes = ArrayPool<byte>.Shared.Rent(capacity);
+        try
+        {
+            var request = bytes.AsSpan(0, capacity);
+            request.Clear();
+            var length = (nuint)Message.Serializer.Write(request, message);
+            lock (gate)
+            {
+                TsResultCode status;
+                TsByteSlice output;
+                fixed (byte* pointer = request)
+                {
+                    if (render)
+                    {
+                        var viewport = new TsByteSlice((nint)pointer, length);
+                        status = NativeMethods.ts_doc_render(document, in viewport, out output);
+                    }
+                    else
+                    {
+                        status = NativeMethods.ts_doc_dispatch(document, pointer, length, out output);
+                    }
+                }
+                return ReadResponse(status, output, read);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(bytes, clearArray: true);
+        }
     }
 
     private static T ReadResponse<T>(TsResultCode status, TsByteSlice output, Func<Payload, T> read)
     {
-        using var buffer = new NativeBuffer(output);
-        if (status != TsResultCode.Ok)
+        Payload payload;
+        using (var buffer = new NativeBuffer(output))
         {
-            throw new InvalidOperationException(status switch
+            if (status != TsResultCode.Ok)
             {
-                TsResultCode.IoError => "No se pudo acceder al archivo. Comprueba los permisos y si está abierto en otra aplicación.",
-                TsResultCode.InvalidDocument => "El formato, contenido o tamaño del documento supera los límites del editor.",
-                TsResultCode.UnsupportedGlyph => "Hay caracteres que la fuente de PDF no puede dibujar.",
-                TsResultCode.StaleRevision => "El documento cambió. Vuelve a abrir la edición desde la versión actual.",
-                TsResultCode.InvalidAcademicContent => "Revisa los datos y el formato del elemento. Las imágenes admiten PNG y JPEG de hasta 8 MB.",
-                TsResultCode.AcademicExportRequiresLatex => "Exporta como Proyecto LaTeX para conservar figuras, ecuaciones y citas.",
-                _ => $"El núcleo devolvió el código {(uint)status}."
-            });
-        }
+                throw new TeXSyncNativeException(status);
+            }
+            if (output.Pointer == 0 || output.Length < 8 || output.Length > int.MaxValue ||
+                !buffer.GetSpan()[4..8].SequenceEqual("TSV1"u8))
+            {
+                throw new InvalidOperationException("El núcleo devolvió un mensaje inválido.");
+            }
 
-        if (output.Pointer == 0 || output.Length < 8 || !buffer.GetSpan()[4..8].SequenceEqual("TSV1"u8))
-        {
-            throw new InvalidOperationException("El núcleo devolvió un mensaje inválido.");
+            // Only the Greedy reader is generated. Its payload owns all deserialized data.
+            payload = Message.Serializer.Parse((ReadOnlyMemory<byte>)buffer.Memory).Payload;
         }
-
-        // Complete the lazy read before Rust releases the memory.
-        var message = Message.Serializer.Parse((ReadOnlyMemory<byte>)buffer.Memory);
-        return read(message.Payload);
+        return read(payload);
     }
 
     private static InvalidOperationException UnexpectedPayload() =>
         new("El núcleo devolvió un tipo de mensaje inesperado.");
+
+    // Greedy gives each byte vector its own managed array. Reuse it when it is the full vector.
+    private static byte[] TakeResponseBytes(ReadOnlyMemory<byte> bytes) =>
+        MemoryMarshal.TryGetArray(bytes, out var segment) && segment.Array is { } array &&
+        segment.Offset == 0 && segment.Count == array.Length ? array : bytes.ToArray();
 
     private sealed unsafe class NativeBuffer(TsByteSlice slice) : MemoryManager<byte>
     {
@@ -231,8 +236,12 @@ public sealed partial class DocumentSession : IDisposable
 
         protected override void Dispose(bool disposing)
         {
-            NativeMethods.ts_buffer_free(buffer);
+            var released = buffer;
             buffer = default;
+            if (released.Pointer != 0)
+            {
+                NativeMethods.ts_buffer_free(released);
+            }
         }
     }
 }

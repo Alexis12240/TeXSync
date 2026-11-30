@@ -22,7 +22,9 @@ Las pruebas de contrato deben verificar la interoperabilidad de los mensajes y l
 
 El [esquema canónico](../../core/crates/texsync-ffi/schema/contract.fbs) usa el identificador `TSV1`. `ts_doc_dispatch` recibe bytes de un `EditCommand` y devuelve un `ChangeEvent` con la revisión. `ts_doc_render` recibe un puntero a un `TsByteSlice` de entrada que contiene un `Viewport` y devuelve un `DisplayList` para Win2D. El ancho del viewport y la geometría de salida se expresan en píxeles independientes del dispositivo.
 
-Los punteros de entrada se prestan durante la llamada. El llamante aporta el almacenamiento de la estructura de salida. El núcleo rellena el puntero y el tamaño del búfer cuando tiene éxito y deja la salida vacía al devolver un error. Interop serializa las llamadas por documento, lee el FlatBuffer de salida directamente desde la memoria nativa y materializa los valores que consume WinUI antes de devolver el búfer a Rust.
+Los punteros de entrada se prestan durante la llamada. El llamante aporta el almacenamiento de la estructura de salida. El núcleo rellena el puntero y el tamaño del búfer cuando tiene éxito y deja la salida vacía al devolver un error. Interop serializa las llamadas por documento. Los comandos y viewports comparten la serialización mediante `ArrayPool<byte>`. Solo se prestan los bytes escritos y el búfer se limpia al devolverlo.
+
+FlatSharp usa el lector `Greedy` para materializar la respuesta desde la memoria nativa antes de liberarla. WinUI consume tipos administrados de Interop con datos propios. Los códigos de error de Rust se exponen como `TeXSyncNativeException.ResultCode`. La excepción deriva de `InvalidOperationException` y conserva los mensajes existentes. Los diagnósticos que llegan en una respuesta válida siguen usando `InvalidOperationException`. El modo de lectura cambia en C# y conserva la representación binaria `TSV1` y las firmas nativas.
 
 ### Concurrencia y vida del handle
 

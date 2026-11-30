@@ -21,7 +21,8 @@ public sealed class FigureAnchorTests
             document.InsertFigure("", file, "Figura estable");
             var page = document.RenderPdfPage(0);
             var asset = Assert.Single(page.Figures).Asset;
-            Assert.Throws<InvalidOperationException>(() => document.MoveFigure(page, asset, -8, 80));
+            Assert.Equal(TsResultCode.InvalidArg,
+                Assert.Throws<TeXSyncNativeException>(() => document.MoveFigure(page, asset, -8, 80)).ResultCode);
             Assert.Equal(page.Revision, document.MoveFigure(page, asset, page.Width / 2, 10));
 
             var moved = document.MoveFigure(page, asset, page.Width / 2, page.Height - 10);
@@ -29,7 +30,8 @@ public sealed class FigureAnchorTests
             Assert.Equal(moved, revision);
             Assert.True(source.IndexOf("Final.", StringComparison.Ordinal) <
                 source.IndexOf(@"\begin{figure}", StringComparison.Ordinal));
-            Assert.Throws<InvalidOperationException>(() => document.MoveFigure(page, asset, 100, 160));
+            Assert.Equal(TsResultCode.StaleRevision,
+                Assert.Throws<TeXSyncNativeException>(() => document.MoveFigure(page, asset, 100, 160)).ResultCode);
             Assert.True(Assert.Single(document.RenderPdfPage(0).Figures).Y > Assert.Single(page.Figures).Y);
 
             document.InsertEquation("Inicio.", "x = 1");

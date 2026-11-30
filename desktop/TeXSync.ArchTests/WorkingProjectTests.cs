@@ -103,15 +103,18 @@ public sealed class WorkingProjectTests
             using var document = new DocumentSession();
             document.SetText("Texto activo");
             var before = document.ReadLatexSource();
-            Assert.Throws<InvalidOperationException>(() => document.OpenProject(path));
+            Assert.Equal(TsResultCode.InvalidDocument,
+                Assert.Throws<TeXSyncNativeException>(() => document.OpenProject(path)).ResultCode);
             Assert.Equal(before, document.ReadLatexSource());
             document.SaveProject(path, "Original");
             var bytes = File.ReadAllBytes(path);
-            Assert.Throws<InvalidOperationException>(() => document.SaveProject(path, "título\ninválido"));
+            Assert.Equal(TsResultCode.InvalidDocument,
+                Assert.Throws<TeXSyncNativeException>(() => document.SaveProject(path, "título\ninválido")).ResultCode);
             Assert.Equal(bytes, File.ReadAllBytes(path));
             document.SetText("Otra versión");
             document.OpenProject(path);
-            Assert.Throws<InvalidOperationException>(() => document.ApplyLatex(before.Revision, before.Source));
+            Assert.Equal(TsResultCode.StaleRevision,
+                Assert.Throws<TeXSyncNativeException>(() => document.ApplyLatex(before.Revision, before.Source)).ResultCode);
             Assert.Equal("Texto activo", document.Render(400).Text);
         }
         finally
@@ -147,7 +150,8 @@ public sealed class WorkingProjectTests
         Assert.Equal(applied, document.ReadLatexSource());
 
         document.SetText("Cambio posterior.");
-        Assert.Throws<InvalidOperationException>(() => document.ApplyLatex(applied.Revision, applied.Source));
+        Assert.Equal(TsResultCode.StaleRevision,
+            Assert.Throws<TeXSyncNativeException>(() => document.ApplyLatex(applied.Revision, applied.Source)).ResultCode);
         Assert.Equal("Cambio posterior.", document.Render(400).Text);
     }
 }

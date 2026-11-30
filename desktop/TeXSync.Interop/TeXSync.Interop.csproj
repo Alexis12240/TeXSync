@@ -16,7 +16,7 @@
           Inputs="$(ProtocolSchema);$(ProtocolCompiler);$(MSBuildProjectFullPath)"
           Outputs="$(IntermediateOutputPath)FlatSharp.generated.cs">
     <MakeDir Directories="$(IntermediateOutputPath)" />
-    <Exec Command="dotnet exec --roll-forward Major &quot;$(ProtocolCompiler)&quot; --input &quot;$(ProtocolSchema)&quot; --output &quot;$(IntermediateOutputPath).&quot; --nullable-warnings true --deserializers Lazy" />
+    <Exec Command="dotnet exec --roll-forward Major &quot;$(ProtocolCompiler)&quot; --input &quot;$(ProtocolSchema)&quot; --output &quot;$(IntermediateOutputPath).&quot; --nullable-warnings true --deserializers Greedy" />
     <ItemGroup>
       <Compile Include="$(IntermediateOutputPath)FlatSharp.generated.cs" />
     </ItemGroup>

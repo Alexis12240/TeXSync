@@ -29,7 +29,7 @@ public sealed partial class DocumentSession
             {
                 throw UnexpectedPayload();
             }
-            return new LatexCompilation(compilation.Pdf?.ToArray(), compilation.Detail,
+            return new LatexCompilation(compilation.Pdf is { } pdf ? TakeResponseBytes(pdf) : null, compilation.Detail,
                 compilation.Positions?.Select(point => new LatexSourcePosition(point.Page, point.Line, point.X, point.Y)).ToArray() ?? [],
                 compilation.PackageFile, compilation.NeedsLuaConsent);
         });
