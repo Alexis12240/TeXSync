@@ -9,4 +9,7 @@
 - **`Tray/TeXSync-Tray-Dark.ico`** y **`Tray-Dark-*.png`**: Monograma `TS` en grafito oscuro (`#18181B`) para barra de tareas en modo claro.
 
 ## 3. Tipo de Archivo `.tsync` (Explorador de Windows)
-- **`FileType/TeXSyncDocument.ico`** y **`TsyncDocument-*.png`**: Hoja editorial blanca con franja lateral y monograma `TS` en azul oficial `#1E40AF`, usado por el Explorador de Windows. Al iniciar la versión sin empaquetar, TeXSync registra el tipo para el usuario actual y respeta cualquier aplicación predeterminada existente.
+- El icono de documento se mantiene en el proyecto WinUI. El build y la publicación lo copian a `Assets/TeXSyncDocument.ico`, la ruta que usa la asociación de Windows. [TeXSyncDocument.ico](../desktop/TeXSync.App/Assets/Formats/ico/TeXSyncDocument.ico)
+- Las imágenes `FileType/TsyncDocument-*.png` conservan la hoja editorial blanca con franja lateral y monograma `TS` en azul oficial `#1E40AF`.
+
+Al iniciar la versión sin empaquetar, TeXSync registra el tipo para el usuario actual y respeta cualquier aplicación predeterminada existente.
