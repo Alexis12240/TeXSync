@@ -7,7 +7,7 @@ use std::{io, ptr, slice};
 
 use flatbuffers::FlatBufferBuilder;
 use texsync_io::OfficeFormat;
-use texsync_ir::Document;
+use texsync_ir::{AcademicBlock, Document};
 
 mod academic;
 #[allow(warnings, clippy::all, unsafe_op_in_unsafe_fn)]
@@ -665,8 +665,17 @@ pub unsafe extern "C" fn ts_doc_render(
     unsafe { respond(out, operation) }
 }
 
-fn office_export_supports(document: &texsync_ir::Document, format: wire::DocumentFormat) -> bool {
-    format == wire::DocumentFormat::Docx || document.academic().is_empty()
+fn office_export_supports(document: &Document, format: wire::DocumentFormat) -> bool {
+    if format == wire::DocumentFormat::Docx {
+        return true;
+    }
+    if format == wire::DocumentFormat::Pptx {
+        return document.academic().iter().all(|item| match item.block {
+            AcademicBlock::Figure { .. } | AcademicBlock::Table(_) => true,
+            AcademicBlock::Equation(_) | AcademicBlock::Citation { .. } => false,
+        });
+    }
+    document.academic().is_empty()
 }
 
 /// Exports the document to a buffer of format bytes. An error leaves the output empty.

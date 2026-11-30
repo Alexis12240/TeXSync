@@ -35,7 +35,7 @@ El esquema FlatBuffers se comparte entre Rust y C#. MSBuild genera C# durante la
 
 ## Avance de Fase 2
 
-El launcher permite crear proyectos, abrir recientes e importar Word o PowerPoint. Los proyectos organizan archivos y figuras en una carpeta. El editor combina vistas de LaTeX, Word, PowerPoint y PDF. La importación conserva contenido estructurado que TeXSync admite, como tablas e imágenes. La exportación a `.pptx` desde la aplicación actualmente requiere un documento sin bloques académicos, entre ellos las figuras y las tablas. Las construcciones LaTeX que exceden el modelo editable se pueden consultar en la salida compilada.
+El launcher permite crear proyectos, abrir recientes e importar Word o PowerPoint. Los proyectos organizan archivos y figuras en una carpeta. El editor combina vistas de LaTeX, Word, PowerPoint y PDF. La importación conserva contenido estructurado que TeXSync admite, como tablas e imágenes. La exportación a `.pptx` admite texto, figuras y tablas. Los documentos con ecuaciones o citas requieren otro formato. Las construcciones LaTeX que exceden el modelo editable se pueden consultar en la salida compilada.
 
 Para compilar fuentes LaTeX completas, TeXSync detecta un motor local o permite instalar una base de TinyTeX. La [decisión de preparación del motor](docs/adr/ADR-0016-motor-latex-y-preparacion.md) describe la instalación y la ampliación por paquetes.
 

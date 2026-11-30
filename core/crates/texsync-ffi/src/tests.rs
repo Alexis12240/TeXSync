@@ -288,6 +288,56 @@ fn export_returns_office_packages_for_the_current_document() {
 }
 
 #[test]
+fn native_powerpoint_export_preserves_tables_and_rejects_unsupported_blocks() {
+    let doc = DocumentHandle::new();
+    let handle = unsafe { &*doc.0 };
+    let expected = {
+        let mut state = handle.state.lock().unwrap();
+        state.document.set_text("Primera\n\nSegunda");
+        state
+            .document
+            .insert_academic(9, AcademicBlock::Table(vec![vec!["Dato".to_owned()]]))
+            .unwrap();
+        OfficeFormat::PowerPoint.export(&state.document).unwrap()
+    };
+
+    let format = wire::DocumentFormat::Pptx.0;
+    {
+        let mut result = Buffer(TsByteSlice::EMPTY);
+        assert_eq!(
+            unsafe { ts_doc_export(doc.0, format, &mut result.0) },
+            TsResultCode::Ok
+        );
+        let bytes = unsafe { slice::from_raw_parts(result.0.ptr, result.0.len) };
+        assert_eq!(bytes, expected);
+    }
+
+    handle
+        .state
+        .lock()
+        .unwrap()
+        .document
+        .insert_academic(
+            0,
+            AcademicBlock::Citation {
+                author: "Autor".to_owned(),
+                title: "Título".to_owned(),
+                year: "2026".to_owned(),
+                publication: String::new(),
+                identifier: String::new(),
+            },
+        )
+        .unwrap();
+    let mut result = Buffer(TsByteSlice::EMPTY);
+    assert_eq!(
+        unsafe { ts_doc_export(doc.0, format, &mut result.0) },
+        TsResultCode::AcademicExportRequiresLatex
+    );
+    assert!(result.0.ptr.is_null());
+    assert_eq!(result.0.len, 0);
+}
+
+#[test]
 fn native_pdf_export_returns_selectable_document_stream() {
     let doc = DocumentHandle::new();
     let edit = make_edit("Medición, acústica y conclusión.");

@@ -2,6 +2,8 @@ using System.IO.Compression;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
 using TeXSync.Interop;
+using A = DocumentFormat.OpenXml.Drawing;
+using P = DocumentFormat.OpenXml.Presentation;
 using W = DocumentFormat.OpenXml.Wordprocessing;
 using Xunit;
 
@@ -67,7 +69,7 @@ public sealed class OfficeContentTests
     }
 
     [Fact]
-    public void PowerPointImportKeepsEmbeddedPictureAndDrawingTableOnTheirSlide()
+    public void PowerPointRoundTripKeepsEmbeddedPictureAndDrawingTableOnTheirSlide()
     {
         var folder = Directory.CreateTempSubdirectory("texsync-pptx-content-");
         try
@@ -110,6 +112,43 @@ public sealed class OfficeContentTests
             Assert.Equal(bitmap, Assert.Single(document.ReadAcademicElements().OfType<AcademicElement.Figure>()).Image);
             Assert.Equal("Dato", Assert.Single(document.ReadAcademicElements().OfType<AcademicElement.Table>()).Rows[0][0]);
             Assert.Contains(@"\includegraphics", document.GetLatexSource());
+
+            var exported = Path.Combine(folder.FullName, "slides-exportadas.pptx");
+            document.SaveDocument(exported);
+            using (var package = PresentationDocument.Open(exported, false))
+            {
+                var errors = new OpenXmlValidator().Validate(package)
+                    .Select(error => $"{error.Part?.Uri}: {error.Description}").Take(10).ToList();
+                Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
+                var presentation = package.PresentationPart!;
+                var slideList = presentation.Presentation?.SlideIdList;
+                Assert.NotNull(slideList);
+                var slideIds = slideList.Elements<P.SlideId>().ToArray();
+                Assert.Equal(2, slideIds.Length);
+                var first = (SlidePart)presentation.GetPartById(slideIds[0].RelationshipId!.Value!);
+                var second = (SlidePart)presentation.GetPartById(slideIds[1].RelationshipId!.Value!);
+                var firstSlide = first.Slide;
+                var secondSlide = second.Slide;
+                Assert.NotNull(firstSlide);
+                Assert.NotNull(secondSlide);
+                Assert.Empty(firstSlide.Descendants<P.Picture>());
+                Assert.Empty(firstSlide.Descendants<A.Table>());
+                Assert.Single(secondSlide.Descendants<P.Picture>());
+                Assert.Single(second.ImageParts);
+                Assert.Equal("Dato", Assert.Single(secondSlide.Descendants<A.Table>()).InnerText);
+            }
+
+            using var reopened = new DocumentSession();
+            reopened.ImportOfficeText(exported);
+            Assert.Equal(slides.Slides.ToArray(), reopened.ReadPresentation().Slides.ToArray());
+            Assert.Equal(bitmap, Assert.Single(reopened.ReadAcademicElements().OfType<AcademicElement.Figure>()).Image);
+            Assert.Equal("Dato", Assert.Single(reopened.ReadAcademicElements().OfType<AcademicElement.Table>()).Rows[0][0]);
+
+            var savedBytes = File.ReadAllBytes(exported);
+            document.InsertFraction("Primera", "a+b", "2");
+            Assert.Equal(TsResultCode.AcademicExportRequiresLatex,
+                Assert.Throws<TeXSyncNativeException>(() => document.SaveDocument(exported)).ResultCode);
+            Assert.Equal(savedBytes, File.ReadAllBytes(exported));
         }
         finally
         {

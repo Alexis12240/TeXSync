@@ -23,6 +23,41 @@ public sealed class AbiTests
     }
 
     [Fact]
+    public async Task ConcurrentManagedEditsAndRendersReturnConsistentFrames()
+    {
+        using var document = new DocumentSession();
+        const int edits = 100;
+        static string TextAt(ulong revision) => $"Revisión {revision} 🐢\nSegunda línea";
+
+        Assert.Equal(1UL, document.SetText(TextAt(1)));
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writer = Task.Run(async () =>
+        {
+            await start.Task;
+            for (ulong revision = 2; revision <= edits + 1; revision++)
+            {
+                Assert.Equal(revision, document.SetText(TextAt(revision)));
+            }
+        });
+        var readers = Enumerable.Range(0, 3).Select(_ => Task.Run(async () =>
+        {
+            await start.Task;
+            var previousRevision = 1UL;
+            for (var read = 0; read < edits; read++)
+            {
+                var frame = document.Render(400);
+                Assert.InRange(frame.Revision, previousRevision, (ulong)edits + 1);
+                Assert.Equal(new RenderedDocument(frame.Revision, TextAt(frame.Revision), 24, 24, 352), frame);
+                previousRevision = frame.Revision;
+            }
+        })).ToArray();
+
+        start.SetResult();
+        await Task.WhenAll(readers.Append(writer));
+        Assert.Equal(new RenderedDocument(edits + 1, TextAt(edits + 1), 24, 24, 352), document.Render(400));
+    }
+
+    [Fact]
     public void DisposedHandleCannotBeUsed()
     {
         var document = new DocumentSession();

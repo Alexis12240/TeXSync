@@ -23,7 +23,7 @@ public sealed class TeXSyncNativeException : InvalidOperationException
         TsResultCode.UnsupportedGlyph => "Hay caracteres que la fuente de PDF no puede dibujar.",
         TsResultCode.StaleRevision => "El documento cambió. Vuelve a abrir la edición desde la versión actual.",
         TsResultCode.InvalidAcademicContent => "Revisa los datos y el formato del elemento. Las imágenes admiten PNG y JPEG de hasta 8 MB.",
-        TsResultCode.AcademicExportRequiresLatex => "Exporta como Proyecto LaTeX para conservar figuras, ecuaciones y citas.",
+        TsResultCode.AcademicExportRequiresLatex => "El formato de destino no admite todo el contenido. Exporta como Proyecto LaTeX para conservarlo.",
         _ => $"El núcleo devolvió el código {(uint)resultCode}.",
     }) => ResultCode = resultCode;
 
