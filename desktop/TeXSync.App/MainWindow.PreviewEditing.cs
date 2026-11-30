@@ -130,9 +130,24 @@ public sealed partial class MainWindow
                 UpdateWordEditingActions(pane);
             }
         };
+        var projectingCitation = false;
         field.TextChanged += (_, _) =>
         {
-            if (finishPreviewEdit == Finish && Publish(WithLf(field.Text)))
+            if (projectingCitation || finishPreviewEdit != Finish) return;
+            var current = WithLf(field.Text);
+            var caret = field.SelectionStart;
+            if (pane.View is DocumentView.Word or DocumentView.PowerPoint && !field.IsReadOnly &&
+                caret > 0 && caret <= field.Text.Length && field.Text[caret - 1] == '@' &&
+                current.Length == published.Length + 1 && WithLf(field.Text.Remove(caret - 1, 1)) == published)
+            {
+                projectingCitation = true;
+                field.Text = field.Text.Remove(caret - 1, 1);
+                field.Select(caret - 1, 0);
+                projectingCitation = false;
+                OpenQuickCitation(field);
+                return;
+            }
+            if (Publish(current))
             {
                 FileStatus.Text = "";
                 linkSelection?.Invoke();

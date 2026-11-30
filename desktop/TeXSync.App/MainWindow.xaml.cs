@@ -30,6 +30,17 @@ public sealed partial class MainWindow : Window
         };
         openSettings.Invoked += OnAppearanceShortcut;
         WorkspaceContent.KeyboardAccelerators.Add(openSettings);
+        var quickCitation = new KeyboardAccelerator
+        {
+            Key = Windows.System.VirtualKey.K,
+            Modifiers = Windows.System.VirtualKeyModifiers.Control | Windows.System.VirtualKeyModifiers.Shift,
+        };
+        quickCitation.Invoked += (_, args) =>
+        {
+            args.Handled = true;
+            OpenQuickCitation((FrameworkElement?)wordEditField ?? (FrameworkElement?)textFocus?.Code ?? WorkspaceContent);
+        };
+        WorkspaceContent.KeyboardAccelerators.Add(quickCitation);
         AppWindow.SetIcon(AppContext.BaseDirectory + "Assets\\TeXSync.ico");
         panes = [LeftPane, RightPane];
         WirePane(LeftPane, "Izquierda:", isLeft: true);
@@ -379,6 +390,7 @@ public sealed partial class MainWindow : Window
         latexDraft = null;
         ResetCodeHistory();
         syncCoordinator.Reset();
+        foreach (var pane in panes) ClearWordSelection(pane);
         foreach (var pane in panes) pane.HighlightRevision = 0;
         foreach (var pane in panes)
         {

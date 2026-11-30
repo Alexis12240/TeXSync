@@ -191,14 +191,23 @@ pub(super) fn move_figure(
     if movement.revision() != doc.document.revision() {
         return Err(TsResultCode::StaleRevision);
     }
-    let scene = current_scene(&doc.document, &mut doc.pdf)?;
-    let position = scene
-        .layout
-        .drop_anchor(movement.page() as usize, movement.x(), movement.y())
-        .ok_or(TsResultCode::InvalidArg)?;
+    let position = figure_drop_anchor(doc, movement.page(), movement.x(), movement.y())?;
     doc.document
         .move_figure(movement.asset() as usize, position)
         .map_err(|_| TsResultCode::InvalidArg)
+}
+
+pub(super) fn figure_drop_anchor(
+    doc: &mut DocumentState,
+    page: u32,
+    x: f32,
+    y: f32,
+) -> Result<usize, TsResultCode> {
+    let scene = current_scene(&doc.document, &mut doc.pdf)?;
+    scene
+        .layout
+        .drop_anchor(page as usize, x, y)
+        .ok_or(TsResultCode::InvalidArg)
 }
 
 pub(super) fn hit_test(

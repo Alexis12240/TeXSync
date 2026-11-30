@@ -15,6 +15,7 @@ mod academic;
 mod generated;
 mod latex_editor;
 mod pdf;
+mod word;
 
 pub use pdf::{
     texsync_synctex_forward, texsync_synctex_load, texsync_synctex_reverse, texsync_synctex_unload,
@@ -342,6 +343,8 @@ unsafe fn dispatch(
                 wire::Payload::SourceLocation,
                 response.as_union_value(),
             ));
+        } else if let Some(response) = word::dispatch(doc, message)? {
+            return Ok(response);
         } else if let Some(align) = message.payload_as_align_figure() {
             if align.revision() != doc.document.revision() {
                 return Err(TsResultCode::StaleRevision);

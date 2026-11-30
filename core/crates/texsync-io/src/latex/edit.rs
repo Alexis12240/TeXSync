@@ -6,7 +6,7 @@ use texsync_ir::{
 };
 
 use super::{
-    EQUATION_END, EQUATION_START, FIGURE_IMAGE, FIGURE_START, MATH_COMMANDS, PREAMBLE, block_order,
+    EQUATION_END, EQUATION_START, FIGURE_IMAGE, FIGURE_START, MATH_COMMANDS, block_order,
     block_source, block_source_with_alignment, figure_alignment, figure_name, source_tail,
 };
 
@@ -37,9 +37,10 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
     let source = source.replace("\r\n", "\n").replace('\r', "\n");
     let order = block_order(document);
     let tail = source_tail(document, &order);
+    let preamble = super::word::preamble(document);
     let body = source
         .trim_end_matches('\n')
-        .strip_prefix(PREAMBLE)
+        .strip_prefix(&preamble)
         .ok_or("Conserva el preámbulo generado. Edita a partir de la primera línea del cuerpo.")?
         .strip_suffix(tail.trim_end_matches('\n'))
         .ok_or("Conserva el cierre del documento y la bibliografía generada.")?;
@@ -49,14 +50,53 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
     let mut entries = Vec::with_capacity(order.len());
     entries.resize_with(order.len(), || (0, None));
     let mut remaining = body;
+    let mut visual_blocks: Vec<(String, Vec<usize>)> = Vec::new();
+    let mut seen_groups = std::collections::BTreeSet::new();
     let figure_paths: HashMap<_, _> = order
         .iter()
         .filter_map(|&index| {
-            if let AcademicBlock::Figure { bytes, format, .. } = &document.academic()[index].block {
-                Some((figure_name(index, bytes, format.as_ref()), index))
-            } else {
-                None
+            let item = &document.academic()[index];
+            let AcademicBlock::Figure { bytes, format, .. } = &item.block else {
+                return None;
+            };
+            if let Some(group) = item
+                .visual
+                .as_ref()
+                .and_then(|visual| visual.group.as_ref())
+            {
+                if seen_groups.insert(&group.id) {
+                    let members: Vec<_> = order
+                        .iter()
+                        .copied()
+                        .filter(|&index| {
+                            document.academic()[index]
+                                .visual
+                                .as_ref()
+                                .and_then(|visual| visual.group.as_ref())
+                                == Some(group)
+                        })
+                        .collect();
+                    let mut markup = String::new();
+                    super::word::write_group(
+                        document,
+                        &members,
+                        &mut markup,
+                        group.style,
+                        &mut |_, _| {},
+                    );
+                    visual_blocks.push((markup, members));
+                }
+                return None;
             }
+            if item.visual.is_some()
+                || format
+                    .as_ref()
+                    .is_some_and(|format| format.preserve_filename)
+            {
+                visual_blocks.push((block_source(document, index), vec![index]));
+                return None;
+            }
+            Some((figure_name(index, bytes, format.as_ref()), index))
         })
         .collect();
     let mut seen_figures = 0;
@@ -84,6 +124,24 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
             };
             remaining.find(marker)
         });
+        if let Some((start, block)) = visual_blocks
+            .iter()
+            .enumerate()
+            .filter_map(|(index, (markup, _))| remaining.find(markup).map(|at| (at, index)))
+            .min()
+            .filter(|(start, _)| {
+                next_figure.is_none_or(|other| *start <= other)
+                    && next_block.is_none_or(|other| *start < other)
+            })
+        {
+            let (markup, members) = visual_blocks.remove(block);
+            read_body(&mut text, &remaining[..start], &mut equations)?;
+            for member in members {
+                entries[member] = (text.len(), None);
+            }
+            remaining = &remaining[start + markup.len()..];
+            continue;
+        }
         if let Some(start) =
             next_figure.filter(|start| next_block.is_none_or(|other| *start < other))
         {
@@ -186,7 +244,10 @@ pub fn apply_latex(document: &mut Document, source: &str) -> Result<(), &'static
             remaining = next;
         }
     }
-    if seen_figures != figure_paths.len() || non_figures.next().is_some() {
+    if seen_figures != figure_paths.len()
+        || !visual_blocks.is_empty()
+        || non_figures.next().is_some()
+    {
         return Err("Conserva todos los bloques de figura, ecuación y cita.");
     }
     read_body(&mut text, remaining, &mut equations)?;

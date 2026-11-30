@@ -19,6 +19,30 @@ public sealed partial class DocumentPane : UserControl
         set => ViewSelector.SelectedIndex = (int)value;
     }
 
+    internal Button WordCopy => WordToolbar.WordCopy;
+    internal Button WordCut => WordToolbar.WordCut;
+    internal Button WordPaste => WordToolbar.WordPaste;
+    internal Button WordSource => WordToolbar.WordSource;
+    internal Button WordBreak => WordToolbar.WordBreak;
+    internal Button WordImage => WordToolbar.WordImage;
+    internal Button WordEquation => WordToolbar.WordEquation;
+    internal Button WordReference => WordToolbar.WordReference;
+    internal ComboBox WordEditingFont => WordToolbar.WordEditingFont;
+    internal Microsoft.UI.Xaml.Controls.Primitives.ToggleButton WordShowRuler => WordToolbar.WordShowRuler;
+    internal HashSet<int> WordVisualSelection { get; } = [];
+    internal List<Controls.WordCanvasController> WordVisuals { get; } = [];
+    internal int? WordSelectedTable { get; set; }
+    internal (int Row, int Column) WordSelectedCell { get; set; }
+    internal bool WordCropMode { get; set; }
+    internal bool WordGridLines { get; set; }
+    internal bool WordReadMode { get; set; }
+    internal bool WordParallel { get; set; }
+    internal bool WordLandscape { get; set; }
+    internal bool WordLetter { get; set; }
+    internal double WordMargin { get; set; } = 62;
+    internal bool WordAutoFormat { get; set; } = true;
+    internal string WordLanguage { get; set; } = "es-MX";
+
     internal Dictionary<DocumentView, int> ZoomLevels { get; } = [];
     internal int Zoom => ZoomLevels.GetValueOrDefault(View, 100);
 

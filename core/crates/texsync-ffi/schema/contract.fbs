@@ -108,6 +108,7 @@ table InsertAcademic {
   figure_width_percent:ubyte;
   figure_alignment:FigureAlignment = Center;
   figure_placement:string;
+  preserve_figure_filename:bool;
 }
 
 table ReplaceSourceLine { source:string (required); line:uint; text:string (required); }
@@ -137,6 +138,8 @@ table AcademicEntry {
   publication:string;
   identifier:string;
   figure_alignment:FigureAlignment = Center;
+  visual:FigureVisual;
+  citation_key:string;
 }
 
 table AcademicContent { entries:[AcademicEntry] (required); }
@@ -168,7 +171,7 @@ table MoveFigure { revision:ulong; asset:uint; page:uint; x:float; y:float; }
 table ReanchorFigure { revision:ulong; asset:uint; position:uint; }
 
 table AlignFigure { revision:ulong; asset:uint; alignment:FigureAlignment; }
-table CropFigure { revision:ulong; asset:uint; left:uint; top:uint; right:uint; bottom:uint; }
+table CropFigure { revision:ulong; asset:uint; left:uint; top:uint; right:uint; bottom:uint; reset_crop:bool; rect:CropRect; }
 table DownloadFont { family:string (required); cache:string (required); }
 table CompileLatex {
   source:string (required);
@@ -243,7 +246,40 @@ struct SourceSpan { start_byte:uint; end_byte:uint; start_line:uint; start_col:u
 table ForwardSyncResponse { quality:SyncMatchQuality = NotFound; node_id:string; node_kind:IrNodeKind; rects:[PdfRectPt]; resolved_file:string; resolved_line:uint; }
 table ReverseSyncResponse { quality:SyncMatchQuality = NotFound; node_id:string; node_kind:IrNodeKind; span:SourceSpan; source_file:string; line:uint; column:uint; matched_rects:[PdfRectPt]; }
 
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile, EditTableCell, LocateSource, SourceLocation, InsertSourceBlock, AlignFigure, ReplaceSourceLine, ManageLatexEngine, LatexEngineResult, ReanchorFigure, SyncLatex, SyncedLatex, FormatLatex, FormattedLatex, CompleteLatex, LatexCompletions, ForwardSyncResponse, ReverseSyncResponse }
+enum WordShape:ubyte { None, Rectangle, Ellipse, Triangle }
+enum FigureWrap:ubyte { Inline, Square, Tight, TopAndBottom, BehindText, InFrontOfText }
+enum VisualGroupStyle:ubyte { Subfigure, Minipage, Overlay }
+enum DocumentTheme:ubyte { Academic, Ieee, ModernSans, Thesis, Executive }
+enum CitationStyle:ubyte { Apa, Ieee, Bibtex }
+enum BibliographyKind:ubyte { Article, Book, Conference, Online }
+struct CropRect { left:uint; top:uint; right:uint; bottom:uint; }
+table FigureVisual { wrap:FigureWrap = TopAndBottom; width_percent:ubyte = 65; crop:CropRect; caption:bool; rotation:short; x_pt:short; y_pt:short; group_id:string; group_style:VisualGroupStyle; shape:WordShape; }
+table UpdateFigurePlacement { revision:ulong; asset:uint; position:uint = 4294967295; use_page:bool; page:uint; x:float; y:float; set_alignment:bool; alignment:FigureAlignment; visual:FigureVisual; }
+table GroupVisualNodes { revision:ulong; assets:[uint] (required); style:VisualGroupStyle; ungroup:bool; }
+table WordPageSettings { landscape:bool; letter:bool; margin_pt:ushort = 71; columns:ubyte = 1; language:string; header:string; footer:string; watermark:string; color:string; number_pages:bool; number_lines:bool; }
+table ReadWordPageSettings {}
+table UpdateWordPageSettings { revision:ulong; settings:WordPageSettings (required); }
+table InsertWordShape { revision:ulong; position:uint; shape:WordShape; }
+table UpdateWordTable { revision:ulong; position:uint; asset:uint = 4294967295; rows:[TableRow] (required); }
+table ToggleFigureCaption { revision:ulong; asset:uint; enabled:bool; }
+table ApplyDocumentTheme { revision:ulong; theme:DocumentTheme; source:string; }
+
+table BibliographyEntry { key:string (required); kind:BibliographyKind; author:string; title:string (required); year:string; publication:string; doi:string; url:string; }
+table ReadBibliography { source:string; }
+table BibliographyList { entries:[BibliographyEntry] (required); style:CitationStyle; error:string; }
+table SaveCitationEntry { revision:ulong; entry:BibliographyEntry (required); }
+table RenameCitationKey { revision:ulong; old_key:string (required); new_key:string (required); source:string; details:BibliographyEntry; }
+table DeleteCitationEntry { revision:ulong; key:string (required); replacement:string; source:string; }
+table ParseBibtex { text:string (required); }
+table FormatCitationPreview { entry:BibliographyEntry (required); style:CitationStyle; number:uint = 1; }
+table CitationPreview { inline_text:string (required); bibliography:string (required); }
+table QueryCitationUsages { key:string (required); source:string; }
+table CitationUsage { start:uint; end:uint; line:uint; }
+table CitationUsages { usages:[CitationUsage] (required); }
+table InsertCitationReference { revision:ulong; key:string (required); position:uint; source:string; }
+table SetCitationStyle { revision:ulong; style:CitationStyle; }
+
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile, EditTableCell, LocateSource, SourceLocation, InsertSourceBlock, AlignFigure, ReplaceSourceLine, ManageLatexEngine, LatexEngineResult, ReanchorFigure, SyncLatex, SyncedLatex, FormatLatex, FormattedLatex, CompleteLatex, LatexCompletions, ForwardSyncResponse, ReverseSyncResponse, UpdateFigurePlacement, GroupVisualNodes, ToggleFigureCaption, ApplyDocumentTheme, ReadBibliography, BibliographyList, SaveCitationEntry, RenameCitationKey, DeleteCitationEntry, ParseBibtex, FormatCitationPreview, CitationPreview, QueryCitationUsages, CitationUsages, InsertCitationReference, SetCitationStyle, InsertWordShape, UpdateWordTable, ReadWordPageSettings, UpdateWordPageSettings, WordPageSettings }
 
 table Message (fs_serializer:"Greedy") {
   payload:Payload (required);

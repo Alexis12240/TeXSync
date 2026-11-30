@@ -11,7 +11,14 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 use crate::{office, storage};
 
 mod advisor;
+mod citations;
 mod compile;
+pub use citations::{
+    citation_preview, citation_usages, insert_citation_reference, parse_bibtex,
+    rewrite_citation_source,
+};
+mod word;
+pub use word::apply_theme_to_source;
 mod completion;
 mod formatter;
 mod symbols;
@@ -63,7 +70,20 @@ pub enum SourceTarget {
 }
 
 pub fn source_range(document: &Document, target: SourceTarget) -> Option<std::ops::Range<usize>> {
-    let mut prefix = String::from(PREAMBLE);
+    if let SourceTarget::Figure(asset) = target {
+        let mut span = None;
+        let source = source_with_blocks(document, |index, range| {
+            if index == asset {
+                span = Some(range);
+            }
+        });
+        let span = span?;
+        let markup = &source[span.clone()];
+        let start = span.start + markup.len() - markup.trim_start().len();
+        let end = span.start + markup.trim_end().len();
+        return Some(source[..start].encode_utf16().count()..source[..end].encode_utf16().count());
+    }
+    let mut prefix = word::preamble(document);
     let mut offset = 0;
     let mut start = None;
     let mut end = None;
@@ -93,12 +113,6 @@ pub fn source_range(document: &Document, target: SourceTarget) -> Option<std::op
             break;
         };
         match target {
-            SourceTarget::Figure(asset) if index == asset => {
-                let begin = prefix.encode_utf16().count();
-                let markup = block_source(document, index);
-                let skip = markup.len() - markup.trim_start().len();
-                return Some(begin + skip..begin + markup.trim_end().encode_utf16().count());
-            }
             SourceTarget::Cell { asset, row, column } if index == asset => {
                 let AcademicBlock::Table(rows) = &document.academic()[index].block else {
                     return None;
@@ -150,16 +164,41 @@ fn source_with_blocks(
     document: &Document,
     mut visit: impl FnMut(usize, std::ops::Range<usize>),
 ) -> String {
-    let mut tex = String::from(PREAMBLE);
+    let mut tex = word::preamble(document);
     let mut offset = 0;
     let order = block_order(document);
+    let mut emitted = std::collections::BTreeSet::new();
     for &index in &order {
+        if !emitted.insert(index) {
+            continue;
+        }
         let item = &document.academic()[index];
         escape(&mut tex, &document.text()[offset..item.position]);
         offset = item.position;
-        let start = tex.len();
-        tex.push_str(&block_source(document, index));
-        visit(index, start..tex.len());
+        let group = item
+            .visual
+            .as_ref()
+            .and_then(|visual| visual.group.as_ref());
+        if let Some(group) = group {
+            let members: Vec<_> = order
+                .iter()
+                .copied()
+                .filter(|&member| {
+                    member == index
+                        || (document.academic()[member]
+                            .visual
+                            .as_ref()
+                            .and_then(|visual| visual.group.as_ref())
+                            == Some(group)
+                            && emitted.insert(member))
+                })
+                .collect();
+            word::write_group(document, &members, &mut tex, group.style, &mut visit);
+        } else {
+            let start = tex.len();
+            tex.push_str(&block_source(document, index));
+            visit(index, start..tex.len());
+        }
     }
     escape(&mut tex, &document.text()[offset..]);
     tex.push_str(&source_tail(document, &order));
@@ -191,6 +230,17 @@ fn block_source_with_alignment(
             format,
         } => {
             let name = figure_name(index, bytes, format.as_ref());
+            if let Some(visual) = &item.visual {
+                word::write_figure(
+                    &mut tex,
+                    &name,
+                    caption,
+                    align.unwrap_or(*alignment),
+                    visual,
+                    format.as_ref(),
+                );
+                return tex;
+            }
             write_figure(
                 &mut tex,
                 &name,
@@ -239,7 +289,11 @@ fn block_source_with_alignment(
             if document.text()[..item.position].ends_with(|c: char| !c.is_whitespace()) {
                 tex.push('~');
             }
-            write!(tex, "\\cite{{ref-{}}}", index + 1).expect("writing to a string cannot fail");
+            let key = item
+                .citation_key
+                .clone()
+                .unwrap_or_else(|| format!("ref-{}", index + 1));
+            let _ = write!(tex, "\\cite{{{key}}}");
         }
     }
     tex
@@ -453,8 +507,24 @@ fn bibliography_item(document: &Document, index: usize, key: &str) -> Option<Str
 
 fn source_tail(document: &Document, order: &[usize]) -> String {
     let mut tex = String::new();
+    let mut used = std::collections::BTreeSet::new();
     for &index in order {
-        if let Some(reference) = bibliography_item(document, index, &format!("ref-{}", index + 1)) {
+        let item = &document.academic()[index];
+        let reference = if let Some(key) = &item.citation_key {
+            if !used.insert(key) {
+                continue;
+            }
+            document.bibliography_entry(key).map(|entry| {
+                let mut tex = format!("\\bibitem{{{key}}} ");
+                let (_, preview) = citation_preview(&entry, document.citation_style(), used.len());
+                escape(&mut tex, &preview);
+                tex.push('\n');
+                tex
+            })
+        } else {
+            bibliography_item(document, index, &format!("ref-{}", index + 1))
+        };
+        if let Some(reference) = reference {
             if tex.is_empty() {
                 tex.push_str(BIBLIOGRAPHY_START);
             }
@@ -487,13 +557,29 @@ pub fn save_latex(document: &Document, path: &Path) -> io::Result<()> {
 fn write_project<W: Write + io::Seek>(document: &Document, output: W) -> io::Result<W> {
     let mut archive = ZipWriter::new(output);
     office::write_part(&mut archive, "documento.tex", &latex_source(document))?;
+    let bibliography = document.bibliography();
+    if !bibliography.is_empty() {
+        let bibtex = bibliography
+            .iter()
+            .map(|entry| citation_preview(entry, texsync_ir::CitationStyle::Bibtex, 1).1)
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        office::write_part(&mut archive, "referencias.bib", &bibtex)?;
+    }
+    let mut written = std::collections::BTreeMap::<String, &[u8]>::new();
     for (index, item) in document.academic().iter().enumerate() {
         if let AcademicBlock::Figure { bytes, format, .. } = &item.block {
+            let path = figure_name(index, bytes, format.as_ref());
+            if let Some(previous) = written.insert(path.clone(), bytes) {
+                if previous != bytes {
+                    return Err(storage::invalid(
+                        "Dos figuras tienen el mismo nombre de staging.",
+                    ));
+                }
+                continue;
+            }
             archive
-                .start_file(
-                    figure_name(index, bytes, format.as_ref()),
-                    SimpleFileOptions::default(),
-                )
+                .start_file(path, SimpleFileOptions::default())
                 .map_err(office::zip_error)?;
             archive.write_all(bytes)?;
         }
@@ -562,7 +648,11 @@ pub fn figure_name(
         } else {
             format!("{stem}.{ext}")
         };
-        format!("figuras/{}-{name}", index + 1)
+        if format.preserve_filename {
+            format!("figuras/{name}")
+        } else {
+            format!("figuras/{}-{name}", index + 1)
+        }
     } else {
         format!("figuras/figura-{}.{ext}", index + 1)
     }

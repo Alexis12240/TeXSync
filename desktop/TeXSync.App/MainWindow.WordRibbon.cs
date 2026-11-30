@@ -12,11 +12,7 @@ public sealed partial class MainWindow
 
     private void WireWordRibbon(DocumentPane pane)
     {
-        var previousTab = 0;
-        pane.WordRibbonFold.Click += (_, _) => SelectRibbon(pane.WordRibbon.Visibility == Visibility.Visible ||
-            pane.WordInsertRibbon.Visibility == Visibility.Visible ? -1 : previousTab);
-        pane.WordRibbonToggle.Click += (_, _) => SelectRibbon(pane.WordRibbonToggle.IsChecked == true ? 0 : -1);
-        pane.WordInsertTab.Click += (_, _) => SelectRibbon(pane.WordInsertTab.IsChecked == true ? 1 : -1);
+        BuildWordCommands(pane);
         pane.WordCopy.Click += (_, _) => CopyWordSelection(pane, cut: false);
         pane.WordCut.Click += (_, _) => CopyWordSelection(pane, cut: true);
         pane.WordPaste.Click += (_, _) => _ = RunWindowAction(() => PasteWordSelectionAsync(pane));
@@ -31,20 +27,6 @@ public sealed partial class MainWindow
             }
         };
 
-        void SelectRibbon(int tab)
-        {
-            if (tab >= 0)
-            {
-                previousTab = tab;
-            }
-            pane.WordRibbonFoldGlyph.Glyph = tab < 0 ? "\uE70D" : "\uE70E";
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pane.WordRibbonFold,
-                tab < 0 ? "Expandir cinta" : "Contraer cinta");
-            pane.WordRibbonToggle.IsChecked = tab == 0;
-            pane.WordInsertTab.IsChecked = tab == 1;
-            pane.WordRibbon.Visibility = VisibilityFor(tab == 0);
-            pane.WordInsertRibbon.Visibility = VisibilityFor(tab == 1);
-        }
     }
 
     private void UpdateWordEditingActions(DocumentPane pane)

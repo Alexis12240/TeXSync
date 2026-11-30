@@ -28,6 +28,16 @@
       <SolidColorBrush x:Key="DuotoneRed" Color="{ThemeResource SystemColorWindowTextColor}"/>
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
+  <x:String x:Key="WordIconHome">M3,11 L12,3 L21,11 M5,10 V21 H19 V10 M10,21 V15 H14 V21</x:String>
+  <x:String x:Key="WordIconInsert">M4,4 H20 V20 H4 Z M8,12 H16 M12,8 V16</x:String>
+  <x:String x:Key="WordIconDesign">M12,3 A9,9 0 1 0 21,12 L15,12 L15,8 Z M8,10 H9 M9,15 H10</x:String>
+  <x:String x:Key="WordIconLayout">M3,4 H21 V20 H3 Z M7,8 H17 M7,12 H17 M7,16 H13</x:String>
+  <x:String x:Key="WordIconReferences">M4,5 H10 L12,7 L14,5 H20 V19 H14 L12,21 L10,19 H4 Z M12,7 V20</x:String>
+  <x:String x:Key="WordIconReview">M6,4 H18 V20 H6 Z M8,12 L11,15 L16,9</x:String>
+  <x:String x:Key="WordIconView">M2,12 C7,4 17,4 22,12 C17,20 7,20 2,12 Z M12,9 A3,3 0 1 0 12,15 A3,3 0 1 0 12,9</x:String>
+  <x:String x:Key="WordIconPicture">M3,4 H21 V20 H3 Z M4,17 L9,12 L13,16 L17,11 L20,14</x:String>
+  <x:String x:Key="WordIconShape">M3,20 L11,5 L19,20 Z M17,6 A3,3 0 1 0 17,12 A3,3 0 1 0 17,6</x:String>
+  <x:String x:Key="WordIconTable">M3,5 H21 V19 H3 Z M3,10 H21 M3,15 H21 M9,5 V19 M15,5 V19</x:String>
   <DataTemplate x:Key="DuotoneIcon24Template">
     <Viewbox Width="{Binding Size}" Height="{Binding Size}">
       <Canvas Width="24" Height="24">

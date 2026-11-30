@@ -56,6 +56,7 @@ pub(super) fn insert(
                             })
                             .collect::<Result<_, _>>()?,
                         relax_layout_limits: placement.starts_with('!'),
+                        preserve_filename: input.preserve_figure_filename(),
                     })
                 } else {
                     None
@@ -100,6 +101,23 @@ pub(super) fn crop(
 ) -> Result<(), TsResultCode> {
     if crop.revision() != document.revision() {
         return Err(TsResultCode::StaleRevision);
+    }
+    if crop.reset_crop() || crop.rect().is_some() {
+        let asset = crop.asset() as usize;
+        let mut visual = document
+            .figure_visual(asset)
+            .ok_or(TsResultCode::InvalidArg)?;
+        visual.crop = if crop.reset_crop() {
+            None
+        } else {
+            crop.rect().map(|rect| texsync_ir::FigureCrop {
+                left: rect.left(),
+                top: rect.top(),
+                right: rect.right(),
+                bottom: rect.bottom(),
+            })
+        };
+        return super::word::update_visual(document, asset, None, None, Some(visual));
     }
     let index = crop.asset() as usize;
     let Some(AcademicBlock::Figure { bytes, .. }) =
@@ -267,11 +285,20 @@ pub(super) fn read(document: &Document) -> TsByteSlice {
                 },
                 _ => wire::FigureAlignment::Center,
             };
+            let visual = document
+                .figure_visual(index)
+                .map(|visual| super::word::write_visual(&mut builder, &visual));
+            let citation_key = item
+                .citation_key
+                .as_ref()
+                .map(|key| builder.create_string(key));
             wire::AcademicEntry::create(
                 &mut builder,
                 &wire::AcademicEntryArgs {
                     kind,
                     figure_alignment,
+                    visual,
+                    citation_key,
                     primary: Some(primary),
                     secondary,
                     year,

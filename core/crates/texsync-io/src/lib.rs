@@ -7,9 +7,12 @@ use texsync_ir::Document;
 
 mod docx;
 mod figure;
-pub use figure::crop_figure;
+pub use figure::{crop_figure, render_word_shape, valid_trim};
 mod latex;
-pub use latex::{latex_node_ranges, synctex};
+pub use latex::{
+    apply_theme_to_source, citation_preview, citation_usages, insert_citation_reference,
+    latex_node_ranges, parse_bibtex, rewrite_citation_source, synctex,
+};
 mod office;
 mod pdf;
 mod pptx;

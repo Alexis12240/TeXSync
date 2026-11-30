@@ -114,7 +114,7 @@ public sealed partial class MainWindow
             var localAsset = useProjectStaging
                 ? await assetStaging.StageAsync(root!, selected.Path)
                 : await assetStaging.StageDraftAsync(selected.Path);
-            await Task.Run(() => document.InsertFigure(preceding, localAsset.FullPath, localAsset.FileName, captionText, defaults));
+            await Task.Run(() => document.InsertFigure(preceding, localAsset.FullPath, localAsset.FileName, captionText, defaults, preserveFilename: true));
             await AcademicChanged("Figura insertada.");
             await RevealInsertedFigure();
             await SaveProjectAssets();
@@ -236,62 +236,8 @@ public sealed partial class MainWindow
         });
     }
 
-    private void OnInsertCitation(object sender, RoutedEventArgs args)
-    {
-        if (!CanInsert(supportedInSource: true))
-        {
-            return;
-        }
-        _ = RunFileOperation(async () =>
-        {
-            var preceding = TextBeforeCaret();
-            var form = new StackPanel { Spacing = 12 };
-            var author = new TextBox { Header = "Autores", PlaceholderText = "Apellido, N. y Apellido, N.", MaxLength = 240 };
-            var title = new TextBox { Header = "Título", MaxLength = 240 };
-            var year = new TextBox { Header = "Año", MaxLength = 4, InputScope = new Microsoft.UI.Xaml.Input.InputScope
-            {
-                Names = { new Microsoft.UI.Xaml.Input.InputScopeName(Microsoft.UI.Xaml.Input.InputScopeNameValue.Number) },
-            } };
-            var publication = new TextBox { Header = "Revista, editorial o sitio (opcional)", MaxLength = 240 };
-            var identifier = new TextBox { Header = "DOI o URL (opcional)", PlaceholderText = "https://doi.org/…", MaxLength = 240 };
-            form.Children.Add(author);
-            form.Children.Add(title);
-            form.Children.Add(year);
-            var optional = new StackPanel { Spacing = 12 };
-            optional.Children.Add(publication);
-            optional.Children.Add(identifier);
-            form.Children.Add(new Expander { Header = "Datos de publicación", Content = optional,
-                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch });
-            var preview = Label("", 13, ink, serif: true);
-            var layout = InsertLayout(form, InsertPreview("Vista previa de la referencia", preview));
-            var fields = new[] { author, title, year, publication, identifier };
-            void UpdateCitationPreview() =>
-                preview.Text = $"{(author.Text.Trim() is { Length: > 0 } name ? name.TrimEnd('.') : "Autor")}. " +
-                    $"({(year.Text.Length == 4 ? year.Text : "año")}). " +
-                    $"{(title.Text.Trim() is { Length: > 0 } work ? work : "Título")}." +
-                    string.Concat(new[] { publication.Text, identifier.Text }.Where(text => !string.IsNullOrWhiteSpace(text))
-                        .Select(text => $" {text.Trim()}"));
-            UpdateCitationPreview();
-            foreach (var field in fields)
-            {
-                field.TextChanged += (_, _) => UpdateCitationPreview();
-            }
-            if (await ConfirmInsert("Insertar cita bibliográfica", layout,
-                () => !string.IsNullOrWhiteSpace(author.Text) && !string.IsNullOrWhiteSpace(title.Text) &&
-                    year.Text.Length == 4 && year.Text.All(char.IsAsciiDigit), fields))
-            {
-                if (externalLatex && latexDraft is { } source)
-                {
-                    var updated = document.InsertLatexCitation(source, ExternalInsertOffset(source),
-                        author.Text, title.Text, year.Text, publication.Text, identifier.Text);
-                    UpdateExternalDraft(source, updated, "Cita insertada en LaTeX.");
-                    return;
-                }
-                document.InsertCitation(preceding, author.Text, title.Text, year.Text, publication.Text, identifier.Text);
-                await AcademicChanged("Cita insertada.");
-            }
-        });
-    }
+    private void OnInsertCitation(object sender, RoutedEventArgs args) =>
+        OpenQuickCitation(sender is FrameworkElement { XamlRoot: not null } anchor ? anchor : WorkspaceContent);
 
     private uint ExternalInsertOffset(string source)
     {

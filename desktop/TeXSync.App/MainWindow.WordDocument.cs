@@ -3,6 +3,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using TeXSync.Interop;
+using TeXSync.Core.Services;
+using TeXSync.App.Views;
 using Windows.System;
 
 namespace TeXSync.App;
@@ -47,20 +49,28 @@ public sealed partial class MainWindow
         {
             return;
         }
+        var pageOptions = document.ReadWordPageOptions();
+        pane.WordLandscape = pageOptions.Landscape;
+        pane.WordLetter = pageOptions.Letter;
+        pane.WordMargin = pageOptions.Margin;
+        pane.WordLanguage = pageOptions.Language.Length > 0 ? pageOptions.Language : "es-MX";
         var offset = pane.WordScroll.VerticalOffset;
         pane.WordStoryRevision = snapshot.Revision;
         pane.WordStoryFont = writingFont;
         pane.WordStoryRuler = showWordRuler;
         pane.WordPages.Children.Clear();
+        pane.WordVisuals.Clear();
         pane.WordFirstField = null;
         var text = Encoding.UTF8.GetBytes(snapshot.Text);
         var ranges = new List<WordRange>();
         var revision = snapshot.Revision;
         var length = (uint)text.Length;
+        var sheets = new List<StackPanel>();
         var current = NewSheet();
         var position = 0u;
         var reachedEndWithObject = false;
 
+        var wordGroups = new Dictionary<string, StackPanel>();
         foreach (var asset in Enumerable.Range(0, academicElements.Count).OrderBy(index => academicElements[index].TextPosition))
         {
             var anchor = academicElements[asset].TextPosition;
@@ -69,15 +79,41 @@ public sealed partial class MainWindow
                 continue;
             }
             AppendText(anchor);
-            var card = AcademicCard(asset, 1, allowRemove: false, showHeading: false, editingPane: pane);
-            current.Children.Add(card);
-            if (academicElements[asset] is AcademicElement.Figure)
+            if (academicElements[asset] is AcademicElement.Figure figure)
             {
-                AttachDocumentFigureMenu(card, pane, asset);
+                if (figure.Visual.GroupId is { } group)
+                {
+                    if (!wordGroups.TryGetValue(group, out var row))
+                    {
+                        row = new StackPanel { Orientation = figure.Visual.GroupStyle == WordGroupStyle.Overlay
+                            ? Orientation.Vertical : Orientation.Horizontal, Spacing = 5,
+                            HorizontalAlignment = HorizontalAlignment.Center };
+                        wordGroups.Add(group, row);
+                        current.Children.Add(row);
+                    }
+                    var count = academicElements.OfType<AcademicElement.Figure>().Count(item => item.Visual.GroupId == group);
+                    row.Children.Add(CreateWordFigure(pane, asset, figure, count));
+                }
+                else
+                {
+                    current.Children.Add(CreateWordFigure(pane, asset, figure));
+                }
+            }
+            else
+            {
+                var card = AcademicCard(asset, 1, allowRemove: false, showHeading: false, editingPane: pane);
+                current.Children.Add(card);
+                if (academicElements[asset] is AcademicElement.Table)
+                    card.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => SelectWordTable(pane, asset)), true);
             }
             reachedEndWithObject = anchor == length;
         }
-        AppendText(length, force: reachedEndWithObject || current.Children.Count == 0);
+        AppendText(length, force: reachedEndWithObject || ranges.Count == 0);
+        for (var index = 0; index < sheets.Count; index++)
+        {
+            var footer = pageOptions.Footer + (pageOptions.NumberPages ? $"  {index + 1}" : "");
+            if (!string.IsNullOrWhiteSpace(footer)) sheets[index].Children.Add(Label(footer.Trim(), 11, paperMuted));
+        }
         if (offset > 0)
         {
             pane.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
@@ -87,12 +123,24 @@ public sealed partial class MainWindow
         StackPanel NewSheet()
         {
             var body = new StackPanel { Spacing = 8 };
-            var paper = Frame(body, paperBackground, new Thickness(66, 56, 66, 62));
+            sheets.Add(body);
+            if (pageOptions.Header.Length > 0) body.Children.Add(Label(pageOptions.Header, 11, paperMuted));
+            if (pageOptions.Watermark.Length > 0)
+            {
+                var watermark = Label(pageOptions.Watermark, 25, paperMuted);
+                watermark.Opacity = .28;
+                watermark.HorizontalAlignment = HorizontalAlignment.Center;
+                body.Children.Add(watermark);
+            }
+            var background = paperBackground;
+            if (uint.TryParse(pageOptions.Color, System.Globalization.NumberStyles.HexNumber, null, out var color))
+                background = Brush((byte)(color >> 16), (byte)(color >> 8), (byte)color);
+            var paper = Frame(body, background, new Thickness(pane.WordMargin));
             paper.Width = WordPageWidth(pane);
-            paper.MinHeight = paper.Width * 1.294;
+            paper.MinHeight = paper.Width * WordPageRatio(pane);
             paper.HorizontalAlignment = HorizontalAlignment.Center;
             paper.CornerRadius = new CornerRadius(2);
-            if (showWordRuler)
+            if (showWordRuler || pane.WordGridLines)
             {
                 var ruler = new Grid { Width = WordPageWidth(pane), Height = 24, ColumnSpacing = 0, Background = surface };
                 for (var index = 0; index < 16; index++)
@@ -143,7 +191,10 @@ public sealed partial class MainWindow
             var field = PreviewTextField(previous, 16, "Texto de Word");
             field.Padding = new Thickness(0, 0, 0, 3);
             field.MinHeight = 24;
-            field.IsReadOnly = !directPreviewEditing || fileOperation;
+            if (pageOptions.NumberLines) field.Header = $"Línea {Encoding.UTF8.GetString(text.AsSpan(0, (int)start)).Count(ch => ch == '\n') + 1}";
+            field.IsReadOnly = !directPreviewEditing || fileOperation || pane.WordReadMode;
+            field.IsSpellCheckEnabled = true;
+            field.Language = pane.WordLanguage;
             ToolTipService.SetToolTip(field, null);
             pane.WordFirstField ??= field;
 
@@ -217,31 +268,77 @@ public sealed partial class MainWindow
             }
 
             field.Tag = start;
+            (string Formatted, string Original, int Caret)? autoFormatUndo = null;
+            var projecting = false;
             field.GotFocus += (_, _) =>
             {
                 finishPreviewEdit?.Invoke(true);
                 previewEditingPane = textFocus = pane;
                 wordEditField = field;
                 wordInsertPageBreak = BreakPage;
-                field.IsReadOnly = !CanStartPreviewEdit();
+                field.IsReadOnly = pane.WordReadMode || !CanStartPreviewEdit();
+                ClearWordSelection(pane);
                 TrackSelection(link: false);
                 LinkSourceSelection(range.Start, range.End);
             };
             field.SelectionChanged += (_, _) => TrackSelection(link: true);
             field.TextChanged += (_, _) =>
             {
-                var value = WithLf(field.Text);
-                if (value != previous && !Publish(value))
+                if (projecting) return;
+                var displayed = field.Text;
+                var caret = field.SelectionStart;
+                var value = WithLf(displayed);
+                var typed = value.Length == previous.Length + 1 && caret > 0 && caret <= displayed.Length &&
+                    WithLf(displayed.Remove(caret - 1, 1)) == previous;
+                autoFormatUndo = null;
+                if (typed && displayed[caret - 1] == '@' && !field.IsReadOnly)
                 {
-                    field.Text = previous;
+                    Project(displayed.Remove(caret - 1, 1), caret - 1);
+                    TrackSelection(link: false);
+                    OpenQuickCitation(field);
+                    return;
+                }
+                if (typed && pane.WordAutoFormat && WordAutoFormatEngine.AtCaret(displayed, caret) is { } edit && !field.IsReadOnly)
+                {
+                    var formatted = displayed.Remove(edit.Start, edit.Length).Insert(edit.Start, edit.Replacement);
+                    if (Publish(WithLf(formatted)))
+                    {
+                        autoFormatUndo = (formatted, displayed, caret);
+                        Project(formatted, edit.Start + edit.Replacement.Length);
+                    }
+                }
+                else if (value != previous && !Publish(value))
+                {
+                    Project(previous, Math.Min(caret, previous.Length));
                 }
                 TrackSelection(link: false);
+
+                void Project(string text, int position)
+                {
+                    projecting = true;
+                    field.Text = text;
+                    field.Select(position, 0);
+                    projecting = false;
+                }
             };
             field.Paste += (_, args) => PasteWorkspaceImage(pane, args, SelectionStart());
             field.PreviewKeyDown += (_, args) =>
             {
-                if (args.Key == VirtualKey.Enter && Microsoft.UI.Input.InputKeyboardSource
-                    .GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
+                var control = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
+                    .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+                if (args.Key == VirtualKey.Z && control && autoFormatUndo is { } undo && field.Text == undo.Formatted)
+                {
+                    args.Handled = true;
+                    autoFormatUndo = null;
+                    if (Publish(WithLf(undo.Original)))
+                    {
+                        projecting = true;
+                        field.Text = undo.Original;
+                        field.Select(undo.Caret, 0);
+                        projecting = false;
+                    }
+                }
+                else if (args.Key == VirtualKey.Enter && control)
                 {
                     args.Handled = true;
                     BreakPage();
@@ -284,6 +381,9 @@ public sealed partial class MainWindow
     private static double WordPageWidth(DocumentPane pane) =>
         pane.WordScroll.ActualWidth <= 0 ? 760 : Math.Clamp(pane.WordScroll.ActualWidth - 38, 360, 760);
 
+    private static double WordPageRatio(DocumentPane pane) =>
+        pane.WordLandscape ? (pane.WordLetter ? 8.5 / 11 : 210d / 297) : (pane.WordLetter ? 11 / 8.5 : 297d / 210);
+
     private static void ResizeWordDocument(DocumentPane pane)
     {
         var width = WordPageWidth(pane);
@@ -292,46 +392,9 @@ public sealed partial class MainWindow
             sheet.Width = width;
             if (sheet is Border)
             {
-                sheet.MinHeight = width * 1.294;
+                sheet.MinHeight = width * WordPageRatio(pane);
             }
         }
     }
 
-    private void AttachDocumentFigureMenu(FrameworkElement card, DocumentPane pane, int index)
-    {
-        var menu = new MenuFlyout();
-        var move = new MenuFlyoutItem { Text = "Mover al cursor de texto", Icon = new FontIcon { Glyph = "\uE7C2" } };
-        menu.Opening += (_, _) => move.IsEnabled = previewInsertPoint is { } anchor && anchor.Pane == pane;
-        move.Click += (_, _) => _ = RunFileOperation(async () =>
-        {
-            if (previewInsertPoint is not { } anchor || anchor.Pane != pane)
-            {
-                return;
-            }
-            document.MoveFigureToText(document.Render(640).Revision, (uint)index, anchor.Position);
-            await AcademicChanged("Imagen movida al cursor.", reuseThumbnails: true);
-            LinkSourceSelection(asset: (uint)index);
-            await SaveProjectAssets();
-        });
-        menu.Items.Add(move);
-        var alignment = new MenuFlyoutSubItem { Text = "Alinear en la hoja", Icon = new FontIcon { Glyph = "\uE8E4" } };
-        foreach (var (name, value) in new[] { ("Izquierda", FigurePosition.Left), ("Centro", FigurePosition.Center), ("Derecha", FigurePosition.Right) })
-        {
-            AddMenuAction(alignment.Items, name, async () =>
-            {
-                var revision = document.Render(640).Revision;
-                document.SetFigureAlignment(revision, (uint)index, value);
-                await AcademicChanged("Imagen alineada.", reuseThumbnails: true);
-                LinkSourceSelection(asset: (uint)index);
-                await SaveProjectAssets();
-            });
-        }
-        menu.Items.Add(alignment);
-        AddMenuAction(menu.Items, "Recortar imagen…", () => CropImage(document.Render(640).Revision, (uint)index));
-        var locate = new MenuFlyoutItem { Text = "Mostrar en LaTeX", Icon = new FontIcon { Glyph = "\uE943" } };
-        locate.Click += (_, _) => RevealLinkedSource(pane, asset: (uint)index);
-        menu.Items.Add(locate);
-        card.ContextFlyout = menu;
-        card.Tapped += (_, _) => LinkSourceSelection(asset: (uint)index);
-    }
 }

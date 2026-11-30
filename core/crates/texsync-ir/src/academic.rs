@@ -80,6 +80,8 @@ pub struct FigureFormat {
     pub width_percent: u8,
     pub placement: Vec<FigurePlacement>,
     pub relax_layout_limits: bool,
+    #[serde(default)]
+    pub preserve_filename: bool,
 }
 
 impl FigureFormat {
@@ -243,9 +245,15 @@ pub struct AcademicItem {
     anchor: Cursor,
     pub position: usize,
     pub block: AcademicBlock,
+    pub visual: Option<crate::FigureVisual>,
+    pub citation_key: Option<String>,
 }
 
 impl AcademicItem {
+    pub(super) fn object_id(&self) -> &ObjId {
+        &self.id
+    }
+
     pub fn node_id(&self) -> String {
         self.id.to_string()
     }
@@ -256,6 +264,70 @@ impl Document {
         &mut self,
         position: usize,
         block: AcademicBlock,
+    ) -> Result<(), InvalidDelta> {
+        self.insert_academic_item(position, block, None, None)
+    }
+
+    pub fn insert_citation_reference(
+        &mut self,
+        position: usize,
+        key: &str,
+    ) -> Result<(), InvalidDelta> {
+        let entry = self.bibliography_entry(key).ok_or(InvalidDelta)?;
+        self.insert_academic_item(
+            position,
+            AcademicBlock::Citation {
+                author: if entry.author.is_empty() {
+                    "Anónimo".into()
+                } else {
+                    entry.author
+                },
+                title: entry.title,
+                year: if entry.year.is_empty() {
+                    "0000".into()
+                } else {
+                    entry.year
+                },
+                publication: entry.publication,
+                identifier: entry.doi,
+            },
+            Some(key),
+            None,
+        )
+    }
+
+    pub fn insert_word_shape(
+        &mut self,
+        position: usize,
+        bytes: Vec<u8>,
+        shape: crate::VisualShape,
+    ) -> Result<(), InvalidDelta> {
+        if shape == crate::VisualShape::None {
+            return Err(InvalidDelta);
+        }
+        self.insert_academic_item(
+            position,
+            AcademicBlock::Figure {
+                caption: String::new(),
+                bytes,
+                alignment: FigureAlignment::Center,
+                format: None,
+            },
+            None,
+            Some(crate::FigureVisual {
+                shape,
+                width_percent: 30,
+                ..crate::FigureVisual::default()
+            }),
+        )
+    }
+
+    fn insert_academic_item(
+        &mut self,
+        position: usize,
+        block: AcademicBlock,
+        key: Option<&str>,
+        visual: Option<crate::FigureVisual>,
     ) -> Result<(), InvalidDelta> {
         block.validate()?;
         if !self.text().is_char_boundary(position) || self.academic.len() >= MAX_ITEMS {
@@ -344,6 +416,20 @@ impl Document {
             engine
                 .put(&entry, field, value)
                 .expect("academic entry must be writable");
+        }
+        if let Some(visual) = visual {
+            engine
+                .put(
+                    &entry,
+                    "visual",
+                    serde_json::to_string(&visual).map_err(|_| InvalidDelta)?,
+                )
+                .map_err(|_| InvalidDelta)?;
+        }
+        if let Some(key) = key {
+            engine
+                .put(&entry, "citation_key", key)
+                .map_err(|_| InvalidDelta)?;
         }
         self.commit_academic();
         Ok(())
@@ -515,28 +601,36 @@ impl Document {
         Ok(())
     }
 
-    pub fn move_figure(&mut self, index: usize, position: usize) -> Result<(), InvalidDelta> {
+    pub fn replace_word_table(
+        &mut self,
+        index: usize,
+        rows: Vec<Vec<String>>,
+    ) -> Result<(), InvalidDelta> {
         let item = self.academic.get(index).ok_or(InvalidDelta)?;
-        if !matches!(item.block, AcademicBlock::Figure { .. })
-            || !self.projected_text.is_char_boundary(position)
-        {
+        let AcademicBlock::Table(current) = &item.block else {
             return Err(InvalidDelta);
-        }
-        if position == item.position {
+        };
+        if *current == rows {
             return Ok(());
         }
-        let anchor = make_anchor(&self.engine, &self.body, &self.projected_text, position)?;
-        let entry = self
-            .engine
-            .get(&self.academic_list, index)
-            .map_err(|_| InvalidDelta)?
-            .ok_or(InvalidDelta)?
-            .1;
+        let block = AcademicBlock::Table(rows);
+        block.validate()?;
+        let AcademicBlock::Table(rows) = block else {
+            unreachable!();
+        };
         self.engine
-            .put(&entry, "anchor", anchor.to_bytes())
+            .put(
+                &item.id,
+                "cells",
+                serde_json::to_string(&rows).map_err(|_| InvalidDelta)?,
+            )
             .map_err(|_| InvalidDelta)?;
         self.commit_academic();
         Ok(())
+    }
+
+    pub fn move_figure(&mut self, index: usize, position: usize) -> Result<(), InvalidDelta> {
+        self.update_figure_placement(index, Some(position), None, None)
     }
 
     pub fn align_figure(
@@ -544,24 +638,178 @@ impl Document {
         index: usize,
         alignment: FigureAlignment,
     ) -> Result<(), InvalidDelta> {
-        let Some(AcademicBlock::Figure {
+        self.update_figure_placement(index, None, Some(alignment), None)
+    }
+
+    pub fn update_figure_placement(
+        &mut self,
+        index: usize,
+        position: Option<usize>,
+        alignment: Option<FigureAlignment>,
+        visual: Option<crate::FigureVisual>,
+    ) -> Result<(), InvalidDelta> {
+        let item = self.academic.get(index).ok_or(InvalidDelta)?;
+        let AcademicBlock::Figure {
             alignment: previous,
             ..
-        }) = self.academic.get(index).map(|item| &item.block)
+        } = &item.block
         else {
             return Err(InvalidDelta);
         };
-        if *previous == alignment {
+        let anchor = position
+            .filter(|position| *position != item.position)
+            .map(|position| make_anchor(&self.engine, &self.body, &self.projected_text, position))
+            .transpose()?;
+        let alignment = alignment.filter(|value| value != previous);
+        let visual = visual.filter(|value| Some(value) != item.visual.as_ref());
+        if visual.as_ref().is_some_and(|value| !value.validate()) {
+            return Err(InvalidDelta);
+        }
+        if anchor.is_none() && alignment.is_none() && visual.is_none() {
             return Ok(());
         }
-        let entry = self
-            .engine
-            .get(&self.academic_list, index)
-            .map_err(|_| InvalidDelta)?
-            .ok_or(InvalidDelta)?
-            .1;
+        let entry = item.id.clone();
+        if let Some(anchor) = anchor {
+            self.engine
+                .put(&entry, "anchor", anchor.to_bytes())
+                .map_err(|_| InvalidDelta)?;
+        }
+        if let Some(alignment) = alignment {
+            self.engine
+                .put(&entry, "alignment", alignment.name())
+                .map_err(|_| InvalidDelta)?;
+        }
+        if let Some(visual) = visual {
+            self.engine
+                .put(
+                    &entry,
+                    "visual",
+                    serde_json::to_string(&visual).map_err(|_| InvalidDelta)?,
+                )
+                .map_err(|_| InvalidDelta)?;
+        }
+        self.commit_academic();
+        Ok(())
+    }
+
+    pub fn figure_visual(&self, index: usize) -> Option<crate::FigureVisual> {
+        let item = self.academic.get(index)?;
+        let AcademicBlock::Figure {
+            format, caption, ..
+        } = &item.block
+        else {
+            return None;
+        };
+        Some(item.visual.clone().unwrap_or_else(|| crate::FigureVisual {
+            width_percent: format.as_ref().map_or(65, |format| format.width_percent),
+            caption: !caption.is_empty() || format.is_none(),
+            ..crate::FigureVisual::default()
+        }))
+    }
+
+    pub fn group_visual_nodes(
+        &mut self,
+        assets: &[usize],
+        style: Option<crate::VisualGroupStyle>,
+    ) -> Result<(), InvalidDelta> {
+        use std::collections::BTreeSet;
+        let mut selected: BTreeSet<_> = assets.iter().copied().collect();
+        if selected.is_empty()
+            || selected
+                .iter()
+                .any(|&index| self.figure_visual(index).is_none())
+        {
+            return Err(InvalidDelta);
+        }
+        let groups: BTreeSet<_> = selected
+            .iter()
+            .filter_map(|&index| {
+                self.academic[index]
+                    .visual
+                    .as_ref()?
+                    .group
+                    .as_ref()
+                    .map(|group| &group.id)
+            })
+            .collect();
+        selected.extend(
+            self.academic
+                .iter()
+                .enumerate()
+                .filter_map(|(index, item)| {
+                    item.visual
+                        .as_ref()?
+                        .group
+                        .as_ref()
+                        .filter(|group| groups.contains(&group.id))
+                        .map(|_| index)
+                }),
+        );
+        if style.is_some() && selected.len() < 2 {
+            return Err(InvalidDelta);
+        }
+        let group = style.map(|style| crate::VisualGroup {
+            id: self.academic[*selected.first().expect("validated selection")].node_id(),
+            style,
+        });
+        let target = if style.is_some() {
+            let position = selected
+                .iter()
+                .map(|&i| self.academic[i].position)
+                .min()
+                .ok_or(InvalidDelta)?;
+            Some(make_anchor(&self.engine, &self.body, &self.projected_text, position)?.to_bytes())
+        } else {
+            None
+        };
+        let mut changes = Vec::new();
+        for index in selected {
+            let mut visual = self.figure_visual(index).ok_or(InvalidDelta)?;
+            visual.group.clone_from(&group);
+            if !visual.validate() {
+                return Err(InvalidDelta);
+            }
+            changes.push((
+                self.academic[index].id.clone(),
+                serde_json::to_string(&visual).map_err(|_| InvalidDelta)?,
+            ));
+        }
+        for (id, value) in changes {
+            self.engine
+                .put(&id, "visual", value)
+                .map_err(|_| InvalidDelta)?;
+            if let Some(anchor) = &target {
+                self.engine
+                    .put(&id, "anchor", anchor.clone())
+                    .map_err(|_| InvalidDelta)?;
+            }
+        }
+        self.commit_academic();
+        Ok(())
+    }
+
+    pub fn document_theme(&self) -> crate::DocumentTheme {
         self.engine
-            .put(&entry, "alignment", alignment.name())
+            .get(automerge::ROOT, "document_theme")
+            .ok()
+            .flatten()
+            .and_then(|(value, _)| serde_json::from_str(value.as_str()?).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn apply_document_theme(
+        &mut self,
+        theme: crate::DocumentTheme,
+    ) -> Result<(), InvalidDelta> {
+        if theme == self.document_theme() {
+            return Ok(());
+        }
+        self.engine
+            .put(
+                automerge::ROOT,
+                "document_theme",
+                serde_json::to_string(&theme).map_err(|_| InvalidDelta)?,
+            )
             .map_err(|_| InvalidDelta)?;
         self.commit_academic();
         Ok(())
@@ -617,7 +865,7 @@ impl Document {
         Ok(())
     }
 
-    fn commit_academic(&mut self) {
+    pub(super) fn commit_academic(&mut self) {
         self.engine.commit();
         self.refresh_academic();
         self.revision += 1;
@@ -713,11 +961,35 @@ pub(super) fn read_academic(
             _ => return Err(InvalidDelta),
         };
         block.validate()?;
+        let visual = match optional_string(engine, entry, "visual")?.as_str() {
+            "" => None,
+            value if matches!(block, AcademicBlock::Figure { .. }) => {
+                let visual: crate::FigureVisual =
+                    serde_json::from_str(value).map_err(|_| InvalidDelta)?;
+                if !visual.validate() {
+                    return Err(InvalidDelta);
+                }
+                Some(visual)
+            }
+            _ => return Err(InvalidDelta),
+        };
+        let citation_key = match optional_string(engine, entry, "citation_key")? {
+            value if value.is_empty() => None,
+            value
+                if matches!(block, AcademicBlock::Citation { .. })
+                    && crate::BibliographyEntry::valid_key(&value) =>
+            {
+                Some(value)
+            }
+            _ => return Err(InvalidDelta),
+        };
         result.push(AcademicItem {
             id: entry.clone(),
             anchor,
             position,
             block,
+            visual,
+            citation_key,
         });
     }
     Ok(result)

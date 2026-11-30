@@ -134,30 +134,7 @@ public sealed partial class MainWindow
                 }
                 else
                 {
-                    if (externalLatex && latexDraft is { } source)
-                    {
-                        foreach (System.Text.RegularExpressions.Match reference in System.Text.RegularExpressions.Regex.Matches(
-                            source, @"(?m)^[ \t]*\\bibitem(?:\[[^\r\n\]]*\])?\{([^{}\r\n]+)\}([^\r\n]*)"))
-                        {
-                            var detail = reference.Groups[2].Value.Trim().Replace(@"\textit{", "", StringComparison.Ordinal)
-                                .Replace("}", "", StringComparison.Ordinal);
-                            var link = QuietAction(detail.Length == 0 ? reference.Groups[1].Value : detail);
-                            var line = 1u + (uint)source.AsSpan(0, reference.Index).Count('\n');
-                            link.Click += (_, _) => HighlightSourceLine(source, line);
-                            NavigationBody.Children.Add(link);
-                        }
-                    }
-                    else
-                    {
-                        foreach (var citation in academicElements.OfType<TeXSync.Interop.AcademicElement.Citation>())
-                        {
-                            NavigationBody.Children.Add(Frame(Label($"{citation.Author} ({citation.Year})\n{citation.Title}", 12, ink),
-                                surface, new Thickness(9)));
-                        }
-                    }
-                    var add = QuietAction("+ Insertar cita");
-                    add.Click += OnInsertCitation;
-                    NavigationBody.Children.Add(add);
+                    RenderCitationNavigation();
                 }
                 break;
             case 2:

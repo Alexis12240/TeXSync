@@ -15,11 +15,18 @@ pub const PAGE_BREAK: char = '\u{000c}';
 mod academic;
 pub mod latex;
 mod math;
+mod word;
+pub use word::{
+    DocumentTheme, FigureCrop, FigureVisual, FigureWrap, VisualGroup, VisualGroupStyle,
+    VisualShape, WordPageSettings,
+};
+mod bibliography;
 pub use academic::{
     AcademicBlock, AcademicItem, FigureAlignment, FigureFormat, FigurePlacement, Formula,
     ImageFormat, MAX_IMAGE_BYTES, MAX_ITEMS, MAX_MEDIA_BYTES, ProjectionEdit, SUBSCRIPTS,
     SUPERSCRIPTS,
 };
+pub use bibliography::{BibliographyEntry, BibliographyKind, CitationStyle};
 pub use math::{MathAtom, math_label};
 
 /// Causal frontier of the document. The replication engine owns the encoding.

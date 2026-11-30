@@ -69,69 +69,7 @@
             </Grid>
         </Border>
         <StackPanel Grid.Row="1">
-        <Border x:Name="WordToolbar" x:FieldModifier="internal" Visibility="Collapsed" Padding="9,5"
-            Background="{ThemeResource WorkspaceSurface}" BorderBrush="{ThemeResource WorkspaceHairline}" BorderThickness="0,0,0,1">
-            <StackPanel Spacing="4">
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                    <ToggleButton x:Name="WordRibbonToggle" x:FieldModifier="internal" IsChecked="True"
-                        Content="Inicio" Padding="12,4" MinHeight="31"/>
-                    <ToggleButton x:Name="WordInsertTab" x:FieldModifier="internal" Content="Insertar" Padding="12,4" MinHeight="31"/>
-                    <Button x:Name="WordRibbonFold" x:FieldModifier="internal" Padding="8,3" MinHeight="30"
-                        AutomationProperties.Name="Contraer cinta" ToolTipService.ToolTip="Mostrar u ocultar la cinta">
-                        <FontIcon x:Name="WordRibbonFoldGlyph" x:FieldModifier="internal" Glyph="&#xE70E;" FontSize="12"/>
-                    </Button>
-                </StackPanel>
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
-                    VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                    <StackPanel>
-                    <StackPanel x:Name="WordRibbon" x:FieldModifier="internal" Orientation="Horizontal" Spacing="10">
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="Portapapeles" FontSize="11" Foreground="{ThemeResource WorkspaceMuted}"/>
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <Button x:Name="WordPaste" x:FieldModifier="internal" AllowFocusOnInteraction="False" Padding="8,3" MinHeight="30" AutomationProperties.Name="Pegar">
-                                    <StackPanel Orientation="Horizontal" Spacing="5"><FontIcon Glyph="&#xE77F;" FontSize="13"/><TextBlock Text="Pegar"/></StackPanel>
-                                </Button>
-                                <Button x:Name="WordCopy" x:FieldModifier="internal" AllowFocusOnInteraction="False" Padding="8,3" MinHeight="30" AutomationProperties.Name="Copiar">
-                                    <StackPanel Orientation="Horizontal" Spacing="5"><FontIcon Glyph="&#xE8C8;" FontSize="13"/><TextBlock Text="Copiar"/></StackPanel>
-                                </Button>
-                                <Button x:Name="WordCut" x:FieldModifier="internal" AllowFocusOnInteraction="False" Padding="8,3" MinHeight="30" AutomationProperties.Name="Cortar">
-                                    <StackPanel Orientation="Horizontal" Spacing="5"><FontIcon Glyph="&#xE8C6;" FontSize="13"/><TextBlock Text="Cortar"/></StackPanel>
-                                </Button>
-                            </StackPanel>
-                        </StackPanel>
-                        <Border Width="1" Background="{ThemeResource WorkspaceHairline}"/>
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="Fuente de edición" FontSize="11" Foreground="{ThemeResource WorkspaceMuted}"/>
-                            <ComboBox x:Name="WordEditingFont" x:FieldModifier="internal" MinWidth="130" MinHeight="28"
-                                AutomationProperties.Name="Fuente de edición" ToolTipService.ToolTip="Fuente al editar y en el editor visual"/>
-                        </StackPanel>
-                        <ToggleButton x:Name="WordShowRuler" x:FieldModifier="internal" Content="Regla" VerticalAlignment="Bottom"
-                            IsChecked="True" AllowFocusOnInteraction="False" Padding="8,3"/>
-                        <Button x:Name="WordSource" x:FieldModifier="internal" Padding="8,3" VerticalAlignment="Bottom"
-                            AllowFocusOnInteraction="False" AutomationProperties.Name="Mostrar en LaTeX" ToolTipService.ToolTip="Mostrar en LaTeX">
-                            <FontIcon Glyph="&#xE943;" FontSize="14"/>
-                        </Button>
-                    </StackPanel>
-                    <StackPanel x:Name="WordInsertRibbon" x:FieldModifier="internal" Orientation="Horizontal" Spacing="10" Visibility="Collapsed">
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="Contenido" FontSize="11" Foreground="{ThemeResource WorkspaceMuted}"/>
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <Button x:Name="WordImage" x:FieldModifier="internal" Content="Imagen" Padding="7,2" MinHeight="28"/>
-                                <Button x:Name="WordEquation" x:FieldModifier="internal" Content="Ecuación" Padding="7,2" MinHeight="28"/>
-                                <Button x:Name="WordBreak" x:FieldModifier="internal" Content="Salto de página" Padding="7,2"
-                                    MinHeight="28" AllowFocusOnInteraction="False" ToolTipService.ToolTip="Salto de página (Ctrl+Enter)"/>
-                            </StackPanel>
-                        </StackPanel>
-                        <Border Width="1" Background="{ThemeResource WorkspaceHairline}"/>
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="Referencias" FontSize="11" Foreground="{ThemeResource WorkspaceMuted}"/>
-                            <Button x:Name="WordReference" x:FieldModifier="internal" Content="Insertar cita" Padding="7,2" MinHeight="28"/>
-                        </StackPanel>
-                    </StackPanel>
-                    </StackPanel>
-                </ScrollViewer>
-            </StackPanel>
-        </Border>
+        <views:WordRibbonControl x:Name="WordToolbar" x:FieldModifier="internal" Visibility="Collapsed"/>
         <Border x:Name="FindBar" x:FieldModifier="internal" Visibility="Collapsed"
             Padding="9,5" Background="{ThemeResource WorkspaceSurface}" BorderBrush="{ThemeResource WorkspaceHairline}"
             BorderThickness="0,0,0,1">

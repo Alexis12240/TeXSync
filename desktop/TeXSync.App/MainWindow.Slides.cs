@@ -201,4 +201,41 @@ public sealed partial class MainWindow
             (uint)System.Text.Encoding.UTF8.GetByteCount(WithLf(field.Text[..field.SelectionStart]));
         body.Children[0] = field;
     }
+    private void AttachDocumentFigureMenu(FrameworkElement card, DocumentPane pane, int index)
+    {
+        var menu = new MenuFlyout();
+        var move = new MenuFlyoutItem { Text = "Mover al cursor de texto", Icon = new FontIcon { Glyph = "\uE7C2" } };
+        menu.Opening += (_, _) => move.IsEnabled = previewInsertPoint is { } anchor && anchor.Pane == pane;
+        move.Click += (_, _) => _ = RunFileOperation(async () =>
+        {
+            if (previewInsertPoint is not { } anchor || anchor.Pane != pane)
+            {
+                return;
+            }
+            document.MoveFigureToText(document.Render(640).Revision, (uint)index, anchor.Position);
+            await AcademicChanged("Imagen movida al cursor.", reuseThumbnails: true);
+            LinkSourceSelection(asset: (uint)index);
+            await SaveProjectAssets();
+        });
+        menu.Items.Add(move);
+        var alignment = new MenuFlyoutSubItem { Text = "Alinear en la hoja", Icon = new FontIcon { Glyph = "\uE8E4" } };
+        foreach (var (name, value) in new[] { ("Izquierda", FigurePosition.Left), ("Centro", FigurePosition.Center), ("Derecha", FigurePosition.Right) })
+        {
+            AddMenuAction(alignment.Items, name, async () =>
+            {
+                var revision = document.Render(640).Revision;
+                document.SetFigureAlignment(revision, (uint)index, value);
+                await AcademicChanged("Imagen alineada.", reuseThumbnails: true);
+                LinkSourceSelection(asset: (uint)index);
+                await SaveProjectAssets();
+            });
+        }
+        menu.Items.Add(alignment);
+        AddMenuAction(menu.Items, "Recortar imagen…", () => CropImage(document.Render(640).Revision, (uint)index));
+        var locate = new MenuFlyoutItem { Text = "Mostrar en LaTeX", Icon = new FontIcon { Glyph = "\uE943" } };
+        locate.Click += (_, _) => RevealLinkedSource(pane, asset: (uint)index);
+        menu.Items.Add(locate);
+        card.ContextFlyout = menu;
+        card.Tapped += (_, _) => LinkSourceSelection(asset: (uint)index);
+    }
 }

@@ -451,6 +451,8 @@ public sealed partial class MainWindow
         pane.WordToolbar.Visibility = VisibilityFor((mode is DocumentView.Word or DocumentView.PowerPoint) && !showExample);
         if (pane.WordToolbar.Visibility == Visibility.Visible)
         {
+            pane.WordToolbar.SetWordMode(mode == DocumentView.Word);
+            if (mode == DocumentView.Word) PresentWordVisuals(pane);
             UpdateWordEditingActions(pane);
             var fonts = new[] { "Georgia", "Cambria", "Arial", "Times New Roman", "Aptos", writingFont }
                 .Concat(downloadedFonts).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();

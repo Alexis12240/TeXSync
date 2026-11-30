@@ -199,6 +199,8 @@ public sealed partial class MainWindow
                                 return;
                             }
                             args.Handled = true;
+                            if (editingPane.View == DocumentView.Word)
+                                editingPane.WordSelectedCell = ((int)rowIndex, (int)columnIndex);
                             var input = PreviewTextField(text, 12 * scale, "Celda de tabla");
                             EditTableCell(editingPane, input, document.Render(640).Revision, (uint)index, rowIndex, columnIndex, text,
                                 () => cell.Child = label);

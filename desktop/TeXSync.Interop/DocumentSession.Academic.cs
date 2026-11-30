@@ -16,6 +16,7 @@ public abstract record AcademicElement
     public sealed record Figure(string Caption, byte[] Image) : AcademicElement
     {
         public string LatexPath { get; init; } = "";
+        public WordFigureVisual Visual { get; init; } = new();
         public FigurePosition Alignment { get; init; } = FigurePosition.Center;
     }
     public sealed record Equation(string Expression) : AcademicElement;
@@ -26,6 +27,7 @@ public abstract record AcademicElement
     {
         public string Publication { get; init; } = "";
         public string Identifier { get; init; } = "";
+        public string? Key { get; init; }
     }
 }
 
@@ -38,9 +40,11 @@ public sealed partial class DocumentSession
             Primary = caption, Path = path,
         });
 
-    public void InsertFigure(string precedingText, string path, string filename, string caption, FigureDefaultsSettings defaults)
+    public void InsertFigure(string precedingText, string path, string filename, string caption, FigureDefaultsSettings defaults,
+        bool preserveFilename = false)
     {
         var item = CreateFigure(path, filename, caption, defaults);
+        item.PreserveFigureFilename = preserveFilename;
         item.Position = AcademicPosition(precedingText);
         Insert(item);
     }
@@ -83,8 +87,7 @@ public sealed partial class DocumentSession
             } }), static change => change.Revision);
 
     public void MoveFigureToText(ulong revision, uint asset, uint position) =>
-        Dispatch(new Payload(new ReanchorFigure { Revision = revision, Asset = asset, Position = position }),
-            static change => change.Revision);
+        UpdateFigurePlacement(revision, asset, position);
 
     public void CropFigure(ulong revision, uint asset, uint left, uint top, uint right, uint bottom) =>
         Dispatch(new Payload(new CropFigure { Revision = revision, Asset = asset, Left = left, Top = top,
@@ -145,7 +148,7 @@ public sealed partial class DocumentSession
         });
 
     public ulong MoveFigure(PdfPreview page, uint asset, float x, float y) =>
-        Dispatch(new Payload(new MoveFigure { Revision = page.Revision, Page = page.Page, Asset = asset, X = x, Y = y }),
+        Dispatch(new Payload(new UpdateFigurePlacement { Revision = page.Revision, UsePage = true, Page = page.Page, Asset = asset, X = x, Y = y }),
             static change => change.Revision);
 
     public RenderedDocument EditCell(ulong revision, uint asset, uint row, uint column, string text) =>
@@ -190,6 +193,7 @@ public sealed partial class DocumentSession
                     entry.Image is { } image ? TakeResponseBytes(image) : throw UnexpectedPayload())
                 {
                     LatexPath = entry.LatexPath ?? "",
+                    Visual = ReadVisual(entry.Visual),
                     Alignment = entry.FigureAlignment switch
                     {
                         FigureAlignment.Left => FigurePosition.Left,
@@ -206,7 +210,7 @@ public sealed partial class DocumentSession
                     (entry.Rows ?? throw UnexpectedPayload()).Select(row => (IReadOnlyList<string>)Array.AsReadOnly(row.Cells.ToArray())).ToArray())),
                 AcademicKind.Citation => new AcademicElement.Citation(entry.Primary,
                     entry.Secondary ?? throw UnexpectedPayload(), entry.Year ?? throw UnexpectedPayload())
-                { Publication = entry.Publication ?? "", Identifier = entry.Identifier ?? "" },
+                { Publication = entry.Publication ?? "", Identifier = entry.Identifier ?? "", Key = entry.CitationKey },
                 _ => throw UnexpectedPayload(),
             }) with
             {
