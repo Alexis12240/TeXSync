@@ -295,7 +295,8 @@ public sealed partial class MainWindow
         }
         foreach (var pane in panes)
         {
-            pane.Code.FontFamily = pane.LineNumbers.FontFamily = new FontFamily(codeFont);
+            pane.Code.FontFamily = new FontFamily(codeFont);
+            pane.CodeView.Overlay.Invalidate();
             pane.EditorView.RequestedTheme = page.Dark ? ElementTheme.Dark : ElementTheme.Light;
             pane.EditorView.Background = paperBackground;
             pane.EditorView.BorderBrush = paperBorder;

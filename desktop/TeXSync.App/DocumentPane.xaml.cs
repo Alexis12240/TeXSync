@@ -38,9 +38,17 @@ public sealed partial class DocumentPane : UserControl
     internal Matrix3x2 PdfTransform { get; set; }
     internal Dictionary<uint, (ImageSource Source, string Caption)> PdfFigureAssets { get; } = [];
     internal (PdfPreviewPages Pages, Matrix3x2 Transform)? FigureStamp { get; set; }
+    internal RichEditBox Code => CodeView.Code;
+    internal TextBlock CodeStatus => CodeView.CodeStatus;
+    internal TextBlock CodePosition => CodeView.CodePosition;
+    internal AppBarButton ReviewStatus => CodeView.ReviewStatus;
+    internal AppBarButton ApplyCode => CodeView.ApplyCode;
+    internal AppBarButton DiscardCode => CodeView.DiscardCode;
+    internal int[] CodeLineStarts { get; set; } = [0];
+    internal IReadOnlyList<LatexOverlayMark> LatexMarks { get; set; } = [];
+    internal (string Source, int Caret)? CompletionRequest { get; set; }
     internal string? PendingCodeProjection { get; set; }
     internal ScrollViewer? CodeScroll { get; set; }
-    internal int CodeLineCount { get; set; }
     internal (int FirstLine, int LastLine)? CodeFold { get; set; }
     internal Guid PaneId { get; } = Guid.NewGuid();
     internal ulong AppliedRevision { get; set; }
@@ -53,7 +61,7 @@ public sealed partial class DocumentPane : UserControl
     internal string? LastColoredSource { get; set; }
     internal bool SyntaxReady { get; set; }
     internal string? CodeTargetPath { get; set; }
-    internal (int Start, int Length)? SourceHighlight { get; set; }
+    internal CrossPaneHighlightEvent? SourceHighlight { get; set; }
     internal string? PendingEditorProjection { get; set; }
     internal IReadOnlyList<string>? SlideTexts { get; set; }
     internal int SelectedSlide { get; set; }

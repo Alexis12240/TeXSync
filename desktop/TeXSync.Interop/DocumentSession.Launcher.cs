@@ -8,14 +8,18 @@ public sealed record RecentWorkspace(string Path, string Title, string Preview)
 }
 
 public readonly record struct LatexSourcePosition(uint Page, uint Line, float X, float Y);
-public sealed record LatexCompilation(byte[]? Pdf, string Detail, IReadOnlyList<LatexSourcePosition> Positions, string? PackageFile, bool NeedsLuaConsent);
+public sealed record LatexCompilation(byte[]? Pdf, string Detail, IReadOnlyList<LatexSourcePosition> Positions, string? PackageFile, bool NeedsLuaConsent)
+{
+    public uint ErrorLine { get; init; }
+    public bool AutoPreparePackage { get; init; }
+}
 public enum LatexEngineAvailability { Missing, Existing, Managed }
 public sealed record LatexEngineInfo(LatexEngineAvailability Kind, string? Error, bool CanInstallPackages);
 
 public sealed partial class DocumentSession
 {
     public LatexCompilation CompileLatexSource(string source, string? project, string? output = null, bool allowLua = false, bool fastPreview = false,
-        string? defaultEngine = null, bool disableSyncTex = false, bool allowDefaultLua = false) =>
+        string? defaultEngine = null, bool disableSyncTex = false, bool allowDefaultLua = false, string? sourceFile = null) =>
         DispatchPayload(new Payload(new CompileLatex
         {
             Source = source,
@@ -27,6 +31,7 @@ public sealed partial class DocumentSession
             DefaultEngine = defaultEngine,
             DisableSynctex = disableSyncTex,
             AllowDefaultLua = allowDefaultLua,
+            SourceFile = sourceFile,
         }), static response =>
         {
             if (!response.TryGet(out CompiledLatex? compilation))
@@ -35,7 +40,7 @@ public sealed partial class DocumentSession
             }
             return new LatexCompilation(compilation.Pdf is { } pdf ? TakeResponseBytes(pdf) : null, compilation.Detail,
                 compilation.Positions?.Select(point => new LatexSourcePosition(point.Page, point.Line, point.X, point.Y)).ToArray() ?? [],
-                compilation.PackageFile, compilation.NeedsLuaConsent);
+                compilation.PackageFile, compilation.NeedsLuaConsent) { ErrorLine = compilation.ErrorLine, AutoPreparePackage = compilation.AutoPreparePackage };
         });
 
     public LatexEngineInfo CheckLatexEngine() => ManageEngine(LatexEngineOperation.Check);

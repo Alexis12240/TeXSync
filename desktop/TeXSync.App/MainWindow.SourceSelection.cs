@@ -1,5 +1,6 @@
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using TeXSync.Core.Services;
 
 namespace TeXSync.App;
 
@@ -68,51 +69,48 @@ public sealed partial class MainWindow
 
     private void HighlightSource(int start, int length)
     {
+        var source = latexDraft ?? codeBase;
+        var highlight = new CrossPaneHighlightEvent(source, new SourceTextRange(start, length));
         foreach (var pane in panes.Where(pane => pane.View == DocumentView.Latex && pane.Visibility == Visibility.Visible))
         {
-            var size = CodeText(pane).Length;
-            if (start < 0 || length <= 0 || start > size || length > size - start)
-            {
-                continue;
-            }
-            ClearSourceHighlight(pane);
-            ClearCodeFold(pane);
-            var range = pane.Code.Document.GetRange(start, start + length);
-            var color = darkTheme ? Microsoft.UI.ColorHelper.FromArgb(255, 55, 81, 117) :
-                Microsoft.UI.ColorHelper.FromArgb(255, 207, 226, 254);
-            ChangeSourceBackground(pane, range, color);
-            pane.SourceHighlight = (start, length);
-            range.ScrollIntoView(PointOptions.None);
+            ReceiveCrossPaneHighlight(pane, highlight);
         }
+    }
+
+    private static void ReceiveCrossPaneHighlight(DocumentPane pane, CrossPaneHighlightEvent highlight)
+    {
+        if (!highlight.Matches(CodeText(pane)))
+        {
+            return;
+        }
+        ClearCodeFold(pane);
+        pane.SourceHighlight = highlight;
+        var at = highlight.Range.Start;
+        var target = pane.Code.Document.GetRange(at, at + highlight.Range.Length);
+        target.GetRect(PointOptions.ClientCoordinates | PointOptions.AllowOffClient, out var box, out _);
+        if (pane.CodeScroll is { } scroll && box.Height > 0)
+        {
+            var top = box.Top + pane.Code.Padding.Top;
+            if (top < scroll.VerticalOffset || top + box.Height > scroll.VerticalOffset + scroll.ViewportHeight)
+            {
+                scroll.ChangeView(null, Math.Max(0, top - scroll.ViewportHeight * .35),
+                    null, disableAnimation: false);
+            }
+        }
+        else
+        {
+            target.ScrollIntoView(PointOptions.None);
+        }
+        pane.CodeView.Overlay.Invalidate();
     }
 
     private static void ClearSourceHighlight(DocumentPane pane)
     {
-        if (pane.SourceHighlight is not { } previous)
+        if (pane.SourceHighlight is null)
         {
             return;
         }
         pane.SourceHighlight = null;
-        if (previous.Start + previous.Length <= CodeText(pane).Length)
-        {
-            ChangeSourceBackground(pane, pane.Code.Document.GetRange(previous.Start, previous.Start + previous.Length),
-                Microsoft.UI.Colors.Transparent);
-        }
-    }
-
-    private static void ChangeSourceBackground(DocumentPane pane, ITextRange range, Windows.UI.Color color)
-    {
-        var readOnly = pane.Code.IsReadOnly;
-        pane.Code.IsReadOnly = false;
-        try
-        {
-            var style = range.CharacterFormat;
-            style.BackgroundColor = color;
-            range.CharacterFormat = style;
-        }
-        finally
-        {
-            pane.Code.IsReadOnly = readOnly;
-        }
+        pane.CodeView.Overlay.Invalidate();
     }
 }

@@ -7,6 +7,7 @@ namespace TeXSync.App;
 
 public sealed partial class MainWindow
 {
+    private readonly LatexEditorViewModel latexEditor = new();
     private string? latexDraft;
     private ulong sourceRevision;
     private string codeBase = "";
@@ -110,7 +111,9 @@ public sealed partial class MainWindow
                 }
             });
         }
-        latexSyncTimer.Interval = TimeSpan.FromMilliseconds(settings.Editor.AutoCompileDelayMs);
+        latexEditor.Schedule(syncCoordinator.Publish(lastCodeWriter?.PaneId ?? Guid.Empty));
+        latexSyncTimer.Interval = externalLatex
+            ? TimeSpan.FromMilliseconds(settings.Editor.AutoCompileDelayMs) : LatexEditorViewModel.Debounce;
         latexSyncTimer.Start();
     }
 
@@ -171,9 +174,7 @@ public sealed partial class MainWindow
         pane.Code.IsReadOnly = false;
         try
         {
-            pane.Code.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, projected);
-            RefreshLineNumbers(pane, projected);
-            if (maintainSelection && previous.Length > 0)
+            latexEditor.ApplyPatch(() =>
             {
                 var sharedPrefix = 0;
                 while (sharedPrefix < previous.Length && sharedPrefix < projected.Length && previous[sharedPrefix] == projected[sharedPrefix])
@@ -187,10 +188,28 @@ public sealed partial class MainWindow
                     previousEnd--;
                     projectedEnd--;
                 }
-                int Remap(int offset) => offset <= sharedPrefix ? offset
-                    : offset < previousEnd ? projectedEnd : Math.Min(projected.Length, projectedEnd + offset - previousEnd);
-                SelectCode(pane, Remap(start), Remap(end) - Remap(start), focus: false);
-            }
+                if (sharedPrefix > 0 &&
+                    (sharedPrefix < previous.Length && char.IsLowSurrogate(previous[sharedPrefix]) ||
+                     sharedPrefix < projected.Length && char.IsLowSurrogate(projected[sharedPrefix])))
+                {
+                    sharedPrefix--;
+                }
+                if (previousEnd < previous.Length && char.IsLowSurrogate(previous[previousEnd]) ||
+                    projectedEnd < projected.Length && char.IsLowSurrogate(projected[projectedEnd]))
+                {
+                    previousEnd++;
+                    projectedEnd++;
+                }
+                pane.Code.Document.GetRange(sharedPrefix, previousEnd).SetText(Microsoft.UI.Text.TextSetOptions.None,
+                    projected[sharedPrefix..projectedEnd]);
+                RefreshLineNumbers(pane, projected);
+                if (maintainSelection && previous.Length > 0)
+                {
+                    int Remap(int offset) => offset <= sharedPrefix ? offset
+                        : offset < previousEnd ? projectedEnd : Math.Min(projected.Length, projectedEnd + offset - previousEnd);
+                    SelectCode(pane, Remap(start), Remap(end) - Remap(start), focus: false);
+                }
+            });
         }
         finally
         {
@@ -208,9 +227,9 @@ public sealed partial class MainWindow
 
     private void UpdateCodeActions(DocumentPane pane)
     {
-        pane.CodeActions.Visibility = VisibilityFor(!showExample && latexDraft is not null && (externalLatex || latexSyncError is not null));
-        pane.ApplyCode.Content = externalLatex ? "Compilar" : "Aplicar";
+        pane.ApplyCode.Label = externalLatex ? "Compilar" : "Aplicar";
         pane.Code.IsReadOnly = showExample || fileOperation;
+        pane.CodeView.FormatCode.IsEnabled = !pane.Code.IsReadOnly;
         pane.DiscardCode.IsEnabled = !showExample && !fileOperation && latexDraft is not null;
         pane.ApplyCode.IsEnabled = pane.DiscardCode.IsEnabled && !compilingLatex;
         pane.CodeStatus.Text = showExample ? "Código LaTeX de la tesis · Ejemplo"
@@ -224,12 +243,20 @@ public sealed partial class MainWindow
 
     private void OnCodeChanged(DocumentPane pane)
     {
+        if (latexEditor.IsApplyingPatch)
+        {
+            return;
+        }
         var text = CodeText(pane);
         if (pane.LastColoredSource == text && pane.PendingCodeProjection is null)
         {
             return;
         }
+        var resumeCompletions = pane.CodeView.CompletionPopup.IsOpen || pane.CompletionRequest is not null;
         ClearCodeFold(pane);
+        ClearSourceHighlight(pane);
+        pane.CodeView.CompletionPopup.IsOpen = false;
+        pane.CompletionRequest = null;
         RefreshLineNumbers(pane, text);
         var projected = pane.PendingCodeProjection;
         pane.PendingCodeProjection = null;
@@ -272,6 +299,12 @@ public sealed partial class MainWindow
         }
         ScheduleLatexReview();
         ScheduleLatexSync();
+        var caret = pane.Code.Document.Selection.EndPosition;
+        if (pane.Code.FocusState != FocusState.Unfocused && caret > 0 && caret <= text.Length &&
+            (resumeCompletions || text[caret - 1] is '\\' or '{' or ','))
+        {
+            _ = RunWindowAction(() => ShowCodeCompletionsAsync(pane, automatic: true));
+        }
     }
 
     private static void RememberCode(List<string> history, string text)
@@ -341,7 +374,14 @@ public sealed partial class MainWindow
             return;
         }
         var revision = sourceRevision;
-        var text = await Task.Run(() => document.ApplyLatex(revision, draft));
+        var change = latexEditor.TakePending() ?? syncCoordinator.Publish(lastCodeWriter?.PaneId ?? Guid.Empty);
+        var engine = settings.Latex.DefaultEngine;
+        var result = await Task.Run(() => document.SyncLatexSource(change, draft, engine: engine, nativeRevision: revision));
+        if (result.ProjectionError is { } error)
+        {
+            throw new InvalidOperationException(error);
+        }
+        var text = result.AppliedText ?? throw new InvalidOperationException("TeXSync no recibió la proyección LaTeX.");
         if (!closed)
         {
             latexDraft = null;

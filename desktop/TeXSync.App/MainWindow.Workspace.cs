@@ -375,7 +375,8 @@ public sealed partial class MainWindow
     private void ApplyPaneZoom(DocumentPane pane)
     {
         var factor = pane.Zoom / 100f;
-        pane.Code.FontSize = pane.LineNumbers.FontSize = codeSize * factor;
+        pane.Code.FontSize = codeSize * factor;
+        pane.CodeView.Overlay.Invalidate();
         pane.Editor.FontSize = writingSize * factor;
         if (OpticalViewer(pane) is { } viewer && Math.Abs(viewer.ZoomFactor - factor) > 0.006)
         {
@@ -461,7 +462,8 @@ public sealed partial class MainWindow
         pane.CardsView.Visibility = VisibilityFor((mode == DocumentView.Word && showExample) ||
             (showExample && mode is DocumentView.Visual or DocumentView.Pdf));
         pane.SlidesView.Visibility = VisibilityFor(mode == DocumentView.PowerPoint);
-        pane.InsertButton.Visibility = VisibilityFor(ReferenceEquals(pane, LeftPane) || mode == DocumentView.Visual);
+        pane.InsertButton.Visibility = VisibilityFor(mode != DocumentView.Latex &&
+            (ReferenceEquals(pane, LeftPane) || mode == DocumentView.Visual));
 
         if (mode == DocumentView.Latex)
         {

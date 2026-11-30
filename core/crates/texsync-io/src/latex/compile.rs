@@ -17,6 +17,7 @@ const MAX_GRAPHICS: usize = 512;
 pub struct Compilation {
     pub pdf: Option<Vec<u8>>,
     pub detail: String,
+    pub error_line: u32,
     pub positions: Vec<SourcePosition>,
     pub package_file: Option<String>,
     pub needs_lua_consent: bool,
@@ -35,6 +36,7 @@ impl Compilation {
         Self {
             pdf: None,
             detail: detail.into(),
+            error_line: 0,
             positions: Vec::new(),
             package_file: None,
             needs_lua_consent: false,
@@ -49,6 +51,7 @@ pub struct CompileOptions<'a> {
     pub default_engine: Option<&'a str>,
     pub disable_synctex: bool,
     pub allow_default_lua: bool,
+    pub source_file: Option<&'a str>,
 }
 
 pub fn compile_latex(
@@ -61,7 +64,24 @@ pub fn compile_latex(
         return Err(invalid("El código supera el límite de compilación."));
     }
 
-    let requested = match compiler(source) {
+    let graph = super::symbols::project(
+        source,
+        resources,
+        options.source_file.map(Path::new),
+        texsync_ir::latex::TypesettingEngine::Pdf,
+    );
+    let main_source = graph
+        .root_source
+        .as_ref()
+        .and_then(|path| {
+            graph
+                .sources
+                .iter()
+                .find(|(candidate, _)| candidate == path)
+                .map(|(_, text)| text.as_str())
+        })
+        .unwrap_or(source);
+    let requested = match compiler(main_source) {
         Ok(program) => program,
         Err(detail) => return Ok(Compilation::failure(detail)),
     };
@@ -86,12 +106,34 @@ pub fn compile_latex(
     let work = tempfile::tempdir()?;
     let root = work.path();
     let main = root.join("documento-externo.tex");
-    let (staged, typography) = stage_class_typography(source, program);
+    let (staged, typography) = stage_class_typography(main_source, program);
     fs::write(&main, staged.as_bytes())?;
-    if source.contains("tikz-cd") {
+    for (relative, text) in &graph.sources {
+        if graph.root_source.as_ref() != Some(relative)
+            && relative != Path::new("documento-externo.tex")
+        {
+            write_dependency(root, relative, text)?;
+        }
+    }
+    if graph.root_source.is_some() && graph.active_file != Path::new("documento-externo.tex") {
+        write_dependency(root, &graph.active_file, source)?;
+    }
+    if source.contains("tikz-cd")
+        || graph
+            .sources
+            .iter()
+            .any(|(_, text)| text.contains("tikz-cd"))
+    {
         stage_tikz_cd(root)?;
     }
-    let missing = stage_graphics(source, resources, root, output.is_none())?;
+    let mut missing = stage_graphics(source, resources, root, output.is_none())?;
+    for (path, text) in &graph.sources {
+        if path.extension().is_some_and(|extension| extension == "tex") {
+            missing.extend(stage_graphics(text, resources, root, output.is_none())?);
+        }
+    }
+    missing.sort_unstable();
+    missing.dedup();
     if output.is_some() && !missing.is_empty() {
         return Ok(Compilation::failure(format!(
             "Agrega estos recursos antes de exportar: {}.",
@@ -195,6 +237,14 @@ pub fn compile_latex(
             .replace("documento-externo.tex:", "Línea ");
         let mut result = Compilation::failure(detail);
         result.package_file = missing_package(&text).map(str::to_owned);
+        result.error_line = text
+            .lines()
+            .find_map(|line| {
+                let (_, location) = line.split_once("documento-externo.tex:")?;
+                let (line, _) = location.split_once(':')?;
+                line.parse().ok()
+            })
+            .unwrap_or(0);
         return Ok(result);
     }
     let mut pdf = Vec::new();
@@ -237,13 +287,19 @@ pub fn compile_latex(
         (None, _) => detail,
     };
     let positions = if output.is_none() {
-        source_positions(&root.join("documento-externo.synctex"), source)
+        let input = if graph.root_source.is_some() {
+            graph.active_file.to_string_lossy()
+        } else {
+            std::borrow::Cow::Borrowed("documento-externo.tex")
+        };
+        source_positions(&root.join("documento-externo.synctex"), source, &input)
     } else {
         Vec::new()
     };
     Ok(Compilation {
         pdf: Some(pdf),
         detail,
+        error_line: 0,
         positions,
         package_file: None,
         needs_lua_consent: false,
@@ -338,7 +394,7 @@ fn missing_graphics_summary(missing: &[String]) -> String {
     }
 }
 
-fn compiler(source: &str) -> Result<Option<&'static str>, String> {
+pub(super) fn compiler(source: &str) -> Result<Option<&'static str>, String> {
     for line in source.trim_start_matches('\u{feff}').lines().take(32) {
         let line = line.trim_start();
         if !line.is_empty() && !line.starts_with('%') {
@@ -371,13 +427,15 @@ fn compiler(source: &str) -> Result<Option<&'static str>, String> {
 fn missing_package(log: &str) -> Option<&str> {
     log.lines()
         .filter_map(|line| {
-            let (_, rest) = line.split_once("LaTeX Error: File \x60")?;
-            rest.split_once("' not found").map(|(file, _)| file)
+            let (_, rest) = line.split_once("LaTeX Error: File ")?;
+            rest.strip_prefix(['\x60', '\''])?
+                .split_once("' not found")
+                .map(|(file, _)| file)
         })
-        .find(|file| texsync_pkg::package_for_missing_file(file).is_some())
+        .find(|file| super::advisor::valid_package_file(file))
 }
 
-fn source_positions(path: &Path, source: &str) -> Vec<SourcePosition> {
+fn source_positions(path: &Path, source: &str, input: &str) -> Vec<SourcePosition> {
     let mut sync = String::new();
     let Ok(file) = File::open(path) else {
         return Vec::new();
@@ -389,6 +447,20 @@ fn source_positions(path: &Path, source: &str) -> Vec<SourcePosition> {
     {
         return Vec::new();
     }
+    let input = input.replace('\\', "/");
+    let Some(tag) = sync.lines().find_map(|line| {
+        let (tag, name) = line.strip_prefix("Input:")?.split_once(':')?;
+        let name = name.replace('\\', "/");
+        (name == input
+            || name
+                .strip_suffix(&input)
+                .is_some_and(|prefix| prefix.ends_with('/')))
+        .then_some(tag)
+    }) else {
+        return Vec::new();
+    };
+    let point_prefix = format!("x{tag},");
+    let box_prefix = format!("({tag},");
     let mut page = 0;
     let mut positions = Vec::new();
     let max_line = source.lines().count() as u32;
@@ -405,8 +477,8 @@ fn source_positions(path: &Path, source: &str) -> Vec<SourcePosition> {
             continue;
         }
         let Some((location, coords)) = entry
-            .strip_prefix("x1,")
-            .or_else(|| entry.strip_prefix("(1,"))
+            .strip_prefix(&point_prefix)
+            .or_else(|| entry.strip_prefix(&box_prefix))
             .and_then(|entry| entry.split_once(':'))
         else {
             continue;
@@ -439,6 +511,32 @@ fn source_positions(path: &Path, source: &str) -> Vec<SourcePosition> {
     positions
 }
 
+fn write_dependency(root: &Path, relative: &Path, text: &str) -> io::Result<()> {
+    let target = root.join(relative);
+    let parent = target
+        .parent()
+        .ok_or_else(|| invalid("Ruta de dependencia inválida."))?;
+    let existing = parent
+        .ancestors()
+        .find(|path| path.exists())
+        .and_then(|path| path.canonicalize().ok());
+    if !existing
+        .zip(root.canonicalize().ok())
+        .is_some_and(|(parent, root)| parent.starts_with(root))
+    {
+        return Err(invalid(
+            "La dependencia debe permanecer dentro del proyecto.",
+        ));
+    }
+    fs::create_dir_all(parent)?;
+    if !target.exists() {
+        save_atomic(&target, |file| {
+            std::io::Write::write_all(file, text.as_bytes())
+        })?;
+    }
+    Ok(())
+}
+
 fn stage_tikz_cd(root: &Path) -> io::Result<()> {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(texsync_pkg::TIKZ_CD_DISTRIBUTION))
         .map_err(invalid)?;
@@ -451,13 +549,25 @@ fn stage_tikz_cd(root: &Path) -> io::Result<()> {
     Ok(())
 }
 
-pub(crate) fn copy_source_graphics(
+pub(crate) fn copy_source_resources(
     source: &str,
     resources: Option<&Path>,
     destination: &Path,
 ) -> io::Result<()> {
     if resources.is_some() {
+        let project = super::symbols::project(
+            source,
+            resources,
+            None,
+            texsync_ir::latex::TypesettingEngine::Pdf,
+        );
         stage_graphics(source, resources, destination, false)?;
+        for (path, text) in project.sources {
+            write_dependency(destination, &path, &text)?;
+            if path.extension().is_some_and(|extension| extension == "tex") {
+                stage_graphics(&text, resources, destination, false)?;
+            }
+        }
     }
     Ok(())
 }

@@ -10,8 +10,30 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 
 use crate::{office, storage};
 
+mod advisor;
 mod compile;
-pub(super) use compile::copy_source_graphics;
+mod completion;
+mod formatter;
+mod symbols;
+mod syntax;
+pub use advisor::{LatexAdvice, LatexFix, LatexSeverity};
+pub use completion::{Completion, CompletionKind, complete_latex};
+pub use formatter::format_latex_span;
+
+pub fn analyze_latex(
+    source: &str,
+    root: Option<&Path>,
+    file: Option<&Path>,
+    engine: texsync_ir::latex::TypesettingEngine,
+    missing: Option<&str>,
+    compiler_error: Option<(usize, &str)>,
+) -> (texsync_ir::latex::ProjectSymbolTable, Vec<LatexAdvice>) {
+    let project = symbols::project(source, root, file, engine);
+    let notices = advisor::advise(source, &project.symbols, missing, compiler_error);
+    (project.symbols, notices)
+}
+
+pub(super) use compile::copy_source_resources;
 pub use compile::{CompileOptions, compile_latex};
 mod edit;
 pub use edit::apply_latex;

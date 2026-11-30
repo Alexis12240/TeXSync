@@ -179,10 +179,11 @@ table CompileLatex {
   default_engine:string;
   disable_synctex:bool;
   allow_default_lua:bool;
+  source_file:string;
 }
 table ReadSourceFile { path:string (required); }
 table CompiledPosition { page:uint; line:uint; x:float; y:float; }
-table CompiledLatex { pdf:[ubyte] (fs_vector:"ReadOnlyMemory"); detail:string (required); positions:[CompiledPosition]; package_file:string; needs_lua_consent:bool; }
+table CompiledLatex { pdf:[ubyte] (fs_vector:"ReadOnlyMemory"); detail:string (required); positions:[CompiledPosition]; package_file:string; needs_lua_consent:bool; error_line:uint; auto_prepare_package:bool; }
 enum LatexEngineOperation:ubyte { Check, Install, AddPackage }
 enum LatexEngineKind:ubyte { Missing, Existing, Managed }
 table ManageLatexEngine { operation:LatexEngineOperation; package_file:string; }
@@ -191,7 +192,51 @@ table RecentProject { path:string (required); title:string (required); preview:s
 table ProjectRecents { index:string (required); project:RecentProject; }
 table RecentList { entries:[RecentProject] (required); }
 
-union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile, EditTableCell, LocateSource, SourceLocation, InsertSourceBlock, AlignFigure, ReplaceSourceLine, ManageLatexEngine, LatexEngineResult, ReanchorFigure }
+enum LatexTypesettingEngine:ubyte { Pdf, Xe, Lua }
+enum LatexAdviceSeverity:ubyte { Info, Warning, Error }
+enum LatexCompletionKind:ubyte { Command, Environment, Package, Label, Citation, Asset, Macro }
+enum LatexActionKind:ubyte { ReplaceSource, InstallPackage }
+table LatexSourceEdit { start:uint; end:uint; replacement:string (required); }
+table LatexQuickFix { kind:LatexActionKind; title:string (required); edit:LatexSourceEdit; package_file:string; }
+table LatexAdviceItem { start:uint; end:uint; code:string (required); message:string (required); severity:LatexAdviceSeverity; fix:LatexQuickFix; }
+table LatexCompletionItem { label:string (required); kind:LatexCompletionKind; edit:LatexSourceEdit (required); }
+table LatexDependency { source:string (required); target:string (required); }
+table LatexNamedSymbol { name:string (required); arity:ubyte; }
+table SyncLatex {
+  document_id:string (required);
+  origin_pane_id:string (required);
+  revision:ulong;
+  source:string (required);
+  project_root:string;
+  file_id:string;
+  engine:LatexTypesettingEngine;
+  missing_package_file:string;
+  compiler_error_line:uint;
+  compiler_error:string;
+  apply_projection:bool;
+  native_revision:ulong;
+}
+table SyncedLatex {
+  revision:ulong;
+  document_class:string;
+  engine:LatexTypesettingEngine;
+  diagnostics:[LatexAdviceItem] (required);
+  languages:[string];
+  packages:[string];
+  labels:[string];
+  citations:[string];
+  macros:[LatexNamedSymbol];
+  environments:[LatexNamedSymbol];
+  dependencies:[LatexDependency];
+  applied_text:string;
+  projection_error:string;
+}
+table FormatLatex { source:string (required); start:uint; end:uint; indent_spaces:ubyte = 2; align_ampersands:bool = true; }
+table FormattedLatex { edits:[LatexSourceEdit] (required); text:string (required); }
+table CompleteLatex { source:string (required); cursor:uint; project_root:string; file_id:string; installed_packages:[string]; }
+table LatexCompletions { items:[LatexCompletionItem] (required); }
+
+union Payload { EditCommand, ChangeEvent, Viewport, DisplayList, ImportDocument, SaveDocument, HitTestPdf, PdfHit, ReplaceText, InsertAcademic, RemoveAcademic, ReadAcademic, ReadLatex, AcademicContent, ApplyLatex, OpenProject, SaveProject, ReadSlides, EditSlide, SlideList, ReviewLatex, LatexReviewReport, MoveFigure, CropFigure, DownloadFont, CompileLatex, CompiledLatex, ProjectRecents, RecentList, ReadSourceFile, EditTableCell, LocateSource, SourceLocation, InsertSourceBlock, AlignFigure, ReplaceSourceLine, ManageLatexEngine, LatexEngineResult, ReanchorFigure, SyncLatex, SyncedLatex, FormatLatex, FormattedLatex, CompleteLatex, LatexCompletions }
 
 table Message (fs_serializer:"Greedy") {
   payload:Payload (required);
