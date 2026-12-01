@@ -697,9 +697,9 @@ fn omml_element_to_ast(el: &XmlElement) -> MathAst {
                 .child_el("e")
                 .map_or_else(|| MathAst::Row(Vec::new()), |e| omml_children_to_ast(&e.children));
 
-            // Reconstruct `Cases` when `{` + empty right delimiter wraps a matrix.
+            // Reconstruct `Cases` only when `{` + empty right delimiter wraps a bare matrix.
             if left == "{" && right.is_empty() {
-                if let MathAst::Matrix { rows, .. } = body {
+                if let MathAst::Matrix { style: MatrixStyle::Plain, rows } = body {
                 let branches = rows
                     .into_iter()
                     .map(|mut row| {
@@ -720,9 +720,9 @@ fn omml_element_to_ast(el: &XmlElement) -> MathAst {
                 }
             }
 
-            // Reconstruct delimited Matrix (`pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`).
+            // Fold delimiters into bare matrices only; preserve any already-styled inner matrix.
             if let Some(style) = MatrixStyle::from_delimiters(&left, &right) {
-                if let MathAst::Matrix { rows, .. } = body {
+                if let MathAst::Matrix { style: MatrixStyle::Plain, rows } = body {
                     return MathAst::Matrix { style, rows };
                 }
             }
@@ -801,4 +801,35 @@ fn classify_math_run(text: &str) -> MathAst {
         return MathAst::Ident(text.to_string());
     }
     MathAst::Operator(text.to_string())
+}
+
+#[cfg(test)]
+mod nested_matrix_tests {
+    use super::*;
+    use crate::{ast_to_latex, latex_to_ast};
+
+    #[test]
+    fn styled_matrices_keep_their_delimiters() {
+        for env in ["matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix"] {
+            let latex = format!(r"\begin{{{env}}}a & b \\ c & d\end{{{env}}}");
+            let original = latex_to_ast(&latex);
+            let decoded = omml_to_ast(&ast_to_omml(&original)).unwrap();
+            assert_eq!(decoded, original, "{latex}");
+            assert_eq!(latex_to_ast(&ast_to_latex(&decoded)), original, "{latex}");
+        }
+    }
+
+    #[test]
+    fn outer_delimiters_preserve_the_inner_matrix_style() {
+        for latex in [
+            r"\left[\begin{pmatrix}a & b \\ c & d\end{pmatrix}\right]",
+            r"\left(\left[\begin{bmatrix}a & b\end{bmatrix}\right]\right)",
+            r"\left\{\begin{pmatrix}a & b\end{pmatrix}\right.",
+        ] {
+            let original = latex_to_ast(latex);
+            let decoded = omml_to_ast(&ast_to_omml(&original)).unwrap();
+            assert_eq!(decoded, original, "{latex}");
+            assert_eq!(latex_to_ast(&ast_to_latex(&decoded)), original, "{latex}");
+        }
+    }
 }
