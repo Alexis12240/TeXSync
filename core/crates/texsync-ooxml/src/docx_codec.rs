@@ -511,6 +511,7 @@ fn scan_top_level_body_elements(body_xml: &str) -> Vec<(String, String)> {
             if rest[scan..].starts_with(&close_pat) {
                 depth -= 1;
                 scan += close_pat.len();
+                continue;
             } else if rest[scan..].starts_with(&open_pat) {
                 let after = rest[scan + open_pat.len()..].chars().next();
                 if matches!(after, Some('>') | Some(' ') | Some('/') | Some('\t') | Some('\n')) {
@@ -522,10 +523,9 @@ fn scan_top_level_body_elements(body_xml: &str) -> Vec<(String, String)> {
                         continue;
                     }
                 }
-                scan += 1;
-            } else {
-                scan += 1;
             }
+            // Advance by a complete Unicode scalar, not a single byte.
+            scan += rest[scan..].chars().next().map_or(1, char::len_utf8);
         }
         out.push((tag_name.to_string(), rest[..scan].to_string()));
         pos += scan;
@@ -771,6 +771,24 @@ mod tests {
         assert_eq!(
             reconciled_pkg.get_part("word/styles.xml"),
             Some(b"<w:styles/>".as_slice())
+        );
+    }
+}
+
+#[cfg(test)]
+mod body_unicode_tests {
+    use super::scan_top_level_body_elements;
+
+    #[test]
+    fn scans_adjacent_word_blocks_with_unicode() {
+        let body = "<w:body><w:p>± π café 中文 🧪</w:p><w:tbl><w:p>ñ</w:p></w:tbl><w:p>β</w:p></w:body>";
+        assert_eq!(
+            scan_top_level_body_elements(body),
+            vec![
+                ("w:p".to_string(), "<w:p>± π café 中文 🧪</w:p>".to_string()),
+                ("w:tbl".to_string(), "<w:tbl><w:p>ñ</w:p></w:tbl>".to_string()),
+                ("w:p".to_string(), "<w:p>β</w:p>".to_string()),
+            ],
         );
     }
 }

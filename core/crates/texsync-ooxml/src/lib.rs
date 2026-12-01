@@ -520,6 +520,7 @@ pub(crate) fn extract_tag_blocks(xml: &str, tag_name: &str) -> Vec<String> {
             if xml[scan..].starts_with(&close_tag) {
                 depth -= 1;
                 scan += close_tag.len();
+                continue;
             } else if xml[scan..].starts_with(&open_prefix) {
                 let next_c = xml[scan + open_prefix.len()..].chars().next();
                 if matches!(next_c, Some('>') | Some(' ') | Some('/') | Some('\t') | Some('\n'))
