@@ -96,7 +96,10 @@ class _TeXSyncShellState extends State<TeXSyncShell> {
 
   static const _workflows = [
     ('LaTeX -> Word (OMML)', 'Sincroniza ecuaciones y secciones en vivo'),
-    ('Beamer <-> PowerPoint 16:9', 'Mapea frames y \\note{} bidireccionalmente'),
+    (
+      'Beamer <-> PowerPoint 16:9',
+      'Mapea frames y \\note{} bidireccionalmente'
+    ),
     ('Compilar PDF (TinyTeX)', 'Ejecuta pdfLaTeX + SyncTeX + chktex'),
   ];
 
@@ -114,9 +117,12 @@ class _TeXSyncShellState extends State<TeXSyncShell> {
       if (!mounted) return;
       setState(() {
         _metrics = _metrics.copyWith(
-          cstMs: double.parse((1.0 + _rng.nextDouble() * 0.7).toStringAsFixed(1)),
-          irMs: double.parse((0.6 + _rng.nextDouble() * 0.5).toStringAsFixed(1)),
-          fps: double.parse((59.4 + _rng.nextDouble() * 0.6).toStringAsFixed(1)),
+          cstMs:
+              double.parse((1.0 + _rng.nextDouble() * 0.7).toStringAsFixed(1)),
+          irMs:
+              double.parse((0.6 + _rng.nextDouble() * 0.5).toStringAsFixed(1)),
+          fps:
+              double.parse((59.4 + _rng.nextDouble() * 0.6).toStringAsFixed(1)),
         );
       });
     });
@@ -147,7 +153,8 @@ class _TeXSyncShellState extends State<TeXSyncShell> {
     );
     if (insertedKey != null && mounted) {
       setState(() {
-        _latexSource = '$_latexSource\n% Cita insertada\n\\cite{$insertedKey}\n';
+        _latexSource =
+            '$_latexSource\n% Cita insertada\n\\cite{$insertedKey}\n';
         _statusMessage = 'Cita \\cite{$insertedKey} insertada y sincronizada.';
       });
     }
@@ -356,114 +363,122 @@ class _TeXSyncShellState extends State<TeXSyncShell> {
           ),
           const Divider(height: 1),
           Expanded(
-            child: switch (_railTab) {
-              TeXSyncRailTab.archivos => ListView(
-                  padding: const EdgeInsets.all(TeXSyncSpacing.sm),
-                  children: [
-                    for (final (name, subtitle, icon) in _projectFiles)
-                      ListTile(
-                        dense: true,
-                        leading: Icon(icon, size: 18, color: scheme.primary),
-                        title: Text(name),
-                        subtitle: Text(subtitle),
-                        shape: RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(TeXSyncSpacing.radiusSm),
-                        ),
-                        onTap: () {
-                          if (name.endsWith('.tex')) {
-                            setState(() => _viewerMode = TeXSyncViewerMode.latex);
-                          } else if (name.endsWith('.docx')) {
-                            setState(() => _viewerMode = TeXSyncViewerMode.word);
-                          } else if (name.endsWith('.pptx')) {
-                            setState(
-                              () => _viewerMode = TeXSyncViewerMode.powerpoint,
-                            );
-                          } else if (name.endsWith('.pdf')) {
-                            setState(() => _viewerMode = TeXSyncViewerMode.pdf);
-                          } else if (name.endsWith('.bib')) {
-                            _openCitationDialog();
-                          }
-                        },
-                      ),
-                  ],
-                ),
-              TeXSyncRailTab.esquema => ListView(
-                  padding: const EdgeInsets.all(TeXSyncSpacing.sm),
-                  children: [
-                    for (final (title, line, depth) in _outlineItems)
-                      ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.only(
-                          left: 8.0 + depth * 16.0,
-                          right: 8.0,
-                        ),
-                        title: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: Text(
-                          'L$line',
-                          style: TeXSyncTheme.monospaceStyle(
-                            context,
-                            fontSize: 11,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                        onTap: () => _jumpToLatexLine(line),
-                      ),
-                  ],
-                ),
-              TeXSyncRailTab.citas => ListView(
-                  padding: const EdgeInsets.all(TeXSyncSpacing.sm),
-                  children: [
-                    FilledButton.tonalIcon(
-                      onPressed: _openCitationDialog,
-                      icon: const Icon(Symbols.add, size: 16),
-                      label: const Text('Buscar / Importar DOI'),
-                    ),
-                    const SizedBox(height: TeXSyncSpacing.sm),
-                    for (final (key, label) in _quickCitations)
-                      ListTile(
-                        dense: true,
-                        leading: const Icon(Symbols.menu_book, size: 18),
-                        title: Text(key),
-                        subtitle: Text(
-                          label,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onTap: () {
-                          setState(() {
-                            _latexSource = '$_latexSource\n\\cite{$key}';
-                            _statusMessage = 'Insertado \\cite{$key}.';
-                          });
-                        },
-                      ),
-                  ],
-                ),
-              TeXSyncRailTab.flujos => ListView(
-                  padding: const EdgeInsets.all(TeXSyncSpacing.sm),
-                  children: [
-                    for (final (title, desc) in _workflows)
-                      Card(
-                        margin: const EdgeInsets.only(bottom: TeXSyncSpacing.sm),
-                        child: ListTile(
+            child: Material(
+              color: Colors.transparent,
+              child: switch (_railTab) {
+                TeXSyncRailTab.archivos => ListView(
+                    padding: const EdgeInsets.all(TeXSyncSpacing.sm),
+                    children: [
+                      for (final (name, subtitle, icon) in _projectFiles)
+                        ListTile(
                           dense: true,
-                          leading: Icon(
-                            Symbols.play_arrow,
-                            size: 18,
-                            color: scheme.primary,
+                          leading: Icon(icon, size: 18, color: scheme.primary),
+                          title: Text(name),
+                          subtitle: Text(subtitle),
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(TeXSyncSpacing.radiusSm),
                           ),
-                          title: Text(title),
-                          subtitle: Text(desc),
-                          onTap: () => _setNotice('Flujo ejecutado: $title'),
+                          onTap: () {
+                            if (name.endsWith('.tex')) {
+                              setState(
+                                  () => _viewerMode = TeXSyncViewerMode.latex);
+                            } else if (name.endsWith('.docx')) {
+                              setState(
+                                  () => _viewerMode = TeXSyncViewerMode.word);
+                            } else if (name.endsWith('.pptx')) {
+                              setState(
+                                () =>
+                                    _viewerMode = TeXSyncViewerMode.powerpoint,
+                              );
+                            } else if (name.endsWith('.pdf')) {
+                              setState(
+                                  () => _viewerMode = TeXSyncViewerMode.pdf);
+                            } else if (name.endsWith('.bib')) {
+                              _openCitationDialog();
+                            }
+                          },
                         ),
+                    ],
+                  ),
+                TeXSyncRailTab.esquema => ListView(
+                    padding: const EdgeInsets.all(TeXSyncSpacing.sm),
+                    children: [
+                      for (final (title, line, depth) in _outlineItems)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.only(
+                            left: 8.0 + depth * 16.0,
+                            right: 8.0,
+                          ),
+                          title: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: Text(
+                            'L$line',
+                            style: TeXSyncTheme.monospaceStyle(
+                              context,
+                              fontSize: 11,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          onTap: () => _jumpToLatexLine(line),
+                        ),
+                    ],
+                  ),
+                TeXSyncRailTab.citas => ListView(
+                    padding: const EdgeInsets.all(TeXSyncSpacing.sm),
+                    children: [
+                      FilledButton.tonalIcon(
+                        onPressed: _openCitationDialog,
+                        icon: const Icon(Symbols.add, size: 16),
+                        label: const Text('Buscar / Importar DOI'),
                       ),
-                  ],
-                ),
-            },
+                      const SizedBox(height: TeXSyncSpacing.sm),
+                      for (final (key, label) in _quickCitations)
+                        ListTile(
+                          dense: true,
+                          leading: const Icon(Symbols.menu_book, size: 18),
+                          title: Text(key),
+                          subtitle: Text(
+                            label,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onTap: () {
+                            setState(() {
+                              _latexSource = '$_latexSource\n\\cite{$key}';
+                              _statusMessage = 'Insertado \\cite{$key}.';
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                TeXSyncRailTab.flujos => ListView(
+                    padding: const EdgeInsets.all(TeXSyncSpacing.sm),
+                    children: [
+                      for (final (title, desc) in _workflows)
+                        Card(
+                          margin:
+                              const EdgeInsets.only(bottom: TeXSyncSpacing.sm),
+                          child: ListTile(
+                            dense: true,
+                            leading: Icon(
+                              Symbols.play_arrow,
+                              size: 18,
+                              color: scheme.primary,
+                            ),
+                            title: Text(title),
+                            subtitle: Text(desc),
+                            onTap: () => _setNotice('Flujo ejecutado: $title'),
+                          ),
+                        ),
+                    ],
+                  ),
+              },
+            ),
           ),
         ],
       ),
@@ -556,7 +571,8 @@ class _TeXSyncShellState extends State<TeXSyncShell> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Symbols.settings, size: 14, color: scheme.onSurfaceVariant),
+                  Icon(Symbols.settings,
+                      size: 14, color: scheme.onSurfaceVariant),
                   const SizedBox(width: 4),
                   Text(
                     'Configuración',
