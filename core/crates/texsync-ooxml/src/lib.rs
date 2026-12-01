@@ -532,10 +532,9 @@ pub(crate) fn extract_tag_blocks(xml: &str, tag_name: &str) -> Vec<String> {
                         continue;
                     }
                 }
-                scan += 1;
-            } else {
-                scan += 1;
             }
+            // String offsets must remain on UTF-8 character boundaries.
+            scan += xml[scan..].chars().next().map_or(1, char::len_utf8);
         }
         blocks.push(xml[start..scan].to_string());
         pos = scan;
@@ -695,5 +694,28 @@ mod ooxmlsdk_tests {
 
         let reopened = OoxmlPackage::from_zip_bytes(&committed).expect("reopen committed zip");
         assert_eq!(reopened.get_part("word/media/img1.png"), Some(&[1, 2, 3, 4][..]));
+    }
+}
+
+#[cfg(test)]
+mod xml_utf8_tests {
+    use super::extract_tag_blocks;
+
+    #[test]
+    fn extracts_unicode_text_without_splitting_utf8() {
+        let xml = "<root>ñ<w:t>± π café 中文 🧪</w:t><w:t>áβ</w:t></root>";
+        assert_eq!(
+            extract_tag_blocks(xml, "w:t"),
+            vec!["<w:t>± π café 中文 🧪</w:t>", "<w:t>áβ</w:t>"],
+        );
+    }
+
+    #[test]
+    fn extracts_nested_unicode_blocks_and_ignores_similar_tag_names() {
+        let xml = "<r><w:p>α<w:pPr>ñ</w:pPr><w:p>π</w:p>±<w:p/>🧪</w:p><w:p>é</w:p></r>";
+        assert_eq!(
+            extract_tag_blocks(xml, "w:p"),
+            vec!["<w:p>α<w:pPr>ñ</w:pPr><w:p>π</w:p>±<w:p/>🧪</w:p>", "<w:p>é</w:p>"],
+        );
     }
 }
