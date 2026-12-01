@@ -1,0 +1,22 @@
+name: texsync_ui
+description: Interfaz Flutter Desktop con Material Design 3 y Material Symbols para TeXSync v4.
+publish_to: 'none'
+version: 4.0.0+1
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: '>=3.24.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_symbols_icons: ^4.2801.1
+  flutter_rust_bridge: ^2.6.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

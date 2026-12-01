@@ -1,18 +1,29 @@
+# Copyright 2026 TeXSync Contributors
+# SPDX-License-Identifier: Apache-2.0
+
 [package]
 name = "texsync-ffi"
 version.workspace = true
 edition.workspace = true
-publish.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "flutter_rust_bridge-ready FFI facade for TeXSync v4 sessions, editing, rendering, and PDF/DOCX/PPTX export"
+
+[lib]
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[features]
+default = []
+serde = ["dep:serde", "texsync-layout/serde", "texsync-bib/serde", "texsync-sync/serde"]
+frb = ["dep:flutter_rust_bridge"]
+
+[dependencies]
+texsync-layout = { workspace = true }
+texsync-bib = { workspace = true }
+texsync-sync = { workspace = true }
+serde = { workspace = true, optional = true }
+flutter_rust_bridge = { workspace = true, optional = true }
 
 [lints]
 workspace = true
-
-[lib]
-name = "texsync_core"
-crate-type = ["cdylib", "rlib"]
-
-[dependencies]
-flatbuffers = "=25.2.10"
-texsync-io = { path = "../texsync-io" }
-texsync-ir = { path = "../texsync-ir" }
-texsync-layout = { path = "../texsync-layout" }

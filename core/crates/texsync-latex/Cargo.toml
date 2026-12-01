@@ -1,0 +1,16 @@
+[package]
+name = "texsync-latex"
+version = "0.4.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Incremental LaTeX parser and lossless round-trip emitter for TeXSync v4"
+repository = "https://github.com/texsync/texsync"
+
+[features]
+default = []
+tree-sitter = ["dep:tree-sitter", "dep:tree-sitter-latex"]
+
+[dependencies]
+texsync-ir = { path = "../texsync-ir" }
+tree-sitter = { version = "0.24", optional = true }
+tree-sitter-latex = { version = "0.3", optional = true }

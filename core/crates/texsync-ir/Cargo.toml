@@ -1,13 +1,17 @@
 [package]
 name = "texsync-ir"
-version.workspace = true
-edition.workspace = true
-publish.workspace = true
+version = "0.4.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Lossless Intermediate Representation (IR) schema and Automerge CRDT bridge for TeXSync v4"
+repository = "https://github.com/texsync/texsync"
 
-[lints]
-workspace = true
+[features]
+default = []
+serde = ["dep:serde", "dep:serde_json"]
+automerge = ["dep:automerge"]
 
 [dependencies]
-automerge = { version = "0.12.0", features = ["utf8-indexing"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+automerge = { version = "0.5", optional = true }

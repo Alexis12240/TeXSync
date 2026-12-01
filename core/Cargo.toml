@@ -1,23 +1,57 @@
+# Copyright 2026 TeXSync Contributors
+# SPDX-License-Identifier: Apache-2.0
+
 [workspace]
-resolver = "2"
+resolver = "3"
 members = [
     "crates/texsync-ir",
-    "crates/texsync-sync",
-    "crates/texsync-pkg",
+    "crates/texsync-latex",
+    "crates/texsync-math",
+    "crates/texsync-ooxml",
+    "crates/texsync-bib",
     "crates/texsync-layout",
-    "crates/texsync-io",
+    "crates/texsync-sync",
     "crates/texsync-ffi",
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "4.0.0-alpha.1"
 edition = "2024"
-publish = false
+rust-version = "1.85"
+license = "Apache-2.0"
+authors = ["TeXSync Contributors"]
+repository = "https://github.com/texsync/texsync"
+homepage = "https://github.com/texsync/texsync"
+description = "TeXSync v4 modular Rust 2024 core for LaTeX, OOXML, math, layout, bibliography, and live sync"
+
+[workspace.dependencies]
+# Internal workspace crates
+texsync-ir = { path = "crates/texsync-ir" }
+texsync-latex = { path = "crates/texsync-latex" }
+texsync-math = { path = "crates/texsync-math" }
+texsync-ooxml = { path = "crates/texsync-ooxml" }
+texsync-bib = { path = "crates/texsync-bib" }
+texsync-layout = { path = "crates/texsync-layout" }
+texsync-sync = { path = "crates/texsync-sync" }
+texsync-ffi = { path = "crates/texsync-ffi" }
+
+# Optional external dependencies (gated behind crate features for offline std-only builds)
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+harfrust = "0.1"
+read-fonts = "0.27"
+automerge = "0.5"
+flutter_rust_bridge = "2.9"
 
 [workspace.lints.rust]
-unsafe_op_in_unsafe_fn = "deny"
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
 
-[profile.dev.package.automerge]
-# Automerge 0.12.0 compares two cursor lookups in debug builds. The slow lookup
-# omits deleted characters at the end of text, although the fast lookup is valid.
-debug-assertions = false
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+cast_precision_loss = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"

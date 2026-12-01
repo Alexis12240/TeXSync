@@ -1,15 +1,26 @@
+# Copyright 2026 TeXSync Contributors
+# SPDX-License-Identifier: Apache-2.0
+
 [package]
 name = "texsync-layout"
 version.workspace = true
 edition.workspace = true
-publish.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Dynamic page layout engine, DisplayList model, hit-testing, text shaping adapter, and PDF 1.7 vector export for TeXSync v4"
+
+[features]
+default = []
+serde = ["dep:serde"]
+harfrust-shaping = ["dep:harfrust", "dep:read-fonts"]
+workspace-ir = ["dep:texsync-ir"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+harfrust = { workspace = true, optional = true }
+read-fonts = { workspace = true, optional = true }
+texsync-ir = { workspace = true, optional = true }
 
 [lints]
 workspace = true
-
-[dependencies]
-harfrust = "0.8.0"
-read-fonts = "0.39.2"
-texsync-ir = { path = "../texsync-ir" }
-texsync-pkg = { path = "../texsync-pkg" }
-unicode-segmentation = "1.13.3"

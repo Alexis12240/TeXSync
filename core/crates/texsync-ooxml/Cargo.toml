@@ -1,0 +1,19 @@
+[package]
+name = "texsync-ooxml"
+version = "4.0.0-alpha.1"
+edition = "2024"
+license = "Apache-2.0"
+description = "OOXML (.docx WordprocessingML and .pptx PresentationML) bidirectional codec and manifest reconciler for TeXSync v4"
+repository = "https://github.com/texsync/texsync"
+keywords = ["ooxml", "docx", "pptx", "beamer", "latex"]
+categories = ["encoding", "parsing"]
+
+[features]
+default = []
+# Enables the ooxmlsdk-compatible lazy ZIP part loader and intact-part reuse adapter.
+ooxmlsdk = []
+
+[dependencies]
+texsync-math = { path = "../texsync-math" }
+# Optional external crates can be wired in workspace-level Cargo.toml when online:
+# ooxmlsdk = { version = "0.1", optional = true }

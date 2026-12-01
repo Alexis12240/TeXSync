@@ -1,0 +1,19 @@
+[package]
+name = "texsync-math"
+version = "4.0.0-alpha.1"
+edition = "2024"
+license = "Apache-2.0"
+description = "Bidirectional LaTeX <-> MathAst <-> Office Math (OMML) engine for TeXSync v4"
+repository = "https://github.com/texsync/texsync"
+keywords = ["latex", "omml", "math", "ooxml", "ast"]
+categories = ["parsing", "text-processing"]
+
+[features]
+default = []
+# Enables the optional adapter bridge for external tex2word-math backends.
+tex2word-math = []
+
+[dependencies]
+# Zero mandatory external dependencies (pure Rust std).
+# Optional external crates can be wired in workspace-level Cargo.toml when online:
+# tex2word-math = { version = "0.2", optional = true }
