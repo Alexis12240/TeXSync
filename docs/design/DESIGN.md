@@ -4,6 +4,17 @@ Este documento define la identidad visual, los tokens de diseño, la ergonomía 
 
 ---
 
+## Cinta y barra de título del prototipo Win32
+
+Material Design 3 para escritorio guía los estados, las superficies y la forma de los controles propios. Material Symbols Outlined es el catálogo preferido para comandos e indicadores. Se conservan la marca de TeXSync, la tipografía de Windows, los controles de ventana del sistema y los caracteres literales del selector de símbolos.
+
+- Usa iconos de 16 px lógicos en filas compactas y 24 px en mosaicos y en el indicador del título. Los iconos adoptan el color del texto y los estados se distinguen al pasar el puntero, al pulsar y al enfocar con el teclado.
+- Los desplegables mantienen el teclado de Windows y se anclan al botón. El título conserva el indicador junto al texto. Los menús dibujados por TeXSync usan el mismo catálogo para las flechas y las selecciones.
+- Autoguardado adapta la forma del interruptor Material a una pista de 44 × 26 px lógicos. Al activarlo cambian la posición y el tamaño del pulgar y aparece una marca. En ancho reducido se oculta la etiqueta visual y se conserva el nombre accesible con el estado.
+- En alto contraste se usan los colores del sistema. Los controles nativos que dibuja Windows conservan su apariencia y comportamiento.
+
+[Material Design 3 para escritorio](https://m3.material.io/foundations/desktop/components) · [Interruptor Material](https://m3.material.io/components/switch/overview) · [Estado del prototipo](ESTADO_PROTOTIPO_WIN32.md)
+
 ## 1. Filosofía Visual: "Calma Editorial"
 
 TeXSync está diseñado para personas que escriben documentos reales (tesis, artículos, reportes técnicos, presentaciones) y **no quieren sentirse dentro de un IDE ni de una herramienta de programación**.

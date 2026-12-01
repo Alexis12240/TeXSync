@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (find_replace), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Reemplazar</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M2.7333 6.6667q0.2333-1.7167 1.525-2.8584T7.3333 2.6667q0.9833 0 1.8417 0.375T10.6667 4.0667v-1.4h1.3333v4H8v-1.3334h2q-0.4833-0.6-1.1583-0.9666T7.3333 4q-1.2 0-2.1166 0.7583T4.0667 6.6667h-1.3334Zm10.3334 7.3333L10.1333 11.0667q-0.6 0.45-1.3083 0.6916T7.3333 12q-0.9833 0-1.8416-0.375T4 10.6v1.4h-1.3333v-4h4v1.3333H4.6667q0.4833 0.6 1.1583 0.9667t1.5083 0.3667q1.2 0 2.1167-0.7584T10.6 8h1.3333q-0.0833 0.6-0.3 1.125T11.0667 10.1333l2.9333 2.9334-0.9333 0.9333Z" data-solid="true" fill="#18181b"/>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (design_services), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Diseño</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M5.8667 7.3l1.4333-1.45-0.9333-0.95-0.7334 0.7333-0.9333-0.9333 0.7167-0.7333-0.75-0.75-1.45 1.45 2.65 2.6333Zm5.4666 5.4833l1.45-1.45-0.75-0.75-0.7333 0.7167-0.9333-0.9333 0.7166-0.7334-0.95-0.9333-1.4333 1.4333 2.6333 2.65Zm0.4-9.45l0.95 0.95-0.95-0.95ZM4.8333 14H2v-2.8333l2.9167-2.9167L1.3333 4.6667l3.3334-3.3334 3.6 3.6 2.5166-2.5333q0.2-0.2 0.45-0.3t0.5167-0.1q0.2667 0 0.5167 0.1t0.45 0.3l0.8833 0.9q0.2 0.2 0.3 0.45t0.1 0.5167q0 0.2667-0.1 0.5083T13.6 5.2167L11.0833 7.75l3.5834 3.5833L11.3333 14.6667 7.75 11.0833 4.8333 14Zm-1.5-1.3333h0.9334l6.5333-6.5167-0.95-0.95-6.5167 6.5333v0.9334Zm7-6.9834l-0.4833-0.4833 0.95 0.95-0.4667-0.4667Z" data-solid="true" fill="#18181b"/>
+</svg>

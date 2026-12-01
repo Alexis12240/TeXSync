@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (rule), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Revisar cambios</title>
+  <style>
+    svg{--base:#18181b;--accent:#a61b50}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#f9a8c9}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M9.6 13.3333l-0.9333-0.9333 1.7333-1.7333-1.7333-1.7334 0.9333-0.9333 1.7333 1.7333 1.7334-1.7333 0.9333 0.9333-1.7333 1.7334 1.7333 1.7333-0.9333 0.9333-1.7334-1.7333-1.7333 1.7333Zm1.3167-6L8.55 4.9667l0.9333-0.9334 1.4167 1.4167 2.8333-2.8333 0.9334 0.95-3.75 3.7666ZM1.3333 11.3333v-1.3333h6v1.3333H1.3333Zm0-5.3333v-1.3333h6v1.3333H1.3333Z" data-solid="true" fill="#18181b"/>
+</svg>

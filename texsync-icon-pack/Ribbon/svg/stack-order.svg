@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (layers), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Capas</title>
+  <style>
+    svg{--base:#18181b;--accent:#6d28d9}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#c4b5fd}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M8 14.0333L2 9.3667l1.1-0.8334 4.9 3.8 4.9-3.8 1.1 0.8334-6 4.6666Zm0-3.3666L2 6l6-4.6667 6 4.6667-6 4.6667Zm0-4.6667Zm0 2.9667l3.8333-2.9667-3.8333-2.9667-3.8333 2.9667 3.8333 2.9667Z" data-solid="true" fill="#18181b"/>
+</svg>

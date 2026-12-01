@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (zoom_in), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Acercar</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M13.0667 14L8.8667 9.8q-0.5 0.4-1.15 0.6333t-1.3834 0.2334q-1.8167 0-3.075-1.2584T2 6.3333q0-1.8167 1.2583-3.075T6.3333 2q1.8167 0 3.075 1.2583T10.6667 6.3333q0 0.7333-0.2334 1.3834t-0.6333 1.15l4.2 4.2-0.9333 0.9333ZM6.3333 9.3333q1.25 0 2.125-0.875T9.3333 6.3333q0-1.25-0.875-2.125T6.3333 3.3333q-1.25 0-2.125 0.875T3.3333 6.3333q0 1.25 0.875 2.125T6.3333 9.3333Zm-0.6666-1v-1.3333h-1.3334v-1.3333h1.3334v-1.3334h1.3333v1.3334h1.3333v1.3333h-1.3333v1.3333h-1.3333Z" data-solid="true" fill="#18181b"/>
+</svg>

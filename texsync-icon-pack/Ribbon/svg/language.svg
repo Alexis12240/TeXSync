@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (language), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Idioma</title>
+  <style>
+    svg{--base:#18181b;--accent:#6d28d9}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#c4b5fd}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M8 14.6667q-1.3667 0-2.5833-0.525t-2.125-1.4334Q2.3833 11.8 1.8583 10.5833T1.3333 8q0-1.3833 0.525-2.5917t1.4334-2.1166Q4.2 2.3833 5.4167 1.8583T8 1.3333q1.3833 0 2.5917 0.525t2.1166 1.4334q0.9083 0.9083 1.4334 2.1166T14.6667 8q0 1.3667-0.525 2.5833t-1.4334 2.125q-0.9083 0.9083-2.1166 1.4334T8 14.6667Zm0-1.3667q0.4333-0.6 0.75-1.25t0.5167-1.3833H6.7333q0.2 0.7333 0.5167 1.3833t0.75 1.25Zm-1.7333-0.2667q-0.3-0.55-0.525-1.1416T5.3667 10.6667H3.4q0.4833 0.8333 1.2083 1.45t1.6584 0.9166Zm3.4666 0q0.9333-0.3 1.6584-0.9166t1.2083-1.45H10.6333q-0.15 0.6333-0.375 1.225T9.7333 13.0333ZM2.8333 9.3333h2.2667q-0.05-0.3333-0.075-0.6583T5 8q0-0.35 0.025-0.675T5.1 6.6667H2.8333q-0.0833 0.3333-0.125 0.6583T2.6667 8q0 0.35 0.0416 0.675T2.8333 9.3333Zm3.6 0h3.1334q0.05-0.3333 0.075-0.6583T9.6667 8q0-0.35-0.025-0.675T9.5667 6.6667H6.4333q-0.05 0.3333-0.075 0.6583T6.3333 8q0 0.35 0.025 0.675T6.4333 9.3333Zm4.4667 0h2.2667q0.0833-0.3333 0.125-0.6583T13.3333 8q0-0.35-0.0416-0.675T13.1667 6.6667H10.9q0.05 0.3333 0.075 0.6583T11 8q0 0.35-0.025 0.675T10.9 9.3333Zm-0.2667-4h1.9667q-0.4833-0.8333-1.2083-1.45T9.7333 2.9667q0.3 0.55 0.525 1.1416T10.6333 5.3333Zm-3.9 0h2.5334q-0.2-0.7333-0.5167-1.3833t-0.75-1.25q-0.4333 0.6-0.75 1.25t-0.5167 1.3833Zm-3.3333 0h1.9667q0.15-0.6333 0.375-1.225T6.2667 2.9667q-0.9333 0.3-1.6584 0.9166T3.4 5.3333Z" data-solid="true" fill="#18181b"/>
+</svg>

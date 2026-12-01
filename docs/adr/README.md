@@ -26,3 +26,4 @@ Registra aquí las decisiones sobre contratos FFI, límites entre *crates*, alma
 | [0020](ADR-0020-visor-latex-v3.md) | Vigente | Contrato TSV1 del visor LaTeX y separación entre IR, adaptador de sintaxis y editor nativo. |
 | [0021](ADR-0021-visor-pdf-v3.md) | Vigente | Contrato SyncTeX v1 e intercambio del PDF compilado en memoria. |
 | [0022](ADR-0022-visor-word-y-bibliografia.md) | Vigente | Mutaciones de Word, recorte reversible, agrupación y biblioteca de citas en TSV1. |
+| [0023](ADR-0023-prototipo-superficie-win32.md) | Evaluación | Ventana Win32 con edición en la hoja, cinta adaptable y catálogo Material. Consulta el [estado y pendientes](../design/ESTADO_PROTOTIPO_WIN32.md). |

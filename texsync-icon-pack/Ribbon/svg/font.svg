@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (font_download), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Georgia</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M4.2667 12h1.4l0.7333-2.0333h3.2l0.7333 2.0333h1.4L8.7 4h-1.4L4.2667 12Zm2.5333-3.2l1.1667-3.3h0.0666l1.1667 3.3H6.8ZM2.6667 14.6667q-0.55 0-0.9417-0.3917T1.3333 13.3333v-10.6666q0-0.55 0.3917-0.9417T2.6667 1.3333h10.6666q0.55 0 0.9417 0.3917T14.6667 2.6667v10.6666q0 0.55-0.3917 0.9417T13.3333 14.6667H2.6667Zm0-1.3334h10.6666v-10.6666H2.6667v10.6666Zm0-10.6666v10.6666-10.6666Z" data-solid="true" fill="#18181b"/>
+</svg>

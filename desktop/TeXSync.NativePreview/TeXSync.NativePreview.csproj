@@ -1,0 +1,16 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>../TeXSync.App/Assets/TeXSync.ico</ApplicationIcon>
+    <NeedsTeXSyncCore>true</NeedsTeXSyncCore>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="../TeXSync.App/Assets/TeXSync.ico" Link="TeXSync.ico" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
+    <ProjectReference Include="../TeXSync.Interop/TeXSync.Interop.csproj" />
+  </ItemGroup>
+</Project>

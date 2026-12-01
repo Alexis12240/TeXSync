@@ -4,6 +4,8 @@ El código original de TeXSync se publica bajo [Apache License 2.0](LICENSE). Lo
 
 ## Paquete incluido
 
+El [catálogo de la cinta](texsync-icon-pack/Ribbon/README.md) incluye SVG de **Material Symbols Outlined** de Google LLC, bajo Apache-2.0. TeXSync adapta el sistema de coordenadas para Win32. El manifiesto del catálogo contiene los nombres de origen y la revisión. [Licencia del proyecto de Google](https://github.com/google/material-design-icons/blob/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/LICENSE)
+
 TeXSync incluye el archivo [TikZ-cd 1.0](core/crates/texsync-pkg/vendor/tikz-cd-1.0.zip). Copyright 2011, 2012, 2014, 2018 y 2021 Augusto Stoffel. El archivo conserva su aviso de licencia y sus fuentes. [Ficha de CTAN](https://ctan.org/pkg/tikz-cd) · [LaTeX Project Public License 1.3 o posterior](https://www.latex-project.org/lppl/)
 
 ## Descargas bajo demanda

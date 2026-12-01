@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (folder_copy), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Administrar fuentes</title>
+  <style>
+    svg{--base:#18181b;--accent:#0f766e}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#6ee7d8}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M2 14q-0.55 0-0.9417-0.3917T0.6667 12.6667v-8.6667h1.3333v8.6667h11.3333v1.3333H2Zm2.6667-2.6667q-0.55 0-0.9417-0.3916T3.3333 10v-7.3333q0-0.55 0.3917-0.9417T4.6667 1.3333h3.3333l1.3333 1.3334h4.6667q0.55 0 0.9417 0.3916T15.3333 4v6q0 0.55-0.3916 0.9417T14 11.3333H4.6667Zm0-1.3333h9.3333v-6H8.7833l-1.3333-1.3333H4.6667v7.3333Zm0 0v-7.3333 7.3333Z" data-solid="true" fill="#18181b"/>
+</svg>

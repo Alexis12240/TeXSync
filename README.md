@@ -41,6 +41,19 @@ Para compilar fuentes LaTeX completas, TeXSync detecta un motor local o permite 
 
 Las referencias de interfaz están disponibles en los prototipos [v3](docs/design/TeXSync_UI_Prototype_v3rev.html), [v4](docs/design/texsync_prototipo_interactivo_v4_temas_oscuros_y_fuentes.html) y [v5](docs/design/texsync_prototipo_interactivo_v5_launcher_editor.html). Los recursos de marca y sus usos se documentan en el [paquete de iconos](texsync-icon-pack/ICON_USAGE.md).
 
+## Prototipo Win32 de edición sobre la hoja
+
+El prototipo prueba la edición continua sobre el papel, la cinta adaptable de TeXSync, los menús y el catálogo Material Symbols Outlined. Comparte el núcleo Rust con WinUI a través de `TeXSync.Interop`. WinUI sigue siendo la aplicación principal.
+
+Desde la raíz del repositorio, usa el mismo entorno Windows x64 con las herramientas C++ y el SDK de Windows para compilar el prototipo y obtener la ruta del ejecutable.
+
+```text
+dotnet run --project tools/TeXSync.Tools -- win32-preview
+dotnet run --project tools/TeXSync.Tools -- win32-preview --smoke
+```
+
+[Estado y trabajo pendiente del prototipo](docs/design/ESTADO_PROTOTIPO_WIN32.md) · [Decisión de arquitectura](docs/adr/ADR-0023-prototipo-superficie-win32.md) · [Catálogo de iconos](texsync-icon-pack/Ribbon/README.md)
+
 ## Colaboración prevista para Fase 3
 
 La edición y el guardado de proyectos funcionan en local. El cuerpo de texto usa un CRDT dentro de `texsync-ir`. Las pruebas de `texsync-sync` bifurcan el documento en memoria y comprueban la convergencia tras intercambiar deltas. El transporte entre equipos mediante WebRTC, la presencia y el registro offline en SQLite quedan diferidos mientras se consolidan los visores locales. [ADR de convergencia](docs/adr/ADR-0002-convergencia-de-texto.md)

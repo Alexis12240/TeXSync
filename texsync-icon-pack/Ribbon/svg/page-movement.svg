@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (swap_vert), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Desplazamiento</title>
+  <style>
+    svg{--base:#18181b;--accent:#0f766e}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#6ee7d8}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M5.3333 8.6667v-4.7834L3.6167 5.6l-0.95-0.9333 3.3333-3.3334 3.3333 3.3334-0.95 0.9333-1.7166-1.7167v4.7834h-1.3334ZM10 14.6667L6.6667 11.3333l0.95-0.9333 1.7166 1.7167v-4.7834h1.3334v4.7834l1.7166-1.7167 0.95 0.9333L10 14.6667Z" data-solid="true" fill="#18181b"/>
+</svg>

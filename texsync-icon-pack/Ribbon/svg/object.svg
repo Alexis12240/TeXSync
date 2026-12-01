@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (deployed_code), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Objeto</title>
+  <style>
+    svg{--base:#18181b;--accent:#6d28d9}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#c4b5fd}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M7.3333 12.95v-4.5667L3.3333 6.0667v4.5666l4 2.3167Zm1.3334 0l4-2.3167v-4.5666L8.6667 8.3833v4.5667Zm-0.6667-5.7167l3.95-2.2833-3.95-2.2833-3.95 2.2833 3.95 2.2833ZM2.6667 11.8q-0.3167-0.1833-0.4917-0.4833T2 10.65v-5.3q0-0.3667 0.175-0.6667t0.4917-0.4833l4.6666-2.6833q0.3167-0.1833 0.6667-0.1834t0.6667 0.1834l4.6666 2.6833q0.3167 0.1833 0.4917 0.4833t0.175 0.6667v5.3q0 0.3667-0.175 0.6667T13.3333 11.8L8.6667 14.4833q-0.3167 0.1833-0.6667 0.1834t-0.6667-0.1834L2.6667 11.8Zm5.3333-3.8Z" data-solid="true" fill="#18181b"/>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (vertical_split), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Dividir vista</title>
+  <style>
+    svg{--base:#18181b;--accent:#6d28d9}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#c4b5fd}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M2 10v-1.3333h5.3333v1.3333H2Zm0 2.6667v-1.3334h5.3333v1.3334H2Zm0-5.3334v-1.3333h5.3333v1.3333H2Zm0-2.6666v-1.3334h5.3333v1.3334H2Zm8 8q-0.55 0-0.9417-0.3917T8.6667 11.3333v-6.6666q0-0.55 0.3916-0.9417T10 3.3333h2.6667q0.55 0 0.9416 0.3917T14 4.6667v6.6666q0 0.55-0.3917 0.9417T12.6667 12.6667H10Zm0-1.3334h2.6667v-6.6666H10v6.6666Zm1.3333-3.3333Z" data-solid="true" fill="#18181b"/>
+</svg>

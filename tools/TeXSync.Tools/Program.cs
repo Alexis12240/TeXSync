@@ -30,6 +30,7 @@ internal sealed class VerificationTool
             {
                 Console.WriteLine("""
                     TeXSync.Tools verify [--root path] [--flatc path] [--rustfmt path] [--cargo-deny path] [--continue-on-error]
+                    TeXSync.Tools win32-preview [--root path] [--smoke]
                     TeXSync.Tools protocol [--root path] [--flatc path] [--rustfmt path]
                     TeXSync.Tools install-hooks [--root path] [--flatc path] [--rustfmt path] [--cargo-deny path]
                     """);
@@ -42,6 +43,12 @@ internal sealed class VerificationTool
             if (command == "install-hooks")
             {
                 InstallPrePushHook(root, options);
+                return 0;
+            }
+
+            if (command == "win32-preview")
+            {
+                BuildNativePreview(root, options.ContainsKey("--smoke"));
                 return 0;
             }
 
@@ -69,6 +76,7 @@ internal sealed class VerificationTool
     {
         string[] allowed = command switch
         {
+            "win32-preview" => ["--root", "--smoke"],
             "verify" => ["--root", .. ToolOptions, "--continue-on-error"],
             "protocol" => ["--root", "--flatc", "--rustfmt"],
             "install-hooks" => ["--root", .. ToolOptions],
@@ -82,7 +90,7 @@ internal sealed class VerificationTool
             {
                 throw new ArgumentException($"Invalid option '{key}'. Use --help.");
             }
-            if (key == "--continue-on-error")
+            if (key is "--continue-on-error" or "--smoke")
             {
                 result.Add(key, "");
                 continue;
@@ -95,6 +103,38 @@ internal sealed class VerificationTool
             result.Add(key, args[i++]);
         }
         return result;
+    }
+
+    private static void BuildNativePreview(string root, bool smoke)
+    {
+        if (!OperatingSystem.IsWindows() || System.Runtime.InteropServices.RuntimeInformation.OSArchitecture !=
+            System.Runtime.InteropServices.Architecture.X64)
+            throw new InvalidOperationException("El prototipo Win32 requiere Windows x64.");
+
+        var installer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            "Microsoft Visual Studio", "Installer", "vswhere.exe");
+        if (!File.Exists(installer))
+            throw new InvalidOperationException("Instala Visual Studio Build Tools con las herramientas de C++ y Windows SDK.");
+        var installation = Execute(root, installer, true, ProbeTimeout,
+            ["-latest", "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+             "-property", "installationPath"]).Trim();
+        var msbuild = Path.Combine(installation, "MSBuild", "Current", "Bin", "amd64", "MSBuild.exe");
+        if (!File.Exists(msbuild))
+            throw new InvalidOperationException("No se encontró MSBuild x64 con las herramientas de C++.");
+
+        var project = Path.Combine(root, "desktop", "TeXSync.NativePreview");
+        var output = Path.Combine(project, "bin", "native-preview");
+        RibbonIconSources.Generate(root, Path.Combine(project, "obj", "native", "RibbonIcons.g.h"));
+        Execute(project, "dotnet", false, VerificationTimeout,
+            ["build", "TeXSync.NativePreview.csproj", "--configuration", "Release", "--output", output, "/warnaserror"]);
+        Execute(project, msbuild, false, VerificationTimeout,
+            ["native/TeXSync.NativePreview.vcxproj", "/nologo", "/verbosity:minimal", "/p:Configuration=Release",
+             "/p:Platform=x64", $"/p:OutDir={output}{Path.DirectorySeparatorChar}"]);
+        var executable = Path.Combine(output, "TeXSync.NativePreview.exe");
+        if (smoke)
+            Execute(project, executable, false, ProbeTimeout, ["--smoke"]);
+        else
+            Console.WriteLine(executable);
     }
 
     private static string ToolPath(string value) => Path.GetFileName(value) == value ? value : Path.GetFullPath(value);

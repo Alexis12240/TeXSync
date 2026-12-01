@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (format_color_fill), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Color de página</title>
+  <style>
+    svg{--base:#18181b;--accent:#92400e}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#fcd38d}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M4.1167 0.9333l0.95-0.9333 5.7166 5.7167q0.3833 0.3833 0.3834 0.95t-0.3834 0.95L7.6167 10.7833q-0.3833 0.3833-0.95 0.3834t-0.95-0.3834L2.55 7.6167q-0.3833-0.3833-0.3833-0.95t0.3833-0.95l3.1667-3.1834-1.6-1.6Zm2.55 2.55L3.4833 6.6667h6.3667L6.6667 3.4833Zm6 7.85q-0.55 0-0.9417-0.3916T11.3333 10q0-0.35 0.2084-0.75t0.4583-0.75q0.15-0.2 0.3167-0.4167t0.35-0.4166q0.1833 0.2 0.35 0.4166t0.3166 0.4167q0.25 0.35 0.4584 0.75t0.2083 0.75q0 0.55-0.3917 0.9417T12.6667 11.3333ZM1.3333 16v-2.6667h13.3334V16H1.3333Z" data-solid="true" fill="#18181b"/>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (screenshot_region), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Captura</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M11.3333 14.6667v-2H9.3333v-1.3334h2v-2h1.3334v2h2v1.3334H12.6667v2h-1.3334ZM3.3333 12.6667v-3.3334h1.3334v2h2v1.3334H3.3333Zm0-6v-3.3334h3.3334v1.3334H4.6667v2h-1.3334Zm8 0v-2H9.3333v-1.3334h3.3334v3.3334h-1.3334Z" data-solid="true" fill="#18181b"/>
+</svg>
