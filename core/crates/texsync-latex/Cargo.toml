@@ -13,4 +13,6 @@ tree-sitter = ["dep:tree-sitter", "dep:tree-sitter-latex"]
 [dependencies]
 texsync-ir = { path = "../texsync-ir" }
 tree-sitter = { version = "0.25.1", optional = true }
-tree-sitter-latex = { version = "0.1.0", optional = true }
+# The original crates.io 0.1.0 package omits the external scanner.
+# This published fork includes it and exposes the same LanguageFn API.
+tree-sitter-latex = { package = "codebook-tree-sitter-latex", version = "0.6.1", optional = true }

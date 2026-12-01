@@ -10,6 +10,9 @@ use crate::display_list::{
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
+#[cfg(feature = "harfrust-shaping")]
+use read_fonts::TableProvider;
+
 /// Byte span in the originating LaTeX or OOXML source document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

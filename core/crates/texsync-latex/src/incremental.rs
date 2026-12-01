@@ -1470,3 +1470,22 @@ E = mc^2
         }
     }
 }
+
+#[cfg(all(test, feature = "tree-sitter"))]
+mod tree_sitter_backend_tests {
+    use super::*;
+
+    #[test]
+    fn grammar_loads_and_incrementally_reparses_latex() {
+        let source = "\\documentclass{article}\n\\begin{document}\n\\section{Intro}\n\\begin{verbatim}\na_b\n\\end{verbatim}\n\\end{document}\n";
+        let mut engine = IncrementalLatexEngine::new("native-cst", source);
+        let initial = engine.ts_tree.as_ref().expect("native LaTeX CST");
+        assert!(!initial.root_node().has_error(), "{}", initial.root_node().to_sexp());
+        let start = source.find("Intro").unwrap();
+        let patch = engine.apply_edit(TextEdit::new(start, start + 5, "Introduction")).unwrap();
+        assert!(patch.used_tree_sitter);
+        let updated = engine.ts_tree.as_ref().expect("updated native CST");
+        assert_eq!(updated.root_node().end_byte(), engine.source().len());
+        assert!(!updated.root_node().has_error(), "{}", updated.root_node().to_sexp());
+    }
+}

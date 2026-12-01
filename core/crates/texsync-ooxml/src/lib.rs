@@ -329,7 +329,7 @@ fn zip_error(error: impl fmt::Display) -> OoxmlError {
 fn archive_parts<R: std::io::Read + std::io::Seek>(
     archive: &mut zip::ZipArchive<R>,
 ) -> Result<Vec<String>, OoxmlError> {
-    use zip::{CompressionMethod, HasZipMetadata};
+    use zip::CompressionMethod;
     let mut names = Vec::new();
     let mut total = 0u64;
     for i in 0..archive.len() {
@@ -354,7 +354,6 @@ fn read_zip_part<R: std::io::Read>(
     file: zip::read::ZipFile<'_, R>,
 ) -> Result<Vec<u8>, OoxmlError> {
     use std::io::Read;
-    use zip::HasZipMetadata;
     let size = file.size();
     if size > MAX_ZIP_PART_BYTES {
         return Err(zip_error("ZIP part exceeds decompression budget"));
@@ -688,7 +687,7 @@ mod xml_utf8_tests {
 mod compressed_zip_tests {
     use super::*;
     use std::io::{Cursor, Write};
-    use zip::{CompressionMethod, HasZipMetadata, ZipArchive, ZipWriter, write::SimpleFileOptions};
+    use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
     #[test]
     fn reads_mixed_stored_and_deflated_parts() {
