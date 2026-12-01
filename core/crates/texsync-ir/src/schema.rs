@@ -131,16 +131,9 @@ impl SpanAnchor {
     /// Shifts `start` and `end` by a signed byte delta, clamping at `0`.
     #[must_use]
     pub const fn shifted(&self, delta: isize) -> Self {
-        let shift = |value: usize| -> usize {
-            if delta >= 0 {
-                value.saturating_add(delta as usize)
-            } else {
-                value.saturating_sub(delta.unsigned_abs())
-            }
-        };
         Self {
-            start: shift(self.start),
-            end: shift(self.end),
+            start: self.start.saturating_add_signed(delta),
+            end: self.end.saturating_add_signed(delta),
             line: self.line,
             column: self.column,
         }
@@ -864,4 +857,25 @@ fn count_nodes_recursive(nodes: &[IrNode]) -> usize {
         }
     }
     count
+}
+
+#[cfg(test)]
+mod span_anchor_tests {
+    use super::SpanAnchor;
+
+    #[test]
+    fn shifted_preserves_position_and_supports_const_evaluation() {
+        const SHIFTED: SpanAnchor = SpanAnchor::with_position(5, 9, 3, 4).shifted(2);
+        assert_eq!((SHIFTED.start, SHIFTED.end, SHIFTED.line, SHIFTED.column), (7, 11, 3, 4));
+        let shifted = SHIFTED.shifted(-8);
+        assert_eq!((shifted.start, shifted.end, shifted.line, shifted.column), (0, 3, 3, 4));
+    }
+
+    #[test]
+    fn shifted_saturates_at_integer_bounds() {
+        let upper = SpanAnchor::new(usize::MAX - 1, usize::MAX).shifted(2);
+        assert_eq!((upper.start, upper.end), (usize::MAX, usize::MAX));
+        let lower = SpanAnchor::new(0, 1).shifted(isize::MIN);
+        assert_eq!((lower.start, lower.end), (0, 0));
+    }
 }
