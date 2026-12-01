@@ -741,6 +741,11 @@ mod tests {
         assert!(pkg.get_part_str("ppt/notesSlides/notesSlide2.xml").is_some());
         assert!(pkg.get_part_str(MANIFEST_PART_PATH).is_some());
 
+        let compressed = pkg.to_deflated_zip_bytes().expect("compressed PPTX");
+        let compressed_pkg = OoxmlPackage::from_zip_bytes(&compressed).expect("read compressed PPTX");
+        assert_eq!(compressed_pkg, pkg);
+        assert_eq!(codec.decode(&compressed_pkg).expect("decode compressed PPTX").slides.len(), deck.slides.len());
+
         let zip = pkg.to_zip_bytes();
         let reloaded = OoxmlPackage::from_zip_bytes(&zip).expect("pptx zip round-trip");
         let decoded = codec.decode(&reloaded).expect("pptx decode should succeed");

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `texsync-ooxml` — Bidirectional OOXML (`.docx` & `.pptx`) codec, embedded IR
-//! manifest (`customXml/texsync-ir.json`), pure-Rust stored ZIP container, and
+//! manifest (`customXml/texsync-ir.json`), ZIP container with stored and DEFLATE support, and
 //! optional `ooxmlsdk` lazy part-loading adapter for TeXSync v4.
 
 pub mod docx_codec;
@@ -242,7 +242,7 @@ pub trait OoxmlCodec<Ir> {
 }
 
 // ---------------------------------------------------------------------------
-// In-Memory OOXML Package + Pure-Rust Stored ZIP (Method 0 + IEEE CRC-32)
+// In-Memory OOXML Package + Stored and DEFLATE ZIP
 // ---------------------------------------------------------------------------
 
 /// In-memory representation of an Open Packaging Conventions (OPC) ZIP archive.
@@ -291,28 +291,80 @@ impl OoxmlPackage {
         )
     }
 
-    /// Reads an uncompressed (Store method 0) ZIP archive into an [`OoxmlPackage`].
+    /// Reads stored and DEFLATE-compressed ZIP entries using the central directory.
     pub fn from_zip_bytes(bytes: &[u8]) -> Result<Self, OoxmlError> {
-        let entries = index_stored_zip(bytes)?;
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(zip_error)?;
+        let names = archive_parts(&mut archive)?;
         let mut pkg = Self::new();
-        for (name, span) in entries {
-            let slice = bytes
-                .get(span.data_offset..span.data_offset + span.size)
-                .ok_or_else(|| OoxmlError::InvalidZip(format!("truncated part {name}")))?;
-            if crc32_ieee(slice) != span.crc32 {
-                return Err(OoxmlError::InvalidZip(format!("CRC-32 mismatch for {name}")));
-            }
-            pkg.insert_part(name, slice.to_vec());
+        for name in names {
+            let file = archive.by_name(&name).map_err(zip_error)?;
+            pkg.insert_part(name, read_zip_part(file)?);
         }
         Ok(pkg)
     }
+
+    /// Writes a compressed OPC package. The existing stored writer remains available.
+    pub fn to_deflated_zip_bytes(&self) -> Result<Vec<u8>, OoxmlError> {
+        use std::io::{Cursor, Write};
+        use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        for (name, data) in &self.parts {
+            writer.start_file(name.as_str(), options).map_err(zip_error)?;
+            writer.write_all(data).map_err(zip_error)?;
+        }
+        Ok(writer.finish().map_err(zip_error)?.into_inner())
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ZipEntrySpan {
-    pub data_offset: usize,
-    pub size: usize,
-    pub crc32: u32,
+// Bound decompression memory for untrusted documents. Large documents can be
+// supported by a future configurable streaming budget.
+const MAX_ZIP_PART_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_ZIP_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
+
+fn zip_error(error: impl fmt::Display) -> OoxmlError {
+    OoxmlError::InvalidZip(error.to_string())
+}
+
+fn archive_parts<R: std::io::Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+) -> Result<Vec<String>, OoxmlError> {
+    use zip::{CompressionMethod, HasZipMetadata};
+    let mut names = Vec::new();
+    let mut total = 0u64;
+    for i in 0..archive.len() {
+        let file = archive.by_index(i).map_err(zip_error)?;
+        if file.is_dir() {
+            continue;
+        }
+        if !matches!(file.compression(), CompressionMethod::Stored | CompressionMethod::Deflated) {
+            return Err(zip_error(format!("unsupported compression in {}", file.name())));
+        }
+        let size = file.size();
+        total = total.checked_add(size).ok_or_else(|| zip_error("ZIP size overflow"))?;
+        if size > MAX_ZIP_PART_BYTES || total > MAX_ZIP_TOTAL_BYTES {
+            return Err(zip_error(format!("decompression budget exceeded at {}", file.name())));
+        }
+        names.push(file.name().to_string());
+    }
+    Ok(names)
+}
+
+fn read_zip_part<R: std::io::Read>(
+    file: zip::read::ZipFile<'_, R>,
+) -> Result<Vec<u8>, OoxmlError> {
+    use std::io::Read;
+    use zip::HasZipMetadata;
+    let size = file.size();
+    if size > MAX_ZIP_PART_BYTES {
+        return Err(zip_error("ZIP part exceeds decompression budget"));
+    }
+    let mut data = Vec::new();
+    file.take(size + 1).read_to_end(&mut data).map_err(zip_error)?;
+    if data.len() as u64 != size {
+        return Err(zip_error("ZIP entry size mismatch"));
+    }
+    Ok(data)
 }
 
 pub(crate) fn crc32_ieee(data: &[u8]) -> u32 {
@@ -393,63 +445,6 @@ pub(crate) fn write_stored_zip<'a>(
     out.extend_from_slice(&0u16.to_le_bytes()); // comment len
 
     out
-}
-
-pub(crate) fn index_stored_zip(bytes: &[u8]) -> Result<BTreeMap<String, ZipEntrySpan>, OoxmlError> {
-    let mut map = BTreeMap::new();
-    let mut pos = 0usize;
-    while pos + 4 <= bytes.len() {
-        let sig = u32::from_le_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]);
-        if sig == 0x0201_4B50 || sig == 0x0605_4B50 {
-            break;
-        }
-        if sig != 0x0403_4B50 {
-            return Err(OoxmlError::InvalidZip(format!(
-                "unexpected ZIP signature 0x{sig:08x} at offset {pos}"
-            )));
-        }
-        if pos + 30 > bytes.len() {
-            return Err(OoxmlError::InvalidZip("truncated local file header".to_string()));
-        }
-        let method = u16::from_le_bytes([bytes[pos + 8], bytes[pos + 9]]);
-        if method != 0 {
-            return Err(OoxmlError::InvalidZip(format!(
-                "unsupported ZIP compression method {method} (offline std reader supports method 0)"
-            )));
-        }
-        let crc32 = u32::from_le_bytes([
-            bytes[pos + 14],
-            bytes[pos + 15],
-            bytes[pos + 16],
-            bytes[pos + 17],
-        ]);
-        let size = u32::from_le_bytes([
-            bytes[pos + 18],
-            bytes[pos + 19],
-            bytes[pos + 20],
-            bytes[pos + 21],
-        ]) as usize;
-        let name_len = u16::from_le_bytes([bytes[pos + 26], bytes[pos + 27]]) as usize;
-        let extra_len = u16::from_le_bytes([bytes[pos + 28], bytes[pos + 29]]) as usize;
-        let name_start = pos + 30;
-        let data_offset = name_start + name_len + extra_len;
-        if data_offset + size > bytes.len() {
-            return Err(OoxmlError::InvalidZip("truncated ZIP entry payload".to_string()));
-        }
-        let name = std::str::from_utf8(&bytes[name_start..name_start + name_len])
-            .map_err(|_| OoxmlError::InvalidZip("non-UTF-8 ZIP part path".to_string()))?
-            .to_string();
-        map.insert(
-            name,
-            ZipEntrySpan {
-                data_offset,
-                size,
-                crc32,
-            },
-        );
-        pos = data_offset + size;
-    }
-    Ok(map)
 }
 
 // ---------------------------------------------------------------------------
@@ -550,31 +545,26 @@ pub(crate) fn extract_tag_blocks(xml: &str, tag_name: &str) -> Vec<String> {
 
 #[cfg(feature = "ooxmlsdk")]
 pub mod ooxmlsdk_adapter {
-    //! Lazy-loading OOXML package adapter designed to integrate with `ooxmlsdk`.
-    //!
-    //! Indexes an existing `.docx`/`.pptx` ZIP archive without eagerly decoding
-    //! untouched parts, loads parts on demand, tracks dirty parts, and reuses
-    //! unmodified ZIP parts byte-for-byte on commit.
-
+    //! Lazy ZIP package: unmodified entries retain their compressed payload.
     use std::collections::BTreeMap;
-
-    use crate::{OoxmlError, ZipEntrySpan, index_stored_zip, write_stored_zip};
+    use std::io::{Cursor, Write};
+    use std::sync::Arc;
+    use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
+    use crate::{OoxmlError, archive_parts, read_zip_part, zip_error};
 
     #[derive(Debug, Clone)]
     enum PartSlot {
-        Unloaded(ZipEntrySpan),
+        Unloaded,
         Loaded(Vec<u8>),
         Dirty(Vec<u8>),
     }
 
-    /// Lazy OOXML ZIP package enabling zero-copy reuse of untouched archive parts.
     #[derive(Debug, Clone)]
     pub struct OoxmlSdkLazyPackage {
-        backing_archive: Vec<u8>,
+        archive: ZipArchive<Cursor<Arc<[u8]>>>,
         slots: BTreeMap<String, PartSlot>,
     }
 
-    /// Summary of an incremental lazy commit.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct LazyCommitStats {
         pub reused_intact_parts: Vec<String>,
@@ -582,37 +572,24 @@ pub mod ooxmlsdk_adapter {
     }
 
     impl OoxmlSdkLazyPackage {
-        /// Opens a ZIP archive lazily, indexing part offsets without copying payloads.
         pub fn open_lazy(archive_bytes: Vec<u8>) -> Result<Self, OoxmlError> {
-            let index = index_stored_zip(&archive_bytes)?;
-            let slots = index
+            let mut archive = ZipArchive::new(Cursor::new(Arc::<[u8]>::from(archive_bytes)))
+                .map_err(zip_error)?;
+            let slots = archive_parts(&mut archive)?
                 .into_iter()
-                .map(|(name, span)| (name, PartSlot::Unloaded(span)))
+                .map(|name| (name, PartSlot::Unloaded))
                 .collect();
-            Ok(Self {
-                backing_archive: archive_bytes,
-                slots,
-            })
+            Ok(Self { archive, slots })
         }
 
-        /// Returns `true` if a part has not yet been materialized into memory.
         pub fn is_unloaded(&self, path: &str) -> bool {
-            matches!(self.slots.get(path), Some(PartSlot::Unloaded(_)))
+            matches!(self.slots.get(path), Some(PartSlot::Unloaded))
         }
 
-        /// Lazily loads a part into memory on first read.
         pub fn read_part(&mut self, path: &str) -> Result<Option<&[u8]>, OoxmlError> {
-            let span_to_load = match self.slots.get(path) {
-                Some(PartSlot::Unloaded(span)) => Some(*span),
-                Some(PartSlot::Loaded(_)) | Some(PartSlot::Dirty(_)) => None,
-                None => return Ok(None),
-            };
-            if let Some(span) = span_to_load {
-                let bytes = self
-                    .backing_archive
-                    .get(span.data_offset..span.data_offset + span.size)
-                    .ok_or_else(|| OoxmlError::InvalidZip(format!("truncated part {path}")))?
-                    .to_vec();
+            if self.is_unloaded(path) {
+                let file = self.archive.by_name(path).map_err(zip_error)?;
+                let bytes = read_zip_part(file)?;
                 self.slots.insert(path.to_string(), PartSlot::Loaded(bytes));
             }
             Ok(match self.slots.get(path) {
@@ -621,48 +598,34 @@ pub mod ooxmlsdk_adapter {
             })
         }
 
-        /// Replaces or inserts a part, marking it dirty for rewrite on commit.
         pub fn write_part(&mut self, path: impl Into<String>, data: Vec<u8>) {
             self.slots.insert(path.into(), PartSlot::Dirty(data));
         }
 
-        /// Emits a new ZIP archive reusing untouched parts directly from the backing buffer.
         pub fn commit_zip(&self) -> Result<(Vec<u8>, LazyCommitStats), OoxmlError> {
-            let mut entries: Vec<(&str, &[u8])> = Vec::with_capacity(self.slots.len());
+            let mut source = self.archive.clone();
+            let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+            let options = SimpleFileOptions::default()
+                .compression_method(CompressionMethod::Deflated);
             let mut reused_intact_parts = Vec::new();
             let mut rewritten_parts = Vec::new();
 
             for (name, slot) in &self.slots {
                 match slot {
-                    PartSlot::Unloaded(span) => {
-                        let slice = self
-                            .backing_archive
-                            .get(span.data_offset..span.data_offset + span.size)
-                            .ok_or_else(|| {
-                                OoxmlError::InvalidZip(format!("truncated backing part {name}"))
-                            })?;
-                        entries.push((name.as_str(), slice));
-                        reused_intact_parts.push(name.clone());
-                    }
-                    PartSlot::Loaded(bytes) => {
-                        entries.push((name.as_str(), bytes.as_slice()));
+                    PartSlot::Unloaded | PartSlot::Loaded(_) => {
+                        let file = source.by_name(name).map_err(zip_error)?;
+                        writer.raw_copy_file(file).map_err(zip_error)?;
                         reused_intact_parts.push(name.clone());
                     }
                     PartSlot::Dirty(bytes) => {
-                        entries.push((name.as_str(), bytes.as_slice()));
+                        writer.start_file(name.as_str(), options).map_err(zip_error)?;
+                        writer.write_all(bytes).map_err(zip_error)?;
                         rewritten_parts.push(name.clone());
                     }
                 }
             }
-
-            let out = write_stored_zip(entries);
-            Ok((
-                out,
-                LazyCommitStats {
-                    reused_intact_parts,
-                    rewritten_parts,
-                },
-            ))
+            let out = writer.finish().map_err(zip_error)?.into_inner();
+            Ok((out, LazyCommitStats { reused_intact_parts, rewritten_parts }))
         }
     }
 }
@@ -718,5 +681,62 @@ mod xml_utf8_tests {
             extract_tag_blocks(xml, "w:p"),
             vec!["<w:p>α<w:pPr>ñ</w:pPr><w:p>π</w:p>±<w:p/>🧪</w:p>", "<w:p>é</w:p>"],
         );
+    }
+}
+
+#[cfg(test)]
+mod compressed_zip_tests {
+    use super::*;
+    use std::io::{Cursor, Write};
+    use zip::{CompressionMethod, HasZipMetadata, ZipArchive, ZipWriter, write::SimpleFileOptions};
+
+    #[test]
+    fn reads_mixed_stored_and_deflated_parts() {
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        let text = "<w:t>Matemáticas ± π 中文</w:t>".repeat(64);
+        writer.start_file("word/document.xml", SimpleFileOptions::default()
+            .compression_method(CompressionMethod::Deflated)).unwrap();
+        writer.write_all(text.as_bytes()).unwrap();
+        writer.start_file("word/media/a.png", SimpleFileOptions::default()
+            .compression_method(CompressionMethod::Stored)).unwrap();
+        writer.write_all(&[0, 1, 2, 255]).unwrap();
+        let bytes = writer.finish().unwrap().into_inner();
+        let pkg = OoxmlPackage::from_zip_bytes(&bytes).unwrap();
+        assert_eq!(pkg.get_part_str("word/document.xml"), Some(text.as_str()));
+        assert_eq!(pkg.get_part("word/media/a.png"), Some(&[0, 1, 2, 255][..]));
+        let compressed = pkg.to_deflated_zip_bytes().unwrap();
+        assert_eq!(OoxmlPackage::from_zip_bytes(&compressed).unwrap(), pkg);
+        assert_eq!(OoxmlPackage::from_zip_bytes(&pkg.to_zip_bytes()).unwrap(), pkg);
+        let mut archive = ZipArchive::new(Cursor::new(compressed)).unwrap();
+        assert_eq!(archive.by_name("word/document.xml").unwrap().compression(), CompressionMethod::Deflated);
+    }
+
+    #[cfg(feature = "ooxmlsdk")]
+    #[test]
+    fn lazy_commit_keeps_compressed_payload_of_untouched_parts() {
+        use crate::ooxmlsdk_adapter::OoxmlSdkLazyPackage;
+        use std::io::Read;
+        let mut pkg = OoxmlPackage::new();
+        pkg.insert_part("word/styles.xml".to_string(), b"<w:styles/>".repeat(100));
+        pkg.insert_part("word/document.xml".to_string(), b"<w:document/>".to_vec());
+        let bytes = pkg.to_deflated_zip_bytes().unwrap();
+        let mut original = ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+        let index = original.index_for_name("word/styles.xml").unwrap();
+        let mut before = Vec::new();
+        original.by_index_raw(index).unwrap().read_to_end(&mut before).unwrap();
+        let mut lazy = OoxmlSdkLazyPackage::open_lazy(bytes.clone()).unwrap();
+        assert!(lazy.is_unloaded("word/styles.xml"));
+        assert_eq!(lazy.read_part("word/document.xml").unwrap(), Some(b"<w:document/>".as_slice()));
+        lazy.write_part("word/document.xml", b"<w:document>new</w:document>".to_vec());
+        let (committed, stats) = lazy.commit_zip().unwrap();
+        assert!(stats.reused_intact_parts.contains(&"word/styles.xml".to_string()));
+        let mut reopened = ZipArchive::new(Cursor::new(committed.as_slice())).unwrap();
+        let index = reopened.index_for_name("word/styles.xml").unwrap();
+        let mut after = Vec::new();
+        reopened.by_index_raw(index).unwrap().read_to_end(&mut after).unwrap();
+        assert_eq!(before, after);
+        let decoded = OoxmlPackage::from_zip_bytes(&committed).unwrap();
+        assert_eq!(decoded.get_part("word/document.xml"), Some(b"<w:document>new</w:document>".as_slice()));
+        assert_eq!(decoded.get_part("word/styles.xml"), pkg.get_part("word/styles.xml"));
     }
 }

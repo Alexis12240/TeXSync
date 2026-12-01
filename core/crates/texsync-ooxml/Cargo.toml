@@ -15,5 +15,6 @@ ooxmlsdk = []
 
 [dependencies]
 texsync-math = { path = "../texsync-math" }
+zip = { version = "4.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # Optional external crates can be wired in workspace-level Cargo.toml when online:
 # ooxmlsdk = { version = "0.1", optional = true }

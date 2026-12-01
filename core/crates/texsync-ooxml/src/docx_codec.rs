@@ -747,6 +747,11 @@ mod tests {
         assert!(doc_xml.contains("<w:tbl>"));
         assert!(doc_xml.contains("<w:drawing>"));
 
+        let compressed = pkg.to_deflated_zip_bytes().expect("compressed DOCX");
+        let compressed_pkg = OoxmlPackage::from_zip_bytes(&compressed).expect("read compressed DOCX");
+        assert_eq!(compressed_pkg, pkg);
+        assert_eq!(codec.decode(&compressed_pkg).expect("decode compressed DOCX").blocks.len(), 5);
+
         let zip_bytes = pkg.to_zip_bytes();
         let reloaded = OoxmlPackage::from_zip_bytes(&zip_bytes).expect("zip round-trip");
         let decoded = codec.decode(&reloaded).expect("docx decode should succeed");
