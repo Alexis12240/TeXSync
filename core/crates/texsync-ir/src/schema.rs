@@ -27,12 +27,16 @@ pub const IR_SCHEMA_VERSION: u32 = 4;
 pub enum DocumentMode {
     /// Standard `\documentclass{article}`.
     #[default]
+    #[cfg_attr(feature = "serde", serde(rename = "article", alias = "Article"))]
     Article,
     /// Multi-chapter `\documentclass{report}`.
+    #[cfg_attr(feature = "serde", serde(rename = "report", alias = "Report"))]
     Report,
     /// Book layout `\documentclass{book}`.
+    #[cfg_attr(feature = "serde", serde(rename = "book", alias = "Book"))]
     Book,
     /// Widescreen 16:9 presentation `\documentclass[aspectratio=169]{beamer}`.
+    #[cfg_attr(feature = "serde", serde(rename = "beamer", alias = "Beamer16x9"))]
     Beamer16x9,
 }
 
@@ -877,5 +881,40 @@ mod span_anchor_tests {
         assert_eq!((upper.start, upper.end), (usize::MAX, usize::MAX));
         let lower = SpanAnchor::new(0, 1).shifted(isize::MIN);
         assert_eq!((lower.start, lower.end), (0, 0));
+    }
+}
+
+#[cfg(all(test, feature = "serde"))]
+mod manifest_serde_tests {
+    use super::*;
+
+    #[test]
+    fn document_modes_use_canonical_names_and_accept_legacy_names() {
+        for (mode, legacy) in [
+            (DocumentMode::Article, "Article"),
+            (DocumentMode::Report, "Report"),
+            (DocumentMode::Book, "Book"),
+            (DocumentMode::Beamer16x9, "Beamer16x9"),
+        ] {
+            let canonical = serde_json::Value::String(mode.latex_class_name().to_owned());
+            assert_eq!(serde_json::to_value(mode).unwrap(), canonical);
+            assert_eq!(serde_json::from_value::<DocumentMode>(canonical).unwrap(), mode);
+            assert_eq!(serde_json::from_value::<DocumentMode>(
+                serde_json::Value::String(legacy.to_owned())
+            ).unwrap(), mode);
+        }
+    }
+
+    #[test]
+    fn serde_and_manual_manifest_serialization_are_equivalent() {
+        for mode in [DocumentMode::Article, DocumentMode::Report, DocumentMode::Book, DocumentMode::Beamer16x9] {
+            let mut manifest = EmbeddedIrManifest::new("document-α", mode);
+            manifest.node_fingerprints.insert("node-1".into(), "abc123".into());
+            manifest.automerge_heads.push("123abc".into());
+            let manual: serde_json::Value = serde_json::from_str(&manifest.to_manual_json()).unwrap();
+            let automatic: serde_json::Value = serde_json::from_str(&manifest.to_json_string()).unwrap();
+            assert_eq!(manual, automatic);
+            assert_eq!(serde_json::from_value::<EmbeddedIrManifest>(automatic).unwrap(), manifest);
+        }
     }
 }
