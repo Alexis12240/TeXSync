@@ -308,6 +308,16 @@
                 </StackPanel>
               </Button>
             </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Símbolos" />
+              <Button x:Name="EquationButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Ecuación: inserta una ecuación escrita en LaTeX (doble clic sobre una ecuación para editarla)">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="bigIcon" Text="&#xe8e2;" />
+                  <TextBlock Classes="label" Text="Ecuación" />
+                </StackPanel>
+              </Button>
+            </DockPanel>
           </StackPanel>
         </Border>
       </TabItem>

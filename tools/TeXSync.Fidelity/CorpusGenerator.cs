@@ -170,6 +170,62 @@ public static class CorpusGenerator
         return stream.ToArray();
     }
 
+    /// <summary>
+    /// Ecuaciones de Word (OMML) como las guarda Word: en línea dentro del texto y de bloque, con fracciones,
+    /// índices, raíces, sumas, integrales, límites, matrices, casos, acentos y llaves (ADR-0024).
+    /// </summary>
+    public static byte[] Equations()
+    {
+        const string W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        const string M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+        const string Font = "<w:rPr><w:rFonts w:ascii=\"Cambria Math\" w:hAnsi=\"Cambria Math\"/></w:rPr>";
+        static string R(string text, string? style = null) =>
+            $"<m:r>{(style is null ? string.Empty : $"<m:rPr><m:sty m:val=\"{style}\"/></m:rPr>")}{Font}<m:t>{text}</m:t></m:r>";
+        static string Ctrl() => $"<m:ctrlPr>{Font}</m:ctrlPr>";
+        static string Sub(string e, string sub) => $"<m:sSub><m:sSubPr>{Ctrl()}</m:sSubPr><m:e>{e}</m:e><m:sub>{sub}</m:sub></m:sSub>";
+        static string Sup(string e, string sup) => $"<m:sSup><m:sSupPr>{Ctrl()}</m:sSupPr><m:e>{e}</m:e><m:sup>{sup}</m:sup></m:sSup>";
+        static string Frac(string num, string den) => $"<m:f><m:fPr>{Ctrl()}</m:fPr><m:num>{num}</m:num><m:den>{den}</m:den></m:f>";
+        static string Para(string text) => $"<w:p><w:r><w:t xml:space=\"preserve\">{text}</w:t></w:r></w:p>";
+        static string Display(string math) => $"<w:p><m:oMathPara><m:oMathParaPr><m:jc m:val=\"center\"/></m:oMathParaPr><m:oMath>{math}</m:oMath></m:oMathPara></w:p>";
+
+        var quadratic = R("x=") + Frac(R("-b±") + $"<m:rad><m:radPr><m:degHide m:val=\"1\"/>{Ctrl()}</m:radPr><m:deg/><m:e>{Sup(R("b"), R("2"))}{R("-4ac")}</m:e></m:rad>", R("2a"));
+        var pid = R("u") + "<m:d><m:dPr>" + Ctrl() + "</m:dPr><m:e>" + R("k") + "</m:e></m:d>" + R("=") + Sub(R("K"), R("p")) +
+            "<m:d><m:dPr><m:begChr m:val=\"[\"/><m:endChr m:val=\"]\"/>" + Ctrl() + "</m:dPr><m:e>" + R("e(k)+") + Frac(R("T"), Sub(R("T"), R("i"))) +
+            $"<m:nary><m:naryPr><m:chr m:val=\"∑\"/><m:limLoc m:val=\"undOvr\"/>{Ctrl()}</m:naryPr><m:sub>{R("j=0")}</m:sub><m:sup>{R("k")}</m:sup><m:e>{R("e(j)")}</m:e></m:nary>" +
+            R("+") + Frac(Sub(R("T"), R("d")), R("T")) + R("Δe(k)") + "</m:e></m:d>";
+        var integral = $"<m:nary><m:naryPr>{Ctrl()}</m:naryPr><m:sub>{R("0")}</m:sub><m:sup>{R("∞")}</m:sup><m:e>{Sup(R("e"), R("-") + Sup(R("x"), R("2")))}{R("dx")}</m:e></m:nary>" +
+            R("=") + Frac($"<m:rad><m:radPr><m:degHide m:val=\"1\"/></m:radPr><m:deg/><m:e>{R("π")}</m:e></m:rad>", R("2"));
+        var matrix = R("A=") + "<m:d><m:dPr><m:begChr m:val=\"[\"/><m:endChr m:val=\"]\"/></m:dPr><m:e><m:m><m:mPr><m:mcs><m:mc><m:mcPr><m:count m:val=\"2\"/><m:mcJc m:val=\"center\"/></m:mcPr></m:mc></m:mcs></m:mPr>" +
+            $"<m:mr><m:e>{Sub(R("a"), R("11"))}</m:e><m:e>{Sub(R("a"), R("12"))}</m:e></m:mr><m:mr><m:e>{Sub(R("a"), R("21"))}</m:e><m:e>{Sub(R("a"), R("22"))}</m:e></m:mr></m:m></m:e></m:d>";
+        var cases = R("f") + "<m:d><m:e>" + R("x") + "</m:e></m:d>" + R("=") + "<m:d><m:dPr><m:begChr m:val=\"{\"/><m:endChr m:val=\"\"/></m:dPr><m:e><m:eqArr>" +
+            $"<m:e>{Sup(R("x"), R("2"))}{R("&amp;")}{R("si x≥0", "p")}</m:e><m:e>{R("-x&amp;")}{R("si x&lt;0", "p")}</m:e></m:eqArr></m:e></m:d>";
+        var limit = "<m:func><m:funcPr>" + Ctrl() + "</m:funcPr><m:fName><m:limLow><m:e>" + R("lim", "p") + "</m:e><m:lim>" + R("x→0") + "</m:lim></m:limLow></m:fName><m:e>" +
+            Frac($"<m:func><m:fName>{R("sin", "p")}</m:fName><m:e>{R("x")}</m:e></m:func>", R("x")) + "</m:e></m:func>" + R("=1");
+        var accents = $"<m:acc><m:accPr><m:chr m:val=\"⃗\"/></m:accPr><m:e>{R("v")}</m:e></m:acc>" + R("+") +
+            $"<m:acc><m:e>{R("x")}</m:e></m:acc>" + R("+") + $"<m:bar><m:barPr><m:pos m:val=\"top\"/></m:barPr><m:e>{R("z")}</m:e></m:bar>" + R("+") +
+            $"<m:limLow><m:e><m:groupChr><m:e>{R("a+b+c")}</m:e></m:groupChr></m:e><m:lim>{R("n")}</m:lim></m:limLow>";
+
+        var xml =
+            $"<w:document xmlns:w=\"{W}\" xmlns:m=\"{M}\"><w:body>" +
+            Para("Ecuaciones de Word para comprobar la traducción a LaTeX y su dibujo.") +
+            $"<w:p><w:r><w:t xml:space=\"preserve\">La ley de control es </w:t></w:r><m:oMath>{R("u(t)=")}{Sub(R("K"), R("p"))}{R("e(t)")}</m:oMath>" +
+            $"<w:r><w:t xml:space=\"preserve\"> y la planta de primer orden es </w:t></w:r><m:oMath>{R("G(s)=")}{Frac(R("K"), R("τs+1"))}</m:oMath><w:r><w:t>.</w:t></w:r></w:p>" +
+            Display(quadratic) + Display(pid) + Display(integral) + Display(matrix) + Display(cases) + Display(limit) + Display(accents) +
+            Para("Fin de las ecuaciones.") +
+            "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr>" +
+            "</w:body></w:document>";
+
+        using var stream = new MemoryStream();
+        using (var doc = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+        {
+            var main = doc.AddMainDocumentPart();
+            AddStyles(main);
+            main.Document = new Document(xml);
+        }
+
+        return stream.ToArray();
+    }
+
     public static byte[] LongDocument(int pages, int seed = 7)
     {
         var random = new Random(seed);

@@ -28,6 +28,34 @@ public sealed class DocumentEditorTests
     }
 
     [Fact]
+    public void Equations_are_inserted_found_under_the_pointer_edited_and_undone()
+    {
+        var editor = new DocumentEditor(new Document([new Paragraph(null, [new TextRun("ab")]), new Paragraph(null, [])]));
+
+        // Dentro del texto va en línea; en un párrafo vacío, de bloque.
+        editor.MoveHorizontal(1, extend: false, word: false);
+        editor.InsertEquation("x^2");
+        editor.MoveToDocumentEdge(end: true, extend: false);
+        editor.InsertEquation("\\frac{a}{b}");
+
+        var inline = Assert.Single(((Paragraph)editor.Document.Blocks[0]).Inlines.OfType<Equation>());
+        var display = Assert.Single(((Paragraph)editor.Document.Blocks[1]).Inlines.OfType<Equation>());
+        Assert.Equal(("x^2", false), (inline.Latex, inline.Display));
+        Assert.Equal(("\\frac{a}{b}", true), (display.Latex, display.Display));
+        Assert.Equal("ab", editor.Document.Blocks[0].PlainText);
+
+        var box = editor.Pages[0].Items.OfType<EquationPrimitive>().First(e => e.Path.SequenceEqual([1])).Box;
+        var (path, index, found) = editor.EquationAt(0, box.Center)!.Value;
+        Assert.Equal(display, found);
+
+        editor.ReplaceEquation(path, index, "\\sqrt{2}");
+        Assert.Equal("\\sqrt{2}", Assert.Single(((Paragraph)editor.Document.Blocks[1]).Inlines.OfType<Equation>()).Latex);
+
+        editor.Undo();
+        Assert.Equal("\\frac{a}{b}", Assert.Single(((Paragraph)editor.Document.Blocks[1]).Inlines.OfType<Equation>()).Latex);
+    }
+
+    [Fact]
     public void An_inserted_image_appears_on_the_page_fits_the_column_and_undoes()
     {
         var editor = Open();

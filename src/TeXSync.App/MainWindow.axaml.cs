@@ -60,6 +60,8 @@ public sealed partial class MainWindow : Window
             Pages.Focus();
         };
         ImageButton.Click += OnInsertImage;
+        EquationButton.Click += async (_, _) => await Pages.InsertEquationAsync();
+        Pages.EditEquation = latex => new EquationDialog(latex).ShowDialog<string?>(this);
         UndoButton.Click += (_, _) => Act(Pages.Undo);
         RedoButton.Click += (_, _) => Act(Pages.Redo);
         BoldButton.Click += (_, _) => Act(() => Pages.ToggleFormat(FormatToggle.Bold));
@@ -436,6 +438,7 @@ public sealed partial class MainWindow : Window
         SaveButton.IsEnabled = true;
         SaveAsButton.IsEnabled = true;
         ImageButton.IsEnabled = true;
+        EquationButton.IsEnabled = true;
         FillStyleGallery(document.Styles);
         ShowStatus();
         SyncRibbon();

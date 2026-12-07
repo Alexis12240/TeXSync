@@ -212,6 +212,24 @@ public sealed class DocumentView : UserControl
         return inserted;
     }
 
+    /// <summary>
+    /// Pide el LaTeX de una ecuación (la app abre su diálogo): recibe el actual y devuelve el nuevo, o <c>null</c>
+    /// si se cancela. Lo usan Insertar → Ecuación y el doble clic sobre una ecuación.
+    /// </summary>
+    public Func<string, Task<string?>>? EditEquation { get; set; }
+
+    /// <summary>Pide una ecuación nueva y la inserta en el cursor.</summary>
+    public async Task InsertEquationAsync()
+    {
+        if (_editor is { } editor && EditEquation is { } edit && await edit(string.Empty) is { Length: > 0 } latex)
+        {
+            editor.InsertEquation(latex);
+            RevealCaret();
+        }
+
+        Focus();
+    }
+
     /// <summary>Verdadero si hay texto seleccionado (para copiar o cortar).</summary>
     public bool HasSelection => _editor?.HasSelection ?? false;
 
@@ -436,6 +454,22 @@ public sealed class DocumentView : UserControl
         var properties = e.GetCurrentPoint(this).Properties;
         if (!properties.IsLeftButtonPressed)
         {
+            return;
+        }
+
+        // Doble clic en una ecuación: se edita su LaTeX, como en Word.
+        if (e.ClickCount == 2 && _editor.EquationAt(view.Slot.Index, point) is var (path, inline, equation) && EditEquation is { } edit)
+        {
+            e.Handled = true;
+            Dispatcher.UIThread.Post(async () =>
+            {
+                if (await edit(equation.Latex) is { } latex && _editor is { } editor)
+                {
+                    editor.ReplaceEquation(path, inline, latex);
+                }
+
+                Focus();
+            });
             return;
         }
 

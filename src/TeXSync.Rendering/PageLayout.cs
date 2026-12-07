@@ -474,6 +474,9 @@ internal sealed class PageLayout
                 case Image image:
                     text.AppendImage(image, i, _cache.Bitmap(_document, image.ResourceId));
                     break;
+                case Equation equation:
+                    text.AppendEquation(equation, i);
+                    break;
             }
         }
 
@@ -776,15 +779,36 @@ internal sealed class PageLayout
         /// <see cref="Length"/> son los caracteres que ocupa en el texto del párrafo del modelo y
         /// <see cref="Draw"/> lo dibuja en la caja que le toca en la línea.
         /// </summary>
-        private sealed record InlineObject(int Position, int Length, Size Size, Func<Rect, Primitive> Draw);
+        /// <see cref="Ascent"/> es la distancia de su borde superior a la línea base: una imagen se apoya en ella
+        /// y una fórmula baja por debajo (el denominador de una fracción).
+        private sealed record InlineObject(int Position, int Length, Size Size, double Ascent, Func<Rect, Primitive> Draw);
 
         public void AppendImage(Image image, int inline, Bitmap? bitmap) =>
             AppendObject(0, new Size(Units.Dip(image.Width), Units.Dip(image.Height)), box => new ImagePrimitive(bitmap, box, image, inline));
 
-        /// <summary>Añade un objeto que ocupa <paramref name="length"/> caracteres del párrafo y se dibuja con <paramref name="draw"/>.</summary>
-        public void AppendObject(int length, Size size, Func<Rect, Primitive> draw)
+        /// <summary>
+        /// Ecuación al tamaño de letra del párrafo. Una de bloque ocupa sola su línea, centrada y con un poco de
+        /// aire arriba y abajo, como en Word.
+        /// </summary>
+        public void AppendEquation(Equation equation, int inline)
         {
-            _objects.Add(new InlineObject(_text.Length, length, size, draw));
+            var formula = Formula.For(equation.Latex, equation.Display);
+            var (size, ascent) = formula.Measure(_size);
+            if (!equation.Display)
+            {
+                AppendObject(0, size, box => new EquationPrimitive(formula, box, _size, 0, 0, inline), ascent);
+                return;
+            }
+
+            var air = _size * 0.3;
+            var line = new Size(Math.Max(size.Width, width - 1), size.Height + (2 * air));
+            AppendObject(0, line, box => new EquationPrimitive(formula, box, _size, Math.Max((box.Width - size.Width) / 2, 0), air, inline), ascent + air);
+        }
+
+        /// <summary>Añade un objeto que ocupa <paramref name="length"/> caracteres del párrafo y se dibuja con <paramref name="draw"/>.</summary>
+        public void AppendObject(int length, Size size, Func<Rect, Primitive> draw, double? ascent = null)
+        {
+            _objects.Add(new InlineObject(_text.Length, length, size, ascent ?? size.Height, draw));
             _text.Append(ObjectMark);
         }
 
@@ -893,7 +917,7 @@ internal sealed class PageLayout
                 {
                     var x = line.GetDistanceFromCharacterHit(new CharacterHit(item.Position - offset));
                     var size = item.Size;
-                    items.Add(item.Draw(new Rect(left + x, line.Baseline - size.Height, size.Width, size.Height)));
+                    items.Add(item.Draw(new Rect(left + x, line.Baseline - item.Ascent, size.Width, size.Height)));
                 }
             }
 
@@ -941,7 +965,7 @@ internal sealed class PageLayout
                 {
                     if (item.Position == at)
                     {
-                        return new ObjectRun(item.Size, defaults);
+                        return new ObjectRun(item.Size, item.Ascent, defaults);
                     }
 
                     if (item.Position > at)
@@ -973,11 +997,11 @@ internal sealed class PageLayout
         }
 
         /// <summary>Hueco del tamaño de una imagen en la línea; la imagen la dibuja su <see cref="ImagePrimitive"/>.</summary>
-        private sealed class ObjectRun(Size size, TextRunProperties properties) : DrawableTextRun
+        private sealed class ObjectRun(Size size, double ascent, TextRunProperties properties) : DrawableTextRun
         {
             public override Size Size => size;
 
-            public override double Baseline => size.Height;
+            public override double Baseline => ascent;
 
             public override TextRunProperties Properties => properties;
 

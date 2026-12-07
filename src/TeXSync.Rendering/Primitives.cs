@@ -159,6 +159,20 @@ internal sealed record FillPrimitive(Rect Box, IBrush Brush) : Primitive
     public override void Draw(DrawingContext context) => context.FillRectangle(Brush, Box);
 }
 
+/// <summary>
+/// Ecuación dibujada por <see cref="Formula"/>. <see cref="Box"/> es el hueco que ocupa en la línea; la fórmula
+/// empieza en <see cref="Indent"/> dentro de él (las de bloque van centradas en todo el ancho). <see cref="Inline"/>
+/// es su posición entre los elementos del párrafo, para editarla con doble clic.
+/// </summary>
+internal sealed record EquationPrimitive(Formula Formula, Rect Box, double FontSize, double Indent, double Top, int Inline) : Primitive
+{
+    public override Rect Bounds => Box;
+
+    public override Primitive Offset(Vector by) => this with { Box = Box.Translate(by) };
+
+    public override void Draw(DrawingContext context) => Formula.Draw(context, new Point(Box.X + Indent, Box.Y + Top), FontSize);
+}
+
 /// <summary>Borde de tabla o celda.</summary>
 internal sealed record LinePrimitive(Point From, Point To, Border Border) : Primitive
 {

@@ -313,6 +313,24 @@ internal static class OmmlToLatex
             throw new UnsupportedMathException();
         }
 
+        // Sin nada alto dentro, los paréntesis son caracteres normales: (x) y no \left( x \right), que añade espacio.
+        if (!items.Any(Tall))
+        {
+            output.Append(left == "." ? string.Empty : left);
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (i > 0)
+                {
+                    output.Append(middle == "." ? string.Empty : middle);
+                }
+
+                Sequence(items[i], output);
+            }
+
+            output.Append(right == "." ? string.Empty : right);
+            return;
+        }
+
         output.Append("\\left").Append(left).Append(" ");
         for (var i = 0; i < items.Count; i++)
         {
@@ -326,6 +344,11 @@ internal static class OmmlToLatex
 
         output.Append(" \\right").Append(right);
     }
+
+    /// <summary>Verdadero si el argumento tiene algo más alto que una línea de texto con índices.</summary>
+    private static bool Tall(XElement argument) =>
+        argument.Descendants().Any(d => d.Name.Namespace == M && d.Name.LocalName is "f" or "nary" or "m" or "eqArr" or "rad"
+            or "limLow" or "limUpp" or "groupChr" or "borderBox" or "sSubSup" or "sPre");
 
     private static void Matrix(XElement m, string environment, Latex output)
     {
@@ -577,6 +600,8 @@ internal static class OmmlToLatex
             var s = rune.ToString();
             if (char.IsWhiteSpace(s, 0) && !MathSymbols.ToCommand.ContainsKey(s))
             {
+                // Un espacio que Word guardó dentro de la ecuación se ve: en LaTeX es un espacio explícito.
+                output.Append(s == " " ? "\\ " : string.Empty);
                 continue;
             }
 

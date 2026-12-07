@@ -116,6 +116,41 @@ public sealed class RenderingTests
     }
 
     [Fact]
+    public void Equations_are_laid_out_by_ratex_inline_and_as_centered_display_lines()
+    {
+        var document = new Document([
+            new Paragraph(null, [new TextRun("Sea "), new Equation("\\frac{a}{b}"), new TextRun(" un cociente.")]),
+            new Paragraph(null, [new Equation("x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}", Display: true)]),
+        ]);
+
+        var page = Assert.Single(PageLayout.Paginate(document));
+        var equations = page.Items.OfType<EquationPrimitive>().ToList();
+
+        Assert.Equal(2, equations.Count);
+        Assert.All(equations, e => Assert.Null(e.Formula.Error));
+
+        // En línea: entre el texto, con el denominador por debajo de la línea base.
+        var inline = equations[0];
+        var line = page.Items.OfType<TextPrimitive>().First();
+        Assert.Equal(line.XOf(4), inline.Box.Left, 3);
+        Assert.True(inline.Box.Bottom > line.Origin.Y + line.Line.Baseline);
+
+        // De bloque: ocupa el ancho de la columna y la fórmula va centrada en él.
+        var display = equations[1];
+        Assert.True(display.Box.Width > 600);
+        Assert.True(display.Indent > display.Box.Width / 4);
+    }
+
+    [Fact]
+    public void Formulas_ratex_rejects_are_shown_as_their_latex()
+    {
+        var page = Assert.Single(PageLayout.Paginate(new Document([new Paragraph(null, [new Equation("\\frac{a")])])));
+        var equation = Assert.Single(page.Items.OfType<EquationPrimitive>());
+        Assert.NotNull(equation.Formula.Error);
+        Assert.True(equation.Box.Width > 0);
+    }
+
+    [Fact]
     public void Images_wrap_to_the_next_line_when_they_do_not_fit()
     {
         var wide = new Image("missing", Length.FromInches(4), Length.FromInches(0.5));

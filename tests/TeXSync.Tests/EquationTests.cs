@@ -20,7 +20,7 @@ public sealed class EquationTests
     [InlineData("<m:nary><m:naryPr><m:chr m:val=\"∑\"/></m:naryPr><m:sub><m:r><m:t>n=1</m:t></m:r></m:sub><m:sup><m:r><m:t>∞</m:t></m:r></m:sup><m:e><m:r><m:t>a</m:t></m:r></m:e></m:nary>",
         "\\sum_{n=1}^{\\infty}{a}")]
     [InlineData("<m:nary><m:sub><m:r><m:t>0</m:t></m:r></m:sub><m:sup><m:r><m:t>1</m:t></m:r></m:sup><m:e><m:r><m:t>f(x)dx</m:t></m:r></m:e></m:nary>", "\\int_0^1{f(x)dx}")]
-    [InlineData("<m:d><m:e><m:r><m:t>a</m:t></m:r></m:e></m:d>", "\\left( a \\right)")]
+    [InlineData("<m:d><m:e><m:r><m:t>a</m:t></m:r></m:e></m:d>", "(a)")]
     [InlineData("<m:d><m:dPr><m:begChr m:val=\"[\"/><m:endChr m:val=\"]\"/></m:dPr><m:e><m:m><m:mr><m:e><m:r><m:t>1</m:t></m:r></m:e><m:e><m:r><m:t>0</m:t></m:r></m:e></m:mr><m:mr><m:e><m:r><m:t>0</m:t></m:r></m:e><m:e><m:r><m:t>1</m:t></m:r></m:e></m:mr></m:m></m:e></m:d>",
         "\\begin{bmatrix} 1 & 0 \\\\ 0 & 1 \\end{bmatrix}")]
     [InlineData("<m:d><m:dPr><m:begChr m:val=\"{\"/><m:endChr m:val=\"\"/></m:dPr><m:e><m:eqArr><m:e><m:r><m:t>x&amp;x&gt;0</m:t></m:r></m:e><m:e><m:r><m:t>-x&amp;x≤0</m:t></m:r></m:e></m:eqArr></m:e></m:d>",
@@ -72,7 +72,7 @@ public sealed class EquationTests
     [InlineData("\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}", "\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}")]
     [InlineData("f(x) = \\begin{cases} x^2 & x \\ge 0 \\\\ -x & x < 0 \\end{cases}", "f(x)=\\begin{cases} x^2 & x\\ge0 \\\\ -x & x<0 \\end{cases}")]
     [InlineData("\\begin{aligned} a &= b \\\\ c &= d \\end{aligned}", "\\begin{aligned} a & =b \\\\ c & =d \\end{aligned}")]
-    [InlineData("\\sin(x) + \\lim_{x \\to 0} f", "\\sin{\\left( x \\right)}+\\lim_{x\\rightarrow0}{f}")]
+    [InlineData("\\sin(x) + \\lim_{x \\to 0} f", "\\sin{(x)}+\\lim_{x\\rightarrow0}{f}")]
     [InlineData("\\hat{x} + \\vec{v} + \\overline{z}", "\\hat{x}+\\vec{v}+\\overline{z}")]
     [InlineData("\\mathbb{R}^n \\subseteq \\mathcal{F}", "\\mathbb{R}^n\\subseteq\\mathcal{F}")]
     [InlineData("\\text{si } x > 0", "\\text{si }x>0")]

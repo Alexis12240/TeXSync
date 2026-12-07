@@ -200,6 +200,49 @@ internal sealed class DocumentEditor
         return true;
     }
 
+    /// <summary>
+    /// Inserta una ecuación en el cursor (sustituye la selección). En un párrafo vacío es de bloque, centrada en
+    /// su línea; dentro del texto va en línea, como al insertarla en Word.
+    /// </summary>
+    public void InsertEquation(string latex)
+    {
+        if (Caret is not { } caret)
+        {
+            return;
+        }
+
+        var display = Document.BlockAt(caret.Paragraph) is Paragraph { Inlines.IsEmpty: true };
+        Edit(null, (document, at) => document.InsertInline(at, new Equation(latex, display)));
+    }
+
+    /// <summary>Ecuación que se dibuja en un punto de una página: su párrafo, su posición en él y su contenido.</summary>
+    public (BlockPath Paragraph, int Inline, Equation Equation)? EquationAt(int page, Point point)
+    {
+        if (page < 0 || page >= Pages.Length
+            || Pages[page].Items.OfType<EquationPrimitive>().LastOrDefault(e => e.Box.Contains(point)) is not { } hit)
+        {
+            return null;
+        }
+
+        var path = new BlockPath(hit.Path);
+        return Document.ParagraphAt(path).Inlines[hit.Inline] is Equation equation ? (path, hit.Inline, equation) : null;
+    }
+
+    /// <summary>Cambia el LaTeX de una ecuación (un paso del historial). Vacía, la ecuación se borra.</summary>
+    public void ReplaceEquation(BlockPath path, int inline, string latex)
+    {
+        var paragraph = Document.ParagraphAt(path);
+        if (paragraph.Inlines[inline] is not Equation equation || equation.Latex == latex)
+        {
+            return;
+        }
+
+        var edited = string.IsNullOrWhiteSpace(latex)
+            ? paragraph with { Inlines = paragraph.Inlines.RemoveAt(inline) }
+            : paragraph.ReplaceInline(inline, equation with { Latex = latex });
+        Commit(null, Document.ReplaceAt(path, edited), Caret ?? new TextPosition(path, 0), null, null);
+    }
+
     public void Backspace()
     {
         if (SelectedImage is not null)
