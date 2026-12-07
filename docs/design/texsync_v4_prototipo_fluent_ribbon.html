@@ -1,0 +1,2321 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light" data-is-dark="false" data-keep-white-paper="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TeXSync v4 — Prototipo Completo Fluent Ribbon (Submenús Word/PowerPoint + Configuración)</title>
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<style>
+:root {
+  --bg-chrome: #F6F7F9;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EEF0F4;
+  --bg-bar: #F2F4F8;
+  --border-hairline: #E2E5EC;
+  --text-primary: #18181B;
+  --text-secondary: #52525B;
+  --text-muted: #71717A;
+  --accent-primary: #1E40AF;
+  --accent-hover: #1D4ED8;
+  --accent-soft: rgba(30, 64, 175, 0.10);
+  --accent-ink: #FFFFFF;
+  --paper-bg: #FFFFFF;
+  --paper-ink: #18181B;
+  --paper-sub: #3F3F46;
+  --paper-border: #D9DDE6;
+  --ribbon-shadow: 0 2px 8px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --font-ui: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-doc: 'Newsreader', 'Source Serif 4', Georgia, serif;
+  --font-code: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  --doc-size: 14.5px;
+  --doc-lh: 1.65;
+  --doc-before: 0px;
+  --doc-after: 10px;
+  --doc-indent-l: 0px;
+  --doc-indent-r: 0px;
+  --code-size: 12.5px;
+  --code-ligatures: normal;
+  --ok: #10B981;
+}
+
+[data-theme="sepia"] {
+  --bg-chrome: #F3EFE6;
+  --bg-surface: #FBF8F1;
+  --bg-subtle: #EAE3D5;
+  --bg-bar: #EFE9DD;
+  --border-hairline: #DFD7C8;
+  --text-primary: #2B2620;
+  --text-secondary: #5F574D;
+  --text-muted: #7A7064;
+  --paper-bg: #FCF9F2;
+  --paper-ink: #2B2620;
+  --paper-sub: #4E463D;
+  --paper-border: #DFD7C8;
+}
+
+[data-theme="charcoal"] {
+  --bg-chrome: #19191B;
+  --bg-surface: #202023;
+  --bg-subtle: #2A2A2E;
+  --bg-bar: #1C1C1F;
+  --border-hairline: #313136;
+  --text-primary: #E4E4E7;
+  --text-secondary: #A1A1AA;
+  --text-muted: #71717A;
+  --paper-bg: #232327;
+  --paper-ink: #E4E4E7;
+  --paper-sub: #C4C4CC;
+  --paper-border: #34343A;
+  --ribbon-shadow: 0 2px 10px rgba(0, 0, 0, 0.30);
+}
+
+[data-theme="slate"] {
+  --bg-chrome: #1F2329;
+  --bg-surface: #262B33;
+  --bg-subtle: #313742;
+  --bg-bar: #22272E;
+  --border-hairline: #383F4B;
+  --text-primary: #D8DEE9;
+  --text-secondary: #9AA5B8;
+  --text-muted: #6E788A;
+  --paper-bg: #2A303A;
+  --paper-ink: #DCE2EC;
+  --paper-sub: #B8C2D1;
+  --paper-border: #3B4352;
+  --ribbon-shadow: 0 2px 10px rgba(0, 0, 0, 0.30);
+}
+
+[data-theme="espresso"] {
+  --bg-chrome: #1B1918;
+  --bg-surface: #23201E;
+  --bg-subtle: #2E2A27;
+  --bg-bar: #1F1C1A;
+  --border-hairline: #3A3531;
+  --text-primary: #E7E2DC;
+  --text-secondary: #A89F96;
+  --text-muted: #7A726A;
+  --paper-bg: #262320;
+  --paper-ink: #EAE4DD;
+  --paper-sub: #C7BEB5;
+  --paper-border: #3D3733;
+  --ribbon-shadow: 0 2px 10px rgba(0, 0, 0, 0.32);
+}
+
+[data-is-dark="true"][data-keep-white-paper="true"] {
+  --paper-bg: #FFFFFF;
+  --paper-ink: #18181B;
+  --paper-sub: #3F3F46;
+  --paper-border: #D9DDE6;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  background: var(--bg-chrome); color: var(--text-primary);
+  font-family: var(--font-ui); font-size: 13px;
+  overflow: hidden; user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.hidden { display: none !important; }
+.mono { font-family: var(--font-code); font-variant-ligatures: var(--code-ligatures); }
+.app-shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+
+/* 1. TOP BAR (52px) */
+.top-bar {
+  height: 52px; background: var(--bg-chrome); border-bottom: 1px solid var(--border-hairline);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 12px; gap: 8px; flex-shrink: 0; z-index: 30;
+}
+.top-left, .top-center, .top-right { display: flex; align-items: center; gap: 6px; min-width: 0; }
+
+.brand-btn {
+  width: 28px; height: 28px; border-radius: 7px; border: none;
+  background: var(--accent-primary); color: var(--accent-ink);
+  font-weight: 700; font-size: 11px; letter-spacing: -0.03em;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+}
+
+.icon-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 9px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--text-primary);
+  font-family: inherit; font-size: 12.5px; font-weight: 500;
+  cursor: pointer; white-space: nowrap; transition: background 0.12s, border-color 0.12s;
+}
+.icon-btn:hover { background: var(--bg-subtle); }
+.icon-btn.active { background: var(--accent-soft); color: var(--accent-primary); border-color: var(--accent-primary); }
+.icon-btn.subtle-border { border-color: var(--border-hairline); background: var(--bg-surface); }
+.icon-btn.primary { background: var(--accent-primary); color: var(--accent-ink); padding: 0 12px; }
+.icon-btn.primary:hover { filter: brightness(1.07); }
+
+.doc-title-input {
+  background: transparent; border: 1px solid transparent; border-radius: 6px;
+  color: var(--text-primary); font-family: inherit; font-size: 13px; font-weight: 600;
+  padding: 4px 8px; width: 185px; min-width: 90px;
+}
+.doc-title-input:hover { border-color: var(--border-hairline); background: var(--bg-surface); }
+.doc-title-input:focus { outline: none; border-color: var(--accent-primary); background: var(--bg-surface); }
+
+.save-pill {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px;
+  color: var(--text-secondary); padding: 3px 8px; border-radius: 999px;
+  background: var(--bg-subtle); white-space: nowrap;
+}
+.dot-ok { width: 7px; height: 7px; border-radius: 999px; background: var(--ok); }
+
+.sync-live-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px;
+  border-radius: 6px; border: 1px solid rgba(16, 185, 129, 0.45); background: var(--bg-surface);
+  color: var(--text-primary); font-family: inherit; font-size: 12px; font-weight: 500;
+  cursor: pointer; white-space: nowrap;
+}
+.sync-live-btn:hover { background: var(--bg-subtle); }
+
+.mode-pill {
+  display: inline-flex; background: var(--bg-subtle); border: 1px solid var(--border-hairline);
+  border-radius: 8px; padding: 2px; gap: 2px;
+}
+.mode-pill button {
+  height: 26px; padding: 0 11px; border: none; border-radius: 6px; background: transparent;
+  color: var(--text-secondary); font-family: inherit; font-size: 12px; font-weight: 500;
+  cursor: pointer; white-space: nowrap;
+}
+.mode-pill button.active { background: var(--bg-surface); color: var(--text-primary); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+
+/* 2. CONTEXTUAL FLUENT RIBBON */
+.ribbon-zone {
+  background: var(--bg-chrome); padding: 2px 10px 8px;
+  border-bottom: 1px solid var(--border-hairline); flex-shrink: 0;
+}
+.ribbon-tabs-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 0 4px 5px; overflow-x: auto;
+}
+.ribbon-tabs { display: flex; align-items: center; gap: 2px; }
+.ribbon-tab {
+  position: relative; height: 28px; padding: 0 11px; border: none; border-radius: 5px;
+  background: transparent; color: var(--text-secondary); font-family: inherit;
+  font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.ribbon-tab:hover { background: var(--bg-subtle); color: var(--text-primary); }
+.ribbon-tab.active { color: var(--text-primary); font-weight: 600; }
+.ribbon-tab.active::after {
+  content: ""; position: absolute; left: 10px; right: 10px; bottom: 0;
+  height: 2.5px; border-radius: 2px; background: var(--accent-primary);
+}
+.ribbon-tab.contextual { color: var(--accent-primary); }
+
+.ribbon-meta { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.active-surface-pill {
+  font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent-primary); white-space: nowrap;
+}
+
+.ribbon-bar {
+  background: var(--bg-surface); border: 1px solid var(--border-hairline);
+  border-radius: 8px; box-shadow: var(--ribbon-shadow);
+  padding: 6px 10px 5px; display: flex; align-items: stretch;
+  overflow-x: auto; overflow-y: hidden;
+  height: 98px; min-height: 98px; max-height: 98px;
+}
+
+.r-group {
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: 0 10px; border-right: 1px solid var(--border-hairline); flex-shrink: 0;
+}
+.r-group:first-child { padding-left: 2px; }
+.r-group:last-child { border-right: none; }
+.r-controls { display: flex; align-items: center; gap: 4px; flex: 1; }
+.r-stack { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.r-row { display: flex; align-items: center; gap: 3px; }
+.r-group-label { font-size: 10px; color: var(--text-muted); text-align: center; margin-top: 3px; white-space: nowrap; }
+
+.r-btn-lg {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; min-width: 52px; height: 64px; padding: 4px 7px;
+  border: 1px solid transparent; border-radius: 5px; background: transparent;
+  color: var(--text-primary); font-family: inherit; font-size: 11px; cursor: pointer; white-space: nowrap;
+}
+.r-btn-lg:hover { background: var(--bg-subtle); }
+.r-btn-lg.active { background: var(--accent-soft); border-color: var(--accent-primary); color: var(--accent-primary); }
+
+.r-btn-sm {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  height: 22px; min-width: 24px; padding: 0 6px; border: 1px solid transparent;
+  border-radius: 4px; background: transparent; color: var(--text-primary);
+  font-family: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap;
+}
+.r-btn-sm:hover { background: var(--bg-subtle); }
+.r-btn-sm.active { background: var(--accent-soft); border-color: var(--accent-primary); color: var(--accent-primary); font-weight: 600; }
+
+.r-select {
+  height: 24px; padding: 0 6px; border: 1px solid var(--border-hairline); border-radius: 4px;
+  background: var(--bg-surface); color: var(--text-primary); font-family: inherit; font-size: 11.5px; cursor: pointer;
+}
+
+.r-num-field {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font-size: 11px; color: var(--text-secondary);
+}
+.r-num-field input {
+  width: 54px; height: 22px; padding: 0 5px; border: 1px solid var(--border-hairline);
+  border-radius: 4px; background: var(--bg-chrome); color: var(--text-primary);
+  font-family: var(--font-code); font-size: 11px; text-align: right;
+}
+
+.style-gallery {
+  display: flex; align-items: center; gap: 4px; padding: 3px;
+  border: 1px solid var(--border-hairline); border-radius: 6px; background: var(--bg-chrome);
+}
+.style-chip {
+  padding: 5px 9px; border-radius: 4px; border: 1px solid transparent;
+  background: var(--bg-surface); color: var(--text-primary); cursor: pointer;
+  font-family: inherit; white-space: nowrap; display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+}
+.style-chip:hover { border-color: var(--border-hairline); }
+.style-chip.active { border-color: var(--accent-primary); background: var(--accent-soft); }
+
+.doc-preset-card {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+  width: 80px; height: 48px; padding: 5px 7px; border-radius: 5px;
+  border: 1px solid var(--border-hairline); background: var(--bg-chrome);
+  color: var(--text-primary); cursor: pointer; text-align: left;
+}
+.doc-preset-card:hover { background: var(--bg-subtle); }
+.doc-preset-card.active { border-color: var(--accent-primary); background: var(--accent-soft); }
+
+/* Floating Ribbon Submenu Popover */
+.ribbon-popover {
+  position: fixed;
+  min-width: 230px;
+  max-width: 290px;
+  max-height: 360px;
+  overflow-y: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 9px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+  padding: 6px;
+  z-index: 90;
+}
+.popover-title {
+  font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--text-muted); padding: 4px 8px 6px;
+}
+.popover-item {
+  width: 100%; text-align: left; border: none; border-radius: 6px;
+  background: transparent; color: var(--text-primary); font-family: inherit;
+  padding: 7px 9px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.popover-item:hover { background: var(--bg-subtle); }
+.popover-item.active { background: var(--accent-soft); color: var(--accent-primary); font-weight: 600; }
+.popover-sub { font-size: 10.5px; color: var(--text-muted); }
+
+/* Find Bar */
+.find-bar {
+  background: var(--bg-surface); border-bottom: 1px solid var(--border-hairline);
+  padding: 5px 12px; display: flex; align-items: center; gap: 8px; font-size: 12px;
+}
+.find-bar input {
+  height: 24px; padding: 0 8px; border: 1px solid var(--border-hairline);
+  border-radius: 4px; background: var(--bg-chrome); color: var(--text-primary); font-size: 12px;
+}
+
+/* 3. WORKSPACE */
+.workspace { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+.left-nav {
+  width: 224px; background: var(--bg-surface); border-right: 1px solid var(--border-hairline);
+  display: flex; flex-direction: column; flex-shrink: 0;
+}
+.nav-tabs {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  border-bottom: 1px solid var(--border-hairline); padding: 4px; gap: 2px;
+}
+.nav-tabs button {
+  height: 26px; border: none; border-radius: 5px; background: transparent;
+  color: var(--text-secondary); font-size: 11px; font-weight: 500; cursor: pointer; padding: 0 2px;
+}
+.nav-tabs button.active { background: var(--bg-subtle); color: var(--text-primary); font-weight: 600; }
+.nav-body { flex: 1; overflow-y: auto; padding: 8px; font-size: 12px; color: var(--text-secondary); }
+.nav-item {
+  padding: 6px 8px; border-radius: 5px; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+}
+.nav-item:hover { background: var(--bg-subtle); color: var(--text-primary); }
+.nav-item.active { background: var(--accent-soft); color: var(--accent-primary); font-weight: 500; }
+
+.outline-accordion { border-top: 1px solid var(--border-hairline); background: var(--bg-bar); }
+.outline-acc-head {
+  width: 100%; border: none; background: transparent; color: var(--text-secondary);
+  font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+  padding: 7px 10px; display: flex; align-items: center; justify-content: space-between; cursor: pointer;
+}
+.outline-acc-body { padding: 0 8px 8px; font-size: 11.5px; }
+
+.panes { flex: 1; display: flex; min-width: 0; background: var(--bg-chrome); }
+.pane { display: flex; flex-direction: column; min-width: 240px; position: relative; }
+.pane.focused > .pane-header { border-bottom-color: var(--accent-primary); }
+.split-divider { width: 6px; cursor: col-resize; background: transparent; position: relative; flex-shrink: 0; }
+.split-divider::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 1px; background: var(--border-hairline); }
+.split-divider:hover::after, .split-divider.dragging::after { background: var(--accent-primary); width: 2px; }
+
+.pane-header {
+  height: 36px; background: var(--bg-bar); border-bottom: 2px solid var(--border-hairline);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 10px; gap: 8px; flex-shrink: 0;
+}
+.pane-header-left { display: flex; align-items: center; gap: 8px; }
+.focus-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--border-hairline); }
+.pane.focused .focus-dot { background: var(--accent-primary); }
+.pane-body { flex: 1; overflow: auto; padding: 18px; display: flex; flex-direction: column; align-items: center; user-select: text; }
+
+.ruler {
+  width: min(100%, 660px); height: 20px; background: var(--bg-surface);
+  border: 1px solid var(--border-hairline); border-radius: 4px; margin-bottom: 10px;
+  display: flex; align-items: center; justify-content: space-between; padding: 0 12px;
+  font-family: var(--font-code); font-size: 10px; color: var(--text-muted);
+}
+
+/* PURE EDITABLE DOCUMENT SHEET */
+.doc-sheet {
+  width: min(100%, 660px); min-height: 620px; background: var(--paper-bg); color: var(--paper-ink);
+  border: 1px solid var(--paper-border); border-radius: 3px; box-shadow: 0 4px 18px rgba(0,0,0,0.08);
+  padding: 44px 50px; transition: padding 0.15s, max-width 0.15s, background-color 0.15s;
+  position: relative; overflow: hidden; display: flex; flex-direction: column;
+}
+.doc-sheet.landscape { width: min(100%, 840px); min-height: 500px; }
+.doc-sheet.margin-narrow { padding: 24px 28px; }
+.doc-sheet.margin-moderate { padding: 40px 36px; }
+.doc-sheet.margin-wide { padding: 54px 74px; }
+.doc-sheet.border-single { box-shadow: inset 0 0 0 10px transparent, inset 0 0 0 11px var(--accent-primary), 0 4px 18px rgba(0,0,0,0.08); }
+.doc-sheet.border-double { box-shadow: inset 0 0 0 8px transparent, inset 0 0 0 9px var(--accent-primary), inset 0 0 0 12px transparent, inset 0 0 0 13px var(--accent-primary), 0 4px 18px rgba(0,0,0,0.08); }
+.doc-sheet.has-grid {
+  background-image: linear-gradient(to right, rgba(128,128,128,0.08) 1px, transparent 1px),
+                    linear-gradient(to bottom, rgba(128,128,128,0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.doc-sheet.cols-2 .doc-flow { column-count: 2; column-gap: 24px; }
+.doc-sheet.cols-3 .doc-flow { column-count: 3; column-gap: 18px; }
+
+.watermark-layer {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 46px; font-weight: 700; letter-spacing: 0.18em; color: rgba(128,128,128,0.13);
+  transform: rotate(-28deg); pointer-events: none;
+}
+
+.doc-header-slot, .doc-footer-slot {
+  font-size: 11px; color: var(--text-muted); padding: 4px 6px; border-radius: 4px; outline: none;
+}
+.doc-header-slot { border-bottom: 1px dashed var(--paper-border); margin-bottom: 18px; display: flex; justify-content: space-between; }
+.doc-footer-slot { border-top: 1px dashed var(--paper-border); margin-top: auto; padding-top: 8px; display: flex; justify-content: space-between; }
+
+.doc-title-edit {
+  font-family: var(--font-doc); font-size: 24px; font-weight: 700; margin: 0 0 16px;
+  line-height: 1.25; outline: none; padding: 2px 4px; margin-left: -4px; border-radius: 4px;
+}
+.doc-title-edit:focus, .doc-para:focus, .eq-block:focus {
+  outline: 1.5px solid var(--accent-primary); background: var(--accent-soft);
+}
+.doc-para {
+  font-family: var(--font-doc); font-size: var(--doc-size); line-height: var(--doc-lh);
+  color: var(--paper-sub); padding: 4px 6px;
+  margin-top: var(--doc-before); margin-bottom: var(--doc-after);
+  margin-left: calc(-6px + var(--doc-indent-l)); margin-right: calc(-6px + var(--doc-indent-r));
+  border-radius: 4px; outline: none;
+}
+
+.figure-block { margin: 14px auto; border: 1px dashed var(--paper-border); border-radius: 6px; padding: 10px; background: rgba(128,128,128,0.03); break-inside: avoid; }
+.figure-block.align-left { margin-left: 0; margin-right: auto; }
+.figure-block.align-center { margin-left: auto; margin-right: auto; }
+.figure-block.align-right { margin-left: auto; margin-right: 0; }
+.figure-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 8px; font-size: 10.5px; color: var(--text-muted); }
+.figure-filename { font-family: var(--font-code); font-size: 10.5px; color: var(--accent-primary); background: var(--accent-soft); padding: 2px 6px; border-radius: 4px; }
+.figure-caption { margin-top: 8px; font-size: 12px; font-style: italic; text-align: center; color: var(--paper-sub); outline: none; }
+.eq-block { margin: 12px 0; padding: 10px 14px; border-radius: 6px; background: rgba(128,128,128,0.05); font-family: var(--font-doc); font-size: 15.5px; text-align: center; color: var(--paper-ink); outline: none; }
+
+.code-wrap { width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--bg-surface); border: 1px solid var(--border-hairline); border-radius: 6px; overflow: hidden; }
+.code-status { padding: 6px 10px; background: var(--bg-bar); border-bottom: 1px solid var(--border-hairline); display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--text-secondary); }
+.code-editor { flex: 1; width: 100%; border: none; resize: none; padding: 14px 16px; background: var(--bg-surface); color: var(--text-primary); font-family: var(--font-code); font-size: var(--code-size); font-variant-ligatures: var(--code-ligatures); line-height: 1.6; outline: none; }
+
+.slides-layout { width: 100%; height: 100%; display: flex; gap: 14px; align-items: flex-start; }
+.slide-thumbs { width: 112px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+.slide-thumb { aspect-ratio: 16 / 9; border: 2px solid var(--border-hairline); border-radius: 5px; background: var(--paper-bg); color: var(--paper-ink); padding: 6px; font-size: 9.5px; cursor: pointer; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; }
+.slide-thumb.active { border-color: var(--accent-primary); }
+.slide-stage { flex: 1; max-width: 740px; border: 1px solid var(--paper-border); border-radius: 6px; box-shadow: 0 8px 26px rgba(0,0,0,0.12); padding: 38px 46px; display: flex; flex-direction: column; justify-content: center; transition: all 0.18s ease; }
+.slide-stage.ratio-169 { aspect-ratio: 16 / 9; }
+.slide-stage.ratio-43 { aspect-ratio: 4 / 3; max-width: 600px; }
+
+.right-comments { width: 260px; background: var(--bg-surface); border-left: 1px solid var(--border-hairline); display: flex; flex-direction: column; flex-shrink: 0; }
+.comments-head { padding: 10px 12px; border-bottom: 1px solid var(--border-hairline); font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+.comments-list { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.comment-card { padding: 8px 10px; border-radius: 6px; background: var(--bg-chrome); border: 1px solid var(--border-hairline); font-size: 12px; }
+.comment-form { padding: 10px; border-top: 1px solid var(--border-hairline); display: flex; gap: 6px; }
+.comment-form input { flex: 1; height: 28px; padding: 0 8px; border: 1px solid var(--border-hairline); border-radius: 5px; background: var(--bg-chrome); color: var(--text-primary); font-size: 12px; }
+
+.status-bar {
+  height: 28px; background: var(--bg-chrome); border-top: 1px solid var(--border-hairline);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 12px;
+  font-size: 11.5px; color: var(--text-secondary); flex-shrink: 0;
+}
+.status-left, .status-right { display: flex; align-items: center; gap: 12px; }
+
+/* Dropdowns */
+.menu-anchor { position: relative; }
+.dropdown-menu {
+  position: absolute; top: 36px; left: 0; min-width: 235px;
+  background: var(--bg-surface); border: 1px solid var(--border-hairline);
+  border-radius: 8px; box-shadow: 0 10px 28px rgba(0,0,0,0.16);
+  padding: 5px; z-index: 60; display: none;
+}
+.dropdown-menu.right { left: auto; right: 0; }
+.dropdown-menu.open { display: block; }
+.dropdown-item {
+  width: 100%; text-align: left; padding: 7px 10px; border: none; border-radius: 5px;
+  background: transparent; color: var(--text-primary); font-family: inherit; font-size: 12.5px;
+  cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+}
+.dropdown-item:hover { background: var(--bg-subtle); }
+.dropdown-sep { height: 1px; background: var(--border-hairline); margin: 4px 0; }
+
+/* SPACIOUS, POLISHED SETTINGS MODAL */
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 70;
+  background: rgba(15, 23, 42, 0.52); backdrop-filter: blur(2px);
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+}
+.settings-shell {
+  background: var(--bg-surface); border: 1px solid var(--border-hairline);
+  border-radius: 14px; width: 100%; max-width: 900px; height: 620px; max-height: 90vh;
+  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.30); display: flex; overflow: hidden;
+}
+.settings-nav {
+  width: 228px; flex-shrink: 0; background: var(--bg-chrome);
+  border-right: 1px solid var(--border-hairline); padding: 18px 14px;
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+.settings-nav-btn {
+  width: 100%; text-align: left; padding: 10px 12px; border-radius: 8px;
+  border: none; background: transparent; color: var(--text-secondary);
+  font-family: inherit; font-size: 13px; font-weight: 500;
+  display: flex; align-items: center; gap: 10px; cursor: pointer;
+}
+.settings-nav-btn:hover { background: var(--bg-subtle); color: var(--text-primary); }
+.settings-nav-btn.active { background: var(--accent-soft); color: var(--accent-primary); font-weight: 600; }
+
+.settings-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.settings-head {
+  height: 58px; padding: 0 26px; border-bottom: 1px solid var(--border-hairline);
+  display: flex; align-items: center; justify-content: space-between;
+  font-weight: 600; font-size: 15.5px; flex-shrink: 0;
+}
+.settings-body {
+  flex: 1; overflow-y: auto; padding: 24px 28px;
+  display: flex; flex-direction: column; gap: 22px;
+}
+.settings-section-title { font-weight: 600; font-size: 13px; color: var(--text-primary); margin-bottom: 10px; }
+.settings-helper { font-size: 12px; color: var(--text-secondary); line-height: 1.45; margin-top: 2px; }
+
+.theme-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.theme-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.theme-card {
+  text-align: left; padding: 12px; border-radius: 10px;
+  border: 1px solid var(--border-hairline); background: var(--bg-bar);
+  color: var(--text-primary); cursor: pointer; transition: border-color 0.14s;
+}
+.theme-card.active { border: 2px solid var(--accent-primary); }
+.theme-mini { height: 40px; border-radius: 6px; display: flex; overflow: hidden; margin-bottom: 9px; border: 1px solid rgba(128,128,128,0.25); }
+
+.accent-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.accent-pill {
+  display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px;
+  border-radius: 8px; border: 1px solid var(--border-hairline);
+  background: var(--bg-bar); color: var(--text-primary); font-size: 12.5px; font-weight: 500; cursor: pointer;
+}
+.accent-pill.active { border-color: var(--accent-primary); box-shadow: 0 0 0 1px var(--accent-primary); }
+.accent-dot { width: 13px; height: 13px; border-radius: 999px; }
+
+.ts-switch { width: 38px; height: 22px; border-radius: 999px; border: none; background: var(--border-hairline); position: relative; cursor: pointer; flex-shrink: 0; transition: background 0.15s; }
+.ts-switch[aria-checked="true"] { background: var(--accent-primary); }
+.ts-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 999px; background: #FFFFFF; transition: transform 0.15s; }
+.ts-switch[aria-checked="true"]::after { transform: translateX(16px); }
+
+.setting-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  padding-top: 16px; border-top: 1px solid var(--border-hairline);
+}
+.setting-card {
+  padding: 16px; border-radius: 10px; border: 1px solid var(--border-hairline);
+  background: var(--bg-bar); display: flex; flex-direction: column; gap: 10px;
+}
+.font-card {
+  padding: 12px 14px; border-radius: 9px; border: 1px solid var(--border-hairline);
+  background: var(--bg-bar); display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+
+/* Editorial Launcher Overlay (v5) */
+.launcher-overlay { position: fixed; inset: 0; z-index: 65; background: var(--bg-surface); display: flex; flex-direction: column; overflow: hidden; }
+.launcher-mist { position: absolute; top: -120px; left: -10%; right: -10%; height: 220px; background: radial-gradient(ellipse 65% 85% at 50% 0%, rgba(30, 64, 175, 0.22) 0%, transparent 75%); filter: blur(36px); pointer-events: none; }
+.launcher-inner { position: relative; z-index: 2; max-width: 1020px; width: 100%; margin: 0 auto; padding: 28px 36px; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.launcher-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding-bottom: 22px; border-bottom: 1px solid var(--border-hairline); }
+.launcher-hero h1 { font-family: var(--font-doc); font-size: 34px; font-weight: 400; line-height: 1.1; margin: 0; }
+.launcher-cols { flex: 1; display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 36px; padding-top: 22px; min-height: 0; }
+.launcher-row { width: 100%; text-align: left; border: none; border-bottom: 1px solid var(--border-hairline); background: transparent; color: var(--text-primary); padding: 13px 10px; display: flex; justify-content: space-between; align-items: center; gap: 12px; cursor: pointer; }
+.launcher-row:hover, .launcher-row.active { background: var(--bg-chrome); }
+.launcher-row.active { box-shadow: inset 2.5px 0 0 var(--accent-primary); }
+.launcher-paper { background: var(--paper-bg); color: var(--paper-ink); border: 1px solid var(--paper-border); border-radius: 6px; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.10); padding: 26px; width: 100%; max-width: 310px; aspect-ratio: 3/4; display: flex; flex-direction: column; justify-content: space-between; }
+
+.toast { position: fixed; bottom: 38px; right: 16px; background: #18181B; color: #FFFFFF; padding: 8px 14px; border-radius: 7px; font-size: 12px; box-shadow: 0 6px 20px rgba(0,0,0,0.22); opacity: 0; pointer-events: none; transform: translateY(6px); transition: opacity 0.18s, transform 0.18s; z-index: 95; }
+.toast.show { opacity: 1; transform: translateY(0); }
+
+.ico { width: 15px; height: 15px; flex-shrink: 0; }
+.ico-sm { width: 13px; height: 13px; flex-shrink: 0; }
+.ico-lg { width: 18px; height: 18px; flex-shrink: 0; }
+
+@media (max-width: 860px) {
+  .left-nav, .right-comments, .save-pill { display: none; }
+  .launcher-cols, .theme-grid-3 { grid-template-columns: 1fr; }
+  .settings-nav { width: 170px; }
+}
+</style>
+</head>
+<body>
+<div class="app-shell">
+
+  <!-- 1. TOP CHROME BAR (52px) -->
+  <header class="top-bar">
+    <div class="top-left">
+      <div class="menu-anchor">
+        <button id="btn-brand" class="brand-btn" type="button" title="Menú TeXSync">TS</button>
+        <div id="file-dropdown" class="dropdown-menu">
+          <button class="dropdown-item" data-action="open-launcher" type="button"><span>Inicio / Launcher editorial</span><span>Esc</span></button>
+          <button class="dropdown-item" data-action="new-doc" type="button"><span>Nuevo documento</span><span>Ctrl+N</span></button>
+          <button class="dropdown-item" data-action="save-doc" type="button"><span>Guardar proyecto (.tsync)</span><span>Ctrl+S</span></button>
+          <div class="dropdown-sep"></div>
+          <button class="dropdown-item" data-action="switch-article" type="button"><span>Plantilla: Artículo (Word/LaTeX)</span><span>article</span></button>
+          <button class="dropdown-item" data-action="switch-beamer" type="button"><span>Plantilla: Presentación (PPTX)</span><span>beamer</span></button>
+          <div class="dropdown-sep"></div>
+          <button class="dropdown-item" data-action="open-settings" type="button"><span>Configuración</span><span>Ctrl+,</span></button>
+        </div>
+      </div>
+
+      <button id="btn-launcher" class="icon-btn" type="button" title="Pantalla de inicio editorial">
+        <i data-lucide="home" class="ico"></i><span>Inicio</span>
+      </button>
+      <button id="btn-toggle-nav" class="icon-btn active" type="button" title="Mostrar u ocultar panel izquierdo">
+        <i data-lucide="panel-left" class="ico"></i>
+      </button>
+      <input id="doc-title" class="doc-title-input" value="Control_PID_Motor.tsync" aria-label="Nombre del documento">
+      <span id="save-badge" class="save-pill"><span class="dot-ok"></span>Guardado local</span>
+    </div>
+
+    <div class="top-center">
+      <div class="mode-pill" role="tablist" aria-label="Modo de paneles">
+        <button type="button" data-mode="left">1 Panel</button>
+        <button class="active" type="button" data-mode="split">Dividida</button>
+        <button type="button" data-mode="right">Vista final</button>
+      </div>
+    </div>
+
+    <div class="top-right">
+      <button id="btn-sync-now" class="sync-live-btn" type="button" title="Sincronización bidireccional IR / SyncTeX siempre activa">
+        <i data-lucide="refresh-cw" class="ico-sm" style="color:var(--ok);"></i>
+        <span id="sync-btn-label">SyncTeX · Al día</span>
+      </button>
+
+      <button id="btn-comments" class="icon-btn subtle-border" type="button" title="Comentarios">
+        <i data-lucide="message-square" class="ico"></i><span id="comment-count">2</span>
+      </button>
+
+      <button id="btn-settings" class="icon-btn subtle-border" type="button" title="Configuración (Ctrl+,)">
+        <i data-lucide="settings" class="ico"></i><span>Configuración</span>
+      </button>
+
+      <div class="menu-anchor">
+        <button id="btn-export-menu" class="icon-btn primary" type="button">
+          <span>Exportar</span><i data-lucide="chevron-down" class="ico-sm"></i>
+        </button>
+        <div id="export-dropdown" class="dropdown-menu right">
+          <button class="dropdown-item" data-action="export-docx" type="button"><span>Word (.docx)</span><span>OOXML</span></button>
+          <button class="dropdown-item" data-action="export-pptx" type="button"><span>PowerPoint (.pptx)</span><span>16:9</span></button>
+          <button class="dropdown-item" data-action="export-pdf" type="button"><span>PDF (.pdf)</span><span>TinyTeX</span></button>
+          <button class="dropdown-item" data-action="export-zip" type="button"><span>Proyecto LaTeX (.zip)</span><span>.tex</span></button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2. CONTEXTUAL MODE-AWARE FLUENT RIBBON -->
+  <section class="ribbon-zone" aria-label="Cinta de herramientas contextual">
+    <div class="ribbon-tabs-row">
+      <div id="ribbon-tabs" class="ribbon-tabs" role="tablist"></div>
+      <div class="ribbon-meta">
+        <span id="active-surface-pill" class="active-surface-pill">Modo: Documento (Word)</span>
+        <button id="btn-fold-ribbon" class="r-btn-sm" type="button">Contraer</button>
+      </div>
+    </div>
+    <div id="ribbon-bar" class="ribbon-bar"></div>
+  </section>
+
+  <!-- Find / Replace Bar -->
+  <div id="find-bar" class="find-bar hidden">
+    <span>Buscar:</span>
+    <input id="find-input" placeholder="Texto o comando LaTeX...">
+    <button id="btn-find-run" class="r-btn-sm active" type="button">Buscar</button>
+    <span id="find-result" style="color:var(--text-muted)"></span>
+    <button id="btn-find-close" class="r-btn-sm" type="button" style="margin-left:auto"><i data-lucide="x" class="ico-sm"></i></button>
+  </div>
+
+  <!-- 3. WORKSPACE -->
+  <div class="workspace">
+    <!-- Left Sidebar -->
+    <aside id="left-nav" class="left-nav">
+      <div class="nav-tabs">
+        <button class="active" data-nav="files" type="button">Archivos</button>
+        <button data-nav="outline" type="button">Esquema</button>
+        <button data-nav="citations" type="button">Citas</button>
+        <button data-nav="flows" type="button">Flujos</button>
+      </div>
+      <div id="nav-body" class="nav-body"></div>
+      <div class="outline-accordion">
+        <button id="btn-outline-acc" class="outline-acc-head" type="button">
+          <span>Esquema rápido</span>
+          <span id="acc-chevron">▾</span>
+        </button>
+        <div id="outline-acc-body" class="outline-acc-body">
+          <div class="nav-item active"><span>§1 Introducción</span></div>
+          <div class="nav-item"><span>§2 Modelado PID</span></div>
+          <div class="nav-item"><span>Fig. Respuesta escalón</span></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Dual Resizable Panes -->
+    <main id="panes-container" class="panes">
+      <section id="pane-left" class="pane focused" style="flex: 0 0 50%;">
+        <div class="pane-header">
+          <div class="pane-header-left">
+            <span class="focus-dot"></span>
+            <select id="select-left-view" class="r-select" aria-label="Superficie panel izquierdo">
+              <option value="word" selected>Vista Word (.docx)</option>
+              <option value="latex">Código LaTeX (.tex)</option>
+              <option value="pdf">Vista PDF (.pdf)</option>
+              <option value="pptx">Vista PowerPoint (.pptx)</option>
+            </select>
+          </div>
+          <button id="btn-swap-panes" class="r-btn-sm" type="button" title="Intercambiar paneles">
+            <i data-lucide="arrow-left-right" class="ico-sm"></i><span>Intercambiar</span>
+          </button>
+        </div>
+        <div id="body-left" class="pane-body"></div>
+      </section>
+
+      <div id="split-divider" class="split-divider" title="Arrastra para ajustar el ancho"></div>
+
+      <section id="pane-right" class="pane" style="flex: 1 1 50%;">
+        <div class="pane-header">
+          <div class="pane-header-left">
+            <span class="focus-dot"></span>
+            <select id="select-right-view" class="r-select" aria-label="Superficie panel derecho">
+              <option value="word">Vista Word (.docx)</option>
+              <option value="latex" selected>Código LaTeX (.tex)</option>
+              <option value="pdf">Vista PDF (.pdf)</option>
+              <option value="pptx">Vista PowerPoint (.pptx)</option>
+            </select>
+          </div>
+          <span style="font-size:11px;color:var(--ok);font-weight:500;">● IR sincronizado en vivo</span>
+        </div>
+        <div id="body-right" class="pane-body"></div>
+      </section>
+    </main>
+
+    <!-- Right Comments Sidebar -->
+    <aside id="right-comments" class="right-comments hidden">
+      <div class="comments-head">
+        <span>Comentarios</span>
+        <button id="btn-close-comments" class="r-btn-sm" type="button"><i data-lucide="x" class="ico-sm"></i></button>
+      </div>
+      <div id="comments-list" class="comments-list"></div>
+      <div class="comment-form">
+        <input id="comment-input" placeholder="Escribe un comentario...">
+        <button id="btn-add-comment" class="r-btn-sm active" type="button">Enviar</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- 4. STATUS BAR (28px) -->
+  <footer class="status-bar">
+    <div class="status-left">
+      <span id="status-pair">Word (.docx) ↔ LaTeX (.tex)</span>
+      <span id="status-class" class="mono">\documentclass{article}</span>
+      <span id="status-paper">A4 · Vertical</span>
+      <span id="status-words">0 palabras</span>
+    </div>
+    <div class="status-right">
+      <span style="color:var(--ok);font-weight:500;">Rust Core · SyncTeX activo</span>
+      <button id="btn-zoom-out" class="r-btn-sm" type="button">−</button>
+      <span id="status-zoom">100%</span>
+      <button id="btn-zoom-in" class="r-btn-sm" type="button">+</button>
+    </div>
+  </footer>
+</div>
+
+<!-- FLOATING RIBBON POPOVER (Submenus for Márgenes, Tamaño, Orientación, Organizar, etc.) -->
+<div id="ribbon-popover" class="ribbon-popover hidden"></div>
+
+<!-- EDITORIAL LAUNCHER OVERLAY -->
+<div id="launcher-overlay" class="launcher-overlay hidden">
+  <div class="launcher-mist"></div>
+  <div class="launcher-inner">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:26px;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span class="brand-btn" style="pointer-events:none;">TS</span>
+        <span style="font-weight:600;font-size:15px;">TeXSync v4</span>
+      </div>
+      <div style="display:flex;gap:12px;">
+        <button id="launcher-btn-settings" class="icon-btn" type="button">Configuración</button>
+        <button id="launcher-btn-close" class="icon-btn primary" type="button">Volver al editor</button>
+      </div>
+    </div>
+    <div class="launcher-hero">
+      <h1>Tus documentos,<br><span style="color:var(--text-muted)">listos para entregar.</span></h1>
+      <button id="launcher-new-btn" class="icon-btn primary" type="button" style="height:36px;border-radius:999px;padding:0 18px;">+ Nuevo proyecto</button>
+    </div>
+    <div class="launcher-cols">
+      <div>
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:8px;">Proyectos recientes</div>
+        <div id="launcher-list"></div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:14px;">
+        <div id="launcher-paper" class="launcher-paper"></div>
+        <button id="launcher-open-selected" class="icon-btn primary" type="button" style="border-radius:999px;padding:0 20px;">Abrir proyecto →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SPACIOUS, POLISHED 5-TAB SETTINGS MODAL -->
+<div id="settings-modal" class="modal-backdrop hidden">
+  <div class="settings-shell">
+    <nav class="settings-nav">
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <div style="padding:4px 12px 10px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);">Configuración</div>
+        <button class="settings-nav-btn active" data-stab="appearance" type="button"><i data-lucide="palette" class="ico"></i><span>Apariencia y temas</span></button>
+        <button class="settings-nav-btn" data-stab="fonts" type="button"><i data-lucide="type" class="ico"></i><span>Tipografía y fuentes</span></button>
+        <button class="settings-nav-btn" data-stab="editor" type="button"><i data-lucide="sliders-horizontal" class="ico"></i><span>Editor y sincronía</span></button>
+        <button class="settings-nav-btn" data-stab="export" type="button"><i data-lucide="file-output" class="ico"></i><span>Exportación y citas</span></button>
+        <button class="settings-nav-btn" data-stab="collab" type="button"><i data-lucide="users" class="ico"></i><span>Colaboración y offline</span></button>
+      </div>
+      <div style="padding:12px;font-size:11.5px;line-height:1.5;color:var(--text-muted);border-top:1px solid var(--border-hairline);">
+        <strong style="color:var(--text-secondary);">TeXSync v4</strong><br>Windows · Motor Rust local
+      </div>
+    </nav>
+
+    <div class="settings-main">
+      <div class="settings-head">
+        <span id="settings-title">Apariencia y temas</span>
+        <button id="btn-close-settings" class="icon-btn" type="button"><i data-lucide="x" class="ico"></i></button>
+      </div>
+
+      <div class="settings-body">
+        <div id="stab-appearance" class="stab-pane" style="display:flex;flex-direction:column;gap:20px;">
+          <div>
+            <div class="settings-section-title">Temas claros y de lectura</div>
+            <div id="modal-light-themes" class="theme-grid-2"></div>
+          </div>
+          <div>
+            <div class="settings-section-title">Temas oscuros descansados</div>
+            <div id="modal-dark-themes" class="theme-grid-3"></div>
+          </div>
+          <div style="padding-top:16px;border-top:1px solid var(--border-hairline);">
+            <div class="settings-section-title">Color de acento</div>
+            <div id="modal-accent-row" class="accent-row"></div>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div style="font-weight:600;font-size:13px;">Hoja blanca en modo oscuro</div>
+              <div class="settings-helper">Muestra el documento como papel real o adáptalo al tono oscuro del tema.</div>
+            </div>
+            <button id="sw-white-paper" class="ts-switch" type="button" role="switch" aria-checked="true"></button>
+          </div>
+        </div>
+
+        <div id="stab-fonts" class="stab-pane hidden" style="display:flex;flex-direction:column;gap:20px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+            <div class="setting-card">
+              <label for="sel-code-font" style="font-weight:600;font-size:13px;">Fuente para Código LaTeX</label>
+              <select id="sel-code-font" class="r-select" style="width:100%;height:34px;font-size:12.5px;"></select>
+              <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--text-secondary);padding-top:4px;">
+                <span>Ligaduras tipográficas</span>
+                <button id="sw-ligatures" class="ts-switch" type="button" role="switch" aria-checked="true"></button>
+              </div>
+            </div>
+            <div class="setting-card">
+              <label for="sel-doc-font" style="font-weight:600;font-size:13px;">Fuente de Documento / Lectura</label>
+              <select id="sel-doc-font" class="r-select" style="width:100%;height:34px;font-size:12.5px;"></select>
+              <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--text-secondary);padding-top:4px;">
+                <span>Tamaño de lectura</span>
+                <select id="sel-doc-size" class="r-select" style="height:28px;">
+                  <option value="13px">Compacto</option>
+                  <option value="14.5px" selected>Cómodo</option>
+                  <option value="16px">Amplio</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-card" style="border-style:dashed;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;">
+            <div>
+              <div style="font-weight:600;font-size:13px;">Importar fuente local (.ttf, .otf, .woff2)</div>
+              <div class="settings-helper">Carga cualquier tipografía desde tu PC para uso offline inmediato.</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <select id="import-target" class="r-select" style="height:32px;">
+                <option value="code">Para Código</option>
+                <option value="doc">Para Documento</option>
+              </select>
+              <label for="input-font-file" class="icon-btn primary" style="height:32px;cursor:pointer;">Cargar archivo</label>
+              <input id="input-font-file" type="file" accept=".ttf,.otf,.woff2,.woff" class="hidden">
+            </div>
+          </div>
+
+          <div>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+              <span class="settings-section-title" style="margin:0;">Catálogo Open Source (OFL)</span>
+              <input id="font-search" placeholder="Buscar fuente..." style="height:32px;padding:0 10px;border:1px solid var(--border-hairline);border-radius:6px;background:var(--bg-chrome);color:var(--text-primary);font-size:12.5px;width:210px;">
+            </div>
+            <div id="font-catalog-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+          </div>
+        </div>
+
+        <div id="stab-editor" class="stab-pane hidden" style="display:flex;flex-direction:column;gap:18px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;">
+            <div>
+              <div style="font-weight:600;font-size:13px;">Par de paneles predeterminado</div>
+              <div class="settings-helper">Superficies que se abren automáticamente al iniciar un proyecto nuevo.</div>
+            </div>
+            <select id="sel-default-pair" class="r-select" style="height:34px;font-size:12.5px;">
+              <option value="word-latex" selected>Word (.docx) ↔ LaTeX (.tex)</option>
+              <option value="latex-pdf">LaTeX (.tex) ↔ PDF (.pdf)</option>
+              <option value="pptx-latex">PowerPoint (.pptx) ↔ Beamer</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div style="font-weight:600;font-size:13px;">Sincronización continua (SyncTeX + IR)</div>
+              <div class="settings-helper">Mantiene acoplados cursor, párrafos y figuras en tiempo real entre paneles.</div>
+            </div>
+            <button id="sw-auto-sync" class="ts-switch" type="button" role="switch" aria-checked="true"></button>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div style="font-weight:600;font-size:13px;">Guardado automático atómico (.tsync)</div>
+              <div class="settings-helper">Escritura segura con respaldo .bak ante cierres inesperados.</div>
+            </div>
+            <button class="ts-switch generic-sw" type="button" role="switch" aria-checked="true"></button>
+          </div>
+        </div>
+
+        <div id="stab-export" class="stab-pane hidden" style="display:flex;flex-direction:column;gap:18px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;">
+            <div>
+              <div style="font-weight:600;font-size:13px;">Estilo bibliográfico predeterminado</div>
+              <div class="settings-helper">Se aplica en texsync-bib y al exportar a Word, PDF o LaTeX.</div>
+            </div>
+            <select id="sel-cite-style" class="r-select" style="height:34px;font-size:12.5px;">
+              <option value="APA 7" selected>APA 7ª edición</option>
+              <option value="IEEE">IEEE (Ingeniería)</option>
+              <option value="Vancouver">Vancouver</option>
+              <option value="Chicago">Chicago</option>
+              <option value="BibTeX">BibTeX nativo</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div style="font-weight:600;font-size:13px;">Incrustar fuentes al exportar</div>
+              <div class="settings-helper">Garantiza fidelidad tipográfica al abrir el .docx o .pdf en otro equipo.</div>
+            </div>
+            <button class="ts-switch generic-sw" type="button" role="switch" aria-checked="true"></button>
+          </div>
+        </div>
+
+        <div id="stab-collab" class="stab-pane hidden" style="display:flex;flex-direction:column;gap:18px;">
+          <div>
+            <label for="inp-author" style="font-weight:600;font-size:13px;display:block;margin-bottom:8px;">Nombre de autor en comentarios y CRDT</label>
+            <input id="inp-author" value="Alexis" style="width:100%;height:36px;padding:0 12px;border:1px solid var(--border-hairline);border-radius:7px;background:var(--bg-chrome);color:var(--text-primary);font-size:13px;">
+          </div>
+          <div class="setting-row">
+            <div>
+              <div style="font-weight:600;font-size:13px;">Trabajo local prioritario (Offline-first)</div>
+              <div class="settings-helper">Compila con TinyTeX local y sincroniza historial Automerge al reconectar.</div>
+            </div>
+            <button class="ts-switch generic-sw" type="button" role="switch" aria-checked="true"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function() {
+  const THEMES = [
+    { id: 'light', name: 'Claro (Papel)', desc: 'Limpio y neutro', bg: '#F6F7F9', side: '#FFFFFF', dark: false },
+    { id: 'sepia', name: 'Sepia', desc: 'Cálido lectura', bg: '#F3EFE6', side: '#FBF8F1', dark: false },
+    { id: 'charcoal', name: 'Carbón Cálido', desc: 'Neutro · Notion', bg: '#19191B', side: '#202023', dark: true },
+    { id: 'slate', name: 'Pizarra Mate', desc: 'Bajo contraste', bg: '#1F2329', side: '#262B33', dark: true },
+    { id: 'espresso', name: 'Noche Cálida', desc: 'Tono piedra', bg: '#1B1918', side: '#23201E', dark: true }
+  ];
+
+  const ACCENTS = [
+    { id: 'cobalt', name: 'Azul Editorial', light: '#1E40AF', dark: '#B9C7FB' },
+    { id: 'teal', name: 'Verde Petróleo', light: '#0F766E', dark: '#5EEAD4' },
+    { id: 'amber', name: 'Ámbar Cálido', light: '#B45309', dark: '#FCD34D' },
+    { id: 'violet', name: 'Lavanda', light: '#6D28D9', dark: '#C4B5FD' },
+    { id: 'rose', name: 'Carmín Suave', light: '#BE123C', dark: '#FDA4AF' }
+  ];
+
+  const DOC_STYLES = [
+    { id: 'academico', name: 'Académico', sub: 'Serif · Clásico', font: "'Newsreader', Georgia, serif" },
+    { id: 'ieee', name: 'IEEE 2 Col', sub: 'Compacto', font: "Georgia, serif" },
+    { id: 'editorial', name: 'Editorial', sub: 'Amplio · Limpio', font: "'Source Serif 4', Georgia, serif" },
+    { id: 'moderno', name: 'Moderno', sub: 'Sans · Directo', font: "'Inter', 'Segoe UI', sans-serif" }
+  ];
+
+  const SLIDE_THEMES = [
+    { id: 'clean', name: 'Editorial Claro', bg: '#FFFFFF', ink: '#18181B', sub: '#52525B', accent: '#1E40AF' },
+    { id: 'slate', name: 'Pizarra Pro', bg: '#1E2430', ink: '#F1F5F9', sub: '#CBD5E1', accent: '#60A5FA' },
+    { id: 'ivory', name: 'Marfil Académico', bg: '#FAF7F0', ink: '#2B2620', sub: '#5F574D', accent: '#B45309' },
+    { id: 'teal', name: 'Ingeniería Teal', bg: '#0F2422', ink: '#ECFEFF', sub: '#99F6E4', accent: '#2DD4BF' }
+  ];
+
+  const PROJECTS = [
+    { id: 'p1', name: 'Control_PID_Motor.tsync', title: 'Control PID en Motor DC con ESP32', badge: 'Word ↔ LaTeX', updated: 'Hace 8 min', left: 'word', right: 'latex', cls: 'article' },
+    { id: 'p2', name: 'Defensa_MiniPLC.tsync', title: 'Arquitectura Mini-PLC ResIoT', badge: 'PowerPoint 16:9', updated: 'Ayer · 20:15', left: 'pptx', right: 'latex', cls: 'beamer' },
+    { id: 'p3', name: 'Articulo_IEEE_2026.tsync', title: 'Control Difuso en Sistemas Térmicos', badge: 'LaTeX ↔ PDF', updated: '25 nov 2026', left: 'latex', right: 'pdf', cls: 'article' }
+  ];
+
+  const state = {
+    theme: 'light',
+    accent: 'cobalt',
+    keepWhitePaper: true,
+    autoSync: true,
+    mode: 'split',
+    leftPct: 50,
+    focusedPane: 'left',
+    leftView: 'word',
+    rightView: 'latex',
+    ribbonTab: 'disposicion',
+    ribbonCollapsed: false,
+    navTab: 'files',
+    showNav: true,
+    outlineOpen: true,
+    showComments: false,
+    showRuler: true,
+    showGrid: false,
+    showHeader: false,
+    showFooter: false,
+    headerText: 'Instituto Tecnológico de Cancún · Ingeniería Mecatrónica',
+    footerText: 'TeXSync v4 · Página 1',
+    orientation: 'portrait', // portrait | landscape
+    margin: 'normal', // normal | narrow | moderate | wide | mirrored
+    pageSize: 'A4', // Letter | Legal | Tabloid | A3 | A4 | A5 | B5 | Executive
+    columns: 1, // 1 | 2 | 3
+    indentLeftCm: 0.0,
+    indentRightCm: 0.0,
+    spaceBeforePt: 0,
+    spaceAfterPt: 10,
+    textWrap: 'En línea con el texto',
+    watermark: '',
+    pageColor: '',
+    pageBorder: 'none',
+    docStyle: 'academico',
+    slideTheme: 'clean',
+    slideRatio: '16:9',
+    slideTransition: 'Desvanecer',
+    trackChanges: false,
+    lang: 'Español (MX)',
+    zoom: 100,
+    fontFamily: 'Newsreader',
+    fontSize: 15,
+    bold: false,
+    italic: false,
+    underline: false,
+    strike: false,
+    align: 'left',
+    citeStyle: 'APA 7',
+    docClass: 'article',
+    author: 'Alexis',
+    selectedProject: 'p1',
+    codeFont: "'JetBrains Mono', Consolas, monospace",
+    docFont: "'Newsreader', Georgia, serif",
+    ligatures: true,
+    fontSearch: '',
+    fontCatalog: [
+      { id: 'jb', name: 'JetBrains Mono', css: "'JetBrains Mono', Consolas, monospace", cat: 'code', installed: true },
+      { id: 'fc', name: 'Fira Code', css: "'Fira Code', Consolas, monospace", cat: 'code', installed: true },
+      { id: 'ibm', name: 'IBM Plex Mono', css: "'IBM Plex Mono', Consolas, monospace", cat: 'code', installed: false },
+      { id: 'nr', name: 'Newsreader', css: "'Newsreader', Georgia, serif", cat: 'doc', installed: true },
+      { id: 'ss4', name: 'Source Serif 4', css: "'Source Serif 4', Georgia, serif", cat: 'doc', installed: true },
+      { id: 'inter', name: 'Inter', css: "'Inter', 'Segoe UI', sans-serif", cat: 'doc', installed: true }
+    ],
+    title: 'Control PID en Motor DC con ESP32',
+    paragraphs: [
+      'Este documento describe el ajuste de un controlador PID discreto ejecutado sobre ESP32 con puente H BTS7960 y lectura de encoder en cuadratura.',
+      'Haz clic directamente sobre el título, los párrafos o la ecuación para editar el documento sin distracciones. Cada cambio sincroniza el código LaTeX en vivo.'
+    ],
+    figure: {
+      visible: true,
+      filename: 'figuras/respuesta_escalon_pid.png',
+      widthPct: 65,
+      align: 'center',
+      position: 1,
+      showCaption: true,
+      caption: 'Respuesta al escalón del motor JGB37-3530 tras sintonización Ziegler-Nichols.'
+    },
+    equation: 'u(t) = K_p e(t) + K_i \\int_0^t e(\\tau)\\,d\\tau + K_d \\frac{de(t)}{dt}',
+    citations: [
+      { key: 'Astrom2006', label: 'Åström & Hägglund (2006) — Advanced PID Control' },
+      { key: 'Ogata2010', label: 'Ogata (2010) — Modern Control Engineering' }
+    ],
+    slides: [
+      { title: 'Control PID en Motor DC con ESP32', body: 'Arquitectura embebida, lazo cerrado a 200 Hz y puente H BTS7960.' },
+      { title: 'Respuesta al Escalón', body: 'Sobrepaso menor al 5% con figura escalada proporcionalmente (65% ancho).' },
+      { title: 'Conclusiones', body: 'Sincronización bidireccional Word ↔ LaTeX ↔ Beamer sobre texsync-ir.' }
+    ],
+    selectedSlide: 0,
+    comments: [
+      { author: 'María', text: 'Verificar que la figura conserve el nombre respuesta_escalon_pid.png al guardar.' },
+      { author: 'Carlos', text: 'Al cambiar a PowerPoint, la cinta se adapta automáticamente.' }
+    ]
+  };
+
+  const SURFACE_NAMES = { word: 'Word (.docx)', latex: 'LaTeX (.tex)', pdf: 'PDF (.pdf)', pptx: 'PowerPoint (.pptx)' };
+  const SETTINGS_TITLES = {
+    appearance: 'Apariencia y temas',
+    fonts: 'Tipografía y fuentes',
+    editor: 'Editor y sincronía',
+    export: 'Exportación y citas',
+    collab: 'Colaboración y sin conexión'
+  };
+
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function activeSurface() { return state.focusedPane === 'left' ? state.leftView : state.rightView; }
+  function isSlideMode() { return activeSurface() === 'pptx'; }
+
+  function closePopover() {
+    document.getElementById('ribbon-popover').classList.add('hidden');
+  }
+
+  function openPopover(anchorEl, title, items) {
+    const pop = document.getElementById('ribbon-popover');
+    const rect = anchorEl.getBoundingClientRect();
+    pop.innerHTML = `<div class="popover-title">${esc(title)}</div>` + items.map((it, idx) => `
+      <button class="popover-item ${it.active?'active':''}" data-pop-idx="${idx}" type="button">
+        <span>${esc(it.label)}</span>
+        ${it.sub ? `<span class="popover-sub">${esc(it.sub)}</span>` : ''}
+      </button>`).join('');
+    pop.classList.remove('hidden');
+    const left = Math.min(rect.left, window.innerWidth - 280);
+    pop.style.left = Math.max(8, left) + 'px';
+    pop.style.top = (rect.bottom + 4) + 'px';
+
+    pop.querySelectorAll('[data-pop-idx]').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        const item = items[Number(btn.dataset.popIdx)];
+        closePopover();
+        if (item && item.action) item.action();
+      });
+    });
+  }
+
+  function handleMenuTrigger(menuId, anchorEl) {
+    if (menuId === 'margins') {
+      openPopover(anchorEl, 'Márgenes de página', [
+        { label: 'Normal', sub: '2.54 cm', active: state.margin==='normal', action: () => { state.margin='normal'; renderAll(); } },
+        { label: 'Estrecho', sub: '1.27 cm', active: state.margin==='narrow', action: () => { state.margin='narrow'; renderAll(); } },
+        { label: 'Moderado', sub: '2.54 / 1.91 cm', active: state.margin==='moderate', action: () => { state.margin='moderate'; renderAll(); } },
+        { label: 'Ancho', sub: '2.54 / 5.08 cm', active: state.margin==='wide', action: () => { state.margin='wide'; renderAll(); } },
+        { label: 'Reflejado', sub: 'Encuadernación', active: state.margin==='mirrored', action: () => { state.margin='mirrored'; renderAll(); toast('Márgenes reflejados aplicados'); } },
+        { label: 'Márgenes personalizados…', sub: 'geometry', action: () => toast('Editor de márgenes personalizados (cm)') }
+      ]);
+    } else if (menuId === 'orientation') {
+      openPopover(anchorEl, 'Orientación de página', [
+        { label: 'Vertical', sub: 'Portrait', active: state.orientation==='portrait', action: () => { state.orientation='portrait'; renderAll(); } },
+        { label: 'Horizontal', sub: 'Landscape', active: state.orientation==='landscape', action: () => { state.orientation='landscape'; renderAll(); } }
+      ]);
+    } else if (menuId === 'sizes') {
+      const sizes = [
+        ['Letter', 'Carta · 21.59 × 27.94 cm'],
+        ['Legal', 'Oficio · 21.59 × 35.56 cm'],
+        ['Tabloid', 'Tabloide · 27.94 × 43.18 cm'],
+        ['A3', '29.7 × 42.0 cm'],
+        ['A4', '21.0 × 29.7 cm'],
+        ['A5', '14.8 × 21.0 cm'],
+        ['B5', '17.6 × 25.0 cm'],
+        ['Executive', 'Ejecutivo · 18.41 × 26.67 cm']
+      ];
+      openPopover(anchorEl, 'Tamaño de papel', sizes.map(([id, sub]) => ({
+        label: id, sub, active: state.pageSize===id, action: () => { state.pageSize=id; renderAll(); }
+      })));
+    } else if (menuId === 'columns') {
+      openPopover(anchorEl, 'Columnas', [
+        { label: 'Una columna', sub: 'Estándar', active: state.columns===1, action: () => { state.columns=1; renderAll(); } },
+        { label: 'Dos columnas', sub: 'IEEE / Artículo', active: state.columns===2, action: () => { state.columns=2; renderAll(); } },
+        { label: 'Tres columnas', sub: 'Folleto', active: state.columns===3, action: () => { state.columns=3; renderAll(); } }
+      ]);
+    } else if (menuId === 'breaks') {
+      openPopover(anchorEl, 'Saltos de página y sección', [
+        { label: 'Salto de página', sub: '\\newpage', action: () => toast('Salto de página (\\newpage) insertado') },
+        { label: 'Salto de columna', sub: '\\columnbreak', action: () => toast('Salto de columna insertado') },
+        { label: 'Sección: Página siguiente', sub: 'Nueva sección', action: () => toast('Salto de sección insertado') },
+        { label: 'Sección: Continua', sub: 'Misma página', action: () => toast('Sección continua insertada') }
+      ]);
+    } else if (menuId === 'position') {
+      openPopover(anchorEl, 'Posición de objeto / figura', [
+        { label: 'En línea con el texto', active: state.figure.align==='center', action: () => { state.figure.align='center'; renderPanes(); } },
+        { label: 'Alineado a la izquierda', sub: '\\raggedright', active: state.figure.align==='left', action: () => { state.figure.align='left'; renderPanes(); } },
+        { label: 'Centrado', sub: '\\centering', active: state.figure.align==='center', action: () => { state.figure.align='center'; renderPanes(); } },
+        { label: 'Alineado a la derecha', sub: '\\raggedleft', active: state.figure.align==='right', action: () => { state.figure.align='right'; renderPanes(); } },
+        { label: 'Parte superior de página', sub: '[t]', action: () => { state.figure.position=0; renderPanes(); } },
+        { label: 'Parte inferior de página', sub: '[b]', action: () => { state.figure.position=2; renderPanes(); } }
+      ]);
+    } else if (menuId === 'wrap') {
+      openPopover(anchorEl, 'Ajustar texto alrededor de imagen', [
+        'En línea con el texto', 'Cuadrado (wrapfigure)', 'Estrecho', 'Transparente', 'Arriba y abajo', 'Detrás del texto', 'Delante del texto'
+      ].map(w => ({ label: w, active: state.textWrap===w, action: () => { state.textWrap=w; toast(`Ajuste de texto: ${w}`); } })));
+    } else if (menuId === 'forward') {
+      openPopover(anchorEl, 'Traer adelante', [
+        { label: 'Traer adelante', sub: '+1 capa', action: () => toast('Objeto traído un nivel adelante') },
+        { label: 'Traer al frente', sub: 'Capa superior', action: () => toast('Objeto traído al frente') },
+        { label: 'Traer delante del texto', action: () => toast('Objeto colocado delante del texto') }
+      ]);
+    } else if (menuId === 'backward') {
+      openPopover(anchorEl, 'Enviar atrás', [
+        { label: 'Enviar atrás', sub: '-1 capa', action: () => toast('Objeto enviado un nivel atrás') },
+        { label: 'Enviar al fondo', sub: 'Capa inferior', action: () => toast('Objeto enviado al fondo') },
+        { label: 'Enviar detrás del texto', action: () => toast('Objeto colocado detrás del texto') }
+      ]);
+    } else if (menuId === 'align-obj') {
+      openPopover(anchorEl, 'Alinear y distribuir', [
+        { label: 'Alinear a la izquierda', action: () => { state.figure.align='left'; renderPanes(); } },
+        { label: 'Alinear verticalmente', action: () => { state.figure.align='center'; renderPanes(); } },
+        { label: 'Alinear a la derecha', action: () => { state.figure.align='right'; renderPanes(); } },
+        { label: 'Mostrar cuadrícula de ajuste', active: state.showGrid, action: () => { state.showGrid=!state.showGrid; renderAll(); } }
+      ]);
+    } else if (menuId === 'toc') {
+      openPopover(anchorEl, 'Tabla de contenido', [
+        { label: 'Tabla automática 1', sub: '\\tableofcontents', action: () => toast('Tabla de contenido automática insertada') },
+        { label: 'Tabla automática 2', sub: 'Numerada', action: () => toast('Tabla de contenido numerada insertada') },
+        { label: 'Tabla de ilustraciones', sub: '\\listoffigures', action: () => toast('Lista de figuras insertada') },
+        { label: 'Actualizar tabla completa', action: () => toast('Tabla de contenido actualizada desde texsync-ir') }
+      ]);
+    } else if (menuId === 'watermark') {
+      openPopover(anchorEl, 'Marca de agua', [
+        { label: 'Sin marca de agua', active: !state.watermark, action: () => { state.watermark=''; renderAll(); } },
+        { label: 'BORRADOR', active: state.watermark==='BORRADOR', action: () => { state.watermark='BORRADOR'; renderAll(); } },
+        { label: 'CONFIDENCIAL', active: state.watermark==='CONFIDENCIAL', action: () => { state.watermark='CONFIDENCIAL'; renderAll(); } },
+        { label: 'NO COPIAR', active: state.watermark==='NO COPIAR', action: () => { state.watermark='NO COPIAR'; renderAll(); } }
+      ]);
+    } else if (menuId === 'pagecolor') {
+      openPopover(anchorEl, 'Color de página', [
+        { label: 'Blanco estándar', val: '' },
+        { label: 'Marfil editorial', val: '#FDFBF5' },
+        { label: 'Gris papel técnico', val: '#F4F5F7' },
+        { label: 'Azul tenue', val: '#F3F7FF' }
+      ].map(c => ({ label: c.label, active: state.pageColor===c.val, action: () => { state.pageColor=c.val; renderAll(); } })));
+    } else if (menuId === 'pageborder') {
+      openPopover(anchorEl, 'Bordes de página', [
+        { label: 'Ninguno', active: state.pageBorder==='none', action: () => { state.pageBorder='none'; renderAll(); } },
+        { label: 'Cuadro simple', active: state.pageBorder==='single', action: () => { state.pageBorder='single'; renderAll(); } },
+        { label: 'Marco doble académico', active: state.pageBorder==='double', action: () => { state.pageBorder='double'; renderAll(); } }
+      ]);
+    } else if (menuId === 'lang') {
+      openPopover(anchorEl, 'Idioma de corrección', [
+        { label: 'Español (México)', active: state.lang==='Español (MX)', action: () => { state.lang='Español (MX)'; renderRibbon(); } },
+        { label: 'English (United States)', active: state.lang==='English (US)', action: () => { state.lang='English (US)'; renderRibbon(); } },
+        { label: 'Traducir selección…', action: () => toast('Panel de traducción abierto') }
+      ]);
+    }
+  }
+
+  function applyTheme() {
+    const th = THEMES.find(t => t.id === state.theme) || THEMES[0];
+    const ac = ACCENTS.find(a => a.id === state.accent) || ACCENTS[0];
+    document.documentElement.setAttribute('data-theme', th.id);
+    document.documentElement.setAttribute('data-is-dark', String(th.dark));
+    document.documentElement.setAttribute('data-keep-white-paper', String(state.keepWhitePaper));
+    document.documentElement.style.setProperty('--font-code', state.codeFont);
+    document.documentElement.style.setProperty('--font-doc', state.docFont);
+    document.documentElement.style.setProperty('--code-ligatures', state.ligatures ? 'normal' : 'none');
+
+    let primary = th.dark ? ac.dark : ac.light;
+    let ink = th.dark ? '#11131C' : '#FFFFFF';
+    if (ac.id === 'cobalt' && th.id === 'sepia') { primary = '#524228'; ink = '#FBF8F1'; }
+    if (ac.id === 'cobalt' && th.id === 'espresso') { primary = '#F2CB9B'; ink = '#1C1612'; }
+    document.documentElement.style.setProperty('--accent-primary', primary);
+    document.documentElement.style.setProperty('--accent-ink', ink);
+    document.documentElement.style.setProperty('--accent-soft', th.dark ? 'rgba(185, 199, 251, 0.14)' : 'rgba(30, 64, 175, 0.10)');
+
+    document.getElementById('sw-white-paper').setAttribute('aria-checked', String(state.keepWhitePaper));
+    document.getElementById('sw-ligatures').setAttribute('aria-checked', String(state.ligatures));
+    renderSettingsAppearance();
+    renderFontControls();
+  }
+
+  function buildLatex() {
+    const orient = state.orientation === 'landscape' ? ',landscape' : '';
+    const cols = state.columns === 2 ? ',twocolumn' : '';
+    const clsOpt = state.docClass === 'beamer'
+      ? `[aspectratio=${state.slideRatio==='4:3'?'43':'169'}]`
+      : `[${state.pageSize.toLowerCase()}paper,11pt${orient}${cols}]`;
+    const alignCmd = state.figure.align === 'left' ? '\\raggedright' : state.figure.align === 'right' ? '\\raggedleft' : '\\centering';
+    const w = (state.figure.widthPct / 100).toFixed(2);
+    const cap = state.figure.showCaption ? `\n  \\caption{${state.figure.caption}}` : '';
+    const fig = state.figure.visible ? `\\begin{figure}[htbp]\n  ${alignCmd}\n  \\includegraphics[width=${w}\\textwidth]{${state.figure.filename}}${cap}\n\\end{figure}` : '';
+
+    if (state.docClass === 'beamer') {
+      return `\\documentclass${clsOpt}{beamer}\n\\title{${state.title}}\n\\begin{document}\n\\frame{\\titlepage}\n\n` +
+        state.slides.map(s => `\\begin{frame}{${s.title}}\n  ${s.body}\n\\end{frame}`).join('\n\n') + `\n\\end{document}`;
+    }
+    const parts = [];
+    if (state.figure.position === 0 && fig) parts.push(fig);
+    parts.push(state.paragraphs[0] || '');
+    if (state.figure.position === 1 && fig) parts.push(fig);
+    parts.push(`\\[\n  ${state.equation}\n\\]`);
+    parts.push(state.paragraphs[1] || '');
+    if (state.figure.position >= 2 && fig) parts.push(fig);
+    return `\\documentclass${clsOpt}{${state.docClass}}\n\\usepackage[margin=${state.margin==='narrow'?'1.27cm':state.margin==='wide'?'3.8cm':'2.54cm'}]{geometry}\n\\usepackage{graphicx,amsmath}\n\\title{${state.title}}\n\n\\begin{document}\n\\maketitle\n\n\\section{Introducción}\n${parts.join('\n\n')}\n\n% Estilo bibliográfico: ${state.citeStyle}\n\\end{document}`;
+  }
+
+  function setDocClass(cls) {
+    state.docClass = cls;
+    if (cls === 'beamer') {
+      if (state.leftView === 'word' || state.leftView === 'pdf') state.leftView = 'pptx';
+    } else {
+      if (state.leftView === 'pptx') state.leftView = 'word';
+    }
+    renderAll();
+    toast(`Clase actualizada a \\documentclass{${cls}}`);
+  }
+
+  function renderRibbonTabs() {
+    const slides = isSlideMode();
+    const tabs = slides
+      ? [
+          { id: 'inicio', label: 'Inicio' },
+          { id: 'insertar', label: 'Insertar' },
+          { id: 'diseno', label: 'Diseño' },
+          { id: 'transiciones', label: 'Transiciones', ctx: true },
+          { id: 'animaciones', label: 'Animaciones', ctx: true },
+          { id: 'presentacion', label: 'Presentación', ctx: true },
+          { id: 'revisar', label: 'Revisar' },
+          { id: 'vista', label: 'Vista' }
+        ]
+      : [
+          { id: 'inicio', label: 'Inicio' },
+          { id: 'insertar', label: 'Insertar' },
+          { id: 'diseno', label: 'Diseño' },
+          { id: 'disposicion', label: 'Disposición' },
+          { id: 'referencias', label: 'Referencias' },
+          { id: 'revisar', label: 'Revisar' },
+          { id: 'vista', label: 'Vista' }
+        ];
+
+    if (!tabs.some(t => t.id === state.ribbonTab)) state.ribbonTab = 'inicio';
+
+    const tabsEl = document.getElementById('ribbon-tabs');
+    tabsEl.innerHTML = tabs.map(t => `
+      <button class="ribbon-tab ${state.ribbonTab===t.id?'active':''} ${t.ctx?'contextual':''}" data-tab="${t.id}" type="button">${t.label}</button>
+    `).join('');
+    tabsEl.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+      state.ribbonTab = b.dataset.tab;
+      state.ribbonCollapsed = false;
+      closePopover();
+      renderRibbon();
+    }));
+
+    document.getElementById('active-surface-pill').textContent = slides
+      ? 'Modo: Presentación (PowerPoint)'
+      : `Modo: Documento (${SURFACE_NAMES[activeSurface()]})`;
+  }
+
+  function renderRibbon() {
+    renderRibbonTabs();
+    const bar = document.getElementById('ribbon-bar');
+    bar.classList.toggle('hidden', state.ribbonCollapsed);
+    document.getElementById('btn-fold-ribbon').textContent = state.ribbonCollapsed ? 'Expandir' : 'Contraer';
+
+    const slides = isSlideMode();
+    const surf = activeSurface();
+    let html = '';
+
+    if (state.ribbonTab === 'inicio') {
+      const slideGroup = slides ? `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="add-slide" type="button"><i data-lucide="presentation" class="ico-lg"></i><span>Nueva diapo</span></button>
+            <div class="r-stack">
+              <button class="r-btn-sm" data-cmd="slide-layout" type="button"><i data-lucide="layout-template" class="ico-sm"></i><span>Diseño</span></button>
+              <button class="r-btn-sm" data-cmd="slide-reset" type="button"><i data-lucide="rotate-ccw" class="ico-sm"></i><span>Restablecer</span></button>
+            </div>
+          </div>
+          <div class="r-group-label">Diapositivas</div>
+        </div>` : '';
+
+      const stylesOrDrawing = slides ? `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="insert-shape" type="button"><i data-lucide="shapes" class="ico-lg"></i><span>Formas</span></button>
+            <button class="r-btn-lg" data-menu="align-obj" type="button"><i data-lucide="layers" class="ico-lg"></i><span>Organizar ▾</span></button>
+          </div>
+          <div class="r-group-label">Dibujo</div>
+        </div>` : `
+        <div class="r-group">
+          <div class="r-controls">
+            <div class="style-gallery">
+              <button class="style-chip active" data-cmd="style-normal" type="button"><span style="font-size:12px;">AaBbCc</span><span style="font-size:9.5px;color:var(--text-muted)">Normal</span></button>
+              <button class="style-chip" data-cmd="style-h1" type="button"><span style="font-size:13px;font-weight:700;color:var(--accent-primary)">AaBbCc</span><span style="font-size:9.5px;color:var(--text-muted)">Título 1</span></button>
+              <button class="style-chip" data-cmd="style-h2" type="button"><span style="font-size:12px;font-weight:600;color:var(--accent-primary)">AaBbCc</span><span style="font-size:9.5px;color:var(--text-muted)">Título 2</span></button>
+              <button class="style-chip" data-cmd="style-quote" type="button"><span style="font-size:12px;font-style:italic">AaBbCc</span><span style="font-size:9.5px;color:var(--text-muted)">Cita</span></button>
+            </div>
+          </div>
+          <div class="r-group-label">Estilos</div>
+        </div>`;
+
+      html = `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="paste" type="button"><i data-lucide="clipboard-paste" class="ico-lg"></i><span>Pegar</span></button>
+            <div class="r-stack">
+              <button class="r-btn-sm" data-cmd="cut" type="button"><i data-lucide="scissors" class="ico-sm"></i><span>Cortar</span></button>
+              <button class="r-btn-sm" data-cmd="copy" type="button"><i data-lucide="copy" class="ico-sm"></i><span>Copiar</span></button>
+              <button class="r-btn-sm" data-cmd="format-painter" type="button"><i data-lucide="paintbrush" class="ico-sm"></i><span>Formato</span></button>
+            </div>
+          </div>
+          <div class="r-group-label">Portapapeles</div>
+        </div>
+        ${slideGroup}
+        <div class="r-group">
+          <div class="r-controls">
+            <div class="r-stack">
+              <div class="r-row">
+                <select id="r-font-family" class="r-select" aria-label="Fuente">
+                  ${['Newsreader','Source Serif 4','Inter','Georgia','Times New Roman','Calibri','Cambria','Garamond','JetBrains Mono'].map(f =>
+                    `<option value="${f}" ${state.fontFamily===f?'selected':''}>${f}</option>`).join('')}
+                </select>
+                <select id="r-font-size" class="r-select" aria-label="Tamaño">
+                  ${[11,12,13,14,15,16,18,20,24].map(s => `<option value="${s}" ${state.fontSize===s?'selected':''}>${s}</option>`).join('')}
+                </select>
+                <button class="r-btn-sm" data-cmd="font-up" type="button">A↑</button>
+                <button class="r-btn-sm" data-cmd="font-down" type="button">A↓</button>
+              </div>
+              <div class="r-row">
+                <button class="r-btn-sm ${state.bold?'active':''}" data-cmd="bold" type="button"><i data-lucide="bold" class="ico-sm"></i></button>
+                <button class="r-btn-sm ${state.italic?'active':''}" data-cmd="italic" type="button"><i data-lucide="italic" class="ico-sm"></i></button>
+                <button class="r-btn-sm ${state.underline?'active':''}" data-cmd="underline" type="button"><i data-lucide="underline" class="ico-sm"></i></button>
+                <button class="r-btn-sm ${state.strike?'active':''}" data-cmd="strike" type="button"><i data-lucide="strikethrough" class="ico-sm"></i></button>
+                <button class="r-btn-sm" data-cmd="sub" type="button">x₂</button>
+                <button class="r-btn-sm" data-cmd="sup" type="button">x²</button>
+                <button class="r-btn-sm" data-cmd="highlight" type="button"><i data-lucide="highlighter" class="ico-sm"></i></button>
+              </div>
+            </div>
+          </div>
+          <div class="r-group-label">Fuente</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <div class="r-stack">
+              <div class="r-row">
+                <button class="r-btn-sm" data-cmd="bullets" type="button"><i data-lucide="list" class="ico-sm"></i></button>
+                <button class="r-btn-sm" data-cmd="numbering" type="button"><i data-lucide="list-ordered" class="ico-sm"></i></button>
+                <button class="r-btn-sm" data-cmd="indent-dec" type="button"><i data-lucide="indent-decrease" class="ico-sm"></i></button>
+                <button class="r-btn-sm" data-cmd="indent-inc" type="button"><i data-lucide="indent-increase" class="ico-sm"></i></button>
+              </div>
+              <div class="r-row">
+                <button class="r-btn-sm ${state.align==='left'?'active':''}" data-cmd="align-left" type="button"><i data-lucide="align-left" class="ico-sm"></i></button>
+                <button class="r-btn-sm ${state.align==='center'?'active':''}" data-cmd="align-center" type="button"><i data-lucide="align-center" class="ico-sm"></i></button>
+                <button class="r-btn-sm ${state.align==='right'?'active':''}" data-cmd="align-right" type="button"><i data-lucide="align-right" class="ico-sm"></i></button>
+                <button class="r-btn-sm ${state.align==='justify'?'active':''}" data-cmd="align-justify" type="button"><i data-lucide="align-justify" class="ico-sm"></i></button>
+              </div>
+            </div>
+          </div>
+          <div class="r-group-label">Párrafo</div>
+        </div>
+        ${stylesOrDrawing}
+        <div class="r-group">
+          <div class="r-controls">
+            <div class="r-stack">
+              <button class="r-btn-sm" data-cmd="toggle-find" type="button"><i data-lucide="search" class="ico-sm"></i><span>Buscar</span></button>
+              <button class="r-btn-sm" data-cmd="toggle-find" type="button"><i data-lucide="replace" class="ico-sm"></i><span>Reemplazar</span></button>
+            </div>
+          </div>
+          <div class="r-group-label">Edición</div>
+        </div>`;
+    } else if (state.ribbonTab === 'insertar') {
+      html = slides ? `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="add-slide" type="button"><i data-lucide="presentation" class="ico-lg"></i><span>Nueva diapo</span></button>
+            <button class="r-btn-lg" data-cmd="insert-table" type="button"><i data-lucide="table" class="ico-lg"></i><span>Tabla</span></button>
+          </div>
+          <div class="r-group-label">Diapositivas y Tablas</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="insert-figure" type="button"><i data-lucide="image" class="ico-lg"></i><span>Imágenes</span></button>
+            <button class="r-btn-lg" data-cmd="insert-shape" type="button"><i data-lucide="shapes" class="ico-lg"></i><span>Formas</span></button>
+            <button class="r-btn-lg" data-cmd="insert-smartart" type="button"><i data-lucide="git-branch" class="ico-lg"></i><span>SmartArt</span></button>
+            <button class="r-btn-lg" data-cmd="insert-chart" type="button"><i data-lucide="bar-chart-3" class="ico-lg"></i><span>Gráfico</span></button>
+          </div>
+          <div class="r-group-label">Ilustraciones</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="insert-textbox" type="button"><i data-lucide="type" class="ico-lg"></i><span>Cuadro texto</span></button>
+            <button class="r-btn-lg" data-cmd="insert-eq" type="button"><i data-lucide="sigma" class="ico-lg"></i><span>Ecuación</span></button>
+            <button class="r-btn-lg" data-cmd="insert-video" type="button"><i data-lucide="video" class="ico-lg"></i><span>Multimedia</span></button>
+          </div>
+          <div class="r-group-label">Texto y Multimedia</div>
+        </div>` : `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="insert-cover" type="button"><i data-lucide="book-open" class="ico-lg"></i><span>Portada</span></button>
+            <div class="r-stack">
+              <button class="r-btn-sm" data-cmd="insert-blank" type="button"><i data-lucide="file" class="ico-sm"></i><span>Pág. en blanco</span></button>
+              <button class="r-btn-sm" data-menu="breaks" type="button"><i data-lucide="file-plus" class="ico-sm"></i><span>Saltos ▾</span></button>
+            </div>
+          </div>
+          <div class="r-group-label">Páginas</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="insert-table" type="button"><i data-lucide="table" class="ico-lg"></i><span>Tabla</span></button>
+            <button class="r-btn-lg" data-cmd="insert-figure" type="button"><i data-lucide="image" class="ico-lg"></i><span>Imágenes</span></button>
+            <div class="r-stack">
+              <button class="r-btn-sm" data-cmd="insert-shape" type="button"><i data-lucide="shapes" class="ico-sm"></i><span>Formas</span></button>
+              <button class="r-btn-sm" data-cmd="insert-smartart" type="button"><i data-lucide="git-branch" class="ico-sm"></i><span>SmartArt</span></button>
+            </div>
+            <div class="r-stack">
+              <button class="r-btn-sm" data-cmd="insert-chart" type="button"><i data-lucide="bar-chart-3" class="ico-sm"></i><span>Gráfico</span></button>
+              <button class="r-btn-sm" data-cmd="insert-icon" type="button"><i data-lucide="sparkles" class="ico-sm"></i><span>Iconos</span></button>
+            </div>
+          </div>
+          <div class="r-group-label">Tablas e Ilustraciones</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <div class="r-stack">
+              <button class="r-btn-sm" data-cmd="insert-link" type="button"><i data-lucide="link" class="ico-sm"></i><span>Vínculo</span></button>
+              <button class="r-btn-sm" data-cmd="insert-bookmark" type="button"><i data-lucide="bookmark" class="ico-sm"></i><span>Marcador</span></button>
+            </div>
+            <button class="r-btn-lg" data-cmd="toggle-comments" type="button"><i data-lucide="message-square-plus" class="ico-lg"></i><span>Comentario</span></button>
+          </div>
+          <div class="r-group-label">Vínculos</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <div class="r-stack">
+              <button class="r-btn-sm ${state.showHeader?'active':''}" data-cmd="toggle-header" type="button"><i data-lucide="panel-top" class="ico-sm"></i><span>Encabezado</span></button>
+              <button class="r-btn-sm ${state.showFooter?'active':''}" data-cmd="toggle-footer" type="button"><i data-lucide="panel-bottom" class="ico-sm"></i><span>Pie y Núm. pág.</span></button>
+            </div>
+          </div>
+          <div class="r-group-label">Encabezado y pie</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="insert-textbox" type="button"><i data-lucide="type" class="ico-lg"></i><span>Cuadro texto</span></button>
+            <button class="r-btn-lg" data-cmd="insert-eq" type="button"><i data-lucide="sigma" class="ico-lg"></i><span>Ecuación</span></button>
+            <button class="r-btn-lg" data-cmd="insert-sym" type="button"><i data-lucide="omega" class="ico-lg"></i><span>Símbolo</span></button>
+          </div>
+          <div class="r-group-label">Texto y Símbolos</div>
+        </div>`;
+    } else if (state.ribbonTab === 'diseno') {
+      html = slides ? `
+        <div class="r-group">
+          <div class="r-controls" style="gap:6px;">
+            ${SLIDE_THEMES.map(st => `
+              <button class="doc-preset-card ${state.slideTheme===st.id?'active':''}" data-slidetheme="${st.id}" type="button" style="background:${st.bg};color:${st.ink};border-color:${st.accent}">
+                <span style="font-size:11px;font-weight:700">${st.name}</span>
+                <span style="font-size:9px;opacity:0.8">Aa · ${state.slideRatio}</span>
+              </button>`).join('')}
+          </div>
+          <div class="r-group-label">Temas de diapositiva</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-sm ${state.slideRatio==='16:9'?'active':''}" data-ratio="16:9" type="button">Panorámica 16:9</button>
+            <button class="r-btn-sm ${state.slideRatio==='4:3'?'active':''}" data-ratio="4:3" type="button">Estándar 4:3</button>
+          </div>
+          <div class="r-group-label">Tamaño de diapositiva</div>
+        </div>` : `
+        <div class="r-group">
+          <div class="r-controls" style="gap:6px;">
+            ${DOC_STYLES.map(s => `
+              <button class="doc-preset-card ${state.docStyle===s.id?'active':''}" data-docstyle="${s.id}" type="button">
+                <span style="font-size:11.5px;font-weight:700;font-family:${s.font}">${s.name}</span>
+                <span style="font-size:9.5px;color:var(--text-muted)">${s.sub}</span>
+              </button>`).join('')}
+          </div>
+          <div class="r-group-label">Formato del documento</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <div class="r-stack">
+              <button class="r-btn-sm ${state.docClass==='article'?'active':''}" data-class="article" type="button">article</button>
+              <button class="r-btn-sm ${state.docClass==='report'?'active':''}" data-class="report" type="button">report / book</button>
+            </div>
+            <button class="r-btn-lg" data-cmd="set-default-style" type="button"><i data-lucide="check-circle" class="ico-lg"></i><span>Predeterminar</span></button>
+          </div>
+          <div class="r-group-label">Estilos base</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg ${state.watermark?'active':''}" data-menu="watermark" type="button"><i data-lucide="stamp" class="ico-lg"></i><span>Marca agua ▾</span></button>
+            <button class="r-btn-lg ${state.pageColor?'active':''}" data-menu="pagecolor" type="button"><i data-lucide="paint-bucket" class="ico-lg"></i><span>Color pág. ▾</span></button>
+            <button class="r-btn-lg ${state.pageBorder!=='none'?'active':''}" data-menu="pageborder" type="button"><i data-lucide="square" class="ico-lg"></i><span>Bordes ▾</span></button>
+          </div>
+          <div class="r-group-label">Fondo de página</div>
+        </div>`;
+    } else if (state.ribbonTab === 'disposicion') {
+      html = `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-menu="margins" type="button"><i data-lucide="maximize-2" class="ico-lg"></i><span>Márgenes ▾</span></button>
+            <button class="r-btn-lg ${state.orientation==='landscape'?'active':''}" data-menu="orientation" type="button"><i data-lucide="file-spreadsheet" class="ico-lg"></i><span>Orientación ▾</span></button>
+            <button class="r-btn-lg" data-menu="sizes" type="button"><i data-lucide="scaling" class="ico-lg"></i><span>Tamaño ▾</span></button>
+            <button class="r-btn-lg ${state.columns>1?'active':''}" data-menu="columns" type="button"><i data-lucide="columns-2" class="ico-lg"></i><span>Columnas ▾</span></button>
+            <div class="r-stack">
+              <button class="r-btn-sm" data-menu="breaks" type="button"><i data-lucide="separator-horizontal" class="ico-sm"></i><span>Saltos ▾</span></button>
+              <button class="r-btn-sm" data-cmd="line-nums" type="button"><i data-lucide="list-ordered" class="ico-sm"></i><span>Núm. línea</span></button>
+              <button class="r-btn-sm" data-cmd="hyphenation" type="button"><i data-lucide="minus" class="ico-sm"></i><span>Guiones</span></button>
+            </div>
+          </div>
+          <div class="r-group-label">Configurar página</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls" style="gap:10px;">
+            <div class="r-stack">
+              <label class="r-num-field"><span>Izq (cm)</span><input id="inp-ind-l" type="number" step="0.5" min="0" max="4" value="${state.indentLeftCm}"></label>
+              <label class="r-num-field"><span>Der (cm)</span><input id="inp-ind-r" type="number" step="0.5" min="0" max="4" value="${state.indentRightCm}"></label>
+            </div>
+            <div class="r-stack">
+              <label class="r-num-field"><span>Antes (pt)</span><input id="inp-sp-b" type="number" step="2" min="0" max="36" value="${state.spaceBeforePt}"></label>
+              <label class="r-num-field"><span>Desp. (pt)</span><input id="inp-sp-a" type="number" step="2" min="0" max="36" value="${state.spaceAfterPt}"></label>
+            </div>
+          </div>
+          <div class="r-group-label">Párrafo (Sangría y Espaciado)</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-menu="position" type="button"><i data-lucide="layout-grid" class="ico-lg"></i><span>Posición ▾</span></button>
+            <button class="r-btn-lg" data-menu="wrap" type="button"><i data-lucide="wrap-text" class="ico-lg"></i><span>Ajustar texto ▾</span></button>
+            <div class="r-stack">
+              <button class="r-btn-sm" data-menu="forward" type="button"><i data-lucide="bring-to-front" class="ico-sm"></i><span>Traer adelante ▾</span></button>
+              <button class="r-btn-sm" data-menu="backward" type="button"><i data-lucide="send-to-back" class="ico-sm"></i><span>Enviar atrás ▾</span></button>
+              <button class="r-btn-sm" data-menu="align-obj" type="button"><i data-lucide="align-center-horizontal" class="ico-sm"></i><span>Alinear y Girar ▾</span></button>
+            </div>
+          </div>
+          <div class="r-group-label">Organizar</div>
+        </div>`;
+    } else if (state.ribbonTab === 'referencias') {
+      html = `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-menu="toc" type="button"><i data-lucide="list-tree" class="ico-lg"></i><span>Tabla cont. ▾</span></button>
+            <div class="r-stack">
+              <button class="r-btn-sm" data-cmd="toc-add" type="button"><i data-lucide="plus" class="ico-sm"></i><span>Agregar texto</span></button>
+              <button class="r-btn-sm" data-cmd="toc-update" type="button"><i data-lucide="refresh-cw" class="ico-sm"></i><span>Actualizar tabla</span></button>
+            </div>
+          </div>
+          <div class="r-group-label">Tabla de contenido</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="insert-footnote" type="button"><i data-lucide="superscript" class="ico-lg"></i><span>Nota al pie</span></button>
+            <div class="r-stack">
+              <button class="r-btn-sm" data-cmd="insert-endnote" type="button">Nota al final</button>
+              <button class="r-btn-sm" data-cmd="show-notes" type="button">Mostrar notas</button>
+            </div>
+          </div>
+          <div class="r-group-label">Notas al pie</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="insert-cite" type="button"><i data-lucide="book-marked" class="ico-lg"></i><span>Insertar cita</span></button>
+            <div class="r-stack">
+              <select id="r-cite-style" class="r-select">
+                <option value="APA 7" ${state.citeStyle==='APA 7'?'selected':''}>Estilo: APA 7</option>
+                <option value="IEEE" ${state.citeStyle==='IEEE'?'selected':''}>Estilo: IEEE</option>
+                <option value="Chicago" ${state.citeStyle==='Chicago'?'selected':''}>Estilo: Chicago</option>
+                <option value="BibTeX" ${state.citeStyle==='BibTeX'?'selected':''}>BibTeX nativo</option>
+              </select>
+              <button class="r-btn-sm" data-cmd="open-cites" type="button">Administrar fuentes</button>
+            </div>
+          </div>
+          <div class="r-group-label">Citas y bibliografía</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg ${state.figure.showCaption?'active':''}" data-cmd="toggle-caption" type="button"><i data-lucide="captions" class="ico-lg"></i><span>Insertar título</span></button>
+            <div class="r-stack">
+              <button class="r-btn-sm" data-cmd="insert-xref" type="button"><i data-lucide="link-2" class="ico-sm"></i><span>Ref. cruzada</span></button>
+              <button class="r-btn-sm" data-cmd="mark-index" type="button"><i data-lucide="tag" class="ico-sm"></i><span>Marcar entrada</span></button>
+            </div>
+          </div>
+          <div class="r-group-label">Títulos e Índice</div>
+        </div>`;
+    } else if (state.ribbonTab === 'revisar') {
+      html = `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="run-spell" type="button"><i data-lucide="spell-check" class="ico-lg"></i><span>Ortografía</span></button>
+            <div class="r-stack">
+              <button class="r-btn-sm" data-cmd="synonyms" type="button"><i data-lucide="book-a" class="ico-sm"></i><span>Sinónimos</span></button>
+              <button class="r-btn-sm" data-cmd="word-count" type="button"><i data-lucide="hash" class="ico-sm"></i><span>Contar palabras</span></button>
+            </div>
+            <button class="r-btn-lg" data-cmd="run-check" type="button"><i data-lucide="shield-check" class="ico-lg"></i><span>Validar LaTeX</span></button>
+          </div>
+          <div class="r-group-label">Revisión</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-menu="lang" type="button"><i data-lucide="languages" class="ico-lg"></i><span>Idioma ▾</span></button>
+            <button class="r-btn-lg" data-cmd="accessibility" type="button"><i data-lucide="accessibility" class="ico-lg"></i><span>Accesibilidad</span></button>
+          </div>
+          <div class="r-group-label">Idioma y Accesibilidad</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg ${state.showComments?'active':''}" data-cmd="toggle-comments" type="button"><i data-lucide="message-square" class="ico-lg"></i><span>Comentarios</span></button>
+            <button class="r-btn-lg ${state.trackChanges?'active':''}" data-cmd="toggle-track" type="button"><i data-lucide="git-compare" class="ico-lg"></i><span>Control cambios</span></button>
+            <div class="r-stack">
+              <button class="r-btn-sm" data-cmd="accept-change" type="button"><i data-lucide="check" class="ico-sm"></i><span>Aceptar</span></button>
+              <button class="r-btn-sm" data-cmd="reject-change" type="button"><i data-lucide="x" class="ico-sm"></i><span>Rechazar</span></button>
+            </div>
+          </div>
+          <div class="r-group-label">Comentarios y Seguimiento</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="compare-docs" type="button"><i data-lucide="files" class="ico-lg"></i><span>Comparar</span></button>
+            <button class="r-btn-lg" data-cmd="protect-doc" type="button"><i data-lucide="lock" class="ico-lg"></i><span>Proteger</span></button>
+          </div>
+          <div class="r-group-label">Comparar y Proteger</div>
+        </div>`;
+    } else if (state.ribbonTab === 'transiciones') {
+      html = `
+        <div class="r-group">
+          <div class="r-controls">
+            ${['Ninguna', 'Desvanecer', 'Empuje', 'Transformación', 'Barrido'].map(tr =>
+              `<button class="r-btn-sm ${state.slideTransition===tr?'active':''}" data-trans="${tr}" type="button">${tr}</button>`
+            ).join('')}
+          </div>
+          <div class="r-group-label">Transición a esta diapositiva</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="preview-trans" type="button"><i data-lucide="play" class="ico-lg"></i><span>Vista previa</span></button>
+          </div>
+          <div class="r-group-label">Intervalos</div>
+        </div>`;
+    } else if (state.ribbonTab === 'animaciones') {
+      html = `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-sm active" data-cmd="anim-appear" type="button">Aparecer</button>
+            <button class="r-btn-sm" data-cmd="anim-fade" type="button">Desvanecer</button>
+            <button class="r-btn-sm" data-cmd="anim-zoom" type="button">Zoom</button>
+          </div>
+          <div class="r-group-label">Animación de objeto (Beamer overlay)</div>
+        </div>`;
+    } else if (state.ribbonTab === 'presentacion') {
+      html = `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="present-start" type="button"><i data-lucide="play-circle" class="ico-lg"></i><span>Desde inicio</span></button>
+            <button class="r-btn-lg" data-cmd="present-current" type="button"><i data-lucide="monitor-play" class="ico-lg"></i><span>Diapo actual</span></button>
+          </div>
+          <div class="r-group-label">Iniciar presentación</div>
+        </div>`;
+    } else {
+      html = `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-sm ${surf==='word'?'active':''}" data-set-surface="word" type="button">Word</button>
+            <button class="r-btn-sm ${surf==='latex'?'active':''}" data-set-surface="latex" type="button">LaTeX</button>
+            <button class="r-btn-sm ${surf==='pdf'?'active':''}" data-set-surface="pdf" type="button">PDF</button>
+            <button class="r-btn-sm ${surf==='pptx'?'active':''}" data-set-surface="pptx" type="button">PowerPoint</button>
+          </div>
+          <div class="r-group-label">Superficie del panel activo</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-sm ${state.showRuler?'active':''}" data-cmd="toggle-ruler" type="button"><i data-lucide="ruler" class="ico-sm"></i><span>Regla</span></button>
+            <button class="r-btn-sm ${state.showGrid?'active':''}" data-cmd="toggle-grid" type="button"><i data-lucide="grid-3x3" class="ico-sm"></i><span>Cuadrícula</span></button>
+            <button class="r-btn-sm ${state.showNav?'active':''}" data-cmd="toggle-nav" type="button"><i data-lucide="panel-left" class="ico-sm"></i><span>Navegación</span></button>
+          </div>
+          <div class="r-group-label">Mostrar</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-sm" data-cmd="zoom-out" type="button">−</button>
+            <button class="r-btn-sm" data-cmd="zoom-reset" type="button">${state.zoom}%</button>
+            <button class="r-btn-sm" data-cmd="zoom-in" type="button">+</button>
+          </div>
+          <div class="r-group-label">Zoom</div>
+        </div>`;
+    }
+
+    bar.innerHTML = html;
+    if (window.lucide) window.lucide.createIcons();
+
+    bar.querySelectorAll('[data-cmd]').forEach(b => b.addEventListener('click', () => { closePopover(); runCmd(b.dataset.cmd); }));
+    bar.querySelectorAll('[data-menu]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); handleMenuTrigger(b.dataset.menu, b); }));
+    bar.querySelectorAll('[data-class]').forEach(b => b.addEventListener('click', () => setDocClass(b.dataset.class)));
+    bar.querySelectorAll('[data-docstyle]').forEach(b => b.addEventListener('click', () => {
+      state.docStyle = b.dataset.docstyle;
+      const p = DOC_STYLES.find(x => x.id === state.docStyle);
+      if (p) { state.docFont = p.font; state.columns = (p.id === 'ieee' ? 2 : 1); applyTheme(); }
+      renderAll();
+      toast(`Formato de documento: ${p ? p.name : state.docStyle}`);
+    }));
+    bar.querySelectorAll('[data-slidetheme]').forEach(b => b.addEventListener('click', () => { state.slideTheme = b.dataset.slidetheme; renderAll(); }));
+    bar.querySelectorAll('[data-ratio]').forEach(b => b.addEventListener('click', () => { state.slideRatio = b.dataset.ratio; renderAll(); }));
+    bar.querySelectorAll('[data-trans]').forEach(b => b.addEventListener('click', () => { state.slideTransition = b.dataset.trans; renderRibbon(); toast(`Transición: ${state.slideTransition}`); }));
+    bar.querySelectorAll('[data-set-surface]').forEach(b => b.addEventListener('click', () => {
+      const s = b.dataset.setSurface;
+      if (state.focusedPane === 'left') state.leftView = s; else state.rightView = s;
+      if (s === 'pptx') state.docClass = 'beamer'; else if (state.docClass === 'beamer') state.docClass = 'article';
+      renderAll();
+    }));
+
+    const ff = document.getElementById('r-font-family');
+    if (ff) ff.addEventListener('change', e => { state.fontFamily = e.target.value; state.docFont = `'${e.target.value}', serif`; applyTheme(); renderPanes(); });
+    const fs = document.getElementById('r-font-size');
+    if (fs) fs.addEventListener('change', e => { state.fontSize = Number(e.target.value); document.documentElement.style.setProperty('--doc-size', state.fontSize + 'px'); renderPanes(); });
+    const cs = document.getElementById('r-cite-style');
+    if (cs) cs.addEventListener('change', e => { state.citeStyle = e.target.value; renderPanes(); toast(`Estilo bibliográfico: ${state.citeStyle}`); });
+
+    const indL = document.getElementById('inp-ind-l');
+    const indR = document.getElementById('inp-ind-r');
+    const spB = document.getElementById('inp-sp-b');
+    const spA = document.getElementById('inp-sp-a');
+    if (indL) indL.addEventListener('input', e => { state.indentLeftCm = Number(e.target.value) || 0; document.documentElement.style.setProperty('--doc-indent-l', (state.indentLeftCm * 18) + 'px'); });
+    if (indR) indR.addEventListener('input', e => { state.indentRightCm = Number(e.target.value) || 0; document.documentElement.style.setProperty('--doc-indent-r', (state.indentRightCm * 18) + 'px'); });
+    if (spB) spB.addEventListener('input', e => { state.spaceBeforePt = Number(e.target.value) || 0; document.documentElement.style.setProperty('--doc-before', state.spaceBeforePt + 'px'); });
+    if (spA) spA.addEventListener('input', e => { state.spaceAfterPt = Number(e.target.value) || 0; document.documentElement.style.setProperty('--doc-after', state.spaceAfterPt + 'px'); });
+  }
+
+  function runCmd(cmd) {
+    if (cmd === 'bold') { state.bold = !state.bold; renderAll(); }
+    else if (cmd === 'italic') { state.italic = !state.italic; renderAll(); }
+    else if (cmd === 'underline') { state.underline = !state.underline; renderAll(); }
+    else if (cmd === 'strike') { state.strike = !state.strike; renderAll(); }
+    else if (cmd === 'font-up') { state.fontSize = Math.min(24, state.fontSize + 1); document.documentElement.style.setProperty('--doc-size', state.fontSize + 'px'); renderAll(); }
+    else if (cmd === 'font-down') { state.fontSize = Math.max(11, state.fontSize - 1); document.documentElement.style.setProperty('--doc-size', state.fontSize + 'px'); renderAll(); }
+    else if (cmd.startsWith('align-')) { state.align = cmd.replace('align-', ''); renderAll(); }
+    else if (cmd === 'toggle-ruler') { state.showRuler = !state.showRuler; renderAll(); }
+    else if (cmd === 'toggle-grid') { state.showGrid = !state.showGrid; renderAll(); }
+    else if (cmd === 'toggle-nav') { state.showNav = !state.showNav; renderSidebars(); renderRibbon(); }
+    else if (cmd === 'toggle-header') { state.showHeader = !state.showHeader; renderAll(); }
+    else if (cmd === 'toggle-footer') { state.showFooter = !state.showFooter; renderAll(); }
+    else if (cmd === 'toggle-comments') { state.showComments = !state.showComments; renderSidebars(); renderRibbon(); }
+    else if (cmd === 'toggle-track') { state.trackChanges = !state.trackChanges; renderRibbon(); toast(state.trackChanges ? 'Control de cambios activado' : 'Control de cambios desactivado'); }
+    else if (cmd === 'toggle-caption') { state.figure.showCaption = !state.figure.showCaption; renderAll(); }
+    else if (cmd === 'toggle-find') { document.getElementById('find-bar').classList.toggle('hidden'); document.getElementById('find-input').focus(); }
+    else if (cmd === 'insert-figure') { state.figure.visible = true; renderAll(); toast('Figura sincronizada en Word y LaTeX'); }
+    else if (cmd === 'insert-table') { state.paragraphs.push('Tabla PID: Kp = 1.8 | Ki = 0.45 | Kd = 0.12 (sincronizada con tabular).'); renderAll(); }
+    else if (cmd === 'insert-eq') { state.equation = 'G(s) = \\frac{K_p s + K_i + K_d s^2}{s}'; renderAll(); }
+    else if (cmd === 'insert-sym') { state.paragraphs[0] += ' (ω_n, ζ, ±)'; renderAll(); }
+    else if (cmd === 'insert-cite') { state.citations.push({ key: 'Franklin2019', label: 'Franklin et al. (2019) — Feedback Control' }); renderAll(); toast('Cita añadida a referencias.bib'); }
+    else if (cmd === 'add-slide') { state.slides.push({ title: `Diapositiva ${state.slides.length + 1}`, body: 'Bloque editable sincronizado con \\begin{frame}.' }); state.selectedSlide = state.slides.length - 1; setDocClass('beamer'); }
+    else if (cmd === 'open-cites') { state.showNav = true; state.navTab = 'citations'; renderSidebars(); }
+    else if (cmd === 'run-check') { toast('chktex: 0 errores · texsync-ir válido'); }
+    else if (cmd === 'run-spell') { toast(`Ortografía revisada (${state.lang}): sin errores`); }
+    else if (cmd === 'word-count') { toast(`Total actual: ${state.paragraphs.join(' ').trim().split(/\s+/).filter(Boolean).length} palabras`); }
+    else if (cmd === 'zoom-out') { state.zoom = Math.max(75, state.zoom - 10); renderAll(); }
+    else if (cmd === 'zoom-in') { state.zoom = Math.min(130, state.zoom + 10); renderAll(); }
+    else if (cmd === 'zoom-reset') { state.zoom = 100; renderAll(); }
+    else if (cmd === 'style-normal') { state.bold = false; state.italic = false; renderAll(); }
+    else if (cmd === 'style-h1' || cmd === 'style-h2') { state.bold = true; state.italic = false; renderAll(); }
+    else if (cmd === 'style-quote') { state.bold = false; state.italic = true; renderAll(); }
+    else if (cmd === 'sub') { state.equation += '_k'; renderAll(); }
+    else if (cmd === 'sup') { state.equation += '^2'; renderAll(); }
+    else { toast(`Acción ejecutada: ${cmd}`); }
+  }
+
+  function renderFigureHtml() {
+    if (!state.figure.visible) return '';
+    return `
+      <div class="figure-block align-${state.figure.align}" style="width:${state.figure.widthPct}%">
+        <div class="figure-toolbar">
+          <span class="figure-filename">${esc(state.figure.filename)}</span>
+          <div class="r-row">
+            <button class="r-btn-sm" data-fig="up" type="button">↑</button>
+            <button class="r-btn-sm" data-fig="down" type="button">↓</button>
+            <button class="r-btn-sm ${state.figure.widthPct===45?'active':''}" data-fig-w="45" type="button">45%</button>
+            <button class="r-btn-sm ${state.figure.widthPct===65?'active':''}" data-fig-w="65" type="button">65%</button>
+            <button class="r-btn-sm ${state.figure.widthPct===85?'active':''}" data-fig-w="85" type="button">85%</button>
+          </div>
+        </div>
+        <svg viewBox="0 0 360 120" width="100%" style="display:block;border-radius:4px;background:rgba(30,64,175,0.04)">
+          <line x1="30" y1="100" x2="340" y2="100" stroke="currentColor" stroke-opacity="0.3" stroke-width="1"/>
+          <line x1="30" y1="14" x2="30" y2="100" stroke="currentColor" stroke-opacity="0.3" stroke-width="1"/>
+          <line x1="30" y1="34" x2="340" y2="34" stroke="#1E40AF" stroke-dasharray="4 4" stroke-opacity="0.5"/>
+          <path d="M 30 100 Q 72 16, 118 29 T 214 35 T 338 34" fill="none" stroke="#1E40AF" stroke-width="2.4"/>
+          <text x="40" y="26" fill="currentColor" font-size="10" font-family="monospace">Setpoint = 1.0</text>
+        </svg>
+        ${state.figure.showCaption ? `<div class="figure-caption" contenteditable="true" data-fig-cap="1">${esc(state.figure.caption)}</div>` : ''}
+      </div>`;
+  }
+
+  function renderSurface(container, viewType) {
+    const scale = state.zoom / 100;
+    if (viewType === 'word' || viewType === 'pdf') {
+      const mCls = state.margin === 'narrow' ? 'margin-narrow' : state.margin === 'wide' ? 'margin-wide' : state.margin === 'moderate' ? 'margin-moderate' : '';
+      const bCls = state.pageBorder === 'single' ? 'border-single' : state.pageBorder === 'double' ? 'border-double' : '';
+      const cCls = state.columns === 2 ? 'cols-2' : state.columns === 3 ? 'cols-3' : '';
+      const oCls = state.orientation === 'landscape' ? 'landscape' : '';
+      const extraCls = `${mCls} ${bCls} ${cCls} ${oCls} ${state.showGrid ? 'has-grid' : ''}`;
+      const deco = `${state.underline ? 'underline' : ''} ${state.strike ? 'line-through' : ''}`.trim() || 'none';
+      const style = `font-weight:${state.bold?700:400};font-style:${state.italic?'italic':'normal'};text-decoration:${deco};text-align:${state.align}`;
+      const bgOverride = state.pageColor ? `background-color:${state.pageColor};` : '';
+
+      const fig = renderFigureHtml();
+      const blocks = [];
+      if (state.figure.position === 0) blocks.push(fig);
+      blocks.push(`<div class="doc-para" contenteditable="true" data-para-idx="0" style="${style}">${esc(state.paragraphs[0] || '')}</div>`);
+      if (state.figure.position === 1) blocks.push(fig);
+      blocks.push(`<div class="eq-block" contenteditable="true" data-eq-edit="1">${esc(state.equation)}</div>`);
+      state.paragraphs.slice(1).forEach((p, i) => blocks.push(`<div class="doc-para" contenteditable="true" data-para-idx="${i+1}" style="${style}">${esc(p)}</div>`));
+      if (state.figure.position >= 2) blocks.push(fig);
+
+      container.innerHTML = `
+        <div class="ruler ${state.showRuler?'':'hidden'}">
+          <span>0 cm</span><span>3</span><span>6</span><span>9</span><span>12</span><span>15</span><span>${state.pageSize} · ${state.orientation==='landscape'?'Horiz.':'Vert.'}</span>
+        </div>
+        <article class="doc-sheet ${extraCls}" style="${bgOverride}transform:scale(${scale});transform-origin:top center">
+          ${state.watermark ? `<div class="watermark-layer">${state.watermark}</div>` : ''}
+          ${state.showHeader ? `<div class="doc-header-slot" contenteditable="true">${esc(state.headerText)}</div>` : ''}
+          <h1 class="doc-title-edit" contenteditable="true" data-title-edit="1">${esc(state.title)}</h1>
+          <div class="doc-flow">${blocks.join('')}</div>
+          ${state.showFooter ? `<div class="doc-footer-slot" contenteditable="true">${esc(state.footerText)}</div>` : ''}
+        </article>`;
+
+      const tEl = container.querySelector('[data-title-edit]');
+      if (tEl) tEl.addEventListener('input', () => { state.title = tEl.textContent; syncCode(); renderStatus(); });
+      const eqEl = container.querySelector('[data-eq-edit]');
+      if (eqEl) eqEl.addEventListener('input', () => { state.equation = eqEl.textContent; syncCode(); });
+      const capEl = container.querySelector('[data-fig-cap]');
+      if (capEl) capEl.addEventListener('input', () => { state.figure.caption = capEl.textContent; syncCode(); });
+      container.querySelectorAll('.doc-para').forEach(el => {
+        el.addEventListener('input', () => {
+          state.paragraphs[Number(el.dataset.paraIdx)] = el.textContent;
+          syncCode();
+          renderStatus();
+        });
+      });
+      container.querySelectorAll('[data-fig]').forEach(b => b.addEventListener('click', () => {
+        state.figure.position = b.dataset.fig === 'up' ? Math.max(0, state.figure.position - 1) : Math.min(2, state.figure.position + 1);
+        renderPanes();
+      }));
+      container.querySelectorAll('[data-fig-w]').forEach(b => b.addEventListener('click', () => {
+        state.figure.widthPct = Number(b.dataset.figW);
+        renderPanes();
+      }));
+    } else if (viewType === 'latex') {
+      container.innerHTML = `
+        <div class="code-wrap">
+          <div class="code-status">
+            <span class="mono">main.tex · pdfLaTeX (TinyTeX)</span>
+            <button class="r-btn-sm active" data-apply-tex="1" type="button">Aplicar al IR</button>
+          </div>
+          <textarea class="code-editor" spellcheck="false">${esc(buildLatex())}</textarea>
+        </div>`;
+      const ta = container.querySelector('.code-editor');
+      container.querySelector('[data-apply-tex]').addEventListener('click', () => {
+        const m = ta.value.match(/\\documentclass(?:\[[^\]]*\])?\{(\w+)\}/);
+        if (m && ['article','report','book','beamer'].includes(m[1]) && m[1] !== state.docClass) { setDocClass(m[1]); return; }
+        const t = ta.value.match(/\\title\{([^}]+)\}/);
+        if (t) state.title = t[1];
+        renderAll();
+        toast('Código LaTeX aplicado al IR');
+      });
+    } else {
+      const sl = state.slides[state.selectedSlide] || state.slides[0];
+      const st = SLIDE_THEMES.find(x => x.id === state.slideTheme) || SLIDE_THEMES[0];
+      const ratioCls = state.slideRatio === '4:3' ? 'ratio-43' : 'ratio-169';
+      container.innerHTML = `
+        <div class="slides-layout">
+          <div class="slide-thumbs">
+            ${state.slides.map((s, i) => `
+              <div class="slide-thumb ${i===state.selectedSlide?'active':''}" data-slide="${i}" style="background:${st.bg};color:${st.ink}">
+                <strong>${i+1}. ${esc(s.title.slice(0,18))}</strong>
+                <span style="opacity:0.65">${state.slideRatio}</span>
+              </div>`).join('')}
+          </div>
+          <div class="slide-stage ${ratioCls}" style="background:${st.bg};color:${st.ink};transform:scale(${scale});transform-origin:top left">
+            <h1 contenteditable="true" data-sl-title="1" style="margin:0 0 14px;font-size:26px;outline:none;color:${st.ink}">${esc(sl.title)}</h1>
+            <p contenteditable="true" data-sl-body="1" style="font-size:16px;line-height:1.55;color:${st.sub};margin:0;outline:none">${esc(sl.body)}</p>
+          </div>
+        </div>`;
+      container.querySelectorAll('[data-slide]').forEach(el => el.addEventListener('click', () => { state.selectedSlide = Number(el.dataset.slide); renderPanes(); }));
+      const stEl = container.querySelector('[data-sl-title]');
+      const sbEl = container.querySelector('[data-sl-body]');
+      if (stEl) stEl.addEventListener('input', () => { sl.title = stEl.textContent; syncCode(); });
+      if (sbEl) sbEl.addEventListener('input', () => { sl.body = sbEl.textContent; syncCode(); });
+    }
+  }
+
+  function syncCode() {
+    ['left', 'right'].forEach(side => {
+      const v = side === 'left' ? state.leftView : state.rightView;
+      if (v === 'latex') {
+        const ta = document.querySelector(`#body-${side} .code-editor`);
+        if (ta && document.activeElement !== ta) ta.value = buildLatex();
+      }
+    });
+  }
+
+  function renderPanes() {
+    const pL = document.getElementById('pane-left');
+    const pR = document.getElementById('pane-right');
+    const div = document.getElementById('split-divider');
+    pL.classList.toggle('hidden', state.mode === 'right');
+    pR.classList.toggle('hidden', state.mode === 'left');
+    div.classList.toggle('hidden', state.mode !== 'split');
+    pL.style.flex = state.mode === 'split' ? `0 0 ${state.leftPct}%` : '1 1 100%';
+    pL.classList.toggle('focused', state.focusedPane === 'left');
+    pR.classList.toggle('focused', state.focusedPane === 'right');
+
+    document.getElementById('select-left-view').value = state.leftView;
+    document.getElementById('select-right-view').value = state.rightView;
+    renderSurface(document.getElementById('body-left'), state.leftView);
+    renderSurface(document.getElementById('body-right'), state.rightView);
+    renderStatus();
+  }
+
+  function renderSidebars() {
+    document.getElementById('left-nav').classList.toggle('hidden', !state.showNav);
+    document.getElementById('btn-toggle-nav').classList.toggle('active', state.showNav);
+    document.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === state.navTab));
+
+    const body = document.getElementById('nav-body');
+    if (state.navTab === 'files') {
+      body.innerHTML = `
+        <div class="nav-item active"><span>main.tex</span><span class="mono" style="font-size:10px">IR</span></div>
+        <div class="nav-item"><span>referencias.bib</span><span style="font-size:10px">${state.citations.length}</span></div>
+        <div class="nav-item"><span>respuesta_escalon_pid.png</span><span style="font-size:10px">${state.figure.widthPct}%</span></div>`;
+    } else if (state.navTab === 'outline') {
+      body.innerHTML = `
+        <div class="nav-item active"><span>H1 · ${esc(state.title.slice(0,22))}</span></div>
+        <div class="nav-item"><span>§1 · Introducción</span></div>
+        <div class="nav-item"><span>Fig · Respuesta PID</span></div>`;
+    } else if (state.navTab === 'citations') {
+      body.innerHTML = state.citations.map(c => `<div class="nav-item"><span><strong>[${esc(c.key)}]</strong> ${esc(c.label.slice(0,24))}</span></div>`).join('');
+    } else {
+      body.innerHTML = `
+        <div class="nav-item" data-flow="word-latex"><span>Word ↔ LaTeX</span></div>
+        <div class="nav-item" data-flow="latex-pdf"><span>LaTeX ↔ PDF</span></div>
+        <div class="nav-item" data-flow="pptx-latex"><span>PowerPoint ↔ Beamer</span></div>`;
+      body.querySelectorAll('[data-flow]').forEach(el => el.addEventListener('click', () => {
+        if (el.dataset.flow === 'word-latex') { state.leftView = 'word'; state.rightView = 'latex'; state.docClass = 'article'; state.focusedPane = 'left'; }
+        else if (el.dataset.flow === 'latex-pdf') { state.leftView = 'latex'; state.rightView = 'pdf'; state.docClass = 'article'; state.focusedPane = 'right'; }
+        else { state.leftView = 'pptx'; state.rightView = 'latex'; state.docClass = 'beamer'; state.focusedPane = 'left'; }
+        state.mode = 'split';
+        renderAll();
+      }));
+    }
+
+    document.getElementById('right-comments').classList.toggle('hidden', !state.showComments);
+    document.getElementById('btn-comments').classList.toggle('active', state.showComments);
+    document.getElementById('comment-count').textContent = state.comments.length;
+    document.getElementById('comments-list').innerHTML = state.comments.map(c =>
+      `<div class="comment-card"><div style="font-weight:600;margin-bottom:3px">${esc(c.author)}</div><div style="color:var(--text-secondary)">${esc(c.text)}</div></div>`
+    ).join('');
+  }
+
+  function renderStatus() {
+    const words = state.paragraphs.join(' ').trim().split(/\s+/).filter(Boolean).length;
+    document.getElementById('status-pair').textContent = `${SURFACE_NAMES[state.leftView]} ↔ ${SURFACE_NAMES[state.rightView]}`;
+    document.getElementById('status-class').textContent = `\\documentclass{${state.docClass}}`;
+    document.getElementById('status-paper').textContent = `${state.pageSize} · ${state.orientation==='landscape'?'Horizontal':'Vertical'}`;
+    document.getElementById('status-words').textContent = `${words} palabras`;
+    document.getElementById('status-zoom').textContent = `${state.zoom}%`;
+  }
+
+  function renderSettingsAppearance() {
+    const makeCard = t => `
+      <button class="theme-card ${state.theme===t.id?'active':''}" data-m-theme="${t.id}" type="button">
+        <div class="theme-mini" style="background:${t.bg}"><div style="width:34%;background:${t.side};border-right:1px solid rgba(128,128,128,0.2)"></div></div>
+        <div style="font-weight:600;font-size:12.5px">${t.name}</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:2px">${t.desc}</div>
+      </button>`;
+    document.getElementById('modal-light-themes').innerHTML = THEMES.filter(t => !t.dark).map(makeCard).join('');
+    document.getElementById('modal-dark-themes').innerHTML = THEMES.filter(t => t.dark).map(makeCard).join('');
+    document.getElementById('modal-accent-row').innerHTML = ACCENTS.map(a => `
+      <button class="accent-pill ${state.accent===a.id?'active':''}" data-m-accent="${a.id}" type="button">
+        <span class="accent-dot" style="background:${a.light}"></span><span>${a.name}</span>
+      </button>`).join('');
+    document.querySelectorAll('[data-m-theme]').forEach(b => b.addEventListener('click', () => { state.theme = b.dataset.mTheme; applyTheme(); }));
+    document.querySelectorAll('[data-m-accent]').forEach(b => b.addEventListener('click', () => { state.accent = b.dataset.mAccent; applyTheme(); }));
+  }
+
+  function renderFontControls() {
+    const codeSel = document.getElementById('sel-code-font');
+    const docSel = document.getElementById('sel-doc-font');
+    codeSel.innerHTML = state.fontCatalog.filter(f => f.cat === 'code' && f.installed).map(f =>
+      `<option value="${esc(f.css)}" ${f.css===state.codeFont?'selected':''}>${esc(f.name)}</option>`).join('');
+    docSel.innerHTML = state.fontCatalog.filter(f => f.cat === 'doc' && f.installed).map(f =>
+      `<option value="${esc(f.css)}" ${f.css===state.docFont?'selected':''}>${esc(f.name)}</option>`).join('');
+
+    const q = state.fontSearch.toLowerCase();
+    const list = state.fontCatalog.filter(f => !q || f.name.toLowerCase().includes(q));
+    document.getElementById('font-catalog-list').innerHTML = list.map(f => {
+      const isActive = (f.cat === 'code' && f.css === state.codeFont) || (f.cat === 'doc' && f.css === state.docFont);
+      return `
+        <div class="font-card">
+          <div>
+            <div style="font-weight:600;font-size:13px">${esc(f.name)} <span style="font-size:11px;color:var(--text-muted);font-weight:400">· ${f.cat==='code'?'Código':'Editorial'}</span></div>
+            <div style="font-family:${f.css};font-size:12.5px;color:var(--text-secondary);margin-top:3px">${f.cat==='code'?'u(t) = Kp * e(t) -> Ok':'Control Inteligente y Modelado'}</div>
+          </div>
+          <button class="r-btn-sm ${isActive?'active':''}" data-use-font="${f.id}" type="button" style="height:28px;padding:0 10px;">${isActive?'Activa ✓':f.installed?'Usar':'Instalar'}</button>
+        </div>`;
+    }).join('');
+    document.querySelectorAll('[data-use-font]').forEach(b => b.addEventListener('click', () => {
+      const f = state.fontCatalog.find(x => x.id === b.dataset.useFont);
+      if (!f) return;
+      f.installed = true;
+      if (f.cat === 'code') state.codeFont = f.css; else state.docFont = f.css;
+      applyTheme();
+      toast(`Fuente "${f.name}" aplicada`);
+    }));
+  }
+
+  function renderLauncher() {
+    const list = document.getElementById('launcher-list');
+    list.innerHTML = PROJECTS.map(p => `
+      <button class="launcher-row ${p.id===state.selectedProject?'active':''}" data-proj="${p.id}" type="button">
+        <div>
+          <div style="font-weight:600;font-size:13.5px">${esc(p.title)}</div>
+          <div class="mono" style="font-size:11px;color:var(--text-muted);margin-top:2px">${esc(p.name)}</div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:11px;font-weight:500">${esc(p.badge)}</div>
+          <div style="font-size:10.5px;color:var(--text-muted)">${esc(p.updated)}</div>
+        </div>
+      </button>`).join('');
+    list.querySelectorAll('[data-proj]').forEach(b => b.addEventListener('click', () => { state.selectedProject = b.dataset.proj; renderLauncher(); }));
+    const sel = PROJECTS.find(p => p.id === state.selectedProject) || PROJECTS[0];
+    document.getElementById('launcher-paper').innerHTML = `
+      <div>
+        <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:var(--accent-primary);font-weight:600">${esc(sel.badge)}</div>
+        <h2 style="font-family:var(--font-doc);font-size:18px;margin:8px 0 10px;line-height:1.25">${esc(sel.title)}</h2>
+        <div style="height:1px;background:var(--paper-border);margin-bottom:10px"></div>
+        <p style="font-family:var(--font-doc);font-size:11.5px;line-height:1.6;color:var(--paper-sub)">Documento local sincronizado sobre texsync-ir, listo para editar en Word, PowerPoint, PDF y LaTeX sin conexión.</p>
+      </div>
+      <div style="font-size:10px;color:var(--text-muted);display:flex;justify-content:space-between;border-top:1px solid var(--paper-border);padding-top:8px">
+        <span>Guardado local</span><span>${esc(sel.updated)}</span>
+      </div>`;
+  }
+
+  function openProject(proj) {
+    state.title = proj.title;
+    document.getElementById('doc-title').value = proj.name;
+    state.leftView = proj.left;
+    state.rightView = proj.right;
+    state.docClass = proj.cls;
+    state.focusedPane = 'left';
+    document.getElementById('launcher-overlay').classList.add('hidden');
+    renderAll();
+    toast(`Abierto: ${proj.name}`);
+  }
+
+  function switchSettingsTab(tab) {
+    document.getElementById('settings-title').textContent = SETTINGS_TITLES[tab] || 'Configuración';
+    document.querySelectorAll('.stab-pane').forEach(p => p.classList.add('hidden'));
+    document.getElementById('stab-' + tab).classList.remove('hidden');
+    document.querySelectorAll('[data-stab]').forEach(b => b.classList.toggle('active', b.dataset.stab === tab));
+  }
+
+  function renderAll() {
+    renderRibbon();
+    renderPanes();
+    renderSidebars();
+    renderStatus();
+  }
+
+  // Draggable split divider
+  let dragging = false;
+  const divider = document.getElementById('split-divider');
+  const container = document.getElementById('panes-container');
+  divider.addEventListener('mousedown', () => { dragging = true; divider.classList.add('dragging'); document.body.style.cursor = 'col-resize'; });
+  document.addEventListener('mousemove', e => {
+    if (!dragging || state.mode !== 'split') return;
+    const rect = container.getBoundingClientRect();
+    state.leftPct = Math.max(28, Math.min(72, ((e.clientX - rect.left) / rect.width) * 100));
+    document.getElementById('pane-left').style.flex = `0 0 ${state.leftPct}%`;
+  });
+  document.addEventListener('mouseup', () => { if (!dragging) return; dragging = false; divider.classList.remove('dragging'); document.body.style.cursor = ''; });
+
+  // Bindings
+  document.getElementById('btn-fold-ribbon').addEventListener('click', () => { state.ribbonCollapsed = !state.ribbonCollapsed; renderRibbon(); });
+  document.querySelectorAll('.mode-pill button').forEach(b => b.addEventListener('click', () => {
+    state.mode = b.dataset.mode;
+    document.querySelectorAll('.mode-pill button').forEach(x => x.classList.toggle('active', x === b));
+    if (state.mode === 'left') state.focusedPane = 'left';
+    if (state.mode === 'right') state.focusedPane = 'right';
+    renderAll();
+  }));
+  document.getElementById('btn-sync-now').addEventListener('click', () => { syncCode(); toast('SyncTeX + texsync-ir sincronizados'); });
+  document.getElementById('pane-left').addEventListener('mousedown', () => { if (state.focusedPane !== 'left') { state.focusedPane = 'left'; renderRibbon(); renderPanes(); } });
+  document.getElementById('pane-right').addEventListener('mousedown', () => { if (state.focusedPane !== 'right') { state.focusedPane = 'right'; renderRibbon(); renderPanes(); } });
+  document.getElementById('select-left-view').addEventListener('change', e => {
+    state.leftView = e.target.value; state.focusedPane = 'left';
+    if (state.leftView === 'pptx') state.docClass = 'beamer'; else if (state.docClass === 'beamer') state.docClass = 'article';
+    renderAll();
+  });
+  document.getElementById('select-right-view').addEventListener('change', e => {
+    state.rightView = e.target.value; state.focusedPane = 'right';
+    if (state.rightView === 'pptx') state.docClass = 'beamer'; else if (state.docClass === 'beamer') state.docClass = 'article';
+    renderAll();
+  });
+  document.getElementById('btn-swap-panes').addEventListener('click', () => { [state.leftView, state.rightView] = [state.rightView, state.leftView]; renderAll(); });
+  document.getElementById('btn-toggle-nav').addEventListener('click', () => { state.showNav = !state.showNav; renderSidebars(); });
+  document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => { state.navTab = b.dataset.nav; renderSidebars(); }));
+  document.getElementById('btn-outline-acc').addEventListener('click', () => {
+    state.outlineOpen = !state.outlineOpen;
+    document.getElementById('outline-acc-body').classList.toggle('hidden', !state.outlineOpen);
+    document.getElementById('acc-chevron').textContent = state.outlineOpen ? '▾' : '▸';
+  });
+  document.getElementById('btn-comments').addEventListener('click', () => { state.showComments = !state.showComments; renderSidebars(); renderRibbon(); });
+  document.getElementById('btn-close-comments').addEventListener('click', () => { state.showComments = false; renderSidebars(); renderRibbon(); });
+  document.getElementById('btn-add-comment').addEventListener('click', () => {
+    const inp = document.getElementById('comment-input');
+    if (!inp.value.trim()) return;
+    state.comments.push({ author: state.author, text: inp.value.trim() });
+    inp.value = '';
+    renderSidebars();
+  });
+  document.getElementById('btn-zoom-out').addEventListener('click', () => runCmd('zoom-out'));
+  document.getElementById('btn-zoom-in').addEventListener('click', () => runCmd('zoom-in'));
+  document.getElementById('btn-find-run').addEventListener('click', () => {
+    const q = document.getElementById('find-input').value.trim().toLowerCase();
+    if (!q) return;
+    const n = buildLatex().toLowerCase().split(q).length - 1;
+    document.getElementById('find-result').textContent = `${n} coincidencia(s)`;
+  });
+  document.getElementById('btn-find-close').addEventListener('click', () => document.getElementById('find-bar').classList.add('hidden'));
+
+  // Launcher
+  document.getElementById('btn-launcher').addEventListener('click', () => { renderLauncher(); document.getElementById('launcher-overlay').classList.remove('hidden'); });
+  document.getElementById('launcher-btn-close').addEventListener('click', () => document.getElementById('launcher-overlay').classList.add('hidden'));
+  document.getElementById('launcher-btn-settings').addEventListener('click', () => { document.getElementById('settings-modal').classList.remove('hidden'); });
+  document.getElementById('launcher-open-selected').addEventListener('click', () => openProject(PROJECTS.find(p => p.id === state.selectedProject) || PROJECTS[0]));
+  document.getElementById('launcher-new-btn').addEventListener('click', () => {
+    state.title = 'Nuevo Proyecto TeXSync';
+    document.getElementById('doc-title').value = 'nuevo_proyecto.tsync';
+    document.getElementById('launcher-overlay').classList.add('hidden');
+    renderAll();
+    toast('Nuevo proyecto creado');
+  });
+
+  // Settings modal
+  document.getElementById('btn-settings').addEventListener('click', () => document.getElementById('settings-modal').classList.remove('hidden'));
+  document.getElementById('btn-close-settings').addEventListener('click', () => document.getElementById('settings-modal').classList.add('hidden'));
+  document.getElementById('settings-modal').addEventListener('click', e => { if (e.target.id === 'settings-modal') e.target.classList.add('hidden'); });
+  document.querySelectorAll('[data-stab]').forEach(b => b.addEventListener('click', () => switchSettingsTab(b.dataset.stab)));
+  document.getElementById('sw-white-paper').addEventListener('click', () => { state.keepWhitePaper = !state.keepWhitePaper; applyTheme(); });
+  document.getElementById('sw-ligatures').addEventListener('click', () => { state.ligatures = !state.ligatures; applyTheme(); });
+  document.getElementById('sw-auto-sync').addEventListener('click', e => {
+    state.autoSync = !state.autoSync;
+    e.currentTarget.setAttribute('aria-checked', String(state.autoSync));
+    document.getElementById('sync-btn-label').textContent = state.autoSync ? 'SyncTeX · Al día' : 'SyncTeX · Manual';
+  });
+  document.querySelectorAll('.generic-sw').forEach(sw => sw.addEventListener('click', () => sw.setAttribute('aria-checked', String(sw.getAttribute('aria-checked') !== 'true'))));
+  document.getElementById('sel-code-font').addEventListener('change', e => { state.codeFont = e.target.value; applyTheme(); });
+  document.getElementById('sel-doc-font').addEventListener('change', e => { state.docFont = e.target.value; applyTheme(); });
+  document.getElementById('sel-doc-size').addEventListener('change', e => { document.documentElement.style.setProperty('--doc-size', e.target.value); });
+  document.getElementById('font-search').addEventListener('input', e => { state.fontSearch = e.target.value; renderFontControls(); });
+  document.getElementById('sel-default-pair').addEventListener('change', e => {
+    const v = e.target.value;
+    if (v === 'word-latex') { state.leftView = 'word'; state.rightView = 'latex'; state.docClass = 'article'; state.focusedPane = 'left'; }
+    else if (v === 'latex-pdf') { state.leftView = 'latex'; state.rightView = 'pdf'; state.docClass = 'article'; state.focusedPane = 'right'; }
+    else { state.leftView = 'pptx'; state.rightView = 'latex'; state.docClass = 'beamer'; state.focusedPane = 'left'; }
+    renderAll();
+  });
+  document.getElementById('sel-cite-style').addEventListener('change', e => { state.citeStyle = e.target.value; renderAll(); });
+  document.getElementById('inp-author').addEventListener('input', e => { state.author = e.target.value.trim() || 'Alexis'; });
+
+  document.getElementById('input-font-file').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const target = document.getElementById('import-target').value;
+    const clean = file.name.replace(/\.[^.]+$/, '');
+    const fam = 'Custom_' + clean.replace(/[^a-zA-Z0-9]/g, '_');
+    try {
+      const face = new FontFace(fam, await file.arrayBuffer());
+      await face.load();
+      document.fonts.add(face);
+      const css = `'${fam}', ${target==='code'?'monospace':'serif'}`;
+      state.fontCatalog.unshift({ id: 'c_' + Date.now(), name: clean + ' (Local)', css, cat: target, installed: true });
+      if (target === 'code') state.codeFont = css; else state.docFont = css;
+      applyTheme();
+      toast(`Fuente local "${clean}" cargada`);
+    } catch (_) { toast('No se pudo cargar la fuente'); }
+    e.target.value = '';
+  });
+
+  function wireMenu(btnId, menuId) {
+    const btn = document.getElementById(btnId);
+    const menu = document.getElementById(menuId);
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      closePopover();
+      document.querySelectorAll('.dropdown-menu').forEach(m => { if (m !== menu) m.classList.remove('open'); });
+      menu.classList.toggle('open');
+    });
+  }
+  wireMenu('btn-brand', 'file-dropdown');
+  wireMenu('btn-export-menu', 'export-dropdown');
+  document.addEventListener('click', () => {
+    closePopover();
+    document.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('open'));
+  });
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); document.getElementById('settings-modal').classList.remove('hidden'); }
+    if (e.key === 'Escape') { closePopover(); document.getElementById('settings-modal').classList.add('hidden'); }
+  });
+
+  document.querySelectorAll('[data-action]').forEach(b => b.addEventListener('click', () => {
+    const a = b.dataset.action;
+    if (a === 'open-launcher') { renderLauncher(); document.getElementById('launcher-overlay').classList.remove('hidden'); }
+    else if (a === 'open-settings') document.getElementById('settings-modal').classList.remove('hidden');
+    else if (a === 'switch-article') setDocClass('article');
+    else if (a === 'switch-beamer') setDocClass('beamer');
+    else if (a === 'save-doc') toast('Proyecto .tsync guardado localmente');
+    else if (a === 'new-doc') { state.title = 'Nuevo Documento TeXSync'; renderAll(); toast('Nuevo documento'); }
+    else toast(`Exportación lista: ${a.replace('export-','.').toUpperCase()}`);
+  }));
+
+  applyTheme();
+  renderAll();
+  if (window.lucide) window.lucide.createIcons();
+})();
+</script>
+</body>
+</html>
