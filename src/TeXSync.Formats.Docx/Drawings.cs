@@ -1,0 +1,271 @@
+using System.Globalization;
+using System.Text;
+using System.Xml;
+using DocumentFormat.OpenXml;
+using TeXSync.Model;
+using A = DocumentFormat.OpenXml.Drawing;
+using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
+using Pic = DocumentFormat.OpenXml.Drawing.Pictures;
+using W = DocumentFormat.OpenXml.Wordprocessing;
+
+namespace TeXSync.Formats.Docx;
+
+/// <summary>
+/// Imágenes en <c>w:drawing</c>. Se interpretan con las clases tipadas del SDK construidas solo con el fragmento
+/// del dibujo; al guardar, se reescriben únicamente los valores de tamaño y posición sobre el texto original.
+/// </summary>
+internal static class Drawings
+{
+    private const string WordDrawing = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+    private const string DrawingMain = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    private const string Picture = "http://schemas.openxmlformats.org/drawingml/2006/picture";
+
+    private static readonly XmlReaderSettings Settings = new()
+    {
+        ConformanceLevel = ConformanceLevel.Fragment,
+        DtdProcessing = DtdProcessing.Prohibit,
+        XmlResolver = null,
+    };
+
+    /// <summary>
+    /// Interpreta un <c>w:drawing</c> como imagen. Devuelve <c>null</c> si es otra cosa (gráfico, forma, lienzo,
+    /// imagen vinculada...) o usa algo que el modelo no representa: entonces se conserva sin editar.
+    /// </summary>
+    public static Image? Read(ReadOnlySpan<char> fragment, Namespaces scope, PackageIndex package)
+    {
+        try
+        {
+            var drawing = new W.Drawing(scope.Inject(fragment));
+            OpenXmlCompositeElement? container = (OpenXmlCompositeElement?)drawing.Inline ?? drawing.Anchor;
+            if (container is null || (drawing.Inline is not null && drawing.Anchor is not null))
+            {
+                return null;
+            }
+
+            var extent = container.GetFirstChild<DW.Extent>();
+            var data = container.GetFirstChild<A.Graphic>()?.GraphicData;
+            if (extent?.Cx?.Value is not { } cx || extent.Cy?.Value is not { } cy || data is null
+                || data.ChildElements.Count != 1 || data.FirstChild is not Pic.Picture picture
+                || picture.BlipFill?.Blip?.Embed?.Value is not { } embed || package.Target(embed) is not { } resource)
+            {
+                return null;
+            }
+
+            FloatingPlacement? floating = null;
+            if (drawing.Anchor is { } anchor)
+            {
+                floating = Placement(anchor);
+                if (floating is null)
+                {
+                    return null;
+                }
+            }
+
+            return new Image(resource, new Length(cx), new Length(cy), floating);
+        }
+        catch (Exception exception) when (exception is XmlException or InvalidOperationException or FormatException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static FloatingPlacement? Placement(DW.Anchor anchor)
+    {
+        if (anchor.SimplePos?.Value == true || anchor.HorizontalPosition is not { } h || anchor.VerticalPosition is not { } v)
+        {
+            return null;
+        }
+
+        var offsetX = Measures.Integer(h.PositionOffset?.Text) is { } x ? new Length(x) : (Length?)null;
+        var offsetY = Measures.Integer(v.PositionOffset?.Text) is { } y ? new Length(y) : (Length?)null;
+        var alignX = Align(h.HorizontalAlignment?.Text);
+        var alignY = Align(v.VerticalAlignment?.Text);
+        if ((offsetX is null && alignX == PositionAlignment.None) || (offsetY is null && alignY == PositionAlignment.None))
+        {
+            return null;
+        }
+
+        TextWrap? wrap = anchor.ChildElements switch
+        {
+            var c when c.OfType<DW.WrapNone>().Any() => anchor.BehindDoc?.Value == true ? TextWrap.BehindText : TextWrap.InFrontOfText,
+            var c when c.OfType<DW.WrapSquare>().Any() => TextWrap.Square,
+            var c when c.OfType<DW.WrapTight>().Any() => TextWrap.Tight,
+            var c when c.OfType<DW.WrapThrough>().Any() => TextWrap.Through,
+            var c when c.OfType<DW.WrapTopBottom>().Any() => TextWrap.TopAndBottom,
+            _ => null,
+        };
+
+        return wrap is { } mode
+            ? new FloatingPlacement(Frame(h.RelativeFrom?.InnerText), offsetX, alignX, Frame(v.RelativeFrom?.InnerText), offsetY, alignY, mode)
+            : null;
+    }
+
+    private static AnchorFrame Frame(string? value) => value switch
+    {
+        "page" => AnchorFrame.Page,
+        "margin" or "leftMargin" or "rightMargin" or "topMargin" or "bottomMargin" or "insideMargin" or "outsideMargin" => AnchorFrame.Margin,
+        "column" => AnchorFrame.Column,
+        "paragraph" => AnchorFrame.Paragraph,
+        "line" => AnchorFrame.Line,
+        "character" => AnchorFrame.Character,
+        _ => AnchorFrame.Other,
+    };
+
+    private static PositionAlignment Align(string? value) => value?.Trim() switch
+    {
+        "left" or "top" => PositionAlignment.Start,
+        "center" => PositionAlignment.Center,
+        "right" or "bottom" => PositionAlignment.End,
+        "inside" => PositionAlignment.Inside,
+        "outside" => PositionAlignment.Outside,
+        _ => PositionAlignment.None,
+    };
+
+    private static string AlignValue(PositionAlignment align, bool horizontal) => align switch
+    {
+        PositionAlignment.Start => horizontal ? "left" : "top",
+        PositionAlignment.End => horizontal ? "right" : "bottom",
+        PositionAlignment.Center => "center",
+        PositionAlignment.Inside => "inside",
+        PositionAlignment.Outside => "outside",
+        _ => throw new NotSupportedException("Una imagen flotante necesita desplazamiento o alineación en cada eje."),
+    };
+
+    /// <summary>
+    /// Reescribe tamaño y posición de una imagen sobre su <c>w:drawing</c> original. Solo cambian los números
+    /// de <c>wp:extent</c>, <c>a:xfrm/a:ext</c> de la imagen y <c>wp:posOffset</c>/<c>wp:align</c>; el resto
+    /// del texto queda idéntico.
+    /// </summary>
+    public static string Patch(string fragment, Namespaces scope, Image before, Image after)
+    {
+        if (before.ResourceId != after.ResourceId)
+        {
+            throw new NotSupportedException("Cambiar la imagen de origen aún no se admite; solo su tamaño y posición.");
+        }
+
+        if (before.Floating is null != after.Floating is null
+            || (before.Floating is { } b && after.Floating is { } a
+                && (b.HorizontalFrame != a.HorizontalFrame || b.VerticalFrame != a.VerticalFrame || b.Wrap != a.Wrap)))
+        {
+            throw new NotSupportedException("Cambiar el anclaje o el ajuste del texto de una imagen aún no se admite; solo su tamaño y posición.");
+        }
+
+        var edits = new List<(int Start, int End, string Text)>();
+        var lineStarts = LineStarts(fragment);
+        using var reader = XmlReader.Create(new StringReader(fragment), Settings, scope.Context());
+        var info = (IXmlLineInfo)reader;
+        var path = new List<(string Ns, string Name)>();
+        var sizeChanged = before.Width != after.Width || before.Height != after.Height;
+
+        while (reader.Read())
+        {
+            if (reader.NodeType == XmlNodeType.EndElement)
+            {
+                path.RemoveAt(path.Count - 1);
+                continue;
+            }
+
+            if (reader.NodeType != XmlNodeType.Element)
+            {
+                continue;
+            }
+
+            var parent = path.Count > 0 ? path[^1] : default;
+            var grandParent = path.Count > 1 ? path[^2] : default;
+            var start = Index(lineStarts, info) - 1; // '<' que precede al nombre.
+            var ns = reader.NamespaceURI;
+            var name = reader.LocalName;
+
+            if (sizeChanged && ((ns == WordDrawing && name == "extent" && parent.Ns == WordDrawing)
+                || (ns == DrawingMain && name == "ext" && parent is (DrawingMain, "xfrm") && grandParent is (Picture, "spPr"))))
+            {
+                AttributeEdit(reader, fragment, lineStarts, info, "cx", after.Width.Emu, edits);
+                AttributeEdit(reader, fragment, lineStarts, info, "cy", after.Height.Emu, edits);
+            }
+            else if (ns == WordDrawing && name is "posOffset" or "align" && parent is (WordDrawing, "positionH" or "positionV")
+                && before.Floating is { } old && after.Floating is { } now)
+            {
+                var horizontal = parent.Name == "positionH";
+                var (oldOffset, oldAlign) = horizontal ? (old.OffsetX, old.AlignX) : (old.OffsetY, old.AlignY);
+                var (newOffset, newAlign) = horizontal ? (now.OffsetX, now.AlignX) : (now.OffsetY, now.AlignY);
+                if (oldOffset != newOffset || (newOffset is null && oldAlign != newAlign))
+                {
+                    var end = ElementEnd(fragment, start);
+                    var prefix = reader.Prefix.Length == 0 ? string.Empty : reader.Prefix + ":";
+                    var replacement = newOffset is { } offset
+                        ? $"<{prefix}posOffset>{offset.Emu.ToString(CultureInfo.InvariantCulture)}</{prefix}posOffset>"
+                        : $"<{prefix}align>{AlignValue(newAlign, horizontal)}</{prefix}align>";
+                    edits.Add((start, end, replacement));
+                }
+            }
+
+            if (!reader.IsEmptyElement)
+            {
+                path.Add((ns, name));
+            }
+        }
+
+        edits.Sort((x, y) => x.Start.CompareTo(y.Start));
+        var result = new StringBuilder(fragment.Length + 16);
+        var position = 0;
+        foreach (var (start, end, text) in edits)
+        {
+            result.Append(fragment, position, start - position).Append(text);
+            position = end;
+        }
+
+        return result.Append(fragment, position, fragment.Length - position).ToString();
+    }
+
+    private static void AttributeEdit(XmlReader reader, string fragment, int[] lineStarts, IXmlLineInfo info, string name, long value, List<(int, int, string)> edits)
+    {
+        if (!reader.MoveToAttribute(name))
+        {
+            return;
+        }
+
+        var nameStart = Index(lineStarts, info);
+        var quote = fragment.IndexOfAny(['"', '\''], nameStart);
+        var valueEnd = fragment.IndexOf(fragment[quote], quote + 1);
+        edits.Add((quote + 1, valueEnd, value.ToString(CultureInfo.InvariantCulture)));
+        reader.MoveToElement();
+    }
+
+    /// <summary>Final (exclusivo) de un elemento sin hijos anidados del mismo nombre que empieza en <paramref name="start"/>.</summary>
+    private static int ElementEnd(string fragment, int start)
+    {
+        var tagEnd = fragment.IndexOf('>', start);
+        if (fragment[tagEnd - 1] == '/')
+        {
+            return tagEnd + 1;
+        }
+
+        var close = fragment.IndexOf("</", tagEnd, StringComparison.Ordinal);
+        return fragment.IndexOf('>', close) + 1;
+    }
+
+    private static int Index(int[] lineStarts, IXmlLineInfo info) => lineStarts[info.LineNumber - 1] + info.LinePosition - 1;
+
+    private static int[] LineStarts(string text)
+    {
+        var starts = new List<int> { 0 };
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\r')
+            {
+                if (i + 1 < text.Length && text[i + 1] == '\n')
+                {
+                    i++;
+                }
+
+                starts.Add(i + 1);
+            }
+            else if (text[i] == '\n')
+            {
+                starts.Add(i + 1);
+            }
+        }
+
+        return [.. starts];
+    }
+}

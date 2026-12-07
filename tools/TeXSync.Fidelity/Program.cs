@@ -61,26 +61,29 @@ static string Markdown(IReadOnlyList<FidelityReport> reports)
 {
     var c = CultureInfo.InvariantCulture;
     var text = new StringBuilder();
-    text.AppendLine("| Documento | Tamaño | Párrafos | Bloques conservados | Texto editable | Sin cambios = idéntico | Edición sin pérdidas | Errores de esquema (antes → después) | Abrir | Guardar | Memoria | Resultado |");
-    text.AppendLine("|---|---:|---:|---:|---:|:---:|:---:|:---:|---:|---:|---:|:---:|");
+    text.AppendLine("| Documento | Tamaño | Párrafos | Tablas | Imágenes | Bloques conservados | Texto editable | Sin cambios = idéntico | Edición sin pérdidas | Errores de esquema (antes → después) | Abrir | Guardar | Memoria | Resultado |");
+    text.AppendLine("|---|---:|---:|---:|---:|---:|---:|:---:|:---:|:---:|---:|---:|---:|:---:|");
     foreach (var r in reports)
     {
         if (r.Failure is not null)
         {
             var mark = r.Rejected ? "🚫" : "❌";
-            text.AppendLine(c, $"| {r.Name} | {r.SizeBytes / 1024} KB | | | | | | | | | | {mark} {r.Failure.Replace('|', '/')} |");
+            text.AppendLine(c, $"| {r.Name} | {r.SizeBytes / 1024} KB | | | | | | | | | | | | {mark} {r.Failure.Replace('|', '/')} |");
             continue;
         }
 
         var lossless = r.EditedReloads && r.EditedTextMatches && r.OtherPartsIdentical;
         text.AppendLine(c,
-            $"| {r.Name} | {r.SizeBytes / 1024} KB | {r.Paragraphs} | {r.PreservedBlocks} | {r.EditableTextShare:P0} | {Mark(r.UntouchedIdentical)} | {Mark(lossless)} | {r.OriginalSchemaErrors} → {r.EditedSchemaErrors} | {r.Load.TotalMilliseconds:F0} ms | {r.Save.TotalMilliseconds:F0} ms | {r.ManagedMemoryBytes / (1024.0 * 1024):F1} MB | {Mark(r.Passed)} |");
+            $"| {r.Name} | {r.SizeBytes / 1024} KB | {r.Paragraphs} | {r.Tables} | {r.Images} | {r.PreservedBlocks} | {r.EditableTextShare:P0} | {Mark(r.UntouchedIdentical)} | {Mark(lossless)} | {r.OriginalSchemaErrors} → {r.EditedSchemaErrors} | {r.Load.TotalMilliseconds:F0} ms | {r.Save.TotalMilliseconds:F0} ms | {r.ManagedMemoryBytes / (1024.0 * 1024):F1} MB | {Mark(r.Passed)} |");
     }
 
     var passed = reports.Count(r => r.Passed);
     var rejected = reports.Count(r => r.Rejected);
     var valid = reports.Count - rejected;
+    var opened = reports.Where(r => r.Failure is null).ToList();
+    var share = opened.Count == 0 ? 0 : opened.Average(r => r.EditableTextShare);
     text.AppendLine().AppendLine(c, $"{passed} de {valid} documentos válidos sin pérdidas. {rejected} archivos dañados, cifrados o inseguros rechazados (🚫).");
+    text.AppendLine(c, $"Texto editable medio: {share:P1}. Tablas editables: {opened.Sum(r => r.Tables)}. Imágenes editables: {opened.Sum(r => r.Images)}.");
     return text.ToString();
 }
 

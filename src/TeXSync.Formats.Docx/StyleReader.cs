@@ -1,0 +1,207 @@
+using System.Collections.Immutable;
+using System.IO.Compression;
+using System.Text.RegularExpressions;
+using DocumentFormat.OpenXml;
+using TeXSync.Model;
+using W = DocumentFormat.OpenXml.Wordprocessing;
+
+namespace TeXSync.Formats.Docx;
+
+/// <summary>
+/// Resuelve los estilos de <c>styles.xml</c> con las clases tipadas del SDK de OpenXML, solo para esa parte
+/// (es pequeña). Aplana la herencia (<c>basedOn</c>) sobre los valores por defecto del documento.
+/// </summary>
+internal static partial class StyleReader
+{
+    private const int MaxInheritance = 32;
+
+    public static StyleSheet Read(ZipArchive zip, PackageIndex index)
+    {
+        if (index.PartOfType("/styles") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
+        {
+            return StyleSheet.Empty;
+        }
+
+        W.Styles styles;
+        try
+        {
+            styles = new W.Styles(WithoutDeclaration(PackageIndex.ReadText(zip, entry)));
+            _ = styles.ChildElements.Count; // El SDK interpreta al primer acceso: así los errores salen aquí.
+        }
+        catch (Exception exception) when (exception is System.Xml.XmlException or InvalidOperationException or ArgumentException)
+        {
+            return StyleSheet.Empty;
+        }
+
+        var byId = new Dictionary<string, W.Style>(StringComparer.Ordinal);
+        foreach (var style in styles.Elements<W.Style>())
+        {
+            if (style.StyleId?.Value is { } id)
+            {
+                byId.TryAdd(id, style);
+            }
+        }
+
+        var defaults = Apply(Props.Empty,
+            styles.DocDefaults?.ParagraphPropertiesDefault?.ParagraphPropertiesBaseStyle,
+            styles.DocDefaults?.RunPropertiesDefault?.RunPropertiesBaseStyle);
+
+        var paragraphs = ImmutableDictionary.CreateBuilder<string, ParagraphStyle>(StringComparer.Ordinal);
+        var tables = ImmutableDictionary.CreateBuilder<string, BorderSet>(StringComparer.Ordinal);
+        ParagraphStyle? defaultParagraph = null;
+        foreach (var (id, style) in byId)
+        {
+            var type = style.Type?.InnerText;
+            if (type is null or "paragraph")
+            {
+                var props = defaults;
+                foreach (var ancestor in Chain(style, byId))
+                {
+                    props = Apply(props, ancestor.StyleParagraphProperties, ancestor.StyleRunProperties);
+                }
+
+                var resolved = props.ToStyle(id, style.StyleName?.Val?.Value);
+                paragraphs[id] = resolved;
+                if (style.Default?.Value == true && type is "paragraph")
+                {
+                    defaultParagraph = resolved;
+                }
+            }
+            else if (type == "table")
+            {
+                var borders = default(BorderSet);
+                foreach (var ancestor in Chain(style, byId))
+                {
+                    var own = Measures.Borders(ancestor.StyleTableProperties?.TableBorders);
+                    borders = own.Or(borders);
+                }
+
+                if (!borders.IsEmpty)
+                {
+                    tables[id] = borders;
+                }
+            }
+        }
+
+        return new StyleSheet(paragraphs.ToImmutable(), tables.ToImmutable(), defaultParagraph ?? defaults.ToStyle(null, null));
+    }
+
+    /// <summary>El estilo y sus antepasados, del más general al más concreto.</summary>
+    private static List<W.Style> Chain(W.Style style, Dictionary<string, W.Style> byId)
+    {
+        var chain = new List<W.Style> { style };
+        var current = style;
+        while (chain.Count < MaxInheritance && current.BasedOn?.Val?.Value is { } parent && byId.TryGetValue(parent, out var next) && !chain.Contains(next))
+        {
+            chain.Add(next);
+            current = next;
+        }
+
+        chain.Reverse();
+        return chain;
+    }
+
+    private static Props Apply(Props props, OpenXmlCompositeElement? paragraph, OpenXmlCompositeElement? run)
+    {
+        if (paragraph is not null)
+        {
+            if (paragraph.GetFirstChild<W.SpacingBetweenLines>() is { } spacing)
+            {
+                props = props with
+                {
+                    Before = Measures.Twips(spacing.Before?.InnerText)?.Points ?? props.Before,
+                    After = Measures.Twips(spacing.After?.InnerText)?.Points ?? props.After,
+                    Line = Measures.Integer(spacing.Line?.InnerText) ?? props.Line,
+                    LineRule = spacing.LineRule?.InnerText ?? (spacing.Line is null ? props.LineRule : "auto"),
+                };
+            }
+
+            if (paragraph.GetFirstChild<W.Justification>()?.Val?.InnerText is { } jc)
+            {
+                props = props with { Alignment = Alignment(jc) ?? props.Alignment };
+            }
+
+            if (Measures.Integer(paragraph.GetFirstChild<W.OutlineLevel>()?.Val?.InnerText) is { } level)
+            {
+                props = props with { Outline = level is >= 0 and < 9 ? (int)level + 1 : null };
+            }
+        }
+
+        if (run is not null)
+        {
+            if (Measures.Integer(run.GetFirstChild<W.FontSize>()?.Val?.InnerText) is { } halfPoints)
+            {
+                props = props with { Size = halfPoints / 2.0 };
+            }
+
+            if (run.GetFirstChild<W.RunFonts>() is { } fonts && (fonts.Ascii?.Value ?? fonts.HighAnsi?.Value) is { } family)
+            {
+                props = props with { Font = family };
+            }
+
+            props = props with
+            {
+                Bold = Toggle(run.GetFirstChild<W.Bold>()) ?? props.Bold,
+                Italic = Toggle(run.GetFirstChild<W.Italic>()) ?? props.Italic,
+            };
+
+            if (run.GetFirstChild<W.Color>()?.Val?.InnerText is { } color)
+            {
+                props = props with { Color = color.Equals("auto", StringComparison.OrdinalIgnoreCase) ? null : color };
+            }
+        }
+
+        return props;
+    }
+
+    private static bool? Toggle(W.OnOffType? element) =>
+        element is null ? null : element.Val?.InnerText is null or "1" or "true" or "on";
+
+    public static ParagraphAlignment? Alignment(string value) => value switch
+    {
+        "left" or "start" => ParagraphAlignment.Left,
+        "center" => ParagraphAlignment.Center,
+        "right" or "end" => ParagraphAlignment.Right,
+        "both" or "distribute" or "thaiDistribute" or "lowKashida" or "mediumKashida" or "highKashida" => ParagraphAlignment.Justify,
+        _ => null,
+    };
+
+    private static string WithoutDeclaration(string xml)
+    {
+        var text = xml.TrimStart('﻿', ' ', '\r', '\n', '\t');
+        return text.StartsWith("<?xml", StringComparison.Ordinal) ? text[(text.IndexOf("?>", StringComparison.Ordinal) + 2)..] : text;
+    }
+
+    [GeneratedRegex(@"^heading\s*(\d)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex HeadingName();
+
+    /// <summary>Propiedades acumuladas mientras se recorre la herencia.</summary>
+    private sealed record Props(
+        string? Font,
+        double? Size,
+        bool Bold,
+        bool Italic,
+        string? Color,
+        int? Outline,
+        ParagraphAlignment Alignment,
+        double Before,
+        double After,
+        long? Line,
+        string? LineRule)
+    {
+        public static Props Empty { get; } = new(null, null, false, false, null, null, ParagraphAlignment.Left, 0, 0, null, null);
+
+        public ParagraphStyle ToStyle(string? id, string? name)
+        {
+            var heading = Outline;
+            if (heading is null && name is not null && HeadingName().Match(name) is { Success: true } match)
+            {
+                heading = match.Groups[1].Value[0] - '0';
+            }
+
+            var exact = Line is { } line && LineRule is "exact" or "atLeast" ? line / 20.0 : (double?)null;
+            var multiple = Line is { } l && exact is null ? l / 240.0 : 1;
+            return new ParagraphStyle(id, name, Font, Size ?? 10, Bold, Italic, Color, heading, Alignment, Before, After, multiple, exact);
+        }
+    }
+}

@@ -10,7 +10,9 @@ internal static class WordNames
     public const string StrictOfficeDocumentRelationship =
         "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument";
 
-    /// <summary>Orden de los hijos de <c>w:rPr</c> según el esquema (CT_RPr).</summary>
+    // Orden de los hijos según el esquema: al añadir una propiedad se inserta en su sitio.
+
+    /// <summary>CT_RPr.</summary>
     public static readonly string[] RunPropertyOrder =
     [
         "rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps", "strike", "dstrike", "outline", "shadow",
@@ -18,4 +20,40 @@ internal static class WordNames
         "position", "sz", "szCs", "highlight", "u", "effect", "bdr", "shd", "fitText", "vertAlign", "rtl", "cs", "em",
         "lang", "eastAsianLayout", "specVanish", "oMath", "rPrChange",
     ];
+
+    /// <summary>CT_PPr.</summary>
+    public static readonly string[] ParagraphPropertyOrder =
+    [
+        "pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "widowControl", "numPr", "suppressLineNumbers",
+        "pBdr", "shd", "tabs", "suppressAutoHyphens", "kinsoku", "wordWrap", "overflowPunct", "topLinePunct", "autoSpaceDE",
+        "autoSpaceDN", "bidi", "adjustRightInd", "snapToGrid", "spacing", "ind", "contextualSpacing", "mirrorIndents",
+        "suppressOverlap", "jc", "textDirection", "textAlignment", "textboxTightWrap", "outlineLvl", "divId", "cnfStyle",
+        "rPr", "sectPr", "pPrChange",
+    ];
+
+    /// <summary>CT_TblPr.</summary>
+    public static readonly string[] TablePropertyOrder =
+    [
+        "tblStyle", "tblpPr", "tblOverlap", "bidiVisual", "tblStyleRowBandSize", "tblStyleColBandSize", "tblW", "jc",
+        "tblCellSpacing", "tblInd", "tblBorders", "shd", "tblLayout", "tblCellMar", "tblLook", "tblCaption", "tblDescription",
+        "tblPrChange",
+    ];
+
+    /// <summary>CT_TcPr.</summary>
+    public static readonly string[] CellPropertyOrder =
+    [
+        "cnfStyle", "tcW", "gridSpan", "hMerge", "vMerge", "tcBorders", "shd", "noWrap", "tcMar", "textDirection", "tcFitText",
+        "vAlign", "hideMark", "headers", "cellIns", "cellDel", "cellMerge", "tcPrChange",
+    ];
+
+    /// <summary>CT_SectPr.</summary>
+    public static readonly string[] SectionPropertyOrder =
+    [
+        "headerReference", "footerReference", "footnotePr", "endnotePr", "type", "pgSz", "pgMar", "paperSrc", "pgBorders",
+        "lnNumType", "pgNumType", "cols", "formProt", "vAlign", "noEndnote", "titlePg", "textDirection", "bidi", "rtlGutter",
+        "docGrid", "printerSettings", "sectPrChange",
+    ];
+
+    /// <summary>CT_TblBorders / CT_TcBorders.</summary>
+    public static readonly string[] BorderOrder = ["top", "left", "start", "bottom", "right", "end", "insideH", "insideV", "tl2br", "tr2bl"];
 }

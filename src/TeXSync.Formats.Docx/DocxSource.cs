@@ -24,7 +24,10 @@ internal sealed class DocxSource
     public required Range Head { get; init; }
 
     /// <summary>Todo lo posterior al último bloque: <c>w:sectPr</c> final y cierres.</summary>
-    public required Range Tail { get; init; }
+    public Range Tail { get; set; }
+
+    /// <summary>Clave del fragmento del <c>w:sectPr</c> final (dentro de la cola), si existe.</summary>
+    public int? PageKey { get; set; }
 
     public List<Fragment> Fragments { get; } = [];
 
@@ -44,19 +47,37 @@ internal sealed class DocxSource
 }
 
 /// <summary>
-/// Fragmento original de un nodo. <see cref="Whole"/> incluye el espacio previo al elemento;
-/// los demás rangos describen sus partes para reconstruirlo cuando cambia solo una de ellas.
+/// Fragmento original de un nodo. <see cref="Whole"/> incluye lo previo al elemento desde el hermano anterior
+/// (espacios y marcas sin texto, como marcadores); los demás rangos describen sus partes para reconstruirlo
+/// cuando cambia solo una de ellas.
 /// </summary>
 /// <param name="Whole">Desde el final del hermano anterior hasta el final del elemento.</param>
 /// <param name="Open">Etiqueta de apertura con sus atributos (rsid, paraId...).</param>
-/// <param name="Properties">Propiedades originales (<c>w:pPr</c> o <c>w:rPr</c>), si existen.</param>
-/// <param name="Close">Lo que sigue al último hijo hasta el final del elemento.</param>
-/// <param name="StyleId">Estilo de párrafo original, para saber si <c>w:pPr</c> sigue valiendo.</param>
-/// <param name="Format">Formato directo original de un fragmento de texto.</param>
-internal sealed record Fragment(
-    Range Whole,
-    Range Open,
-    Range? Properties,
-    Range Close,
-    string? StyleId = null,
-    TeXSync.Model.RunFormat Format = default);
+/// <param name="Header">Tras la apertura, hasta el final de sus propiedades (pPr, rPr, tblPr+tblGrid, trPr, tcPr).</param>
+/// <param name="Close">Lo que sigue al último hijo modelado hasta el final del elemento.</param>
+internal sealed record Fragment(Range Whole, Range Open, Range Header, Range Close)
+{
+    /// <summary>Elemento de propiedades original (<c>w:pPr</c>, <c>w:rPr</c>, <c>w:tblPr</c>, <c>w:tcPr</c>, <c>w:sectPr</c>).</summary>
+    public Range? Properties { get; init; }
+
+    /// <summary>Segunda parte interpretada: <c>w:tblGrid</c> de una tabla o <c>w:drawing</c> de una imagen.</summary>
+    public Range? Inner { get; init; }
+
+    /// <summary>Valores modelados al importar, para saber qué propiedades editar (y dejar el resto intacto).</summary>
+    public object? Snapshot { get; init; }
+
+    /// <summary>Espacios de nombres en ámbito del elemento interpretado, para leerlo o editarlo suelto.</summary>
+    public Namespaces? Scope { get; init; }
+
+    /// <summary>Fragmento de un elemento sin partes internas (vacío o conservado entero).</summary>
+    public static Fragment Atomic(int previousEnd, int start, int end) => new(previousEnd..end, start..end, end..end, end..end);
+}
+
+/// <summary>Propiedades modeladas de un párrafo al importarlo.</summary>
+internal sealed record ParagraphSnapshot(string? StyleId, TeXSync.Model.ParagraphAlignment? Alignment);
+
+/// <summary>Propiedades modeladas de una tabla al importarla.</summary>
+internal sealed record TableSnapshot(string? StyleId, System.Collections.Immutable.ImmutableArray<TeXSync.Model.Length> Grid, TeXSync.Model.BorderSet Borders);
+
+/// <summary>Propiedades modeladas de una celda al importarla.</summary>
+internal sealed record CellSnapshot(int GridSpan, TeXSync.Model.VerticalMerge Merge, TeXSync.Model.BorderSet Borders);

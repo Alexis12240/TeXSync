@@ -82,6 +82,11 @@ public static class CorpusGenerator
                 new Paragraph(new Run(new Drawing(Picture(imageId)))),
                 Table(3, 3),
                 new Paragraph(new Run(new Text("Línea uno")), new Run(new Break(), new Text("Línea dos"))),
+                MergedTable(),
+                new Paragraph(
+                    new ParagraphProperties(new Justification { Val = JustificationValues.Center }),
+                    new Run(new Text("Imagen flotante:") { Space = SpaceProcessingModeValues.Preserve }),
+                    new Run(new Drawing(FloatingPicture(imageId)))),
                 new Paragraph(),
                 new SectionProperties(
                     new HeaderReference { Type = HeaderFooterValues.Default, Id = headerId },
@@ -165,6 +170,16 @@ public static class CorpusGenerator
             { Type = StyleValues.Paragraph, StyleId = "Heading1" },
             new Style(new StyleName { Val = "heading 2" }, new BasedOn { Val = "Normal" }, new StyleRunProperties(new Bold(), new FontSize { Val = "28" }))
             { Type = StyleValues.Paragraph, StyleId = "Heading2" },
+            new Style(
+                new StyleName { Val = "Table Grid" },
+                new StyleTableProperties(new TableBorders(
+                    new TopBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "auto" },
+                    new LeftBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "auto" },
+                    new BottomBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "auto" },
+                    new RightBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "auto" },
+                    new InsideHorizontalBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "auto" },
+                    new InsideVerticalBorder { Val = BorderValues.Single, Size = 4, Space = 0, Color = "auto" })))
+            { Type = StyleValues.Table, StyleId = "TableGrid" },
             new Style(new StyleName { Val = "Hyperlink" }, new StyleRunProperties(new Color { Val = "0563C1" }, new Underline { Val = UnderlineValues.Single }))
             { Type = StyleValues.Character, StyleId = "Hyperlink" });
     }
@@ -195,7 +210,60 @@ public static class CorpusGenerator
         return table;
     }
 
+    /// <summary>
+    /// Tabla con estilo, celdas combinadas en horizontal (gridSpan) y en vertical (vMerge), bordes propios de celda
+    /// y una tabla anidada.
+    /// </summary>
+    private static Table MergedTable()
+    {
+        static TableCell Cell(string text, params OpenXmlElement[] properties) =>
+            new(new TableCellProperties(properties), new Paragraph(new Run(new Text(text))));
+
+        var nested = new Table(
+            new TableProperties(new TableStyle { Val = "TableGrid" }, new TableWidth { Width = "0", Type = TableWidthUnitValues.Auto }),
+            new TableGrid(new GridColumn { Width = "1000" }, new GridColumn { Width = "1000" }),
+            new TableRow(Cell("a"), Cell("b")));
+        return new Table(
+            new TableProperties(new TableStyle { Val = "TableGrid" }, new TableWidth { Width = "0", Type = TableWidthUnitValues.Auto }),
+            new TableGrid(new GridColumn { Width = "2400" }, new GridColumn { Width = "2400" }, new GridColumn { Width = "2400" }),
+            new TableRow(
+                Cell("Encabezado combinado", new GridSpan { Val = 2 }),
+                Cell("Tercera", new TableCellBorders(new BottomBorder { Val = BorderValues.Double, Size = 12, Space = 0, Color = "C00000" }))),
+            new TableRow(
+                Cell("Combinada en vertical", new VerticalMerge { Val = MergedCellValues.Restart }),
+                Cell("Fila 2, columna 2"),
+                new TableCell(nested, new Paragraph(new Run(new Text("Tras la anidada"))))),
+            new TableRow(
+                Cell(string.Empty, new VerticalMerge()),
+                Cell("Fila 3, columna 2"),
+                Cell("Fila 3, columna 3")));
+    }
+
     private static Paragraph Raw(string xml) => new(xml);
+
+    /// <summary>Imagen flotante: desplazada desde la columna y alineada arriba del párrafo, con ajuste cuadrado.</summary>
+    private static DocumentFormat.OpenXml.Drawing.Wordprocessing.Anchor FloatingPicture(string relationshipId)
+    {
+        var xml =
+            "<wp:anchor xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" " +
+            "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" " +
+            "xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" " +
+            "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" " +
+            "distT=\"0\" distB=\"0\" distL=\"114300\" distR=\"114300\" simplePos=\"0\" relativeHeight=\"251658240\" " +
+            "behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\">" +
+            "<wp:simplePos x=\"0\" y=\"0\"/>" +
+            "<wp:positionH relativeFrom=\"column\"><wp:posOffset>1905000</wp:posOffset></wp:positionH>" +
+            "<wp:positionV relativeFrom=\"paragraph\"><wp:align>top</wp:align></wp:positionV>" +
+            "<wp:extent cx=\"1828800\" cy=\"914400\"/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>" +
+            "<wp:wrapSquare wrapText=\"bothSides\"/><wp:docPr id=\"2\" name=\"Figura 2\" descr=\"Texto alternativo\"/>" +
+            "<wp:cNvGraphicFramePr/>" +
+            "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">" +
+            "<pic:pic><pic:nvPicPr><pic:cNvPr id=\"0\" name=\"figura.png\"/><pic:cNvPicPr/></pic:nvPicPr>" +
+            $"<pic:blipFill><a:blip r:embed=\"{relationshipId}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
+            "<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1828800\" cy=\"914400\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>" +
+            "</pic:pic></a:graphicData></a:graphic></wp:anchor>";
+        return new DocumentFormat.OpenXml.Drawing.Wordprocessing.Anchor(xml);
+    }
 
     private static DocumentFormat.OpenXml.Drawing.Wordprocessing.Inline Picture(string relationshipId)
     {

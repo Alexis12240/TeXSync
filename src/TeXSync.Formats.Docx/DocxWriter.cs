@@ -8,10 +8,13 @@ namespace TeXSync.Formats.Docx;
 /// <summary>
 /// Escribe un documento sobre el paquete del que vino. Cada nodo sin cambios se copia byte a byte
 /// desde el XML original; solo los nodos editados se generan, conservando sus atributos y propiedades.
+/// Dentro de un nodo editado, solo se reescriben las propiedades modeladas que cambiaron.
 /// El resto de partes del paquete (estilos, imágenes, encabezados...) se copian sin tocar.
 /// </summary>
 internal sealed class DocxWriter
 {
+    private static readonly XNamespace Ns = WordNames.Main;
+
     private readonly DocxSource _source;
     private readonly TextWriter _out;
 
@@ -56,7 +59,7 @@ internal sealed class DocxWriter
 
     private static bool IsUntouched(Document document, DocxSource source)
     {
-        if (document.Blocks.Length != source.BlockKeys.Count)
+        if (document.Blocks.Length != source.BlockKeys.Count || !PageUntouched(document.Page, source))
         {
             return false;
         }
@@ -73,6 +76,9 @@ internal sealed class DocxWriter
         return true;
     }
 
+    private static bool PageUntouched(PageSetup? page, DocxSource source) =>
+        page is null ? source.PageKey is null : page.IsUnchanged && page.Origin!.Key == source.PageKey;
+
     private void WriteDocument(Document document)
     {
         Write(_source.Head);
@@ -81,7 +87,31 @@ internal sealed class DocxWriter
             WriteBlock(block);
         }
 
-        Write(_source.Tail);
+        WriteTail(document.Page);
+    }
+
+    private void WriteTail(PageSetup? page)
+    {
+        if (PageUntouched(page, _source))
+        {
+            Write(_source.Tail);
+            return;
+        }
+
+        var original = _source.PageKey is { } key ? _source.Fragments[key] : null;
+        if (original is null)
+        {
+            // No había w:sectPr final: se crea al principio de la cola, antes de cerrar w:body.
+            Write(_source.Tail.Start.._source.Tail.Start);
+            _out.Write(page is null ? string.Empty : Serialize(PageElement(new XElement(Ns + "sectPr"), PageSetup.Default, page, created: true)));
+            Write(_source.Tail);
+            return;
+        }
+
+        var replacement = page is null
+            ? string.Empty
+            : EditProperties(original.Properties!.Value, original.Scope, e => PageElement(e, (PageSetup)original.Snapshot!, page, created: false));
+        WriteSpan(_source.Tail, (original.Properties!.Value, replacement));
     }
 
     private void WriteBlock(Block block)
@@ -97,6 +127,9 @@ internal sealed class DocxWriter
             case Paragraph paragraph:
                 WriteParagraph(paragraph);
                 break;
+            case Table table:
+                WriteTable(table);
+                break;
             case PreservedBlock preserved:
                 throw new InvalidOperationException($"El bloque conservado '{preserved.Kind}' no viene de este archivo.");
             default:
@@ -106,24 +139,26 @@ internal sealed class DocxWriter
 
     private void WriteParagraph(Paragraph paragraph)
     {
-        var w = _source.W;
         var fragment = paragraph.Origin is { } origin ? FragmentOf(origin) : null;
         var selfClosing = WriteOpenTag(fragment, "p");
+        var before = fragment?.Snapshot as ParagraphSnapshot ?? new ParagraphSnapshot(null, null);
+        var after = new ParagraphSnapshot(paragraph.StyleId, paragraph.Alignment);
 
         if (fragment?.Properties is { } properties)
         {
-            if (paragraph.StyleId == fragment.StyleId)
-            {
-                Write(properties);
-            }
-            else
-            {
-                _out.Write(EditProperties(properties, element => SetParagraphStyle(element, paragraph.StyleId)));
-            }
+            WriteSpan(fragment.Header, before == after ? [] : [(properties, EditProperties(properties, null, e => ApplyParagraph(e, before, after)))]);
         }
-        else if (paragraph.StyleId is { } style)
+        else
         {
-            _out.Write($"<{w}:pPr><{w}:pStyle {w}:val=\"{Escape.Attribute(style)}\"/></{w}:pPr>");
+            if (fragment is not null)
+            {
+                Write(fragment.Header);
+            }
+
+            if (before != after)
+            {
+                WriteIfNotEmpty(ApplyParagraph(new XElement(Ns + "pPr"), before, after));
+            }
         }
 
         foreach (var inline in paragraph.Inlines)
@@ -131,14 +166,7 @@ internal sealed class DocxWriter
             WriteInline(inline);
         }
 
-        if (fragment is null || selfClosing)
-        {
-            _out.Write($"</{w}:p>");
-        }
-        else
-        {
-            Write(fragment.Close);
-        }
+        WriteClose(fragment, selfClosing, "p");
     }
 
     private void WriteInline(Inline inline)
@@ -154,6 +182,9 @@ internal sealed class DocxWriter
             case TextRun run:
                 WriteRun(run);
                 break;
+            case Image image:
+                WriteImage(image);
+                break;
             case PreservedInline preserved:
                 throw new InvalidOperationException($"El elemento conservado '{preserved.Kind}' no viene de este archivo.");
             default:
@@ -163,50 +194,142 @@ internal sealed class DocxWriter
 
     private void WriteRun(TextRun run)
     {
-        var w = _source.W;
         var fragment = run.Origin is { } origin ? FragmentOf(origin) : null;
         WriteOpenTag(fragment, "r");
+        var before = fragment?.Snapshot as RunFormat? ?? default;
 
         if (fragment?.Properties is { } properties)
         {
-            if (run.Format == fragment.Format)
-            {
-                Write(properties);
-            }
-            else
-            {
-                _out.Write(EditProperties(properties, element => ApplyFormat(element, fragment.Format, run.Format)));
-            }
+            WriteSpan(fragment.Header, run.Format == before ? [] : [(properties, EditProperties(properties, null, e => ApplyFormat(e, before, run.Format)))]);
         }
         else if (run.Format != default)
         {
-            _out.Write($"<{w}:rPr>");
-            if (run.Format.Bold)
-            {
-                _out.Write($"<{w}:b/>");
-            }
-
-            if (run.Format.Italic)
-            {
-                _out.Write($"<{w}:i/>");
-            }
-
-            if (run.Format.Underline)
-            {
-                _out.Write($"<{w}:u {w}:val=\"single\"/>");
-            }
-
-            _out.Write($"</{w}:rPr>");
+            WriteIfNotEmpty(ApplyFormat(new XElement(Ns + "rPr"), default, run.Format));
         }
 
         WriteRunText(run.Text);
-        _out.Write($"</{w}:r>");
+        _out.Write($"</{Tag("r")}>");
+    }
+
+    private void WriteImage(Image image)
+    {
+        if (image.Origin is not { } origin || FragmentOf(origin) is not { Inner: { } drawing, Snapshot: Image before } fragment)
+        {
+            throw new NotSupportedException("Insertar imágenes nuevas aún no se admite; sí cambiar el tamaño y la posición de las existentes.");
+        }
+
+        var patched = Drawings.Patch(_source.Slice(drawing).ToString(), fragment.Scope!, before, image);
+        WriteSpan(fragment.Whole, (drawing, patched));
+    }
+
+    private void WriteTable(Table table)
+    {
+        var fragment = table.Origin is { } origin ? FragmentOf(origin) : null;
+        WriteOpenTag(fragment, "tbl");
+        var before = fragment?.Snapshot as TableSnapshot;
+        if (fragment is not null && before is not null)
+        {
+            var edits = new List<(Range, string)>();
+            if (before.StyleId != table.StyleId || before.Borders != table.Borders)
+            {
+                var properties = fragment.Properties!.Value;
+                edits.Add((properties, EditProperties(properties, fragment.Scope, e => ApplyTable(e, before, table))));
+            }
+
+            if (!before.Grid.SequenceEqual(table.Grid))
+            {
+                var grid = fragment.Inner!.Value;
+                edits.Add((grid, EditProperties(grid, fragment.Scope, e => ApplyGrid(e, table))));
+            }
+
+            WriteSpan(fragment.Header, [.. edits]);
+        }
+        else
+        {
+            var empty = new TableSnapshot(null, [], default);
+            var tblPr = ApplyTable(new XElement(Ns + "tblPr"), empty, table);
+            tblPr.Add(new XElement(Ns + "tblW", new XAttribute(Ns + "w", "0"), new XAttribute(Ns + "type", "auto")));
+            _out.Write(Serialize(tblPr));
+            _out.Write(Serialize(ApplyGrid(new XElement(Ns + "tblGrid"), table)));
+        }
+
+        foreach (var row in table.Rows)
+        {
+            WriteRow(row);
+        }
+
+        WriteClose(fragment, selfClosing: false, "tbl");
+    }
+
+    private void WriteRow(TableRow row)
+    {
+        if (row.IsUnchanged)
+        {
+            Write(FragmentOf(row.Origin!).Whole);
+            return;
+        }
+
+        var fragment = row.Origin is { } origin ? FragmentOf(origin) : null;
+        var selfClosing = WriteOpenTag(fragment, "tr");
+        if (fragment is not null)
+        {
+            Write(fragment.Header);
+        }
+
+        foreach (var cell in row.Cells)
+        {
+            WriteCell(cell);
+        }
+
+        WriteClose(fragment, selfClosing, "tr");
+    }
+
+    private void WriteCell(TableCell cell)
+    {
+        if (cell.IsUnchanged)
+        {
+            Write(FragmentOf(cell.Origin!).Whole);
+            return;
+        }
+
+        var fragment = cell.Origin is { } origin ? FragmentOf(origin) : null;
+        var selfClosing = WriteOpenTag(fragment, "tc");
+        var before = fragment?.Snapshot as CellSnapshot ?? new CellSnapshot(1, VerticalMerge.None, default);
+        var after = new CellSnapshot(cell.GridSpan, cell.Merge, cell.Borders);
+
+        if (fragment?.Properties is { } properties)
+        {
+            WriteSpan(fragment.Header, before == after ? [] : [(properties, EditProperties(properties, fragment.Scope, e => ApplyCell(e, before, after)))]);
+        }
+        else
+        {
+            if (fragment is not null)
+            {
+                Write(fragment.Header);
+            }
+
+            if (before != after)
+            {
+                WriteIfNotEmpty(ApplyCell(new XElement(Ns + "tcPr"), before, after));
+            }
+        }
+
+        foreach (var block in cell.Blocks)
+        {
+            WriteBlock(block);
+        }
+
+        if (cell.Blocks.IsEmpty)
+        {
+            _out.Write($"<{Tag("p")}/>"); // Una celda debe contener al menos un párrafo.
+        }
+
+        WriteClose(fragment, selfClosing, "tc");
     }
 
     /// <summary>Escribe el texto; tabuladores y saltos de línea son elementos propios en WordprocessingML.</summary>
     private void WriteRunText(string text)
     {
-        var w = _source.W;
         var start = 0;
         for (var i = 0; i <= text.Length; i++)
         {
@@ -219,27 +342,31 @@ internal sealed class DocxWriter
             {
                 var piece = text[start..i];
                 var preserve = char.IsWhiteSpace(piece[0]) || char.IsWhiteSpace(piece[^1]) ? " xml:space=\"preserve\"" : string.Empty;
-                _out.Write($"<{w}:t{preserve}>{Escape.Text(piece)}</{w}:t>");
+                _out.Write($"<{Tag("t")}{preserve}>{Escape.Text(piece)}</{Tag("t")}>");
             }
 
             if (i < text.Length)
             {
-                _out.Write(text[i] == '\t' ? $"<{w}:tab/>" : $"<{w}:br/>");
+                _out.Write(text[i] == '\t' ? $"<{Tag("tab")}/>" : $"<{Tag("br")}/>");
             }
 
             start = i + 1;
         }
     }
 
-    /// <summary>Escribe la etiqueta de apertura original (con rsid y demás) o una nueva. Devuelve si era autocerrada.</summary>
+    /// <summary>
+    /// Escribe lo previo al elemento (espacios y marcas sin texto) y su etiqueta de apertura original
+    /// (con rsid y demás), o una nueva. Devuelve si era autocerrada.
+    /// </summary>
     private bool WriteOpenTag(Fragment? fragment, string localName)
     {
         if (fragment is null)
         {
-            _out.Write($"<{_source.W}:{localName}>");
+            _out.Write($"<{Tag(localName)}>");
             return false;
         }
 
+        Write(fragment.Whole.Start..fragment.Open.Start);
         var open = _source.Slice(fragment.Open);
         if (open.EndsWith("/>"))
         {
@@ -252,85 +379,292 @@ internal sealed class DocxWriter
         return false;
     }
 
-    private static void SetParagraphStyle(XElement properties, string? styleId)
+    private void WriteClose(Fragment? fragment, bool selfClosing, string localName)
     {
-        XNamespace ns = WordNames.Main;
-        var current = properties.Element(ns + "pStyle");
-        if (styleId is null)
+        if (fragment is null || selfClosing)
         {
-            current?.Remove();
-        }
-        else if (current is not null)
-        {
-            current.SetAttributeValue(ns + "val", styleId);
+            _out.Write($"</{Tag(localName)}>");
         }
         else
         {
-            properties.AddFirst(new XElement(ns + "pStyle", new XAttribute(ns + "val", styleId)));
+            Write(fragment.Close);
         }
     }
 
-    private static void ApplyFormat(XElement properties, RunFormat before, RunFormat after)
+    private static XElement ApplyParagraph(XElement properties, ParagraphSnapshot before, ParagraphSnapshot after)
+    {
+        if (before.StyleId != after.StyleId)
+        {
+            Set(properties, "pStyle", after.StyleId is { } style ? Val("pStyle", style) : null, WordNames.ParagraphPropertyOrder);
+        }
+
+        if (before.Alignment != after.Alignment)
+        {
+            var value = after.Alignment switch
+            {
+                ParagraphAlignment.Left => "left",
+                ParagraphAlignment.Center => "center",
+                ParagraphAlignment.Right => "right",
+                ParagraphAlignment.Justify => "both",
+                _ => null,
+            };
+            Set(properties, "jc", value is null ? null : Val("jc", value), WordNames.ParagraphPropertyOrder);
+        }
+
+        return properties;
+    }
+
+    private static XElement ApplyFormat(XElement properties, RunFormat before, RunFormat after)
     {
         if (before.Bold != after.Bold)
         {
-            SetToggle(properties, "b", after.Bold ? null : "skip");
+            Set(properties, "b", after.Bold ? new XElement(Ns + "b") : null, WordNames.RunPropertyOrder);
         }
 
         if (before.Italic != after.Italic)
         {
-            SetToggle(properties, "i", after.Italic ? null : "skip");
+            Set(properties, "i", after.Italic ? new XElement(Ns + "i") : null, WordNames.RunPropertyOrder);
         }
 
         if (before.Underline != after.Underline)
         {
-            SetToggle(properties, "u", after.Underline ? "single" : "skip");
+            Set(properties, "u", after.Underline ? Val("u", "single") : null, WordNames.RunPropertyOrder);
+        }
+
+        return properties;
+    }
+
+    private static XElement ApplyTable(XElement properties, TableSnapshot before, Table after)
+    {
+        if (before.StyleId != after.StyleId)
+        {
+            Set(properties, "tblStyle", after.StyleId is { } style ? Val("tblStyle", style) : null, WordNames.TablePropertyOrder);
+        }
+
+        ApplyBorders(properties, "tblBorders", before.Borders, after.Borders, WordNames.TablePropertyOrder);
+        return properties;
+    }
+
+    private static XElement ApplyGrid(XElement grid, Table table)
+    {
+        grid.Elements(Ns + "gridCol").Remove();
+        var columns = table.Grid.Select(width => new XElement(Ns + "gridCol", new XAttribute(Ns + "w", Measures.ToTwips(width)))).ToList();
+        if (grid.Element(Ns + "tblGridChange") is { } change)
+        {
+            change.AddBeforeSelf(columns);
+        }
+        else
+        {
+            grid.Add(columns);
+        }
+
+        return grid;
+    }
+
+    private static XElement ApplyCell(XElement properties, CellSnapshot before, CellSnapshot after)
+    {
+        if (before.GridSpan != after.GridSpan)
+        {
+            Set(properties, "gridSpan", after.GridSpan > 1 ? Val("gridSpan", after.GridSpan.ToString(System.Globalization.CultureInfo.InvariantCulture)) : null, WordNames.CellPropertyOrder);
+        }
+
+        if (before.Merge != after.Merge)
+        {
+            var merge = after.Merge switch
+            {
+                VerticalMerge.Restart => Val("vMerge", "restart"),
+                VerticalMerge.Continue => new XElement(Ns + "vMerge"),
+                _ => null,
+            };
+            Set(properties, "vMerge", merge, WordNames.CellPropertyOrder);
+        }
+
+        ApplyBorders(properties, "tcBorders", before.Borders, after.Borders, WordNames.CellPropertyOrder);
+        return properties;
+    }
+
+    private static XElement PageElement(XElement sectPr, PageSetup before, PageSetup after, bool created)
+    {
+        var size = sectPr.Element(Ns + "pgSz");
+        if (size is null && (created || before.Width != after.Width || before.Height != after.Height || before.Orientation != after.Orientation))
+        {
+            size = new XElement(Ns + "pgSz");
+            Set(sectPr, "pgSz", size, WordNames.SectionPropertyOrder);
+            before = before with { Width = Length.FromPoints(-1), Height = Length.FromPoints(-1) };
+        }
+
+        if (size is not null)
+        {
+            SetTwips(size, "w", before.Width, after.Width);
+            SetTwips(size, "h", before.Height, after.Height);
+            if (before.Orientation != after.Orientation || (created && after.Orientation == PageOrientation.Landscape))
+            {
+                size.SetAttributeValue(Ns + "orient", after.Orientation == PageOrientation.Landscape ? "landscape" : size.Attribute(Ns + "orient") is null ? null : "portrait");
+            }
+        }
+
+        var (b, a) = (before.Margins, after.Margins);
+        var margins = sectPr.Element(Ns + "pgMar");
+        if (margins is null && (created || b != a))
+        {
+            margins = new XElement(Ns + "pgMar");
+            Set(sectPr, "pgMar", margins, WordNames.SectionPropertyOrder);
+            var unset = Length.FromPoints(-1e6);
+            b = new PageMargins(unset, unset, unset, unset, unset, unset, unset); // pgMar exige los siete atributos.
+        }
+
+        if (margins is not null)
+        {
+            SetTwips(margins, "top", b.Top, a.Top);
+            SetTwips(margins, "right", b.Right, a.Right);
+            SetTwips(margins, "bottom", b.Bottom, a.Bottom);
+            SetTwips(margins, "left", b.Left, a.Left);
+            SetTwips(margins, "header", b.Header, a.Header);
+            SetTwips(margins, "footer", b.Footer, a.Footer);
+            SetTwips(margins, "gutter", b.Gutter, a.Gutter);
+        }
+
+        return sectPr;
+    }
+
+    private static void SetTwips(XElement element, string attribute, Length before, Length after)
+    {
+        if (before != after)
+        {
+            element.SetAttributeValue(Ns + attribute, Measures.ToTwips(after));
         }
     }
 
-    /// <summary>Activa (con el valor dado) o quita una propiedad de <c>w:rPr</c> respetando el orden del esquema.</summary>
-    private static void SetToggle(XElement properties, string localName, string? value)
+    /// <summary>Cambia solo los lados de un conjunto de bordes que difieren entre <paramref name="before"/> y <paramref name="after"/>.</summary>
+    private static void ApplyBorders(XElement properties, string name, BorderSet before, BorderSet after, string[] order)
     {
-        XNamespace ns = WordNames.Main;
-        properties.Element(ns + localName)?.Remove();
-        if (value == "skip")
+        if (before == after)
         {
             return;
         }
 
-        var element = new XElement(ns + localName);
-        if (value is not null)
+        var borders = properties.Element(Ns + name);
+        if (borders is null)
         {
-            element.SetAttributeValue(ns + "val", value);
+            borders = new XElement(Ns + name);
+            Set(properties, name, borders, order);
         }
 
-        var order = Array.IndexOf(WordNames.RunPropertyOrder, localName);
-        var next = properties.Elements().FirstOrDefault(e =>
-            e.Name.Namespace == ns && Array.IndexOf(WordNames.RunPropertyOrder, e.Name.LocalName) > order);
+        Side(borders, ["top"], before.Top, after.Top);
+        Side(borders, ["left", "start"], before.Left, after.Left);
+        Side(borders, ["bottom"], before.Bottom, after.Bottom);
+        Side(borders, ["right", "end"], before.Right, after.Right);
+        Side(borders, ["insideH"], before.InsideHorizontal, after.InsideHorizontal);
+        Side(borders, ["insideV"], before.InsideVertical, after.InsideVertical);
+        if (!borders.HasElements)
+        {
+            borders.Remove();
+        }
+    }
+
+    private static void Side(XElement borders, string[] names, Border? before, Border? after)
+    {
+        if (before == after)
+        {
+            return;
+        }
+
+        var existing = borders.Elements().FirstOrDefault(e => e.Name.Namespace == Ns && names.Contains(e.Name.LocalName));
+        var localName = existing?.Name.LocalName ?? names[0];
+        existing?.Remove();
+        if (after is { } border)
+        {
+            Set(borders, localName, new XElement(Ns + localName,
+                new XAttribute(Ns + "val", Measures.BorderValue(border.Style)),
+                new XAttribute(Ns + "sz", ((int)Math.Round(border.WidthPoints * 8)).ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                new XAttribute(Ns + "space", "0"),
+                new XAttribute(Ns + "color", border.Color ?? "auto")), WordNames.BorderOrder);
+        }
+    }
+
+    private static XElement Val(string localName, string value) => new(Ns + localName, new XAttribute(Ns + "val", value));
+
+    /// <summary>Quita el hijo <paramref name="localName"/> y, si hay valor, lo inserta en el orden del esquema.</summary>
+    private static void Set(XElement parent, string localName, XElement? value, string[] order)
+    {
+        parent.Element(Ns + localName)?.Remove();
+        if (value is null)
+        {
+            return;
+        }
+
+        var index = Array.IndexOf(order, localName);
+        var next = parent.Elements().FirstOrDefault(e => e.Name.Namespace == Ns && Array.IndexOf(order, e.Name.LocalName) > index);
         if (next is null)
         {
-            properties.Add(element);
+            parent.Add(value);
         }
         else
         {
-            next.AddBeforeSelf(element);
+            next.AddBeforeSelf(value);
         }
     }
 
     /// <summary>
     /// Edita un fragmento de propiedades. Se interpreta dentro de un contenedor con los espacios de nombres
-    /// de la raíz original, para que al serializarlo conserve los mismos prefijos sin redeclararlos.
+    /// en ámbito, para que al serializarlo conserve los mismos prefijos sin redeclararlos.
     /// </summary>
-    private string EditProperties(Range range, Action<XElement> edit)
+    private string EditProperties(Range range, Namespaces? scope, Func<XElement, XElement> edit)
     {
-        var wrapper = XElement.Parse($"<x{_source.RootNamespaces}>{_source.Slice(range)}</x>", LoadOptions.PreserveWhitespace);
-        edit((XElement)wrapper.FirstNode!);
+        var text = scope is null ? _source.Slice(range).ToString() : scope.Inject(_source.Slice(range));
+        var wrapper = XElement.Parse($"<x{_source.RootNamespaces}>{text}</x>", LoadOptions.PreserveWhitespace);
+        var element = (XElement)wrapper.FirstNode!;
+        var edited = edit(element);
+        if (scope is not null)
+        {
+            // Las declaraciones añadidas para interpretarlo sobran: ya están en ámbito en el documento.
+            edited.Attributes().Where(a => a.IsNamespaceDeclaration && !_source.Slice(range).Contains(a.ToString(), StringComparison.Ordinal)).Remove();
+        }
+
+        return Unwrap(wrapper);
+    }
+
+    private void WriteIfNotEmpty(XElement element)
+    {
+        if (element.HasElements)
+        {
+            _out.Write(Serialize(element));
+        }
+    }
+
+    /// <summary>Serializa un elemento nuevo con los prefijos del documento.</summary>
+    private string Serialize(XElement element)
+    {
+        var wrapper = XElement.Parse($"<x{_source.RootNamespaces}/>");
+        wrapper.Add(element);
+        return Unwrap(wrapper);
+    }
+
+    private static string Unwrap(XElement wrapper)
+    {
         var text = wrapper.ToString(SaveOptions.DisableFormatting);
         var start = text.IndexOf('>', StringComparison.Ordinal) + 1;
         return text[start..text.LastIndexOf("</x>", StringComparison.Ordinal)];
     }
 
+    private string Tag(string localName) => _source.W.Length == 0 ? localName : $"{_source.W}:{localName}";
+
     private Fragment FragmentOf(Origin origin) => _source.Fragments[origin.Key];
 
     private void Write(Range range) => _out.Write(_source.Slice(range));
+
+    /// <summary>Escribe <paramref name="span"/> sustituyendo los subrangos indicados (ordenados y sin solaparse).</summary>
+    private void WriteSpan(Range span, params (Range Range, string Text)[] replacements)
+    {
+        var length = _source.Xml.Length;
+        var position = span.Start.GetOffset(length);
+        foreach (var (range, text) in replacements.OrderBy(r => r.Range.Start.GetOffset(length)))
+        {
+            Write(position..range.Start.GetOffset(length));
+            _out.Write(text);
+            position = range.End.GetOffset(length);
+        }
+
+        Write(position..span.End.GetOffset(length));
+    }
 }

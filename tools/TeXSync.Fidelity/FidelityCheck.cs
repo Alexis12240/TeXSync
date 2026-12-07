@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO.Compression;
 using DocumentFormat.OpenXml;
@@ -28,6 +29,12 @@ public sealed record FidelityReport(
     long ManagedMemoryBytes,
     string? Failure)
 {
+    /// <summary>Tablas editables (también anidadas).</summary>
+    public int Tables { get; init; }
+
+    /// <summary>Imágenes editables.</summary>
+    public int Images { get; init; }
+
     /// <summary>El archivo no es un .docx válido (dañado, cifrado o con DTD) y se rechazó sin abrirlo.</summary>
     public bool Rejected { get; init; }
 
@@ -91,7 +98,7 @@ public static class FidelityCheck
         var save = watch.Elapsed;
         var untouchedIdentical = untouched.AsSpan().SequenceEqual(package);
 
-        // 2. Con ediciones: texto y negritas en uno de cada tres párrafos.
+        // 2. Con ediciones: texto y negritas en párrafos, una celda de tabla y el tamaño y la posición de una imagen.
         var edited = Edit(document);
         var editedBytes = Save(edited);
         var reloaded = DocxFile.Load(new MemoryStream(editedBytes));
@@ -103,54 +110,162 @@ public static class FidelityCheck
         var editedReloads = OpensInSdk(editedBytes);
 
         var paragraphs = document.Blocks.OfType<Paragraph>().ToList();
-        var inlines = paragraphs.SelectMany(p => p.Inlines).ToList();
+        var allBlocks = AllBlocks(document.Blocks).ToList();
+        var inlines = allBlocks.OfType<Paragraph>().SelectMany(p => p.Inlines).ToList();
         var editableChars = inlines.OfType<TextRun>().Sum(r => (long)r.Text.Length);
-        var totalChars = document.Blocks.Sum(b => (long)b.PlainText.Length);
+        var totalChars = allBlocks.Where(b => b is not Table).Sum(b => (long)b.PlainText.Length);
+        var editedModelMatches = Images(edited).SequenceEqual(Images(reloaded));
 
         return new FidelityReport(
             name,
             package.Length,
             paragraphs.Count,
-            document.Blocks.Length - paragraphs.Count,
+            document.Blocks.Count(b => b is PreservedBlock),
             inlines.Count(i => i is TextRun),
             inlines.Count(i => i is PreservedInline),
             totalChars == 0 ? 1 : (double)editableChars / totalChars,
             untouchedIdentical,
             editedReloads,
-            editedTextMatches,
+            editedTextMatches && editedModelMatches,
             otherParts,
             originalErrors,
             editedErrors,
             load,
             save,
             memory,
-            null);
+            null)
+        {
+            Tables = allBlocks.Count(b => b is Table),
+            Images = inlines.Count(i => i is Image),
+        };
     }
 
-    /// <summary>Añade texto y alterna negritas en el primer fragmento de uno de cada tres párrafos.</summary>
+    /// <summary>
+    /// Ediciones de prueba: añade texto y alterna negritas en el primer fragmento de uno de cada tres párrafos,
+    /// cambia el texto de una celda de la primera tabla editable y agranda (y mueve, si flota) la primera imagen.
+    /// </summary>
     public static Document Edit(Document document)
     {
         var blocks = document.Blocks.ToBuilder();
         for (var i = 0; i < blocks.Count; i += 3)
         {
-            if (blocks[i] is not Paragraph paragraph)
+            if (blocks[i] is Paragraph paragraph && EditFirstRun(paragraph, " [editado]", toggleBold: true) is { } changed)
             {
-                continue;
+                blocks[i] = changed;
             }
-
-            var index = paragraph.Inlines.IndexOf(paragraph.Inlines.FirstOrDefault(x => x is TextRun)!);
-            if (index < 0)
-            {
-                continue;
-            }
-
-            var run = (TextRun)paragraph.Inlines[index];
-            var changed = run with { Text = run.Text + " [editado]", Format = run.Format with { Bold = !run.Format.Bold } };
-            blocks[i] = paragraph.ReplaceInline(index, changed);
         }
 
-        return document with { Blocks = blocks.ToImmutable() };
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            if (blocks[i] is Table table && EditFirstCell(table) is { } changed)
+            {
+                blocks[i] = changed;
+                break;
+            }
+        }
+
+        var done = false;
+        var withImage = ResizeFirstImage(blocks.ToImmutable(), ref done);
+        return document with { Blocks = withImage };
     }
+
+    private static Paragraph? EditFirstRun(Paragraph paragraph, string suffix, bool toggleBold)
+    {
+        var index = paragraph.Inlines.IndexOf(paragraph.Inlines.FirstOrDefault(x => x is TextRun)!);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        var run = (TextRun)paragraph.Inlines[index];
+        var format = toggleBold ? run.Format with { Bold = !run.Format.Bold } : run.Format;
+        return paragraph.ReplaceInline(index, run with { Text = run.Text + suffix, Format = format });
+    }
+
+    private static Table? EditFirstCell(Table table)
+    {
+        for (var r = 0; r < table.Rows.Length; r++)
+        {
+            var cells = table.Rows[r].Cells;
+            for (var c = 0; c < cells.Length; c++)
+            {
+                for (var b = 0; b < cells[c].Blocks.Length; b++)
+                {
+                    if (cells[c].Blocks[b] is Paragraph paragraph && EditFirstRun(paragraph, " [celda]", toggleBold: false) is { } changed)
+                    {
+                        return table.ReplaceCell(r, c, cells[c].ReplaceBlock(b, changed));
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Agranda un 50 % la primera imagen (también dentro de tablas) y, si flota, la desplaza 12 pt en cada eje.</summary>
+    private static ImmutableArray<Block> ResizeFirstImage(ImmutableArray<Block> blocks, ref bool done)
+    {
+        var result = blocks.ToBuilder();
+        for (var i = 0; i < result.Count && !done; i++)
+        {
+            switch (result[i])
+            {
+                case Paragraph paragraph:
+                    var index = paragraph.Inlines.IndexOf(paragraph.Inlines.FirstOrDefault(x => x is Image)!);
+                    if (index >= 0)
+                    {
+                        var image = (Image)paragraph.Inlines[index];
+                        var shift = Length.FromPoints(12);
+                        var floating = image.Floating is { } f
+                            ? f with { OffsetX = (f.OffsetX ?? Length.Zero) + shift, OffsetY = (f.OffsetY ?? Length.Zero) + shift }
+                            : null;
+                        result[i] = paragraph.ReplaceInline(index, image with { Width = image.Width * 1.5, Height = image.Height * 1.5, Floating = floating });
+                        done = true;
+                    }
+
+                    break;
+                case Table table:
+                    var rows = table.Rows.ToBuilder();
+                    for (var r = 0; r < rows.Count && !done; r++)
+                    {
+                        var cells = rows[r].Cells.ToBuilder();
+                        for (var c = 0; c < cells.Count && !done; c++)
+                        {
+                            var inner = ResizeFirstImage(cells[c].Blocks, ref done);
+                            if (done)
+                            {
+                                cells[c] = cells[c] with { Blocks = inner };
+                                rows[r] = rows[r] with { Cells = cells.ToImmutable() };
+                                result[i] = table with { Rows = rows.ToImmutable() };
+                            }
+                        }
+                    }
+
+                    break;
+            }
+        }
+
+        return result.ToImmutable();
+    }
+
+    /// <summary>Todos los bloques, incluidos los de las celdas de tabla.</summary>
+    public static IEnumerable<Block> AllBlocks(IEnumerable<Block> blocks)
+    {
+        foreach (var block in blocks)
+        {
+            yield return block;
+            if (block is Table table)
+            {
+                foreach (var inner in AllBlocks(table.Rows.SelectMany(r => r.Cells).SelectMany(c => c.Blocks)))
+                {
+                    yield return inner;
+                }
+            }
+        }
+    }
+
+    private static List<(Length, Length, FloatingPlacement?)> Images(Document document) =>
+        [.. AllBlocks(document.Blocks).OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<Image>().Select(i => (i.Width, i.Height, i.Floating))];
 
     private static byte[] Save(Document document)
     {
