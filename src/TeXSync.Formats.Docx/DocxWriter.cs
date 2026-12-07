@@ -651,6 +651,21 @@ internal sealed class DocxWriter
             Set(properties, "u", after.Underline ? Val("u", "single") : null, WordNames.RunPropertyOrder);
         }
 
+        if (before.Font != after.Font)
+        {
+            // Se sustituye entero: un tipo de letra del tema que quedara mandaría sobre el elegido.
+            Set(properties, "rFonts", after.Font is { } font
+                ? new XElement(Ns + "rFonts", new XAttribute(Ns + "ascii", font), new XAttribute(Ns + "hAnsi", font), new XAttribute(Ns + "eastAsia", font), new XAttribute(Ns + "cs", font))
+                : null, WordNames.RunPropertyOrder);
+        }
+
+        if (before.Size != after.Size)
+        {
+            var halfPoints = after.Size is { } size ? Math.Round(size * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+            Set(properties, "sz", halfPoints is null ? null : Val("sz", halfPoints), WordNames.RunPropertyOrder);
+            Set(properties, "szCs", halfPoints is null ? null : Val("szCs", halfPoints), WordNames.RunPropertyOrder);
+        }
+
         return properties;
     }
 

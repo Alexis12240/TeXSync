@@ -1068,6 +1068,15 @@ internal sealed class DocxReader
                 case "u":
                     format = format with { Underline = value is not null && value != "none" };
                     break;
+                case "rFonts":
+                    // Un tipo de letra del tema (asciiTheme...) manda sobre el explícito: entonces no hay uno directo.
+                    var themed = _reader.GetAttribute("asciiTheme", WordNames.Main) is not null;
+                    var font = _reader.GetAttribute("ascii", WordNames.Main) ?? _reader.GetAttribute("hAnsi", WordNames.Main);
+                    format = format with { Font = themed ? null : font };
+                    break;
+                case "sz" when Measures.Integer(value) is { } halfPoints and > 0:
+                    format = format with { Size = halfPoints / 2d };
+                    break;
             }
         }
 

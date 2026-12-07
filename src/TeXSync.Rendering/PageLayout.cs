@@ -687,7 +687,9 @@ internal sealed class PageLayout
                 "preserved" => (Brushes.Gray, null),
                 _ => (_foreground, format.Underline ? TextDecorations.Underline : null),
             };
-            var properties = new GenericTextRunProperties(Typeface(bold, italic), _size, decorations, brush);
+            var family = format.Font is { } font ? new FontFamily(font) : _family;
+            var size = format.Size is { } points ? Units.FromPoints(points) : _size;
+            var properties = new GenericTextRunProperties(Typeface(family, bold, italic), size, decorations, brush);
             _spans.Add(new ValueSpan<TextRunProperties>(_text.Length, text.Length, properties));
             for (var i = 0; i < text.Length; i++)
             {
@@ -793,7 +795,7 @@ internal sealed class PageLayout
         private TextLayout Layout(string text, List<ValueSpan<TextRunProperties>> spans, double maxWidth) =>
             new(
                 text,
-                Typeface(style.Bold, style.Italic),
+                Typeface(_family, style.Bold, style.Italic),
                 _size,
                 _foreground,
                 textAlignment: alignment switch
@@ -808,8 +810,8 @@ internal sealed class PageLayout
                 lineHeight: LineHeight(),
                 textStyleOverrides: [.. spans]);
 
-        private Typeface Typeface(bool bold, bool italic) =>
-            new(_family, italic ? FontStyle.Italic : FontStyle.Normal, bold ? FontWeight.Bold : FontWeight.Normal);
+        private static Typeface Typeface(FontFamily family, bool bold, bool italic) =>
+            new(family, italic ? FontStyle.Italic : FontStyle.Normal, bold ? FontWeight.Bold : FontWeight.Normal);
 
         /// <summary>Altura de línea fija, proporcional (respecto a 1,15 × tamaño) o natural (<c>NaN</c>).</summary>
         private double LineHeight() => style.ExactLineHeight is { } exact

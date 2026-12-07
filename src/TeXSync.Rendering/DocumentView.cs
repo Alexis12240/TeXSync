@@ -129,6 +129,21 @@ public sealed class DocumentView : UserControl
     /// <summary>Activa o desactiva un formato en la selección.</summary>
     public void ToggleFormat(FormatToggle format) => _editor?.ToggleFormat(format);
 
+    /// <summary>Aplica un tipo de letra a la selección.</summary>
+    public void SetFont(string font) => _editor?.SetFont(font);
+
+    /// <summary>Aplica un tamaño de letra, en puntos, a la selección.</summary>
+    public void SetSize(double points) => _editor?.SetSize(points);
+
+    /// <summary>Formato del texto en el cursor; <c>null</c> sin documento.</summary>
+    public RunFormat? CurrentFormat => _editor?.CurrentFormat;
+
+    /// <summary>Estilo resuelto del párrafo del cursor, para mostrar el tipo y tamaño de letra heredados.</summary>
+    public ParagraphStyle? CurrentParagraphStyle => _editor?.CurrentParagraphStyle;
+
+    /// <summary>Se produce al mover el cursor o cambiar la selección.</summary>
+    public event EventHandler? SelectionChanged;
+
     internal DocumentEditor? Editor => _editor;
 
     internal bool CaretVisible => _caretOn && IsFocused;
@@ -355,6 +370,7 @@ public sealed class DocumentView : UserControl
 
     private void OnSelectionChanged(object? sender, EventArgs e)
     {
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
         _input.CaretMoved();
         RestartBlink();
         foreach (var slot in _slots)

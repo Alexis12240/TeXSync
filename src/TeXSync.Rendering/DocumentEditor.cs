@@ -150,6 +150,28 @@ internal sealed class DocumentEditor
         Commit(null, Document.ToggleFormat(from, to, format), Caret, Anchor, null);
     }
 
+    /// <summary>Aplica un tipo de letra a la selección.</summary>
+    public void SetFont(string font) => Restyle(document => (from, to) => document.SetFont(from, to, font));
+
+    /// <summary>Aplica un tamaño de letra, en puntos, a la selección.</summary>
+    public void SetSize(double points) => Restyle(document => (from, to) => document.SetSize(from, to, points));
+
+    /// <summary>Formato del texto en el cursor (el del carácter anterior), para mostrarlo en la cinta.</summary>
+    public RunFormat CurrentFormat => Caret is { } caret ? Document.FormatAt(caret) : default;
+
+    /// <summary>Estilo resuelto del párrafo del cursor.</summary>
+    public ParagraphStyle? CurrentParagraphStyle => Caret is { } caret ? Document.Styles.Resolve(Document.ParagraphAt(caret.Paragraph).StyleId) : null;
+
+    private void Restyle(Func<Document, Func<TextPosition, TextPosition, Document>> change)
+    {
+        if (Selection() is not ({ } from, { } to) || from == to)
+        {
+            return;
+        }
+
+        Commit(null, change(Document)(from, to), Caret, Anchor, null);
+    }
+
     /// <summary>Texto seleccionado (para copiar).</summary>
     public string SelectedText() => Selection() is ({ } from, { } to) ? Document.TextBetween(from, to) : string.Empty;
 

@@ -155,7 +155,9 @@ public sealed record Wrapper(string Kind, Wrapper? Outer = null) : Node
 }
 
 /// <summary>Formato directo de un fragmento de texto.</summary>
-public readonly record struct RunFormat(bool Bold = false, bool Italic = false, bool Underline = false);
+/// <param name="Font">Tipo de letra aplicado directamente; <c>null</c> usa el del estilo.</param>
+/// <param name="Size">Tamaño en puntos aplicado directamente; <c>null</c> usa el del estilo.</param>
+public readonly record struct RunFormat(bool Bold = false, bool Italic = false, bool Underline = false, string? Font = null, double? Size = null);
 
 /// <summary>Fragmento de texto editable con formato directo.</summary>
 public sealed record TextRun(string Text, RunFormat Format = default) : Inline
@@ -163,7 +165,8 @@ public sealed record TextRun(string Text, RunFormat Format = default) : Inline
     public override string PlainText => Text;
 
     protected override ulong ContentFingerprint =>
-        new Fnv64().Add("r").Add(Text).Add(Format.Bold).Add(Format.Italic).Add(Format.Underline).Value;
+        new Fnv64().Add("r").Add(Text).Add(Format.Bold).Add(Format.Italic).Add(Format.Underline)
+            .Add(Format.Font).Add(Format.Size is { } size ? BitConverter.DoubleToUInt64Bits(size) : 0).Value;
 }
 
 /// <summary>

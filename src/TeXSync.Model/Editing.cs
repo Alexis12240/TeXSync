@@ -319,6 +319,64 @@ public static class Editing
         return document;
     }
 
+    /// <summary>Aplica un tipo de letra al texto entre dos posiciones del mismo contenedor.</summary>
+    public static Document SetFont(this Document document, TextPosition from, TextPosition to, string font) =>
+        document.Restyle(from, to, f => f with { Font = font });
+
+    /// <summary>Aplica un tamaño de letra, en puntos, al texto entre dos posiciones del mismo contenedor.</summary>
+    public static Document SetSize(this Document document, TextPosition from, TextPosition to, double points) =>
+        document.Restyle(from, to, f => f with { Size = Math.Clamp(points, 1, 1638) });
+
+    /// <summary>Formato del texto en una posición: el del carácter anterior, como en Word (al principio, el del primero).</summary>
+    public static RunFormat FormatAt(this Document document, TextPosition at)
+    {
+        var target = Math.Max(at.Offset - 1, 0);
+        var position = 0;
+        RunFormat? last = null;
+        foreach (var inline in document.ParagraphAt(at.Paragraph).Inlines)
+        {
+            var length = inline.PlainText.Length;
+            if (inline is TextRun run)
+            {
+                last = run.Format;
+                if (target < position + length)
+                {
+                    break;
+                }
+            }
+
+            position += length;
+        }
+
+        return last ?? default;
+    }
+
+    /// <summary>Cambia el formato del texto entre dos posiciones, párrafo a párrafo.</summary>
+    private static Document Restyle(this Document document, TextPosition from, TextPosition to, Func<RunFormat, RunFormat> change)
+    {
+        if (from > to)
+        {
+            (from, to) = (to, from);
+        }
+
+        if (from == to || !from.Paragraph.SameContainer(to.Paragraph))
+        {
+            return document;
+        }
+
+        for (var i = from.Paragraph.Index; i <= to.Paragraph.Index; i++)
+        {
+            var path = from.Paragraph.WithIndex(i);
+            if (document.BlockAt(path) is Paragraph paragraph)
+            {
+                var (start, end) = (i == from.Paragraph.Index ? from.Offset : 0, i == to.Paragraph.Index ? to.Offset : paragraph.PlainText.Length);
+                document = document.ReplaceAt(path, Restyle(paragraph, start, end, change));
+            }
+        }
+
+        return document;
+    }
+
     /// <summary>Texto plano entre dos posiciones del mismo contenedor, con un salto de línea entre párrafos.</summary>
     public static string TextBetween(this Document document, TextPosition from, TextPosition to)
     {
