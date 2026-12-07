@@ -44,6 +44,54 @@ public sealed class RenderingTests
         }
     }
 
+    [Theory]
+    [InlineData(PositionAlignment.Start)]
+    [InlineData(PositionAlignment.End)]
+    public void Text_flows_beside_a_square_wrapped_image(PositionAlignment side)
+    {
+        var page = WrapPage(TextWrap.Square, side);
+        var image = page.Items.OfType<ImagePrimitive>().Single().Box;
+        var lines = page.Items.OfType<TextPrimitive>().ToList();
+
+        var beside = lines.Where(l => l.Bounds.Top < image.Bottom).ToList();
+        Assert.True(beside.Count >= 4, $"{beside.Count} líneas al lado");
+        Assert.All(beside, l => Assert.True(side == PositionAlignment.Start
+            ? l.Bounds.Left >= image.Right + 11.9
+            : l.Bounds.Right <= image.Left - 11.9 + 0.5, $"{l.Bounds} frente a {image}"));
+        Assert.Contains(lines, l => l.Bounds.Top >= image.Bottom && l.Box.Width == page.Content.Width);
+        Assert.Equal((2 * Text.Length) + 1, lines.Sum(l => l.Line.Length));
+    }
+
+    [Fact]
+    public void Top_and_bottom_wrap_leaves_the_image_band_empty()
+    {
+        var page = WrapPage(TextWrap.TopAndBottom, PositionAlignment.Start);
+        var image = page.Items.OfType<ImagePrimitive>().Single().Box;
+
+        Assert.All(page.Items.OfType<TextPrimitive>(), l => Assert.True(l.Bounds.Bottom <= image.Top || l.Bounds.Top >= image.Bottom, $"{l.Bounds} frente a {image}"));
+    }
+
+    [Fact]
+    public void Text_in_front_of_an_image_ignores_it()
+    {
+        var page = WrapPage(TextWrap.InFrontOfText, PositionAlignment.Start);
+
+        Assert.All(page.Items.OfType<TextPrimitive>(), l => Assert.Equal(page.Content.Width, l.Box.Width));
+    }
+
+    private const string Text = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. " +
+        "Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. " +
+        "Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. " +
+        "Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.";
+
+    private static LaidOutPage WrapPage(TextWrap wrap, PositionAlignment side)
+    {
+        var placement = new FloatingPlacement(AnchorFrame.Margin, null, side, AnchorFrame.Paragraph, Length.Zero, PositionAlignment.None, wrap);
+        var image = new Image("missing", Length.FromInches(2), Length.FromInches(1), placement);
+        var document = new Document([new Paragraph(null, [image, new TextRun(Text + " " + Text)])]);
+        return Assert.Single(PageLayout.Paginate(document));
+    }
+
     [Fact]
     public void A_page_break_starts_a_new_page()
     {

@@ -24,7 +24,8 @@ internal sealed record LaidOutPage(Size Size, Rect Content, ImmutableArray<Primi
 /// <remarks>
 /// Los trozos de cada bloque se guardan en una <see cref="LayoutCache"/>: como el modelo es inmutable, un bloque
 /// sin cambios es el mismo objeto y no se vuelve a maquetar. Al escribir solo se maqueta el párrafo editado y
-/// se recoloca el resto. Aún no hace: ajuste del texto alrededor de objetos flotantes, encabezados y pies,
+/// se recoloca el resto. Los párrafos junto a objetos flotantes que apartan el texto se maquetan línea a línea alrededor de ellos,
+/// fuera de la caché. Aún no hace: encabezados y pies,
 /// varias secciones, sangrías ni "conservar con el siguiente".
 /// </remarks>
 internal sealed class PageLayout
@@ -66,10 +67,26 @@ internal sealed class PageLayout
         var y = content.Top;
         var empty = true;
         var breakPending = false;
+
+        // Objetos flotantes de la página actual que apartan el texto.
+        var exclusions = new List<(Rect Box, TextWrap Wrap)>();
         for (var index = 0; index < _document.Blocks.Length; index++)
         {
             ReadOnlySpan<int> path = [index];
-            foreach (var chunk in LayoutBlock(_document.Blocks[index], content.Width))
+            var block = _document.Blocks[index];
+            IReadOnlyList<Chunk> chunks;
+            if (block is Paragraph paragraph && (exclusions.Exists(e => e.Box.Bottom + WrapDistance > y)
+                || paragraph.Inlines.Any(i => i is Image { Floating: { } f } && Wraps(f.Wrap))))
+            {
+                var before = empty ? 0 : Units.FromPoints(_document.Styles.Resolve(paragraph.StyleId).SpaceBefore);
+                chunks = LayoutAround(paragraph, page, content, y + before, exclusions);
+            }
+            else
+            {
+                chunks = LayoutBlock(block, content.Width);
+            }
+
+            foreach (var chunk in chunks)
             {
                 if (chunk.IsGap)
                 {
@@ -82,6 +99,7 @@ internal sealed class PageLayout
                 {
                     pages.Add(new LaidOutPage(page.Size, content, items.ToImmutable()));
                     items.Clear();
+                    exclusions.Clear();
                     y = content.Top;
                 }
 
@@ -93,7 +111,12 @@ internal sealed class PageLayout
 
                 foreach (var floating in chunk.Floating)
                 {
-                    items.Add(Anchor(floating, page, content, y).Place(default, path));
+                    var placed = Anchor(floating, page, content, y);
+                    items.Add(placed.Place(default, path));
+                    if (Wraps(floating.Image.Floating!.Wrap))
+                    {
+                        exclusions.Add((placed.Box, floating.Image.Floating.Wrap));
+                    }
                 }
 
                 y += chunk.Height;
@@ -105,6 +128,79 @@ internal sealed class PageLayout
         pages.Add(new LaidOutPage(page.Size, content, items.ToImmutable()));
         return pages.ToImmutable();
     }
+
+    /// <summary>Distancia por defecto entre el texto y un objeto que lo aparta (0,125 in, como Word).</summary>
+    private const double WrapDistance = 0.125 * Units.DipPerInch;
+
+    /// <summary>Ancho mínimo para escribir al lado de un objeto; si queda menos, la línea baja.</summary>
+    private const double MinimumWrapWidth = 0.75 * Units.DipPerInch;
+
+    /// <summary>Verdadero si el texto rodea el objeto o salta por encima y por debajo de él.</summary>
+    private static bool Wraps(TextWrap wrap) => wrap is TextWrap.Square or TextWrap.Tight or TextWrap.Through or TextWrap.TopAndBottom;
+
+    /// <summary>
+    /// Maqueta un párrafo rodeando los objetos de la página y los suyos propios (anclados a la altura
+    /// <paramref name="top"/>, donde empieza su texto). No se guarda en la caché: depende de su posición.
+    /// </summary>
+    private List<Chunk> LayoutAround(Paragraph paragraph, Rect page, Rect content, double top, List<(Rect Box, TextWrap Wrap)> exclusions)
+    {
+        var around = new List<(Rect, TextWrap)>(exclusions);
+        for (var i = 0; i < paragraph.Inlines.Length; i++)
+        {
+            if (paragraph.Inlines[i] is Image { Floating: { } f } image && Wraps(f.Wrap))
+            {
+                around.Add((Anchor(new Floating(image, i, []), page, content, top).Box, f.Wrap));
+            }
+        }
+
+        var chunks = new List<Chunk>();
+        LayoutParagraph(paragraph, content.Width, chunks, (y, height) => FreeBand(around, content, top + y, height));
+        return chunks;
+    }
+
+    /// <summary>
+    /// Franja horizontal libre para una línea en <c>[top, top + height]</c>: la más ancha que dejan los objetos que
+    /// la apartan. Un objeto de ajuste arriba y abajo, o uno que no deja sitio suficiente, baja la línea.
+    /// </summary>
+    private static Band FreeBand(List<(Rect Box, TextWrap Wrap)> exclusions, Rect content, double top, double height)
+    {
+        List<(double Left, double Right)> free = [(content.Left, content.Right)];
+        var down = 0d;
+        var below = 0d;
+        foreach (var (box, wrap) in exclusions)
+        {
+            if (box.Top - WrapDistance >= top + height || box.Bottom + WrapDistance <= top
+                || box.Right + WrapDistance <= content.Left || box.Left - WrapDistance >= content.Right)
+            {
+                continue;
+            }
+
+            below = Math.Max(below, box.Bottom + WrapDistance - top);
+            if (wrap == TextWrap.TopAndBottom)
+            {
+                down = below;
+                continue;
+            }
+
+            var (cutLeft, cutRight) = (box.Left - WrapDistance, box.Right + WrapDistance);
+            free = [.. free.SelectMany<(double Left, double Right), (double Left, double Right)>(f =>
+                cutRight <= f.Left || cutLeft >= f.Right ? [f] : [(f.Left, Math.Max(f.Left, cutLeft)), (Math.Min(f.Right, cutRight), f.Right)])
+                .Where(f => f.Right - f.Left > 0.5)];
+        }
+
+        if (down > 0)
+        {
+            return new Band(0, 0, down);
+        }
+
+        var best = free.OrderByDescending(f => f.Right - f.Left).FirstOrDefault();
+        return free.Count == 0 || best.Right - best.Left < MinimumWrapWidth
+            ? new Band(0, 0, Math.Max(below, 1))
+            : new Band(best.Left - content.Left, best.Right - best.Left, 0);
+    }
+
+    /// <summary>Franja libre para una línea: desplazamiento y ancho dentro de la caja, o cuánto bajar antes de escribirla.</summary>
+    internal readonly record struct Band(double Left, double Width, double Down);
 
     /// <summary>Imagen flotante pendiente de colocar, anclada al párrafo de <see cref="Path"/>.</summary>
     internal sealed record Floating(Image Image, int Inline, ImmutableArray<int> Path);
@@ -145,7 +241,11 @@ internal sealed class PageLayout
         return chunks;
     }
 
-    private void LayoutParagraph(Paragraph paragraph, double width, List<Chunk> chunks)
+    /// <param name="band">
+    /// Franja libre para una línea que empieza a cierta altura (relativa al comienzo del texto del párrafo) y
+    /// tiene cierta altura; <c>null</c> si nada flota a su lado.
+    /// </param>
+    private void LayoutParagraph(Paragraph paragraph, double width, List<Chunk> chunks, Func<double, double, Band>? band = null)
     {
         var style = _document.Styles.Resolve(paragraph.StyleId);
         var alignment = paragraph.Alignment ?? style.Alignment;
@@ -155,7 +255,10 @@ internal sealed class PageLayout
         }
 
         var first = chunks.Count;
-        var text = new TextBuilder(style, alignment, width);
+        var text = new TextBuilder(style, alignment, width)
+        {
+            Band = band is null ? null : height => band(chunks.Skip(first).Sum(c => c.Height), height),
+        };
         var floating = ImmutableArray.CreateBuilder<Floating>();
         for (var i = 0; i < paragraph.Inlines.Length; i++)
         {
@@ -431,6 +534,12 @@ internal sealed class PageLayout
             _text.Append(text.Replace('\f', '\n').Replace('\v', '\n'));
         }
 
+        /// <summary>
+        /// Franja libre para la línea siguiente, dada su altura estimada. Si es <c>null</c>, todas las líneas
+        /// usan el ancho completo y se maquetan de una vez.
+        /// </summary>
+        public Func<double, Band>? Band { get; init; }
+
         /// <summary>Convierte el texto acumulado en un trozo por línea y vacía el acumulador.</summary>
         public void Flush(List<Chunk> chunks, bool force)
         {
@@ -439,8 +548,83 @@ internal sealed class PageLayout
                 return;
             }
 
-            var layout = new TextLayout(
-                _text.ToString(),
+            var text = _text.ToString();
+            if (Band is null)
+            {
+                foreach (var line in Layout(text, _spans, width).TextLines)
+                {
+                    AddLine(chunks, line, 0, 0, width);
+                }
+            }
+            else
+            {
+                FlushAround(chunks, text);
+            }
+
+            _start += _text.Length;
+            _text.Clear();
+            _spans.Clear();
+            _pageBreaks.Clear();
+        }
+
+        /// <summary>
+        /// Maqueta línea a línea, cada una con el ancho libre a su altura: el texto rodea los objetos flotantes.
+        /// Cada línea sale de maquetar el resto del texto con ese ancho y quedarse con la primera.
+        /// </summary>
+        private void FlushAround(List<Chunk> chunks, string text)
+        {
+            var offset = 0;
+            var estimate = double.IsNaN(LineHeight()) ? _size * 1.2 : LineHeight();
+            for (var guard = 0; guard < 100_000; guard++)
+            {
+                var band = Band!(estimate);
+                if (band.Down > 0)
+                {
+                    chunks.Add(new Chunk(band.Down, [], [])); // Baja la línea por debajo del objeto.
+                    continue;
+                }
+
+                var lines = Layout(text[offset..], Slice(offset, text.Length), band.Width).TextLines;
+                var line = lines[0];
+                AddLine(chunks, line, offset, band.Left, band.Width);
+                offset += line.Length;
+                estimate = line.Height;
+                if (lines.Count == 1 || line.Length == 0 || offset >= text.Length)
+                {
+                    return;
+                }
+            }
+        }
+
+        /// <summary>Estilos de <c>[from..to]</c> del texto acumulado, con posiciones relativas a <paramref name="from"/>.</summary>
+        private List<ValueSpan<TextRunProperties>> Slice(int from, int to)
+        {
+            var result = new List<ValueSpan<TextRunProperties>>(_spans.Count);
+            foreach (var span in _spans)
+            {
+                var (a, b) = (Math.Max(span.Start, from), Math.Min(span.Start + span.Length, to));
+                if (b > a)
+                {
+                    result.Add(new ValueSpan<TextRunProperties>(a - from, b - a, span.Value));
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>Añade una línea maquetada a partir de <paramref name="offset"/> del texto acumulado.</summary>
+        private void AddLine(List<Chunk> chunks, TextLine line, int offset, double left, double boxWidth)
+        {
+            // La línea ya lleva su desplazamiento por alineación (Start): se dibuja desde el borde de la caja.
+            var start = offset + line.FirstTextSourceIndex;
+            var end = start + line.Length;
+            var breakAfter = _pageBreaks.Exists(b => b >= start && b < end);
+            chunks.Add(new Chunk(line.Height, [new TextPrimitive(line, new Point(left, 0), _start + offset, boxWidth)], [], BreakAfter: breakAfter));
+        }
+
+        private TextLayout Layout(string text, List<ValueSpan<TextRunProperties>> spans, double maxWidth) =>
+            new(
+                text,
                 Typeface(style.Bold, style.Italic),
                 _size,
                 _foreground,
@@ -452,22 +636,9 @@ internal sealed class PageLayout
                     _ => TextAlignment.Left,
                 },
                 textWrapping: TextWrapping.Wrap,
-                maxWidth: width,
+                maxWidth: maxWidth,
                 lineHeight: LineHeight(),
-                textStyleOverrides: [.. _spans]);
-            foreach (var line in layout.TextLines)
-            {
-                // La línea ya lleva su desplazamiento por alineación (Start): se dibuja desde el borde de la caja.
-                var end = line.FirstTextSourceIndex + line.Length;
-                var breakAfter = _pageBreaks.Exists(b => b >= line.FirstTextSourceIndex && b < end);
-                chunks.Add(new Chunk(line.Height, [new TextPrimitive(line, default, _start, width)], [], BreakAfter: breakAfter));
-            }
-
-            _start += _text.Length;
-            _text.Clear();
-            _spans.Clear();
-            _pageBreaks.Clear();
-        }
+                textStyleOverrides: [.. spans]);
 
         private Typeface Typeface(bool bold, bool italic) =>
             new(_family, italic ? FontStyle.Italic : FontStyle.Normal, bold ? FontWeight.Bold : FontWeight.Normal);
