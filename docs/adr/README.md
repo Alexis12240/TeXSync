@@ -5,6 +5,7 @@ Registra aquí las decisiones sobre fronteras entre módulos, formatos de almace
 | ADR | Estado | Decisión |
 | --- | --- | --- |
 | [0019](ADR-0019-stack-dotnet-avalonia.md) | Vigente | Reescritura en C# .NET 10 con Avalonia; Word sin pérdidas por fragmentos originales. |
+| [0020](ADR-0020-traductor-docx-hibrido.md) | Vigente | Word híbrido: `XmlReader` por fragmentos y clases del SDK de OpenXML solo para fragmentos ricos; renderizado de páginas en `TeXSync.Rendering`. |
 | [0001](ADR-0001-contrato-binario-ffi-v1.md) | Histórica | ABI C v1, mensajes FlatBuffers con identificador `TSV1`, concurrencia por handle y propiedad de los búferes. |
 | [0002](ADR-0002-convergencia-de-texto.md) | Histórica | Convergencia de réplicas Automerge y validación de deltas. WebRTC y SQLite quedan diferidos. |
 | [0003](ADR-0003-contenido-academico.md) | Histórica | Figuras, ecuaciones y citas ancladas al cuerpo del documento. |

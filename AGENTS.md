@@ -12,15 +12,18 @@ TeXSync es un editor nativo, libre y autoalojado: LaTeX, Word (`.docx`), PowerPo
 | --- | --- | --- |
 | `TeXSync.Model` | nada (solo la BCL) | Modelo documental inmutable: la única fuente de verdad. |
 | `TeXSync.Formats.*` | `Model` | Traducir un formato de archivo al modelo y de vuelta. |
-| `TeXSync.App` | `Model`, `Formats.*` | Interfaz Avalonia. |
+| `TeXSync.Formats.Docx` | `Model`, `DocumentFormat.OpenXml` | Word. El SDK solo interpreta fragmentos sueltos, nunca el DOM del documento. [ADR-0020](docs/adr/ADR-0020-traductor-docx-hibrido.md) |
+| `TeXSync.Rendering` | `Model`, Avalonia | Paginar y dibujar el documento (páginas, estilos, tablas, imágenes). |
+| `TeXSync.App` | `Model`, `Formats.*`, `Rendering` | Interfaz Avalonia. |
 | `tools/*`, `tests/*` | cualquiera | Desarrollo y verificación. |
 
 Reglas:
 
 1. `TeXSync.Model` no conoce XML, LaTeX, OOXML, UI ni red. Los formatos guardan su instantánea original en `Document.Source`, un objeto opaco para el resto.
 2. Un formato no depende de otro formato. Las traducciones entre formatos pasan siempre por el modelo.
-3. La UI no guarda una copia mutable paralela del documento ni lee o escribe archivos de Office directamente.
-4. `tests/TeXSync.Tests/ArchitectureTests.cs` comprueba estas fronteras. Si añades un módulo, añade su regla allí.
+3. El renderizado no conoce ningún formato: dibuja solo a partir del modelo.
+4. La UI no guarda una copia mutable paralela del documento ni lee o escribe archivos de Office directamente.
+5. `tests/TeXSync.Tests/ArchitectureTests.cs` comprueba estas fronteras. Si añades un módulo, añade su regla allí.
 
 ## 3. Fidelidad: no perder nada
 

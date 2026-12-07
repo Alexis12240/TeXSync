@@ -4,25 +4,32 @@ using TeXSync.Model;
 
 namespace TeXSync.Tests;
 
-/// <summary>Las fronteras entre módulos se comprueban aquí, no solo en la documentación.</summary>
+/// <summary>Las fronteras entre módulos se comprueban aquí, no solo en la documentación (AGENTS.md, sección 2).</summary>
 public sealed class ArchitectureTests
 {
     [Fact]
     public void Model_depends_on_no_other_TeXSync_module_and_no_package()
     {
-        Assert.DoesNotContain(References(typeof(Document).Assembly), n => !IsFramework(n));
+        Assert.Empty(References(typeof(Document).Assembly));
     }
 
     [Fact]
-    public void Docx_format_depends_only_on_the_model()
+    public void Docx_format_depends_only_on_the_model_and_the_OpenXml_SDK()
     {
-        var references = References(typeof(DocxFile).Assembly).Where(n => !IsFramework(n));
+        var references = References(typeof(DocxFile).Assembly);
 
-        Assert.Equal(["TeXSync.Model"], references);
+        Assert.Contains("TeXSync.Model", references);
+        Assert.All(references, name => Assert.True(
+            name == "TeXSync.Model" || IsOpenXml(name),
+            $"TeXSync.Formats.Docx no puede depender de {name}."));
     }
 
-    private static IEnumerable<string> References(Assembly assembly) =>
-        assembly.GetReferencedAssemblies().Select(a => a.Name!).Order();
+    private static bool IsOpenXml(string name) =>
+        name == "DocumentFormat.OpenXml" || name.StartsWith("DocumentFormat.OpenXml.", StringComparison.Ordinal);
+
+    /// <summary>Ensamblados referenciados que no son de la BCL de .NET.</summary>
+    private static List<string> References(Assembly assembly) =>
+        [.. assembly.GetReferencedAssemblies().Select(a => a.Name!).Where(n => !IsFramework(n)).Order()];
 
     private static bool IsFramework(string name) =>
         name is "netstandard" or "mscorlib" || name.StartsWith("System", StringComparison.Ordinal) || name.StartsWith("Microsoft.", StringComparison.Ordinal);
