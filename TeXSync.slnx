@@ -3,6 +3,7 @@
     <Project Path="src/TeXSync.App/TeXSync.App.csproj" />
     <Project Path="src/TeXSync.Formats.Docx/TeXSync.Formats.Docx.csproj" />
     <Project Path="src/TeXSync.Model/TeXSync.Model.csproj" />
+    <Project Path="src/TeXSync.Rendering/TeXSync.Rendering.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/TeXSync.Tests/TeXSync.Tests.csproj" />

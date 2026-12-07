@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Dibuja solo a partir del modelo: nunca referencia un formato (AGENTS.md, ADR-0020). -->
+    <ProjectReference Include="..\TeXSync.Model\TeXSync.Model.csproj" />
+    <PackageReference Include="Avalonia" />
+    <InternalsVisibleTo Include="TeXSync.Tests" />
+  </ItemGroup>
+</Project>

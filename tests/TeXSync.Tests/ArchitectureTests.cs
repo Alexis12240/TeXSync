@@ -1,6 +1,7 @@
 using System.Reflection;
 using TeXSync.Formats.Docx;
 using TeXSync.Model;
+using TeXSync.Rendering;
 
 namespace TeXSync.Tests;
 
@@ -22,6 +23,17 @@ public sealed class ArchitectureTests
         Assert.All(references, name => Assert.True(
             name == "TeXSync.Model" || IsOpenXml(name),
             $"TeXSync.Formats.Docx no puede depender de {name}."));
+    }
+
+    [Fact]
+    public void Rendering_depends_only_on_the_model_and_Avalonia()
+    {
+        var references = References(typeof(DocumentView).Assembly);
+
+        Assert.Contains("TeXSync.Model", references);
+        Assert.All(references, name => Assert.True(
+            name == "TeXSync.Model" || name == "Avalonia" || name.StartsWith("Avalonia.", StringComparison.Ordinal),
+            $"TeXSync.Rendering no puede depender de {name}: dibuja solo a partir del modelo."));
     }
 
     private static bool IsOpenXml(string name) =>
