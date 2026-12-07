@@ -8,4 +8,4 @@ El objetivo es acusar recibo en un plazo de 72 horas. El mantenedor se comunicar
 
 ## Alcance
 
-La política cubre el código de TeXSync, incluidos la importación de documentos, la compilación LaTeX, la instalación de paquetes y fuentes y el puente entre Rust y .NET.
+La política cubre el código de TeXSync, incluidos la importación de documentos, la compilación LaTeX, la instalación de paquetes y fuentes y la aplicación de escritorio.
