@@ -1,0 +1,532 @@
+using System.Collections.Immutable;
+using System.Text;
+
+namespace TeXSync.Model;
+
+/// <summary>
+/// Ruta de un bloque dentro del documento: el índice en el cuerpo y, por cada tabla atravesada, fila, celda e
+/// índice del bloque dentro de la celda. <c>[3]</c> es el cuarto bloque del cuerpo; <c>[3, 1, 0, 2]</c> es el
+/// tercer bloque de la primera celda de la segunda fila de esa tabla. Se compara en orden de lectura.
+/// </summary>
+public sealed class BlockPath : IEquatable<BlockPath>, IComparable<BlockPath>
+{
+    private readonly ImmutableArray<int> _steps;
+
+    public BlockPath(ImmutableArray<int> steps)
+    {
+        if (steps.IsDefaultOrEmpty || steps.Length % 3 != 1)
+        {
+            throw new ArgumentException("Una ruta tiene un índice de bloque y tres pasos (fila, celda, bloque) por tabla.", nameof(steps));
+        }
+
+        _steps = steps;
+    }
+
+    public static BlockPath Top(int index) => new([index]);
+
+    public ImmutableArray<int> Steps => _steps;
+
+    /// <summary>Índice del bloque dentro de su contenedor (el cuerpo o una celda).</summary>
+    public int Index => _steps[^1];
+
+    /// <summary>Misma ruta con otro índice dentro del mismo contenedor.</summary>
+    public BlockPath WithIndex(int index) => new(_steps.SetItem(_steps.Length - 1, index));
+
+    /// <summary>Verdadero si ambas rutas están en el mismo contenedor (el cuerpo o la misma celda).</summary>
+    public bool SameContainer(BlockPath other) =>
+        _steps.Length == other._steps.Length && _steps.AsSpan()[..^1].SequenceEqual(other._steps.AsSpan()[..^1]);
+
+    public bool Equals(BlockPath? other) => other is not null && _steps.AsSpan().SequenceEqual(other._steps.AsSpan());
+
+    public override bool Equals(object? obj) => Equals(obj as BlockPath);
+
+    public override int GetHashCode()
+    {
+        var hash = default(HashCode);
+        foreach (var step in _steps)
+        {
+            hash.Add(step);
+        }
+
+        return hash.ToHashCode();
+    }
+
+    public int CompareTo(BlockPath? other)
+    {
+        if (other is null)
+        {
+            return 1;
+        }
+
+        var common = Math.Min(_steps.Length, other._steps.Length);
+        for (var i = 0; i < common; i++)
+        {
+            if (_steps[i] != other._steps[i])
+            {
+                return _steps[i].CompareTo(other._steps[i]);
+            }
+        }
+
+        return _steps.Length.CompareTo(other._steps.Length);
+    }
+
+    public static bool operator ==(BlockPath? a, BlockPath? b) => a?.Equals(b) ?? b is null;
+
+    public static bool operator !=(BlockPath? a, BlockPath? b) => !(a == b);
+
+    public static bool operator <(BlockPath a, BlockPath b) => a.CompareTo(b) < 0;
+
+    public static bool operator >(BlockPath a, BlockPath b) => a.CompareTo(b) > 0;
+
+    public static bool operator <=(BlockPath a, BlockPath b) => a.CompareTo(b) <= 0;
+
+    public static bool operator >=(BlockPath a, BlockPath b) => a.CompareTo(b) >= 0;
+
+    public override string ToString() => "[" + string.Join(", ", _steps) + "]";
+}
+
+/// <summary>Punto del texto: un párrafo y un desplazamiento en caracteres dentro de su texto plano.</summary>
+public readonly record struct TextPosition(BlockPath Paragraph, int Offset) : IComparable<TextPosition>
+{
+    public int CompareTo(TextPosition other)
+    {
+        var byPath = Paragraph.CompareTo(other.Paragraph);
+        return byPath != 0 ? byPath : Offset.CompareTo(other.Offset);
+    }
+
+    public static bool operator <(TextPosition a, TextPosition b) => a.CompareTo(b) < 0;
+
+    public static bool operator >(TextPosition a, TextPosition b) => a.CompareTo(b) > 0;
+
+    public static bool operator <=(TextPosition a, TextPosition b) => a.CompareTo(b) <= 0;
+
+    public static bool operator >=(TextPosition a, TextPosition b) => a.CompareTo(b) >= 0;
+}
+
+/// <summary>Formato que se activa o desactiva sobre una selección.</summary>
+public enum FormatToggle
+{
+    Bold,
+    Italic,
+    Underline,
+}
+
+/// <summary>
+/// Ediciones del documento. Todas son puras: devuelven un documento nuevo que comparte los nodos sin cambios,
+/// así deshacer es volver al documento anterior. Los fragmentos y párrafos partidos conservan el origen de
+/// los originales para heredar su estilo y sus propiedades no modeladas al guardar.
+/// </summary>
+public static class Editing
+{
+    /// <summary>Bloque en una ruta.</summary>
+    public static Block BlockAt(this Document document, BlockPath path) => Get(document.Blocks, path.Steps.AsSpan());
+
+    /// <summary>Párrafo en una ruta.</summary>
+    public static Paragraph ParagraphAt(this Document document, BlockPath path) => (Paragraph)document.BlockAt(path);
+
+    /// <summary>Sustituye el bloque de una ruta.</summary>
+    public static Document ReplaceAt(this Document document, BlockPath path, Block block) =>
+        document.UpdateContainer(path, blocks => blocks.SetItem(path.Index, block));
+
+    /// <summary>Bloques del contenedor (el cuerpo o una celda) de una ruta.</summary>
+    public static ImmutableArray<Block> ContainerOf(this Document document, BlockPath path)
+    {
+        var blocks = document.Blocks;
+        var steps = path.Steps.AsSpan();
+        while (steps.Length > 1)
+        {
+            blocks = ((Table)blocks[steps[0]]).Rows[steps[1]].Cells[steps[2]].Blocks;
+            steps = steps[3..];
+        }
+
+        return blocks;
+    }
+
+    /// <summary>Rutas de todos los párrafos editables en orden de lectura, entrando en las tablas.</summary>
+    public static IEnumerable<BlockPath> Paragraphs(this Document document) => Paragraphs(document.Blocks, []);
+
+    /// <summary>Primera posición del documento (o <c>null</c> si no tiene párrafos editables).</summary>
+    public static TextPosition? Start(this Document document) =>
+        document.Paragraphs().FirstOrDefault() is { } first ? new TextPosition(first, 0) : null;
+
+    /// <summary>Escribe <paramref name="text"/> en una posición; los saltos de línea crean párrafos nuevos.</summary>
+    public static (Document Document, TextPosition Caret) InsertText(this Document document, TextPosition at, string text)
+    {
+        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (i > 0)
+            {
+                (document, at) = document.SplitParagraph(at);
+            }
+
+            if (lines[i].Length > 0)
+            {
+                var paragraph = document.ParagraphAt(at.Paragraph);
+                var (edited, offset) = Insert(paragraph, at.Offset, lines[i]);
+                document = document.ReplaceAt(at.Paragraph, edited);
+                at = at with { Offset = offset };
+            }
+        }
+
+        return (document, at);
+    }
+
+    /// <summary>Parte un párrafo en dos (tecla Intro); el nuevo hereda estilo y formato.</summary>
+    public static (Document Document, TextPosition Caret) SplitParagraph(this Document document, TextPosition at)
+    {
+        var (left, right) = Split(document.ParagraphAt(at.Paragraph), at.Offset);
+        var path = at.Paragraph;
+        document = document.UpdateContainer(path, blocks => blocks.SetItem(path.Index, left).Insert(path.Index + 1, right));
+        return (document, new TextPosition(path.WithIndex(path.Index + 1), 0));
+    }
+
+    /// <summary>
+    /// Borra el texto entre dos posiciones del mismo contenedor. Si abarca varios párrafos, el primero y el último
+    /// se unen y los bloques intermedios desaparecen.
+    /// </summary>
+    public static (Document Document, TextPosition Caret) Delete(this Document document, TextPosition from, TextPosition to)
+    {
+        if (from > to)
+        {
+            (from, to) = (to, from);
+        }
+
+        if (!from.Paragraph.SameContainer(to.Paragraph))
+        {
+            throw new ArgumentException("Solo se borra dentro del mismo contenedor (el cuerpo o una celda).", nameof(to));
+        }
+
+        if (from.Paragraph == to.Paragraph)
+        {
+            var paragraph = document.ParagraphAt(from.Paragraph);
+            return (document.ReplaceAt(from.Paragraph, DeleteRange(paragraph, from.Offset, to.Offset)), from);
+        }
+
+        var first = DeleteRange(document.ParagraphAt(from.Paragraph), from.Offset, int.MaxValue);
+        var last = document.BlockAt(to.Paragraph) is Paragraph end ? DeleteRange(end, 0, to.Offset) : null;
+        var merged = last is null ? first : first with { Inlines = first.Inlines.AddRange(last.Inlines) };
+        var (a, b) = (from.Paragraph.Index, to.Paragraph.Index);
+        document = document.UpdateContainer(from.Paragraph, blocks => blocks.RemoveRange(a + 1, b - a).SetItem(a, merged));
+        return (document, from);
+    }
+
+    /// <summary>Borra hacia atrás (Retroceso): un carácter o, al principio de un párrafo, lo une con el anterior.</summary>
+    public static (Document Document, TextPosition Caret) Backspace(this Document document, TextPosition at)
+    {
+        if (at.Offset > 0)
+        {
+            return document.Delete(at with { Offset = at.Offset - 1 }, at);
+        }
+
+        if (at.Paragraph.Index == 0 || document.ContainerOf(at.Paragraph)[at.Paragraph.Index - 1] is not Paragraph previous)
+        {
+            return (document, at);
+        }
+
+        var start = new TextPosition(at.Paragraph.WithIndex(at.Paragraph.Index - 1), previous.PlainText.Length);
+        return document.Delete(start, at);
+    }
+
+    /// <summary>Borra hacia delante (Supr): un carácter o, al final de un párrafo, lo une con el siguiente.</summary>
+    public static (Document Document, TextPosition Caret) DeleteForward(this Document document, TextPosition at)
+    {
+        var length = document.ParagraphAt(at.Paragraph).PlainText.Length;
+        if (at.Offset < length)
+        {
+            return document.Delete(at, at with { Offset = at.Offset + 1 });
+        }
+
+        var container = document.ContainerOf(at.Paragraph);
+        var next = at.Paragraph.Index + 1;
+        return next < container.Length && container[next] is Paragraph
+            ? document.Delete(at, new TextPosition(at.Paragraph.WithIndex(next), 0))
+            : (document, at);
+    }
+
+    /// <summary>
+    /// Activa un formato en el texto entre dos posiciones del mismo contenedor o, si todo el texto ya lo tenía,
+    /// lo desactiva.
+    /// </summary>
+    public static Document ToggleFormat(this Document document, TextPosition from, TextPosition to, FormatToggle format)
+    {
+        if (from > to)
+        {
+            (from, to) = (to, from);
+        }
+
+        if (from == to || !from.Paragraph.SameContainer(to.Paragraph))
+        {
+            return document;
+        }
+
+        var spans = new List<(BlockPath Path, int Start, int End)>();
+        for (var i = from.Paragraph.Index; i <= to.Paragraph.Index; i++)
+        {
+            var path = from.Paragraph.WithIndex(i);
+            if (document.BlockAt(path) is Paragraph paragraph)
+            {
+                spans.Add((path, i == from.Paragraph.Index ? from.Offset : 0, i == to.Paragraph.Index ? to.Offset : paragraph.PlainText.Length));
+            }
+        }
+
+        var allSet = spans.All(s => RunsIn(document.ParagraphAt(s.Path), s.Start, s.End).All(r => Has(r.Format, format)));
+        foreach (var (path, start, end) in spans)
+        {
+            document = document.ReplaceAt(path, Restyle(document.ParagraphAt(path), start, end, f => Set(f, format, !allSet)));
+        }
+
+        return document;
+    }
+
+    /// <summary>Texto plano entre dos posiciones del mismo contenedor, con un salto de línea entre párrafos.</summary>
+    public static string TextBetween(this Document document, TextPosition from, TextPosition to)
+    {
+        if (from > to)
+        {
+            (from, to) = (to, from);
+        }
+
+        if (!from.Paragraph.SameContainer(to.Paragraph))
+        {
+            return string.Empty;
+        }
+
+        var text = new StringBuilder();
+        for (var i = from.Paragraph.Index; i <= to.Paragraph.Index; i++)
+        {
+            var plain = document.BlockAt(from.Paragraph.WithIndex(i)).PlainText;
+            var start = i == from.Paragraph.Index ? Math.Min(from.Offset, plain.Length) : 0;
+            var end = i == to.Paragraph.Index ? Math.Min(to.Offset, plain.Length) : plain.Length;
+            text.Append(plain, start, Math.Max(end - start, 0));
+            if (i < to.Paragraph.Index)
+            {
+                text.Append('\n');
+            }
+        }
+
+        return text.ToString();
+    }
+
+    private static Block Get(ImmutableArray<Block> blocks, ReadOnlySpan<int> steps) =>
+        steps.Length == 1 ? blocks[steps[0]] : Get(((Table)blocks[steps[0]]).Rows[steps[1]].Cells[steps[2]].Blocks, steps[3..]);
+
+    private static Document UpdateContainer(this Document document, BlockPath path, Func<ImmutableArray<Block>, ImmutableArray<Block>> update) =>
+        document with { Blocks = Update(document.Blocks, path.Steps.AsSpan()[..^1], update) };
+
+    private static ImmutableArray<Block> Update(ImmutableArray<Block> blocks, ReadOnlySpan<int> container, Func<ImmutableArray<Block>, ImmutableArray<Block>> update)
+    {
+        if (container.IsEmpty)
+        {
+            return update(blocks);
+        }
+
+        var table = (Table)blocks[container[0]];
+        var cell = table.Rows[container[1]].Cells[container[2]];
+        var edited = cell with { Blocks = Update(cell.Blocks, container[3..], update) };
+        return blocks.SetItem(container[0], table.ReplaceCell(container[1], container[2], edited));
+    }
+
+    private static IEnumerable<BlockPath> Paragraphs(ImmutableArray<Block> blocks, ImmutableArray<int> prefix)
+    {
+        for (var i = 0; i < blocks.Length; i++)
+        {
+            switch (blocks[i])
+            {
+                case Paragraph:
+                    yield return new BlockPath(prefix.Add(i));
+                    break;
+                case Table table:
+                    for (var r = 0; r < table.Rows.Length; r++)
+                    {
+                        for (var c = 0; c < table.Rows[r].Cells.Length; c++)
+                        {
+                            foreach (var path in Paragraphs(table.Rows[r].Cells[c].Blocks, [.. prefix, i, r, c]))
+                            {
+                                yield return path;
+                            }
+                        }
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    /// <summary>Inserta texto en el fragmento que contiene la posición, o en uno nuevo con el formato del anterior.</summary>
+    private static (Paragraph Paragraph, int Offset) Insert(Paragraph paragraph, int offset, string text)
+    {
+        var position = 0;
+        var insertAt = paragraph.Inlines.Length;
+        TextRun? previous = null;
+        for (var i = 0; i < paragraph.Inlines.Length; i++)
+        {
+            var inline = paragraph.Inlines[i];
+            var length = inline.PlainText.Length;
+            if (inline is TextRun run && offset >= position && offset <= position + length)
+            {
+                return (paragraph.ReplaceInline(i, run with { Text = run.Text.Insert(offset - position, text) }), offset + text.Length);
+            }
+
+            if (length > 0 && offset < position + length)
+            {
+                // Antes de un elemento conservado con texto o, si la posición cae dentro, justo después.
+                (insertAt, offset) = offset > position ? (i + 1, position + length) : (i, offset);
+                break;
+            }
+
+            previous = inline as TextRun ?? previous;
+            position += length;
+            insertAt = i + 1;
+        }
+
+        // El fragmento nuevo copia el anterior (o el primero del párrafo) para heredar su formato.
+        var template = previous ?? paragraph.Inlines.OfType<TextRun>().FirstOrDefault();
+        var created = template is null ? new TextRun(text) : template with { Text = text };
+        return (paragraph with { Inlines = paragraph.Inlines.Insert(insertAt, created) }, offset + text.Length);
+    }
+
+    private static (Paragraph Left, Paragraph Right) Split(Paragraph paragraph, int offset)
+    {
+        var left = ImmutableArray.CreateBuilder<Inline>();
+        var right = ImmutableArray.CreateBuilder<Inline>();
+        var position = 0;
+        foreach (var inline in paragraph.Inlines)
+        {
+            var length = inline.PlainText.Length;
+            if (position + length < offset || (position + length == offset && offset > 0))
+            {
+                left.Add(inline);
+            }
+            else if (position >= offset)
+            {
+                right.Add(inline);
+            }
+            else if (inline is TextRun run)
+            {
+                var cut = offset - position;
+                left.Add(run with { Text = run.Text[..cut] });
+                right.Add(run with { Text = run.Text[cut..] });
+            }
+            else
+            {
+                left.Add(inline); // Un elemento conservado no se parte.
+            }
+
+            position += length;
+        }
+
+        // Una mitad sin texto conserva un fragmento vacío con el formato vecino, para escribir con él.
+        if (!left.OfType<TextRun>().Any() && right.OfType<TextRun>().FirstOrDefault() is { } firstRight)
+        {
+            left.Add(firstRight with { Text = string.Empty });
+        }
+
+        if (!right.OfType<TextRun>().Any() && left.OfType<TextRun>().LastOrDefault() is { } lastLeft)
+        {
+            right.Insert(0, lastLeft with { Text = string.Empty });
+        }
+
+        return (paragraph with { Inlines = left.ToImmutable() }, paragraph with { Inlines = right.ToImmutable() });
+    }
+
+    private static Paragraph DeleteRange(Paragraph paragraph, int start, int end)
+    {
+        var inlines = ImmutableArray.CreateBuilder<Inline>();
+        var position = 0;
+        TextRun? emptied = null;
+        foreach (var inline in paragraph.Inlines)
+        {
+            var length = inline.PlainText.Length;
+            var (from, to) = (Math.Max(start, position), Math.Min(end, position + length));
+            if (to <= from)
+            {
+                inlines.Add(inline); // No se toca (incluye marcas y fotos sin texto en los bordes).
+            }
+            else if (inline is TextRun run)
+            {
+                var text = run.Text.Remove(from - position, to - from);
+                if (text.Length > 0)
+                {
+                    inlines.Add(run with { Text = text });
+                }
+                else
+                {
+                    emptied ??= run with { Text = string.Empty };
+                }
+            }
+
+            // Un elemento conservado que se solapa con lo borrado desaparece entero.
+            position += length;
+        }
+
+        if (emptied is not null && !inlines.OfType<TextRun>().Any())
+        {
+            inlines.Add(emptied);
+        }
+
+        return paragraph with { Inlines = inlines.ToImmutable() };
+    }
+
+    private static IEnumerable<TextRun> RunsIn(Paragraph paragraph, int start, int end)
+    {
+        var position = 0;
+        foreach (var inline in paragraph.Inlines)
+        {
+            var length = inline.PlainText.Length;
+            if (inline is TextRun run && position < end && position + length > start)
+            {
+                yield return run;
+            }
+
+            position += length;
+        }
+    }
+
+    /// <summary>Aplica un cambio de formato al texto entre dos desplazamientos, partiendo los fragmentos de los bordes.</summary>
+    private static Paragraph Restyle(Paragraph paragraph, int start, int end, Func<RunFormat, RunFormat> change)
+    {
+        var inlines = ImmutableArray.CreateBuilder<Inline>();
+        var position = 0;
+        foreach (var inline in paragraph.Inlines)
+        {
+            var length = inline.PlainText.Length;
+            if (inline is not TextRun run || position >= end || position + length <= start)
+            {
+                inlines.Add(inline);
+            }
+            else
+            {
+                var (from, to) = (Math.Max(start, position) - position, Math.Min(end, position + length) - position);
+                if (from > 0)
+                {
+                    inlines.Add(run with { Text = run.Text[..from] });
+                }
+
+                inlines.Add(run with { Text = run.Text[from..to], Format = change(run.Format) });
+                if (to < length)
+                {
+                    inlines.Add(run with { Text = run.Text[to..] });
+                }
+            }
+
+            position += length;
+        }
+
+        return paragraph with { Inlines = inlines.ToImmutable() };
+    }
+
+    private static bool Has(RunFormat format, FormatToggle toggle) => toggle switch
+    {
+        FormatToggle.Bold => format.Bold,
+        FormatToggle.Italic => format.Italic,
+        _ => format.Underline,
+    };
+
+    private static RunFormat Set(RunFormat format, FormatToggle toggle, bool value) => toggle switch
+    {
+        FormatToggle.Bold => format with { Bold = value },
+        FormatToggle.Italic => format with { Italic = value },
+        _ => format with { Underline = value },
+    };
+}
