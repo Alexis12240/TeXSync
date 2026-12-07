@@ -18,11 +18,14 @@ public sealed record Table(string? StyleId, ImmutableArray<Length> Grid, BorderS
     /// <summary>Sangría desde el margen izquierdo; puede ser negativa (la tabla sale del margen). Aún no se edita.</summary>
     public Length Indent { get; init; }
 
+    /// <summary>Alineación de la tabla entre los márgenes (izquierda, centro o derecha). Aún no se edita.</summary>
+    public ParagraphAlignment Alignment { get; init; }
+
     protected override ulong ContentFingerprint
     {
         get
         {
-            var hash = new Fnv64().Add("tbl").Add(StyleId).Add((ulong)Indent.Emu).Add((ulong)Grid.Length);
+            var hash = new Fnv64().Add("tbl").Add(StyleId).Add((ulong)Indent.Emu).Add((ulong)Alignment).Add((ulong)Grid.Length);
             foreach (var column in Grid)
             {
                 hash = hash.Add((ulong)column.Emu);
@@ -102,11 +105,14 @@ public sealed record TableCell(ImmutableArray<Block> Blocks, int GridSpan = 1, V
     /// <summary>Posición vertical del contenido cuando la celda es más alta que él. Aún no se edita.</summary>
     public CellAlignment VerticalAlignment { get; init; }
 
+    /// <summary>Color de fondo en RGB hexadecimal; <c>null</c> si no tiene. Aún no se edita.</summary>
+    public string? Shading { get; init; }
+
     protected override ulong ContentFingerprint
     {
         get
         {
-            var hash = new Fnv64().Add("tc").Add((ulong)GridSpan).Add((ulong)Merge).Add((ulong)VerticalAlignment);
+            var hash = new Fnv64().Add("tc").Add((ulong)GridSpan).Add((ulong)Merge).Add((ulong)VerticalAlignment).Add(Shading);
             hash = Borders.AddTo(hash);
             foreach (var block in Blocks)
             {

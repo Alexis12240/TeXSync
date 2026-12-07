@@ -558,7 +558,13 @@ internal sealed class PageLayout
     {
         var columns = Columns(table, width);
         var borders = _document.Styles.BordersOf(table);
-        var indent = Units.Dip(table.Indent);
+        var total = columns.Sum();
+        var indent = table.Alignment switch
+        {
+            ParagraphAlignment.Center => (width - total) / 2,
+            ParagraphAlignment.Right => width - total,
+            _ => Units.Dip(table.Indent),
+        };
 
         // Primero el contenido de cada celda, para conocer el alto de las filas.
         var rows = new List<List<LaidOutCell>>();
@@ -615,6 +621,12 @@ internal sealed class PageLayout
                     CellAlignment.Bottom => box - cell.Height,
                     _ => 0,
                 };
+                // El fondo va primero; el de una celda combinada cubre todas sus filas (las que la continúan no pintan).
+                if (cell.Cell.Merge != VerticalMerge.Continue && Units.Brush(cell.Cell.Shading) is { } fill)
+                {
+                    primitives.Add(new FillPrimitive(new Rect(cx, 0, w, box), fill));
+                }
+
                 var offset = new Vector(cx + CellPadding, Math.Max(top, 0));
                 foreach (var item in cell.Items)
                 {

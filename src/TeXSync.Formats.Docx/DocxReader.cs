@@ -720,6 +720,7 @@ internal sealed class DocxReader
         string? styleId = null;
         var borders = default(BorderSet);
         var indent = Length.Zero;
+        var tableAlignment = ParagraphAlignment.Left;
         var columns = ImmutableArray<Length>.Empty;
         var rows = ImmutableArray.CreateBuilder<TableRow>();
         var text = new StringBuilder();
@@ -746,6 +747,13 @@ internal sealed class DocxReader
                 {
                     indent = Measures.Twips(indentation.Width?.InnerText) ?? Length.Zero;
                 }
+
+                tableAlignment = tblPr.TableJustification?.Val?.InnerText switch
+                {
+                    "center" => ParagraphAlignment.Center,
+                    "right" or "end" => ParagraphAlignment.Right,
+                    _ => ParagraphAlignment.Left,
+                };
             }
             else if (IsWord("tblGrid") && grid is null && rows.Count == 0)
             {
@@ -776,7 +784,7 @@ internal sealed class DocxReader
             return Register(new PreservedBlock("tbl", text.ToString().TrimEnd('\n')) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, end));
         }
 
-        var table = new Table(styleId, columns, borders, rows.ToImmutable()) { Wrapper = wrapper, Indent = indent };
+        var table = new Table(styleId, columns, borders, rows.ToImmutable()) { Wrapper = wrapper, Indent = indent, Alignment = tableAlignment };
         return Register(table, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
@@ -903,6 +911,7 @@ internal sealed class DocxReader
         var merge = VerticalMerge.None;
         var borders = default(BorderSet);
         var alignment = CellAlignment.Top;
+        string? shading = null;
 
         while (_reader.NodeType != XmlNodeType.Element && !(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
         {
@@ -927,13 +936,16 @@ internal sealed class DocxReader
                 "bottom" => CellAlignment.Bottom,
                 _ => CellAlignment.Top,
             };
+
+            // Con color del tema, w:fill guarda el RGB ya calculado.
+            shading = tcPr.Shading?.Fill?.InnerText is { Length: 6 } fill && !fill.Equals("auto", StringComparison.OrdinalIgnoreCase) ? fill : null;
         }
 
         var blocks = ReadBlocks(depth, ref previous, body: false);
         var closeStart = previous;
         _reader.Read();
         var end = Position();
-        return Register(new TableCell(blocks, span, merge, borders) { Wrapper = wrapper, VerticalAlignment = alignment }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
+        return Register(new TableCell(blocks, span, merge, borders) { Wrapper = wrapper, VerticalAlignment = alignment, Shading = shading }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
             Scope = scope,

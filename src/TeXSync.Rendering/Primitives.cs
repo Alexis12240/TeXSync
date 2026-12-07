@@ -149,6 +149,16 @@ internal sealed record GroupPrimitive(ImmutableArray<Primitive> Items, Rect Box)
     }
 }
 
+/// <summary>Fondo de color (sombreado de una celda).</summary>
+internal sealed record FillPrimitive(Rect Box, IBrush Brush) : Primitive
+{
+    public override Rect Bounds => Box;
+
+    public override Primitive Offset(Vector by) => this with { Box = Box.Translate(by) };
+
+    public override void Draw(DrawingContext context) => context.FillRectangle(Brush, Box);
+}
+
 /// <summary>Borde de tabla o celda.</summary>
 internal sealed record LinePrimitive(Point From, Point To, Border Border) : Primitive
 {
