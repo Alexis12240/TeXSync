@@ -293,6 +293,9 @@ internal sealed class DocumentEditor
     /// <summary>Alinea los párrafos de la selección o el del cursor.</summary>
     public void SetAlignment(ParagraphAlignment alignment) => ChangeParagraphs((d, from, to) => d.SetAlignment(from, to, alignment));
 
+    /// <summary>Cambia el espaciado o la sangría de los párrafos de la selección o del cursor.</summary>
+    public void FormatParagraphs(Func<ParagraphStyle, ParagraphFormat, ParagraphFormat> change) => ChangeParagraphs((d, from, to) => d.FormatParagraphs(from, to, change));
+
     /// <summary>Aplica un estilo de párrafo a los párrafos de la selección o al del cursor.</summary>
     public void SetStyle(string? styleId) => ChangeParagraphs((d, from, to) => d.SetStyle(from, to, styleId));
 
@@ -310,7 +313,7 @@ internal sealed class DocumentEditor
         : null;
 
     /// <summary>Estilo resuelto del párrafo del cursor.</summary>
-    public ParagraphStyle? CurrentParagraphStyle => Caret is { } caret ? Document.Styles.Resolve(Document.ParagraphAt(caret.Paragraph).StyleId) : null;
+    public ParagraphStyle? CurrentParagraphStyle => Caret is { } caret ? Document.Styles.Resolve(Document.ParagraphAt(caret.Paragraph)) : null;
 
     /// <param name="pending">Cambio del formato pendiente cuando no hay selección.</param>
     private void Restyle(Func<Document, Func<TextPosition, TextPosition, Document>> change, Func<RunFormat, RunFormat> pending)

@@ -40,6 +40,15 @@ public sealed record ParagraphStyle(
     /// <summary>Orden en la galería (<c>w:uiPriority</c>); menor va antes.</summary>
     public int Priority { get; init; } = 99;
 
+    /// <summary>Sangría izquierda.</summary>
+    public double LeftIndent { get; init; }
+
+    /// <summary>Sangría derecha.</summary>
+    public double RightIndent { get; init; }
+
+    /// <summary>Sangría de la primera línea respecto a la izquierda; negativa = francesa.</summary>
+    public double FirstLineIndent { get; init; }
+
     /// <summary>Lo que aplica Word cuando el documento no define estilos.</summary>
     public static ParagraphStyle Default { get; } =
         new(null, null, null, 10, false, false, null, null, ParagraphAlignment.Left, 0, 0, 1, null);
@@ -57,6 +66,9 @@ public sealed record StyleSheet(
     /// <summary>Estilo efectivo de un párrafo: el suyo o, si no existe, el estilo por defecto.</summary>
     public ParagraphStyle Resolve(string? styleId) =>
         styleId is not null && Paragraphs.TryGetValue(styleId, out var style) ? style : DefaultParagraph;
+
+    /// <summary>Formato efectivo de un párrafo: su estilo con el espaciado y la sangría directos encima.</summary>
+    public ParagraphStyle Resolve(Paragraph paragraph) => paragraph.Format.Over(Resolve(paragraph.StyleId));
 
     /// <summary>
     /// Estilos de la galería, en el orden de Word: los rápidos visibles o, si el documento no marca ninguno, el

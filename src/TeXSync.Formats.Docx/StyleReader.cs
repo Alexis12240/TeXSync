@@ -122,6 +122,17 @@ internal static partial class StyleReader
                 };
             }
 
+            if (paragraph.GetFirstChild<W.Indentation>() is { } ind)
+            {
+                var indent = Indent(ind.Left?.Value ?? ind.Start?.Value, ind.Right?.Value ?? ind.End?.Value, ind.FirstLine?.Value, ind.Hanging?.Value);
+                props = props with
+                {
+                    Left = indent.Left ?? props.Left,
+                    Right = indent.Right ?? props.Right,
+                    First = indent.FirstLine ?? props.First,
+                };
+            }
+
             if (paragraph.GetFirstChild<W.Justification>()?.Val?.InnerText is { } jc)
             {
                 props = props with { Alignment = Alignment(jc) ?? props.Alignment };
@@ -201,6 +212,38 @@ internal static partial class StyleReader
         return (major, minor);
     }
 
+    /// <summary>
+    /// Sangrías de <c>w:ind</c> en puntos. La francesa (<c>hanging</c>) manda sobre la de primera línea y se
+    /// devuelve como primera línea negativa.
+    /// </summary>
+    public static (double? Left, double? Right, double? FirstLine) Indent(string? left, string? right, string? firstLine, string? hanging)
+    {
+        var hang = Measures.Twips(hanging)?.Points;
+        return (Measures.Twips(left)?.Points, Measures.Twips(right)?.Points, hang is { } h ? -h : Measures.Twips(firstLine)?.Points);
+    }
+
+    /// <summary>
+    /// Espaciado directo de <c>w:spacing</c> en puntos. El interlineado <c>auto</c> es proporcional (240 =
+    /// sencillo) y el <c>exact</c> o <c>atLeast</c> es una altura fija.
+    /// </summary>
+    public static (double? Before, double? After, double? LineSpacing, double? Exact) Spacing(string? before, string? after, string? line, string? lineRule)
+    {
+        double? multiple = null, exact = null;
+        if (Measures.Integer(line) is { } value)
+        {
+            if (lineRule is "exact" or "atLeast")
+            {
+                exact = value / 20.0;
+            }
+            else
+            {
+                multiple = value / 240.0;
+            }
+        }
+
+        return (Measures.Twips(before)?.Points, Measures.Twips(after)?.Points, multiple, exact);
+    }
+
     private static bool? Toggle(W.OnOffType? element) =>
         element is null ? null : element.Val?.InnerText is null or "1" or "true" or "on";
 
@@ -234,7 +277,10 @@ internal static partial class StyleReader
         double Before,
         double After,
         long? Line,
-        string? LineRule)
+        string? LineRule,
+        double Left = 0,
+        double Right = 0,
+        double First = 0)
     {
         public static Props Empty { get; } = new(null, null, false, false, null, null, ParagraphAlignment.Left, 0, 0, null, null);
 
@@ -248,7 +294,12 @@ internal static partial class StyleReader
 
             var exact = Line is { } line && LineRule is "exact" or "atLeast" ? line / 20.0 : (double?)null;
             var multiple = Line is { } l && exact is null ? l / 240.0 : 1;
-            return new ParagraphStyle(id, name, Font, Size ?? 10, Bold, Italic, Color, heading, Alignment, Before, After, multiple, exact);
+            return new ParagraphStyle(id, name, Font, Size ?? 10, Bold, Italic, Color, heading, Alignment, Before, After, multiple, exact)
+            {
+                LeftIndent = Left,
+                RightIndent = Right,
+                FirstLineIndent = First,
+            };
         }
     }
 }

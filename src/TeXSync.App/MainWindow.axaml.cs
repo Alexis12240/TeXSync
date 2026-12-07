@@ -90,6 +90,7 @@ public sealed partial class MainWindow : Window
         }
 
         BuildLayoutMenus();
+        BuildParagraphControls();
         foreach (var theme in AppTheme.All)
         {
             ThemeButtons.Children.Add(ThemeButton(theme));
@@ -182,6 +183,7 @@ public sealed partial class MainWindow : Window
             CutButton.IsEnabled = CopyButton.IsEnabled = Pages.HasSelection;
             UndoButton.IsEnabled = Pages.CanUndo;
             RedoButton.IsEnabled = Pages.CanRedo;
+            SyncParagraphControls(Pages.CurrentParagraphStyle);
             if (Pages.CurrentFormat is not { } format || Pages.CurrentParagraphStyle is not { } style)
             {
                 return;

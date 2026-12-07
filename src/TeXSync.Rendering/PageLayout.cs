@@ -102,7 +102,7 @@ internal sealed class PageLayout
             if (block is Paragraph paragraph && (exclusions.Exists(e => e.Box.Bottom + WrapDistance > y)
                 || paragraph.Inlines.Any(i => i is Image { Floating: { } f } && Wraps(f.Wrap))))
             {
-                var before = empty ? 0 : Units.FromPoints(_document.Styles.Resolve(paragraph.StyleId).SpaceBefore);
+                var before = empty ? 0 : Units.FromPoints(_document.Styles.Resolve(paragraph).SpaceBefore);
                 chunks = LayoutAround(paragraph, page, content, y + before, exclusions);
             }
             else
@@ -442,7 +442,7 @@ internal sealed class PageLayout
     /// </param>
     private void LayoutParagraph(Paragraph paragraph, double width, List<Chunk> chunks, Func<double, double, Band>? band = null)
     {
-        var style = _document.Styles.Resolve(paragraph.StyleId);
+        var style = _document.Styles.Resolve(paragraph);
         var alignment = paragraph.Alignment ?? style.Alignment;
         if (style.SpaceBefore > 0)
         {
@@ -773,6 +773,11 @@ internal sealed class PageLayout
         private readonly double _size = Units.FromPoints(style.FontSize);
         private readonly IBrush _foreground = Units.Brush(style.Color) ?? Brushes.Black;
         private readonly FontFamily _family = new(style.FontFamily ?? DefaultFont);
+        private readonly double _left = Units.FromPoints(style.LeftIndent);
+        private readonly double _first = Units.FromPoints(style.FirstLineIndent);
+
+        /// <summary>Ancho del texto entre las sangrías izquierda y derecha.</summary>
+        private readonly double _body = Math.Max(width - Units.FromPoints(style.LeftIndent) - Units.FromPoints(style.RightIndent), 1);
 
         /// <summary>
         /// Objeto en línea (imagen o cuadro de texto) en la posición <see cref="Position"/> del texto acumulado.
@@ -801,7 +806,7 @@ internal sealed class PageLayout
             }
 
             var air = _size * 0.3;
-            var line = new Size(Math.Max(size.Width, width - 1), size.Height + (2 * air));
+            var line = new Size(Math.Max(size.Width, _body - _first - 1), size.Height + (2 * air));
             AppendObject(0, line, box => new EquationPrimitive(formula, box, _size, Math.Max((box.Width - size.Width) / 2, 0), air, inline), ascent + air);
         }
 
@@ -857,41 +862,63 @@ internal sealed class PageLayout
         {
             var text = _text.ToString();
             ImmutableArray<(int Position, int Length)> objects = [.. _objects.Select(o => (o.Position, o.Length))];
-            if (Band is null)
+            if (Band is null && _first == 0)
             {
-                foreach (var line in Layout(text, 0, width).TextLines)
+                foreach (var line in Layout(text, 0, _body).TextLines)
                 {
-                    AddLine(chunks, line, 0, 0, width, objects);
+                    AddLine(chunks, line, 0, _left, _body, objects);
                 }
             }
             else
             {
-                FlushAround(chunks, text, objects);
+                FlushByLine(chunks, text, objects);
             }
         }
 
         /// <summary>
-        /// Maqueta línea a línea, cada una con el ancho libre a su altura: el texto rodea los objetos flotantes.
-        /// Cada línea sale de maquetar el resto del texto con ese ancho y quedarse con la primera.
+        /// Maqueta línea a línea, cada una con su caja: la primera con su sangría y, si algo flota, el ancho libre
+        /// a su altura (el texto rodea los objetos flotantes). Cada línea sale de maquetar el resto del texto con
+        /// ese ancho y quedarse con la primera.
         /// </summary>
-        private void FlushAround(List<Chunk> chunks, string text, ImmutableArray<(int Position, int Length)> objects)
+        private void FlushByLine(List<Chunk> chunks, string text, ImmutableArray<(int Position, int Length)> objects)
         {
             var offset = 0;
+            var first = true;
             var estimate = double.IsNaN(LineHeight()) ? _size * 1.2 : LineHeight();
             for (var guard = 0; guard < 100_000; guard++)
             {
-                var band = Band!(estimate);
-                if (band.Down > 0)
+                var (left, boxWidth) = first ? (_left + _first, Math.Max(_body - _first, 1)) : (_left, _body);
+                if (Band is not null)
                 {
-                    chunks.Add(new Chunk(band.Down, [], [])); // Baja la línea por debajo del objeto.
-                    continue;
+                    var band = Band(estimate);
+                    if (band.Down > 0)
+                    {
+                        chunks.Add(new Chunk(band.Down, [], [])); // Baja la línea por debajo del objeto.
+                        continue;
+                    }
+
+                    var right = Math.Min(left + boxWidth, band.Left + band.Width);
+                    left = Math.Max(left, band.Left);
+                    boxWidth = Math.Max(right - left, 1);
                 }
 
-                var lines = Layout(text, offset, band.Width).TextLines;
+                var lines = Layout(text, offset, boxWidth).TextLines;
+                if (Band is null && !first)
+                {
+                    // Sin nada flotante, las líneas tras la primera comparten caja: se añaden de una vez.
+                    foreach (var rest in lines)
+                    {
+                        AddLine(chunks, rest, offset, left, boxWidth, objects);
+                    }
+
+                    return;
+                }
+
                 var line = lines[0];
-                AddLine(chunks, line, offset, band.Left, band.Width, objects);
+                AddLine(chunks, line, offset, left, boxWidth, objects);
                 offset += line.Length;
                 estimate = line.Height;
+                first = false;
                 if (lines.Count == 1 || line.Length == 0 || offset >= text.Length)
                 {
                     return;

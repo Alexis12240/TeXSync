@@ -378,6 +378,13 @@ public static class Editing
         document.ChangeParagraphs(from, to, paragraph => paragraph with { Alignment = alignment });
 
     /// <summary>
+    /// Cambia el espaciado o la sangría directos de los párrafos entre dos posiciones. <paramref name="change"/>
+    /// recibe el formato efectivo de cada párrafo (estilo y directo) y su formato directo actual.
+    /// </summary>
+    public static Document FormatParagraphs(this Document document, TextPosition from, TextPosition to, Func<ParagraphStyle, ParagraphFormat, ParagraphFormat> change) =>
+        document.ChangeParagraphs(from, to, paragraph => paragraph with { Format = change(document.Styles.Resolve(paragraph), paragraph.Format) });
+
+    /// <summary>
     /// Cambia la página (márgenes, orientación, tamaño) de las secciones que abarca la selección, o de la del
     /// cursor, como los menús de Disposición de Word.
     /// </summary>

@@ -352,7 +352,7 @@ internal sealed class DocxReader
         if (_reader.IsEmptyElement)
         {
             _reader.Read();
-            return Register(new Paragraph(null, []) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, Position()) with { Snapshot = new ParagraphSnapshot(null, null) });
+            return Register(new Paragraph(null, []) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, Position()) with { Snapshot = ParagraphSnapshot.Empty });
         }
 
         var depth = _reader.Depth;
@@ -363,6 +363,7 @@ internal sealed class DocxReader
         Range? properties = null;
         string? styleId = null;
         ParagraphAlignment? alignment = null;
+        var format = ParagraphFormat.None;
         Section? section = null;
         var inlines = ImmutableArray.CreateBuilder<Inline>();
 
@@ -377,7 +378,7 @@ internal sealed class DocxReader
             var childStart = Position();
             if (IsWord("pPr") && properties is null && inlines.Count == 0)
             {
-                (styleId, alignment, section) = ReadParagraphProperties();
+                (styleId, alignment, format, section) = ReadParagraphProperties();
                 properties = childStart..Position();
                 headerEnd = Position();
             }
@@ -393,11 +394,11 @@ internal sealed class DocxReader
         _reader.Read();
         var end = Position();
         MarkFields(inlines);
-        var paragraph = new Paragraph(styleId, inlines.ToImmutable()) { Alignment = alignment, Section = section, Wrapper = wrapper };
+        var paragraph = new Paragraph(styleId, inlines.ToImmutable()) { Alignment = alignment, Format = format, Section = section, Wrapper = wrapper };
         return Register(paragraph, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
-            Snapshot = new ParagraphSnapshot(styleId, alignment),
+            Snapshot = new ParagraphSnapshot(styleId, alignment, format),
         });
     }
 
@@ -1077,16 +1078,17 @@ internal sealed class DocxReader
         return (page, headers, kind, range, scope);
     }
 
-    private (string? Style, ParagraphAlignment? Alignment, Section? Section) ReadParagraphProperties()
+    private (string? Style, ParagraphAlignment? Alignment, ParagraphFormat Format, Section? Section) ReadParagraphProperties()
     {
         string? style = null;
         ParagraphAlignment? alignment = null;
+        var format = ParagraphFormat.None;
         Section? section = null;
         var depth = _reader.Depth;
         if (_reader.IsEmptyElement)
         {
             _reader.Read();
-            return (null, null, null);
+            return (null, null, format, null);
         }
 
         _reader.Read();
@@ -1120,14 +1122,27 @@ internal sealed class DocxReader
                 {
                     alignment = StyleReader.Alignment(jc);
                 }
+                else if (IsWord("spacing"))
+                {
+                    var (before, after, line, exact) = StyleReader.Spacing(WordAttribute("before"), WordAttribute("after"), WordAttribute("line"), WordAttribute("lineRule"));
+                    format = format with { SpaceBefore = before, SpaceAfter = after, LineSpacing = line, ExactLineHeight = exact };
+                }
+                else if (IsWord("ind"))
+                {
+                    var (left, right, first) = StyleReader.Indent(
+                        WordAttribute("left") ?? WordAttribute("start"), WordAttribute("right") ?? WordAttribute("end"), WordAttribute("firstLine"), WordAttribute("hanging"));
+                    format = format with { LeftIndent = left, RightIndent = right, FirstLineIndent = first };
+                }
             }
 
             _reader.Read();
         }
 
         _reader.Read();
-        return (style, alignment, section);
+        return (style, alignment, format, section);
     }
+
+    private string? WordAttribute(string localName) => _reader.GetAttribute(localName, WordNames.Main);
 
     private RunFormat ReadRunFormat()
     {

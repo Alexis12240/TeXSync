@@ -265,6 +265,18 @@
                 <ToggleButton x:Name="JustifyButton" Classes="ribbon" ToolTip.Tip="Justificar">
                   <TextBlock Classes="icon" Text="&#xe235;" />
                 </ToggleButton>
+                <Button x:Name="DecreaseIndentButton" Classes="ribbon" Margin="8,0,0,0" ToolTip.Tip="Disminuir sangría">
+                  <TextBlock Classes="icon" Text="&#xe23d;" />
+                </Button>
+                <Button x:Name="IncreaseIndentButton" Classes="ribbon" ToolTip.Tip="Aumentar sangría">
+                  <TextBlock Classes="icon" Text="&#xe23e;" />
+                </Button>
+                <Button x:Name="LineSpacingButton" Classes="ribbon" ToolTip.Tip="Espaciado entre líneas y párrafos">
+                  <StackPanel Orientation="Horizontal" Spacing="2">
+                    <TextBlock Classes="icon" Text="&#xe240;" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
               </StackPanel>
             </DockPanel>
             <Rectangle Classes="separator" />
@@ -389,18 +401,21 @@
             <Rectangle Classes="separator" />
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Párrafo" />
-              <Grid ColumnDefinitions="Auto,Auto,16,Auto,Auto" RowDefinitions="Auto,Auto,Auto" VerticalAlignment="Center" IsEnabled="False"
-                    ToolTip.Tip="Sangría y espaciado del párrafo (todavía no disponible)">
+              <Grid ColumnDefinitions="Auto,Auto,16,Auto,Auto" RowDefinitions="Auto,Auto,Auto" VerticalAlignment="Center">
                 <TextBlock Grid.ColumnSpan="2" FontSize="12" Text="Aplicar sangría" Margin="0,0,0,2" />
                 <TextBlock Grid.Column="3" Grid.ColumnSpan="2" FontSize="12" Text="Espaciado" Margin="0,0,0,2" />
                 <TextBlock Grid.Row="1" FontSize="12" Text="Izquierda:" VerticalAlignment="Center" Margin="0,0,6,0" />
-                <NumericUpDown Grid.Row="1" Grid.Column="1" Classes="ribbon" Width="96" Value="0" FormatString="0.## cm" Increment="0.1" />
+                <NumericUpDown x:Name="IndentLeftBox" Grid.Row="1" Grid.Column="1" Classes="ribbon" Width="96" Value="0" Minimum="-55.87" Maximum="55.87"
+                               FormatString="0.## cm" Increment="0.1" ToolTip.Tip="Sangría izquierda" />
                 <TextBlock Grid.Row="2" FontSize="12" Text="Derecha:" VerticalAlignment="Center" Margin="0,0,6,0" />
-                <NumericUpDown Grid.Row="2" Grid.Column="1" Classes="ribbon" Width="96" Value="0" FormatString="0.## cm" Increment="0.1" />
+                <NumericUpDown x:Name="IndentRightBox" Grid.Row="2" Grid.Column="1" Classes="ribbon" Width="96" Value="0" Minimum="-55.87" Maximum="55.87"
+                               FormatString="0.## cm" Increment="0.1" ToolTip.Tip="Sangría derecha" />
                 <TextBlock Grid.Row="1" Grid.Column="3" FontSize="12" Text="Antes:" VerticalAlignment="Center" Margin="0,0,6,0" />
-                <NumericUpDown Grid.Row="1" Grid.Column="4" Classes="ribbon" Width="96" Value="0" FormatString="0 pto" Increment="6" />
+                <NumericUpDown x:Name="SpaceBeforeBox" Grid.Row="1" Grid.Column="4" Classes="ribbon" Width="96" Value="0" Minimum="0" Maximum="1584"
+                               FormatString="0.# pto" Increment="6" ToolTip.Tip="Espacio antes del párrafo" />
                 <TextBlock Grid.Row="2" Grid.Column="3" FontSize="12" Text="Después:" VerticalAlignment="Center" Margin="0,0,6,0" />
-                <NumericUpDown Grid.Row="2" Grid.Column="4" Classes="ribbon" Width="96" Value="8" FormatString="0 pto" Increment="6" />
+                <NumericUpDown x:Name="SpaceAfterBox" Grid.Row="2" Grid.Column="4" Classes="ribbon" Width="96" Value="0" Minimum="0" Maximum="1584"
+                               FormatString="0.# pto" Increment="6" ToolTip.Tip="Espacio después del párrafo" />
               </Grid>
             </DockPanel>
           </StackPanel>

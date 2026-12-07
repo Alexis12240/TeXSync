@@ -279,6 +279,12 @@ public sealed class DocumentView : UserControl
     /// <summary>Aplica un estilo de párrafo a los párrafos de la selección o al del cursor.</summary>
     public void SetStyle(string? styleId) => _editor?.SetStyle(styleId);
 
+    /// <summary>
+    /// Cambia el espaciado o la sangría de los párrafos de la selección o del cursor; la función recibe el
+    /// formato efectivo y el directo de cada párrafo.
+    /// </summary>
+    public void FormatParagraphs(Func<ParagraphStyle, ParagraphFormat, ParagraphFormat> change) => _editor?.FormatParagraphs(change);
+
     /// <summary>Escribe texto en el cursor como si se tecleara.</summary>
     public void TypeText(string text) => _editor?.Type(text);
 

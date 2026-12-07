@@ -265,8 +265,8 @@ internal sealed class DocxWriter
     {
         var (fragment, copy) = Claim(paragraph);
         var selfClosing = WriteOpenTag(fragment, copy, "p");
-        var before = fragment?.Snapshot as ParagraphSnapshot ?? new ParagraphSnapshot(null, null);
-        var after = new ParagraphSnapshot(paragraph.StyleId, paragraph.Alignment);
+        var before = fragment?.Snapshot as ParagraphSnapshot ?? ParagraphSnapshot.Empty;
+        var after = new ParagraphSnapshot(paragraph.StyleId, paragraph.Alignment, paragraph.Format);
 
         // El salto de sección viaja con la marca de párrafo: si el párrafo ya no es el que lo tenía (al partirlo
         // o unirlo), se quita de su w:pPr o se copia el w:sectPr original.
@@ -724,8 +724,110 @@ internal sealed class DocxWriter
             Set(properties, "jc", value is null ? null : Val("jc", value), WordNames.ParagraphPropertyOrder);
         }
 
+        ApplySpacing(properties, before.Format, after.Format);
+        ApplyIndent(properties, before.Format, after.Format);
         return properties;
     }
+
+    /// <summary>
+    /// Escribe en <c>w:spacing</c> solo los valores que cambiaron; los demás atributos (automáticos, en
+    /// líneas de cuadrícula) se conservan salvo los que mandarían sobre el valor nuevo.
+    /// </summary>
+    private static void ApplySpacing(XElement properties, ParagraphFormat before, ParagraphFormat after)
+    {
+        var line = before.LineSpacing != after.LineSpacing || before.ExactLineHeight != after.ExactLineHeight;
+        if (before.SpaceBefore == after.SpaceBefore && before.SpaceAfter == after.SpaceAfter && !line)
+        {
+            return;
+        }
+
+        var spacing = PropertyElement(properties, "spacing");
+        if (before.SpaceBefore != after.SpaceBefore)
+        {
+            Attribute(spacing, "before", Twips(after.SpaceBefore), "beforeLines", "beforeAutospacing");
+        }
+
+        if (before.SpaceAfter != after.SpaceAfter)
+        {
+            Attribute(spacing, "after", Twips(after.SpaceAfter), "afterLines", "afterAutospacing");
+        }
+
+        if (line)
+        {
+            var (value, rule) = after switch
+            {
+                { ExactLineHeight: { } exact } => (Twips(exact), "exact"),
+                { LineSpacing: { } multiple } => (Math.Round(multiple * 240).ToString(System.Globalization.CultureInfo.InvariantCulture), "auto"),
+                _ => (null, null),
+            };
+            Attribute(spacing, "line", value);
+            Attribute(spacing, "lineRule", rule);
+        }
+
+        RemoveIfBare(spacing);
+    }
+
+    /// <summary>Escribe en <c>w:ind</c> las sangrías que cambiaron; la primera línea negativa es francesa.</summary>
+    private static void ApplyIndent(XElement properties, ParagraphFormat before, ParagraphFormat after)
+    {
+        if (before.LeftIndent == after.LeftIndent && before.RightIndent == after.RightIndent && before.FirstLineIndent == after.FirstLineIndent)
+        {
+            return;
+        }
+
+        var ind = PropertyElement(properties, "ind");
+        if (before.LeftIndent != after.LeftIndent)
+        {
+            Attribute(ind, "left", Twips(after.LeftIndent), "start", "leftChars", "startChars");
+        }
+
+        if (before.RightIndent != after.RightIndent)
+        {
+            Attribute(ind, "right", Twips(after.RightIndent), "end", "rightChars", "endChars");
+        }
+
+        if (before.FirstLineIndent != after.FirstLineIndent)
+        {
+            var first = after.FirstLineIndent;
+            Attribute(ind, "firstLine", first is >= 0 ? Twips(first) : null, "firstLineChars");
+            Attribute(ind, "hanging", first is < 0 ? Twips(-first) : null, "hangingChars");
+        }
+
+        RemoveIfBare(ind);
+    }
+
+    /// <summary>El hijo de <c>w:pPr</c> con ese nombre; si no existe, se crea en su sitio del orden del esquema.</summary>
+    private static XElement PropertyElement(XElement properties, string localName)
+    {
+        if (properties.Element(Ns + localName) is { } existing)
+        {
+            return existing;
+        }
+
+        var created = new XElement(Ns + localName);
+        Set(properties, localName, created, WordNames.ParagraphPropertyOrder);
+        return created;
+    }
+
+    /// <summary>Pone o quita un atributo de WordprocessingML y quita los que lo sustituirían.</summary>
+    private static void Attribute(XElement element, string localName, string? value, params string[] overriding)
+    {
+        element.SetAttributeValue(Ns + localName, value);
+        foreach (var name in overriding)
+        {
+            element.SetAttributeValue(Ns + name, null);
+        }
+    }
+
+    private static void RemoveIfBare(XElement element)
+    {
+        if (!element.HasAttributes && !element.HasElements)
+        {
+            element.Remove();
+        }
+    }
+
+    private static string? Twips(double? points) => points is { } value ? Measures.ToTwips(Length.FromPoints(value)) : null;
 
     private static XElement ApplyFormat(XElement properties, RunFormat before, RunFormat after)
     {
