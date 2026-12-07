@@ -104,6 +104,28 @@ public sealed partial class MainWindow : Window
             SyncRibbon();
             ShowStatus();
         };
+        // Zoom: la barra de estado y la pestaña Vista mueven el mismo valor que Ctrl + rueda.
+        ZoomSlider.ValueChanged += (_, e) =>
+        {
+            if (!_syncing)
+            {
+                Pages.Zoom = e.NewValue / 100;
+            }
+        };
+        ZoomOutButton.Click += (_, _) => Pages.Zoom = (Math.Round(Pages.Zoom * 10) - 1) / 10;
+        ZoomInButton.Click += (_, _) => Pages.Zoom = (Math.Round(Pages.Zoom * 10) + 1) / 10;
+        ZoomLabel.Click += (_, _) => Pages.Zoom = 1;
+        ZoomResetButton.Click += (_, _) => Pages.Zoom = 1;
+        ZoomPageButton.Click += (_, _) => Pages.ZoomToPage();
+        ZoomWidthButton.Click += (_, _) => Pages.ZoomToWidth();
+        Pages.ZoomChanged += (_, _) =>
+        {
+            _syncing = true;
+            ZoomSlider.Value = Pages.Zoom * 100;
+            _syncing = false;
+            ZoomLabel.Content = $"{Math.Round(Pages.Zoom * 100)} %";
+        };
+
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.O, KeyModifiers.Control), Command = new Command(() => OnOpen(null, new RoutedEventArgs())) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.S, KeyModifiers.Control), Command = new Command(Save) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F12), Command = new Command(SaveAs) });

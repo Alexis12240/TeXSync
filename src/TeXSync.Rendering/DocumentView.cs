@@ -24,8 +24,15 @@ public sealed class DocumentView : UserControl
 {
     private static readonly BoxShadows PaperShadow = BoxShadows.Parse("0 2 8 0 #40000000");
 
+    /// <summary>Límites del zoom, como en Word: del 10 % al 500 %.</summary>
+    public const double MinZoom = 0.1;
+
+    public const double MaxZoom = 5;
+
     private readonly ItemsControl _pages;
+    private readonly ScrollViewer _scroll;
     private readonly ObservableCollection<PageSlot> _slots = [];
+    private ScaleTransform _scale = new(1, 1);
     private readonly DispatcherTimer _blink;
     private DocumentEditor? _editor;
     private readonly DocumentInputClient _input;
@@ -45,11 +52,12 @@ public sealed class DocumentView : UserControl
                 Margin = new Thickness(0, 0, 0, 24),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 BoxShadow = PaperShadow,
-                Child = new PageView(this, slot),
+                Child = new LayoutTransformControl { LayoutTransform = _scale, Child = new PageView(this, slot) },
             }),
         };
         Background = new SolidColorBrush(Color.FromRgb(0xE8, 0xE8, 0xEC));
-        Content = new ScrollViewer { Content = _pages, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+        _scroll = new ScrollViewer { Content = _pages, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Content = _scroll;
         Focusable = true;
         Cursor = new Cursor(StandardCursorType.Ibeam);
 
@@ -66,6 +74,80 @@ public sealed class DocumentView : UserControl
         AddHandler(PointerPressedEvent, OnPress, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerMovedEvent, OnMove, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnRelease, RoutingStrategies.Bubble, handledEventsToo: true);
+
+        // Ctrl + rueda acerca o aleja, como en Word; se atrapa antes de que el desplazamiento la consuma.
+        AddHandler(PointerWheelChangedEvent, OnWheel, RoutingStrategies.Tunnel);
+    }
+
+    /// <summary>Escala de las páginas: 1 es tamaño real. Se limita a <see cref="MinZoom"/>–<see cref="MaxZoom"/>.</summary>
+    public double Zoom
+    {
+        get => _scale.ScaleX;
+        set => ZoomAround(value, new Point(_scroll.Viewport.Width / 2, _scroll.Viewport.Height / 2));
+    }
+
+    /// <summary>Se produce al cambiar el zoom.</summary>
+    public event EventHandler? ZoomChanged;
+
+    /// <summary>Ajusta el zoom para que la página más ancha ocupe el ancho de la ventana.</summary>
+    public void ZoomToWidth()
+    {
+        if (_slots.Count > 0)
+        {
+            Zoom = (_scroll.Viewport.Width - 32) / _slots.Max(s => s.Page.Size.Width);
+        }
+    }
+
+    /// <summary>Ajusta el zoom para que la página del cursor se vea entera.</summary>
+    public void ZoomToPage()
+    {
+        if (_slots.Count == 0)
+        {
+            return;
+        }
+
+        var page = _slots[Math.Clamp(CaretPage - 1, 0, _slots.Count - 1)];
+        Zoom = Math.Min((_scroll.Viewport.Width - 32) / page.Page.Size.Width, (_scroll.Viewport.Height - 48) / page.Page.Size.Height);
+        _pages.ScrollIntoView(page.Index);
+    }
+
+    /// <summary>Cambia el zoom dejando fijo el punto <paramref name="anchor"/> de la ventana (en sus coordenadas).</summary>
+    private void ZoomAround(double zoom, Point anchor)
+    {
+        zoom = Math.Clamp(double.IsFinite(zoom) ? zoom : 1, MinZoom, MaxZoom);
+        var ratio = zoom / _scale.ScaleX;
+        if (Math.Abs(ratio - 1) < 1e-9)
+        {
+            return;
+        }
+
+        // Una transformación nueva para todas las hojas: las que se creen después ya nacen con ella.
+        var offset = _scroll.Offset;
+        _scale = new ScaleTransform(zoom, zoom);
+        foreach (var container in _pages.GetRealizedContainers())
+        {
+            if (container is ContentPresenter { Child: Avalonia.Controls.Border { Child: LayoutTransformControl holder } })
+            {
+                holder.LayoutTransform = _scale;
+            }
+        }
+
+        _scroll.UpdateLayout();
+        _scroll.Offset = new Vector(((offset.X + anchor.X) * ratio) - anchor.X, ((offset.Y + anchor.Y) * ratio) - anchor.Y);
+        ZoomChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnWheel(object? sender, PointerWheelEventArgs e)
+    {
+        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.Delta.Y == 0)
+        {
+            return;
+        }
+
+        // Pasos de 10 puntos, como Word, redondeados para que la escala no acumule decimales.
+        var step = Math.Round(Zoom * 10) + (e.Delta.Y > 0 ? 1 : -1);
+        ZoomAround(step / 10, e.GetPosition(_scroll));
+        e.Handled = true;
     }
 
     /// <summary>Documento mostrado. Al asignarlo se vuelve a paginar y se reinicia el historial.</summary>
@@ -228,7 +310,7 @@ public sealed class DocumentView : UserControl
     internal Rect? CaretRectangle()
     {
         if (_editor?.CaretBox() is not (var page, var box)
-            || _pages.ContainerFromIndex(page) is not ContentPresenter { Child: Avalonia.Controls.Border { Child: PageView pageView } }
+            || _pages.ContainerFromIndex(page) is not ContentPresenter { Child: Avalonia.Controls.Border { Child: LayoutTransformControl { Child: PageView pageView } } }
             || pageView.TranslatePoint(box.TopLeft, this) is not { } origin)
         {
             return null;
@@ -404,7 +486,7 @@ public sealed class DocumentView : UserControl
         var distance = double.MaxValue;
         foreach (var container in _pages.GetRealizedContainers())
         {
-            if (container is ContentPresenter { Child: Avalonia.Controls.Border { Child: PageView view } })
+            if (container is ContentPresenter { Child: Avalonia.Controls.Border { Child: LayoutTransformControl { Child: PageView view } } })
             {
                 var p = e.GetPosition(view);
                 var d = p.Y < 0 ? -p.Y : p.Y > view.Bounds.Height ? p.Y - view.Bounds.Height : 0;
@@ -488,7 +570,7 @@ public sealed class DocumentView : UserControl
         _pages.ScrollIntoView(page);
         Dispatcher.UIThread.Post(() =>
         {
-            if (_pages.ContainerFromIndex(page) is ContentPresenter { Child: Avalonia.Controls.Border { Child: PageView view } })
+            if (_pages.ContainerFromIndex(page) is ContentPresenter { Child: Avalonia.Controls.Border { Child: LayoutTransformControl { Child: PageView view } } })
             {
                 view.BringIntoView(box.Inflate(new Thickness(0, 24)));
             }

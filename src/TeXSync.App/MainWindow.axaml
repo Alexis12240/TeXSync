@@ -131,12 +131,30 @@
       <Setter Property="MinHeight" Value="28" />
       <Setter Property="Padding" Value="8,2" />
     </Style>
+    <Style Selector="Button.zoom">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource HeaderTextBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="6,0" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
   </Window.Styles>
 
   <DockPanel>
-    <Border DockPanel.Dock="Bottom" Background="{DynamicResource HeaderBrush}" Padding="12,3">
-      <TextBlock x:Name="Status" FontSize="12" Foreground="{DynamicResource HeaderTextBrush}"
-                 Text="Abre un documento de Word para verlo y editarlo." />
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource HeaderBrush}" Padding="12,1">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <Button x:Name="ZoomOutButton" Classes="zoom" Content="−" ToolTip.Tip="Alejar" />
+          <Slider x:Name="ZoomSlider" Width="120" Minimum="10" Maximum="500" Value="100"
+                  VerticalAlignment="Center" ToolTip.Tip="Zoom" />
+          <Button x:Name="ZoomInButton" Classes="zoom" Content="+" ToolTip.Tip="Acercar" />
+          <Button x:Name="ZoomLabel" Classes="zoom" MinWidth="48" Content="100 %"
+                  ToolTip.Tip="Volver al 100 %" />
+        </StackPanel>
+        <TextBlock x:Name="Status" FontSize="12" Foreground="{DynamicResource HeaderTextBrush}" VerticalAlignment="Center"
+                   Text="Abre un documento de Word para verlo y editarlo." />
+      </DockPanel>
     </Border>
 
     <TabControl x:Name="Ribbon" DockPanel.Dock="Top" SelectedIndex="1">
@@ -385,6 +403,30 @@
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Tema" />
               <StackPanel x:Name="ThemeButtons" Orientation="Horizontal" Spacing="2" />
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Zoom" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="ZoomResetButton" Classes="ribbon large" ToolTip.Tip="100 %: devuelve el documento a su tamaño real">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe8ff;" />
+                    <TextBlock Classes="label" Text="100 %" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="ZoomPageButton" Classes="ribbon large" ToolTip.Tip="Una página: ajusta el zoom para ver la página entera">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe873;" />
+                    <TextBlock Classes="label" Text="Una&#x0a;página" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="ZoomWidthButton" Classes="ribbon large" ToolTip.Tip="Ancho de página: ajusta el zoom al ancho de la ventana">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe8d4;" />
+                    <TextBlock Classes="label" Text="Ancho de&#x0a;página" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
             </DockPanel>
           </StackPanel>
         </Border>
