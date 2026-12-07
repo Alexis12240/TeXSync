@@ -39,7 +39,8 @@ public sealed class DocumentView : UserControl
         {
             ItemsSource = _slots,
             ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel { Margin = new Thickness(0, 24) }),
-            ItemTemplate = new FuncDataTemplate<PageSlot>((slot, _) => new Avalonia.Controls.Border
+            // Al reciclar contenedores durante el desplazamiento, Avalonia construye la plantilla con null.
+            ItemTemplate = new FuncDataTemplate<PageSlot?>((slot, _) => slot is null ? null : new Avalonia.Controls.Border
             {
                 Margin = new Thickness(0, 0, 0, 24),
                 HorizontalAlignment = HorizontalAlignment.Center,
