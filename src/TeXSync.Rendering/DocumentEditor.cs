@@ -52,7 +52,22 @@ internal sealed class DocumentEditor
     public ImmutableArray<LaidOutPage> Pages { get; private set; }
 
     /// <summary>Posición del cursor; <c>null</c> si el documento no tiene texto editable.</summary>
-    public TextPosition? Caret { get; private set; }
+    public TextPosition? Caret
+    {
+        get => _caret;
+        private set
+        {
+            // Mover el cursor olvida el formato elegido sin selección.
+            if (value != _caret)
+            {
+                _pending = null;
+            }
+
+            _caret = value;
+        }
+    }
+
+    private TextPosition? _caret;
 
     /// <summary>Extremo fijo de la selección; igual al cursor o <c>null</c> si no hay selección.</summary>
     public TextPosition? Anchor { get; private set; }
@@ -80,7 +95,36 @@ internal sealed class DocumentEditor
             return;
         }
 
-        Edit(text.Contains('\n', StringComparison.Ordinal) ? null : "type", (document, at) => document.InsertText(at, text));
+        var kind = text.Contains('\n', StringComparison.Ordinal) ? null : "type";
+        if (Pending is not { } format || Document.FormatAt(Caret.Value) == format)
+        {
+            Edit(kind, (document, at) => document.InsertText(at, text));
+            return;
+        }
+
+        // Formato elegido sin selección: lo lleva lo que se escribe a continuación, y sigue mientras se escriba.
+        Edit(kind, (document, at) =>
+        {
+            var (inserted, end) = document.InsertText(at, text);
+            return (inserted.SetFormat(at, end, format), end);
+        });
+        _pending = Caret is { } caret ? (caret, format) : null;
+    }
+
+    /// <summary>Formato elegido sin selección para el texto que se escriba en el cursor.</summary>
+    private (TextPosition At, RunFormat Format)? _pending;
+
+    /// <summary>El formato pendiente, si el cursor sigue donde se eligió y no hay selección.</summary>
+    private RunFormat? Pending => _pending is { } pending && Caret == pending.At && !HasSelection ? pending.Format : null;
+
+    /// <summary>Cambia el formato pendiente del cursor (sin selección, como en Word).</summary>
+    private void SetPending(Func<RunFormat, RunFormat> change)
+    {
+        if (Caret is { } caret)
+        {
+            _pending = (caret, change(CurrentFormat));
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     public void Enter() => Edit(null, (document, at) => document.SplitParagraph(at));
@@ -144,6 +188,12 @@ internal sealed class DocumentEditor
     {
         if (Selection() is not ({ } from, { } to) || from == to)
         {
+            SetPending(f => format switch
+            {
+                FormatToggle.Bold => f with { Bold = !f.Bold },
+                FormatToggle.Italic => f with { Italic = !f.Italic },
+                _ => f with { Underline = !f.Underline },
+            });
             return;
         }
 
@@ -151,13 +201,13 @@ internal sealed class DocumentEditor
     }
 
     /// <summary>Aplica un tipo de letra a la selección.</summary>
-    public void SetFont(string font) => Restyle(document => (from, to) => document.SetFont(from, to, font));
+    public void SetFont(string font) => Restyle(document => (from, to) => document.SetFont(from, to, font), f => f with { Font = font });
 
     /// <summary>Aplica un tamaño de letra, en puntos, a la selección.</summary>
-    public void SetSize(double points) => Restyle(document => (from, to) => document.SetSize(from, to, points));
+    public void SetSize(double points) => Restyle(document => (from, to) => document.SetSize(from, to, points), f => f with { Size = Math.Clamp(points, 1, 1638) });
 
     /// <summary>Formato del texto en el cursor (el del carácter anterior), para mostrarlo en la cinta.</summary>
-    public RunFormat CurrentFormat => Caret is { } caret ? Document.FormatAt(caret) : default;
+    public RunFormat CurrentFormat => Pending ?? (Caret is { } caret ? Document.FormatAt(caret) : default);
 
     /// <summary>Alinea los párrafos de la selección o el del cursor.</summary>
     public void SetAlignment(ParagraphAlignment alignment)
@@ -179,10 +229,12 @@ internal sealed class DocumentEditor
     /// <summary>Estilo resuelto del párrafo del cursor.</summary>
     public ParagraphStyle? CurrentParagraphStyle => Caret is { } caret ? Document.Styles.Resolve(Document.ParagraphAt(caret.Paragraph).StyleId) : null;
 
-    private void Restyle(Func<Document, Func<TextPosition, TextPosition, Document>> change)
+    /// <param name="pending">Cambio del formato pendiente cuando no hay selección.</param>
+    private void Restyle(Func<Document, Func<TextPosition, TextPosition, Document>> change, Func<RunFormat, RunFormat> pending)
     {
         if (Selection() is not ({ } from, { } to) || from == to)
         {
+            SetPending(pending);
             return;
         }
 

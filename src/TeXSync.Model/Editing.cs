@@ -323,6 +323,10 @@ public static class Editing
     public static Document SetFont(this Document document, TextPosition from, TextPosition to, string font) =>
         document.Restyle(from, to, f => f with { Font = font });
 
+    /// <summary>Da al texto entre dos posiciones un formato completo (el texto recién escrito con un formato pendiente).</summary>
+    public static Document SetFormat(this Document document, TextPosition from, TextPosition to, RunFormat format) =>
+        document.Restyle(from, to, _ => format);
+
     /// <summary>Aplica un tamaño de letra, en puntos, al texto entre dos posiciones del mismo contenedor.</summary>
     public static Document SetSize(this Document document, TextPosition from, TextPosition to, double points) =>
         document.Restyle(from, to, f => f with { Size = Math.Clamp(points, 1, 1638) });
