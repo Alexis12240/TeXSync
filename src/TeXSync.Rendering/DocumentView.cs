@@ -185,7 +185,7 @@ public sealed class DocumentView : UserControl
     public void PageBreak() => _editor?.PageBreak();
 
     /// <summary>Cambia márgenes, orientación o tamaño de la página de la selección o del cursor.</summary>
-    public void SetPage(Func<PageSetup, PageSetup> change) => _editor?.SetPage(change);
+    public void SetPage(Func<PageSetup, PageSetup> change, bool wholeDocument = false) => _editor?.SetPage(change, wholeDocument);
 
     /// <summary>Página de la sección del cursor.</summary>
     public PageSetup? CurrentPage => _editor?.CurrentPage;

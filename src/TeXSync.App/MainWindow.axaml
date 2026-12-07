@@ -74,6 +74,14 @@
     <Style Selector="Button.ribbon:disabled">
       <Setter Property="Opacity" Value="0.45" />
     </Style>
+    <!-- Iniciador del cuadro de diálogo del grupo, en la esquina inferior derecha. -->
+    <Style Selector="Button.launcher">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="2" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource RibbonTextBrush}" />
+    </Style>
     <Style Selector="TextBlock.icon">
       <Setter Property="FontFamily" Value="{StaticResource Icons}" />
       <Setter Property="FontSize" Value="20" />
@@ -290,7 +298,12 @@
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
             <DockPanel Classes="group">
-              <TextBlock Classes="groupName" Text="Configurar página" />
+              <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto">
+                <TextBlock Classes="groupName" Text="Configurar página" Grid.ColumnSpan="2" />
+                <Button x:Name="PageSetupLauncher" Grid.Column="1" Classes="launcher" ToolTip.Tip="Configurar página: márgenes, papel y diseño">
+                  <TextBlock Classes="icon" FontSize="12" Text="&#xf1e4;" />
+                </Button>
+              </Grid>
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="MarginsButton" Classes="ribbon large" ToolTip.Tip="Márgenes: elige los márgenes de la sección">
                   <StackPanel>

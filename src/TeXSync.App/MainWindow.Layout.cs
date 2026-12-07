@@ -20,22 +20,10 @@ public sealed partial class MainWindow
         ("Clásico", 1, 1, 1.25, 1.25),
     ];
 
-    /// <summary>Tamaños de papel de la lista de Word, en milímetros y en vertical.</summary>
-    private static readonly (string Name, double Width, double Height)[] PaperSizes =
-    [
-        ("Carta", 215.9, 279.4),
-        ("Oficio", 215.9, 355.6),
-        ("Ejecutivo", 184.15, 266.7),
-        ("Tabloide", 279.4, 431.8),
-        ("A3", 297, 420),
-        ("A4", 210, 297),
-        ("A5", 148, 210),
-        ("B5 (JIS)", 182, 257),
-    ];
-
     private void BuildLayoutMenus()
     {
         PageBreakButton.Click += (_, _) => Act(Pages.PageBreak);
+        PageSetupLauncher.Click += (_, _) => OpenPageSetup(0);
         BlankPageButton.Click += (_, _) => Act(() =>
         {
             Pages.PageBreak();
@@ -46,16 +34,16 @@ public sealed partial class MainWindow
             MarginPresets.Select(p => Item("", p.Name,
                 $"Superior: {Cm(p.Top)}   Inferior: {Cm(p.Bottom)}\nIzquierda: {Cm(p.Left)}   Derecha: {Cm(p.Right)}",
                 () => SetMargins(p.Top, p.Bottom, p.Left, p.Right)))
-            .Append(Item(null, "Márgenes personalizados...", null, null)));
+            .Append(Item(null, "Márgenes personalizados...", null, () => OpenPageSetup(0))));
 
         OrientationButton.Flyout = Menu(
             Item("", "Vertical", null, () => Pages.SetPage(p => p.WithOrientation(PageOrientation.Portrait))),
             Item("", "Horizontal", null, () => Pages.SetPage(p => p.WithOrientation(PageOrientation.Landscape))));
 
         PaperButton.Flyout = Menu(
-            PaperSizes.Select(s => Item("", s.Name, $"{Cm(s.Width / 25.4)} x {Cm(s.Height / 25.4)}",
+            PageSetupDialog.PaperSizes.Select(s => Item("", s.Name, $"{Cm(s.Width / 25.4)} x {Cm(s.Height / 25.4)}",
                 () => Pages.SetPage(p => p.WithPaper(Length.FromMillimeters(s.Width), Length.FromMillimeters(s.Height)))))
-            .Append(Item(null, "Más tamaños de papel...", null, null)));
+            .Append(Item(null, "Más tamaños de papel...", null, () => OpenPageSetup(1))));
 
         BreaksButton.Flyout = Menu(
             Heading("Saltos de página"),
@@ -67,6 +55,21 @@ public sealed partial class MainWindow
             Item("", "Continua", "Inserta un salto de sección y empieza la\nnueva sección en la misma página.", null),
             Item("", "Página par", "Inserta un salto de sección y empieza la\nnueva sección en la siguiente página par.", null),
             Item("", "Página impar", "Inserta un salto de sección y empieza la\nnueva sección en la siguiente página impar.", null));
+    }
+
+    /// <summary>Abre el cuadro Configurar página y aplica lo que se cambió en él.</summary>
+    private async void OpenPageSetup(int tab)
+    {
+        if (Pages.CurrentPage is not { } page)
+        {
+            return;
+        }
+
+        var result = await new PageSetupDialog(page, tab).ShowDialog<PageSetupDialog.Result?>(this);
+        if (result is not null)
+        {
+            Act(() => Pages.SetPage(result.Change, result.WholeDocument));
+        }
     }
 
     private void SetMargins(double top, double bottom, double left, double right) => Pages.SetPage(page => page with
