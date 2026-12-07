@@ -133,6 +133,12 @@ internal static partial class StyleReader
                 };
             }
 
+            if (paragraph.GetFirstChild<W.Tabs>() is { } tabs)
+            {
+                ImmutableArray<TabStop> own = [.. tabs.Elements<W.TabStop>().Select(t => Tab(t.Val?.InnerText, t.Position?.InnerText, t.Leader?.InnerText)).OfType<TabStop>()];
+                props = props with { Tabs = ParagraphFormat.MergeTabs(props.Tabs.IsDefault ? [] : props.Tabs, own) };
+            }
+
             if (paragraph.GetFirstChild<W.Justification>()?.Val?.InnerText is { } jc)
             {
                 props = props with { Alignment = Alignment(jc) ?? props.Alignment };
@@ -244,6 +250,37 @@ internal static partial class StyleReader
         return (Measures.Twips(before)?.Points, Measures.Twips(after)?.Points, multiple, exact);
     }
 
+    /// <summary>
+    /// Tabulación de <c>w:tab</c> (en <c>w:tabs</c>); <c>null</c> si no se entiende o es una barra, que no
+    /// detiene el texto.
+    /// </summary>
+    public static TabStop? Tab(string? alignment, string? position, string? leader)
+    {
+        if (Measures.Twips(position)?.Points is not { } at)
+        {
+            return null;
+        }
+
+        TabAlignment? align = alignment switch
+        {
+            "left" or "start" or "num" => TabAlignment.Left,
+            "center" => TabAlignment.Center,
+            "right" or "end" => TabAlignment.Right,
+            "decimal" => TabAlignment.DecimalPoint,
+            "clear" => TabAlignment.Clear,
+            _ => null,
+        };
+        var fill = leader switch
+        {
+            "dot" => TabLeader.Dot,
+            "hyphen" => TabLeader.Hyphen,
+            "underscore" or "heavy" => TabLeader.Underscore,
+            "middleDot" => TabLeader.MiddleDot,
+            _ => TabLeader.None,
+        };
+        return align is { } a ? new TabStop(at, a, fill) : null;
+    }
+
     private static bool? Toggle(W.OnOffType? element) =>
         element is null ? null : element.Val?.InnerText is null or "1" or "true" or "on";
 
@@ -280,7 +317,8 @@ internal static partial class StyleReader
         string? LineRule,
         double Left = 0,
         double Right = 0,
-        double First = 0)
+        double First = 0,
+        ImmutableArray<TabStop> Tabs = default)
     {
         public static Props Empty { get; } = new(null, null, false, false, null, null, ParagraphAlignment.Left, 0, 0, null, null);
 
@@ -299,6 +337,7 @@ internal static partial class StyleReader
                 LeftIndent = Left,
                 RightIndent = Right,
                 FirstLineIndent = First,
+                Tabs = Tabs.IsDefault ? [] : Tabs,
             };
         }
     }

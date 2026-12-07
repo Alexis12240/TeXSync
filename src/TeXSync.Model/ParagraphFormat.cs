@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace TeXSync.Model;
 
 /// <summary>
@@ -20,6 +22,12 @@ public sealed record ParagraphFormat(
     double? RightIndent = null,
     double? FirstLineIndent = null)
 {
+    /// <summary>
+    /// Tabulaciones propias del párrafo, que se suman a las del estilo; una <see cref="TabAlignment.Clear"/>
+    /// quita la del estilo en su posición.
+    /// </summary>
+    public ImmutableArray<TabStop> Tabs { get; init; } = [];
+
     /// <summary>Sin formato directo: todo sale del estilo.</summary>
     public static ParagraphFormat None { get; } = new();
 
@@ -41,7 +49,18 @@ public sealed record ParagraphFormat(
             LeftIndent = LeftIndent ?? style.LeftIndent,
             RightIndent = RightIndent ?? style.RightIndent,
             FirstLineIndent = FirstLineIndent ?? style.FirstLineIndent,
+            Tabs = Tabs.IsEmpty ? style.Tabs : MergeTabs(style.Tabs, Tabs),
         };
+    }
+
+    /// <summary>Tabulaciones del estilo con las del párrafo encima, ordenadas por posición.</summary>
+    public static ImmutableArray<TabStop> MergeTabs(ImmutableArray<TabStop> inherited, ImmutableArray<TabStop> own)
+    {
+        static bool Same(TabStop a, TabStop b) => Math.Abs(a.Position - b.Position) < 0.05;
+        return
+        [
+            .. inherited.Where(t => !own.Any(o => Same(o, t))).Concat(own.Where(o => o.Alignment != TabAlignment.Clear)).OrderBy(t => t.Position),
+        ];
     }
 
     internal ulong Fingerprint
@@ -52,6 +71,11 @@ public sealed record ParagraphFormat(
             foreach (var value in (ReadOnlySpan<double?>)[SpaceBefore, SpaceAfter, LineSpacing, ExactLineHeight, LeftIndent, RightIndent, FirstLineIndent])
             {
                 hash = hash.Add(value is { } v ? (ulong)BitConverter.DoubleToInt64Bits(v) : 0x7FF8_0000_0000_0001UL);
+            }
+
+            foreach (var tab in Tabs)
+            {
+                hash = hash.Add((ulong)BitConverter.DoubleToInt64Bits(tab.Position)).Add(((ulong)tab.Alignment << 8) | (ulong)tab.Leader);
             }
 
             return hash.Value;

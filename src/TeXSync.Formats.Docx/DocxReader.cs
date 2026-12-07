@@ -91,11 +91,13 @@ internal sealed class DocxReader
             document = reader.ReadDocument(package, hadBom);
         }
 
+        var settings = ReadSettings(zip, index);
+        var styles = StyleReader.Read(zip, index);
         return document with
         {
-            Styles = StyleReader.Read(zip, index),
+            Styles = settings.DefaultTabStop is { } tab ? styles with { DefaultTabStop = tab } : styles,
             Resources = new ResourceSet(resources.ToImmutable()),
-            EvenAndOddHeaders = EvenAndOddHeaders(zip, index),
+            EvenAndOddHeaders = settings.EvenAndOddHeaders,
         };
     }
 
@@ -142,22 +144,36 @@ internal sealed class DocxReader
         return ReadBlocks(depth, ref previousEnd, body: false);
     }
 
-    /// <summary>Ajuste <c>w:evenAndOddHeaders</c> de <c>settings.xml</c>.</summary>
-    private static bool EvenAndOddHeaders(ZipArchive zip, PackageIndex index)
+    /// <summary>
+    /// Ajustes de <c>settings.xml</c> que cambian el aspecto: <c>w:evenAndOddHeaders</c> y la distancia entre
+    /// tabulaciones predeterminadas (<c>w:defaultTabStop</c>, en puntos).
+    /// </summary>
+    private static (bool EvenAndOddHeaders, double? DefaultTabStop) ReadSettings(ZipArchive zip, PackageIndex index)
     {
         if (index.PartOfType("/settings") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
         {
-            return false;
+            return (false, null);
         }
 
+        var evenAndOdd = false;
+        double? tab = null;
         using var reader = XmlReader.Create(entry.Open(), Settings);
         try
         {
             while (reader.Read())
             {
-                if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "evenAndOddHeaders" && reader.NamespaceURI == WordNames.Main)
+                if (reader.NodeType != XmlNodeType.Element || reader.NamespaceURI != WordNames.Main || reader.Depth != 1)
                 {
-                    return IsOn(reader.GetAttribute("val", WordNames.Main));
+                    continue;
+                }
+
+                if (reader.LocalName == "evenAndOddHeaders")
+                {
+                    evenAndOdd = IsOn(reader.GetAttribute("val", WordNames.Main));
+                }
+                else if (reader.LocalName == "defaultTabStop" && Measures.Twips(reader.GetAttribute("val", WordNames.Main))?.Points is > 0 and var points)
+                {
+                    tab = points;
                 }
             }
         }
@@ -165,7 +181,7 @@ internal sealed class DocxReader
         {
         }
 
-        return false;
+        return (evenAndOdd, tab);
     }
 
     /// <summary>Declaraciones xmlns del elemento raíz (el lector queda sobre él).</summary>
@@ -1084,6 +1100,8 @@ internal sealed class DocxReader
         ParagraphAlignment? alignment = null;
         var format = ParagraphFormat.None;
         Section? section = null;
+        var inTabs = false;
+        var tabs = ImmutableArray.CreateBuilder<TabStop>();
         var depth = _reader.Depth;
         if (_reader.IsEmptyElement)
         {
@@ -1099,8 +1117,15 @@ internal sealed class DocxReader
                 throw new InvalidDataException("El documento termina dentro de w:pPr.");
             }
 
+            if (_reader.NodeType == XmlNodeType.Element && _reader.Depth == depth + 2 && inTabs && IsWord("tab")
+                && StyleReader.Tab(WordAttribute("val"), WordAttribute("pos"), WordAttribute("leader")) is { } tab)
+            {
+                tabs.Add(tab);
+            }
+
             if (_reader.NodeType == XmlNodeType.Element && _reader.Depth == depth + 1)
             {
+                inTabs = IsWord("tabs");
                 if (IsWord("sectPr") && section is null)
                 {
                     // El salto de sección de este párrafo: lee el elemento entero y deja el lector tras él.
@@ -1139,7 +1164,7 @@ internal sealed class DocxReader
         }
 
         _reader.Read();
-        return (style, alignment, format, section);
+        return (style, alignment, tabs.Count > 0 ? format with { Tabs = tabs.ToImmutable() } : format, section);
     }
 
     private string? WordAttribute(string localName) => _reader.GetAttribute(localName, WordNames.Main);

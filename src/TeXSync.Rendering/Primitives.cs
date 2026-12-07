@@ -173,6 +173,36 @@ internal sealed record EquationPrimitive(Formula Formula, Rect Box, double FontS
     public override void Draw(DrawingContext context) => Formula.Draw(context, new Point(Box.X + Indent, Box.Y + Top), FontSize);
 }
 
+/// <summary>
+/// Relleno del hueco de una tabulación (puntos, guiones o subrayado), con la letra del texto. <see cref="Box"/>
+/// va del final del texto anterior al comienzo del siguiente y su borde inferior es la línea base.
+/// </summary>
+internal sealed record LeaderPrimitive(Rect Box, char Fill, Typeface Typeface, double FontSize, IBrush Brush) : Primitive
+{
+    public override Rect Bounds => Box;
+
+    public override Primitive Offset(Vector by) => this with { Box = Box.Translate(by) };
+
+    public override void Draw(DrawingContext context)
+    {
+        // Se deja un poco de aire a cada lado, como Word, y se recorta lo que sobra del último carácter.
+        var air = FontSize * 0.15;
+        var inner = new Rect(Box.X + air, Box.Y, Math.Max(Box.Width - (2 * air), 0), Box.Height + FontSize);
+        var one = new TextLayout(Fill.ToString(), Typeface, FontSize, Brush).WidthIncludingTrailingWhitespace;
+        if (inner.Width <= 0 || one <= 0)
+        {
+            return;
+        }
+
+        var count = (int)Math.Floor(inner.Width / one);
+        using var layout = new TextLayout(new string(Fill, count), Typeface, FontSize, Brush);
+        using (context.PushClip(inner))
+        {
+            layout.Draw(context, new Point(inner.Right - layout.WidthIncludingTrailingWhitespace, Box.Bottom - layout.Baseline));
+        }
+    }
+}
+
 /// <summary>Borde de tabla o celda.</summary>
 internal sealed record LinePrimitive(Point From, Point To, Border Border) : Primitive
 {

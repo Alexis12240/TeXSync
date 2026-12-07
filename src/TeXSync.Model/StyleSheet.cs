@@ -49,6 +49,9 @@ public sealed record ParagraphStyle(
     /// <summary>Sangría de la primera línea respecto a la izquierda; negativa = francesa.</summary>
     public double FirstLineIndent { get; init; }
 
+    /// <summary>Posiciones de tabulación, ordenadas.</summary>
+    public ImmutableArray<TabStop> Tabs { get; init; } = [];
+
     /// <summary>Lo que aplica Word cuando el documento no define estilos.</summary>
     public static ParagraphStyle Default { get; } =
         new(null, null, null, 10, false, false, null, null, ParagraphAlignment.Left, 0, 0, 1, null);
@@ -60,6 +63,9 @@ public sealed record StyleSheet(
     ImmutableDictionary<string, BorderSet> TableBorders,
     ParagraphStyle DefaultParagraph)
 {
+    /// <summary>Distancia entre las tabulaciones predeterminadas (<c>w:defaultTabStop</c>), en puntos.</summary>
+    public double DefaultTabStop { get; init; } = 36;
+
     public static StyleSheet Empty { get; } = new(
         ImmutableDictionary<string, ParagraphStyle>.Empty, ImmutableDictionary<string, BorderSet>.Empty, ParagraphStyle.Default);
 

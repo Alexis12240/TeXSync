@@ -450,7 +450,7 @@ internal sealed class PageLayout
         }
 
         var first = chunks.Count;
-        var text = new TextBuilder(style, alignment, width)
+        var text = new TextBuilder(style, alignment, width, Units.FromPoints(_document.Styles.DefaultTabStop))
         {
             Band = band is null ? null : height => band(chunks.Skip(first).Sum(c => c.Height), height),
         };
@@ -518,7 +518,7 @@ internal sealed class PageLayout
 
     private void LayoutPreserved(Block block, double width, List<Chunk> chunks)
     {
-        var text = new TextBuilder(_document.Styles.DefaultParagraph, ParagraphAlignment.Left, width);
+        var text = new TextBuilder(_document.Styles.DefaultParagraph, ParagraphAlignment.Left, width, Units.FromPoints(_document.Styles.DefaultTabStop));
         text.Append(block.PlainText, default, "preserved");
         text.Flush(chunks);
     }
@@ -758,7 +758,7 @@ internal sealed class PageLayout
     /// ocupa un carácter de relleno y se maqueta como un objeto del tamaño de la imagen apoyado en la línea base,
     /// igual que en Word: comparte línea con el texto y con otras imágenes y salta de línea si no cabe.
     /// </summary>
-    private sealed class TextBuilder(ParagraphStyle style, ParagraphAlignment alignment, double width)
+    private sealed class TextBuilder(ParagraphStyle style, ParagraphAlignment alignment, double width, double defaultTab)
     {
         private static readonly IBrush Link = new ImmutableSolidColorBrush(Color.FromRgb(0x05, 0x63, 0xC1));
         private static readonly IBrush Deleted = new ImmutableSolidColorBrush(Color.FromRgb(0xC0, 0x00, 0x00));
@@ -775,6 +775,12 @@ internal sealed class PageLayout
         private readonly FontFamily _family = new(style.FontFamily ?? DefaultFont);
         private readonly double _left = Units.FromPoints(style.LeftIndent);
         private readonly double _first = Units.FromPoints(style.FirstLineIndent);
+
+        /// <summary>Ancho de cada tabulación del texto acumulado, por posición; se calcula al maquetar.</summary>
+        private readonly Dictionary<int, double> _tabWidths = [];
+
+        /// <summary>Relleno de cada tabulación con relleno, por posición.</summary>
+        private readonly Dictionary<int, (TabLeader Leader, TextRunProperties Properties)> _leaders = [];
 
         /// <summary>Ancho del texto entre las sangrías izquierda y derecha.</summary>
         private readonly double _body = Math.Max(width - Units.FromPoints(style.LeftIndent) - Units.FromPoints(style.RightIndent), 1);
@@ -864,7 +870,7 @@ internal sealed class PageLayout
             ImmutableArray<(int Position, int Length)> objects = [.. _objects.Select(o => (o.Position, o.Length))];
             if (Band is null && _first == 0)
             {
-                foreach (var line in Layout(text, 0, _body).TextLines)
+                foreach (var line in Layout(text, 0, _body, _left).TextLines)
                 {
                     AddLine(chunks, line, 0, _left, _body, objects);
                 }
@@ -902,7 +908,7 @@ internal sealed class PageLayout
                     boxWidth = Math.Max(right - left, 1);
                 }
 
-                var lines = Layout(text, offset, boxWidth).TextLines;
+                var lines = Layout(text, offset, boxWidth, left).TextLines;
                 if (Band is null && !first)
                 {
                     // Sin nada flotante, las líneas tras la primera comparten caja: se añaden de una vez.
@@ -948,11 +954,126 @@ internal sealed class PageLayout
                 }
             }
 
+            foreach (var (position, (leader, properties)) in _leaders)
+            {
+                if (position >= start && position < end && _tabWidths.GetValueOrDefault(position) is > 1 and var tab)
+                {
+                    var x = line.GetDistanceFromCharacterHit(new CharacterHit(position - offset));
+                    var fill = leader switch { TabLeader.Hyphen => '-', TabLeader.Underscore => '_', TabLeader.MiddleDot => '·', _ => '.' };
+                    items.Add(new LeaderPrimitive(new Rect(left + x, 0, tab, line.Baseline), fill, properties.Typeface, properties.FontRenderingEmSize, properties.ForegroundBrush ?? _foreground));
+                }
+            }
+
             chunks.Add(new Chunk(line.Height, items.ToImmutable(), [], BreakAfter: breakAfter));
         }
 
-        /// <summary>Maqueta el texto acumulado desde <paramref name="offset"/> con el ancho dado.</summary>
-        private TextLayout Layout(string text, int offset, double maxWidth)
+        /// <summary>
+        /// Maqueta el texto acumulado desde <paramref name="offset"/> con el ancho dado, en una caja cuyo borde
+        /// izquierdo está a <paramref name="left"/> del borde del texto. Cada tabulación ocupa el hueco hasta su
+        /// posición: como su ancho depende de dónde cae, se mide, se ajusta y se vuelve a maquetar hasta que
+        /// ninguna cambia (dos pasadas en la práctica).
+        /// </summary>
+        private TextLayout Layout(string text, int offset, double maxWidth, double left)
+        {
+            var layout = Build(text, offset, maxWidth);
+            if (text.IndexOf('\t', offset) < 0)
+            {
+                return layout;
+            }
+
+            for (var pass = 0; pass < 4 && ResolveTabs(layout, text, offset, maxWidth, left); pass++)
+            {
+                layout.Dispose();
+                layout = Build(text, offset, maxWidth);
+            }
+
+            return layout;
+        }
+
+        /// <summary>Recalcula el ancho de las tabulaciones de cada línea; <c>true</c> si alguno cambió.</summary>
+        private bool ResolveTabs(TextLayout layout, string text, int offset, double maxWidth, double left)
+        {
+            var changed = false;
+            foreach (var line in layout.TextLines)
+            {
+                var start = offset + line.FirstTextSourceIndex;
+                var end = Math.Min(start + line.Length, text.Length);
+                double X(int position) => line.GetDistanceFromCharacterHit(new CharacterHit(position - offset));
+                var shift = 0.0; // Lo que se movió esta línea por las tabulaciones ya recalculadas en ella.
+                for (var tab = text.IndexOf('\t', start, end - start); tab >= 0; tab = tab + 1 < end ? text.IndexOf('\t', tab + 1, end - tab - 1) : -1)
+                {
+                    var old = _tabWidths.GetValueOrDefault(tab);
+                    var x = X(tab) + shift;
+                    var next = tab + 1 < end ? text.IndexOf('\t', tab + 1, end - tab - 1) : -1;
+                    var segmentEnd = next < 0 ? end : next;
+                    var segment = X(segmentEnd) - X(tab + 1);
+                    var (stop, alignment, leader) = NextStop(left + x);
+                    var before = alignment switch
+                    {
+                        TabAlignment.Right => segment,
+                        TabAlignment.Center => segment / 2,
+                        TabAlignment.DecimalPoint when text.IndexOfAny(['.', ','], tab + 1, segmentEnd - tab - 1) is >= 0 and var point => X(point) - X(tab + 1),
+                        TabAlignment.DecimalPoint => segment,
+                        _ => 0,
+                    };
+                    var width = Math.Clamp(stop - left - x - before, 0, Math.Max(maxWidth - x, 0));
+                    if (Math.Abs(width - old) > 0.01)
+                    {
+                        _tabWidths[tab] = width;
+                        changed = true;
+                    }
+
+                    if (leader != TabLeader.None)
+                    {
+                        _leaders[tab] = (leader, PropertiesAt(tab));
+                    }
+
+                    shift += width - old;
+                }
+            }
+
+            return changed;
+        }
+
+        /// <summary>
+        /// Siguiente tabulación tras <paramref name="x"/> (desde el borde del texto): la más cercana del párrafo
+        /// o, en uno con sangría francesa, la sangría izquierda; si no hay, la predeterminada siguiente.
+        /// </summary>
+        private (double Position, TabAlignment Alignment, TabLeader Leader) NextStop(double x)
+        {
+            foreach (var tab in style.Tabs)
+            {
+                var at = Units.FromPoints(tab.Position);
+                if (at > x + 0.5 && !(_first < 0 && _left > x + 0.5 && _left < at))
+                {
+                    return (at, tab.Alignment, tab.Leader);
+                }
+            }
+
+            if (_first < 0 && _left > x + 0.5)
+            {
+                return (_left, TabAlignment.Left, TabLeader.None);
+            }
+
+            var step = defaultTab > 0 ? defaultTab : Units.FromPoints(36);
+            return ((Math.Floor((x + 0.5) / step) + 1) * step, TabAlignment.Left, TabLeader.None);
+        }
+
+        private TextRunProperties PropertiesAt(int position)
+        {
+            foreach (var span in _spans)
+            {
+                if (position >= span.Start && position < span.Start + span.Length)
+                {
+                    return span.Value;
+                }
+            }
+
+            return new GenericTextRunProperties(Typeface(_family, style.Bold, style.Italic), _size, null, _foreground);
+        }
+
+        /// <summary>Una maquetación con los anchos de tabulación que haya en ese momento.</summary>
+        private TextLayout Build(string text, int offset, double maxWidth)
         {
             var defaults = new GenericTextRunProperties(Typeface(_family, style.Bold, style.Italic), _size, null, _foreground);
             var paragraph = new GenericTextParagraphProperties(
@@ -971,11 +1092,12 @@ internal sealed class PageLayout
                 LineHeight(),
                 0,
                 0);
-            return new TextLayout(new Source(text, offset, _spans, _objects, defaults), paragraph, null, maxWidth);
+            return new TextLayout(new Source(text, offset, _spans, _objects, defaults, _tabWidths, _size), paragraph, null, maxWidth);
         }
 
         /// <summary>Texto acumulado visto desde <c>offset</c>: fragmentos con su formato y un objeto por imagen.</summary>
-        private sealed class Source(string text, int offset, List<ValueSpan<TextRunProperties>> spans, List<InlineObject> objects, TextRunProperties defaults)
+        private sealed class Source(
+            string text, int offset, List<ValueSpan<TextRunProperties>> spans, List<InlineObject> objects, TextRunProperties defaults, Dictionary<int, double> tabs, double size)
             : ITextSource
         {
             public Avalonia.Media.TextFormatting.TextRun? GetTextRun(int textSourceIndex)
@@ -1000,6 +1122,17 @@ internal sealed class PageLayout
                         end = item.Position;
                         break;
                     }
+                }
+
+                // Cada tabulación es un hueco del ancho que le tocó; el texto se corta antes de la siguiente.
+                if (text[at] == '\t')
+                {
+                    return new ObjectRun(new Size(tabs.GetValueOrDefault(at), size), size * 0.8, defaults);
+                }
+
+                if (text.IndexOf('\t', at, end - at) is > 0 and var tab)
+                {
+                    end = tab;
                 }
 
                 var properties = defaults;
