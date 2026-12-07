@@ -4,8 +4,11 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\texsync-icon-pack\TeXSync.ico</ApplicationIcon>
-    <!-- Ejecutable nativo, sin .NET instalado, al publicar: dotnet publish -c Release -r win-x64 -->
-    <PublishAot>true</PublishAot>
+    <!--
+      Ejecutable nativo, sin .NET instalado, solo al publicar (dotnet publish -c Release -r win-x64).
+      En desarrollo no se referencia el compilador AOT: así dotnet build/run/watch no lo descargan.
+    -->
+    <PublishAot Condition="'$(_IsPublishing)' == 'true'">true</PublishAot>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
     <!-- Copia solo las librerías nativas del sistema donde se compila (no las de 14 plataformas). -->
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>
