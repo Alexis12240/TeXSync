@@ -628,18 +628,415 @@ pub mod te_xsync {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MIN_PAYLOAD: u8 = 0;
+        pub const ENUM_MIN_LATEX_TYPESETTING_ENGINE: u8 = 0;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_PAYLOAD: u8 = 39;
+        pub const ENUM_MAX_LATEX_TYPESETTING_ENGINE: u8 = 2;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_PAYLOAD: [Payload; 40] = [
+        pub const ENUM_VALUES_LATEX_TYPESETTING_ENGINE: [LatexTypesettingEngine; 3] = [
+            LatexTypesettingEngine::Pdf,
+            LatexTypesettingEngine::Xe,
+            LatexTypesettingEngine::Lua,
+        ];
+
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        #[repr(transparent)]
+        pub struct LatexTypesettingEngine(pub u8);
+        #[allow(non_upper_case_globals)]
+        impl LatexTypesettingEngine {
+            pub const Pdf: Self = Self(0);
+            pub const Xe: Self = Self(1);
+            pub const Lua: Self = Self(2);
+
+            pub const ENUM_MIN: u8 = 0;
+            pub const ENUM_MAX: u8 = 2;
+            pub const ENUM_VALUES: &'static [Self] = &[Self::Pdf, Self::Xe, Self::Lua];
+            /// Returns the variant's name or "" if unknown.
+            pub fn variant_name(self) -> Option<&'static str> {
+                match self {
+                    Self::Pdf => Some("Pdf"),
+                    Self::Xe => Some("Xe"),
+                    Self::Lua => Some("Lua"),
+                    _ => None,
+                }
+            }
+        }
+        impl core::fmt::Debug for LatexTypesettingEngine {
+            fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+                if let Some(name) = self.variant_name() {
+                    f.write_str(name)
+                } else {
+                    f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+                }
+            }
+        }
+        impl<'a> flatbuffers::Follow<'a> for LatexTypesettingEngine {
+            type Inner = Self;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                let b = flatbuffers::read_scalar_at::<u8>(buf, loc);
+                Self(b)
+            }
+        }
+
+        impl flatbuffers::Push for LatexTypesettingEngine {
+            type Output = LatexTypesettingEngine;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                flatbuffers::emplace_scalar::<u8>(dst, self.0);
+            }
+        }
+
+        impl flatbuffers::EndianScalar for LatexTypesettingEngine {
+            type Scalar = u8;
+            #[inline]
+            fn to_little_endian(self) -> u8 {
+                self.0.to_le()
+            }
+            #[inline]
+            #[allow(clippy::wrong_self_convention)]
+            fn from_little_endian(v: u8) -> Self {
+                let b = u8::from_le(v);
+                Self(b)
+            }
+        }
+
+        impl<'a> flatbuffers::Verifiable for LatexTypesettingEngine {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                u8::run_verifier(v, pos)
+            }
+        }
+
+        impl flatbuffers::SimpleToVerifyInSlice for LatexTypesettingEngine {}
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MIN_LATEX_ADVICE_SEVERITY: u8 = 0;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MAX_LATEX_ADVICE_SEVERITY: u8 = 2;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        #[allow(non_camel_case_types)]
+        pub const ENUM_VALUES_LATEX_ADVICE_SEVERITY: [LatexAdviceSeverity; 3] = [
+            LatexAdviceSeverity::Info,
+            LatexAdviceSeverity::Warning,
+            LatexAdviceSeverity::Error,
+        ];
+
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        #[repr(transparent)]
+        pub struct LatexAdviceSeverity(pub u8);
+        #[allow(non_upper_case_globals)]
+        impl LatexAdviceSeverity {
+            pub const Info: Self = Self(0);
+            pub const Warning: Self = Self(1);
+            pub const Error: Self = Self(2);
+
+            pub const ENUM_MIN: u8 = 0;
+            pub const ENUM_MAX: u8 = 2;
+            pub const ENUM_VALUES: &'static [Self] = &[Self::Info, Self::Warning, Self::Error];
+            /// Returns the variant's name or "" if unknown.
+            pub fn variant_name(self) -> Option<&'static str> {
+                match self {
+                    Self::Info => Some("Info"),
+                    Self::Warning => Some("Warning"),
+                    Self::Error => Some("Error"),
+                    _ => None,
+                }
+            }
+        }
+        impl core::fmt::Debug for LatexAdviceSeverity {
+            fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+                if let Some(name) = self.variant_name() {
+                    f.write_str(name)
+                } else {
+                    f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+                }
+            }
+        }
+        impl<'a> flatbuffers::Follow<'a> for LatexAdviceSeverity {
+            type Inner = Self;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                let b = flatbuffers::read_scalar_at::<u8>(buf, loc);
+                Self(b)
+            }
+        }
+
+        impl flatbuffers::Push for LatexAdviceSeverity {
+            type Output = LatexAdviceSeverity;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                flatbuffers::emplace_scalar::<u8>(dst, self.0);
+            }
+        }
+
+        impl flatbuffers::EndianScalar for LatexAdviceSeverity {
+            type Scalar = u8;
+            #[inline]
+            fn to_little_endian(self) -> u8 {
+                self.0.to_le()
+            }
+            #[inline]
+            #[allow(clippy::wrong_self_convention)]
+            fn from_little_endian(v: u8) -> Self {
+                let b = u8::from_le(v);
+                Self(b)
+            }
+        }
+
+        impl<'a> flatbuffers::Verifiable for LatexAdviceSeverity {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                u8::run_verifier(v, pos)
+            }
+        }
+
+        impl flatbuffers::SimpleToVerifyInSlice for LatexAdviceSeverity {}
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MIN_LATEX_COMPLETION_KIND: u8 = 0;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MAX_LATEX_COMPLETION_KIND: u8 = 6;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        #[allow(non_camel_case_types)]
+        pub const ENUM_VALUES_LATEX_COMPLETION_KIND: [LatexCompletionKind; 7] = [
+            LatexCompletionKind::Command,
+            LatexCompletionKind::Environment,
+            LatexCompletionKind::Package,
+            LatexCompletionKind::Label,
+            LatexCompletionKind::Citation,
+            LatexCompletionKind::Asset,
+            LatexCompletionKind::Macro,
+        ];
+
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        #[repr(transparent)]
+        pub struct LatexCompletionKind(pub u8);
+        #[allow(non_upper_case_globals)]
+        impl LatexCompletionKind {
+            pub const Command: Self = Self(0);
+            pub const Environment: Self = Self(1);
+            pub const Package: Self = Self(2);
+            pub const Label: Self = Self(3);
+            pub const Citation: Self = Self(4);
+            pub const Asset: Self = Self(5);
+            pub const Macro: Self = Self(6);
+
+            pub const ENUM_MIN: u8 = 0;
+            pub const ENUM_MAX: u8 = 6;
+            pub const ENUM_VALUES: &'static [Self] = &[
+                Self::Command,
+                Self::Environment,
+                Self::Package,
+                Self::Label,
+                Self::Citation,
+                Self::Asset,
+                Self::Macro,
+            ];
+            /// Returns the variant's name or "" if unknown.
+            pub fn variant_name(self) -> Option<&'static str> {
+                match self {
+                    Self::Command => Some("Command"),
+                    Self::Environment => Some("Environment"),
+                    Self::Package => Some("Package"),
+                    Self::Label => Some("Label"),
+                    Self::Citation => Some("Citation"),
+                    Self::Asset => Some("Asset"),
+                    Self::Macro => Some("Macro"),
+                    _ => None,
+                }
+            }
+        }
+        impl core::fmt::Debug for LatexCompletionKind {
+            fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+                if let Some(name) = self.variant_name() {
+                    f.write_str(name)
+                } else {
+                    f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+                }
+            }
+        }
+        impl<'a> flatbuffers::Follow<'a> for LatexCompletionKind {
+            type Inner = Self;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                let b = flatbuffers::read_scalar_at::<u8>(buf, loc);
+                Self(b)
+            }
+        }
+
+        impl flatbuffers::Push for LatexCompletionKind {
+            type Output = LatexCompletionKind;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                flatbuffers::emplace_scalar::<u8>(dst, self.0);
+            }
+        }
+
+        impl flatbuffers::EndianScalar for LatexCompletionKind {
+            type Scalar = u8;
+            #[inline]
+            fn to_little_endian(self) -> u8 {
+                self.0.to_le()
+            }
+            #[inline]
+            #[allow(clippy::wrong_self_convention)]
+            fn from_little_endian(v: u8) -> Self {
+                let b = u8::from_le(v);
+                Self(b)
+            }
+        }
+
+        impl<'a> flatbuffers::Verifiable for LatexCompletionKind {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                u8::run_verifier(v, pos)
+            }
+        }
+
+        impl flatbuffers::SimpleToVerifyInSlice for LatexCompletionKind {}
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MIN_LATEX_ACTION_KIND: u8 = 0;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MAX_LATEX_ACTION_KIND: u8 = 1;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        #[allow(non_camel_case_types)]
+        pub const ENUM_VALUES_LATEX_ACTION_KIND: [LatexActionKind; 2] = [
+            LatexActionKind::ReplaceSource,
+            LatexActionKind::InstallPackage,
+        ];
+
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        #[repr(transparent)]
+        pub struct LatexActionKind(pub u8);
+        #[allow(non_upper_case_globals)]
+        impl LatexActionKind {
+            pub const ReplaceSource: Self = Self(0);
+            pub const InstallPackage: Self = Self(1);
+
+            pub const ENUM_MIN: u8 = 0;
+            pub const ENUM_MAX: u8 = 1;
+            pub const ENUM_VALUES: &'static [Self] = &[Self::ReplaceSource, Self::InstallPackage];
+            /// Returns the variant's name or "" if unknown.
+            pub fn variant_name(self) -> Option<&'static str> {
+                match self {
+                    Self::ReplaceSource => Some("ReplaceSource"),
+                    Self::InstallPackage => Some("InstallPackage"),
+                    _ => None,
+                }
+            }
+        }
+        impl core::fmt::Debug for LatexActionKind {
+            fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+                if let Some(name) = self.variant_name() {
+                    f.write_str(name)
+                } else {
+                    f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+                }
+            }
+        }
+        impl<'a> flatbuffers::Follow<'a> for LatexActionKind {
+            type Inner = Self;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                let b = flatbuffers::read_scalar_at::<u8>(buf, loc);
+                Self(b)
+            }
+        }
+
+        impl flatbuffers::Push for LatexActionKind {
+            type Output = LatexActionKind;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                flatbuffers::emplace_scalar::<u8>(dst, self.0);
+            }
+        }
+
+        impl flatbuffers::EndianScalar for LatexActionKind {
+            type Scalar = u8;
+            #[inline]
+            fn to_little_endian(self) -> u8 {
+                self.0.to_le()
+            }
+            #[inline]
+            #[allow(clippy::wrong_self_convention)]
+            fn from_little_endian(v: u8) -> Self {
+                let b = u8::from_le(v);
+                Self(b)
+            }
+        }
+
+        impl<'a> flatbuffers::Verifiable for LatexActionKind {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                u8::run_verifier(v, pos)
+            }
+        }
+
+        impl flatbuffers::SimpleToVerifyInSlice for LatexActionKind {}
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MIN_PAYLOAD: u8 = 0;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MAX_PAYLOAD: u8 = 45;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        #[allow(non_camel_case_types)]
+        pub const ENUM_VALUES_PAYLOAD: [Payload; 46] = [
             Payload::NONE,
             Payload::EditCommand,
             Payload::ChangeEvent,
@@ -680,6 +1077,12 @@ pub mod te_xsync {
             Payload::ManageLatexEngine,
             Payload::LatexEngineResult,
             Payload::ReanchorFigure,
+            Payload::SyncLatex,
+            Payload::SyncedLatex,
+            Payload::FormatLatex,
+            Payload::FormattedLatex,
+            Payload::CompleteLatex,
+            Payload::LatexCompletions,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -727,9 +1130,15 @@ pub mod te_xsync {
             pub const ManageLatexEngine: Self = Self(37);
             pub const LatexEngineResult: Self = Self(38);
             pub const ReanchorFigure: Self = Self(39);
+            pub const SyncLatex: Self = Self(40);
+            pub const SyncedLatex: Self = Self(41);
+            pub const FormatLatex: Self = Self(42);
+            pub const FormattedLatex: Self = Self(43);
+            pub const CompleteLatex: Self = Self(44);
+            pub const LatexCompletions: Self = Self(45);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 39;
+            pub const ENUM_MAX: u8 = 45;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::NONE,
                 Self::EditCommand,
@@ -771,6 +1180,12 @@ pub mod te_xsync {
                 Self::ManageLatexEngine,
                 Self::LatexEngineResult,
                 Self::ReanchorFigure,
+                Self::SyncLatex,
+                Self::SyncedLatex,
+                Self::FormatLatex,
+                Self::FormattedLatex,
+                Self::CompleteLatex,
+                Self::LatexCompletions,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -815,6 +1230,12 @@ pub mod te_xsync {
                     Self::ManageLatexEngine => Some("ManageLatexEngine"),
                     Self::LatexEngineResult => Some("LatexEngineResult"),
                     Self::ReanchorFigure => Some("ReanchorFigure"),
+                    Self::SyncLatex => Some("SyncLatex"),
+                    Self::SyncedLatex => Some("SyncedLatex"),
+                    Self::FormatLatex => Some("FormatLatex"),
+                    Self::FormattedLatex => Some("FormattedLatex"),
+                    Self::CompleteLatex => Some("CompleteLatex"),
+                    Self::LatexCompletions => Some("LatexCompletions"),
                     _ => None,
                 }
             }
@@ -8180,6 +8601,7 @@ pub mod te_xsync {
             pub const VT_DEFAULT_ENGINE: flatbuffers::VOffsetT = 14;
             pub const VT_DISABLE_SYNCTEX: flatbuffers::VOffsetT = 16;
             pub const VT_ALLOW_DEFAULT_LUA: flatbuffers::VOffsetT = 18;
+            pub const VT_SOURCE_FILE: flatbuffers::VOffsetT = 20;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -8196,6 +8618,9 @@ pub mod te_xsync {
                 args: &'args CompileLatexArgs<'args>,
             ) -> flatbuffers::WIPOffset<CompileLatex<'bldr>> {
                 let mut builder = CompileLatexBuilder::new(_fbb);
+                if let Some(x) = args.source_file {
+                    builder.add_source_file(x);
+                }
                 if let Some(x) = args.default_engine {
                     builder.add_default_engine(x);
                 }
@@ -8302,6 +8727,18 @@ pub mod te_xsync {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn source_file(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        CompileLatex::VT_SOURCE_FILE,
+                        None,
+                    )
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for CompileLatex<'_> {
@@ -8336,6 +8773,11 @@ pub mod te_xsync {
                     )?
                     .visit_field::<bool>("disable_synctex", Self::VT_DISABLE_SYNCTEX, false)?
                     .visit_field::<bool>("allow_default_lua", Self::VT_ALLOW_DEFAULT_LUA, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source_file",
+                        Self::VT_SOURCE_FILE,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -8349,6 +8791,7 @@ pub mod te_xsync {
             pub default_engine: Option<flatbuffers::WIPOffset<&'a str>>,
             pub disable_synctex: bool,
             pub allow_default_lua: bool,
+            pub source_file: Option<flatbuffers::WIPOffset<&'a str>>,
         }
         impl<'a> Default for CompileLatexArgs<'a> {
             #[inline]
@@ -8362,6 +8805,7 @@ pub mod te_xsync {
                     default_engine: None,
                     disable_synctex: false,
                     allow_default_lua: false,
+                    source_file: None,
                 }
             }
         }
@@ -8422,6 +8866,13 @@ pub mod te_xsync {
                 );
             }
             #[inline]
+            pub fn add_source_file(&mut self, source_file: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    CompileLatex::VT_SOURCE_FILE,
+                    source_file,
+                );
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> CompileLatexBuilder<'a, 'b, A> {
@@ -8450,6 +8901,7 @@ pub mod te_xsync {
                 ds.field("default_engine", &self.default_engine());
                 ds.field("disable_synctex", &self.disable_synctex());
                 ds.field("allow_default_lua", &self.allow_default_lua());
+                ds.field("source_file", &self.source_file());
                 ds.finish()
             }
         }
@@ -8765,6 +9217,8 @@ pub mod te_xsync {
             pub const VT_POSITIONS: flatbuffers::VOffsetT = 8;
             pub const VT_PACKAGE_FILE: flatbuffers::VOffsetT = 10;
             pub const VT_NEEDS_LUA_CONSENT: flatbuffers::VOffsetT = 12;
+            pub const VT_ERROR_LINE: flatbuffers::VOffsetT = 14;
+            pub const VT_AUTO_PREPARE_PACKAGE: flatbuffers::VOffsetT = 16;
 
             #[inline]
             pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
@@ -8781,6 +9235,7 @@ pub mod te_xsync {
                 args: &'args CompiledLatexArgs<'args>,
             ) -> flatbuffers::WIPOffset<CompiledLatex<'bldr>> {
                 let mut builder = CompiledLatexBuilder::new(_fbb);
+                builder.add_error_line(args.error_line);
                 if let Some(x) = args.package_file {
                     builder.add_package_file(x);
                 }
@@ -8793,6 +9248,7 @@ pub mod te_xsync {
                 if let Some(x) = args.pdf {
                     builder.add_pdf(x);
                 }
+                builder.add_auto_prepare_package(args.auto_prepare_package);
                 builder.add_needs_lua_consent(args.needs_lua_consent);
                 builder.finish()
             }
@@ -8858,6 +9314,28 @@ pub mod te_xsync {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn error_line(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(CompiledLatex::VT_ERROR_LINE, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn auto_prepare_package(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(CompiledLatex::VT_AUTO_PREPARE_PACKAGE, Some(false))
+                        .unwrap()
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for CompiledLatex<'_> {
@@ -8887,6 +9365,12 @@ pub mod te_xsync {
                         false,
                     )?
                     .visit_field::<bool>("needs_lua_consent", Self::VT_NEEDS_LUA_CONSENT, false)?
+                    .visit_field::<u32>("error_line", Self::VT_ERROR_LINE, false)?
+                    .visit_field::<bool>(
+                        "auto_prepare_package",
+                        Self::VT_AUTO_PREPARE_PACKAGE,
+                        false,
+                    )?
                     .finish();
                 Ok(())
             }
@@ -8901,6 +9385,8 @@ pub mod te_xsync {
             >,
             pub package_file: Option<flatbuffers::WIPOffset<&'a str>>,
             pub needs_lua_consent: bool,
+            pub error_line: u32,
+            pub auto_prepare_package: bool,
         }
         impl<'a> Default for CompiledLatexArgs<'a> {
             #[inline]
@@ -8911,6 +9397,8 @@ pub mod te_xsync {
                     positions: None,
                     package_file: None,
                     needs_lua_consent: false,
+                    error_line: 0,
+                    auto_prepare_package: false,
                 }
             }
         }
@@ -8960,6 +9448,19 @@ pub mod te_xsync {
                 );
             }
             #[inline]
+            pub fn add_error_line(&mut self, error_line: u32) {
+                self.fbb_
+                    .push_slot::<u32>(CompiledLatex::VT_ERROR_LINE, error_line, 0);
+            }
+            #[inline]
+            pub fn add_auto_prepare_package(&mut self, auto_prepare_package: bool) {
+                self.fbb_.push_slot::<bool>(
+                    CompiledLatex::VT_AUTO_PREPARE_PACKAGE,
+                    auto_prepare_package,
+                    false,
+                );
+            }
+            #[inline]
             pub fn new(
                 _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
             ) -> CompiledLatexBuilder<'a, 'b, A> {
@@ -8985,6 +9486,8 @@ pub mod te_xsync {
                 ds.field("positions", &self.positions());
                 ds.field("package_file", &self.package_file());
                 ds.field("needs_lua_consent", &self.needs_lua_consent());
+                ds.field("error_line", &self.error_line());
+                ds.field("auto_prepare_package", &self.auto_prepare_package());
                 ds.finish()
             }
         }
@@ -9768,6 +10271,2828 @@ pub mod te_xsync {
                 ds.finish()
             }
         }
+        pub enum LatexSourceEditOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct LatexSourceEdit<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for LatexSourceEdit<'a> {
+            type Inner = LatexSourceEdit<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> LatexSourceEdit<'a> {
+            pub const VT_START: flatbuffers::VOffsetT = 4;
+            pub const VT_END: flatbuffers::VOffsetT = 6;
+            pub const VT_REPLACEMENT: flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                LatexSourceEdit { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args LatexSourceEditArgs<'args>,
+            ) -> flatbuffers::WIPOffset<LatexSourceEdit<'bldr>> {
+                let mut builder = LatexSourceEditBuilder::new(_fbb);
+                if let Some(x) = args.replacement {
+                    builder.add_replacement(x);
+                }
+                builder.add_end(args.end);
+                builder.add_start(args.start);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn start(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(LatexSourceEdit::VT_START, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn end(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(LatexSourceEdit::VT_END, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn replacement(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(
+                            LatexSourceEdit::VT_REPLACEMENT,
+                            None,
+                        )
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for LatexSourceEdit<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u32>("start", Self::VT_START, false)?
+                    .visit_field::<u32>("end", Self::VT_END, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "replacement",
+                        Self::VT_REPLACEMENT,
+                        true,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct LatexSourceEditArgs<'a> {
+            pub start: u32,
+            pub end: u32,
+            pub replacement: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for LatexSourceEditArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                LatexSourceEditArgs {
+                    start: 0,
+                    end: 0,
+                    replacement: None, // required field
+                }
+            }
+        }
+
+        pub struct LatexSourceEditBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> LatexSourceEditBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_start(&mut self, start: u32) {
+                self.fbb_
+                    .push_slot::<u32>(LatexSourceEdit::VT_START, start, 0);
+            }
+            #[inline]
+            pub fn add_end(&mut self, end: u32) {
+                self.fbb_.push_slot::<u32>(LatexSourceEdit::VT_END, end, 0);
+            }
+            #[inline]
+            pub fn add_replacement(&mut self, replacement: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    LatexSourceEdit::VT_REPLACEMENT,
+                    replacement,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> LatexSourceEditBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                LatexSourceEditBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<LatexSourceEdit<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_
+                    .required(o, LatexSourceEdit::VT_REPLACEMENT, "replacement");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for LatexSourceEdit<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("LatexSourceEdit");
+                ds.field("start", &self.start());
+                ds.field("end", &self.end());
+                ds.field("replacement", &self.replacement());
+                ds.finish()
+            }
+        }
+        pub enum LatexQuickFixOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct LatexQuickFix<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for LatexQuickFix<'a> {
+            type Inner = LatexQuickFix<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> LatexQuickFix<'a> {
+            pub const VT_KIND: flatbuffers::VOffsetT = 4;
+            pub const VT_TITLE: flatbuffers::VOffsetT = 6;
+            pub const VT_EDIT: flatbuffers::VOffsetT = 8;
+            pub const VT_PACKAGE_FILE: flatbuffers::VOffsetT = 10;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                LatexQuickFix { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args LatexQuickFixArgs<'args>,
+            ) -> flatbuffers::WIPOffset<LatexQuickFix<'bldr>> {
+                let mut builder = LatexQuickFixBuilder::new(_fbb);
+                if let Some(x) = args.package_file {
+                    builder.add_package_file(x);
+                }
+                if let Some(x) = args.edit {
+                    builder.add_edit(x);
+                }
+                if let Some(x) = args.title {
+                    builder.add_title(x);
+                }
+                builder.add_kind(args.kind);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn kind(&self) -> LatexActionKind {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<LatexActionKind>(
+                            LatexQuickFix::VT_KIND,
+                            Some(LatexActionKind::ReplaceSource),
+                        )
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn title(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(LatexQuickFix::VT_TITLE, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn edit(&self) -> Option<LatexSourceEdit<'a>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<LatexSourceEdit>>(
+                            LatexQuickFix::VT_EDIT,
+                            None,
+                        )
+                }
+            }
+            #[inline]
+            pub fn package_file(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        LatexQuickFix::VT_PACKAGE_FILE,
+                        None,
+                    )
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for LatexQuickFix<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<LatexActionKind>("kind", Self::VT_KIND, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "title",
+                        Self::VT_TITLE,
+                        true,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<LatexSourceEdit>>(
+                        "edit",
+                        Self::VT_EDIT,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "package_file",
+                        Self::VT_PACKAGE_FILE,
+                        false,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct LatexQuickFixArgs<'a> {
+            pub kind: LatexActionKind,
+            pub title: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub edit: Option<flatbuffers::WIPOffset<LatexSourceEdit<'a>>>,
+            pub package_file: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for LatexQuickFixArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                LatexQuickFixArgs {
+                    kind: LatexActionKind::ReplaceSource,
+                    title: None, // required field
+                    edit: None,
+                    package_file: None,
+                }
+            }
+        }
+
+        pub struct LatexQuickFixBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> LatexQuickFixBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_kind(&mut self, kind: LatexActionKind) {
+                self.fbb_.push_slot::<LatexActionKind>(
+                    LatexQuickFix::VT_KIND,
+                    kind,
+                    LatexActionKind::ReplaceSource,
+                );
+            }
+            #[inline]
+            pub fn add_title(&mut self, title: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(LatexQuickFix::VT_TITLE, title);
+            }
+            #[inline]
+            pub fn add_edit(&mut self, edit: flatbuffers::WIPOffset<LatexSourceEdit<'b>>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<LatexSourceEdit>>(
+                        LatexQuickFix::VT_EDIT,
+                        edit,
+                    );
+            }
+            #[inline]
+            pub fn add_package_file(&mut self, package_file: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    LatexQuickFix::VT_PACKAGE_FILE,
+                    package_file,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> LatexQuickFixBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                LatexQuickFixBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<LatexQuickFix<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, LatexQuickFix::VT_TITLE, "title");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for LatexQuickFix<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("LatexQuickFix");
+                ds.field("kind", &self.kind());
+                ds.field("title", &self.title());
+                ds.field("edit", &self.edit());
+                ds.field("package_file", &self.package_file());
+                ds.finish()
+            }
+        }
+        pub enum LatexAdviceItemOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct LatexAdviceItem<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for LatexAdviceItem<'a> {
+            type Inner = LatexAdviceItem<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> LatexAdviceItem<'a> {
+            pub const VT_START: flatbuffers::VOffsetT = 4;
+            pub const VT_END: flatbuffers::VOffsetT = 6;
+            pub const VT_CODE: flatbuffers::VOffsetT = 8;
+            pub const VT_MESSAGE: flatbuffers::VOffsetT = 10;
+            pub const VT_SEVERITY: flatbuffers::VOffsetT = 12;
+            pub const VT_FIX: flatbuffers::VOffsetT = 14;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                LatexAdviceItem { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args LatexAdviceItemArgs<'args>,
+            ) -> flatbuffers::WIPOffset<LatexAdviceItem<'bldr>> {
+                let mut builder = LatexAdviceItemBuilder::new(_fbb);
+                if let Some(x) = args.fix {
+                    builder.add_fix(x);
+                }
+                if let Some(x) = args.message {
+                    builder.add_message(x);
+                }
+                if let Some(x) = args.code {
+                    builder.add_code(x);
+                }
+                builder.add_end(args.end);
+                builder.add_start(args.start);
+                builder.add_severity(args.severity);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn start(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(LatexAdviceItem::VT_START, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn end(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(LatexAdviceItem::VT_END, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn code(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(LatexAdviceItem::VT_CODE, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn message(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(
+                            LatexAdviceItem::VT_MESSAGE,
+                            None,
+                        )
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn severity(&self) -> LatexAdviceSeverity {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<LatexAdviceSeverity>(
+                            LatexAdviceItem::VT_SEVERITY,
+                            Some(LatexAdviceSeverity::Info),
+                        )
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn fix(&self) -> Option<LatexQuickFix<'a>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<LatexQuickFix>>(
+                            LatexAdviceItem::VT_FIX,
+                            None,
+                        )
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for LatexAdviceItem<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u32>("start", Self::VT_START, false)?
+                    .visit_field::<u32>("end", Self::VT_END, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("code", Self::VT_CODE, true)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "message",
+                        Self::VT_MESSAGE,
+                        true,
+                    )?
+                    .visit_field::<LatexAdviceSeverity>("severity", Self::VT_SEVERITY, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<LatexQuickFix>>(
+                        "fix",
+                        Self::VT_FIX,
+                        false,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct LatexAdviceItemArgs<'a> {
+            pub start: u32,
+            pub end: u32,
+            pub code: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub message: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub severity: LatexAdviceSeverity,
+            pub fix: Option<flatbuffers::WIPOffset<LatexQuickFix<'a>>>,
+        }
+        impl<'a> Default for LatexAdviceItemArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                LatexAdviceItemArgs {
+                    start: 0,
+                    end: 0,
+                    code: None,    // required field
+                    message: None, // required field
+                    severity: LatexAdviceSeverity::Info,
+                    fix: None,
+                }
+            }
+        }
+
+        pub struct LatexAdviceItemBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> LatexAdviceItemBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_start(&mut self, start: u32) {
+                self.fbb_
+                    .push_slot::<u32>(LatexAdviceItem::VT_START, start, 0);
+            }
+            #[inline]
+            pub fn add_end(&mut self, end: u32) {
+                self.fbb_.push_slot::<u32>(LatexAdviceItem::VT_END, end, 0);
+            }
+            #[inline]
+            pub fn add_code(&mut self, code: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(LatexAdviceItem::VT_CODE, code);
+            }
+            #[inline]
+            pub fn add_message(&mut self, message: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    LatexAdviceItem::VT_MESSAGE,
+                    message,
+                );
+            }
+            #[inline]
+            pub fn add_severity(&mut self, severity: LatexAdviceSeverity) {
+                self.fbb_.push_slot::<LatexAdviceSeverity>(
+                    LatexAdviceItem::VT_SEVERITY,
+                    severity,
+                    LatexAdviceSeverity::Info,
+                );
+            }
+            #[inline]
+            pub fn add_fix(&mut self, fix: flatbuffers::WIPOffset<LatexQuickFix<'b>>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<LatexQuickFix>>(
+                        LatexAdviceItem::VT_FIX,
+                        fix,
+                    );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> LatexAdviceItemBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                LatexAdviceItemBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<LatexAdviceItem<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, LatexAdviceItem::VT_CODE, "code");
+                self.fbb_
+                    .required(o, LatexAdviceItem::VT_MESSAGE, "message");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for LatexAdviceItem<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("LatexAdviceItem");
+                ds.field("start", &self.start());
+                ds.field("end", &self.end());
+                ds.field("code", &self.code());
+                ds.field("message", &self.message());
+                ds.field("severity", &self.severity());
+                ds.field("fix", &self.fix());
+                ds.finish()
+            }
+        }
+        pub enum LatexCompletionItemOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct LatexCompletionItem<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for LatexCompletionItem<'a> {
+            type Inner = LatexCompletionItem<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> LatexCompletionItem<'a> {
+            pub const VT_LABEL: flatbuffers::VOffsetT = 4;
+            pub const VT_KIND: flatbuffers::VOffsetT = 6;
+            pub const VT_EDIT: flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                LatexCompletionItem { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args LatexCompletionItemArgs<'args>,
+            ) -> flatbuffers::WIPOffset<LatexCompletionItem<'bldr>> {
+                let mut builder = LatexCompletionItemBuilder::new(_fbb);
+                if let Some(x) = args.edit {
+                    builder.add_edit(x);
+                }
+                if let Some(x) = args.label {
+                    builder.add_label(x);
+                }
+                builder.add_kind(args.kind);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn label(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(
+                            LatexCompletionItem::VT_LABEL,
+                            None,
+                        )
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn kind(&self) -> LatexCompletionKind {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<LatexCompletionKind>(
+                            LatexCompletionItem::VT_KIND,
+                            Some(LatexCompletionKind::Command),
+                        )
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn edit(&self) -> LatexSourceEdit<'a> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<LatexSourceEdit>>(
+                            LatexCompletionItem::VT_EDIT,
+                            None,
+                        )
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for LatexCompletionItem<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "label",
+                        Self::VT_LABEL,
+                        true,
+                    )?
+                    .visit_field::<LatexCompletionKind>("kind", Self::VT_KIND, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<LatexSourceEdit>>(
+                        "edit",
+                        Self::VT_EDIT,
+                        true,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct LatexCompletionItemArgs<'a> {
+            pub label: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub kind: LatexCompletionKind,
+            pub edit: Option<flatbuffers::WIPOffset<LatexSourceEdit<'a>>>,
+        }
+        impl<'a> Default for LatexCompletionItemArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                LatexCompletionItemArgs {
+                    label: None, // required field
+                    kind: LatexCompletionKind::Command,
+                    edit: None, // required field
+                }
+            }
+        }
+
+        pub struct LatexCompletionItemBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> LatexCompletionItemBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_label(&mut self, label: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    LatexCompletionItem::VT_LABEL,
+                    label,
+                );
+            }
+            #[inline]
+            pub fn add_kind(&mut self, kind: LatexCompletionKind) {
+                self.fbb_.push_slot::<LatexCompletionKind>(
+                    LatexCompletionItem::VT_KIND,
+                    kind,
+                    LatexCompletionKind::Command,
+                );
+            }
+            #[inline]
+            pub fn add_edit(&mut self, edit: flatbuffers::WIPOffset<LatexSourceEdit<'b>>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<LatexSourceEdit>>(
+                        LatexCompletionItem::VT_EDIT,
+                        edit,
+                    );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> LatexCompletionItemBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                LatexCompletionItemBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<LatexCompletionItem<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_
+                    .required(o, LatexCompletionItem::VT_LABEL, "label");
+                self.fbb_.required(o, LatexCompletionItem::VT_EDIT, "edit");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for LatexCompletionItem<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("LatexCompletionItem");
+                ds.field("label", &self.label());
+                ds.field("kind", &self.kind());
+                ds.field("edit", &self.edit());
+                ds.finish()
+            }
+        }
+        pub enum LatexDependencyOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct LatexDependency<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for LatexDependency<'a> {
+            type Inner = LatexDependency<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> LatexDependency<'a> {
+            pub const VT_SOURCE: flatbuffers::VOffsetT = 4;
+            pub const VT_TARGET: flatbuffers::VOffsetT = 6;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                LatexDependency { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args LatexDependencyArgs<'args>,
+            ) -> flatbuffers::WIPOffset<LatexDependency<'bldr>> {
+                let mut builder = LatexDependencyBuilder::new(_fbb);
+                if let Some(x) = args.target {
+                    builder.add_target(x);
+                }
+                if let Some(x) = args.source {
+                    builder.add_source(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn source(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(LatexDependency::VT_SOURCE, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn target(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(LatexDependency::VT_TARGET, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for LatexDependency<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source",
+                        Self::VT_SOURCE,
+                        true,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "target",
+                        Self::VT_TARGET,
+                        true,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct LatexDependencyArgs<'a> {
+            pub source: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub target: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for LatexDependencyArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                LatexDependencyArgs {
+                    source: None, // required field
+                    target: None, // required field
+                }
+            }
+        }
+
+        pub struct LatexDependencyBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> LatexDependencyBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_source(&mut self, source: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    LatexDependency::VT_SOURCE,
+                    source,
+                );
+            }
+            #[inline]
+            pub fn add_target(&mut self, target: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    LatexDependency::VT_TARGET,
+                    target,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> LatexDependencyBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                LatexDependencyBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<LatexDependency<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, LatexDependency::VT_SOURCE, "source");
+                self.fbb_.required(o, LatexDependency::VT_TARGET, "target");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for LatexDependency<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("LatexDependency");
+                ds.field("source", &self.source());
+                ds.field("target", &self.target());
+                ds.finish()
+            }
+        }
+        pub enum LatexNamedSymbolOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct LatexNamedSymbol<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for LatexNamedSymbol<'a> {
+            type Inner = LatexNamedSymbol<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> LatexNamedSymbol<'a> {
+            pub const VT_NAME: flatbuffers::VOffsetT = 4;
+            pub const VT_ARITY: flatbuffers::VOffsetT = 6;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                LatexNamedSymbol { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args LatexNamedSymbolArgs<'args>,
+            ) -> flatbuffers::WIPOffset<LatexNamedSymbol<'bldr>> {
+                let mut builder = LatexNamedSymbolBuilder::new(_fbb);
+                if let Some(x) = args.name {
+                    builder.add_name(x);
+                }
+                builder.add_arity(args.arity);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn name(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(LatexNamedSymbol::VT_NAME, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn arity(&self) -> u8 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u8>(LatexNamedSymbol::VT_ARITY, Some(0))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for LatexNamedSymbol<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("name", Self::VT_NAME, true)?
+                    .visit_field::<u8>("arity", Self::VT_ARITY, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct LatexNamedSymbolArgs<'a> {
+            pub name: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub arity: u8,
+        }
+        impl<'a> Default for LatexNamedSymbolArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                LatexNamedSymbolArgs {
+                    name: None, // required field
+                    arity: 0,
+                }
+            }
+        }
+
+        pub struct LatexNamedSymbolBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> LatexNamedSymbolBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_name(&mut self, name: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(LatexNamedSymbol::VT_NAME, name);
+            }
+            #[inline]
+            pub fn add_arity(&mut self, arity: u8) {
+                self.fbb_
+                    .push_slot::<u8>(LatexNamedSymbol::VT_ARITY, arity, 0);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> LatexNamedSymbolBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                LatexNamedSymbolBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<LatexNamedSymbol<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, LatexNamedSymbol::VT_NAME, "name");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for LatexNamedSymbol<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("LatexNamedSymbol");
+                ds.field("name", &self.name());
+                ds.field("arity", &self.arity());
+                ds.finish()
+            }
+        }
+        pub enum SyncLatexOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct SyncLatex<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for SyncLatex<'a> {
+            type Inner = SyncLatex<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> SyncLatex<'a> {
+            pub const VT_DOCUMENT_ID: flatbuffers::VOffsetT = 4;
+            pub const VT_ORIGIN_PANE_ID: flatbuffers::VOffsetT = 6;
+            pub const VT_REVISION: flatbuffers::VOffsetT = 8;
+            pub const VT_SOURCE: flatbuffers::VOffsetT = 10;
+            pub const VT_PROJECT_ROOT: flatbuffers::VOffsetT = 12;
+            pub const VT_FILE_ID: flatbuffers::VOffsetT = 14;
+            pub const VT_ENGINE: flatbuffers::VOffsetT = 16;
+            pub const VT_MISSING_PACKAGE_FILE: flatbuffers::VOffsetT = 18;
+            pub const VT_COMPILER_ERROR_LINE: flatbuffers::VOffsetT = 20;
+            pub const VT_COMPILER_ERROR: flatbuffers::VOffsetT = 22;
+            pub const VT_APPLY_PROJECTION: flatbuffers::VOffsetT = 24;
+            pub const VT_NATIVE_REVISION: flatbuffers::VOffsetT = 26;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                SyncLatex { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args SyncLatexArgs<'args>,
+            ) -> flatbuffers::WIPOffset<SyncLatex<'bldr>> {
+                let mut builder = SyncLatexBuilder::new(_fbb);
+                builder.add_native_revision(args.native_revision);
+                builder.add_revision(args.revision);
+                if let Some(x) = args.compiler_error {
+                    builder.add_compiler_error(x);
+                }
+                builder.add_compiler_error_line(args.compiler_error_line);
+                if let Some(x) = args.missing_package_file {
+                    builder.add_missing_package_file(x);
+                }
+                if let Some(x) = args.file_id {
+                    builder.add_file_id(x);
+                }
+                if let Some(x) = args.project_root {
+                    builder.add_project_root(x);
+                }
+                if let Some(x) = args.source {
+                    builder.add_source(x);
+                }
+                if let Some(x) = args.origin_pane_id {
+                    builder.add_origin_pane_id(x);
+                }
+                if let Some(x) = args.document_id {
+                    builder.add_document_id(x);
+                }
+                builder.add_apply_projection(args.apply_projection);
+                builder.add_engine(args.engine);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn document_id(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(SyncLatex::VT_DOCUMENT_ID, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn origin_pane_id(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(
+                            SyncLatex::VT_ORIGIN_PANE_ID,
+                            None,
+                        )
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(SyncLatex::VT_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn source(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(SyncLatex::VT_SOURCE, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn project_root(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(SyncLatex::VT_PROJECT_ROOT, None)
+                }
+            }
+            #[inline]
+            pub fn file_id(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(SyncLatex::VT_FILE_ID, None)
+                }
+            }
+            #[inline]
+            pub fn engine(&self) -> LatexTypesettingEngine {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<LatexTypesettingEngine>(
+                            SyncLatex::VT_ENGINE,
+                            Some(LatexTypesettingEngine::Pdf),
+                        )
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn missing_package_file(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        SyncLatex::VT_MISSING_PACKAGE_FILE,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn compiler_error_line(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(SyncLatex::VT_COMPILER_ERROR_LINE, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn compiler_error(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        SyncLatex::VT_COMPILER_ERROR,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn apply_projection(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(SyncLatex::VT_APPLY_PROJECTION, Some(false))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn native_revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(SyncLatex::VT_NATIVE_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for SyncLatex<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "document_id",
+                        Self::VT_DOCUMENT_ID,
+                        true,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "origin_pane_id",
+                        Self::VT_ORIGIN_PANE_ID,
+                        true,
+                    )?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source",
+                        Self::VT_SOURCE,
+                        true,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "project_root",
+                        Self::VT_PROJECT_ROOT,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "file_id",
+                        Self::VT_FILE_ID,
+                        false,
+                    )?
+                    .visit_field::<LatexTypesettingEngine>("engine", Self::VT_ENGINE, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "missing_package_file",
+                        Self::VT_MISSING_PACKAGE_FILE,
+                        false,
+                    )?
+                    .visit_field::<u32>("compiler_error_line", Self::VT_COMPILER_ERROR_LINE, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "compiler_error",
+                        Self::VT_COMPILER_ERROR,
+                        false,
+                    )?
+                    .visit_field::<bool>("apply_projection", Self::VT_APPLY_PROJECTION, false)?
+                    .visit_field::<u64>("native_revision", Self::VT_NATIVE_REVISION, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct SyncLatexArgs<'a> {
+            pub document_id: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub origin_pane_id: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub revision: u64,
+            pub source: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub project_root: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub file_id: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub engine: LatexTypesettingEngine,
+            pub missing_package_file: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub compiler_error_line: u32,
+            pub compiler_error: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub apply_projection: bool,
+            pub native_revision: u64,
+        }
+        impl<'a> Default for SyncLatexArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                SyncLatexArgs {
+                    document_id: None,    // required field
+                    origin_pane_id: None, // required field
+                    revision: 0,
+                    source: None, // required field
+                    project_root: None,
+                    file_id: None,
+                    engine: LatexTypesettingEngine::Pdf,
+                    missing_package_file: None,
+                    compiler_error_line: 0,
+                    compiler_error: None,
+                    apply_projection: false,
+                    native_revision: 0,
+                }
+            }
+        }
+
+        pub struct SyncLatexBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> SyncLatexBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_document_id(&mut self, document_id: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SyncLatex::VT_DOCUMENT_ID,
+                    document_id,
+                );
+            }
+            #[inline]
+            pub fn add_origin_pane_id(&mut self, origin_pane_id: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SyncLatex::VT_ORIGIN_PANE_ID,
+                    origin_pane_id,
+                );
+            }
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(SyncLatex::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_source(&mut self, source: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(SyncLatex::VT_SOURCE, source);
+            }
+            #[inline]
+            pub fn add_project_root(&mut self, project_root: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SyncLatex::VT_PROJECT_ROOT,
+                    project_root,
+                );
+            }
+            #[inline]
+            pub fn add_file_id(&mut self, file_id: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(SyncLatex::VT_FILE_ID, file_id);
+            }
+            #[inline]
+            pub fn add_engine(&mut self, engine: LatexTypesettingEngine) {
+                self.fbb_.push_slot::<LatexTypesettingEngine>(
+                    SyncLatex::VT_ENGINE,
+                    engine,
+                    LatexTypesettingEngine::Pdf,
+                );
+            }
+            #[inline]
+            pub fn add_missing_package_file(
+                &mut self,
+                missing_package_file: flatbuffers::WIPOffset<&'b str>,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SyncLatex::VT_MISSING_PACKAGE_FILE,
+                    missing_package_file,
+                );
+            }
+            #[inline]
+            pub fn add_compiler_error_line(&mut self, compiler_error_line: u32) {
+                self.fbb_.push_slot::<u32>(
+                    SyncLatex::VT_COMPILER_ERROR_LINE,
+                    compiler_error_line,
+                    0,
+                );
+            }
+            #[inline]
+            pub fn add_compiler_error(&mut self, compiler_error: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SyncLatex::VT_COMPILER_ERROR,
+                    compiler_error,
+                );
+            }
+            #[inline]
+            pub fn add_apply_projection(&mut self, apply_projection: bool) {
+                self.fbb_.push_slot::<bool>(
+                    SyncLatex::VT_APPLY_PROJECTION,
+                    apply_projection,
+                    false,
+                );
+            }
+            #[inline]
+            pub fn add_native_revision(&mut self, native_revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(SyncLatex::VT_NATIVE_REVISION, native_revision, 0);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> SyncLatexBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                SyncLatexBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<SyncLatex<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_
+                    .required(o, SyncLatex::VT_DOCUMENT_ID, "document_id");
+                self.fbb_
+                    .required(o, SyncLatex::VT_ORIGIN_PANE_ID, "origin_pane_id");
+                self.fbb_.required(o, SyncLatex::VT_SOURCE, "source");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for SyncLatex<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("SyncLatex");
+                ds.field("document_id", &self.document_id());
+                ds.field("origin_pane_id", &self.origin_pane_id());
+                ds.field("revision", &self.revision());
+                ds.field("source", &self.source());
+                ds.field("project_root", &self.project_root());
+                ds.field("file_id", &self.file_id());
+                ds.field("engine", &self.engine());
+                ds.field("missing_package_file", &self.missing_package_file());
+                ds.field("compiler_error_line", &self.compiler_error_line());
+                ds.field("compiler_error", &self.compiler_error());
+                ds.field("apply_projection", &self.apply_projection());
+                ds.field("native_revision", &self.native_revision());
+                ds.finish()
+            }
+        }
+        pub enum SyncedLatexOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct SyncedLatex<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for SyncedLatex<'a> {
+            type Inner = SyncedLatex<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> SyncedLatex<'a> {
+            pub const VT_REVISION: flatbuffers::VOffsetT = 4;
+            pub const VT_DOCUMENT_CLASS: flatbuffers::VOffsetT = 6;
+            pub const VT_ENGINE: flatbuffers::VOffsetT = 8;
+            pub const VT_DIAGNOSTICS: flatbuffers::VOffsetT = 10;
+            pub const VT_LANGUAGES: flatbuffers::VOffsetT = 12;
+            pub const VT_PACKAGES: flatbuffers::VOffsetT = 14;
+            pub const VT_LABELS: flatbuffers::VOffsetT = 16;
+            pub const VT_CITATIONS: flatbuffers::VOffsetT = 18;
+            pub const VT_MACROS: flatbuffers::VOffsetT = 20;
+            pub const VT_ENVIRONMENTS: flatbuffers::VOffsetT = 22;
+            pub const VT_DEPENDENCIES: flatbuffers::VOffsetT = 24;
+            pub const VT_APPLIED_TEXT: flatbuffers::VOffsetT = 26;
+            pub const VT_PROJECTION_ERROR: flatbuffers::VOffsetT = 28;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                SyncedLatex { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args SyncedLatexArgs<'args>,
+            ) -> flatbuffers::WIPOffset<SyncedLatex<'bldr>> {
+                let mut builder = SyncedLatexBuilder::new(_fbb);
+                builder.add_revision(args.revision);
+                if let Some(x) = args.projection_error {
+                    builder.add_projection_error(x);
+                }
+                if let Some(x) = args.applied_text {
+                    builder.add_applied_text(x);
+                }
+                if let Some(x) = args.dependencies {
+                    builder.add_dependencies(x);
+                }
+                if let Some(x) = args.environments {
+                    builder.add_environments(x);
+                }
+                if let Some(x) = args.macros {
+                    builder.add_macros(x);
+                }
+                if let Some(x) = args.citations {
+                    builder.add_citations(x);
+                }
+                if let Some(x) = args.labels {
+                    builder.add_labels(x);
+                }
+                if let Some(x) = args.packages {
+                    builder.add_packages(x);
+                }
+                if let Some(x) = args.languages {
+                    builder.add_languages(x);
+                }
+                if let Some(x) = args.diagnostics {
+                    builder.add_diagnostics(x);
+                }
+                if let Some(x) = args.document_class {
+                    builder.add_document_class(x);
+                }
+                builder.add_engine(args.engine);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn revision(&self) -> u64 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u64>(SyncedLatex::VT_REVISION, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn document_class(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        SyncedLatex::VT_DOCUMENT_CLASS,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn engine(&self) -> LatexTypesettingEngine {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<LatexTypesettingEngine>(
+                            SyncedLatex::VT_ENGINE,
+                            Some(LatexTypesettingEngine::Pdf),
+                        )
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn diagnostics(
+                &self,
+            ) -> flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexAdviceItem<'a>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<
+                            flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexAdviceItem>>,
+                        >>(SyncedLatex::VT_DIAGNOSTICS, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn languages(
+                &self,
+            ) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(SyncedLatex::VT_LANGUAGES, None)
+                }
+            }
+            #[inline]
+            pub fn packages(
+                &self,
+            ) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(SyncedLatex::VT_PACKAGES, None)
+                }
+            }
+            #[inline]
+            pub fn labels(
+                &self,
+            ) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(SyncedLatex::VT_LABELS, None)
+                }
+            }
+            #[inline]
+            pub fn citations(
+                &self,
+            ) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(SyncedLatex::VT_CITATIONS, None)
+                }
+            }
+            #[inline]
+            pub fn macros(
+                &self,
+            ) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexNamedSymbol<'a>>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexNamedSymbol>>,
+                    >>(SyncedLatex::VT_MACROS, None)
+                }
+            }
+            #[inline]
+            pub fn environments(
+                &self,
+            ) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexNamedSymbol<'a>>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexNamedSymbol>>,
+                    >>(SyncedLatex::VT_ENVIRONMENTS, None)
+                }
+            }
+            #[inline]
+            pub fn dependencies(
+                &self,
+            ) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexDependency<'a>>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexDependency>>,
+                    >>(SyncedLatex::VT_DEPENDENCIES, None)
+                }
+            }
+            #[inline]
+            pub fn applied_text(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        SyncedLatex::VT_APPLIED_TEXT,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn projection_error(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        SyncedLatex::VT_PROJECTION_ERROR,
+                        None,
+                    )
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for SyncedLatex<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<u64>("revision", Self::VT_REVISION, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "document_class",
+                        Self::VT_DOCUMENT_CLASS,
+                        false,
+                    )?
+                    .visit_field::<LatexTypesettingEngine>("engine", Self::VT_ENGINE, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<LatexAdviceItem>>,
+                    >>("diagnostics", Self::VT_DIAGNOSTICS, true)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<&'_ str>>,
+                    >>("languages", Self::VT_LANGUAGES, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<&'_ str>>,
+                    >>("packages", Self::VT_PACKAGES, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<&'_ str>>,
+                    >>("labels", Self::VT_LABELS, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<&'_ str>>,
+                    >>("citations", Self::VT_CITATIONS, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<LatexNamedSymbol>>,
+                    >>("macros", Self::VT_MACROS, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<LatexNamedSymbol>>,
+                    >>("environments", Self::VT_ENVIRONMENTS, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<LatexDependency>>,
+                    >>("dependencies", Self::VT_DEPENDENCIES, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "applied_text",
+                        Self::VT_APPLIED_TEXT,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "projection_error",
+                        Self::VT_PROJECTION_ERROR,
+                        false,
+                    )?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct SyncedLatexArgs<'a> {
+            pub revision: u64,
+            pub document_class: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub engine: LatexTypesettingEngine,
+            pub diagnostics: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexAdviceItem<'a>>>,
+                >,
+            >,
+            pub languages: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>,
+                >,
+            >,
+            pub packages: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>,
+                >,
+            >,
+            pub labels: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>,
+                >,
+            >,
+            pub citations: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>,
+                >,
+            >,
+            pub macros: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexNamedSymbol<'a>>>,
+                >,
+            >,
+            pub environments: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexNamedSymbol<'a>>>,
+                >,
+            >,
+            pub dependencies: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexDependency<'a>>>,
+                >,
+            >,
+            pub applied_text: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub projection_error: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for SyncedLatexArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                SyncedLatexArgs {
+                    revision: 0,
+                    document_class: None,
+                    engine: LatexTypesettingEngine::Pdf,
+                    diagnostics: None, // required field
+                    languages: None,
+                    packages: None,
+                    labels: None,
+                    citations: None,
+                    macros: None,
+                    environments: None,
+                    dependencies: None,
+                    applied_text: None,
+                    projection_error: None,
+                }
+            }
+        }
+
+        pub struct SyncedLatexBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> SyncedLatexBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_revision(&mut self, revision: u64) {
+                self.fbb_
+                    .push_slot::<u64>(SyncedLatex::VT_REVISION, revision, 0);
+            }
+            #[inline]
+            pub fn add_document_class(&mut self, document_class: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SyncedLatex::VT_DOCUMENT_CLASS,
+                    document_class,
+                );
+            }
+            #[inline]
+            pub fn add_engine(&mut self, engine: LatexTypesettingEngine) {
+                self.fbb_.push_slot::<LatexTypesettingEngine>(
+                    SyncedLatex::VT_ENGINE,
+                    engine,
+                    LatexTypesettingEngine::Pdf,
+                );
+            }
+            #[inline]
+            pub fn add_diagnostics(
+                &mut self,
+                diagnostics: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<LatexAdviceItem<'b>>>,
+                >,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SyncedLatex::VT_DIAGNOSTICS,
+                    diagnostics,
+                );
+            }
+            #[inline]
+            pub fn add_languages(
+                &mut self,
+                languages: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<&'b str>>,
+                >,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SyncedLatex::VT_LANGUAGES,
+                    languages,
+                );
+            }
+            #[inline]
+            pub fn add_packages(
+                &mut self,
+                packages: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<&'b str>>,
+                >,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SyncedLatex::VT_PACKAGES,
+                    packages,
+                );
+            }
+            #[inline]
+            pub fn add_labels(
+                &mut self,
+                labels: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<&'b str>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(SyncedLatex::VT_LABELS, labels);
+            }
+            #[inline]
+            pub fn add_citations(
+                &mut self,
+                citations: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<&'b str>>,
+                >,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SyncedLatex::VT_CITATIONS,
+                    citations,
+                );
+            }
+            #[inline]
+            pub fn add_macros(
+                &mut self,
+                macros: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<LatexNamedSymbol<'b>>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(SyncedLatex::VT_MACROS, macros);
+            }
+            #[inline]
+            pub fn add_environments(
+                &mut self,
+                environments: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<LatexNamedSymbol<'b>>>,
+                >,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SyncedLatex::VT_ENVIRONMENTS,
+                    environments,
+                );
+            }
+            #[inline]
+            pub fn add_dependencies(
+                &mut self,
+                dependencies: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<LatexDependency<'b>>>,
+                >,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SyncedLatex::VT_DEPENDENCIES,
+                    dependencies,
+                );
+            }
+            #[inline]
+            pub fn add_applied_text(&mut self, applied_text: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SyncedLatex::VT_APPLIED_TEXT,
+                    applied_text,
+                );
+            }
+            #[inline]
+            pub fn add_projection_error(
+                &mut self,
+                projection_error: flatbuffers::WIPOffset<&'b str>,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    SyncedLatex::VT_PROJECTION_ERROR,
+                    projection_error,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> SyncedLatexBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                SyncedLatexBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<SyncedLatex<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_
+                    .required(o, SyncedLatex::VT_DIAGNOSTICS, "diagnostics");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for SyncedLatex<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("SyncedLatex");
+                ds.field("revision", &self.revision());
+                ds.field("document_class", &self.document_class());
+                ds.field("engine", &self.engine());
+                ds.field("diagnostics", &self.diagnostics());
+                ds.field("languages", &self.languages());
+                ds.field("packages", &self.packages());
+                ds.field("labels", &self.labels());
+                ds.field("citations", &self.citations());
+                ds.field("macros", &self.macros());
+                ds.field("environments", &self.environments());
+                ds.field("dependencies", &self.dependencies());
+                ds.field("applied_text", &self.applied_text());
+                ds.field("projection_error", &self.projection_error());
+                ds.finish()
+            }
+        }
+        pub enum FormatLatexOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct FormatLatex<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for FormatLatex<'a> {
+            type Inner = FormatLatex<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> FormatLatex<'a> {
+            pub const VT_SOURCE: flatbuffers::VOffsetT = 4;
+            pub const VT_START: flatbuffers::VOffsetT = 6;
+            pub const VT_END: flatbuffers::VOffsetT = 8;
+            pub const VT_INDENT_SPACES: flatbuffers::VOffsetT = 10;
+            pub const VT_ALIGN_AMPERSANDS: flatbuffers::VOffsetT = 12;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                FormatLatex { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args FormatLatexArgs<'args>,
+            ) -> flatbuffers::WIPOffset<FormatLatex<'bldr>> {
+                let mut builder = FormatLatexBuilder::new(_fbb);
+                builder.add_end(args.end);
+                builder.add_start(args.start);
+                if let Some(x) = args.source {
+                    builder.add_source(x);
+                }
+                builder.add_align_ampersands(args.align_ampersands);
+                builder.add_indent_spaces(args.indent_spaces);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn source(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(FormatLatex::VT_SOURCE, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn start(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(FormatLatex::VT_START, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn end(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe { self._tab.get::<u32>(FormatLatex::VT_END, Some(0)).unwrap() }
+            }
+            #[inline]
+            pub fn indent_spaces(&self) -> u8 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u8>(FormatLatex::VT_INDENT_SPACES, Some(2))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn align_ampersands(&self) -> bool {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<bool>(FormatLatex::VT_ALIGN_AMPERSANDS, Some(true))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for FormatLatex<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source",
+                        Self::VT_SOURCE,
+                        true,
+                    )?
+                    .visit_field::<u32>("start", Self::VT_START, false)?
+                    .visit_field::<u32>("end", Self::VT_END, false)?
+                    .visit_field::<u8>("indent_spaces", Self::VT_INDENT_SPACES, false)?
+                    .visit_field::<bool>("align_ampersands", Self::VT_ALIGN_AMPERSANDS, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct FormatLatexArgs<'a> {
+            pub source: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub start: u32,
+            pub end: u32,
+            pub indent_spaces: u8,
+            pub align_ampersands: bool,
+        }
+        impl<'a> Default for FormatLatexArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                FormatLatexArgs {
+                    source: None, // required field
+                    start: 0,
+                    end: 0,
+                    indent_spaces: 2,
+                    align_ampersands: true,
+                }
+            }
+        }
+
+        pub struct FormatLatexBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> FormatLatexBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_source(&mut self, source: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(FormatLatex::VT_SOURCE, source);
+            }
+            #[inline]
+            pub fn add_start(&mut self, start: u32) {
+                self.fbb_.push_slot::<u32>(FormatLatex::VT_START, start, 0);
+            }
+            #[inline]
+            pub fn add_end(&mut self, end: u32) {
+                self.fbb_.push_slot::<u32>(FormatLatex::VT_END, end, 0);
+            }
+            #[inline]
+            pub fn add_indent_spaces(&mut self, indent_spaces: u8) {
+                self.fbb_
+                    .push_slot::<u8>(FormatLatex::VT_INDENT_SPACES, indent_spaces, 2);
+            }
+            #[inline]
+            pub fn add_align_ampersands(&mut self, align_ampersands: bool) {
+                self.fbb_.push_slot::<bool>(
+                    FormatLatex::VT_ALIGN_AMPERSANDS,
+                    align_ampersands,
+                    true,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> FormatLatexBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                FormatLatexBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<FormatLatex<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, FormatLatex::VT_SOURCE, "source");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for FormatLatex<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("FormatLatex");
+                ds.field("source", &self.source());
+                ds.field("start", &self.start());
+                ds.field("end", &self.end());
+                ds.field("indent_spaces", &self.indent_spaces());
+                ds.field("align_ampersands", &self.align_ampersands());
+                ds.finish()
+            }
+        }
+        pub enum FormattedLatexOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct FormattedLatex<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for FormattedLatex<'a> {
+            type Inner = FormattedLatex<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> FormattedLatex<'a> {
+            pub const VT_EDITS: flatbuffers::VOffsetT = 4;
+            pub const VT_TEXT: flatbuffers::VOffsetT = 6;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                FormattedLatex { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args FormattedLatexArgs<'args>,
+            ) -> flatbuffers::WIPOffset<FormattedLatex<'bldr>> {
+                let mut builder = FormattedLatexBuilder::new(_fbb);
+                if let Some(x) = args.text {
+                    builder.add_text(x);
+                }
+                if let Some(x) = args.edits {
+                    builder.add_edits(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn edits(
+                &self,
+            ) -> flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexSourceEdit<'a>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<
+                            flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexSourceEdit>>,
+                        >>(FormattedLatex::VT_EDITS, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn text(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(FormattedLatex::VT_TEXT, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for FormattedLatex<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<LatexSourceEdit>>,
+                    >>("edits", Self::VT_EDITS, true)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>("text", Self::VT_TEXT, true)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct FormattedLatexArgs<'a> {
+            pub edits: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexSourceEdit<'a>>>,
+                >,
+            >,
+            pub text: Option<flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for FormattedLatexArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                FormattedLatexArgs {
+                    edits: None, // required field
+                    text: None,  // required field
+                }
+            }
+        }
+
+        pub struct FormattedLatexBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> FormattedLatexBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_edits(
+                &mut self,
+                edits: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<LatexSourceEdit<'b>>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(FormattedLatex::VT_EDITS, edits);
+            }
+            #[inline]
+            pub fn add_text(&mut self, text: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<flatbuffers::WIPOffset<_>>(FormattedLatex::VT_TEXT, text);
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> FormattedLatexBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                FormattedLatexBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<FormattedLatex<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, FormattedLatex::VT_EDITS, "edits");
+                self.fbb_.required(o, FormattedLatex::VT_TEXT, "text");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for FormattedLatex<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("FormattedLatex");
+                ds.field("edits", &self.edits());
+                ds.field("text", &self.text());
+                ds.finish()
+            }
+        }
+        pub enum CompleteLatexOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct CompleteLatex<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for CompleteLatex<'a> {
+            type Inner = CompleteLatex<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> CompleteLatex<'a> {
+            pub const VT_SOURCE: flatbuffers::VOffsetT = 4;
+            pub const VT_CURSOR: flatbuffers::VOffsetT = 6;
+            pub const VT_PROJECT_ROOT: flatbuffers::VOffsetT = 8;
+            pub const VT_FILE_ID: flatbuffers::VOffsetT = 10;
+            pub const VT_INSTALLED_PACKAGES: flatbuffers::VOffsetT = 12;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                CompleteLatex { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args CompleteLatexArgs<'args>,
+            ) -> flatbuffers::WIPOffset<CompleteLatex<'bldr>> {
+                let mut builder = CompleteLatexBuilder::new(_fbb);
+                if let Some(x) = args.installed_packages {
+                    builder.add_installed_packages(x);
+                }
+                if let Some(x) = args.file_id {
+                    builder.add_file_id(x);
+                }
+                if let Some(x) = args.project_root {
+                    builder.add_project_root(x);
+                }
+                builder.add_cursor(args.cursor);
+                if let Some(x) = args.source {
+                    builder.add_source(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn source(&self) -> &'a str {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(CompleteLatex::VT_SOURCE, None)
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn cursor(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(CompleteLatex::VT_CURSOR, Some(0))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn project_root(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<&str>>(
+                        CompleteLatex::VT_PROJECT_ROOT,
+                        None,
+                    )
+                }
+            }
+            #[inline]
+            pub fn file_id(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<&str>>(CompleteLatex::VT_FILE_ID, None)
+                }
+            }
+            #[inline]
+            pub fn installed_packages(
+                &self,
+            ) -> Option<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(CompleteLatex::VT_INSTALLED_PACKAGES, None)
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for CompleteLatex<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "source",
+                        Self::VT_SOURCE,
+                        true,
+                    )?
+                    .visit_field::<u32>("cursor", Self::VT_CURSOR, false)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "project_root",
+                        Self::VT_PROJECT_ROOT,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<&str>>(
+                        "file_id",
+                        Self::VT_FILE_ID,
+                        false,
+                    )?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<&'_ str>>,
+                    >>("installed_packages", Self::VT_INSTALLED_PACKAGES, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct CompleteLatexArgs<'a> {
+            pub source: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub cursor: u32,
+            pub project_root: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub file_id: Option<flatbuffers::WIPOffset<&'a str>>,
+            pub installed_packages: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<&'a str>>,
+                >,
+            >,
+        }
+        impl<'a> Default for CompleteLatexArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                CompleteLatexArgs {
+                    source: None, // required field
+                    cursor: 0,
+                    project_root: None,
+                    file_id: None,
+                    installed_packages: None,
+                }
+            }
+        }
+
+        pub struct CompleteLatexBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> CompleteLatexBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_source(&mut self, source: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    CompleteLatex::VT_SOURCE,
+                    source,
+                );
+            }
+            #[inline]
+            pub fn add_cursor(&mut self, cursor: u32) {
+                self.fbb_
+                    .push_slot::<u32>(CompleteLatex::VT_CURSOR, cursor, 0);
+            }
+            #[inline]
+            pub fn add_project_root(&mut self, project_root: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    CompleteLatex::VT_PROJECT_ROOT,
+                    project_root,
+                );
+            }
+            #[inline]
+            pub fn add_file_id(&mut self, file_id: flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    CompleteLatex::VT_FILE_ID,
+                    file_id,
+                );
+            }
+            #[inline]
+            pub fn add_installed_packages(
+                &mut self,
+                installed_packages: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<&'b str>>,
+                >,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    CompleteLatex::VT_INSTALLED_PACKAGES,
+                    installed_packages,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> CompleteLatexBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                CompleteLatexBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<CompleteLatex<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, CompleteLatex::VT_SOURCE, "source");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for CompleteLatex<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("CompleteLatex");
+                ds.field("source", &self.source());
+                ds.field("cursor", &self.cursor());
+                ds.field("project_root", &self.project_root());
+                ds.field("file_id", &self.file_id());
+                ds.field("installed_packages", &self.installed_packages());
+                ds.finish()
+            }
+        }
+        pub enum LatexCompletionsOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        pub struct LatexCompletions<'a> {
+            pub _tab: flatbuffers::Table<'a>,
+        }
+
+        impl<'a> flatbuffers::Follow<'a> for LatexCompletions<'a> {
+            type Inner = LatexCompletions<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: flatbuffers::Table::new(buf, loc),
+                }
+            }
+        }
+
+        impl<'a> LatexCompletions<'a> {
+            pub const VT_ITEMS: flatbuffers::VOffsetT = 4;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: flatbuffers::Table<'a>) -> Self {
+                LatexCompletions { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<
+                'bldr: 'args,
+                'args: 'mut_bldr,
+                'mut_bldr,
+                A: flatbuffers::Allocator + 'bldr,
+            >(
+                _fbb: &'mut_bldr mut flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args LatexCompletionsArgs<'args>,
+            ) -> flatbuffers::WIPOffset<LatexCompletions<'bldr>> {
+                let mut builder = LatexCompletionsBuilder::new(_fbb);
+                if let Some(x) = args.items {
+                    builder.add_items(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn items(
+                &self,
+            ) -> flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexCompletionItem<'a>>>
+            {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<flatbuffers::ForwardsUOffset<
+                            flatbuffers::Vector<
+                                'a,
+                                flatbuffers::ForwardsUOffset<LatexCompletionItem>,
+                            >,
+                        >>(LatexCompletions::VT_ITEMS, None)
+                        .unwrap()
+                }
+            }
+        }
+
+        impl flatbuffers::Verifiable for LatexCompletions<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), flatbuffers::InvalidFlatbuffer> {
+                use self::flatbuffers::Verifiable;
+                v.visit_table(pos)?
+                    .visit_field::<flatbuffers::ForwardsUOffset<
+                        flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<LatexCompletionItem>>,
+                    >>("items", Self::VT_ITEMS, true)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct LatexCompletionsArgs<'a> {
+            pub items: Option<
+                flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<LatexCompletionItem<'a>>>,
+                >,
+            >,
+        }
+        impl<'a> Default for LatexCompletionsArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                LatexCompletionsArgs {
+                    items: None, // required field
+                }
+            }
+        }
+
+        pub struct LatexCompletionsBuilder<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: flatbuffers::WIPOffset<flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: flatbuffers::Allocator + 'a> LatexCompletionsBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_items(
+                &mut self,
+                items: flatbuffers::WIPOffset<
+                    flatbuffers::Vector<'b, flatbuffers::ForwardsUOffset<LatexCompletionItem<'b>>>,
+                >,
+            ) {
+                self.fbb_.push_slot_always::<flatbuffers::WIPOffset<_>>(
+                    LatexCompletions::VT_ITEMS,
+                    items,
+                );
+            }
+            #[inline]
+            pub fn new(
+                _fbb: &'b mut flatbuffers::FlatBufferBuilder<'a, A>,
+            ) -> LatexCompletionsBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                LatexCompletionsBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> flatbuffers::WIPOffset<LatexCompletions<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                self.fbb_.required(o, LatexCompletions::VT_ITEMS, "items");
+                flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl core::fmt::Debug for LatexCompletions<'_> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                let mut ds = f.debug_struct("LatexCompletions");
+                ds.field("items", &self.items());
+                ds.finish()
+            }
+        }
         pub enum MessageOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
@@ -10381,6 +13706,90 @@ pub mod te_xsync {
                     None
                 }
             }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_sync_latex(&self) -> Option<SyncLatex<'a>> {
+                if self.payload_type() == Payload::SyncLatex {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { SyncLatex::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_synced_latex(&self) -> Option<SyncedLatex<'a>> {
+                if self.payload_type() == Payload::SyncedLatex {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { SyncedLatex::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_format_latex(&self) -> Option<FormatLatex<'a>> {
+                if self.payload_type() == Payload::FormatLatex {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { FormatLatex::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_formatted_latex(&self) -> Option<FormattedLatex<'a>> {
+                if self.payload_type() == Payload::FormattedLatex {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { FormattedLatex::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_complete_latex(&self) -> Option<CompleteLatex<'a>> {
+                if self.payload_type() == Payload::CompleteLatex {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { CompleteLatex::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn payload_as_latex_completions(&self) -> Option<LatexCompletions<'a>> {
+                if self.payload_type() == Payload::LatexCompletions {
+                    let u = self.payload();
+                    // Safety:
+                    // Created from a valid Table for this object
+                    // Which contains a valid union in this slot
+                    Some(unsafe { LatexCompletions::init_from_table(u) })
+                } else {
+                    None
+                }
+            }
         }
 
         impl flatbuffers::Verifiable for Message<'_> {
@@ -10432,6 +13841,12 @@ pub mod te_xsync {
           Payload::ManageLatexEngine => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ManageLatexEngine>>("Payload::ManageLatexEngine", pos),
           Payload::LatexEngineResult => v.verify_union_variant::<flatbuffers::ForwardsUOffset<LatexEngineResult>>("Payload::LatexEngineResult", pos),
           Payload::ReanchorFigure => v.verify_union_variant::<flatbuffers::ForwardsUOffset<ReanchorFigure>>("Payload::ReanchorFigure", pos),
+          Payload::SyncLatex => v.verify_union_variant::<flatbuffers::ForwardsUOffset<SyncLatex>>("Payload::SyncLatex", pos),
+          Payload::SyncedLatex => v.verify_union_variant::<flatbuffers::ForwardsUOffset<SyncedLatex>>("Payload::SyncedLatex", pos),
+          Payload::FormatLatex => v.verify_union_variant::<flatbuffers::ForwardsUOffset<FormatLatex>>("Payload::FormatLatex", pos),
+          Payload::FormattedLatex => v.verify_union_variant::<flatbuffers::ForwardsUOffset<FormattedLatex>>("Payload::FormattedLatex", pos),
+          Payload::CompleteLatex => v.verify_union_variant::<flatbuffers::ForwardsUOffset<CompleteLatex>>("Payload::CompleteLatex", pos),
+          Payload::LatexCompletions => v.verify_union_variant::<flatbuffers::ForwardsUOffset<LatexCompletions>>("Payload::LatexCompletions", pos),
           _ => Ok(()),
         }
      })?
@@ -10879,6 +14294,66 @@ pub mod te_xsync {
                     }
                     Payload::ReanchorFigure => {
                         if let Some(x) = self.payload_as_reanchor_figure() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::SyncLatex => {
+                        if let Some(x) = self.payload_as_sync_latex() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::SyncedLatex => {
+                        if let Some(x) = self.payload_as_synced_latex() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::FormatLatex => {
+                        if let Some(x) = self.payload_as_format_latex() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::FormattedLatex => {
+                        if let Some(x) = self.payload_as_formatted_latex() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::CompleteLatex => {
+                        if let Some(x) = self.payload_as_complete_latex() {
+                            ds.field("payload", &x)
+                        } else {
+                            ds.field(
+                                "payload",
+                                &"InvalidFlatbuffer: Union discriminant does not match value.",
+                            )
+                        }
+                    }
+                    Payload::LatexCompletions => {
+                        if let Some(x) = self.payload_as_latex_completions() {
                             ds.field("payload", &x)
                         } else {
                             ds.field(

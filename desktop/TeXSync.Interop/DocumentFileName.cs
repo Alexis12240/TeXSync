@@ -4,6 +4,17 @@ public static class DocumentFileName
 {
     public static string? SourceDirectory(string source) => Path.GetDirectoryName(source);
 
+    public static string RelativeSourcePath(string? root, string path)
+    {
+        if (root is null)
+        {
+            return Path.GetFileName(path);
+        }
+        var relative = Path.GetRelativePath(root, path).Replace('\\', '/');
+        return Path.IsPathRooted(relative) || relative.StartsWith("../", StringComparison.Ordinal)
+            ? Path.GetFileName(path) : relative;
+    }
+
     public static string CreateWorkspacePath(string parent, string title)
     {
         var folderName = Suggest(title);

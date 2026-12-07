@@ -13,7 +13,10 @@ mod academic;
 #[allow(warnings, clippy::all, unsafe_op_in_unsafe_fn)]
 #[path = "generated/contract_generated.rs"]
 mod generated;
+mod latex_editor;
 mod pdf;
+
+pub use latex_editor::{texsync_ir_complete, texsync_ir_format_latex, texsync_ir_sync_from_latex};
 
 use generated::te_xsync::protocol as wire;
 
@@ -26,6 +29,7 @@ pub struct TsDocHandle {
 struct DocumentState {
     document: Document,
     pdf: Option<pdf::CachedPdf>,
+    latex_editor: latex_editor::EditorState,
 }
 
 #[repr(C)]
@@ -213,6 +217,16 @@ pub unsafe extern "C" fn ts_doc_dispatch(
     command_len: usize,
     out: *mut TsByteSlice,
 ) -> TsResultCode {
+    unsafe { dispatch(doc, command, command_len, out, None) }
+}
+
+unsafe fn dispatch(
+    doc: *mut TsDocHandle,
+    command: *const u8,
+    command_len: usize,
+    out: *mut TsByteSlice,
+    expected: Option<wire::Payload>,
+) -> TsResultCode {
     let operation = || {
         let handle = unsafe { doc.as_ref() }.ok_or(TsResultCode::InvalidArg)?;
         if command.is_null() || command_len > isize::MAX as usize {
@@ -221,6 +235,9 @@ pub unsafe extern "C" fn ts_doc_dispatch(
 
         let bytes = unsafe { slice::from_raw_parts(command, command_len) };
         let message = read_message(bytes)?;
+        if expected.is_some_and(|kind| kind != message.payload_type()) {
+            return Err(TsResultCode::InvalidArg);
+        }
         let mut state = handle
             .state
             .lock()
@@ -232,6 +249,7 @@ pub unsafe extern "C" fn ts_doc_dispatch(
             let imported =
                 texsync_io::import_office(Path::new(import.path())).map_err(format_error)?;
             doc.document.replace_with_import(imported);
+            doc.latex_editor = Default::default();
             doc.pdf = None;
             return Ok(change_event(&doc.document, true));
         } else if let Some(save) = message.payload_as_save_document() {
@@ -369,6 +387,12 @@ pub unsafe extern "C" fn ts_doc_dispatch(
             return Ok(change_response(&doc.document, Some(&source), None, None));
         } else if let Some(review) = message.payload_as_review_latex() {
             return latex_review(review);
+        } else if let Some(request) = message.payload_as_sync_latex() {
+            return latex_editor::sync(doc, request);
+        } else if let Some(request) = message.payload_as_format_latex() {
+            return latex_editor::format(request);
+        } else if let Some(request) = message.payload_as_complete_latex() {
+            return latex_editor::complete(request);
         } else if let Some(edit) = message.payload_as_apply_latex() {
             if edit.revision() != doc.document.revision() {
                 return Err(TsResultCode::StaleRevision);
@@ -383,6 +407,7 @@ pub unsafe extern "C" fn ts_doc_dispatch(
             let path = Path::new(open.path());
             let source = texsync_io::project_source(path).map_err(format_error)?;
             let title = texsync_io::open_project(&mut doc.document, path).map_err(format_error)?;
+            doc.latex_editor = Default::default();
             let mut builder = FlatBufferBuilder::new();
             let text = builder.create_string(doc.document.text());
             let title = builder.create_string(&title);
@@ -473,6 +498,7 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                     default_engine: compile.default_engine(),
                     disable_synctex: compile.disable_synctex(),
                     allow_default_lua: compile.allow_default_lua(),
+                    source_file: compile.source_file(),
                 },
             )
             .map_err(format_error)?;
@@ -507,6 +533,12 @@ pub unsafe extern "C" fn ts_doc_dispatch(
                     positions: Some(positions),
                     package_file,
                     needs_lua_consent: compiled.needs_lua_consent,
+                    error_line: compiled.error_line,
+                    auto_prepare_package: compiled
+                        .package_file
+                        .as_deref()
+                        .and_then(texsync_io::package_for_missing_file)
+                        .is_some(),
                 },
             );
             return Ok(finish_message(

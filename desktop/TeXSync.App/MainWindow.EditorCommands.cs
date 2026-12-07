@@ -16,12 +16,12 @@ public sealed partial class MainWindow
         AddCodeShortcut(pane, VirtualKey.Z, (_, args) => RestoreCodeHistory(pane, redo: false, args));
         AddCodeShortcut(pane, VirtualKey.Y, (_, args) => RestoreCodeHistory(pane, redo: true, args));
         AddCodeShortcut(pane, VirtualKey.B, OnToggleNavigationShortcut);
-        AddCodeShortcut(pane, VirtualKey.Space, (_, args) =>
+        AddCodeShortcut(pane, VirtualKey.Space, (sender, args) =>
         {
             args.Handled = true;
             if (!pane.Code.IsReadOnly)
             {
-                ShowCodeCommands(pane);
+                _ = RunWindowAction(() => ShowCodeCompletionsAsync(pane));
             }
         });
         AddCodeShortcut(pane, VirtualKey.M, (_, args) =>
@@ -263,41 +263,4 @@ public sealed partial class MainWindow
         selection.ScrollIntoView(PointOptions.None);
     }
 
-    private static void ShowCodeCommands(DocumentPane pane)
-    {
-        var source = CodeText(pane);
-        var caret = Math.Clamp(pane.Code.Document.Selection.StartPosition, 0, source.Length);
-        var start = caret;
-        while (start > 0 && char.IsAsciiLetter(source[start - 1]))
-        {
-            start--;
-        }
-        if (start > 0 && source[start - 1] == '\\')
-        {
-            start--;
-        }
-        else
-        {
-            start = caret;
-        }
-        var prefix = source[start..caret];
-        var commands = new[] { @"\frac{}{}", @"\sqrt{}", @"\textbf{}", @"\textit{}", @"\alpha",
-            @"\beta", @"\theta", @"\pi", @"\sum", @"\int", @"\cdot", @"\times", @"\leq", @"\geq", @"\neq" };
-        var menu = new MenuFlyout();
-        foreach (var command in commands.Where(command => command.StartsWith(prefix, StringComparison.Ordinal)))
-        {
-            var item = new MenuFlyoutItem { Text = command };
-            item.Click += (_, _) =>
-            {
-                pane.Code.Document.GetRange(start, caret).Text = command;
-                var brace = command.IndexOf('{');
-                SelectCode(pane, start + (brace < 0 ? command.Length : brace + 1), 0);
-            };
-            menu.Items.Add(item);
-        }
-        if (menu.Items.Count > 0)
-        {
-            menu.ShowAt(pane.Code);
-        }
-    }
 }

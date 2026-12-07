@@ -82,6 +82,9 @@ public sealed partial class MainWindow
             compiledNotice = result.Detail;
             missingLatexPackage = result.PackageFile;
             needsLuaConsent = result.NeedsLuaConsent;
+            compilationIssue = result.Pdf is null && (result.ErrorLine > 0 || result.PackageFile is not null)
+                ? (source, result.ErrorLine, result.ErrorLine > 0 ? result.Detail : null, result.PackageFile) : null;
+            ScheduleLatexReview();
             if (result.Pdf is { } bytes)
             {
                 var stream = new InMemoryRandomAccessStream();
@@ -172,6 +175,8 @@ public sealed partial class MainWindow
         compiledStream?.Dispose();
         compiledStream = null;
         compiledSource = attemptedSource = null;
+        compilationIssue = null;
+        externalSourcePath = null;
         compiledSelection = null;
         compiledPositions = Array.Empty<LatexSourcePosition>().ToLookup(point => point.Page);
         compiledNotice = "";
@@ -468,6 +473,7 @@ public sealed partial class MainWindow
         };
         var disableSyncTex = !settings.Editor.SyncTexEnabled;
         var allowDefaultLua = settings.Latex.LuaLatexConsentGranted;
+        var sourceFile = LatexSourceFile();
         var installedThisRun = new HashSet<string>(StringComparer.Ordinal);
         while (!closed && compilationGeneration == generation && latexDraft == source)
         {
@@ -475,13 +481,13 @@ public sealed partial class MainWindow
             {
                 using var engine = new DocumentSession();
                 return engine.CompileLatexSource(source, resources, output, luaEnabled, fastPreview,
-                    defaultEngine, disableSyncTex, allowDefaultLua);
+                    defaultEngine, disableSyncTex, allowDefaultLua, sourceFile);
             });
             if (closed || compilationGeneration != generation || latexDraft != source)
             {
                 return null;
             }
-            if (result.PackageFile is not { } package || failedAutomaticPackages.Contains(package) ||
+            if (!result.AutoPreparePackage || result.PackageFile is not { } package || failedAutomaticPackages.Contains(package) ||
                 detectedDistribution is not { HasPackageManager: true } distribution)
             {
                 return result;

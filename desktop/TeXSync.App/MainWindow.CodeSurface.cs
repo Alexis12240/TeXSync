@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -48,7 +47,6 @@ public sealed partial class MainWindow
         pane.CodeFold = (1 + source.AsSpan(0, range.Start).Count('\n'),
             source.AsSpan(0, range.End).Count('\n'));
         SetCodeHidden(pane, range.Start, range.End, FormatEffect.On);
-        pane.CodeLineCount = -1;
         RefreshLineNumbers(pane, source);
     }
 
@@ -59,7 +57,6 @@ public sealed partial class MainWindow
             return;
         }
         pane.CodeFold = null;
-        pane.CodeLineCount = -1;
         SetCodeHidden(pane, 0, CodeText(pane).Length, FormatEffect.Off);
         RefreshLineNumbers(pane, CodeText(pane));
     }
@@ -94,8 +91,8 @@ public sealed partial class MainWindow
         if (FindScrollViewer(pane.Code) is { } scroll)
         {
             pane.CodeScroll = scroll;
-            scroll.ViewChanged += (_, _) => SyncCodeScroll(pane);
-            SyncCodeScroll(pane);
+            scroll.ViewChanged += (_, _) => pane.CodeView.Overlay.Invalidate();
+            pane.CodeView.Overlay.Invalidate();
         }
     }
 
@@ -112,43 +109,19 @@ public sealed partial class MainWindow
         return null;
     }
 
-    private static void SyncCodeScroll(DocumentPane pane)
-    {
-        if (pane.CodeScroll is { } scroll)
-        {
-            pane.CodeGutter.ChangeView(null, scroll.VerticalOffset, null, disableAnimation: true);
-        }
-    }
-
     private static void RefreshLineNumbers(DocumentPane pane, string source)
     {
-        var lines = 1;
-        foreach (var c in source)
+        var starts = new List<int> { 0 };
+        for (var index = 0; index < source.Length; index++)
         {
-            if (c == '\n')
+            if (source[index] == '\n')
             {
-                lines++;
+                starts.Add(index + 1);
             }
         }
-        if (lines != pane.CodeLineCount)
-        {
-            var numbers = new StringBuilder();
-            for (var line = 1; line <= lines; line++)
-            {
-                if (pane.CodeFold is { } fold && line >= fold.FirstLine && line <= fold.LastLine)
-                {
-                    continue;
-                }
-                if (numbers.Length > 0)
-                {
-                    numbers.Append('\n');
-                }
-                numbers.Append(line);
-            }
-            pane.CodeLineCount = lines;
-            pane.LineNumbers.Text = numbers.ToString();
-        }
+        pane.CodeLineStarts = starts.ToArray();
         UpdateCodePosition(pane);
+        pane.CodeView.Overlay.Invalidate();
     }
 
     private static void UpdateCodePosition(DocumentPane pane)

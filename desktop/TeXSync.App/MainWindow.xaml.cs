@@ -95,6 +95,7 @@ public sealed partial class MainWindow : Window
             }
         };
         WireCodeShortcuts(pane);
+        WireLatexViewer(pane);
         pane.Editor.GotFocus += (_, _) => textFocus = pane;
         pane.Code.GotFocus += (_, _) =>
         {
@@ -604,11 +605,13 @@ public sealed partial class MainWindow : Window
                     CancelPdfPreview(pane);
                 }
                 reviewTimer?.Stop();
+                adviceTimer?.Stop();
                 autoSaveTimer?.Stop();
                 latexSyncTimer?.Stop();
                 ClearExternalCompilation();
                 foreach (var pane in panes)
                 {
+                    pane.CodeView.Overlay.RemoveFromVisualTree();
                     pane.PdfCanvas.RemoveFromVisualTree();
                     pane.PreviousCanvas.RemoveFromVisualTree();
                     pane.NextCanvas.RemoveFromVisualTree();

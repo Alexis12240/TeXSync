@@ -87,7 +87,7 @@ pub fn save_project(
         }
         let marker = root.join(".texsync-externo");
         if let Some(source) = source {
-            crate::latex::copy_source_graphics(source, resources, root)?;
+            crate::latex::copy_source_resources(source, resources, root)?;
             storage::save_atomic(&root.join("documento.tex"), |file| {
                 file.write_all(source.as_bytes())
             })?;

@@ -168,6 +168,7 @@ public sealed partial class MainWindow
                 document = new DocumentSession();
                 previous.Dispose();
                 await ShowWorkingDocument(DocumentFileName.TitleFromPath(path), "");
+                externalSourcePath = path;
                 RestoreExternalSource(source, DocumentFileName.SourceDirectory(path), saved: false);
             }
             return;

@@ -13,6 +13,7 @@ const BODY: &str = "body";
 /// Manual page break in the editable body.
 pub const PAGE_BREAK: char = '\u{000c}';
 mod academic;
+pub mod latex;
 mod math;
 pub use academic::{
     AcademicBlock, AcademicItem, FigureAlignment, FigureFormat, FigurePlacement, Formula,
