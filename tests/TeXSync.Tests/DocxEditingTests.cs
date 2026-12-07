@@ -1,0 +1,183 @@
+using TeXSync.Fidelity;
+using TeXSync.Model;
+using static TeXSync.Tests.Packages;
+
+namespace TeXSync.Tests;
+
+/// <summary>Ediciones de tablas, imágenes y página: cambian solo su fragmento y el resultado es válido.</summary>
+public sealed class DocxEditingTests
+{
+    private static readonly byte[] Features = CorpusGenerator.Features();
+
+    [Fact]
+    public void Editing_a_cell_rewrites_only_its_text()
+    {
+        var document = Load(Features);
+        var (index, table) = FirstTable(document);
+        var cell = table.Rows[1].Cells[1];
+        var paragraph = (Paragraph)cell.Blocks[0];
+        var edited = document.ReplaceBlock(index, table.ReplaceCell(1, 1,
+            cell.ReplaceBlock(0, paragraph.ReplaceInline(0, new TextRun("Celda editada")))));
+
+        var bytes = Save(edited);
+
+        Assert.Equal(("2,2", "editada"), Difference(DocumentXml(Features), DocumentXml(bytes)));
+        var reloaded = (Table)Load(bytes).Blocks[index];
+        Assert.Equal("Celda editada", reloaded.Rows[1].Cells[1].PlainText);
+        Assert.Equal(table.Rows[0].Fingerprint, reloaded.Rows[0].Fingerprint);
+        Assert.Equal(0, SchemaErrors(bytes));
+    }
+
+    [Fact]
+    public void Editing_a_nested_cell_and_cell_borders_round_trips()
+    {
+        var document = Load(Features);
+        var index = document.Blocks.Select((b, i) => (b, i)).Last(x => x.b is Table).i;
+        var table = (Table)document.Blocks[index];
+        var outer = table.Rows[1].Cells[2];
+        var nested = (Table)outer.Blocks[0];
+        var red = new Border(BorderStyle.Dashed, 1.5, "FF0000");
+        var newNested = nested.ReplaceCell(0, 1, nested.Rows[0].Cells[1] with
+        {
+            Blocks = [new Paragraph(null, [new TextRun("b editada")])],
+            Borders = new BorderSet(Top: red),
+        });
+        var edited = document.ReplaceBlock(index, table.ReplaceCell(1, 2, outer.ReplaceBlock(0, newNested)));
+
+        var bytes = Save(edited);
+        var reloaded = (Table)Load(bytes).Blocks[index];
+        var cell = ((Table)reloaded.Rows[1].Cells[2].Blocks[0]).Rows[0].Cells[1];
+
+        Assert.Equal("b editada", cell.PlainText);
+        Assert.Equal(red, cell.Borders.Top);
+        Assert.Equal(2, reloaded.Rows[0].Cells[0].GridSpan);
+        Assert.Equal(VerticalMerge.Continue, reloaded.Rows[2].Cells[0].Merge);
+        Assert.Equal(0, SchemaErrors(bytes));
+    }
+
+    [Fact]
+    public void Resizing_an_inline_image_changes_only_its_drawing()
+    {
+        var document = Load(Features);
+        var (index, paragraph, position, image) = FirstImage(document, floating: false);
+        var resized = image with { Width = image.Width * 2, Height = image.Height * 0.5 };
+        var edited = document.ReplaceBlock(index, paragraph.ReplaceInline(position, resized));
+
+        var bytes = Save(edited);
+        var (before, after) = (DocumentXml(Features), DocumentXml(bytes));
+
+        var start = before.IndexOf("<w:drawing", StringComparison.Ordinal);
+        Assert.Equal(before[..start], after[..start]);
+        Assert.Equal(before[before.IndexOf("</w:drawing>", StringComparison.Ordinal)..], after[after.IndexOf("</w:drawing>", StringComparison.Ordinal)..]);
+        var reloaded = FirstImage(Load(bytes), floating: false).Image;
+        Assert.Equal(resized.Width, reloaded.Width);
+        Assert.Equal(resized.Height, reloaded.Height);
+        Assert.Equal(0, SchemaErrors(bytes));
+    }
+
+    [Fact]
+    public void Moving_a_floating_image_keeps_its_wrap_and_alternative_text()
+    {
+        var document = Load(Features);
+        var (index, paragraph, position, image) = FirstImage(document, floating: true);
+        var placement = image.Floating! with
+        {
+            OffsetX = Length.FromInches(1),
+            OffsetY = Length.FromPoints(36),
+            AlignY = PositionAlignment.None,
+        };
+        var edited = document.ReplaceBlock(index, paragraph.ReplaceInline(position, image with { Floating = placement }));
+
+        var bytes = Save(edited);
+        var reloaded = FirstImage(Load(bytes), floating: true).Image.Floating!;
+
+        Assert.Equal(Length.FromInches(1), reloaded.OffsetX);
+        Assert.Equal(Length.FromPoints(36), reloaded.OffsetY);
+        Assert.Equal(AnchorFrame.Column, reloaded.HorizontalFrame);
+        Assert.Equal(AnchorFrame.Paragraph, reloaded.VerticalFrame);
+        Assert.Equal(TextWrap.Square, reloaded.Wrap);
+        Assert.Contains("descr=\"Texto alternativo\"", DocumentXml(bytes), StringComparison.Ordinal);
+        Assert.Equal(0, SchemaErrors(bytes));
+    }
+
+    [Fact]
+    public void Page_setup_reads_letter_size_and_one_inch_margins()
+    {
+        var page = Load(Features).Page!;
+
+        Assert.Equal(Length.FromInches(8.5), page.Width);
+        Assert.Equal(Length.FromInches(11), page.Height);
+        Assert.Equal(PageOrientation.Portrait, page.Orientation);
+        Assert.Equal(Length.FromInches(1), page.Margins.Left);
+        Assert.Equal(Length.FromInches(0.5), page.Margins.Header);
+    }
+
+    [Fact]
+    public void Changing_the_page_to_landscape_A4_edits_only_the_section_properties()
+    {
+        var document = Load(Features);
+        var page = document.Page!;
+        // A4 apaisado en twips exactos (16 838 × 11 906) y márgenes de 0,75 in.
+        var margin = Length.FromInches(0.75);
+        var a4 = page with
+        {
+            Width = Length.FromPoints(841.9),
+            Height = Length.FromPoints(595.3),
+            Orientation = PageOrientation.Landscape,
+            Margins = page.Margins with { Top = margin, Right = margin, Bottom = margin, Left = margin },
+        };
+
+        var bytes = Save(document with { Page = a4 });
+        var (before, after) = (DocumentXml(Features), DocumentXml(bytes));
+
+        var sectPr = before.LastIndexOf("<w:sectPr", StringComparison.Ordinal);
+        Assert.Equal(before[..sectPr], after[..sectPr]);
+        Assert.Contains("<w:headerReference", after[sectPr..], StringComparison.Ordinal);
+        var reloaded = Load(bytes).Page!;
+        Assert.Equal(a4.Fingerprint, reloaded.Fingerprint);
+        Assert.Equal(PageOrientation.Landscape, reloaded.Orientation);
+        Assert.Equal(0, SchemaErrors(bytes));
+    }
+
+    [Fact]
+    public void Styles_and_images_are_resolved_for_display()
+    {
+        var document = Load(Features);
+
+        var heading = document.Styles.Resolve("Heading1");
+        Assert.True(heading.Bold);
+        Assert.Equal(16, heading.FontSize);
+        Assert.Equal(28, document.Styles.Resolve("Title").FontSize);
+        Assert.True(document.Styles.TableBorders.ContainsKey("TableGrid"));
+
+        var image = FirstImage(document, floating: false).Image;
+        var resource = document.Resources.Find(image.ResourceId)!;
+        Assert.Equal("image/png", resource.ContentType);
+        Assert.Equal(0x89, resource.Bytes.Span[0]);
+    }
+
+    private static (int Index, Table Table) FirstTable(Document document)
+    {
+        var index = document.Blocks.IndexOf(document.Blocks.First(b => b is Table));
+        return (index, (Table)document.Blocks[index]);
+    }
+
+    private static (int Index, Paragraph Paragraph, int Position, Image Image) FirstImage(Document document, bool floating)
+    {
+        for (var i = 0; i < document.Blocks.Length; i++)
+        {
+            if (document.Blocks[i] is Paragraph paragraph)
+            {
+                for (var j = 0; j < paragraph.Inlines.Length; j++)
+                {
+                    if (paragraph.Inlines[j] is Image image && image.Floating is not null == floating)
+                    {
+                        return (i, paragraph, j, image);
+                    }
+                }
+            }
+        }
+
+        throw new InvalidOperationException("El documento no tiene la imagen buscada.");
+    }
+}

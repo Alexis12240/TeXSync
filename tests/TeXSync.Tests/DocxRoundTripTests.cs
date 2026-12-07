@@ -1,8 +1,7 @@
-using System.IO.Compression;
-using System.Text;
 using TeXSync.Fidelity;
 using TeXSync.Formats.Docx;
 using TeXSync.Model;
+using static TeXSync.Tests.Packages;
 
 namespace TeXSync.Tests;
 
@@ -45,7 +44,7 @@ public sealed class DocxRoundTripTests
         Assert.Contains(paragraphs[3].Inlines, i => i is PreservedInline { Kind: "hyperlink", Text: "un enlace" });
         Assert.Contains(paragraphs[3].Inlines, i => i is PreservedInline { Kind: "bookmarkStart" });
         Assert.Contains(paragraphs[4].Inlines, i => i is PreservedInline { Kind: "ins", Text: " Texto insertado." });
-        Assert.Contains(document.Blocks, b => b is PreservedBlock { Kind: "tbl" });
+        Assert.Contains(document.Blocks, b => b is Table);
     }
 
     [Fact]
@@ -123,25 +122,5 @@ public sealed class DocxRoundTripTests
 
         Assert.True(report.Passed, report.ToString());
         Assert.Equal(8100, report.Paragraphs);
-    }
-
-    private static byte[] Save(Document document)
-    {
-        using var output = new MemoryStream();
-        DocxFile.Save(document, output);
-        return output.ToArray();
-    }
-
-    private static string DocumentXml(byte[] package)
-    {
-        using var zip = new ZipArchive(new MemoryStream(package), ZipArchiveMode.Read);
-        using var reader = new StreamReader(zip.GetEntry("word/document.xml")!.Open(), Encoding.UTF8);
-        return reader.ReadToEnd();
-    }
-
-    private static int SchemaErrors(byte[] package)
-    {
-        using var doc = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(new MemoryStream(package), false);
-        return new DocumentFormat.OpenXml.Validation.OpenXmlValidator().Validate(doc.MainDocumentPart!).Count();
     }
 }
