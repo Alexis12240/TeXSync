@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (book_2), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Portada</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M5 14.6667q-0.9667 0-1.65-0.6834t-0.6833-1.65v-8.6666q0-0.9667 0.6833-1.65t1.65-0.6834h8.3333v10q-0.4167 0-0.7083 0.2917T12.3333 12.3333q0 0.4167 0.2917 0.7084T13.3333 13.3333v1.3334H5Zm-1-4.45q0.2333-0.1167 0.4833-0.1667t0.5167-0.05h0.3333v-7.3333h-0.3333q-0.4167 0-0.7083 0.2916T4 3.6667v6.55Zm2.6667-0.2167h5.3333v-7.3333H6.6667v7.3333Zm-2.6667 0.2167v-7.55 7.55Zm1 3.1166h6.2167q-0.1-0.2333-0.1584-0.475T11 12.3333q0-0.2667 0.05-0.5166t0.1667-0.4834H5q-0.4333 0-0.7167 0.2917T4 12.3333q0 0.4333 0.2833 0.7167t0.7167 0.2833Z" data-solid="true" fill="#18181b"/>
+</svg>

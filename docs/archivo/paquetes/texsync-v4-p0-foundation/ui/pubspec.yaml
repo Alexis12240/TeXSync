@@ -1,0 +1,27 @@
+name: texsync_ui
+description: Interfaz Flutter Desktop Material Design 3 con integración real Flutter-Rust (P0.5) para TeXSync v4.
+publish_to: 'none'
+version: 4.0.0+2
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: '>=3.35.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: ^0.19.0
+  flutter_rust_bridge: ^2.9.0
+  material_symbols_icons: ^4.2815.1
+  file_selector: ^1.0.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  generate: true

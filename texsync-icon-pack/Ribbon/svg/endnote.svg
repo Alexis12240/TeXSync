@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (note), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Nota al final</title>
+  <style>
+    svg{--base:#18181b;--accent:#92400e}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#fcd38d}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M4 14.6667q-0.55 0-0.9413-0.3914Q2.6667 13.8833 2.6667 13.3333V2.6667q0-0.55 0.392-0.942Q3.45 1.3333 4 1.3333h5.3333l4 4v8q0 0.55-0.3913 0.942Q12.55 14.6667 12 14.6667Zm4.6667-8.6667V2.6667H4v10.6666h8V6ZM4 2.6667v3.3333-3.3333 10.6666V2.6667Z" data-solid="true" fill="#18181b"/>
+</svg>

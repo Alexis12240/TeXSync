@@ -1,0 +1,9 @@
+[package]
+name = "texsync-latex"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+texsync-ir = { path = "../texsync-ir" }
+thiserror.workspace = true

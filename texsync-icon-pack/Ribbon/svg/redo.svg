@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (redo), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Rehacer</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M6.6 12.6667q-1.6167 0-2.775-1.05T2.6667 9q0-1.5667 1.1583-2.6167T6.6 5.3333h4.2L9.0667 3.6l0.9333-0.9333 3.3333 3.3333-3.3333 3.3333-0.9333-0.9333 1.7333-1.7333H6.6q-1.05 0-1.825 0.6666T4 9q0 1 0.775 1.6667T6.6 11.3333h4.7333v1.3334H6.6Z" data-solid="true" fill="#18181b"/>
+</svg>

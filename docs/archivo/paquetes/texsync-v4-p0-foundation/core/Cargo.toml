@@ -1,0 +1,64 @@
+# Copyright 2026 TeXSync Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[workspace]
+resolver = "3"
+members = [
+    "crates/texsync-ir",
+    "crates/texsync-latex",
+    "crates/texsync-math",
+    "crates/texsync-ooxml",
+    "crates/texsync-bib",
+    "crates/texsync-layout",
+    "crates/texsync-sync",
+    "crates/texsync-pkg",
+    "crates/texsync-ffi",
+]
+
+[workspace.package]
+version = "0.4.0"
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0"
+authors = ["TeXSync Contributors"]
+repository = "https://github.com/Alexis12240/TeXSync"
+homepage = "https://github.com/Alexis12240/TeXSync"
+description = "TeXSync v4 modular Rust 2024 core for LaTeX, OOXML, math, layout, bibliography, and live sync"
+
+[workspace.dependencies]
+# Internal workspace crates
+texsync-ir = { path = "crates/texsync-ir" }
+texsync-latex = { path = "crates/texsync-latex" }
+texsync-math = { path = "crates/texsync-math" }
+texsync-ooxml = { path = "crates/texsync-ooxml" }
+texsync-bib = { path = "crates/texsync-bib" }
+texsync-layout = { path = "crates/texsync-layout" }
+texsync-sync = { path = "crates/texsync-sync" }
+texsync-pkg = { path = "crates/texsync-pkg" }
+texsync-ffi = { path = "crates/texsync-ffi" }
+
+# Centralized external dependencies (gated behind crate features for offline std-only builds)
+flutter_rust_bridge = "2.9"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+flate2 = "1.0"
+roxmltree = "0.20"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+harfrust = "0.1"
+read-fonts = "0.27"
+automerge = "0.5"
+tree-sitter = "0.24"
+tree-sitter-latex = "0.3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+cast_precision_loss = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"

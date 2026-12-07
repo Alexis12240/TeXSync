@@ -1,0 +1,39 @@
+# Copyright 2026 TeXSync Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "texsync-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "flutter_rust_bridge-ready FFI facade delegating to real TeXSync v4 core crates with per-session locking and panic safety"
+
+[lib]
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[features]
+default = []
+serde = [
+    "dep:serde",
+    "texsync-ir/serde",
+    "texsync-layout/serde",
+    "texsync-bib/serde",
+    "texsync-sync/serde",
+]
+frb = ["dep:flutter_rust_bridge"]
+
+[dependencies]
+texsync-ir = { workspace = true }
+texsync-latex = { workspace = true }
+texsync-math = { workspace = true }
+texsync-ooxml = { workspace = true }
+texsync-bib = { workspace = true }
+texsync-layout = { workspace = true }
+texsync-sync = { workspace = true }
+serde = { workspace = true, optional = true }
+flutter_rust_bridge = { workspace = true, optional = true }
+
+[lints]
+workspace = true

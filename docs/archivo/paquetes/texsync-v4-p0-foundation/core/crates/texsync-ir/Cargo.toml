@@ -1,0 +1,22 @@
+# Copyright 2026 TeXSync Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "texsync-ir"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lossless Intermediate Representation (IR), resource limits, security invariants, atomic I/O, and Automerge CRDT bridge for TeXSync v4"
+
+[features]
+default = []
+serde = ["dep:serde", "dep:serde_json"]
+automerge = ["dep:automerge"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+automerge = { version = "0.5", optional = true }
+
+[lints]
+workspace = true

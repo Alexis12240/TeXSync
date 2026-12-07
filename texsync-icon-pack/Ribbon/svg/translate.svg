@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (translate), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Traducir</title>
+  <style>
+    svg{--base:#18181b;--accent:#6d28d9}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#c4b5fd}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M7.9333 14.6667l3.0334-8h1.4L15.4 14.6667h-1.4l-0.7167-2.0334H10.05L9.3333 14.6667h-1.4ZM2.6667 12.6667l-0.9334-0.9334 3.3667-3.3666q-0.5833-0.5833-1.0583-1.3334T3.1667 5.3333h1.4q0.3333 0.65 0.6666 1.1334t0.8 0.9666q0.55-0.55 1.1417-1.5416T8.0667 4H0.6667v-1.3333h4.6666v-1.3334h1.3334v1.3334h4.6666v1.3333H9.4q-0.35 1.2-1.05 2.4667t-1.3833 1.9333l1.6 1.6333-0.5 1.3667-2.0334-2.0833-3.3666 3.35Zm7.8-1.2h2.4l-1.2-3.4-1.2 3.4Z" data-solid="true" fill="#18181b"/>
+</svg>

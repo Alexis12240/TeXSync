@@ -1,0 +1,28 @@
+# Copyright 2026 TeXSync Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "texsync-ooxml"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "OOXML (.docx WordprocessingML and .pptx PresentationML) bidirectional codec, canonical IR adapter, and manifest reconciler for TeXSync v4"
+keywords = ["ooxml", "docx", "pptx", "beamer", "latex"]
+categories = ["encoding", "parsing"]
+
+[features]
+default = ["deflate"]
+# Enables RFC 1951 DEFLATE (ZIP method 8) compression/decompression via flate2.
+deflate = ["dep:flate2"]
+# Enables the ooxmlsdk-compatible lazy ZIP part loader and intact-part reuse adapter.
+ooxmlsdk = []
+
+[dependencies]
+texsync-ir = { workspace = true }
+texsync-math = { workspace = true }
+flate2 = { workspace = true, optional = true }
+
+[lints]
+workspace = true

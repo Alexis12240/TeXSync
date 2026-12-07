@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (menu_book), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Bibliografía</title>
+  <style>
+    svg{--base:#18181b;--accent:#0f766e}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#6ee7d8}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M9.3333 6.6v-1.1333q0.55-0.2333 1.125-0.35t1.2084-0.1167q0.4333 0 0.85 0.0667t0.8166 0.1666v1.0667q-0.4-0.15-0.8083-0.225T11.6667 6q-0.6333 0-1.2167 0.1583T9.3333 6.6Zm0 3.6667v-1.1334q0.55-0.2333 1.125-0.35t1.2084-0.1166q0.4333 0 0.85 0.0666t0.8166 0.1667v1.0667q-0.4-0.15-0.8083-0.225T11.6667 9.6667q-0.6333 0-1.2167 0.15t-1.1167 0.45Zm0-1.8334v-1.1333q0.55-0.2333 1.125-0.35t1.2084-0.1167q0.4333 0 0.85 0.0667t0.8166 0.1667v1.0666q-0.4-0.15-0.8083-0.225T11.6667 7.8333q-0.6333 0-1.2167 0.1584T9.3333 8.4333ZM4.3333 10.6667q0.7833 0 1.525 0.175T7.3333 11.3667v-6.5667q-0.6833-0.4-1.45-0.6t-1.55-0.2q-0.6 0-1.1916 0.1167T2 4.4667v6.6q0.5833-0.2 1.1583-0.3t1.175-0.1Zm4.3334 0.7q0.7333-0.35 1.475-0.525T11.6667 10.6667q0.6 0 1.175 0.1t1.1583 0.3v-6.6q-0.55-0.2333-1.1417-0.35t-1.1916-0.1167q-0.7833 0-1.55 0.2t-1.45 0.6v6.5667Zm-0.6667 1.9666q-0.8-0.6333-1.7333-0.9833t-1.9334-0.35q-0.7 0-1.375 0.1833T1.6667 12.7q-0.35 0.1833-0.675-0.0167T0.6667 12.1v-8.0333q0-0.1833 0.0916-0.35T1.0333 3.4667q0.7667-0.4 1.6-0.6t1.7-0.2q0.9667 0 1.8917 0.25T8 3.6667q0.85-0.5 1.775-0.75T11.6667 2.6667q0.8667 0 1.7 0.2t1.6 0.6q0.1833 0.0833 0.275 0.25t0.0916 0.35v8.0333q0 0.3833-0.325 0.5833t-0.675 0.0167q-0.6167-0.3333-1.2916-0.5167T11.6667 12q-1 0-1.9334 0.35t-1.7333 0.9833ZM4.6667 7.7667Z" data-solid="true" fill="#18181b"/>
+</svg>

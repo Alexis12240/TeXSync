@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (change_circle), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Reemplazar actual</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M8.0333 12.6667l1.9-1.8834-1.9-1.8833-0.7 0.7 0.7167 0.7167q-0.4667 0.0167-0.9083-0.15T6.35 9.65q-0.3333-0.3333-0.5083-0.7667T5.6667 8.0167q0-0.2833 0.075-0.5667t0.2083-0.55l-0.7333-0.7333q-0.2833 0.4167-0.4167 0.8833t-0.1333 0.95q0 0.6333 0.25 1.25t0.7333 1.1q0.4833 0.4833 1.0833 0.725t1.2334 0.2583l-0.6334 0.6334 0.7 0.7Zm2.75-2.8334q0.2833-0.4167 0.4167-0.8833t0.1333-0.95q0-0.6333-0.2416-1.2583T10.3667 5.6333q-0.4833-0.4833-1.0917-0.7166T8.0333 4.6833l0.6334-0.65-0.7-0.7-1.9 1.8834 1.9 1.8833 0.7-0.7-0.7334-0.7333q0.45 0 0.9167 0.175t0.8 0.5083q0.3333 0.3333 0.5083 0.7667t0.175 0.8666q0 0.2833-0.075 0.5667T10.05 9.1l0.7333 0.7333ZM8 14.6667q-1.3833 0-2.6-0.525T3.2833 12.7167q-0.9-0.9-1.425-2.1167T1.3333 8q0-1.3833 0.525-2.6T3.2833 3.2833q0.9-0.9 2.1167-1.425T8 1.3333q1.3833 0 2.6 0.525T12.7167 3.2833q0.9 0.9 1.425 2.1167T14.6667 8q0 1.3833-0.525 2.6T12.7167 12.7167q-0.9 0.9-2.1167 1.425T8 14.6667Zm0-1.3334q2.2333 0 3.7833-1.55t1.55-3.7833q0-2.2333-1.55-3.7833t-3.7833-1.55q-2.2333 0-3.7833 1.55t-1.55 3.7833q0 2.2333 1.55 3.7833t3.7833 1.55Zm0-5.3333Z" data-solid="true" fill="#18181b"/>
+</svg>

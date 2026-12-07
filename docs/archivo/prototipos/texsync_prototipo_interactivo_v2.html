@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TeXSync — Prototipo Interactivo v2</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-chrome: #F6F7F9;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #EEF0F4;
+      --border-hairline: #E2E5EC;
+      --text-primary: #18181B;
+      --text-secondary: #52525B;
+      --text-muted: #8B92A0;
+      --accent-primary: #1E40AF;
+      --accent-hover: #1D4ED8;
+    }
+    body {
+      font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-chrome);
+      color: var(--text-primary);
+      overflow: hidden;
+    }
+    .font-editorial { font-family: 'Source Serif 4', Georgia, serif; }
+    .font-mono-code { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .paper-shadow {
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(226, 229, 236, 0.9);
+    }
+    .preview-editable {
+      border-radius: 4px;
+      transition: outline-color 120ms ease, background-color 120ms ease;
+    }
+    .preview-editable:hover {
+      outline: 1.5px dashed rgba(30, 64, 175, 0.4);
+      outline-offset: 3px;
+    }
+    .preview-editable:focus, .preview-selected {
+      outline: 2px solid #1E40AF !important;
+      outline-offset: 3px;
+      background-color: rgba(30, 64, 175, 0.03);
+    }
+    /* Resizable split divider */
+    #split-divider {
+      width: 6px;
+      cursor: col-resize;
+      background: transparent;
+      position: relative;
+      flex-shrink: 0;
+      z-index: 20;
+    }
+    #split-divider::after {
+      content: '';
+      position: absolute;
+      top: 0; bottom: 0; left: 2px; width: 1px;
+      background: #E2E5EC;
+      transition: background 120ms ease, width 120ms ease;
+    }
+    #split-divider:hover::after, #split-divider.dragging::after {
+      background: #1E40AF;
+      width: 2px;
+    }
+    /* Multiplayer Live Pointers */
+    .live-pointer {
+      position: absolute;
+      pointer-events: none;
+      z-index: 40;
+      transition: left 900ms cubic-bezier(0.22, 1, 0.36, 1), top 900ms cubic-bezier(0.22, 1, 0.36, 1), opacity 250ms ease;
+      will-change: left, top;
+    }
+    .live-pointer-tag {
+      margin-left: 12px;
+      margin-top: -4px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      color: #FFFFFF;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #D4D8E1; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #B8BFC9; }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col select-none">
+
+  <!-- TOP BAR (52px, calm single row) -->
+  <header class="h-[52px] shrink-0 bg-[#F6F7F9] border-b border-[#E2E5EC] px-3 flex items-center justify-between gap-2 z-30">
+    <!-- Left: Sidebar toggle + Title + Online/Offline -->
+    <div class="flex items-center gap-2 min-w-0">
+      <button id="btn-toggle-left" type="button" title="Mostrar u ocultar panel izquierdo"
+        class="p-1.5 rounded-md text-[#52525B] hover:bg-[#EEF0F4] hover:text-[#18181B] transition-colors">
+        <i data-lucide="panel-left" class="w-4 h-4"></i>
+      </button>
+
+      <input id="doc-title-input" type="text" value="Tesis — Control Inteligente"
+        aria-label="Título del documento"
+        class="bg-transparent text-[14px] font-semibold text-[#18181B] px-1.5 py-0.5 rounded hover:bg-[#EEF0F4] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#1E40AF] w-40 sm:w-52 truncate" />
+
+      <button id="btn-toggle-offline" type="button" title="Alternar modo sin conexión"
+        class="hidden lg:inline-flex items-center gap-1.5 text-[12px] px-2 py-0.5 rounded-full hover:bg-[#EEF0F4] transition-colors shrink-0">
+        <span id="status-dot" class="w-2 h-2 rounded-full bg-[#0F766E]"></span>
+        <span id="status-text" class="text-[#52525B]">Guardado local</span>
+      </button>
+    </div>
+
+    <!-- Center: Layout switch (Single vs Split) + Quick Pair indicator -->
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="flex items-center bg-[#EEF0F4] p-0.5 rounded-lg border border-[#E2E5EC]" role="tablist" aria-label="Disposición de paneles">
+        <button type="button" data-layout="left-only"
+          class="layout-btn px-2 py-1 text-[12px] font-medium rounded-md text-[#52525B] hover:text-[#18181B]" title="Solo panel izquierdo">
+          1 Panel
+        </button>
+        <button type="button" data-layout="split"
+          class="layout-btn px-2.5 py-1 text-[12px] font-medium rounded-md bg-white text-[#18181B] shadow-sm" title="Vista dividida lado a lado">
+          Dividida
+        </button>
+        <button type="button" data-layout="right-only"
+          class="layout-btn px-2 py-1 text-[12px] font-medium rounded-md text-[#52525B] hover:text-[#18181B]" title="Solo panel derecho">
+          Vista final
+        </button>
+      </div>
+    </div>
+
+    <!-- Right: Live Pointers toggle + Comments + Export -->
+    <div class="flex items-center gap-2 shrink-0 relative">
+      <button id="btn-toggle-pointers" type="button" title="Activar o pausar punteros en vivo de colaboradores"
+        class="hidden sm:inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[12px] font-medium border border-[#E2E5EC] bg-white hover:bg-[#EEF0F4] transition-colors">
+        <span class="flex -space-x-1">
+          <span class="w-5 h-5 rounded-full bg-[#C2410C] text-white text-[10px] flex items-center justify-center ring-1 ring-white">M</span>
+          <span class="w-5 h-5 rounded-full bg-[#0F766E] text-white text-[10px] flex items-center justify-center ring-1 ring-white">C</span>
+        </span>
+        <span id="pointers-status-label" class="hidden md:inline text-[#18181B]">En vivo</span>
+      </button>
+
+      <button id="btn-toggle-right" type="button"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[13px] font-medium text-[#52525B] bg-white border border-[#E2E5EC] hover:bg-[#EEF0F4] hover:text-[#18181B] transition-colors">
+        <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
+        <span class="hidden md:inline">Comentarios</span>
+        <span id="comment-count-badge" class="text-[11px] bg-[#EEF0F4] text-[#18181B] px-1.5 rounded-full">2</span>
+      </button>
+
+      <button id="btn-export-menu" type="button"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[13px] font-medium text-white bg-[#1E40AF] hover:bg-[#1D4ED8] transition-colors shadow-sm">
+        <span>Exportar</span>
+        <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+      </button>
+
+      <!-- Export Dropdown -->
+      <div id="export-dropdown" class="hidden absolute right-0 top-[44px] w-64 bg-white border border-[#E2E5EC] rounded-lg shadow-lg p-1.5 z-50">
+        <div class="px-2.5 py-1.5 text-[11px] font-medium text-[#8B92A0] uppercase tracking-wide">Formato de entrega</div>
+        <button type="button" data-export="docx" class="export-option w-full text-left px-2.5 py-2 rounded-md hover:bg-[#F6F7F9] flex items-center justify-between">
+          <div>
+            <div class="text-[13px] font-medium text-[#18181B]">Microsoft Word (.docx)</div>
+            <div class="text-[11px] text-[#52525B]">Estilos, figuras y citas editables</div>
+          </div>
+          <span class="text-[11px] font-semibold text-[#1E40AF]">DOCX</span>
+        </button>
+        <button type="button" data-export="pptx" class="export-option w-full text-left px-2.5 py-2 rounded-md hover:bg-[#F6F7F9] flex items-center justify-between">
+          <div>
+            <div class="text-[13px] font-medium text-[#18181B]">PowerPoint (.pptx)</div>
+            <div class="text-[11px] text-[#52525B]">Diapositivas listas para defensa</div>
+          </div>
+          <span class="text-[11px] font-semibold text-[#B45309]">PPTX</span>
+        </button>
+        <button type="button" data-export="pdf" class="export-option w-full text-left px-2.5 py-2 rounded-md hover:bg-[#F6F7F9] flex items-center justify-between">
+          <div>
+            <div class="text-[13px] font-medium text-[#18181B]">Documento PDF (.pdf)</div>
+            <div class="text-[11px] text-[#52525B]">Maquetación final lista para imprimir</div>
+          </div>
+          <span class="text-[11px] font-semibold text-[#0F766E]">PDF</span>
+        </button>
+        <button type="button" data-export="tex" class="export-option w-full text-left px-2.5 py-2 rounded-md hover:bg-[#F6F7F9] flex items-center justify-between">
+          <div>
+            <div class="text-[13px] font-medium text-[#18181B]">Código LaTeX (.tex)</div>
+            <div class="text-[11px] text-[#52525B]">Archivo fuente sincronizado</div>
+          </div>
+          <span class="text-[11px] font-semibold text-[#52525B]">TEX</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div id="workspace-root" class="flex-1 flex min-h-0 overflow-hidden relative">
+
+    <!-- MULTIPLAYER LIVE POINTERS OVERLAY -->
+    <div id="pointer-maria" class="live-pointer" style="left: 58%; top: 34%;">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <path d="M1 1L6.2 14.2L8.4 8.6L14 6.4L1 1Z" fill="#C2410C" stroke="white" stroke-width="1.2" stroke-linejoin="round"/>
+      </svg>
+      <div class="live-pointer-tag" style="background:#C2410C;">María · Editando</div>
+    </div>
+    <div id="pointer-carlos" class="live-pointer" style="left: 28%; top: 56%;">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <path d="M1 1L6.2 14.2L8.4 8.6L14 6.4L1 1Z" fill="#0F766E" stroke="white" stroke-width="1.2" stroke-linejoin="round"/>
+      </svg>
+      <div class="live-pointer-tag" style="background:#0F766E;">Carlos · Revisando</div>
+    </div>
+
+    <!-- LEFT SIDEBAR (Collapsible) -->
+    <aside id="left-sidebar" class="w-56 shrink-0 bg-[#F6F7F9] border-r border-[#E2E5EC] flex flex-col min-h-0">
+      <div class="p-2 border-b border-[#E2E5EC] grid grid-cols-3 gap-1">
+        <button type="button" data-left-tab="outline" class="left-tab-btn py-1 text-[12px] font-medium rounded-md bg-white text-[#18181B] shadow-sm">Esquema</button>
+        <button type="button" data-left-tab="citations" class="left-tab-btn py-1 text-[12px] font-medium rounded-md text-[#52525B] hover:text-[#18181B]">Citas</button>
+        <button type="button" data-left-tab="templates" class="left-tab-btn py-1 text-[12px] font-medium rounded-md text-[#52525B] hover:text-[#18181B]">Plantillas</button>
+      </div>
+
+      <!-- Outline (Dynamic) -->
+      <div id="left-panel-outline" class="flex-1 overflow-y-auto p-2.5 space-y-1"></div>
+
+      <!-- Citations -->
+      <div id="left-panel-citations" class="hidden flex-1 overflow-y-auto p-3 space-y-2.5">
+        <div class="text-[11px] font-medium text-[#8B92A0] uppercase tracking-wide px-1">Referencias</div>
+        <div id="citations-list" class="space-y-2"></div>
+        <form id="form-add-citation" class="pt-2 border-t border-[#E2E5EC] space-y-1.5">
+          <input id="cite-author" type="text" placeholder="Autor (ej. Ogata, 2010)" required
+            class="w-full text-[12px] px-2 py-1.5 rounded-md border border-[#E2E5EC] bg-white focus:outline-none focus:border-[#1E40AF]" />
+          <input id="cite-title" type="text" placeholder="Título del libro o artículo" required
+            class="w-full text-[12px] px-2 py-1.5 rounded-md border border-[#E2E5EC] bg-white focus:outline-none focus:border-[#1E40AF]" />
+          <button type="submit" class="w-full py-1.5 text-[12px] font-medium bg-white border border-[#E2E5EC] rounded-md text-[#18181B] hover:bg-[#EEF0F4]">
+            + Agregar referencia
+          </button>
+        </form>
+      </div>
+
+      <!-- Templates / Quick Pair Presets -->
+      <div id="left-panel-templates" class="hidden flex-1 overflow-y-auto p-3 space-y-2">
+        <div class="text-[11px] font-medium text-[#8B92A0] uppercase tracking-wide px-1">Flujos rápidos</div>
+        <button type="button" data-preset="code-pdf" class="preset-btn w-full text-left p-2.5 rounded-lg border border-[#E2E5EC] bg-white hover:border-[#1E40AF]">
+          <div class="text-[12.5px] font-medium text-[#18181B]">Código LaTeX ↔ PDF</div>
+          <div class="text-[11px] text-[#52525B]">Edición técnica con vista PDF en vivo.</div>
+        </button>
+        <button type="button" data-preset="visual-docx" class="preset-btn w-full text-left p-2.5 rounded-lg border border-[#E2E5EC] bg-white hover:border-[#1E40AF]">
+          <div class="text-[12.5px] font-medium text-[#18181B]">Visual ↔ Word (.docx)</div>
+          <div class="text-[11px] text-[#52525B]">Tesis sin código lista para Word.</div>
+        </button>
+        <button type="button" data-preset="code-docx" class="preset-btn w-full text-left p-2.5 rounded-lg border border-[#E2E5EC] bg-white hover:border-[#1E40AF]">
+          <div class="text-[12.5px] font-medium text-[#18181B]">Código LaTeX ↔ Word (.docx)</div>
+          <div class="text-[11px] text-[#52525B]">Escribe en LaTeX y revisa salida Word.</div>
+        </button>
+        <button type="button" data-preset="visual-pptx" class="preset-btn w-full text-left p-2.5 rounded-lg border border-[#E2E5EC] bg-white hover:border-[#1E40AF]">
+          <div class="text-[12.5px] font-medium text-[#18181B]">Visual ↔ PowerPoint (.pptx)</div>
+          <div class="text-[11px] text-[#52525B]">Diapositivas dinámicas 16:9.</div>
+        </button>
+      </div>
+    </aside>
+
+    <!-- DUAL-PANE DYNAMIC WORKSPACE -->
+    <main id="split-container" class="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+
+      <!-- LEFT PANE -->
+      <section id="pane-left" class="flex flex-col min-w-[260px] bg-white overflow-hidden" style="flex: 0 0 50%;">
+        <!-- Pane Mode Selector Bar -->
+        <div class="h-10 shrink-0 px-3 border-b border-[#E2E5EC] bg-[#FAFBFD] flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <span class="text-[11px] font-medium text-[#8B92A0]">Izquierda:</span>
+            <select id="select-left-mode" aria-label="Modo del panel izquierdo"
+              class="text-[12.5px] font-medium text-[#18181B] bg-white border border-[#E2E5EC] rounded-md px-2 py-1 focus:outline-none focus:border-[#1E40AF] cursor-pointer">
+              <option value="visual">Editor Visual (Sin código)</option>
+              <option value="latex" selected>Código LaTeX (.tex)</option>
+              <option value="docx">Vista Word (.docx)</option>
+              <option value="pdf">Vista PDF (.pdf)</option>
+              <option value="pptx">Vista PowerPoint (.pptx)</option>
+            </select>
+          </div>
+
+          <!-- Compact Insert Menu (never wraps or clips) -->
+          <div id="left-quick-actions" class="relative shrink-0">
+            <button id="btn-insert-menu" type="button" class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[12px] font-medium text-[#52525B] bg-white border border-[#E2E5EC] hover:bg-[#EEF0F4] hover:text-[#18181B] whitespace-nowrap">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>Insertar</span>
+            </button>
+            <div id="insert-dropdown" class="hidden absolute right-0 top-8 w-40 bg-white border border-[#E2E5EC] rounded-lg shadow-lg p-1 z-50">
+              <button type="button" data-add-block="section" class="add-block-btn w-full text-left px-2.5 py-1.5 rounded text-[12px] text-[#18181B] hover:bg-[#F6F7F9]">+ Nueva sección</button>
+              <button type="button" data-add-block="figure" class="add-block-btn w-full text-left px-2.5 py-1.5 rounded text-[12px] text-[#18181B] hover:bg-[#F6F7F9]">+ Figura</button>
+              <button type="button" data-add-block="equation" class="add-block-btn w-full text-left px-2.5 py-1.5 rounded text-[12px] text-[#18181B] hover:bg-[#F6F7F9]">+ Ecuación</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Left Pane Content Container -->
+        <div id="left-pane-body" class="flex-1 overflow-y-auto min-h-0"></div>
+      </section>
+
+      <!-- DRAGGABLE SPLIT DIVIDER -->
+      <div id="split-divider" title="Arrastra para ajustar el ancho de los paneles"></div>
+
+      <!-- RIGHT PANE -->
+      <section id="pane-right" class="flex-1 flex flex-col min-w-[260px] bg-[#F6F7F9] overflow-hidden relative">
+        <!-- Pane Mode Selector Bar -->
+        <div class="h-10 shrink-0 px-3 border-b border-[#E2E5EC] bg-[#FAFBFD] flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <span class="text-[11px] font-medium text-[#8B92A0]">Derecha:</span>
+            <select id="select-right-mode" aria-label="Modo del panel derecho"
+              class="text-[12.5px] font-medium text-[#18181B] bg-white border border-[#E2E5EC] rounded-md px-2 py-1 focus:outline-none focus:border-[#1E40AF] cursor-pointer">
+              <option value="docx" selected>Vista Word (.docx)</option>
+              <option value="pdf">Vista PDF (.pdf)</option>
+              <option value="pptx">Vista PowerPoint (.pptx)</option>
+              <option value="visual">Editor Visual (Sin código)</option>
+              <option value="latex">Código LaTeX (.tex)</option>
+            </select>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button id="btn-swap-panes" type="button" title="Intercambiar panel izquierdo y derecho"
+              class="inline-flex items-center gap-1 px-2 py-1 rounded text-[11.5px] text-[#52525B] hover:bg-[#EEF0F4] hover:text-[#18181B]">
+              <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>
+              <span class="hidden xl:inline">Intercambiar</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Pane Content Container -->
+        <div id="right-pane-body" class="flex-1 overflow-y-auto min-h-0"></div>
+      </section>
+    </main>
+
+    <!-- RIGHT SIDEBAR: COMMENTS -->
+    <aside id="right-sidebar" class="w-68 sm:w-72 shrink-0 bg-white border-l border-[#E2E5EC] flex flex-col min-h-0">
+      <div class="h-10 shrink-0 px-3.5 border-b border-[#E2E5EC] flex items-center justify-between">
+        <span class="text-[13px] font-semibold text-[#18181B]">Comentarios</span>
+        <button id="btn-close-right" type="button" class="p-1 rounded text-[#8B92A0] hover:bg-[#EEF0F4] hover:text-[#18181B]">
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <div id="comments-list" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
+
+      <form id="form-add-comment" class="p-3 border-t border-[#E2E5EC] bg-[#F6F7F9]/60 space-y-2">
+        <div class="text-[11px] text-[#52525B]">
+          Anclado a: <strong id="comment-anchor-label" class="text-[#18181B]">2. Marco Teórico</strong>
+        </div>
+        <textarea id="comment-input" rows="2" placeholder="Escribe un comentario..." required
+          class="w-full text-[12.5px] px-2.5 py-1.5 rounded-md border border-[#E2E5EC] bg-white resize-none focus:outline-none focus:border-[#1E40AF]"></textarea>
+        <button type="submit" class="w-full py-1.5 rounded-md text-[12px] font-medium bg-[#18181B] text-white hover:bg-[#27272A] transition-colors">
+          Publicar comentario
+        </button>
+      </form>
+    </aside>
+  </div>
+
+  <!-- QUIET BOTTOM STATUS BAR -->
+  <footer class="h-7 shrink-0 bg-[#F6F7F9] border-t border-[#E2E5EC] px-3.5 flex items-center justify-between text-[11.5px] text-[#52525B]">
+    <div class="flex items-center gap-2">
+      <span id="footer-pair" class="font-medium text-[#18181B]">Código LaTeX ↔ Word (.docx)</span>
+      <span>·</span>
+      <span id="footer-words">0 palabras</span>
+    </div>
+    <div class="flex items-center gap-3">
+      <span id="footer-blocks" class="hidden sm:inline">4 bloques</span>
+      <div class="flex items-center gap-1">
+        <button id="btn-zoom-out" type="button" class="px-1 rounded hover:bg-[#EEF0F4]" title="Alejar">−</button>
+        <span id="label-zoom" class="w-9 text-center font-medium text-[#18181B]">100%</span>
+        <button id="btn-zoom-in" type="button" class="px-1 rounded hover:bg-[#EEF0F4]" title="Acercar">+</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed bottom-10 left-1/2 -translate-x-1/2 bg-[#18181B] text-white text-[12.5px] px-4 py-2 rounded-full shadow-lg z-50"></div>
+
+  <script>
+    const modeLabels = {
+      visual: 'Editor Visual',
+      latex: 'Código LaTeX (.tex)',
+      docx: 'Word (.docx)',
+      pdf: 'PDF (.pdf)',
+      pptx: 'PowerPoint (.pptx)'
+    };
+
+    const state = {
+      title: 'Tesis — Control Inteligente',
+      layout: 'split', // left-only | split | right-only
+      leftMode: 'latex',
+      rightMode: 'docx',
+      leftWidthPct: 48,
+      leftOpen: true,
+      rightOpen: true,
+      offline: false,
+      livePointers: true,
+      zoom: 100,
+      selectedBlockId: 'b2',
+      commentAnchor: '2. Marco Teórico',
+      blocks: [
+        {
+          id: 'b1',
+          type: 'section',
+          heading: '1. Introducción',
+          body: 'El control preciso de sistemas mecatrónicos exige documentar el modelado matemático y los resultados experimentales con claridad, manteniendo compatibilidad directa con Word, PowerPoint y PDF.'
+        },
+        {
+          id: 'b2',
+          type: 'section',
+          heading: '2. Marco Teórico',
+          body: 'Un controlador PID calcula la señal de control a partir del error instantáneo, su integral acumulada y su tasa de cambio [1]. Así se estabiliza la respuesta transitoria sin depender de un modelo no lineal completo.'
+        },
+        {
+          id: 'b3',
+          type: 'figure',
+          caption: 'Figura 2.1 — Respuesta al escalón con sintonización PID.',
+          scale: 85
+        },
+        {
+          id: 'b4',
+          type: 'equation',
+          latex: 'u(t) = K_p e(t) + K_i \\int e(t)\\,dt + K_d \\frac{de(t)}{dt}',
+          display: 'u(t) = Kp · e(t) + Ki · ∫ e(t) dt + Kd · de(t)/dt'
+        }
+      ],
+      citations: [
+        { id: 1, author: 'Åström & Murray (2021)', title: 'Feedback Systems: An Introduction for Scientists and Engineers' },
+        { id: 2, author: 'Ogata (2010)', title: 'Ingeniería de Control Moderna, 5ª ed.' }
+      ],
+      comments: [
+        { id: 1, author: 'María', color: '#C2410C', anchor: 'Figura 2.1', text: '¿Agrandamos un poco la figura para que luzca mejor en Word?', resolved: false },
+        { id: 2, author: 'Asesor', color: '#1E40AF', anchor: '2. Marco Teórico', text: 'Agrega la cita [2] al final de esta sección.', resolved: false }
+      ]
+    };
+
+    const els = {
+      titleInput: document.getElementById('doc-title-input'),
+      leftSidebar: document.getElementById('left-sidebar'),
+      rightSidebar: document.getElementById('right-sidebar'),
+      paneLeft: document.getElementById('pane-left'),
+      paneRight: document.getElementById('pane-right'),
+      splitDivider: document.getElementById('split-divider'),
+      splitContainer: document.getElementById('split-container'),
+      leftBody: document.getElementById('left-pane-body'),
+      rightBody: document.getElementById('right-pane-body'),
+      selectLeftMode: document.getElementById('select-left-mode'),
+      selectRightMode: document.getElementById('select-right-mode'),
+      leftQuickActions: document.getElementById('left-quick-actions'),
+      outlinePanel: document.getElementById('left-panel-outline'),
+      citationsList: document.getElementById('citations-list'),
+      commentsList: document.getElementById('comments-list'),
+      commentBadge: document.getElementById('comment-count-badge'),
+      commentAnchorLabel: document.getElementById('comment-anchor-label'),
+      statusDot: document.getElementById('status-dot'),
+      statusText: document.getElementById('status-text'),
+      exportDropdown: document.getElementById('export-dropdown'),
+      footerPair: document.getElementById('footer-pair'),
+      footerWords: document.getElementById('footer-words'),
+      footerBlocks: document.getElementById('footer-blocks'),
+      labelZoom: document.getElementById('label-zoom'),
+      pointerMaria: document.getElementById('pointer-maria'),
+      pointerCarlos: document.getElementById('pointer-carlos'),
+      pointersStatusLabel: document.getElementById('pointers-status-label'),
+      toast: document.getElementById('toast')
+    };
+
+    let toastTimer = null;
+    function showToast(msg) {
+      els.toast.textContent = msg;
+      els.toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => els.toast.classList.add('hidden'), 2400);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // Generate clean LaTeX source from the single source of truth (state.blocks)
+    function serializeToLatex() {
+      const lines = [
+        `\\documentclass[11pt,a4paper]{article}`,
+        `\\title{${state.title}}`,
+        `\\begin{document}`,
+        `\\maketitle`,
+        ``
+      ];
+      state.blocks.forEach(b => {
+        if (b.type === 'section') {
+          lines.push(`\\section{${b.heading}}`);
+          lines.push(b.body);
+          lines.push('');
+        } else if (b.type === 'figure') {
+          const w = (b.scale / 100).toFixed(2);
+          lines.push(`\\begin{figure}[h]`);
+          lines.push(`  \\centering`);
+          lines.push(`  \\includegraphics[width=${w}\\linewidth]{respuesta_pid.svg}`);
+          lines.push(`  \\caption{${b.caption}}`);
+          lines.push(`\\end{figure}`);
+          lines.push('');
+        } else if (b.type === 'equation') {
+          lines.push(`\\begin{equation}`);
+          lines.push(`  ${b.latex}`);
+          lines.push(`\\end{equation}`);
+          lines.push('');
+        }
+      });
+      lines.push(`\\end{document}`);
+      return lines.join('\n');
+    }
+
+    // Parse edited LaTeX back into state.blocks dynamically
+    function parseLatexToState(raw) {
+      const titleMatch = raw.match(/\\title\{([^}]*)\}/);
+      if (titleMatch) {
+        state.title = titleMatch[1];
+        els.titleInput.value = state.title;
+      }
+
+      const bodyMatch = raw.match(/\\begin\{document\}([\s\S]*?)\\end\{document\}/);
+      const body = bodyMatch ? bodyMatch[1].replace(/\\maketitle/g, '').trim() : raw.trim();
+      const newBlocks = [];
+      let idx = 1;
+
+      const tokenRegex = /\\section\{([^}]*)\}([\s\S]*?)(?=\\section\{|\\begin\{figure\}|\\begin\{equation\}|$)|\\begin\{figure\}[\s\S]*?\\end\{figure\}|\\begin\{equation\}([\s\S]*?)\\end\{equation\}/g;
+      let m;
+      while ((m = tokenRegex.exec(body)) !== null) {
+        if (m[1] !== undefined) {
+          newBlocks.push({
+            id: `b${idx++}`,
+            type: 'section',
+            heading: m[1].trim(),
+            body: m[2].trim()
+          });
+        } else if (m[0].startsWith('\\begin{figure}')) {
+          const wMatch = m[0].match(/width=([0-9.]+)\\linewidth/);
+          const cMatch = m[0].match(/\\caption\{([^}]*)\}/);
+          const scale = wMatch ? Math.max(50, Math.min(100, Math.round(parseFloat(wMatch[1]) * 100))) : 85;
+          newBlocks.push({
+            id: `b${idx++}`,
+            type: 'figure',
+            caption: cMatch ? cMatch[1].trim() : 'Figura sin título',
+            scale
+          });
+        } else if (m[3] !== undefined) {
+          const lx = m[3].trim();
+          newBlocks.push({
+            id: `b${idx++}`,
+            type: 'equation',
+            latex: lx,
+            display: lx.replace(/\\int/g, '∫').replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1)/($2)').replace(/\\,/g, ' ').replace(/_/g, '')
+          });
+        }
+      }
+      if (newBlocks.length > 0) {
+        state.blocks = newBlocks;
+      }
+    }
+
+    function getBlockLabel(b) {
+      if (b.type === 'section') return b.heading || 'Sección';
+      if (b.type === 'figure') return b.caption.split('—')[0].trim() || 'Figura';
+      return 'Ecuación';
+    }
+
+    // Render any mode into a target pane container
+    function renderPane(container, mode, side) {
+      if (mode === 'latex') {
+        const latexText = serializeToLatex();
+        const existingTa = container.querySelector('textarea.latex-editor');
+        if (existingTa && document.activeElement === existingTa) {
+          return; // Keep cursor while typing in LaTeX
+        }
+        container.innerHTML = `
+          <div class="h-full flex flex-col bg-[#FAFBFD]">
+            <div class="px-4 py-2 border-b border-[#E2E5EC] bg-white flex items-center justify-between text-[11.5px] text-[#52525B]">
+              <span>Edición sincronizada bidireccionalmente con la vista</span>
+              <span class="text-[#0F766E] font-medium">Sin errores</span>
+            </div>
+            <textarea class="latex-editor flex-1 w-full p-5 bg-[#FAFBFD] text-[#18181B] font-mono-code text-[12.5px] leading-relaxed resize-none focus:outline-none select-text" spellcheck="false">${escapeHtml(latexText)}</textarea>
+          </div>
+        `;
+        const ta = container.querySelector('textarea.latex-editor');
+        ta.addEventListener('input', (e) => {
+          parseLatexToState(e.target.value);
+          renderOtherPane(side);
+          renderOutline();
+          updateFooter();
+        });
+        return;
+      }
+
+      if (mode === 'visual') {
+        container.innerHTML = `
+          <div class="p-6 sm:p-8 max-w-2xl mx-auto space-y-4 select-text">
+            ${state.blocks.map((b, i) => renderVisualBlockCard(b, i)).join('')}
+            <div class="pt-2 flex items-center gap-2 justify-center">
+              <button type="button" data-inline-add="section" class="px-3 py-1.5 rounded-md text-[12px] border border-[#E2E5EC] bg-white text-[#52525B] hover:bg-[#F6F7F9] hover:text-[#18181B]">+ Nueva sección</button>
+              <button type="button" data-inline-add="figure" class="px-3 py-1.5 rounded-md text-[12px] border border-[#E2E5EC] bg-white text-[#52525B] hover:bg-[#F6F7F9] hover:text-[#18181B]">+ Figura</button>
+              <button type="button" data-inline-add="equation" class="px-3 py-1.5 rounded-md text-[12px] border border-[#E2E5EC] bg-white text-[#52525B] hover:bg-[#F6F7F9] hover:text-[#18181B]">+ Ecuación</button>
+            </div>
+          </div>
+        `;
+        bindVisualPaneEvents(container, side);
+        return;
+      }
+
+      // Live Document Preview Modes: docx | pdf | pptx (all directly editable!)
+      const isSlide = mode === 'pptx';
+      const isDocx = mode === 'docx';
+      const badgeText = isSlide ? 'Presentación PowerPoint (.pptx)' : isDocx ? 'Documento Microsoft Word (.docx)' : 'Vista PDF Tipográfica (.pdf)';
+      const badgeColor = isSlide ? 'text-[#B45309] bg-[#FEF3C7]' : isDocx ? 'text-[#1E40AF] bg-[#DBEAFE]' : 'text-[#0F766E] bg-[#CCFBF1]';
+
+      const refsHtml = state.citations.map(c =>
+        `<li class="text-[11.5px] text-[#3F3F46]"><span class="font-semibold">[${c.id}]</span> ${escapeHtml(c.author)}. <em>${escapeHtml(c.title)}</em>.</li>`
+      ).join('');
+
+      if (isSlide) {
+        const slidesHtml = state.blocks.map((b, idx) => `
+          <div class="bg-white paper-shadow rounded-[6px] w-full max-w-[660px] aspect-[16/9] p-8 flex flex-col justify-between transition-transform origin-top" style="transform:scale(${state.zoom / 100})">
+            <div>
+              <div class="flex items-center justify-between text-[11px] text-[#8B92A0] mb-3">
+                <span class="uppercase tracking-wider font-semibold text-[#B45309]">${escapeHtml(state.title)}</span>
+                <span>Diapositiva ${idx + 1}</span>
+              </div>
+              ${renderPreviewBlock(b, mode)}
+            </div>
+            <div class="pt-3 border-t border-[#F1F3F7] flex justify-between text-[11px] text-[#8B92A0]">
+              <span>Haz clic en el texto para editar directamente</span>
+              <span>PowerPoint (.pptx)</span>
+            </div>
+          </div>
+        `).join('');
+
+        container.innerHTML = `
+          <div class="p-6 flex flex-col items-center gap-6 select-text">
+            <div class="text-[11.5px] px-2.5 py-1 rounded-full font-medium ${badgeColor}">${badgeText} · Edición directa activa</div>
+            ${slidesHtml}
+          </div>
+        `;
+      } else {
+        const pageFont = isDocx ? 'font-sans' : 'font-editorial';
+        container.innerHTML = `
+          <div class="p-6 sm:p-8 flex flex-col items-center gap-4 select-text">
+            <div class="text-[11.5px] px-2.5 py-1 rounded-full font-medium ${badgeColor}">${badgeText} · Haz clic para editar directo</div>
+            <article class="bg-white paper-shadow rounded-[4px] w-full max-w-[640px] p-10 sm:p-12 transition-transform origin-top ${pageFont}" style="transform:scale(${state.zoom / 100})">
+              <div class="text-center pb-5 mb-6 border-b border-[#E2E5EC]">
+                <h1 contenteditable="true" data-edit-title="true" class="preview-editable text-[22px] font-bold text-[#18181B] px-1">${escapeHtml(state.title)}</h1>
+                <p class="text-[11.5px] text-[#52525B] mt-1 font-sans">${isDocx ? 'Compatible en tiempo real con Word (.docx)' : 'Renderizado vectorial PDF'}</p>
+              </div>
+              <div class="space-y-5">
+                ${state.blocks.map(b => renderPreviewBlock(b, mode)).join('')}
+              </div>
+              <div class="mt-7 pt-4 border-t border-[#E2E5EC]">
+                <h3 class="text-[13px] font-bold text-[#18181B] mb-1.5">Referencias</h3>
+                <ul class="space-y-1">${refsHtml}</ul>
+              </div>
+            </article>
+          </div>
+        `;
+      }
+
+      bindPreviewDirectEditEvents(container, side);
+    }
+
+    function renderVisualBlockCard(b, index) {
+      const selected = state.selectedBlockId === b.id ? 'border-[#1E40AF] ring-1 ring-[#1E40AF]/20' : 'border-[#E2E5EC]';
+      const controls = `
+        <div class="flex items-center gap-1 opacity-70 group-hover:opacity-100">
+          <button type="button" data-move-up="${b.id}" class="p-1 rounded hover:bg-[#EEF0F4] text-[#52525B]" title="Subir">↑</button>
+          <button type="button" data-move-down="${b.id}" class="p-1 rounded hover:bg-[#EEF0F4] text-[#52525B]" title="Bajar">↓</button>
+          <button type="button" data-del-block="${b.id}" class="p-1 rounded hover:bg-red-50 text-[#52525B] hover:text-red-600" title="Eliminar">✕</button>
+        </div>
+      `;
+
+      if (b.type === 'section') {
+        return `
+          <div data-visual-card="${b.id}" class="group rounded-lg border ${selected} bg-white p-4 space-y-2 transition-colors">
+            <div class="flex items-center justify-between gap-2">
+              <input type="text" data-field="heading" data-id="${b.id}" value="${escapeHtml(b.heading)}"
+                class="flex-1 text-[16px] font-semibold text-[#18181B] bg-transparent focus:outline-none focus:bg-[#F6F7F9] rounded px-1 -mx-1" />
+              ${controls}
+            </div>
+            <textarea rows="3" data-field="body" data-id="${b.id}"
+              class="w-full text-[13.5px] leading-relaxed text-[#27272A] bg-transparent resize-y focus:outline-none focus:bg-[#F6F7F9] rounded p-1 -m-1">${escapeHtml(b.body)}</textarea>
+          </div>
+        `;
+      }
+      if (b.type === 'figure') {
+        return `
+          <div data-visual-card="${b.id}" class="group rounded-lg border ${selected} bg-[#F6F7F9]/60 p-4 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[12px] font-medium text-[#52525B]">Figura interactiva</span>
+              <div class="flex items-center gap-2">
+                <input type="range" min="55" max="100" value="${b.scale}" data-field="scale" data-id="${b.id}" class="w-24 accent-[#1E40AF]" />
+                <span class="text-[11.5px] font-medium text-[#18181B] w-8">${b.scale}%</span>
+                ${controls}
+              </div>
+            </div>
+            <div class="bg-white rounded border border-[#E2E5EC] p-3 flex justify-center">
+              ${renderSvgPlot(b.scale)}
+            </div>
+            <input type="text" data-field="caption" data-id="${b.id}" value="${escapeHtml(b.caption)}"
+              class="w-full text-[12px] text-[#52525B] bg-white border border-[#E2E5EC] rounded px-2.5 py-1.5 focus:outline-none focus:border-[#1E40AF]" />
+          </div>
+        `;
+      }
+      return `
+        <div data-visual-card="${b.id}" class="group rounded-lg border ${selected} bg-[#F6F7F9]/60 p-3.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[12px] font-medium text-[#52525B]">Ecuación (editable en Word/PDF)</span>
+            ${controls}
+          </div>
+          <input type="text" data-field="display" data-id="${b.id}" value="${escapeHtml(b.display)}"
+            class="w-full text-[14px] font-editorial text-center text-[#18181B] bg-white border border-[#E2E5EC] rounded px-3 py-2 focus:outline-none focus:border-[#1E40AF]" />
+        </div>
+      `;
+    }
+
+    function renderSvgPlot(scale) {
+      return `
+        <svg viewBox="0 0 320 105" style="width:${scale}%" class="max-w-[300px] mx-auto h-auto">
+          <line x1="26" y1="88" x2="305" y2="88" stroke="#CBD5E1" stroke-width="1"/>
+          <line x1="26" y1="12" x2="26" y2="88" stroke="#CBD5E1" stroke-width="1"/>
+          <line x1="26" y1="32" x2="305" y2="32" stroke="#94A3B8" stroke-width="1" stroke-dasharray="4 4"/>
+          <path d="M 26 88 C 52 88, 66 16, 94 22 C 120 28, 138 38, 168 31 C 195 29, 225 33, 302 32"
+            fill="none" stroke="#1E40AF" stroke-width="2.2" stroke-linecap="round"/>
+          <text x="242" y="25" font-size="9" fill="#64748B" font-family="Inter, sans-serif">Referencia</text>
+          <text x="150" y="101" font-size="9" fill="#64748B" font-family="Inter, sans-serif">Tiempo (s)</text>
+        </svg>
+      `;
+    }
+
+    function renderPreviewBlock(b, mode) {
+      const sel = state.selectedBlockId === b.id ? 'preview-selected' : '';
+      if (b.type === 'section') {
+        const hSize = mode === 'pptx' ? 'text-[22px] mb-3' : 'text-[15.5px] mb-1.5';
+        const pSize = mode === 'pptx' ? 'text-[14.5px] leading-relaxed' : 'text-[13.5px] leading-[1.65] text-justify';
+        return `
+          <div data-preview-block="${b.id}" class="space-y-1 ${sel} rounded p-1 -m-1">
+            <h2 contenteditable="true" data-direct-field="heading" data-id="${b.id}" class="preview-editable ${hSize} font-bold text-[#18181B]">${escapeHtml(b.heading)}</h2>
+            <p contenteditable="true" data-direct-field="body" data-id="${b.id}" class="preview-editable ${pSize} text-[#27272A]">${escapeHtml(b.body)}</p>
+          </div>
+        `;
+      }
+      if (b.type === 'figure') {
+        return `
+          <figure data-preview-block="${b.id}" class="${sel} rounded p-2 text-center border border-transparent hover:border-[#E2E5EC]">
+            ${renderSvgPlot(b.scale)}
+            <figcaption contenteditable="true" data-direct-field="caption" data-id="${b.id}" class="preview-editable text-[11.5px] text-[#52525B] mt-2 inline-block px-1">${escapeHtml(b.caption)}</figcaption>
+          </figure>
+        `;
+      }
+      return `
+        <div data-preview-block="${b.id}" class="${sel} rounded py-2 px-3 flex items-center justify-between bg-[#FAFBFD] border border-[#EEF0F4]">
+          <span contenteditable="true" data-direct-field="display" data-id="${b.id}" class="preview-editable flex-1 text-center font-editorial text-[14px] text-[#18181B]">${escapeHtml(b.display)}</span>
+          <span class="text-[11.5px] text-[#8B92A0] ml-2 font-sans">(Eq)</span>
+        </div>
+      `;
+    }
+
+    function bindVisualPaneEvents(container, side) {
+      container.querySelectorAll('[data-field]').forEach(el => {
+        el.addEventListener('input', (e) => {
+          const id = el.getAttribute('data-id');
+          const field = el.getAttribute('data-field');
+          const block = state.blocks.find(x => x.id === id);
+          if (!block) return;
+          if (field === 'scale') {
+            block.scale = Number(e.target.value);
+            renderPane(container, 'visual', side);
+          } else {
+            block[field] = e.target.value;
+            if (field === 'display') block.latex = e.target.value;
+          }
+          renderOtherPane(side);
+          renderOutline();
+          updateFooter();
+        });
+      });
+
+      container.querySelectorAll('[data-move-up]').forEach(btn => {
+        btn.addEventListener('click', () => moveBlock(btn.getAttribute('data-move-up'), -1));
+      });
+      container.querySelectorAll('[data-move-down]').forEach(btn => {
+        btn.addEventListener('click', () => moveBlock(btn.getAttribute('data-move-down'), 1));
+      });
+      container.querySelectorAll('[data-del-block]').forEach(btn => {
+        btn.addEventListener('click', () => deleteBlock(btn.getAttribute('data-del-block')));
+      });
+      container.querySelectorAll('[data-inline-add]').forEach(btn => {
+        btn.addEventListener('click', () => addBlock(btn.getAttribute('data-inline-add')));
+      });
+    }
+
+    function bindPreviewDirectEditEvents(container, side) {
+      const titleEl = container.querySelector('[data-edit-title]');
+      if (titleEl) {
+        titleEl.addEventListener('input', () => {
+          state.title = titleEl.textContent.trim();
+          els.titleInput.value = state.title;
+          renderOtherPane(side);
+          updateFooter();
+        });
+      }
+
+      container.querySelectorAll('[data-direct-field]').forEach(el => {
+        el.addEventListener('focus', () => {
+          const id = el.getAttribute('data-id');
+          state.selectedBlockId = id;
+          const b = state.blocks.find(x => x.id === id);
+          if (b) {
+            state.commentAnchor = getBlockLabel(b);
+            els.commentAnchorLabel.textContent = state.commentAnchor;
+          }
+          renderOutline();
+        });
+        el.addEventListener('input', () => {
+          const id = el.getAttribute('data-id');
+          const field = el.getAttribute('data-direct-field');
+          const b = state.blocks.find(x => x.id === id);
+          if (!b) return;
+          b[field] = el.textContent;
+          if (field === 'display') b.latex = el.textContent;
+          renderOtherPane(side);
+          renderOutline();
+          updateFooter();
+        });
+      });
+    }
+
+    function renderOtherPane(changedSide) {
+      if (changedSide === 'left') {
+        renderPane(els.rightBody, state.rightMode, 'right');
+      } else {
+        renderPane(els.leftBody, state.leftMode, 'left');
+      }
+    }
+
+    function renderAllPanes() {
+      renderPane(els.leftBody, state.leftMode, 'left');
+      renderPane(els.rightBody, state.rightMode, 'right');
+      els.selectLeftMode.value = state.leftMode;
+      els.selectRightMode.value = state.rightMode;
+      renderOutline();
+      updateFooter();
+    }
+
+    function addBlock(type) {
+      const id = `b${Date.now()}`;
+      if (type === 'section') {
+        const count = state.blocks.filter(b => b.type === 'section').length + 1;
+        state.blocks.push({
+          id,
+          type: 'section',
+          heading: `${count}. Nueva Sección`,
+          body: 'Escribe aquí el contenido de esta sección. Todos los cambios se sincronizan al instante entre código y vista.'
+        });
+      } else if (type === 'figure') {
+        state.blocks.push({
+          id,
+          type: 'figure',
+          caption: `Figura ${state.blocks.length}.1 — Gráfica experimental.`,
+          scale: 80
+        });
+      } else {
+        state.blocks.push({
+          id,
+          type: 'equation',
+          latex: 'G(s) = \\frac{K}{\\tau s + 1}',
+          display: 'G(s) = K / (τs + 1)'
+        });
+      }
+      state.selectedBlockId = id;
+      renderAllPanes();
+      showToast('Bloque agregado dinámicamente');
+    }
+
+    function moveBlock(id, dir) {
+      const idx = state.blocks.findIndex(b => b.id === id);
+      const target = idx + dir;
+      if (idx < 0 || target < 0 || target >= state.blocks.length) return;
+      const [item] = state.blocks.splice(idx, 1);
+      state.blocks.splice(target, 0, item);
+      renderAllPanes();
+    }
+
+    function deleteBlock(id) {
+      if (state.blocks.length <= 1) {
+        showToast('El documento debe conservar al menos un bloque');
+        return;
+      }
+      state.blocks = state.blocks.filter(b => b.id !== id);
+      renderAllPanes();
+      showToast('Bloque eliminado');
+    }
+
+    function renderOutline() {
+      els.outlinePanel.innerHTML = `
+        <div class="text-[11px] font-medium text-[#8B92A0] uppercase tracking-wide px-2 pb-1">Estructura (${state.blocks.length})</div>
+        ${state.blocks.map(b => {
+          const active = state.selectedBlockId === b.id;
+          return `
+            <button type="button" data-outline-id="${b.id}"
+              class="w-full text-left px-2.5 py-1.5 rounded-md text-[12.5px] truncate transition-colors ${active ? 'bg-[#EEF0F4] text-[#1E40AF] font-medium' : 'text-[#52525B] hover:bg-[#EEF0F4] hover:text-[#18181B]'}">
+              ${escapeHtml(getBlockLabel(b))}
+            </button>
+          `;
+        }).join('')}
+      `;
+      els.outlinePanel.querySelectorAll('[data-outline-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-outline-id');
+          state.selectedBlockId = id;
+          const b = state.blocks.find(x => x.id === id);
+          if (b) {
+            state.commentAnchor = getBlockLabel(b);
+            els.commentAnchorLabel.textContent = state.commentAnchor;
+          }
+          renderAllPanes();
+        });
+      });
+    }
+
+    function renderCitations() {
+      els.citationsList.innerHTML = state.citations.map(c => `
+        <div class="p-2.5 rounded-lg bg-white border border-[#E2E5EC] space-y-1">
+          <div class="text-[12px] font-semibold text-[#18181B]">[${c.id}] ${escapeHtml(c.author)}</div>
+          <div class="text-[11px] text-[#52525B] leading-snug">${escapeHtml(c.title)}</div>
+          <button type="button" data-cite-id="${c.id}" class="insert-cite-btn text-[11.5px] font-medium text-[#1E40AF] hover:underline">
+            + Insertar [${c.id}]
+          </button>
+        </div>
+      `).join('');
+
+      els.citationsList.querySelectorAll('.insert-cite-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-cite-id');
+          const sec = state.blocks.find(b => b.id === state.selectedBlockId && b.type === 'section')
+            || state.blocks.find(b => b.type === 'section');
+          if (sec) {
+            sec.body = `${sec.body.trim()} [${id}]`;
+            renderAllPanes();
+            showToast(`Cita [${id}] insertada en ${sec.heading}`);
+          }
+        });
+      });
+    }
+
+    function renderComments() {
+      const openCount = state.comments.filter(c => !c.resolved).length;
+      els.commentBadge.textContent = openCount;
+      els.commentsList.innerHTML = state.comments.map(c => `
+        <div class="p-3 rounded-lg border ${c.resolved ? 'border-[#EEF0F4] bg-[#F6F7F9]/50 opacity-65' : 'border-[#E2E5EC] bg-white'} space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full" style="background:${c.color}"></span>
+              <span class="text-[12px] font-semibold text-[#18181B]">${escapeHtml(c.author)}</span>
+            </div>
+            <button type="button" data-resolve-id="${c.id}" class="resolve-btn text-[11px] font-medium ${c.resolved ? 'text-[#0F766E]' : 'text-[#52525B] hover:text-[#1E40AF]'}">
+              ${c.resolved ? 'Resuelto ✓' : 'Resolver'}
+            </button>
+          </div>
+          <div class="text-[11px] text-[#8B92A0]">En: ${escapeHtml(c.anchor)}</div>
+          <p class="text-[12.5px] text-[#27272A] leading-snug">${escapeHtml(c.text)}</p>
+        </div>
+      `).join('');
+
+      els.commentsList.querySelectorAll('.resolve-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = state.comments.find(x => x.id === Number(btn.getAttribute('data-resolve-id')));
+          if (item) { item.resolved = !item.resolved; renderComments(); }
+        });
+      });
+    }
+
+    function applyLayout() {
+      els.leftSidebar.classList.toggle('hidden', !state.leftOpen);
+      els.rightSidebar.classList.toggle('hidden', !state.rightOpen);
+      els.paneLeft.classList.toggle('hidden', state.layout === 'right-only');
+      els.paneRight.classList.toggle('hidden', state.layout === 'left-only');
+      els.splitDivider.classList.toggle('hidden', state.layout !== 'split');
+
+      if (state.layout === 'split') {
+        els.paneLeft.style.flex = `0 0 ${state.leftWidthPct}%`;
+      } else {
+        els.paneLeft.style.flex = '1 1 100%';
+      }
+
+      document.querySelectorAll('.layout-btn').forEach(btn => {
+        const active = btn.getAttribute('data-layout') === state.layout;
+        btn.className = active
+          ? 'layout-btn px-2.5 py-1 text-[12px] font-medium rounded-md bg-white text-[#18181B] shadow-sm'
+          : 'layout-btn px-2 py-1 text-[12px] font-medium rounded-md text-[#52525B] hover:text-[#18181B]';
+      });
+      updateFooter();
+    }
+
+    function updateFooter() {
+      const text = [state.title, ...state.blocks.map(b => `${b.heading || ''} ${b.body || ''} ${b.caption || ''}`)].join(' ');
+      const words = text.trim().split(/\s+/).filter(Boolean).length;
+      els.footerWords.textContent = `${words} palabras`;
+      els.footerBlocks.textContent = `${state.blocks.length} bloques`;
+      els.footerPair.textContent = state.layout === 'split'
+        ? `${modeLabels[state.leftMode]} ↔ ${modeLabels[state.rightMode]}`
+        : state.layout === 'left-only' ? modeLabels[state.leftMode] : modeLabels[state.rightMode];
+    }
+
+    // Live animated multiplayer pointers loop
+    const mariaWaypoints = [
+      { left: '58%', top: '34%', label: 'María · Revisando Marco Teórico' },
+      { left: '63%', top: '52%', label: 'María · Ajustando Figura 2.1' },
+      { left: '54%', top: '24%', label: 'María · Leyendo Introducción' },
+      { left: '66%', top: '68%', label: 'María · Revisando Ecuación' }
+    ];
+    const carlosWaypoints = [
+      { left: '26%', top: '56%', label: 'Carlos · Editando código' },
+      { left: '32%', top: '36%', label: 'Carlos · Revisando citas' },
+      { left: '29%', top: '70%', label: 'Carlos · Verificando ecuación' },
+      { left: '24%', top: '44%', label: 'Carlos · En línea' }
+    ];
+    let wpIdx = 0;
+    let pointerInterval = null;
+
+    function tickPointers() {
+      if (!state.livePointers) return;
+      wpIdx = (wpIdx + 1) % mariaWaypoints.length;
+      const m = mariaWaypoints[wpIdx];
+      const c = carlosWaypoints[wpIdx];
+      els.pointerMaria.style.left = m.left;
+      els.pointerMaria.style.top = m.top;
+      els.pointerMaria.querySelector('.live-pointer-tag').textContent = m.label;
+      els.pointerCarlos.style.left = c.left;
+      els.pointerCarlos.style.top = c.top;
+      els.pointerCarlos.querySelector('.live-pointer-tag').textContent = c.label;
+    }
+
+    function updatePointersVisibility() {
+      els.pointerMaria.style.opacity = state.livePointers ? '1' : '0';
+      els.pointerCarlos.style.opacity = state.livePointers ? '1' : '0';
+      els.pointersStatusLabel.textContent = state.livePointers ? 'En vivo' : 'Ocultos';
+    }
+
+    // Draggable split divider
+    let isDragging = false;
+    els.splitDivider.addEventListener('mousedown', () => {
+      isDragging = true;
+      els.splitDivider.classList.add('dragging');
+      document.body.style.cursor = 'col-resize';
+    });
+    document.addEventListener('mousemove', (e) => {
+      if (!isDragging || state.layout !== 'split') return;
+      const rect = els.splitContainer.getBoundingClientRect();
+      const pct = ((e.clientX - rect.left) / rect.width) * 100;
+      state.leftWidthPct = Math.max(25, Math.min(75, pct));
+      els.paneLeft.style.flex = `0 0 ${state.leftWidthPct}%`;
+    });
+    document.addEventListener('mouseup', () => {
+      if (!isDragging) return;
+      isDragging = false;
+      els.splitDivider.classList.remove('dragging');
+      document.body.style.cursor = '';
+    });
+
+    // Event bindings
+    els.titleInput.addEventListener('input', (e) => { state.title = e.target.value; renderAllPanes(); });
+    els.selectLeftMode.addEventListener('change', (e) => { state.leftMode = e.target.value; renderAllPanes(); });
+    els.selectRightMode.addEventListener('change', (e) => { state.rightMode = e.target.value; renderAllPanes(); });
+
+    document.getElementById('btn-swap-panes').addEventListener('click', () => {
+      const tmp = state.leftMode;
+      state.leftMode = state.rightMode;
+      state.rightMode = tmp;
+      renderAllPanes();
+      showToast(`Paneles intercambiados: ${modeLabels[state.leftMode]} ↔ ${modeLabels[state.rightMode]}`);
+    });
+
+    const insertDropdown = document.getElementById('insert-dropdown');
+    document.getElementById('btn-insert-menu').addEventListener('click', (e) => {
+      e.stopPropagation();
+      insertDropdown.classList.toggle('hidden');
+    });
+    document.addEventListener('click', () => insertDropdown.classList.add('hidden'));
+
+    document.querySelectorAll('.add-block-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        insertDropdown.classList.add('hidden');
+        addBlock(btn.getAttribute('data-add-block'));
+      });
+    });
+
+    document.querySelectorAll('.layout-btn').forEach(btn => {
+      btn.addEventListener('click', () => { state.layout = btn.getAttribute('data-layout'); applyLayout(); });
+    });
+
+    document.getElementById('btn-toggle-left').addEventListener('click', () => { state.leftOpen = !state.leftOpen; applyLayout(); });
+    document.getElementById('btn-toggle-right').addEventListener('click', () => { state.rightOpen = !state.rightOpen; applyLayout(); });
+    document.getElementById('btn-close-right').addEventListener('click', () => { state.rightOpen = false; applyLayout(); });
+
+    document.getElementById('btn-toggle-offline').addEventListener('click', () => {
+      state.offline = !state.offline;
+      els.statusDot.className = state.offline ? 'w-2 h-2 rounded-full bg-[#B45309]' : 'w-2 h-2 rounded-full bg-[#0F766E]';
+      els.statusText.textContent = state.offline ? 'Sin conexión · Guardado local' : 'Guardado local';
+      showToast(state.offline ? 'Modo sin conexión activo: cambios guardados localmente' : 'Conexión restaurada: sincronizado con el equipo');
+    });
+
+    document.getElementById('btn-toggle-pointers').addEventListener('click', () => {
+      state.livePointers = !state.livePointers;
+      updatePointersVisibility();
+      showToast(state.livePointers ? 'Punteros en vivo visibles' : 'Punteros en vivo ocultos');
+    });
+
+    document.getElementById('btn-export-menu').addEventListener('click', (e) => {
+      e.stopPropagation();
+      els.exportDropdown.classList.toggle('hidden');
+    });
+    document.addEventListener('click', () => els.exportDropdown.classList.add('hidden'));
+
+    document.querySelectorAll('.export-option').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const fmt = btn.getAttribute('data-export');
+        els.exportDropdown.classList.add('hidden');
+        if (fmt === 'docx' || fmt === 'pptx' || fmt === 'pdf') {
+          state.rightMode = fmt;
+          renderAllPanes();
+        }
+        showToast(`Archivo listo para exportar en formato .${fmt}`);
+      });
+    });
+
+    document.querySelectorAll('.left-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tab = btn.getAttribute('data-left-tab');
+        document.querySelectorAll('.left-tab-btn').forEach(b => {
+          const active = b.getAttribute('data-left-tab') === tab;
+          b.className = active
+            ? 'left-tab-btn py-1 text-[12px] font-medium rounded-md bg-white text-[#18181B] shadow-sm'
+            : 'left-tab-btn py-1 text-[12px] font-medium rounded-md text-[#52525B] hover:text-[#18181B]';
+        });
+        document.getElementById('left-panel-outline').classList.toggle('hidden', tab !== 'outline');
+        document.getElementById('left-panel-citations').classList.toggle('hidden', tab !== 'citations');
+        document.getElementById('left-panel-templates').classList.toggle('hidden', tab !== 'templates');
+      });
+    });
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const p = btn.getAttribute('data-preset');
+        state.layout = 'split';
+        if (p === 'code-pdf') { state.leftMode = 'latex'; state.rightMode = 'pdf'; }
+        else if (p === 'visual-docx') { state.leftMode = 'visual'; state.rightMode = 'docx'; }
+        else if (p === 'code-docx') { state.leftMode = 'latex'; state.rightMode = 'docx'; }
+        else if (p === 'visual-pptx') { state.leftMode = 'visual'; state.rightMode = 'pptx'; }
+        applyLayout();
+        renderAllPanes();
+        showToast(`Vista configurada: ${modeLabels[state.leftMode]} ↔ ${modeLabels[state.rightMode]}`);
+      });
+    });
+
+    document.getElementById('form-add-citation').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const author = document.getElementById('cite-author').value.trim();
+      const title = document.getElementById('cite-title').value.trim();
+      if (!author || !title) return;
+      state.citations.push({ id: state.citations.length + 1, author, title });
+      document.getElementById('cite-author').value = '';
+      document.getElementById('cite-title').value = '';
+      renderCitations();
+      renderAllPanes();
+      showToast('Referencia guardada');
+    });
+
+    document.getElementById('form-add-comment').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = document.getElementById('comment-input').value.trim();
+      if (!text) return;
+      state.comments.unshift({
+        id: Date.now(),
+        author: 'Alexis',
+        color: '#0F766E',
+        anchor: state.commentAnchor,
+        text,
+        resolved: false
+      });
+      document.getElementById('comment-input').value = '';
+      renderComments();
+      showToast('Comentario publicado');
+    });
+
+    document.getElementById('btn-zoom-in').addEventListener('click', () => {
+      state.zoom = Math.min(130, state.zoom + 10);
+      els.labelZoom.textContent = `${state.zoom}%`;
+      renderAllPanes();
+    });
+    document.getElementById('btn-zoom-out').addEventListener('click', () => {
+      state.zoom = Math.max(70, state.zoom - 10);
+      els.labelZoom.textContent = `${state.zoom}%`;
+      renderAllPanes();
+    });
+
+    if (window.innerWidth < 960) state.rightOpen = false;
+    if (window.innerWidth < 720) state.leftOpen = false;
+
+    applyLayout();
+    renderCitations();
+    renderComments();
+    renderAllPanes();
+    updatePointersVisibility();
+    clearInterval(pointerInterval);
+    pointerInterval = setInterval(tickPointers, 2600);
+    if (window.lucide) window.lucide.createIcons();
+  </script>
+</body>
+</html>

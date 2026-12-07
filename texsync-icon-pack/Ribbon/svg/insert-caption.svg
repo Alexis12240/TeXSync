@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (subtitles), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Insertar título</title>
+  <style>
+    svg{--base:#18181b;--accent:#6d28d9}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#c4b5fd}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M4 10.6667h5.3333v-1.3334H4v1.3334Zm6.6667 0h1.3333v-1.3334h-1.3333v1.3334ZM4 8h1.3333v-1.3333h-1.3333v1.3333Zm2.6667 0h5.3333v-1.3333H6.6667v1.3333ZM2.6667 13.3333q-0.55 0-0.9417-0.3916T1.3333 12v-8q0-0.55 0.3917-0.9417T2.6667 2.6667h10.6666q0.55 0 0.9417 0.3916T14.6667 4v8q0 0.55-0.3917 0.9417T13.3333 13.3333H2.6667Zm0-1.3333h10.6666v-8H2.6667v8Zm0 0v-8 8Z" data-solid="true" fill="#18181b"/>
+</svg>

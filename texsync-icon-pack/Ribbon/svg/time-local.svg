@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (schedule), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Hora local</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M10.2 11.1333l0.9333-0.9333-2.4666-2.4667v-3.0666h-1.3334v3.6l2.8667 2.8666ZM8 14.6667q-1.3833 0-2.6-0.525T3.2833 12.7167q-0.9-0.9-1.425-2.1167T1.3333 8q0-1.3833 0.525-2.6T3.2833 3.2833q0.9-0.9 2.1167-1.425T8 1.3333q1.3833 0 2.6 0.525T12.7167 3.2833q0.9 0.9 1.425 2.1167T14.6667 8q0 1.3833-0.525 2.6T12.7167 12.7167q-0.9 0.9-2.1167 1.425T8 14.6667Zm0-6.6667Zm0 5.3333q2.2167 0 3.775-1.5583T13.3333 8q0-2.2167-1.5583-3.775T8 2.6667q-2.2167 0-3.775 1.5583T2.6667 8q0 2.2167 1.5583 3.775T8 13.3333Z" data-solid="true" fill="#18181b"/>
+</svg>

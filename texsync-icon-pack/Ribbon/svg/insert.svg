@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (add_box), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Insertar</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M7.3333 11.3333h1.3334v-2.6666h2.6666v-1.3334H8.6667v-2.6666h-1.3334v2.6666H4.6667v1.3334h2.6666v2.6666ZM3.3333 14q-0.55 0-0.9416-0.3917T2 12.6667v-9.3334q0-0.55 0.3917-0.9416T3.3333 2h9.3334q0.55 0 0.9416 0.3917T14 3.3333v9.3334q0 0.55-0.3917 0.9416T12.6667 14H3.3333Zm0-1.3333h9.3334v-9.3334H3.3333v9.3334Zm0-9.3334v9.3334-9.3334Z" data-solid="true" fill="#18181b"/>
+</svg>

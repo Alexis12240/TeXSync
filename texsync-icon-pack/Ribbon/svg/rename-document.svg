@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (edit), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Cambiar nombre del documento</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M3.3333 12.6667h0.95l6.5167-6.5167-0.95-0.95-6.5167 6.5167v0.95Zm-1.3333 1.3333v-2.8333l8.8-8.7834q0.2-0.1833 0.4417-0.2833t0.5083-0.1q0.2667 0 0.5167 0.1t0.4333 0.3l0.9167 0.9333q0.2 0.1833 0.2916 0.4334t0.0917 0.5q0 0.2667-0.0917 0.5083T13.6167 5.2167L4.8333 14H2Zm10.6667-9.7333l-0.9334-0.9334 0.9334 0.9334Zm-2.35 1.4166l-0.4667-0.4833 0.95 0.95-0.4833-0.4667Z" data-solid="true" fill="#18181b"/>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (grid_on), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Cuadrícula</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M3.3333 14q-0.55 0-0.9416-0.3917T2 12.6667v-9.3334q0-0.55 0.3917-0.9416T3.3333 2h9.3334q0.55 0 0.9416 0.3917T14 3.3333v9.3334q0 0.55-0.3917 0.9416T12.6667 14H3.3333Zm0-1.3333h2.2167v-2.2167H3.3333v2.2167Zm3.55 0h2.2334v-2.2167H6.8833v2.2167Zm3.5667 0h2.2167v-2.2167H10.45v2.2167ZM3.3333 9.1167h2.2167v-2.2334H3.3333v2.2334Zm3.55 0h2.2334v-2.2334H6.8833v2.2334Zm3.5667 0h2.2167v-2.2334H10.45v2.2334ZM3.3333 5.55h2.2167v-2.2167H3.3333v2.2167Zm3.55 0h2.2334v-2.2167H6.8833v2.2167Zm3.5667 0h2.2167v-2.2167H10.45v2.2167Z" data-solid="true" fill="#18181b"/>
+</svg>

@@ -1,0 +1,17 @@
+[package]
+name = "texsync-ffi"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+texsync-ir = { path = "../texsync-ir" }
+texsync-latex = { path = "../texsync-latex" }
+texsync-math = { path = "../texsync-math" }
+texsync-ooxml = { path = "../texsync-ooxml" }
+texsync-bib = { path = "../texsync-bib" }
+texsync-layout = { path = "../texsync-layout" }
+texsync-sync = { path = "../texsync-sync" }

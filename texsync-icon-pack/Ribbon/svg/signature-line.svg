@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (ink_pen), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Línea de firma</title>
+  <style>
+    svg{--base:#18181b;--accent:#6d28d9}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#c4b5fd}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M8.1667 7.2167l0.6166 0.6166 3.6167-3.6166-0.6167-0.6167-3.6166 3.6167ZM3.3333 12.6667h0.6167l3.8833-3.8834-0.6166-0.6166-3.8834 3.8833v0.6167Zm5.9167-3.4167L6.75 6.75l2.7833-2.7833-0.4833-0.4834-3.65 3.65-0.9333-0.9333 3.6333-3.65q0.4-0.4 0.9417-0.4t0.9416 0.4l0.4834 0.4833 0.8333-0.8333q0.2-0.2 0.475-0.2t0.475 0.2l1.55 1.55q0.2 0.2 0.2 0.475T13.8 4.7L9.25 9.25ZM4.5 14H2v-2.5l4.75-4.75 2.5 2.5-4.75 4.75Z" data-solid="true" fill="#18181b"/>
+</svg>

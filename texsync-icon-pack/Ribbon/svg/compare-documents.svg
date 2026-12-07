@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (compare), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Comparar</title>
+  <style>
+    svg{--base:#18181b;--accent:#92400e}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#fcd38d}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M6.6667 15.3333v-1.3333H3.3333q-0.55 0-0.9416-0.3917T2 12.6667v-9.3334q0-0.55 0.3917-0.9416T3.3333 2h3.3334v-1.3333h1.3333v14.6666h-1.3333ZM3.3333 12h3.3334v-4L3.3333 12Zm6 2v-6l3.3334 4v-8.6667H9.3333v-1.3333h3.3334q0.55 0 0.9416 0.3917T14 3.3333v9.3334q0 0.55-0.3917 0.9416T12.6667 14H9.3333Z" data-solid="true" fill="#18181b"/>
+</svg>

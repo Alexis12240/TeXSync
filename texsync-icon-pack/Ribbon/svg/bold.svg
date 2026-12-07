@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (format_bold), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Negrita</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M4.5333 12.6667v-9.3334h3.6834q1.0833 0 2 0.6667t0.9166 1.85q0 0.85-0.3833 1.3083T10.0333 7.8167q0.4167 0.1833 0.925 0.6833t0.5084 1.5q0 1.4833-1.0834 2.075T8.35 12.6667H4.5333Zm2.0167-1.8667h1.7333q0.8 0 0.975-0.4083T9.4333 9.8q0-0.1833-0.175-0.5917T8.2333 8.8H6.55v2Zm0-3.8h1.55q0.55 0 0.8-0.2833t0.25-0.6334q0-0.4-0.2833-0.65t-0.7334-0.25h-1.5833v1.8167Z" data-solid="true" fill="#18181b"/>
+</svg>

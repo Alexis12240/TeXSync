@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (insert_page_break), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Salto de página</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M4 14.6667q-0.55 0-0.9417-0.3917T2.6667 13.3333v-2h1.3333v2h8v-2h1.3333v2q0 0.55-0.3916 0.9417T12 14.6667H4Zm-1.3333-7.3334v-4.6666q0-0.55 0.3916-0.9417T4 1.3333h5.3333l4 4v2h-1.3333v-1.3333H8.6667v-3.3333H4v4.6666h-1.3333Zm3.3333 2.6667v-1.3333h4v1.3333H6Zm5.3333 0v-1.3333h4v1.3333H11.3333Zm-10.6666 0v-1.3333h4v1.3333H0.6667Zm7.3333-2.6667Zm0 4Z" data-solid="true" fill="#18181b"/>
+</svg>

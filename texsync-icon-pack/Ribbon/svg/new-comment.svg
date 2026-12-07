@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (add_comment), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Nuevo comentario</title>
+  <style>
+    svg{--base:#18181b;--accent:#92400e}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#fcd38d}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M7.3333 9.3333h1.3334v-2h2v-1.3333H8.6667v-2h-1.3334v2H5.3333v1.3333h2v2ZM1.3333 14.6667v-12q0-0.55 0.3917-0.9417T2.6667 1.3333h10.6666q0.55 0 0.9417 0.3917T14.6667 2.6667v8q0 0.55-0.3917 0.9416T13.3333 12H4L1.3333 14.6667Zm2.1-4h9.9v-8H2.6667v8.75l0.7666-0.75Zm-0.7666 0v-8 8Z" data-solid="true" fill="#18181b"/>
+</svg>

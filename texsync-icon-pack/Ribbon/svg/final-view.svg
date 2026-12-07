@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (task), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Vista final</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M7.3 12l3.7667-3.7667-0.9667-0.9666-2.8167 2.8166-1.4-1.4-0.95 0.95 2.3667 2.3667ZM4 14.6667q-0.55 0-0.9417-0.3917T2.6667 13.3333v-10.6666q0-0.55 0.3916-0.9417T4 1.3333h5.3333l4 4v8q0 0.55-0.3916 0.9417T12 14.6667H4Zm4.6667-8.6667v-3.3333H4v10.6666h8v-7.3333H8.6667ZM4 2.6667v3.3333-3.3333 10.6666-10.6666Z" data-solid="true" fill="#18181b"/>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (more_horiz), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Más grupos</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M4 9.3333q-0.55 0-0.9417-0.3916T2.6667 8q0-0.55 0.3916-0.9417T4 6.6667q0.55 0 0.9417 0.3916T5.3333 8q0 0.55-0.3916 0.9417T4 9.3333Zm4 0q-0.55 0-0.9417-0.3916T6.6667 8q0-0.55 0.3916-0.9417T8 6.6667q0.55 0 0.9417 0.3916T9.3333 8q0 0.55-0.3916 0.9417T8 9.3333Zm4 0q-0.55 0-0.9417-0.3916T10.6667 8q0-0.55 0.3916-0.9417T12 6.6667q0.55 0 0.9417 0.3916T13.3333 8q0 0.55-0.3916 0.9417T12 9.3333Z" data-solid="true" fill="#18181b"/>
+</svg>

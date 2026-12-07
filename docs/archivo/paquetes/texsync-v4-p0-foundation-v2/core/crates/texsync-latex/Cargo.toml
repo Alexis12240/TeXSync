@@ -1,0 +1,23 @@
+# Copyright 2026 TeXSync Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "texsync-latex"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Incremental LaTeX parser and lossless round-trip emitter for TeXSync v4"
+
+[features]
+default = []
+tree-sitter = ["dep:tree-sitter", "dep:codebook-tree-sitter-latex"]
+
+[dependencies]
+texsync-ir = { workspace = true }
+tree-sitter = { version = "0.24", optional = true }
+codebook-tree-sitter-latex = { version = "0.6.1", optional = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,112 @@
+% Copyright 2026 TeXSync Contributors
+% SPDX-License-Identifier: Apache-2.0
+% Corpus reproducible de benchmarks para TeXSync v4 (main vs v4/p0-foundation).
+% Incluye UTF-8 español completo, ecuaciones amsmath, matriz, tikzpicture (RawTex),
+% tabla booktabs y citas BibTeX vinculadas a references.bib.
+
+\documentclass[12pt,letterpaper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usepackage{hyperref}
+
+\title{Diseño y Validación de Control PID Discreto en Actuadores Electromecánicos con Retroalimentación de Posición}
+\author{Departamento de Ingeniería Mecatrónica --- Corpus de Referencia TeXSync v4}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Este artículo de referencia sirve como corpus reproducible para evaluar el rendimiento de parseo incremental, maquetación en \texttt{DisplayList}, exportación vectorial \texttt{\%PDF-1.7} y conversión bidireccional OOXML (\texttt{.docx}/\texttt{.pptx}) en TeXSync v4. El texto ejercita caracteres UTF-8 del español (acentos: á, é, í, ó, ú, ñ, ü; signos ¿, ¡), ecuaciones \texttt{amsmath}, matrices en espacio de estados, diagramas vectoriales \texttt{tikzpicture} preservados como \texttt{RawTex}, tablas comparativas y referencias bibliográficas BibTeX \cite{ogata2010,astrom2006}.
+\end{abstract}
+
+\section{Formulación Dinámica del Actuador}
+\label{sec:dinamica}
+
+Consideremos un motor de corriente continua con caja reductora y puente H controlado por modulación por ancho de pulso (PWM). Siguiendo el modelado clásico en tiempo continuo \cite{ogata2010,franklin2019}, la acción de control proporcional--integral--derivativa (PID) está dada por:
+\begin{equation}
+\label{eq:pid_continuo}
+u(t) = K_p e(t) + K_i \int_{0}^{t} e(\tau)\,d\tau + K_d \frac{de(t)}{dt},
+\end{equation}
+donde $e(t) = \theta_{\text{ref}}(t) - \theta(t)$ representa el error angular en radianes.
+
+Para su implementación embebida con período de muestreo $T_s = 10\,\text{ms}$ y filtro derivativo de primer orden \cite{astrom2006}, las ecuaciones discretas se expresan en el sistema alineado:
+\begin{align}
+\label{eq:pid_discreto}
+e[k] &= \theta_{\text{ref}}[k] - \theta[k], \\
+u[k] &= K_p e[k] + K_i T_s \sum_{j=0}^{k} e[j] + \frac{K_d}{T_s}\bigl(e[k] - e[k-1]\bigr).
+\end{align}
+
+\subsection{Representación en Espacio de Estados}
+\label{sec:estados}
+
+El subsistema electromecánico linealizado con vector de estado $\mathbf{x}(t) = [\theta(t),\,\omega(t),\,i_a(t)]^\top$ admite la forma matricial:
+\begin{equation}
+\label{eq:espacio_estados}
+\dot{\mathbf{x}}(t) =
+\begin{bmatrix}
+0 & 1 & 0 \\
+0 & -\dfrac{b}{J} & \dfrac{K_t}{J} \\
+0 & -\dfrac{K_e}{L_a} & -\dfrac{R_a}{L_a}
+\end{bmatrix}
+\mathbf{x}(t) +
+\begin{bmatrix}
+0 \\
+0 \\
+\dfrac{1}{L_a}
+\end{bmatrix}
+v_a(t),
+\end{equation}
+con salida medida $y(t) = \begin{bmatrix} 1 & 0 & 0 \end{bmatrix} \mathbf{x}(t)$.
+
+\section{Diagrama de Bloques en \texttt{RawTex} (TikZ)}
+\label{sec:diagrama}
+
+El siguiente bloque \texttt{tikzpicture} valida la preservación sin pérdida de nodos \texttt{RawTex} durante la sincronización incremental y el round-trip \texttt{.docx}/\texttt{.pptx} \cite{knuth1984}:
+
+\begin{center}
+\begin{tikzpicture}[>=stealth, thick, node distance=1.6cm]
+  \node[draw, circle, inner sep=2pt] (sum) {$\Sigma$};
+  \node[draw, rectangle, right of=sum, xshift=0.9cm, minimum width=2.0cm, minimum height=0.9cm] (ctrl) {PID Discreto};
+  \node[draw, rectangle, right of=ctrl, xshift=1.6cm, minimum width=2.2cm, minimum height=0.9cm] (plant) {Planta DC};
+  \draw[<-] (sum.west) -- ++(-1.1,0) node[left] {$\theta_{\text{ref}}[k]$};
+  \draw[->] (sum.east) -- node[above] {$e[k]$} (ctrl.west);
+  \draw[->] (ctrl.east) -- node[above] {$u[k]$} (plant.west);
+  \draw[->] (plant.east) -- ++(1.2,0) node[right] {$\theta[k]$};
+  \draw[->] (plant.east) ++(0.5,0) |- ++(0,-1.3) -| node[pos=0.92, right] {$-$} (sum.south);
+\end{tikzpicture}
+\end{center}
+
+\section{Resultados Experimentales Comparativos}
+\label{sec:resultados}
+
+La Tabla~\ref{tab:metricas_pid} resume el desempeño dinámico obtenido bajo tres configuraciones de sintonización, siguiendo criterios de estabilidad y sobreimpulso recomendados en la literatura \cite{ogata2010,ziegler1942,franklin2019}.
+
+\begin{table}[htbp]
+\centering
+\caption{Comparativa de desempeño del lazo de posición para $T_s = 10\,\text{ms}$.}
+\label{tab:metricas_pid}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Estrategia} & \textbf{$K_p$} & \textbf{Sobreimpulso (\%)} & \textbf{Tiempo de asentamiento (s)} & \textbf{Error estacionario ($^\circ$)} \\
+\midrule
+Proporcional puro (P)   & 1.80 & 18.4 & 1.42 & 2.15 \\
+Ziegler--Nichols (PID)  & 2.40 & 11.2 & 0.86 & 0.12 \\
+Sintonización amortiguada & 2.10 & 3.8  & 0.64 & 0.05 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Conclusiones}
+\label{sec:conclusiones}
+
+La arquitectura discreta con acción derivativa filtrada reduce el sobreimpulso a $3.8\%$ y el error estacionario por debajo de $0.05^\circ$, verificando además la estabilidad numérica del flujo completo de compilación y maquetación académica \cite{lamport1994,astrom2006}.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (accessibility_new), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Accesibilidad</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M8 4q-0.55 0-0.9417-0.3917T6.6667 2.6667q0-0.55 0.3916-0.9417T8 1.3333q0.55 0 0.9417 0.3917T9.3333 2.6667q0 0.55-0.3916 0.9416T8 4ZM6 14.6667v-8.6667q-1-0.0833-2.0333-0.25t-1.9667-0.4167l0.3333-1.3333q1.3 0.35 2.7667 0.5083t2.9 0.1584q1.4333 0 2.9-0.1584T13.6667 4l0.3333 1.3333q-0.9333 0.25-1.9667 0.4167t-2.0333 0.25v8.6667h-1.3333v-4h-1.3334v4h-1.3333Z" data-solid="true" fill="#18181b"/>
+</svg>

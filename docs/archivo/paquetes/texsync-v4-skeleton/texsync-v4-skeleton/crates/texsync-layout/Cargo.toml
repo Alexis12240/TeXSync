@@ -1,0 +1,10 @@
+[package]
+name = "texsync-layout"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+serde.workspace = true
+texsync-ir = { path = "../texsync-ir" }
+thiserror.workspace = true

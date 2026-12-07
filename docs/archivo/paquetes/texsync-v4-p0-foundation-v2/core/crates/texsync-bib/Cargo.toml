@@ -1,0 +1,22 @@
+# Copyright 2026 TeXSync Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "texsync-bib"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Pure-Rust BibTeX parser with @string bomb limits, APA/IEEE bibliography formatters, and hardened Zotero/Word citation field generator"
+
+[features]
+default = []
+serde = ["dep:serde"]
+
+[dependencies]
+texsync-ir = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[lints]
+workspace = true

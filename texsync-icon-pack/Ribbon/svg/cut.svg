@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (content_cut), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Cortar</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M12.6667 14L8 9.3333l-1.5667 1.5667q0.1333 0.25 0.1834 0.5333t0.05 0.5667q0 1.1-0.7834 1.8833T4 14.6667q-1.1 0-1.8833-0.7834T1.3333 12q0-1.1 0.7834-1.8833t1.8833-0.7834q0.2833 0 0.5667 0.05t0.5333 0.1834l1.5667-1.5667-1.5667-1.5667q-0.25 0.1333-0.5333 0.1834t-0.5667 0.05q-1.1 0-1.8833-0.7834T1.3333 4q0-1.1 0.7834-1.8833t1.8833-0.7834q1.1 0 1.8833 0.7834t0.7834 1.8833q0 0.2833-0.05 0.5667t-0.1834 0.5333l8.2334 8.2333v0.6667H12.6667ZM10 7.3333l-1.3333-1.3333 4-4h2v0.6667L10 7.3333ZM4 5.3333q0.55 0 0.9417-0.3916T5.3333 4q0-0.55-0.3916-0.9417T4 2.6667q-0.55 0-0.9417 0.3916T2.6667 4q0 0.55 0.3916 0.9417T4 5.3333Zm4 3q0.1333 0 0.2333-0.1t0.1-0.2333q0-0.1333-0.1-0.2333t-0.2333-0.1q-0.1333 0-0.2333 0.1t-0.1 0.2333q0 0.1333 0.1 0.2333t0.2333 0.1ZM4 13.3333q0.55 0 0.9417-0.3916T5.3333 12q0-0.55-0.3916-0.9417T4 10.6667q-0.55 0-0.9417 0.3916T2.6667 12q0 0.55 0.3916 0.9417T4 13.3333Z" data-solid="true" fill="#18181b"/>
+</svg>

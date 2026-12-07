@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (picture_as_pdf), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Exportar PDF</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M6 8.3333h0.6667v-1.3333h0.6666q0.2833 0 0.475-0.1917T8 6.3333v-0.6666q0-0.2833-0.1917-0.475T7.3333 5h-1.3333v3.3333Zm0.6667-2v-0.6666h0.6666v0.6666h-0.6666Zm2 2h1.3333q0.2833 0 0.475-0.1916T10.6667 7.6667v-2q0-0.2833-0.1917-0.475T10 5h-1.3333v3.3333Zm0.6666-0.6666v-2h0.6667v2h-0.6667Zm2 0.6666h0.6667v-1.3333h0.6667v-0.6667h-0.6667v-0.6666h0.6667v-0.6667h-1.3334v3.3333ZM5.3333 12q-0.55 0-0.9416-0.3917T4 10.6667v-8q0-0.55 0.3917-0.9417T5.3333 1.3333h8q0.55 0 0.9417 0.3917T14.6667 2.6667v8q0 0.55-0.3917 0.9416T13.3333 12H5.3333Zm0-1.3333h8v-8H5.3333v8ZM2.6667 14.6667q-0.55 0-0.9417-0.3917T1.3333 13.3333v-9.3333h1.3334v9.3333h9.3333v1.3334H2.6667Zm2.6666-12v8-8Z" data-solid="true" fill="#18181b"/>
+</svg>

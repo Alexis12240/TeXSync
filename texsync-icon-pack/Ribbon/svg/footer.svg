@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (align_vertical_bottom), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Pie de página</title>
+  <style>
+    svg{--base:#18181b;--accent:#92400e}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#fcd38d}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M1.3333 14.6667v-1.3334h13.3334v1.3334H1.3333Zm3.3334-2.6667v-10.6667h2v10.6667H4.6667Zm4.6666 0v-6.6667h2v6.6667H9.3333Z" data-solid="true" fill="#18181b"/>
+</svg>

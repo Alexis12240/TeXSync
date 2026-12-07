@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (library_books), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Referencias</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M6.6667 9.3333h2.6666v-1.3333H6.6667v1.3333Zm0-2h5.3333v-1.3333H6.6667v1.3333Zm0-2h5.3333v-1.3333H6.6667v1.3333Zm-1.3334 6.6667q-0.55 0-0.9416-0.3917T4 10.6667v-8q0-0.55 0.3917-0.9417T5.3333 1.3333h8q0.55 0 0.9417 0.3917T14.6667 2.6667v8q0 0.55-0.3917 0.9416T13.3333 12H5.3333Zm0-1.3333h8v-8H5.3333v8ZM2.6667 14.6667q-0.55 0-0.9417-0.3917T1.3333 13.3333v-9.3333h1.3334v9.3333h9.3333v1.3334H2.6667Zm2.6666-12v8-8Z" data-solid="true" fill="#18181b"/>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (dashboard), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Disposición</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M8.6667 6v-4h5.3333v4H8.6667ZM2 8.6667v-6.6667h5.3333v6.6667H2Zm6.6667 5.3333v-6.6667h5.3333v6.6667H8.6667Zm-6.6667 0v-4h5.3333v4H2Zm1.3333-6.6667h2.6667v-4H3.3333v4Zm6.6667 5.3334h2.6667v-4H10v4Zm0-8h2.6667v-1.3334H10v1.3334ZM3.3333 12.6667h2.6667v-1.3334H3.3333v1.3334Zm2.6667-5.3334Zm4-2.6666Zm0 4ZM6 11.3333Z" data-solid="true" fill="#18181b"/>
+</svg>

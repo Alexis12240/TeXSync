@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (content_paste), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Pegar</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M3.3333 14q-0.55 0-0.9416-0.3917T2 12.6667v-9.3334q0-0.55 0.3917-0.9416T3.3333 2h2.7834q0.1833-0.5833 0.7166-0.9583t1.1667-0.375q0.6667 0 1.1917 0.375T9.9 2h2.7667q0.55 0 0.9416 0.3917T14 3.3333v9.3334q0 0.55-0.3917 0.9416T12.6667 14H3.3333Zm0-1.3333h9.3334v-9.3334h-1.3334v2H4.6667v-2h-1.3334v9.3334Zm4.6667-9.3334q0.2833 0 0.475-0.1916T8.6667 2.6667q0-0.2833-0.1917-0.475T8 2q-0.2833 0-0.475 0.1917T7.3333 2.6667q0 0.2833 0.1917 0.475T8 3.3333Z" data-solid="true" fill="#18181b"/>
+</svg>

@@ -1,0 +1,10 @@
+[package]
+name = "texsync-ooxml"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+texsync-ir = { path = "../texsync-ir" }
+texsync-math = { path = "../texsync-math" }
+thiserror.workspace = true

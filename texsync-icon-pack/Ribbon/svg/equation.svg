@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (function), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Ecuación</title>
+  <style>
+    svg{--base:#18181b;--accent:#6d28d9}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#c4b5fd}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M6.6667 12v-1.3333h1.0333l1.75-2-1.75-2h-1.1l-1.0667 5.7333q-0.1333 0.75-0.6166 1.175T3.6833 14q-0.75 0-1.2166-0.4t-0.4667-1.0667q0-0.5333 0.2833-0.8583t0.7167-0.325q0.4167 0 0.7083 0.2833t0.2917 0.6834q0 0.0833-0.0083 0.15t-0.025 0.15q0.0833-0.0167 0.1416-0.0917T4.2 12.3167l1.0333-5.65H3.3333v-1.3334h2.15l0.35-1.9q0.1167-0.6333 0.625-1.0333t1.2084-0.4q0.7333 0 1.2 0.4333t0.4666 1.0834q0 0.5-0.2833 0.825T8.3333 4.6667q-0.4167 0-0.7083-0.2834T7.3333 3.6833q0-0.0833 0.0084-0.15t0.025-0.15q-0.1 0.0333-0.15 0.1t-0.0834 0.2l-0.2833 1.65h3.15v1.3334h-0.5333l0.8666 0.9833 0.8667-0.9833h-0.5333v-1.3334h3.3333v1.3334h-1.0333L11.2167 8.6667l1.75 2h1.0333v1.3333H10.6667v-1.3333h0.5333l-0.8667-1-0.8666 1h0.5333v1.3333H6.6667Z" data-solid="true" fill="#18181b"/>
+</svg>

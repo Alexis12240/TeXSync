@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (view_in_ar), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Modelo 3D</title>
+  <style>
+    svg{--base:#18181b;--accent:#1e40af}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#93b5ff}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M7.3333 12.9833L4 11.0667q-0.3167-0.1833-0.4917-0.4834T3.3333 9.9167v-3.8334q0-0.3667 0.175-0.6666t0.4917-0.4834l3.3333-1.9166q0.3167-0.1833 0.6667-0.1834t0.6667 0.1834l3.3333 1.9166q0.3167 0.1833 0.4917 0.4834t0.175 0.6666v3.8334q0 0.3667-0.175 0.6666T12 11.0667L8.6667 12.9833q-0.3167 0.1833-0.6667 0.1834t-0.6667-0.1834Zm0-1.5333v-3.0667l-2.6666-1.55v3.0834l2.6666 1.5333Zm1.3334 0l2.6666-1.5333v-3.0834l-2.6666 1.55v3.0667ZM1.3333 4.6667v-2q0-0.55 0.3917-0.9417T2.6667 1.3333h2v1.3334H2.6667v2H1.3333ZM4.6667 14.6667H2.6667q-0.55 0-0.9417-0.3917T1.3333 13.3333v-2h1.3334v2h2v1.3334Zm6.6666 0v-1.3334h2v-2h1.3334v2q0 0.55-0.3917 0.9417T13.3333 14.6667H11.3333Zm2-10v-2H11.3333v-1.3334h2q0.55 0 0.9417 0.3917T14.6667 2.6667v2h-1.3334ZM8 7.2333l2.6333-1.55-2.6333-1.5166-2.6333 1.5166 2.6333 1.55Zm0 0.75Zm0-0.75Zm0.6667 1.15Zm-1.3334 0Z" data-solid="true" fill="#18181b"/>
+</svg>

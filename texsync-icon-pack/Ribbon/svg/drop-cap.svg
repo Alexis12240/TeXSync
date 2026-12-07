@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (match_case), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Letra capital</title>
+  <style>
+    svg{--base:#18181b;--accent:#6d28d9}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#c4b5fd}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M2.1833 11.8l2.75-7.3333h1.3167l2.75 7.3333h-1.2667l-0.65-1.8667H4.1167l-0.6667 1.8667h-1.2667Zm2.3167-2.9333h2.1833l-1.0666-3.0334h-0.0667l-1.05 3.0334Zm6.5833 3.1q-0.85 0-1.35-0.4584T9.2333 10.3q0-0.7333 0.575-1.2083T11.2833 8.6167q0.3833 0 0.75 0.0666t0.6334 0.1834v-0.2q0-0.4833-0.3417-0.7834T11.4167 7.5833q-0.3833 0-0.7 0.1584T10.1667 8.2l-0.7834-0.5833q0.4-0.4833 0.9084-0.7167t1.1416-0.2333q1.15 0 1.7167 0.5416t0.5667 1.625v2.9667h-1.05v-0.6167h-0.0667q-0.2333 0.3833-0.6333 0.5834t-0.8834 0.2Zm0.2-0.9q0.5833 0 0.9917-0.4t0.4083-0.9334q-0.2333-0.1333-0.5583-0.2083T11.4833 9.45q-0.5333 0-0.8333 0.2333t-0.3 0.6167q0 0.3333 0.2667 0.55t0.6666 0.2167Z" data-solid="true" fill="#18181b"/>
+</svg>

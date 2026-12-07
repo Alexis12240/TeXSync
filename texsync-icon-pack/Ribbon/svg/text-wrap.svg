@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="none" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <!-- Material Symbols Outlined (wrap_text), Google LLC. Viewport adapted for TeXSync. -->
+  <title>Ajustar texto</title>
+  <style>
+    svg{--base:#18181b;--accent:#6d28d9}[data-ink]{fill:none;stroke:var(--base)}[data-ink="accent"]{stroke:var(--accent)}[data-solid]{fill:var(--accent);stroke:none}[data-solid][data-ink="base"]{fill:var(--base)}
+    @media(prefers-color-scheme:dark){svg{--base:#f4f4f5;--accent:#c4b5fd}}
+    @media(forced-colors:active){svg{--base:CanvasText;--accent:CanvasText;color-scheme:light dark;forced-color-adjust:none}}
+  </style>
+  <path data-ink="base" d="M9.8 13.8L7.3333 11.3333l2.4667-2.4666 0.9333 0.9666-0.8333 0.8334h1.6q0.4833 0 0.825-0.3417T12.6667 9.5q0-0.4833-0.3417-0.825T11.5 8.3333H2.6667v-1.3333h8.8333q1.05 0 1.775 0.725T14 9.5q0 1.05-0.725 1.775T11.5 12h-1.6l0.8333 0.8333-0.9333 0.9667ZM2.6667 12v-1.3333h3.3333v1.3333H2.6667Zm0-7.3333v-1.3334h10.6666v1.3334H2.6667Z" data-solid="true" fill="#18181b"/>
+</svg>

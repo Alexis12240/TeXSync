@@ -1,0 +1,1985 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light" data-is-dark="false" data-keep-white-paper="false">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TeXSync v6 — Prototipo Interactivo Fluent Ribbon (Word / PowerPoint / LaTeX / PDF)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* Exact 5 themes from MainWindow.Appearance.cs & v5 prototype */
+:root {
+  --bg-chrome: #F6F7F9;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EEF0F4;
+  --bg-bar: #F0F2F6;
+  --border-hairline: #E2E5EC;
+  --text-primary: #18181B;
+  --text-secondary: #52525B;
+  --text-muted: #71717A;
+  --accent-primary: #1E40AF;
+  --accent-soft: rgba(30, 64, 175, 0.10);
+  --accent-ink: #FFFFFF;
+  --paper-bg: #FFFFFF;
+  --paper-ink: #18181B;
+  --paper-sub: #3F3F46;
+  --paper-border: #D9DDE6;
+  --ribbon-shadow: 0 2px 8px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-doc: 'Newsreader', Georgia, serif;
+  --font-code: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+}
+
+[data-theme="sepia"] {
+  --bg-chrome: #F3EFE6;
+  --bg-surface: #FBF8F1;
+  --bg-subtle: #EAE3D5;
+  --bg-bar: #EFE9DD;
+  --border-hairline: #DFD7C8;
+  --text-primary: #2B2620;
+  --text-secondary: #5F574D;
+  --text-muted: #7A7064;
+  --accent-primary: #524228;
+  --accent-soft: rgba(82, 66, 40, 0.12);
+  --accent-ink: #FBF8F1;
+  --paper-bg: #FCF9F2;
+  --paper-ink: #2B2620;
+  --paper-sub: #4E463D;
+  --paper-border: #DFD7C8;
+}
+
+[data-theme="charcoal"] {
+  --bg-chrome: #19191B;
+  --bg-surface: #202023;
+  --bg-subtle: #2A2A2E;
+  --bg-bar: #1C1C1F;
+  --border-hairline: #313136;
+  --text-primary: #E4E4E7;
+  --text-secondary: #A1A1AA;
+  --text-muted: #71717A;
+  --accent-primary: #B9C7FB;
+  --accent-soft: rgba(185, 199, 251, 0.14);
+  --accent-ink: #11131C;
+  --paper-bg: #232327;
+  --paper-ink: #E4E4E7;
+  --paper-sub: #C4C4CC;
+  --paper-border: #34343A;
+  --ribbon-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+}
+
+[data-theme="slate"] {
+  --bg-chrome: #1F2329;
+  --bg-surface: #262B33;
+  --bg-subtle: #313742;
+  --bg-bar: #22272E;
+  --border-hairline: #383F4B;
+  --text-primary: #D8DEE9;
+  --text-secondary: #9AA5B8;
+  --text-muted: #6E788A;
+  --accent-primary: #B9CDFF;
+  --accent-soft: rgba(185, 205, 255, 0.14);
+  --accent-ink: #121721;
+  --paper-bg: #2A303A;
+  --paper-ink: #DCE2EC;
+  --paper-sub: #B8C2D1;
+  --paper-border: #3B4352;
+  --ribbon-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+}
+
+[data-theme="espresso"] {
+  --bg-chrome: #1B1918;
+  --bg-surface: #23201E;
+  --bg-subtle: #2E2A27;
+  --bg-bar: #1F1C1A;
+  --border-hairline: #3A3531;
+  --text-primary: #E7E2DC;
+  --text-secondary: #A89F96;
+  --text-muted: #7A726A;
+  --accent-primary: #F2CB9B;
+  --accent-soft: rgba(242, 203, 155, 0.14);
+  --accent-ink: #1C1612;
+  --paper-bg: #262320;
+  --paper-ink: #EAE4DD;
+  --paper-sub: #C7BEB5;
+  --paper-border: #3D3733;
+  --ribbon-shadow: 0 2px 10px rgba(0, 0, 0, 0.30);
+}
+
+[data-is-dark="true"][data-keep-white-paper="true"] {
+  --paper-bg: #FFFFFF;
+  --paper-ink: #18181B;
+  --paper-sub: #3F3F46;
+  --paper-border: #D9DDE6;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg-chrome);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  overflow: hidden;
+  user-select: none;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
+}
+
+/* 1. Top Chrome Bar (52px faithful to MainWindow.xaml) */
+.top-bar {
+  height: 52px;
+  background: var(--bg-chrome);
+  border-bottom: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.top-left, .top-center, .top-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.brand-chip {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: #1E40AF;
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: -0.04em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.icon-btn:hover { background: var(--bg-subtle); }
+.icon-btn.active { background: var(--accent-soft); color: var(--accent-primary); border-color: var(--accent-primary); }
+
+.icon-btn.primary {
+  background: #1E40AF;
+  color: #FFFFFF;
+  padding: 0 12px;
+}
+.icon-btn.primary:hover { filter: brightness(1.08); }
+
+.doc-title-input {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 8px;
+  width: 190px;
+  min-width: 90px;
+}
+.doc-title-input:hover { border-color: var(--border-hairline); background: var(--bg-surface); }
+.doc-title-input:focus { outline: none; border-color: var(--accent-primary); background: var(--bg-surface); }
+
+.save-badge {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  white-space: nowrap;
+}
+
+.mode-pill {
+  display: inline-flex;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.mode-pill button {
+  height: 26px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mode-pill button.active {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+}
+
+.avatar-stack { display: inline-flex; align-items: center; }
+.avatar {
+  width: 22px; height: 22px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 700; color: #FFFFFF;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 2px solid var(--bg-chrome);
+}
+.avatar + .avatar { margin-left: -6px; }
+
+/* 2. Fluent Ribbon (Microsoft 365 Word/PowerPoint faithful style) */
+.ribbon-zone {
+  background: var(--bg-chrome);
+  padding: 2px 10px 8px;
+  border-bottom: 1px solid var(--border-hairline);
+  flex-shrink: 0;
+}
+
+.ribbon-tabs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px 5px;
+  overflow-x: auto;
+}
+
+.ribbon-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ribbon-tab {
+  position: relative;
+  height: 28px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ribbon-tab:hover { background: var(--bg-subtle); color: var(--text-primary); }
+.ribbon-tab.active {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.ribbon-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--accent-primary);
+}
+
+.ribbon-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.active-surface-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-primary);
+  white-space: nowrap;
+}
+
+.ribbon-bar {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  box-shadow: var(--ribbon-shadow);
+  padding: 6px 10px 4px;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  overflow-x: auto;
+  min-height: 78px;
+}
+
+.ribbon-bar.collapsed { display: none; }
+
+.r-group {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0 10px;
+  border-right: 1px solid var(--border-hairline);
+  flex-shrink: 0;
+}
+.r-group:first-child { padding-left: 2px; }
+.r-group:last-child { border-right: none; }
+
+.r-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+}
+
+.r-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.r-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.r-group-label {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  text-align: center;
+  margin-top: 3px;
+  white-space: nowrap;
+}
+
+.r-btn-lg {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 48px;
+  height: 52px;
+  padding: 4px 7px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.r-btn-lg:hover { background: var(--bg-subtle); }
+.r-btn-lg.active { background: var(--accent-soft); border-color: var(--accent-primary); color: var(--accent-primary); }
+
+.r-btn-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.r-btn-sm:hover { background: var(--bg-subtle); }
+.r-btn-sm.active { background: var(--accent-soft); border-color: var(--accent-primary); color: var(--accent-primary); font-weight: 600; }
+
+.r-select {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 4px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.style-gallery {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  background: var(--bg-chrome);
+}
+
+.style-chip {
+  padding: 6px 10px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+.style-chip:hover { border-color: var(--border-hairline); }
+.style-chip.active { border-color: var(--accent-primary); background: var(--accent-soft); }
+
+.theme-swatch-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 7px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  background: var(--bg-chrome);
+  color: var(--text-primary);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.theme-swatch-btn.active { border-color: var(--accent-primary); box-shadow: 0 0 0 1px var(--accent-primary); }
+.swatch-dot { width: 28px; height: 14px; border-radius: 3px; border: 1px solid rgba(128,128,128,0.35); }
+
+/* 3. Workspace Layout */
+.workspace {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.left-nav {
+  width: 224px;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+.left-nav.hidden { display: none; }
+
+.nav-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid var(--border-hairline);
+  padding: 4px;
+  gap: 2px;
+}
+.nav-tabs button {
+  height: 26px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.nav-tabs button.active { background: var(--bg-subtle); color: var(--text-primary); font-weight: 600; }
+
+.nav-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.nav-item {
+  padding: 6px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.nav-item > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.nav-item > span:last-child {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.nav-item:hover { background: var(--bg-subtle); color: var(--text-primary); }
+
+/* Panes container */
+.panes {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  background: var(--bg-chrome);
+}
+
+.pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--border-hairline);
+  position: relative;
+}
+.pane:last-child { border-right: none; }
+.pane.hidden { display: none; }
+.pane.focused > .pane-header {
+  border-bottom-color: var(--accent-primary);
+}
+
+.pane-header {
+  height: 36px;
+  background: var(--bg-bar);
+  border-bottom: 2px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.pane-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.focus-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border-hairline);
+}
+.pane.focused .focus-dot { background: var(--accent-primary); }
+
+.pane-body {
+  flex: 1;
+  overflow: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  user-select: text;
+}
+
+/* Word / PDF Sheet */
+.ruler {
+  width: min(100%, 660px);
+  height: 20px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 4px;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  font-family: var(--font-code);
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.ruler.hidden { display: none; }
+
+.doc-sheet {
+  width: min(100%, 660px);
+  min-height: 520px;
+  background: var(--paper-bg);
+  color: var(--paper-ink);
+  border: 1px solid var(--paper-border);
+  border-radius: 4px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+  padding: 40px 46px;
+  transition: padding 0.15s, max-width 0.15s;
+}
+.doc-sheet.margin-narrow { padding: 24px 26px; }
+.doc-sheet.margin-wide { padding: 48px 66px; }
+
+.doc-sheet h1 {
+  font-family: var(--font-doc);
+  font-size: 24px;
+  margin: 0 0 14px;
+  line-height: 1.25;
+}
+.doc-sheet h2 {
+  font-family: var(--font-doc);
+  font-size: 18px;
+  margin: 18px 0 8px;
+}
+.doc-para {
+  font-family: var(--font-doc);
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--paper-sub);
+  padding: 4px 6px;
+  margin: 0 -6px 10px;
+  border-radius: 4px;
+  outline: none;
+  border: 1px solid transparent;
+}
+.doc-para:focus {
+  border-color: var(--accent-primary);
+  background: var(--accent-soft);
+}
+
+/* Proportional Figure Card (NOT edge-to-edge!) */
+.figure-block {
+  margin: 16px auto;
+  border: 1px dashed var(--paper-border);
+  border-radius: 6px;
+  padding: 10px;
+  background: rgba(128,128,128,0.04);
+  transition: width 0.15s;
+}
+.figure-block.align-left { margin-left: 0; margin-right: auto; }
+.figure-block.align-center { margin-left: auto; margin-right: auto; }
+.figure-block.align-right { margin-left: auto; margin-right: 0; }
+
+.figure-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 8px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.figure-toolbar .r-btn-sm {
+  height: 20px;
+  min-width: 20px;
+  padding: 0 4px;
+  font-size: 10.5px;
+}
+.figure-toolbar .r-row {
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.figure-filename {
+  font-family: var(--font-code);
+  font-size: 10.5px;
+  color: var(--accent-primary);
+  background: var(--accent-soft);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.figure-caption {
+  margin-top: 8px;
+  font-size: 12px;
+  font-style: italic;
+  text-align: center;
+  color: var(--paper-sub);
+}
+
+.eq-block {
+  margin: 14px 0;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: rgba(128,128,128,0.06);
+  font-family: var(--font-doc);
+  font-size: 16px;
+  text-align: center;
+  color: var(--paper-ink);
+}
+
+/* LaTeX Code Surface */
+.code-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.code-status {
+  padding: 6px 10px;
+  background: var(--bg-bar);
+  border-bottom: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.code-editor {
+  flex: 1;
+  width: 100%;
+  border: none;
+  resize: none;
+  padding: 14px 16px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-code);
+  font-size: 12.5px;
+  line-height: 1.6;
+  outline: none;
+}
+
+/* PowerPoint / Beamer 16:9 Surface */
+.slides-layout {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.slide-thumbs {
+  width: 108px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.slide-thumb {
+  aspect-ratio: 16 / 9;
+  border: 2px solid var(--border-hairline);
+  border-radius: 5px;
+  background: var(--paper-bg);
+  color: var(--paper-ink);
+  padding: 6px;
+  font-size: 9.5px;
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.slide-thumb.active { border-color: var(--accent-primary); }
+
+.slide-stage {
+  flex: 1;
+  aspect-ratio: 16 / 9;
+  max-width: 760px;
+  background: var(--paper-bg);
+  color: var(--paper-ink);
+  border: 1px solid var(--paper-border);
+  border-radius: 6px;
+  box-shadow: 0 6px 22px rgba(0,0,0,0.10);
+  padding: 34px 42px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* Right Comments Panel */
+.right-comments {
+  width: 260px;
+  background: var(--bg-surface);
+  border-left: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+.right-comments.hidden { display: none; }
+
+.comments-head {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-hairline);
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.comments-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.comment-card {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg-chrome);
+  border: 1px solid var(--border-hairline);
+  font-size: 12px;
+}
+
+.comment-form {
+  padding: 10px;
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  gap: 6px;
+}
+.comment-form input {
+  flex: 1;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 5px;
+  background: var(--bg-chrome);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+/* Find Bar */
+.find-bar {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-hairline);
+  padding: 5px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.find-bar.hidden { display: none; }
+.find-bar input {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 4px;
+  background: var(--bg-chrome);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+/* Status Bar (28px faithful to MainWindow.xaml) */
+.status-bar {
+  height: 28px;
+  background: var(--bg-chrome);
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.status-left, .status-right { display: flex; align-items: center; gap: 14px; }
+
+/* Toast */
+.toast {
+  position: fixed;
+  bottom: 38px;
+  right: 16px;
+  background: #18181B;
+  color: #FFFFFF;
+  padding: 8px 14px;
+  border-radius: 7px;
+  font-size: 12px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.22);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition: opacity 0.18s, transform 0.18s;
+  z-index: 40;
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+
+/* Dropdown Menu */
+.menu-anchor { position: relative; }
+.dropdown-menu {
+  position: absolute;
+  top: 34px;
+  left: 0;
+  min-width: 220px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0,0,0,0.16);
+  padding: 5px;
+  z-index: 50;
+  display: none;
+}
+.dropdown-menu.right { left: auto; right: 0; }
+.dropdown-menu.open { display: block; }
+.dropdown-item {
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+}
+.dropdown-item:hover { background: var(--bg-subtle); }
+.dropdown-sep { height: 1px; background: var(--border-hairline); margin: 4px 0; }
+
+@media (max-width: 820px) {
+  .left-nav, .right-comments { display: none; }
+  .save-badge, .avatar-stack { display: none; }
+  .doc-title-input { width: 130px; }
+}
+</style>
+</head>
+<body>
+<div class="app-shell">
+
+  <!-- 1. TOP CHROME BAR (52px — MainWindow.xaml) -->
+  <header class="top-bar">
+    <div class="top-left">
+      <span class="brand-chip" title="TeXSync">TS</span>
+      <div class="menu-anchor">
+        <button id="btn-file-menu" class="icon-btn" type="button">Archivo ▾</button>
+        <div id="file-dropdown" class="dropdown-menu">
+          <button class="dropdown-item" data-action="new-doc" type="button"><span>Nuevo documento</span><span>Ctrl+N</span></button>
+          <button class="dropdown-item" data-action="save-doc" type="button"><span>Guardar proyecto (.tsync)</span><span>Ctrl+S</span></button>
+          <div class="dropdown-sep"></div>
+          <button class="dropdown-item" data-action="switch-article" type="button"><span>Plantilla: Artículo (LaTeX)</span><span>article</span></button>
+          <button class="dropdown-item" data-action="switch-beamer" type="button"><span>Plantilla: Presentación (16:9)</span><span>beamer</span></button>
+          <div class="dropdown-sep"></div>
+          <button class="dropdown-item" data-action="export-docx" type="button"><span>Exportar Word (.docx)</span><span></span></button>
+          <button class="dropdown-item" data-action="export-pptx" type="button"><span>Exportar PowerPoint (.pptx)</span><span></span></button>
+          <button class="dropdown-item" data-action="export-pdf" type="button"><span>Exportar PDF (.pdf)</span><span></span></button>
+        </div>
+      </div>
+      <button id="btn-save" class="icon-btn" type="button" title="Guardar (Ctrl+S)">Guardar</button>
+      <button id="btn-toggle-nav" class="icon-btn active" type="button" title="Mostrar/ocultar panel izquierdo">Panel</button>
+      <input id="doc-title" class="doc-title-input" value="Control_PID_Motor.tsync" aria-label="Nombre del documento">
+      <span id="save-badge" class="save-badge">Guardado local</span>
+    </div>
+
+    <div class="top-center">
+      <div class="mode-pill" role="tablist" aria-label="Modo de paneles">
+        <button id="mode-left" type="button" data-mode="left">1 Panel</button>
+        <button id="mode-split" class="active" type="button" data-mode="split">Dividida</button>
+        <button id="mode-right" type="button" data-mode="right">Vista final</button>
+      </div>
+    </div>
+
+    <div class="top-right">
+      <div id="presence-chip" class="avatar-stack" title="Colaboración local (P2P en Fase 3)">
+        <span class="avatar" style="background:#C2410C">M</span>
+        <span class="avatar" style="background:#0F766E">C</span>
+      </div>
+      <button id="btn-comments" class="icon-btn" type="button">Comentarios (<span id="comment-count">2</span>)</button>
+      <div class="menu-anchor">
+        <button id="btn-export-menu" class="icon-btn primary" type="button">Exportar ▾</button>
+        <div id="export-dropdown" class="dropdown-menu right">
+          <button class="dropdown-item" data-action="export-docx" type="button"><span>Word (.docx)</span><span>OOXML</span></button>
+          <button class="dropdown-item" data-action="export-pptx" type="button"><span>PowerPoint (.pptx)</span><span>16:9</span></button>
+          <button class="dropdown-item" data-action="export-pdf" type="button"><span>PDF (.pdf)</span><span>Krilla</span></button>
+          <button class="dropdown-item" data-action="export-zip" type="button"><span>Proyecto LaTeX (.zip)</span><span>.tex + figs</span></button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 2. FLUENT RIBBON (Word / PowerPoint faithful) -->
+  <section class="ribbon-zone" aria-label="Cinta de herramientas Fluent Ribbon">
+    <div class="ribbon-tabs-row">
+      <div class="ribbon-tabs" role="tablist">
+        <button class="ribbon-tab active" data-tab="inicio" type="button">Inicio</button>
+        <button class="ribbon-tab" data-tab="insertar" type="button">Insertar</button>
+        <button class="ribbon-tab" data-tab="diseno" type="button">Diseño</button>
+        <button class="ribbon-tab" data-tab="disposicion" type="button">Disposición</button>
+        <button class="ribbon-tab" data-tab="referencias" type="button">Referencias</button>
+        <button class="ribbon-tab" data-tab="revisar" type="button">Revisar</button>
+        <button class="ribbon-tab" data-tab="vista" type="button">Vista</button>
+      </div>
+      <div class="ribbon-meta">
+        <span id="active-surface-pill" class="active-surface-pill">Foco: Word (.docx)</span>
+        <button id="btn-fold-ribbon" class="r-btn-sm" type="button" title="Contraer o expandir cinta">▲ Contraer</button>
+      </div>
+    </div>
+
+    <div id="ribbon-bar" class="ribbon-bar">
+      <!-- Dynamic Ribbon Groups rendered by JS -->
+    </div>
+  </section>
+
+  <!-- Optional Find Bar -->
+  <div id="find-bar" class="find-bar hidden">
+    <span>Buscar:</span>
+    <input id="find-input" placeholder="Texto o comando LaTeX...">
+    <button id="btn-find-run" class="r-btn-sm" type="button">Buscar</button>
+    <span id="find-result" style="color:var(--text-muted)"></span>
+    <button id="btn-find-close" class="r-btn-sm" type="button" style="margin-left:auto">✕</button>
+  </div>
+
+  <!-- 3. MAIN WORKSPACE -->
+  <div class="workspace">
+    <!-- Left Sidebar (Files / Outline / Citations) -->
+    <aside id="left-nav" class="left-nav">
+      <div class="nav-tabs">
+        <button class="active" data-nav="files" type="button">Archivos</button>
+        <button data-nav="outline" type="button">Esquema</button>
+        <button data-nav="citations" type="button">Citas</button>
+      </div>
+      <div id="nav-body" class="nav-body"></div>
+    </aside>
+
+    <!-- Dual Panes -->
+    <main class="panes">
+      <section id="pane-left" class="pane focused" data-pane="left">
+        <div class="pane-header">
+          <div class="pane-header-left">
+            <span class="focus-dot"></span>
+            <select id="select-left-view" class="r-select" aria-label="Superficie panel izquierdo">
+              <option value="word" selected>Vista Word (.docx)</option>
+              <option value="latex">Código LaTeX (.tex)</option>
+              <option value="pdf">Vista PDF (.pdf)</option>
+              <option value="pptx">Vista PowerPoint (.pptx)</option>
+            </select>
+          </div>
+          <button id="btn-swap-panes" class="r-btn-sm" type="button" title="Intercambiar paneles">⇄ Intercambiar</button>
+        </div>
+        <div id="body-left" class="pane-body"></div>
+      </section>
+
+      <section id="pane-right" class="pane" data-pane="right">
+        <div class="pane-header">
+          <div class="pane-header-left">
+            <span class="focus-dot"></span>
+            <select id="select-right-view" class="r-select" aria-label="Superficie panel derecho">
+              <option value="word">Vista Word (.docx)</option>
+              <option value="latex" selected>Código LaTeX (.tex)</option>
+              <option value="pdf">Vista PDF (.pdf)</option>
+              <option value="pptx">Vista PowerPoint (.pptx)</option>
+            </select>
+          </div>
+          <span id="sync-indicator" style="font-size:11px;color:var(--text-muted)">IR sincronizado</span>
+        </div>
+        <div id="body-right" class="pane-body"></div>
+      </section>
+    </main>
+
+    <!-- Right Comments Sidebar -->
+    <aside id="right-comments" class="right-comments hidden">
+      <div class="comments-head">
+        <span>Comentarios</span>
+        <button id="btn-close-comments" class="r-btn-sm" type="button">✕</button>
+      </div>
+      <div id="comments-list" class="comments-list"></div>
+      <div class="comment-form">
+        <input id="comment-input" placeholder="Escribe un comentario...">
+        <button id="btn-add-comment" class="r-btn-sm active" type="button">Enviar</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- 4. STATUS BAR (28px — MainWindow.xaml) -->
+  <footer class="status-bar">
+    <div class="status-left">
+      <span id="status-pair">Word ↔ LaTeX</span>
+      <span id="status-class">\documentclass{article}</span>
+      <span id="status-words">0 palabras</span>
+    </div>
+    <div class="status-right">
+      <button id="btn-zoom-out" class="r-btn-sm" type="button">−</button>
+      <span id="status-zoom">100%</span>
+      <button id="btn-zoom-in" class="r-btn-sm" type="button">+</button>
+    </div>
+  </footer>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function() {
+  const state = {
+    theme: 'light',
+    keepWhitePaper: false,
+    mode: 'split', // left | split | right
+    focusedPane: 'left',
+    leftView: 'word',
+    rightView: 'latex',
+    ribbonTab: 'inicio',
+    ribbonCollapsed: false,
+    navTab: 'files',
+    showNav: true,
+    showComments: false,
+    showRuler: true,
+    margin: 'normal', // normal | narrow | wide
+    pageSize: 'A4',
+    zoom: 100,
+    fontFamily: 'Newsreader',
+    fontSize: 15,
+    bold: false,
+    italic: false,
+    align: 'left',
+    citationStyle: 'APA',
+    docClass: 'article', // article | report | book | beamer
+    title: 'Control PID en Motor DC con ESP32',
+    paragraphs: [
+      'Este documento describe el ajuste de un controlador PID discreto ejecutado sobre ESP32 con puente H BTS7960 y lectura de encoder en cuadratura.',
+      'Al editar cualquier párrafo o mover la figura en la vista Word, el modelo intermedio (texsync-ir) actualiza en vivo el código LaTeX conservando el nombre real del archivo.'
+    ],
+    figure: {
+      visible: true,
+      filename: 'figuras/respuesta_escalon_pid.png',
+      widthPct: 65, // 45 | 65 | 85
+      align: 'center', // left | center | right
+      position: 1, // 0 = before p1, 1 = between p1 and p2, 2 = after p2
+      showCaption: true,
+      caption: 'Respuesta al escalón del motor JGB37-3530 tras sintonización Ziegler-Nichols.'
+    },
+    equation: 'u(t) = K_p e(t) + K_i \\int_0^t e(\\tau)\\,d\\tau + K_d \\frac{de(t)}{dt}',
+    citations: [
+      { key: 'Astrom2006', label: 'Åström & Hägglund (2006) — Advanced PID Control' },
+      { key: 'Ogata2010', label: 'Ogata (2010) — Modern Control Engineering' }
+    ],
+    slides: [
+      { title: 'Control PID en Motor DC con ESP32', body: 'Arquitectura embebida, lazo cerrado a 200 Hz y puente H BTS7960.' },
+      { title: 'Respuesta al Escalón', body: 'Sobrepaso menor al 5% con figura escalada proporcionalmente (65% ancho).' },
+      { title: 'Conclusiones', body: 'Sincronización bidireccional Word ↔ LaTeX ↔ Beamer sin pérdida de formato.' }
+    ],
+    selectedSlide: 0,
+    comments: [
+      { author: 'María', text: 'Verificar que la figura conserve el nombre respuesta_escalon_pid.png al guardar.' },
+      { author: 'Carlos', text: 'Al pasar a \\documentclass{beamer}, la vista cambia automático a 16:9.' }
+    ]
+  };
+
+  const SURFACE_NAMES = {
+    word: 'Word (.docx)',
+    latex: 'LaTeX (.tex)',
+    pdf: 'PDF (.pdf)',
+    pptx: 'PowerPoint (.pptx)'
+  };
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('show'), 2300);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function buildLatexSource() {
+    const clsOpt = state.docClass === 'beamer' ? '[aspectratio=169]' : `[${state.pageSize.toLowerCase()}paper,11pt]`;
+    const figAlign = state.figure.align === 'left' ? '\\raggedright' : state.figure.align === 'right' ? '\\raggedleft' : '\\centering';
+    const figWidth = (state.figure.widthPct / 100).toFixed(2);
+    const captionLine = state.figure.showCaption && state.figure.caption.trim()
+      ? `\n  \\caption{${state.figure.caption}}` : '';
+    const figBlock = state.figure.visible
+      ? `\n\\begin{figure}[htbp]\n  ${figAlign}\n  \\includegraphics[width=${figWidth}\\textwidth]{${state.figure.filename}}${captionLine}\n\\end{figure}\n`
+      : '';
+
+    if (state.docClass === 'beamer') {
+      const frames = state.slides.map(sl =>
+        `\\begin{frame}{${sl.title}}\n  ${sl.body}\n\\end{frame}`
+      ).join('\n\n');
+      return `\\documentclass${clsOpt}{beamer}\n\\usepackage[utf8]{inputenc}\n\\usepackage{graphicx}\n\\title{${state.title}}\n\n\\begin{document}\n\\frame{\\titlepage}\n\n${frames}\n\\end{document}`;
+    }
+
+    const bodyParts = [];
+    if (state.figure.position === 0 && figBlock) bodyParts.push(figBlock.trim());
+    bodyParts.push(state.paragraphs[0] || '');
+    if (state.figure.position === 1 && figBlock) bodyParts.push(figBlock.trim());
+    bodyParts.push(`\\[\n  ${state.equation}\n\\]`);
+    bodyParts.push(state.paragraphs[1] || '');
+    if (state.figure.position === 2 && figBlock) bodyParts.push(figBlock.trim());
+
+    const citeKeys = state.citations.map(c => c.key).join(', ');
+    return `\\documentclass${clsOpt}{${state.docClass}}\n\\usepackage[utf8]{inputenc}\n\\usepackage{graphicx,amsmath}\n\\title{${state.title}}\n\n\\begin{document}\n\\maketitle\n\n\\section{Introducción}\n${bodyParts.join('\n\n')}\n\n% Estilo activo: ${state.citationStyle}\n% Referencias: \\cite{${citeKeys}}\n\\end{document}`;
+  }
+
+  function applyTheme(theme) {
+    state.theme = theme;
+    const isDark = ['charcoal', 'slate', 'espresso'].includes(theme);
+    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-is-dark', String(isDark));
+    document.documentElement.setAttribute('data-keep-white-paper', String(state.keepWhitePaper));
+    renderRibbon();
+  }
+
+  function getActiveSurface() {
+    return state.focusedPane === 'left' ? state.leftView : state.rightView;
+  }
+
+  function setDocClass(newClass) {
+    state.docClass = newClass;
+    if (newClass === 'beamer') {
+      state.pageSize = '16:9';
+      if (state.leftView === 'word' || state.leftView === 'pdf') state.leftView = 'pptx';
+      else if (state.rightView === 'word' || state.rightView === 'pdf') state.rightView = 'pptx';
+      showToast('Clase \\documentclass{beamer} detectada → superficie adaptada a PowerPoint 16:9');
+    } else {
+      if (state.pageSize === '16:9') state.pageSize = 'A4';
+      if (state.leftView === 'pptx') state.leftView = 'word';
+      if (state.rightView === 'pptx') state.rightView = 'word';
+      showToast(`Clase actualizada a \\documentclass{${newClass}} (${state.pageSize})`);
+    }
+    renderAll();
+  }
+
+  function renderRibbon() {
+    const bar = document.getElementById('ribbon-bar');
+    bar.classList.toggle('collapsed', state.ribbonCollapsed);
+    document.getElementById('btn-fold-ribbon').textContent = state.ribbonCollapsed ? '▼ Expandir' : '▲ Contraer';
+    document.getElementById('active-surface-pill').textContent = `Foco: ${SURFACE_NAMES[getActiveSurface()]}`;
+
+    document.querySelectorAll('.ribbon-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === state.ribbonTab);
+    });
+
+    const surface = getActiveSurface();
+    let html = '';
+
+    if (state.ribbonTab === 'inicio') {
+      html = `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="paste"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="4" width="12" height="16" rx="2"/><path d="M9 4V2h6v2"/></svg><span>Pegar</span></button>
+            <div class="r-stack">
+              <button class="r-btn-sm" data-cmd="cut">✂ Cortar</button>
+              <button class="r-btn-sm" data-cmd="copy"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copiar</button>
+              <button class="r-btn-sm" data-cmd="format-painter">✎ Copiar formato</button>
+            </div>
+          </div>
+          <div class="r-group-label">Portapapeles</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <div class="r-stack">
+              <div class="r-row">
+                <select class="r-select" id="r-font-family" aria-label="Familia tipográfica">
+                  <option value="Newsreader" ${state.fontFamily==='Newsreader'?'selected':''}>Newsreader (Editorial)</option>
+                  <option value="Inter" ${state.fontFamily==='Inter'?'selected':''}>Inter (UI / Aptos)</option>
+                  <option value="Georgia" ${state.fontFamily==='Georgia'?'selected':''}>Georgia</option>
+                  <option value="JetBrains Mono" ${state.fontFamily==='JetBrains Mono'?'selected':''}>JetBrains Mono</option>
+                </select>
+                <select class="r-select" id="r-font-size" aria-label="Tamaño de fuente">
+                  ${[13,14,15,16,18,20].map(sz => `<option value="${sz}" ${state.fontSize===sz?'selected':''}>${sz}</option>`).join('')}
+                </select>
+              </div>
+              <div class="r-row">
+                <button class="r-btn-sm ${state.bold?'active':''}" data-cmd="bold"><strong>N</strong></button>
+                <button class="r-btn-sm ${state.italic?'active':''}" data-cmd="italic"><em>K</em></button>
+                <button class="r-btn-sm" data-cmd="sub">x₂</button>
+                <button class="r-btn-sm" data-cmd="sup">x²</button>
+              </div>
+            </div>
+          </div>
+          <div class="r-group-label">Fuente</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <div class="r-stack">
+              <div class="r-row">
+                <button class="r-btn-sm ${state.align==='left'?'active':''}" data-cmd="align-left" title="Alinear izquierda">≡ Izq</button>
+                <button class="r-btn-sm ${state.align==='center'?'active':''}" data-cmd="align-center" title="Centrar">≣ Cen</button>
+                <button class="r-btn-sm ${state.align==='right'?'active':''}" data-cmd="align-right" title="Alinear derecha">≡ Der</button>
+              </div>
+              <div class="r-row">
+                <button class="r-btn-sm" data-cmd="add-para">+ Párrafo</button>
+                <button class="r-btn-sm ${state.showRuler?'active':''}" data-cmd="toggle-ruler">Regla</button>
+              </div>
+            </div>
+          </div>
+          <div class="r-group-label">Párrafo</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <div class="style-gallery">
+              <button class="style-chip active" data-cmd="style-normal" style="font-size:12px">Normal</button>
+              <button class="style-chip" data-cmd="style-h1" style="font-size:14px;font-weight:700;color:var(--accent-primary)">Título 1</button>
+              <button class="style-chip" data-cmd="style-h2" style="font-size:12.5px;font-weight:600;color:var(--accent-primary)">Título 2</button>
+            </div>
+          </div>
+          <div class="r-group-label">Estilos</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <div class="r-stack">
+              <button class="r-btn-sm" data-cmd="toggle-find">🔍 Buscar</button>
+              <button class="r-btn-sm" data-cmd="sync-latex">⇄ Mostrar en LaTeX</button>
+            </div>
+          </div>
+          <div class="r-group-label">Edición y Sync</div>
+        </div>`;
+    } else if (state.ribbonTab === 'insertar') {
+      html = `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="insert-section"><span>§</span><span>Sección</span></button>
+            <button class="r-btn-lg" data-cmd="insert-break"><span>⤓</span><span>Salto pág.</span></button>
+          </div>
+          <div class="r-group-label">Páginas</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="insert-figure"><span>🖼</span><span>Figura</span></button>
+            <button class="r-btn-lg" data-cmd="insert-table"><span>▦</span><span>Tabla</span></button>
+          </div>
+          <div class="r-group-label">Ilustraciones y Tablas</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="insert-eq"><span>π</span><span>Ecuación</span></button>
+            <div class="r-stack">
+              <div class="r-row">
+                <button class="r-btn-sm" data-cmd="sym-frac">a/b Fracción</button>
+                <button class="r-btn-sm" data-cmd="sym-sqrt">√x Raíz</button>
+              </div>
+              <div class="r-row">
+                <button class="r-btn-sm" data-cmd="sym-int">∫</button>
+                <button class="r-btn-sm" data-cmd="sym-sum">Σ</button>
+                <button class="r-btn-sm" data-cmd="sym-pi">π</button>
+                <button class="r-btn-sm" data-cmd="sym-leq">≤</button>
+              </div>
+            </div>
+          </div>
+          <div class="r-group-label">Matemáticas</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg ${surface==='pptx'?'active':''}" data-cmd="add-slide"><span>▣</span><span>Nueva Slide</span></button>
+            <button class="r-btn-lg" data-cmd="insert-cite"><span>”</span><span>Cita</span></button>
+          </div>
+          <div class="r-group-label">Diapositivas y Citas</div>
+        </div>`;
+    } else if (state.ribbonTab === 'diseno') {
+      const themes = [
+        { id: 'light', name: 'Claro', bg: '#F6F7F9' },
+        { id: 'sepia', name: 'Sepia', bg: '#F3EFE6' },
+        { id: 'charcoal', name: 'Carbón', bg: '#19191B' },
+        { id: 'slate', name: 'Pizarra', bg: '#1F2329' },
+        { id: 'espresso', name: 'Noche', bg: '#1B1918' }
+      ];
+      html = `
+        <div class="r-group">
+          <div class="r-controls" style="gap:6px">
+            ${themes.map(t => `
+              <button class="theme-swatch-btn ${state.theme===t.id?'active':''}" data-theme-pick="${t.id}" type="button">
+                <span class="swatch-dot" style="background:${t.bg}"></span>
+                <span>${t.name}</span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="r-group-label">Temas de TeXSync (5 paletas)</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg ${state.keepWhitePaper?'active':''}" data-cmd="toggle-white-paper"><span>📄</span><span>Papel blanco</span></button>
+          </div>
+          <div class="r-group-label">Papel en oscuro</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <div class="r-stack">
+              <div class="r-row">
+                <button class="r-btn-sm ${state.docClass==='article'?'active':''}" data-class="article">article</button>
+                <button class="r-btn-sm ${state.docClass==='report'?'active':''}" data-class="report">report</button>
+              </div>
+              <div class="r-row">
+                <button class="r-btn-sm ${state.docClass==='book'?'active':''}" data-class="book">book</button>
+                <button class="r-btn-sm ${state.docClass==='beamer'?'active':''}" data-class="beamer">beamer (16:9)</button>
+              </div>
+            </div>
+          </div>
+          <div class="r-group-label">Clase \\documentclass</div>
+        </div>`;
+    } else if (state.ribbonTab === 'disposicion') {
+      html = `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-sm ${state.margin==='normal'?'active':''}" data-margin="normal">Normal</button>
+            <button class="r-btn-sm ${state.margin==='narrow'?'active':''}" data-margin="narrow">Estrecho</button>
+            <button class="r-btn-sm ${state.margin==='wide'?'active':''}" data-margin="wide">Amplio</button>
+          </div>
+          <div class="r-group-label">Márgenes</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-sm ${state.pageSize==='A4'?'active':''}" data-size="A4">A4</button>
+            <button class="r-btn-sm ${state.pageSize==='Letter'?'active':''}" data-size="Letter">Letter</button>
+            <button class="r-btn-sm ${state.pageSize==='16:9'?'active':''}" data-size="16:9">16:9 (Beamer)</button>
+          </div>
+          <div class="r-group-label">Tamaño de página</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg ${state.showRuler?'active':''}" data-cmd="toggle-ruler"><span>📏</span><span>Regla</span></button>
+            <button class="r-btn-lg" data-cmd="swap-panes"><span>⇄</span><span>Intercambiar</span></button>
+          </div>
+          <div class="r-group-label">Paneles y Guías</div>
+        </div>`;
+    } else if (state.ribbonTab === 'referencias') {
+      html = `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="insert-cite"><span>”</span><span>Insertar cita</span></button>
+            <div class="r-stack">
+              <select class="r-select" id="r-cite-style" aria-label="Estilo bibliográfico">
+                <option value="APA" ${state.citationStyle==='APA'?'selected':''}>Estilo: APA 7</option>
+                <option value="IEEE" ${state.citationStyle==='IEEE'?'selected':''}>Estilo: IEEE</option>
+                <option value="BibTeX" ${state.citationStyle==='BibTeX'?'selected':''}>BibTeX nativo</option>
+              </select>
+              <button class="r-btn-sm" data-cmd="open-citations-tab">Ver bibliografía</button>
+            </div>
+          </div>
+          <div class="r-group-label">Citas y bibliografía</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg ${state.figure.showCaption?'active':''}" data-cmd="toggle-caption"><span>🏷</span><span>Pie opcional</span></button>
+            <button class="r-btn-lg" data-cmd="open-outline-tab"><span>☰</span><span>Esquema</span></button>
+          </div>
+          <div class="r-group-label">Títulos y Esquema</div>
+        </div>`;
+    } else if (state.ribbonTab === 'revisar') {
+      html = `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg ${state.showComments?'active':''}" data-cmd="toggle-comments"><span>💬</span><span>Comentarios</span></button>
+            <button class="r-btn-lg" data-cmd="run-latex-check"><span>✓</span><span>Avisos LaTeX</span></button>
+          </div>
+          <div class="r-group-label">Revisión y Diagnóstico</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-lg" data-cmd="quick-fix-latex"><span>⚡</span><span>Reparar LaTeX</span></button>
+          </div>
+          <div class="r-group-label">Asistente local</div>
+        </div>`;
+    } else if (state.ribbonTab === 'vista') {
+      html = `
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-sm ${surface==='word'?'active':''}" data-set-surface="word">Word</button>
+            <button class="r-btn-sm ${surface==='latex'?'active':''}" data-set-surface="latex">LaTeX</button>
+            <button class="r-btn-sm ${surface==='pdf'?'active':''}" data-set-surface="pdf">PDF</button>
+            <button class="r-btn-sm ${surface==='pptx'?'active':''}" data-set-surface="pptx">PowerPoint</button>
+          </div>
+          <div class="r-group-label">Superficie del panel activo</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-sm" data-cmd="zoom-out">− Zoom</button>
+            <button class="r-btn-sm" data-cmd="zoom-reset">${state.zoom}%</button>
+            <button class="r-btn-sm" data-cmd="zoom-in">+ Zoom</button>
+          </div>
+          <div class="r-group-label">Zoom</div>
+        </div>
+        <div class="r-group">
+          <div class="r-controls">
+            <button class="r-btn-sm ${state.showNav?'active':''}" data-cmd="toggle-nav">Panel izquierdo</button>
+            <button class="r-btn-sm ${state.showRuler?'active':''}" data-cmd="toggle-ruler">Regla</button>
+          </div>
+          <div class="r-group-label">Mostrar</div>
+        </div>`;
+    }
+
+    bar.innerHTML = html;
+    wireRibbonEvents();
+  }
+
+  function wireRibbonEvents() {
+    const bar = document.getElementById('ribbon-bar');
+    bar.querySelectorAll('[data-cmd]').forEach(btn => {
+      btn.addEventListener('click', () => handleCommand(btn.dataset.cmd));
+    });
+    bar.querySelectorAll('[data-theme-pick]').forEach(btn => {
+      btn.addEventListener('click', () => applyTheme(btn.dataset.themePick));
+    });
+    bar.querySelectorAll('[data-class]').forEach(btn => {
+      btn.addEventListener('click', () => setDocClass(btn.dataset.class));
+    });
+    bar.querySelectorAll('[data-margin]').forEach(btn => {
+      btn.addEventListener('click', () => { state.margin = btn.dataset.margin; renderAll(); });
+    });
+    bar.querySelectorAll('[data-size]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.pageSize = btn.dataset.size;
+        if (state.pageSize === '16:9') setDocClass('beamer');
+        else renderAll();
+      });
+    });
+    bar.querySelectorAll('[data-set-surface]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (state.focusedPane === 'left') state.leftView = btn.dataset.setSurface;
+        else state.rightView = btn.dataset.setSurface;
+        renderAll();
+      });
+    });
+    const ff = document.getElementById('r-font-family');
+    if (ff) ff.addEventListener('change', e => { state.fontFamily = e.target.value; renderPanes(); });
+    const fs = document.getElementById('r-font-size');
+    if (fs) fs.addEventListener('change', e => { state.fontSize = Number(e.target.value); renderPanes(); });
+    const cs = document.getElementById('r-cite-style');
+    if (cs) cs.addEventListener('change', e => { state.citationStyle = e.target.value; renderPanes(); showToast(`Estilo de citas: ${state.citationStyle}`); });
+  }
+
+  function handleCommand(cmd) {
+    switch (cmd) {
+      case 'bold': state.bold = !state.bold; renderAll(); break;
+      case 'italic': state.italic = !state.italic; renderAll(); break;
+      case 'align-left': state.align = 'left'; renderAll(); break;
+      case 'align-center': state.align = 'center'; renderAll(); break;
+      case 'align-right': state.align = 'right'; renderAll(); break;
+      case 'toggle-ruler': state.showRuler = !state.showRuler; renderAll(); break;
+      case 'toggle-white-paper': state.keepWhitePaper = !state.keepWhitePaper; applyTheme(state.theme); break;
+      case 'toggle-find':
+        document.getElementById('find-bar').classList.toggle('hidden');
+        document.getElementById('find-input').focus();
+        break;
+      case 'toggle-comments':
+        state.showComments = !state.showComments;
+        renderSidebars();
+        renderRibbon();
+        break;
+      case 'toggle-nav':
+        state.showNav = !state.showNav;
+        renderSidebars();
+        renderRibbon();
+        break;
+      case 'toggle-caption':
+        state.figure.showCaption = !state.figure.showCaption;
+        renderAll();
+        showToast(state.figure.showCaption ? 'Pie de figura activado en Word y LaTeX' : 'Pie de figura oculto (sin \\caption)');
+        break;
+      case 'insert-figure':
+        state.figure.visible = true;
+        state.figure.filename = 'figuras/respuesta_escalon_pid.png';
+        renderAll();
+        showToast('Figura en staging: figuras/respuesta_escalon_pid.png (65% ancho)');
+        break;
+      case 'insert-eq':
+        state.equation = 'G(s) = \\frac{K_p s + K_i + K_d s^2}{s}';
+        renderAll();
+        showToast('Ecuación actualizada en Word, PDF y LaTeX');
+        break;
+      case 'sym-frac': state.equation += ' + \\frac{1}{s}'; renderAll(); break;
+      case 'sym-sqrt': state.equation += ' + \\sqrt{2}'; renderAll(); break;
+      case 'sym-int': state.equation += ' + \\int_0^T dt'; renderAll(); break;
+      case 'sym-sum': state.equation += ' + \\sum_{k=0}^n'; renderAll(); break;
+      case 'sym-pi': state.equation += ' \\pi'; renderAll(); break;
+      case 'sym-leq': state.equation += ' \\leq 1'; renderAll(); break;
+      case 'insert-section':
+        state.paragraphs.push('Nueva sección añadida desde la cinta Fluent Ribbon y reflejada automáticamente en texsync-ir.');
+        renderAll();
+        showToast('Sección insertada en IR');
+        break;
+      case 'insert-break':
+        showToast('Salto de página (\\newpage) insertado');
+        break;
+      case 'insert-table':
+        state.paragraphs.push('Tabla de ganancias PID: Kp = 1.8 | Ki = 0.45 | Kd = 0.12 (sincronizada con tabular en LaTeX).');
+        renderAll();
+        showToast('Tabla 3×2 insertada en Word y LaTeX');
+        break;
+      case 'insert-cite':
+        state.citations.push({ key: 'Franklin2019', label: 'Franklin et al. (2019) — Feedback Control of Dynamic Systems' });
+        renderAll();
+        showToast('Cita \\cite{Franklin2019} añadida');
+        break;
+      case 'add-para':
+        state.paragraphs.push('Nuevo párrafo editable sincronizado bidireccionalmente con el panel de código LaTeX.');
+        renderAll();
+        break;
+      case 'add-slide':
+        state.slides.push({ title: `Diapositiva ${state.slides.length + 1}`, body: 'Contenido editable sincronizado con \\begin{frame} en Beamer.' });
+        state.selectedSlide = state.slides.length - 1;
+        if (state.docClass !== 'beamer') setDocClass('beamer');
+        else renderAll();
+        break;
+      case 'swap-panes':
+        [state.leftView, state.rightView] = [state.rightView, state.leftView];
+        renderAll();
+        break;
+      case 'sync-latex':
+        if (state.mode === 'left') state.mode = 'split';
+        state.rightView = 'latex';
+        renderAll();
+        showToast('Foco sincronizado con el bloque equivalente en LaTeX');
+        break;
+      case 'open-citations-tab': state.showNav = true; state.navTab = 'citations'; renderSidebars(); break;
+      case 'open-outline-tab': state.showNav = true; state.navTab = 'outline'; renderSidebars(); break;
+      case 'run-latex-check': showToast('Revisión LaTeX: 0 errores críticos, 1 sugerencia de estilo'); break;
+      case 'quick-fix-latex': showToast('Reparación rápida aplicada sobre \\begin{figure} y paquetes'); break;
+      case 'zoom-out': state.zoom = Math.max(75, state.zoom - 10); renderStatus(); renderPanes(); break;
+      case 'zoom-in': state.zoom = Math.min(140, state.zoom + 10); renderStatus(); renderPanes(); break;
+      case 'zoom-reset': state.zoom = 100; renderStatus(); renderPanes(); break;
+      case 'copy': showToast('Selección copiada al portapapeles'); break;
+      case 'cut': showToast('Selección cortada'); break;
+      case 'paste': showToast('Contenido pegado preservando formato del IR'); break;
+      case 'format-painter': showToast('Copiar formato activado: haz clic en un párrafo'); break;
+      case 'style-normal': state.fontSize = 15; state.bold = false; renderAll(); break;
+      case 'style-h1': state.fontSize = 18; state.bold = true; renderAll(); break;
+      case 'style-h2': state.fontSize = 16; state.bold = true; renderAll(); break;
+      case 'sub': state.equation += '_k'; renderAll(); break;
+      case 'sup': state.equation += '^2'; renderAll(); break;
+    }
+  }
+
+  function renderFigureHtml() {
+    if (!state.figure.visible) return '';
+    return `
+      <div class="figure-block align-${state.figure.align}" style="width:${state.figure.widthPct}%">
+        <div class="figure-toolbar">
+          <span class="figure-filename">${escapeHtml(state.figure.filename)}</span>
+          <div class="r-row">
+            <button class="r-btn-sm" data-fig="up" title="Mover arriba (sincroniza LaTeX)">↑</button>
+            <button class="r-btn-sm" data-fig="down" title="Mover abajo (sincroniza LaTeX)">↓</button>
+            <button class="r-btn-sm ${state.figure.widthPct===45?'active':''}" data-fig-w="45">45%</button>
+            <button class="r-btn-sm ${state.figure.widthPct===65?'active':''}" data-fig-w="65">65%</button>
+            <button class="r-btn-sm ${state.figure.widthPct===85?'active':''}" data-fig-w="85">85%</button>
+            <button class="r-btn-sm" data-fig-a="left">Izq</button>
+            <button class="r-btn-sm" data-fig-a="center">Cen</button>
+            <button class="r-btn-sm" data-fig-a="right">Der</button>
+          </div>
+        </div>
+        <svg viewBox="0 0 360 130" width="100%" style="display:block;border-radius:4px;background:rgba(30,64,175,0.04)">
+          <line x1="34" y1="108" x2="340" y2="108" stroke="currentColor" stroke-opacity="0.35" stroke-width="1"/>
+          <line x1="34" y1="16" x2="34" y2="108" stroke="currentColor" stroke-opacity="0.35" stroke-width="1"/>
+          <line x1="34" y1="36" x2="340" y2="36" stroke="#1E40AF" stroke-dasharray="4 4" stroke-opacity="0.5"/>
+          <path d="M 34 108 Q 76 18, 122 31 T 218 37 T 338 36" fill="none" stroke="#1E40AF" stroke-width="2.5"/>
+          <text x="42" y="28" fill="currentColor" font-size="10" font-family="JetBrains Mono, monospace">Setpoint = 1.0</text>
+          <text x="242" y="100" fill="currentColor" font-size="10" font-family="JetBrains Mono, monospace">t (ms) · PID 200Hz</text>
+        </svg>
+        ${state.figure.showCaption ? `<div class="figure-caption">${escapeHtml(state.figure.caption)}</div>` : ''}
+      </div>`;
+  }
+
+  function renderSurface(container, viewType) {
+    const scale = state.zoom / 100;
+    if (viewType === 'word' || viewType === 'pdf') {
+      const marginCls = state.margin === 'narrow' ? 'margin-narrow' : state.margin === 'wide' ? 'margin-wide' : '';
+      const textStyle = `font-family:${state.fontFamily},serif;font-size:${state.fontSize}px;font-weight:${state.bold?700:400};font-style:${state.italic?'italic':'normal'};text-align:${state.align}`;
+      const figHtml = renderFigureHtml();
+      const blocks = [];
+      if (state.figure.position === 0) blocks.push(figHtml);
+      blocks.push(`<div class="doc-para" contenteditable="true" data-para-idx="0" style="${textStyle}">${escapeHtml(state.paragraphs[0] || '')}</div>`);
+      if (state.figure.position === 1) blocks.push(figHtml);
+      blocks.push(`<div class="eq-block">${escapeHtml(state.equation)}</div>`);
+      state.paragraphs.slice(1).forEach((p, i) => {
+        blocks.push(`<div class="doc-para" contenteditable="true" data-para-idx="${i + 1}" style="${textStyle}">${escapeHtml(p)}</div>`);
+      });
+      if (state.figure.position >= 2) blocks.push(figHtml);
+
+      container.innerHTML = `
+        <div class="ruler ${state.showRuler?'':'hidden'}">
+          <span>0 cm</span><span>3</span><span>6</span><span>9</span><span>12</span><span>15</span><span>${state.pageSize}</span>
+        </div>
+        <article class="doc-sheet ${marginCls}" style="transform:scale(${scale});transform-origin:top center">
+          <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;display:flex;justify-content:space-between">
+            <span>${viewType === 'pdf' ? 'Vista previa PDF editable (Win2D)' : 'Superficie Word (.docx)'}</span>
+            <span>\\documentclass{${state.docClass}} · ${state.pageSize}</span>
+          </div>
+          <h1>${escapeHtml(state.title)}</h1>
+          ${blocks.join('')}
+        </article>`;
+
+      container.querySelectorAll('.doc-para').forEach(el => {
+        el.addEventListener('input', () => {
+          const idx = Number(el.dataset.paraIdx);
+          state.paragraphs[idx] = el.textContent;
+          syncOtherPaneCode();
+          renderStatus();
+        });
+      });
+
+      container.querySelectorAll('[data-fig]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (btn.dataset.fig === 'up') state.figure.position = Math.max(0, state.figure.position - 1);
+          if (btn.dataset.fig === 'down') state.figure.position = Math.min(2, state.figure.position + 1);
+          renderPanes();
+          showToast('Posición de figura actualizada bidireccionalmente en LaTeX');
+        });
+      });
+      container.querySelectorAll('[data-fig-w]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.figure.widthPct = Number(btn.dataset.figW);
+          renderPanes();
+          showToast(`Ancho de figura → ${(state.figure.widthPct/100).toFixed(2)}\\textwidth`);
+        });
+      });
+      container.querySelectorAll('[data-fig-a]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.figure.align = btn.dataset.figA;
+          renderPanes();
+        });
+      });
+    } else if (viewType === 'latex') {
+      container.innerHTML = `
+        <div class="code-wrap">
+          <div class="code-status">
+            <span>documento.tex · Motor: pdfLaTeX (TinyTeX)</span>
+            <div class="r-row">
+              <button class="r-btn-sm active" data-latex-apply="1" type="button">Aplicar al IR</button>
+            </div>
+          </div>
+          <textarea class="code-editor" spellcheck="false">${escapeHtml(buildLatexSource())}</textarea>
+        </div>`;
+      const ta = container.querySelector('.code-editor');
+      container.querySelector('[data-latex-apply]').addEventListener('click', () => {
+        const val = ta.value;
+        const m = val.match(/\\documentclass(?:\[[^\]]*\])?\{(\w+)\}/);
+        if (m && ['article','report','book','beamer'].includes(m[1]) && m[1] !== state.docClass) {
+          setDocClass(m[1]);
+          return;
+        }
+        const t = val.match(/\\title\{([^}]+)\}/);
+        if (t) state.title = t[1];
+        renderAll();
+        showToast('Cambios LaTeX aplicados al IR y reflejados en Word/PDF');
+      });
+    } else if (viewType === 'pptx') {
+      const sl = state.slides[state.selectedSlide] || state.slides[0];
+      container.innerHTML = `
+        <div class="slides-layout">
+          <div class="slide-thumbs">
+            ${state.slides.map((s, idx) => `
+              <div class="slide-thumb ${idx===state.selectedSlide?'active':''}" data-slide-idx="${idx}">
+                <strong>${idx + 1}. ${escapeHtml(s.title.slice(0, 22))}</strong>
+                <span style="color:var(--text-muted)">16:9</span>
+              </div>
+            `).join('')}
+          </div>
+          <div class="slide-stage" style="transform:scale(${scale});transform-origin:top left">
+            <div style="font-size:11px;color:var(--accent-primary);font-weight:600;margin-bottom:8px">DIAPOSITIVA ${state.selectedSlide + 1} DE ${state.slides.length} · 16:9</div>
+            <h1 style="margin:0 0 12px;font-size:26px" contenteditable="true" id="slide-title-edit">${escapeHtml(sl.title)}</h1>
+            <p style="font-size:16px;line-height:1.55;color:var(--paper-sub);margin:0" contenteditable="true" id="slide-body-edit">${escapeHtml(sl.body)}</p>
+          </div>
+        </div>`;
+      container.querySelectorAll('[data-slide-idx]').forEach(el => {
+        el.addEventListener('click', () => {
+          state.selectedSlide = Number(el.dataset.slideIdx);
+          renderPanes();
+        });
+      });
+      const st = container.querySelector('#slide-title-edit');
+      const sb = container.querySelector('#slide-body-edit');
+      if (st) st.addEventListener('input', () => { sl.title = st.textContent; syncOtherPaneCode(); });
+      if (sb) sb.addEventListener('input', () => { sl.body = sb.textContent; syncOtherPaneCode(); });
+    }
+  }
+
+  function syncOtherPaneCode() {
+    ['left', 'right'].forEach(side => {
+      const view = side === 'left' ? state.leftView : state.rightView;
+      if (view === 'latex') {
+        const ta = document.querySelector(`#body-${side} .code-editor`);
+        if (ta && document.activeElement !== ta) ta.value = buildLatexSource();
+      }
+    });
+  }
+
+  function renderPanes() {
+    const pLeft = document.getElementById('pane-left');
+    const pRight = document.getElementById('pane-right');
+    pLeft.classList.toggle('hidden', state.mode === 'right');
+    pRight.classList.toggle('hidden', state.mode === 'left');
+    pLeft.classList.toggle('focused', state.focusedPane === 'left');
+    pRight.classList.toggle('focused', state.focusedPane === 'right');
+
+    document.getElementById('select-left-view').value = state.leftView;
+    document.getElementById('select-right-view').value = state.rightView;
+
+    renderSurface(document.getElementById('body-left'), state.leftView);
+    renderSurface(document.getElementById('body-right'), state.rightView);
+    renderStatus();
+  }
+
+  function renderSidebars() {
+    const leftNav = document.getElementById('left-nav');
+    leftNav.classList.toggle('hidden', !state.showNav);
+    document.getElementById('btn-toggle-nav').classList.toggle('active', state.showNav);
+
+    leftNav.querySelectorAll('.nav-tabs button').forEach(b => {
+      b.classList.toggle('active', b.dataset.nav === state.navTab);
+    });
+
+    const navBody = document.getElementById('nav-body');
+    if (state.navTab === 'files') {
+      navBody.innerHTML = `
+        <div class="nav-item"><span>📄 documento.tex</span><span>IR</span></div>
+        <div class="nav-item"><span>📦 Control_PID_Motor.tsync</span><span></span></div>
+        <div class="nav-item"><span>🖼 ${escapeHtml(state.figure.filename)}</span><span>${state.figure.widthPct}%</span></div>
+        <div class="nav-item"><span>📚 referencias.bib</span><span>${state.citations.length}</span></div>`;
+    } else if (state.navTab === 'outline') {
+      navBody.innerHTML = `
+        <div class="nav-item"><span>H1 · ${escapeHtml(state.title.slice(0,24))}</span></div>
+        <div class="nav-item"><span>§ 1 · Introducción</span></div>
+        <div class="nav-item"><span>🖼 Figura (${state.figure.widthPct}% ancho)</span></div>
+        <div class="nav-item"><span>π · Ecuación PID</span></div>`;
+    } else {
+      navBody.innerHTML = state.citations.map(c =>
+        `<div class="nav-item"><span><strong>[${escapeHtml(c.key)}]</strong> ${escapeHtml(c.label)}</span></div>`
+      ).join('');
+    }
+
+    const rc = document.getElementById('right-comments');
+    rc.classList.toggle('hidden', !state.showComments);
+    document.getElementById('btn-comments').classList.toggle('active', state.showComments);
+    document.getElementById('comment-count').textContent = state.comments.length;
+    document.getElementById('comments-list').innerHTML = state.comments.map(c => `
+      <div class="comment-card">
+        <div style="font-weight:600;margin-bottom:3px">${escapeHtml(c.author)}</div>
+        <div style="color:var(--text-secondary)">${escapeHtml(c.text)}</div>
+      </div>`).join('');
+  }
+
+  function renderStatus() {
+    const words = state.paragraphs.join(' ').trim().split(/\s+/).filter(Boolean).length;
+    document.getElementById('status-pair').textContent = `${SURFACE_NAMES[state.leftView]} ↔ ${SURFACE_NAMES[state.rightView]}`;
+    document.getElementById('status-class').textContent = `\\documentclass{${state.docClass}}`;
+    document.getElementById('status-words').textContent = `${words} palabras`;
+    document.getElementById('status-zoom').textContent = `${state.zoom}%`;
+  }
+
+  function renderAll() {
+    renderRibbon();
+    renderPanes();
+    renderSidebars();
+    renderStatus();
+  }
+
+  // Top-level UI bindings
+  document.querySelectorAll('.ribbon-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.ribbonTab = btn.dataset.tab;
+      state.ribbonCollapsed = false;
+      renderRibbon();
+    });
+  });
+
+  document.getElementById('btn-fold-ribbon').addEventListener('click', () => {
+    state.ribbonCollapsed = !state.ribbonCollapsed;
+    renderRibbon();
+  });
+
+  document.querySelectorAll('.mode-pill button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.mode = btn.dataset.mode;
+      document.querySelectorAll('.mode-pill button').forEach(b => b.classList.toggle('active', b === btn));
+      if (state.mode === 'left') state.focusedPane = 'left';
+      if (state.mode === 'right') state.focusedPane = 'right';
+      renderAll();
+    });
+  });
+
+  document.getElementById('pane-left').addEventListener('mousedown', () => {
+    if (state.focusedPane !== 'left') { state.focusedPane = 'left'; renderRibbon(); renderPanes(); }
+  });
+  document.getElementById('pane-right').addEventListener('mousedown', () => {
+    if (state.focusedPane !== 'right') { state.focusedPane = 'right'; renderRibbon(); renderPanes(); }
+  });
+
+  document.getElementById('select-left-view').addEventListener('change', e => {
+    state.leftView = e.target.value;
+    state.focusedPane = 'left';
+    renderAll();
+  });
+  document.getElementById('select-right-view').addEventListener('change', e => {
+    state.rightView = e.target.value;
+    state.focusedPane = 'right';
+    renderAll();
+  });
+
+  document.getElementById('btn-swap-panes').addEventListener('click', () => handleCommand('swap-panes'));
+  document.getElementById('btn-toggle-nav').addEventListener('click', () => handleCommand('toggle-nav'));
+  document.getElementById('btn-comments').addEventListener('click', () => handleCommand('toggle-comments'));
+  document.getElementById('btn-close-comments').addEventListener('click', () => handleCommand('toggle-comments'));
+  document.getElementById('btn-zoom-out').addEventListener('click', () => handleCommand('zoom-out'));
+  document.getElementById('btn-zoom-in').addEventListener('click', () => handleCommand('zoom-in'));
+  document.getElementById('btn-save').addEventListener('click', () => {
+    document.getElementById('save-badge').textContent = 'Guardado ahora';
+    showToast('Proyecto .tsync guardado localmente');
+  });
+
+  document.querySelectorAll('.nav-tabs button').forEach(btn => {
+    btn.addEventListener('click', () => { state.navTab = btn.dataset.nav; renderSidebars(); });
+  });
+
+  document.getElementById('btn-add-comment').addEventListener('click', () => {
+    const inp = document.getElementById('comment-input');
+    const txt = inp.value.trim();
+    if (!txt) return;
+    state.comments.push({ author: 'Alexis', text: txt });
+    inp.value = '';
+    renderSidebars();
+  });
+
+  document.getElementById('btn-find-run').addEventListener('click', () => {
+    const q = document.getElementById('find-input').value.trim().toLowerCase();
+    if (!q) return;
+    const count = buildLatexSource().toLowerCase().split(q).length - 1;
+    document.getElementById('find-result').textContent = `${count} coincidencia(s) en documento.tex`;
+  });
+  document.getElementById('btn-find-close').addEventListener('click', () => {
+    document.getElementById('find-bar').classList.add('hidden');
+  });
+
+  // Dropdown menus
+  function wireDropdown(btnId, menuId) {
+    const btn = document.getElementById(btnId);
+    const menu = document.getElementById(menuId);
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      document.querySelectorAll('.dropdown-menu').forEach(m => { if (m !== menu) m.classList.remove('open'); });
+      menu.classList.toggle('open');
+    });
+  }
+  wireDropdown('btn-file-menu', 'file-dropdown');
+  wireDropdown('btn-export-menu', 'export-dropdown');
+  document.addEventListener('click', () => {
+    document.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('open'));
+  });
+
+  document.querySelectorAll('[data-action]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const a = btn.dataset.action;
+      if (a === 'switch-article') setDocClass('article');
+      else if (a === 'switch-beamer') setDocClass('beamer');
+      else if (a === 'save-doc') showToast('Guardado en proyecto local (.tsync)');
+      else if (a === 'new-doc') { state.title = 'Nuevo Documento TeXSync'; renderAll(); showToast('Nuevo documento creado'); }
+      else showToast(`Exportación simulada: ${a.replace('export-','.').toUpperCase()}`);
+    });
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

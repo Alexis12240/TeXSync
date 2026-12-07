@@ -1,0 +1,3153 @@
+{
+  "license": "Apache-2.0",
+  "source": {
+    "Ribbon.h": "710e176732a6b44eca2f96fa5996f119f587031b3be40f4843d9d957985e4353",
+    "Preview.cpp": "a47a08be51f72d711ce8d381af92f757e145855b61102393d46f57f39c6503df"
+  },
+  "commands": [
+    {
+      "id": "NoCommand",
+      "number": 0,
+      "label": "Sin comando",
+      "area": "none",
+      "locations": [],
+      "tone": "blue",
+      "svg": null
+    },
+    {
+      "id": "Home",
+      "number": 100,
+      "label": "Inicio",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/home.svg"
+    },
+    {
+      "id": "Insert",
+      "number": 101,
+      "label": "Insertar",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/insert.svg"
+    },
+    {
+      "id": "Design",
+      "number": 102,
+      "label": "Diseño",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/design.svg"
+    },
+    {
+      "id": "Layout",
+      "number": 103,
+      "label": "Disposición",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/layout.svg"
+    },
+    {
+      "id": "References",
+      "number": 104,
+      "label": "Referencias",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/references.svg"
+    },
+    {
+      "id": "Review",
+      "number": 105,
+      "label": "Revisar",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/review.svg"
+    },
+    {
+      "id": "View",
+      "number": 106,
+      "label": "Vista",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/view.svg"
+    },
+    {
+      "id": "MoreTabs",
+      "number": 107,
+      "label": "Más pestañas",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/more-tabs.svg"
+    },
+    {
+      "id": "Fold",
+      "number": 108,
+      "label": "Contraer cinta",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/fold.svg"
+    },
+    {
+      "id": "Undo",
+      "number": 109,
+      "label": "Deshacer",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/undo.svg"
+    },
+    {
+      "id": "Redo",
+      "number": 110,
+      "label": "Rehacer",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/redo.svg"
+    },
+    {
+      "id": "Cut",
+      "number": 111,
+      "label": "Cortar",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Portapapeles",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/cut.svg"
+    },
+    {
+      "id": "Copy",
+      "number": 112,
+      "label": "Copiar",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Portapapeles",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/copy.svg"
+    },
+    {
+      "id": "Paste",
+      "number": 113,
+      "label": "Pegar",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Portapapeles",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/paste.svg"
+    },
+    {
+      "id": "Export",
+      "number": 114,
+      "label": "Exportar PDF",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/export.svg"
+    },
+    {
+      "id": "SelectAll",
+      "number": 115,
+      "label": "Seleccionar todo",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Edición",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/select-all.svg"
+    },
+    {
+      "id": "Find",
+      "number": 116,
+      "label": "Buscar",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Edición",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/find.svg"
+    },
+    {
+      "id": "Replace",
+      "number": 117,
+      "label": "Reemplazar",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Edición",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/replace.svg"
+    },
+    {
+      "id": "Paragraph",
+      "number": 118,
+      "label": "Nuevo párrafo",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Páginas",
+          "tone": "blue"
+        },
+        {
+          "area": "menu",
+          "group": "BreakOptions",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/paragraph.svg"
+    },
+    {
+      "id": "Date",
+      "number": 119,
+      "label": "Fecha y hora",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Texto",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/date.svg"
+    },
+    {
+      "id": "Symbol",
+      "number": 120,
+      "label": "Símbolo",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Símbolos",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol.svg"
+    },
+    {
+      "id": "WordCount",
+      "number": 121,
+      "label": "Contar palabras",
+      "area": "Review",
+      "locations": [
+        {
+          "area": "Review",
+          "group": "Corrección",
+          "tone": "teal"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/word-count.svg"
+    },
+    {
+      "id": "FitPage",
+      "number": 122,
+      "label": "Ajustar página",
+      "area": "View",
+      "locations": [
+        {
+          "area": "View",
+          "group": "Zoom",
+          "tone": "blue"
+        },
+        {
+          "area": "menu",
+          "group": "ZoomChoices",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/fit-page.svg"
+    },
+    {
+      "id": "FitWidth",
+      "number": 123,
+      "label": "Ajustar ancho",
+      "area": "View",
+      "locations": [
+        {
+          "area": "View",
+          "group": "Zoom",
+          "tone": "blue"
+        },
+        {
+          "area": "menu",
+          "group": "ZoomChoices",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/fit-width.svg"
+    },
+    {
+      "id": "Font",
+      "number": 124,
+      "label": "Georgia",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Fuente",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/font.svg"
+    },
+    {
+      "id": "FontSize",
+      "number": 125,
+      "label": "12 pt",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Fuente",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/font-size.svg"
+    },
+    {
+      "id": "Bold",
+      "number": 126,
+      "label": "Negrita",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Fuente",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/bold.svg"
+    },
+    {
+      "id": "Italic",
+      "number": 127,
+      "label": "Cursiva",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Fuente",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/italic.svg"
+    },
+    {
+      "id": "Underline",
+      "number": 128,
+      "label": "Subrayado",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Fuente",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/underline.svg"
+    },
+    {
+      "id": "Strike",
+      "number": 129,
+      "label": "Tachado",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Fuente",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/strike.svg"
+    },
+    {
+      "id": "Lists",
+      "number": 130,
+      "label": "Viñetas",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Párrafo",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/lists.svg"
+    },
+    {
+      "id": "Numbered",
+      "number": 131,
+      "label": "Numeración",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Párrafo",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/numbered.svg"
+    },
+    {
+      "id": "DecreaseIndent",
+      "number": 132,
+      "label": "Reducir sangría",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Párrafo",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/decrease-indent.svg"
+    },
+    {
+      "id": "IncreaseIndent",
+      "number": 133,
+      "label": "Aumentar sangría",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Párrafo",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/increase-indent.svg"
+    },
+    {
+      "id": "Marks",
+      "number": 134,
+      "label": "Marcas de párrafo",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Párrafo",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/marks.svg"
+    },
+    {
+      "id": "AlignLeft",
+      "number": 135,
+      "label": "Alinear a la izquierda",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Párrafo",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/align-left.svg"
+    },
+    {
+      "id": "AlignCenter",
+      "number": 136,
+      "label": "Centrar",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Párrafo",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/align-center.svg"
+    },
+    {
+      "id": "AlignRight",
+      "number": 137,
+      "label": "Alinear a la derecha",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Párrafo",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/align-right.svg"
+    },
+    {
+      "id": "AlignJustify",
+      "number": 138,
+      "label": "Justificar",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Párrafo",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/align-justify.svg"
+    },
+    {
+      "id": "Spacing",
+      "number": 139,
+      "label": "Interlineado",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Párrafo",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/spacing.svg"
+    },
+    {
+      "id": "NormalStyle",
+      "number": 140,
+      "label": "Normal",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Estilos",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/normal-style.svg"
+    },
+    {
+      "id": "CompactStyle",
+      "number": 141,
+      "label": "Compacto",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Estilos",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/compact-style.svg"
+    },
+    {
+      "id": "HeadingStyle",
+      "number": 142,
+      "label": "Título",
+      "area": "Home",
+      "locations": [
+        {
+          "area": "Home",
+          "group": "Estilos",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/heading-style.svg"
+    },
+    {
+      "id": "Picture",
+      "number": 143,
+      "label": "Imagen",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Ilustraciones",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/picture.svg"
+    },
+    {
+      "id": "Table",
+      "number": 144,
+      "label": "Tabla",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Tablas",
+          "tone": "teal"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/table.svg"
+    },
+    {
+      "id": "Equation",
+      "number": 145,
+      "label": "Ecuación",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Símbolos",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/equation.svg"
+    },
+    {
+      "id": "Theme",
+      "number": 146,
+      "label": "Tema",
+      "area": "Design",
+      "locations": [
+        {
+          "area": "Design",
+          "group": "Temas",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/theme.svg"
+    },
+    {
+      "id": "Watermark",
+      "number": 147,
+      "label": "Marca de agua",
+      "area": "Design",
+      "locations": [
+        {
+          "area": "Design",
+          "group": "Fondo de página",
+          "tone": "amber"
+        }
+      ],
+      "tone": "amber",
+      "svg": "svg/watermark.svg"
+    },
+    {
+      "id": "PageColor",
+      "number": 148,
+      "label": "Color de página",
+      "area": "Design",
+      "locations": [
+        {
+          "area": "Design",
+          "group": "Fondo de página",
+          "tone": "amber"
+        }
+      ],
+      "tone": "amber",
+      "svg": "svg/page-color.svg"
+    },
+    {
+      "id": "Margins",
+      "number": 149,
+      "label": "Márgenes",
+      "area": "Layout",
+      "locations": [
+        {
+          "area": "Layout",
+          "group": "Configurar página",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/margins.svg"
+    },
+    {
+      "id": "Orientation",
+      "number": 150,
+      "label": "Orientación",
+      "area": "Layout",
+      "locations": [
+        {
+          "area": "Layout",
+          "group": "Configurar página",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/orientation.svg"
+    },
+    {
+      "id": "Columns",
+      "number": 151,
+      "label": "Columnas",
+      "area": "Layout",
+      "locations": [
+        {
+          "area": "Layout",
+          "group": "Configurar página",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/columns.svg"
+    },
+    {
+      "id": "TableOfContents",
+      "number": 152,
+      "label": "Tabla de contenido",
+      "area": "References",
+      "locations": [
+        {
+          "area": "References",
+          "group": "Contenido",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/table-of-contents.svg"
+    },
+    {
+      "id": "Footnote",
+      "number": 153,
+      "label": "Nota al pie",
+      "area": "References",
+      "locations": [
+        {
+          "area": "References",
+          "group": "Notas",
+          "tone": "amber"
+        }
+      ],
+      "tone": "amber",
+      "svg": "svg/footnote.svg"
+    },
+    {
+      "id": "Citation",
+      "number": 154,
+      "label": "Insertar cita",
+      "area": "References",
+      "locations": [
+        {
+          "area": "References",
+          "group": "Citas y bibliografía",
+          "tone": "teal"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/citation.svg"
+    },
+    {
+      "id": "Spellcheck",
+      "number": 155,
+      "label": "Ortografía",
+      "area": "Review",
+      "locations": [
+        {
+          "area": "Review",
+          "group": "Corrección",
+          "tone": "teal"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/spellcheck.svg"
+    },
+    {
+      "id": "Synonyms",
+      "number": 156,
+      "label": "Sinónimos",
+      "area": "Review",
+      "locations": [
+        {
+          "area": "Review",
+          "group": "Corrección",
+          "tone": "teal"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/synonyms.svg"
+    },
+    {
+      "id": "TrackChanges",
+      "number": 157,
+      "label": "Control de cambios",
+      "area": "Review",
+      "locations": [
+        {
+          "area": "Review",
+          "group": "Seguimiento",
+          "tone": "rose"
+        }
+      ],
+      "tone": "rose",
+      "svg": "svg/track-changes.svg"
+    },
+    {
+      "id": "Navigation",
+      "number": 158,
+      "label": "Navegación",
+      "area": "View",
+      "locations": [
+        {
+          "area": "View",
+          "group": "Mostrar",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/navigation.svg"
+    },
+    {
+      "id": "Ruler",
+      "number": 159,
+      "label": "Regla",
+      "area": "View",
+      "locations": [
+        {
+          "area": "View",
+          "group": "Mostrar",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/ruler.svg"
+    },
+    {
+      "id": "Body",
+      "number": 160,
+      "label": "Editor del documento",
+      "area": "none",
+      "locations": [],
+      "tone": "blue",
+      "svg": null
+    },
+    {
+      "id": "GroupButton",
+      "number": 200,
+      "label": "Grupo contraído",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/group-button.svg"
+    },
+    {
+      "id": "MoreGroups",
+      "number": 210,
+      "label": "Más grupos",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/more-groups.svg"
+    },
+    {
+      "id": "SearchInput",
+      "number": 211,
+      "label": "Campo de búsqueda",
+      "area": "none",
+      "locations": [],
+      "tone": "blue",
+      "svg": null
+    },
+    {
+      "id": "SearchNext",
+      "number": 212,
+      "label": "Coincidencia siguiente",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/search-next.svg"
+    },
+    {
+      "id": "SearchClose",
+      "number": 213,
+      "label": "Cerrar búsqueda",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/search-close.svg"
+    },
+    {
+      "id": "SearchPrevious",
+      "number": 214,
+      "label": "Coincidencia anterior",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/search-previous.svg"
+    },
+    {
+      "id": "SearchPanel",
+      "number": 215,
+      "label": "Panel de búsqueda",
+      "area": "none",
+      "locations": [],
+      "tone": "blue",
+      "svg": null
+    },
+    {
+      "id": "SearchCount",
+      "number": 216,
+      "label": "Contador de coincidencias",
+      "area": "none",
+      "locations": [],
+      "tone": "blue",
+      "svg": null
+    },
+    {
+      "id": "ReplaceInput",
+      "number": 217,
+      "label": "Campo de reemplazo",
+      "area": "none",
+      "locations": [],
+      "tone": "blue",
+      "svg": null
+    },
+    {
+      "id": "ReplaceCurrent",
+      "number": 218,
+      "label": "Reemplazar actual",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/replace-current.svg"
+    },
+    {
+      "id": "RenameDocument",
+      "number": 219,
+      "label": "Cambiar nombre del documento",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/rename-document.svg"
+    },
+    {
+      "id": "RenameInput",
+      "number": 220,
+      "label": "Campo de nombre del documento",
+      "area": "none",
+      "locations": [],
+      "tone": "blue",
+      "svg": null
+    },
+    {
+      "id": "RenameApply",
+      "number": 221,
+      "label": "Aplicar",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/rename-apply.svg"
+    },
+    {
+      "id": "RenameCancel",
+      "number": 222,
+      "label": "Cancelar",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/rename-cancel.svg"
+    },
+    {
+      "id": "Save",
+      "number": 260,
+      "label": "Guardar",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/save.svg"
+    },
+    {
+      "id": "Autosave",
+      "number": 261,
+      "label": "Autoguardado desactivado",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/autosave.svg"
+    },
+    {
+      "id": "SinglePane",
+      "number": 262,
+      "label": "1 Panel",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/single-pane.svg"
+    },
+    {
+      "id": "SplitPane",
+      "number": 263,
+      "label": "Dividida",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/split-pane.svg"
+    },
+    {
+      "id": "FinalView",
+      "number": 264,
+      "label": "Vista final",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/final-view.svg"
+    },
+    {
+      "id": "Comments",
+      "number": 265,
+      "label": "Comentarios",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/comments.svg"
+    },
+    {
+      "id": "Settings",
+      "number": 266,
+      "label": "Configuración",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/settings.svg"
+    },
+    {
+      "id": "ZoomOut",
+      "number": 267,
+      "label": "Alejar",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/zoom-out.svg"
+    },
+    {
+      "id": "ZoomOptions",
+      "number": 268,
+      "label": "Opciones de zoom",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/zoom-options.svg"
+    },
+    {
+      "id": "ZoomIn",
+      "number": 269,
+      "label": "Acercar",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/zoom-in.svg"
+    },
+    {
+      "id": "ZoomActual",
+      "number": 270,
+      "label": "100 %",
+      "area": "View",
+      "locations": [
+        {
+          "area": "View",
+          "group": "Zoom",
+          "tone": "blue"
+        },
+        {
+          "area": "menu",
+          "group": "ZoomChoices",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/zoom-actual.svg"
+    },
+    {
+      "id": "CoverPage",
+      "number": 271,
+      "label": "Portada",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Páginas",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/cover-page.svg"
+    },
+    {
+      "id": "BlankPage",
+      "number": 272,
+      "label": "Página en blanco",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Páginas",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/blank-page.svg"
+    },
+    {
+      "id": "PageBreak",
+      "number": 273,
+      "label": "Salto de página",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Páginas",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/page-break.svg"
+    },
+    {
+      "id": "DrawTable",
+      "number": 274,
+      "label": "Dibujar tabla",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Tablas",
+          "tone": "teal"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/draw-table.svg"
+    },
+    {
+      "id": "Shape",
+      "number": 275,
+      "label": "Formas",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Ilustraciones",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/shape.svg"
+    },
+    {
+      "id": "Icons",
+      "number": 276,
+      "label": "Íconos",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Ilustraciones",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/icons.svg"
+    },
+    {
+      "id": "SmartArt",
+      "number": 277,
+      "label": "SmartArt",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Ilustraciones",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/smart-art.svg"
+    },
+    {
+      "id": "Chart",
+      "number": 278,
+      "label": "Gráfico",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Ilustraciones",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/chart.svg"
+    },
+    {
+      "id": "Plot",
+      "number": 279,
+      "label": "PGFPlots",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Ilustraciones",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/plot.svg"
+    },
+    {
+      "id": "Screenshot",
+      "number": 280,
+      "label": "Captura",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Ilustraciones",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/screenshot.svg"
+    },
+    {
+      "id": "Model3D",
+      "number": 281,
+      "label": "Modelo 3D",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Ilustraciones",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/model3-d.svg"
+    },
+    {
+      "id": "Video",
+      "number": 282,
+      "label": "Vídeo en línea",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Multimedia",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/video.svg"
+    },
+    {
+      "id": "Link",
+      "number": 283,
+      "label": "Vínculo",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Vínculos",
+          "tone": "teal"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/link.svg"
+    },
+    {
+      "id": "Bookmark",
+      "number": 284,
+      "label": "Marcador",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Vínculos",
+          "tone": "teal"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/bookmark.svg"
+    },
+    {
+      "id": "CrossReference",
+      "number": 285,
+      "label": "Referencia cruzada",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Vínculos",
+          "tone": "teal"
+        },
+        {
+          "area": "References",
+          "group": "Títulos y referencias",
+          "tone": "violet"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/cross-reference.svg"
+    },
+    {
+      "id": "Header",
+      "number": 286,
+      "label": "Encabezado",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Encabezado y pie",
+          "tone": "amber"
+        }
+      ],
+      "tone": "amber",
+      "svg": "svg/header.svg"
+    },
+    {
+      "id": "Footer",
+      "number": 287,
+      "label": "Pie de página",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Encabezado y pie",
+          "tone": "amber"
+        }
+      ],
+      "tone": "amber",
+      "svg": "svg/footer.svg"
+    },
+    {
+      "id": "PageNumber",
+      "number": 288,
+      "label": "Número de página",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Encabezado y pie",
+          "tone": "amber"
+        }
+      ],
+      "tone": "amber",
+      "svg": "svg/page-number.svg"
+    },
+    {
+      "id": "TextBox",
+      "number": 289,
+      "label": "Cuadro de texto",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Texto",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/text-box.svg"
+    },
+    {
+      "id": "WordArt",
+      "number": 290,
+      "label": "WordArt",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Texto",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/word-art.svg"
+    },
+    {
+      "id": "Object",
+      "number": 291,
+      "label": "Objeto",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Texto",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/object.svg"
+    },
+    {
+      "id": "NewComment",
+      "number": 292,
+      "label": "Nuevo comentario",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Comentarios",
+          "tone": "amber"
+        },
+        {
+          "area": "Review",
+          "group": "Comentarios",
+          "tone": "amber"
+        }
+      ],
+      "tone": "amber",
+      "svg": "svg/new-comment.svg"
+    },
+    {
+      "id": "QuickParts",
+      "number": 293,
+      "label": "Partes rápidas",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Texto",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/quick-parts.svg"
+    },
+    {
+      "id": "DropCap",
+      "number": 294,
+      "label": "Letra capital",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Texto",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/drop-cap.svg"
+    },
+    {
+      "id": "SignatureLine",
+      "number": 295,
+      "label": "Línea de firma",
+      "area": "Insert",
+      "locations": [
+        {
+          "area": "Insert",
+          "group": "Texto",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/signature-line.svg"
+    },
+    {
+      "id": "ThemeColors",
+      "number": 296,
+      "label": "Colores",
+      "area": "Design",
+      "locations": [
+        {
+          "area": "Design",
+          "group": "Formato del documento",
+          "tone": "teal"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/theme-colors.svg"
+    },
+    {
+      "id": "ThemeFonts",
+      "number": 297,
+      "label": "Fuentes",
+      "area": "Design",
+      "locations": [
+        {
+          "area": "Design",
+          "group": "Formato del documento",
+          "tone": "teal"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/theme-fonts.svg"
+    },
+    {
+      "id": "ParagraphSpacing",
+      "number": 298,
+      "label": "Espaciado",
+      "area": "Design",
+      "locations": [
+        {
+          "area": "Design",
+          "group": "Formato del documento",
+          "tone": "teal"
+        },
+        {
+          "area": "Layout",
+          "group": "Párrafo",
+          "tone": "teal"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/paragraph-spacing.svg"
+    },
+    {
+      "id": "PageBorders",
+      "number": 299,
+      "label": "Bordes de página",
+      "area": "Design",
+      "locations": [
+        {
+          "area": "Design",
+          "group": "Fondo de página",
+          "tone": "amber"
+        }
+      ],
+      "tone": "amber",
+      "svg": "svg/page-borders.svg"
+    },
+    {
+      "id": "PaperSize",
+      "number": 300,
+      "label": "Tamaño de papel",
+      "area": "Layout",
+      "locations": [
+        {
+          "area": "Layout",
+          "group": "Configurar página",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/paper-size.svg"
+    },
+    {
+      "id": "Breaks",
+      "number": 301,
+      "label": "Saltos",
+      "area": "Layout",
+      "locations": [
+        {
+          "area": "Layout",
+          "group": "Configurar página",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/breaks.svg"
+    },
+    {
+      "id": "LineNumbers",
+      "number": 302,
+      "label": "Número de líneas",
+      "area": "Layout",
+      "locations": [
+        {
+          "area": "Layout",
+          "group": "Configurar página",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/line-numbers.svg"
+    },
+    {
+      "id": "Hyphenation",
+      "number": 303,
+      "label": "Guiones",
+      "area": "Layout",
+      "locations": [
+        {
+          "area": "Layout",
+          "group": "Configurar página",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/hyphenation.svg"
+    },
+    {
+      "id": "Indentation",
+      "number": 304,
+      "label": "Sangría",
+      "area": "Layout",
+      "locations": [
+        {
+          "area": "Layout",
+          "group": "Párrafo",
+          "tone": "teal"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/indentation.svg"
+    },
+    {
+      "id": "ObjectPosition",
+      "number": 305,
+      "label": "Posición",
+      "area": "Layout",
+      "locations": [
+        {
+          "area": "Layout",
+          "group": "Organizar",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/object-position.svg"
+    },
+    {
+      "id": "TextWrap",
+      "number": 306,
+      "label": "Ajustar texto",
+      "area": "Layout",
+      "locations": [
+        {
+          "area": "Layout",
+          "group": "Organizar",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/text-wrap.svg"
+    },
+    {
+      "id": "StackOrder",
+      "number": 307,
+      "label": "Capas",
+      "area": "Layout",
+      "locations": [
+        {
+          "area": "Layout",
+          "group": "Organizar",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/stack-order.svg"
+    },
+    {
+      "id": "AlignObjects",
+      "number": 308,
+      "label": "Alinear",
+      "area": "Layout",
+      "locations": [
+        {
+          "area": "Layout",
+          "group": "Organizar",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/align-objects.svg"
+    },
+    {
+      "id": "GroupObjects",
+      "number": 309,
+      "label": "Agrupar",
+      "area": "Layout",
+      "locations": [
+        {
+          "area": "Layout",
+          "group": "Organizar",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/group-objects.svg"
+    },
+    {
+      "id": "UpdateContents",
+      "number": 310,
+      "label": "Actualizar tabla",
+      "area": "References",
+      "locations": [
+        {
+          "area": "References",
+          "group": "Contenido",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/update-contents.svg"
+    },
+    {
+      "id": "Endnote",
+      "number": 311,
+      "label": "Nota al final",
+      "area": "References",
+      "locations": [
+        {
+          "area": "References",
+          "group": "Notas",
+          "tone": "amber"
+        }
+      ],
+      "tone": "amber",
+      "svg": "svg/endnote.svg"
+    },
+    {
+      "id": "NavigateNotes",
+      "number": 312,
+      "label": "Ir a nota",
+      "area": "References",
+      "locations": [
+        {
+          "area": "References",
+          "group": "Notas",
+          "tone": "amber"
+        }
+      ],
+      "tone": "amber",
+      "svg": "svg/navigate-notes.svg"
+    },
+    {
+      "id": "Sources",
+      "number": 313,
+      "label": "Administrar fuentes",
+      "area": "References",
+      "locations": [
+        {
+          "area": "References",
+          "group": "Citas y bibliografía",
+          "tone": "teal"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/sources.svg"
+    },
+    {
+      "id": "CitationStyle",
+      "number": 314,
+      "label": "Estilo de cita",
+      "area": "References",
+      "locations": [
+        {
+          "area": "References",
+          "group": "Citas y bibliografía",
+          "tone": "teal"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/citation-style.svg"
+    },
+    {
+      "id": "BibliographyList",
+      "number": 315,
+      "label": "Bibliografía",
+      "area": "References",
+      "locations": [
+        {
+          "area": "References",
+          "group": "Citas y bibliografía",
+          "tone": "teal"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/bibliography-list.svg"
+    },
+    {
+      "id": "InsertCaption",
+      "number": 316,
+      "label": "Insertar título",
+      "area": "References",
+      "locations": [
+        {
+          "area": "References",
+          "group": "Títulos y referencias",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/insert-caption.svg"
+    },
+    {
+      "id": "IndexEntry",
+      "number": 317,
+      "label": "Marcar entrada",
+      "area": "References",
+      "locations": [
+        {
+          "area": "References",
+          "group": "Índice",
+          "tone": "amber"
+        }
+      ],
+      "tone": "amber",
+      "svg": "svg/index-entry.svg"
+    },
+    {
+      "id": "InsertIndex",
+      "number": 318,
+      "label": "Insertar índice",
+      "area": "References",
+      "locations": [
+        {
+          "area": "References",
+          "group": "Índice",
+          "tone": "amber"
+        }
+      ],
+      "tone": "amber",
+      "svg": "svg/insert-index.svg"
+    },
+    {
+      "id": "ReadAloud",
+      "number": 319,
+      "label": "Leer en voz alta",
+      "area": "Review",
+      "locations": [
+        {
+          "area": "Review",
+          "group": "Accesibilidad",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/read-aloud.svg"
+    },
+    {
+      "id": "Accessibility",
+      "number": 320,
+      "label": "Accesibilidad",
+      "area": "Review",
+      "locations": [
+        {
+          "area": "Review",
+          "group": "Accesibilidad",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/accessibility.svg"
+    },
+    {
+      "id": "Language",
+      "number": 321,
+      "label": "Idioma",
+      "area": "Review",
+      "locations": [
+        {
+          "area": "Review",
+          "group": "Idioma",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/language.svg"
+    },
+    {
+      "id": "Translate",
+      "number": 322,
+      "label": "Traducir",
+      "area": "Review",
+      "locations": [
+        {
+          "area": "Review",
+          "group": "Idioma",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/translate.svg"
+    },
+    {
+      "id": "ReviewComments",
+      "number": 323,
+      "label": "Ver comentarios",
+      "area": "Review",
+      "locations": [
+        {
+          "area": "Review",
+          "group": "Comentarios",
+          "tone": "amber"
+        }
+      ],
+      "tone": "amber",
+      "svg": "svg/review-comments.svg"
+    },
+    {
+      "id": "ShowMarkup",
+      "number": 324,
+      "label": "Mostrar marcas",
+      "area": "Review",
+      "locations": [
+        {
+          "area": "Review",
+          "group": "Seguimiento",
+          "tone": "rose"
+        }
+      ],
+      "tone": "rose",
+      "svg": "svg/show-markup.svg"
+    },
+    {
+      "id": "ReviewChanges",
+      "number": 325,
+      "label": "Revisar cambios",
+      "area": "Review",
+      "locations": [
+        {
+          "area": "Review",
+          "group": "Seguimiento",
+          "tone": "rose"
+        }
+      ],
+      "tone": "rose",
+      "svg": "svg/review-changes.svg"
+    },
+    {
+      "id": "CompareDocuments",
+      "number": 326,
+      "label": "Comparar",
+      "area": "Review",
+      "locations": [
+        {
+          "area": "Review",
+          "group": "Comparar y proteger",
+          "tone": "amber"
+        }
+      ],
+      "tone": "amber",
+      "svg": "svg/compare-documents.svg"
+    },
+    {
+      "id": "ProtectDocument",
+      "number": 327,
+      "label": "Restringir edición",
+      "area": "Review",
+      "locations": [
+        {
+          "area": "Review",
+          "group": "Comparar y proteger",
+          "tone": "amber"
+        }
+      ],
+      "tone": "amber",
+      "svg": "svg/protect-document.svg"
+    },
+    {
+      "id": "ReadView",
+      "number": 328,
+      "label": "Lectura",
+      "area": "View",
+      "locations": [
+        {
+          "area": "View",
+          "group": "Vistas",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/read-view.svg"
+    },
+    {
+      "id": "OutlineView",
+      "number": 329,
+      "label": "Esquema",
+      "area": "View",
+      "locations": [
+        {
+          "area": "View",
+          "group": "Vistas",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/outline-view.svg"
+    },
+    {
+      "id": "FocusView",
+      "number": 330,
+      "label": "Concentración",
+      "area": "View",
+      "locations": [
+        {
+          "area": "View",
+          "group": "Vistas",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/focus-view.svg"
+    },
+    {
+      "id": "PageMovement",
+      "number": 331,
+      "label": "Desplazamiento",
+      "area": "View",
+      "locations": [
+        {
+          "area": "View",
+          "group": "Páginas",
+          "tone": "teal"
+        }
+      ],
+      "tone": "teal",
+      "svg": "svg/page-movement.svg"
+    },
+    {
+      "id": "Gridlines",
+      "number": 332,
+      "label": "Cuadrícula",
+      "area": "View",
+      "locations": [
+        {
+          "area": "View",
+          "group": "Mostrar",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/gridlines.svg"
+    },
+    {
+      "id": "ZoomMenu",
+      "number": 333,
+      "label": "Zoom",
+      "area": "View",
+      "locations": [
+        {
+          "area": "View",
+          "group": "Zoom",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/zoom-menu.svg"
+    },
+    {
+      "id": "SplitViewCommand",
+      "number": 334,
+      "label": "Dividir vista",
+      "area": "View",
+      "locations": [
+        {
+          "area": "View",
+          "group": "Ventana",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/split-view-command.svg"
+    },
+    {
+      "id": "DateShort",
+      "number": 335,
+      "label": "Fecha corta",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Dates",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/date-short.svg"
+    },
+    {
+      "id": "DateLong",
+      "number": 336,
+      "label": "Fecha larga",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Dates",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/date-long.svg"
+    },
+    {
+      "id": "DateIso",
+      "number": 337,
+      "label": "Fecha ISO (AAAA-MM-DD)",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Dates",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/date-iso.svg"
+    },
+    {
+      "id": "TimeLocal",
+      "number": 338,
+      "label": "Hora local",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Dates",
+          "tone": "blue"
+        }
+      ],
+      "tone": "blue",
+      "svg": "svg/time-local.svg"
+    },
+    {
+      "id": "SymbolCopyright",
+      "number": 339,
+      "label": "Derechos de autor",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-copyright.svg"
+    },
+    {
+      "id": "SymbolSection",
+      "number": 340,
+      "label": "Sección",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-section.svg"
+    },
+    {
+      "id": "SymbolPlusMinus",
+      "number": 341,
+      "label": "Más o menos",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-plus-minus.svg"
+    },
+    {
+      "id": "SymbolTimes",
+      "number": 342,
+      "label": "Multiplicación",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-times.svg"
+    },
+    {
+      "id": "SymbolAlpha",
+      "number": 343,
+      "label": "Alfa",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-alpha.svg"
+    },
+    {
+      "id": "SymbolPi",
+      "number": 344,
+      "label": "Pi",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-pi.svg"
+    },
+    {
+      "id": "SymbolInfinity",
+      "number": 345,
+      "label": "Infinito",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-infinity.svg"
+    },
+    {
+      "id": "SymbolBeta",
+      "number": 346,
+      "label": "Beta",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-beta.svg"
+    },
+    {
+      "id": "SymbolDelta",
+      "number": 347,
+      "label": "Delta",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-delta.svg"
+    },
+    {
+      "id": "SymbolLambda",
+      "number": 348,
+      "label": "Lambda",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-lambda.svg"
+    },
+    {
+      "id": "SymbolOmega",
+      "number": 349,
+      "label": "Omega",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-omega.svg"
+    },
+    {
+      "id": "SymbolDegrees",
+      "number": 350,
+      "label": "Grados",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-degrees.svg"
+    },
+    {
+      "id": "SymbolLessEqual",
+      "number": 351,
+      "label": "Menor o igual",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-less-equal.svg"
+    },
+    {
+      "id": "SymbolGreaterEqual",
+      "number": 352,
+      "label": "Mayor o igual",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-greater-equal.svg"
+    },
+    {
+      "id": "SymbolNotEqual",
+      "number": 353,
+      "label": "Distinto de",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-not-equal.svg"
+    },
+    {
+      "id": "SymbolApproximate",
+      "number": 354,
+      "label": "Aproximadamente igual",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-approximate.svg"
+    },
+    {
+      "id": "SymbolSquareRoot",
+      "number": 355,
+      "label": "Raíz cuadrada",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-square-root.svg"
+    },
+    {
+      "id": "SymbolBullet",
+      "number": 356,
+      "label": "Viñeta",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-bullet.svg"
+    },
+    {
+      "id": "SymbolEllipsis",
+      "number": 357,
+      "label": "Puntos suspensivos",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-ellipsis.svg"
+    },
+    {
+      "id": "SymbolEmDash",
+      "number": 358,
+      "label": "Raya",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-em-dash.svg"
+    },
+    {
+      "id": "SymbolRegistered",
+      "number": 359,
+      "label": "Marca registrada",
+      "area": "menu",
+      "locations": [
+        {
+          "area": "menu",
+          "group": "Symbols",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/symbol-registered.svg"
+    },
+    {
+      "id": "AcademicSample",
+      "number": 360,
+      "label": "Académico",
+      "area": "Design",
+      "locations": [
+        {
+          "area": "Design",
+          "group": "Temas",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/academic-sample.svg"
+    },
+    {
+      "id": "ModernSample",
+      "number": 361,
+      "label": "Moderno",
+      "area": "Design",
+      "locations": [
+        {
+          "area": "Design",
+          "group": "Temas",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/modern-sample.svg"
+    },
+    {
+      "id": "ThesisSample",
+      "number": 362,
+      "label": "Tesis",
+      "area": "Design",
+      "locations": [
+        {
+          "area": "Design",
+          "group": "Temas",
+          "tone": "violet"
+        }
+      ],
+      "tone": "violet",
+      "svg": "svg/thesis-sample.svg"
+    },
+    {
+      "id": "ExpandRibbon",
+      "number": null,
+      "label": "Expandir cinta",
+      "area": "frame",
+      "locations": [],
+      "tone": "blue",
+      "svg": "svg/expand-ribbon.svg",
+      "variantOf": "Fold"
+    }
+  ],
+  "menus": {
+    "Symbols": [
+      {
+        "label": "Más o menos",
+        "id": "SymbolPlusMinus"
+      },
+      {
+        "label": "Multiplicación",
+        "id": "SymbolTimes"
+      },
+      {
+        "label": "Menor o igual",
+        "id": "SymbolLessEqual"
+      },
+      {
+        "label": "Mayor o igual",
+        "id": "SymbolGreaterEqual"
+      },
+      {
+        "label": "Distinto de",
+        "id": "SymbolNotEqual"
+      },
+      {
+        "label": "Aproximadamente igual",
+        "id": "SymbolApproximate"
+      },
+      {
+        "label": "Raíz cuadrada",
+        "id": "SymbolSquareRoot"
+      },
+      {
+        "label": "Infinito",
+        "id": "SymbolInfinity"
+      },
+      {
+        "label": "Grados",
+        "id": "SymbolDegrees"
+      },
+      {
+        "label": "Alfa",
+        "id": "SymbolAlpha"
+      },
+      {
+        "label": "Beta",
+        "id": "SymbolBeta"
+      },
+      {
+        "label": "Delta",
+        "id": "SymbolDelta"
+      },
+      {
+        "label": "Lambda",
+        "id": "SymbolLambda"
+      },
+      {
+        "label": "Pi",
+        "id": "SymbolPi"
+      },
+      {
+        "label": "Omega",
+        "id": "SymbolOmega"
+      },
+      {
+        "label": "Derechos de autor",
+        "id": "SymbolCopyright"
+      },
+      {
+        "label": "Marca registrada",
+        "id": "SymbolRegistered"
+      },
+      {
+        "label": "Sección",
+        "id": "SymbolSection"
+      },
+      {
+        "label": "Viñeta",
+        "id": "SymbolBullet"
+      },
+      {
+        "label": "Puntos suspensivos",
+        "id": "SymbolEllipsis"
+      },
+      {
+        "label": "Raya",
+        "id": "SymbolEmDash"
+      }
+    ],
+    "Dates": [
+      {
+        "label": "Fecha corta",
+        "id": "DateShort"
+      },
+      {
+        "label": "Fecha larga",
+        "id": "DateLong"
+      },
+      {
+        "label": "Fecha ISO (AAAA-MM-DD)",
+        "id": "DateIso"
+      },
+      {
+        "label": "Hora local",
+        "id": "TimeLocal"
+      }
+    ],
+    "ZoomChoices": [
+      {
+        "label": "100 %",
+        "id": "ZoomActual"
+      },
+      {
+        "label": "Ajustar página",
+        "id": "FitPage"
+      },
+      {
+        "label": "Ajustar ancho",
+        "id": "FitWidth"
+      }
+    ],
+    "Pictures": [
+      {
+        "label": "Desde este equipo",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Desde los recursos del proyecto",
+        "id": "NoCommand"
+      }
+    ],
+    "TableOptions": [
+      {
+        "label": "Insertar tabla",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Dibujar tabla",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Convertir texto en tabla",
+        "id": "NoCommand"
+      }
+    ],
+    "ShapeOptions": [
+      {
+        "label": "Líneas",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Rectángulos",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Formas básicas",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Flechas",
+        "id": "NoCommand"
+      }
+    ],
+    "Headers": [
+      {
+        "label": "Editar encabezado",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Quitar encabezado",
+        "id": "NoCommand"
+      }
+    ],
+    "Footers": [
+      {
+        "label": "Editar pie de página",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Quitar pie de página",
+        "id": "NoCommand"
+      }
+    ],
+    "PageNumbers": [
+      {
+        "label": "Principio de página",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Final de página",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Formato de numeración",
+        "id": "NoCommand"
+      }
+    ],
+    "Equations": [
+      {
+        "label": "Insertar ecuación",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Fracciones",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Subíndices y superíndices",
+        "id": "NoCommand"
+      }
+    ],
+    "Themes": [
+      {
+        "label": "Académico clásico",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Moderno Sans",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Tesis formal",
+        "id": "NoCommand"
+      }
+    ],
+    "ColorThemes": [
+      {
+        "label": "Paleta del documento",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Personalizar colores",
+        "id": "NoCommand"
+      }
+    ],
+    "FontThemes": [
+      {
+        "label": "Fuentes de títulos y cuerpo",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Personalizar fuentes",
+        "id": "NoCommand"
+      }
+    ],
+    "SpacingOptions": [
+      {
+        "label": "Compacto",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Normal",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Amplio",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Espaciado personalizado",
+        "id": "NoCommand"
+      }
+    ],
+    "Watermarks": [
+      {
+        "label": "Borrador",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Personalizar marca de agua",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Quitar marca de agua",
+        "id": "NoCommand"
+      }
+    ],
+    "PageColors": [
+      {
+        "label": "Sin color",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Color del tema",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Personalizar color",
+        "id": "NoCommand"
+      }
+    ],
+    "MarginOptions": [
+      {
+        "label": "Normal",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Estrecho",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Ancho",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Márgenes personalizados",
+        "id": "NoCommand"
+      }
+    ],
+    "Orientations": [
+      {
+        "label": "Vertical",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Horizontal",
+        "id": "NoCommand"
+      }
+    ],
+    "ColumnOptions": [
+      {
+        "label": "Una",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Dos",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Tres",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Más columnas",
+        "id": "NoCommand"
+      }
+    ],
+    "PaperSizes": [
+      {
+        "label": "A4",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Carta",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Tamaño personalizado",
+        "id": "NoCommand"
+      }
+    ],
+    "BreakOptions": [
+      {
+        "label": "Nuevo párrafo",
+        "id": "Paragraph"
+      },
+      {
+        "label": "Salto de página",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Salto de columna",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Salto de sección",
+        "id": "NoCommand"
+      }
+    ],
+    "WrapOptions": [
+      {
+        "label": "En línea con el texto",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Cuadrado",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Estrecho",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Arriba y abajo",
+        "id": "NoCommand"
+      }
+    ],
+    "LayerOptions": [
+      {
+        "label": "Traer al frente",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Enviar al fondo",
+        "id": "NoCommand"
+      }
+    ],
+    "ContentsOptions": [
+      {
+        "label": "Insertar tabla automática",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Actualizar tabla",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Quitar tabla de contenido",
+        "id": "NoCommand"
+      }
+    ],
+    "CitationOptions": [
+      {
+        "label": "Buscar cita del proyecto",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Agregar una fuente",
+        "id": "NoCommand"
+      }
+    ],
+    "CitationStyles": [
+      {
+        "label": "APA",
+        "id": "NoCommand"
+      },
+      {
+        "label": "IEEE",
+        "id": "NoCommand"
+      },
+      {
+        "label": "BibTeX",
+        "id": "NoCommand"
+      }
+    ],
+    "NoteOptions": [
+      {
+        "label": "Nota anterior",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Nota siguiente",
+        "id": "NoCommand"
+      }
+    ],
+    "LanguageOptions": [
+      {
+        "label": "Idioma del documento",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Idioma de la selección",
+        "id": "NoCommand"
+      }
+    ],
+    "MarkupOptions": [
+      {
+        "label": "Todas las marcas",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Marcado sencillo",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Ocultar marcas",
+        "id": "NoCommand"
+      }
+    ],
+    "TrackOptions": [
+      {
+        "label": "Activar control de cambios",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Desactivar control de cambios",
+        "id": "NoCommand"
+      }
+    ],
+    "RevisionOptions": [
+      {
+        "label": "Aceptar cambio",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Rechazar cambio",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Cambio siguiente",
+        "id": "NoCommand"
+      }
+    ],
+    "MovementOptions": [
+      {
+        "label": "Vertical",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Paralelo",
+        "id": "NoCommand"
+      }
+    ],
+    "CoverOptions": [
+      {
+        "label": "Portada académica",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Portada sencilla",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Quitar portada",
+        "id": "NoCommand"
+      }
+    ],
+    "IconOptions": [
+      {
+        "label": "Buscar iconos",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Desde un archivo SVG",
+        "id": "NoCommand"
+      }
+    ],
+    "ModelOptions": [
+      {
+        "label": "Desde un archivo",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Quitar modelo",
+        "id": "NoCommand"
+      }
+    ],
+    "CaptureOptions": [
+      {
+        "label": "Capturar ventana",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Recorte de pantalla",
+        "id": "NoCommand"
+      }
+    ],
+    "LinkOptions": [
+      {
+        "label": "Insertar vínculo",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Quitar vínculo",
+        "id": "NoCommand"
+      }
+    ],
+    "TextBoxOptions": [
+      {
+        "label": "Cuadro de texto sencillo",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Dibujar cuadro de texto",
+        "id": "NoCommand"
+      }
+    ],
+    "QuickPartOptions": [
+      {
+        "label": "Propiedad del documento",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Campo",
+        "id": "NoCommand"
+      }
+    ],
+    "DropCapOptions": [
+      {
+        "label": "Sin letra capital",
+        "id": "NoCommand"
+      },
+      {
+        "label": "En el texto",
+        "id": "NoCommand"
+      },
+      {
+        "label": "En el margen",
+        "id": "NoCommand"
+      }
+    ],
+    "LineNumberOptions": [
+      {
+        "label": "Ninguna",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Continua",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Reiniciar en cada página",
+        "id": "NoCommand"
+      }
+    ],
+    "HyphenationOptions": [
+      {
+        "label": "Ninguno",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Automático",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Manual",
+        "id": "NoCommand"
+      }
+    ],
+    "CommentOptions": [
+      {
+        "label": "Mostrar comentarios",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Comentario anterior",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Comentario siguiente",
+        "id": "NoCommand"
+      }
+    ],
+    "CompareOptions": [
+      {
+        "label": "Comparar documentos",
+        "id": "NoCommand"
+      },
+      {
+        "label": "Combinar revisiones",
+        "id": "NoCommand"
+      }
+    ]
+  }
+}

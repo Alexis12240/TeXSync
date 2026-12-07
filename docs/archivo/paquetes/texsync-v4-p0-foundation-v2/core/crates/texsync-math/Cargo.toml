@@ -1,0 +1,24 @@
+# Copyright 2026 TeXSync Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "texsync-math"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Bidirectional LaTeX <-> MathAst <-> Office Math (OMML) engine for TeXSync v4"
+keywords = ["latex", "omml", "math", "ooxml", "ast"]
+categories = ["parsing", "text-processing"]
+
+[features]
+default = []
+# Enables the optional adapter bridge for external tex2word-math backends.
+tex2word-math = []
+
+[dependencies]
+# Zero mandatory external dependencies (pure Rust std).
+
+[lints]
+workspace = true
