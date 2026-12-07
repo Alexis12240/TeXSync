@@ -13,6 +13,7 @@ namespace TeXSync.App;
 public sealed partial class MainWindow : Window
 {
     private static readonly FilePickerFileType WordFiles = new("Documento de Word") { Patterns = ["*.docx"] };
+    private static readonly FilePickerFileType ImageFiles = new("Imagen") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.tif", "*.tiff"] };
 
     private string _name = string.Empty;
 
@@ -21,6 +22,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         OpenButton.Click += OnOpen;
         SaveButton.Click += OnSave;
+        ImageButton.Click += OnInsertImage;
         Pages.DocumentChanged += (_, _) => ShowStatus();
     }
 
@@ -83,11 +85,33 @@ public sealed partial class MainWindow : Window
         Status.Text = $"Guardado: {file.Name}";
     }
 
+    private async void OnInsertImage(object? sender, RoutedEventArgs e)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Insertar imagen",
+            FileTypeFilter = [ImageFiles],
+        });
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        await using var stream = await files[0].OpenReadAsync();
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer);
+        if (!Pages.InsertImage(buffer.ToArray(), files[0].Name))
+        {
+            Status.Text = $"No se pudo leer la imagen {files[0].Name}.";
+        }
+    }
+
     private void Show(Document document, string name)
     {
         _name = name;
         Pages.Document = document;
         SaveButton.IsEnabled = true;
+        ImageButton.IsEnabled = true;
         ShowStatus();
         Pages.Focus();
     }

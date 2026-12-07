@@ -28,6 +28,26 @@ public sealed class DocumentEditorTests
     }
 
     [Fact]
+    public void An_inserted_image_appears_on_the_page_fits_the_column_and_undoes()
+    {
+        var editor = Open();
+        var original = editor.Document;
+        var png = original.Resources.Find(original.Resources.Ids.First())!.Bytes.ToArray();
+
+        Assert.False(editor.InsertImage([1, 2, 3], "image/png", "png"));
+        Assert.True(editor.InsertImage(png, "image/png", "png"));
+
+        var image = Assert.Single(editor.Document.Blocks[0] is Paragraph p ? p.Inlines.OfType<Image>() : []);
+        Assert.StartsWith("new/", image.ResourceId, StringComparison.Ordinal);
+        Assert.True(Units.Dip(image.Width) <= editor.Pages[0].Content.Width);
+        Assert.Contains(editor.Pages[0].Items.OfType<ImagePrimitive>(), i => i.Source == image && i.Bitmap is not null);
+        Assert.Equal(new TextPosition(BlockPath.Top(0), 0), editor.Caret);
+
+        editor.Undo();
+        Assert.Same(original, editor.Document);
+    }
+
+    [Fact]
     public void Typing_is_one_undo_step_and_redo_brings_it_back()
     {
         var editor = Open();

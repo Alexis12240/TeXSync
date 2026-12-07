@@ -100,6 +100,26 @@ public sealed class DocumentView : UserControl
 
     public void Redo() => _editor?.Redo();
 
+    /// <summary>
+    /// Inserta en el cursor la imagen de un archivo (PNG, JPEG, GIF, BMP o TIFF). Devuelve <c>false</c> si no
+    /// hay documento o el archivo no es una imagen legible.
+    /// </summary>
+    public bool InsertImage(byte[] bytes, string fileName)
+    {
+        var extension = Path.GetExtension(fileName).TrimStart('.').ToLowerInvariant();
+        var contentType = extension switch
+        {
+            "jpg" or "jpeg" => "image/jpeg",
+            "gif" => "image/gif",
+            "bmp" => "image/bmp",
+            "tif" or "tiff" => "image/tiff",
+            _ => "image/png",
+        };
+        var inserted = _editor?.InsertImage(bytes, contentType, extension.Length == 0 ? "png" : extension) ?? false;
+        Focus();
+        return inserted;
+    }
+
     /// <summary>Activa o desactiva un formato en la selección.</summary>
     public void ToggleFormat(FormatToggle format) => _editor?.ToggleFormat(format);
 

@@ -31,6 +31,12 @@ internal sealed class DocxWriter
     /// <summary>Último <c>w:id</c> asignado a una copia; empieza en el mayor del documento original.</summary>
     private long? _nextId;
 
+    /// <summary>Último <c>wp:docPr/@id</c> asignado a una imagen insertada.</summary>
+    private long? _nextDrawingId;
+
+    private NewMedia _media = null!;
+    private ResourceSet _resources = ResourceSet.Empty;
+
     private DocxWriter(DocxSource source, TextWriter output)
     {
         _source = source;
@@ -51,7 +57,13 @@ internal sealed class DocxWriter
         }
 
         using var input = new ZipArchive(new MemoryStream(source.Package, writable: false), ZipArchiveMode.Read);
+        var media = NewMedia.Read(input, source.DocumentPartName);
+        var xml = new StringWriter(new StringBuilder(source.Xml.Length + 1024), CultureInfo.InvariantCulture);
+        new DocxWriter(source, xml) { _media = media, _resources = document.Resources }.WriteDocument(document);
+        var main = DocxRepair.Text(source.DocumentPartName, xml.ToString());
+
         using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
+        var hasRelationships = false;
         foreach (var entry in input.Entries)
         {
             var copy = zip.CreateEntry(entry.FullName, CompressionLevel.Optimal);
@@ -59,10 +71,17 @@ internal sealed class DocxWriter
             using var target = copy.Open();
             if (entry.FullName == source.DocumentPartName)
             {
-                var xml = new StringWriter(new StringBuilder(source.Xml.Length + 1024), CultureInfo.InvariantCulture);
-                new DocxWriter(source, xml).WriteDocument(document);
                 using var writer = new StreamWriter(target, new UTF8Encoding(source.HadBom), bufferSize: 1 << 16);
-                writer.Write(DocxRepair.Text(entry.FullName, xml.ToString()));
+                writer.Write(main);
+            }
+            else if (!media.IsEmpty && entry.FullName.Equals(media.RelationshipsPart, StringComparison.OrdinalIgnoreCase))
+            {
+                hasRelationships = true;
+                WriteText(target, media.Relationships(PackageIndex.ReadText(input, entry)));
+            }
+            else if (!media.IsEmpty && entry.FullName == "[Content_Types].xml")
+            {
+                WriteText(target, media.ContentTypes(PackageIndex.ReadText(input, entry)));
             }
             else
             {
@@ -70,6 +89,23 @@ internal sealed class DocxWriter
                 target.Write(DocxRepair.Part(entry.FullName, PackageIndex.ReadBytes(input, entry)));
             }
         }
+
+        if (!media.IsEmpty)
+        {
+            if (!hasRelationships)
+            {
+                using var target = zip.CreateEntry(media.RelationshipsPart, CompressionLevel.Optimal).Open();
+                WriteText(target, media.Relationships(null));
+            }
+
+            media.WriteParts(zip);
+        }
+    }
+
+    private static void WriteText(Stream target, string text)
+    {
+        using var writer = new StreamWriter(target, new UTF8Encoding(false));
+        writer.Write(text);
     }
 
     private static bool IsUntouched(Document document, DocxSource source)
@@ -358,11 +394,36 @@ internal sealed class DocxWriter
     {
         if (image.Origin is not { } origin || FragmentOf(origin) is not { Inner: { } drawing, Snapshot: Image before } fragment)
         {
-            throw new NotSupportedException("Insertar imágenes nuevas aún no se admite; sí cambiar el tamaño y la posición de las existentes.");
+            WriteNewImage(image);
+            return;
         }
 
         var patched = Drawings.Patch(_source.Slice(drawing).ToString(), fragment.Scope!, before, image);
         WriteSpan(_written.Add(origin.Key) ? fragment.Whole : fragment.Open.Start..fragment.Whole.End, (drawing, patched));
+    }
+
+    /// <summary>Imagen insertada: un fragmento de texto nuevo con su <c>w:drawing</c> generado y su relación.</summary>
+    private void WriteNewImage(Image image)
+    {
+        var resource = _resources.Find(image.ResourceId)
+            ?? throw new InvalidOperationException($"La imagen apunta a un recurso que no existe: {image.ResourceId}.");
+        var relationship = _media.RelationshipFor(image.ResourceId, resource);
+        _nextDrawingId ??= DocPrIds().DefaultIfEmpty(0).Max();
+        var id = ++_nextDrawingId;
+        var name = Path.GetFileName(image.ResourceId);
+        _out.Write($"<{Tag("r")}><{Tag("drawing")}>{Drawings.Create(image, relationship, id.Value, name)}</{Tag("drawing")}></{Tag("r")}>");
+    }
+
+    /// <summary>Identificadores <c>wp:docPr/@id</c> del documento original (deben ser únicos).</summary>
+    private IEnumerable<long> DocPrIds()
+    {
+        foreach (Match match in Regex.Matches(_source.Xml, "docPr\\b[^>]*?\\sid=\"(\\d+)\"", RegexOptions.CultureInvariant))
+        {
+            if (long.TryParse(match.Groups[1].ValueSpan, CultureInfo.InvariantCulture, out var id))
+            {
+                yield return id;
+            }
+        }
     }
 
     private void WriteTable(Table table)

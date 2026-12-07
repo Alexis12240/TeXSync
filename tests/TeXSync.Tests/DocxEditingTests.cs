@@ -250,6 +250,38 @@ public sealed class DocxEditingTests
         Assert.Equal(0, SchemaErrors(split));
     }
 
+    [Fact]
+    public void Inserted_images_get_their_own_part_relationship_and_drawing()
+    {
+        var document = Load(Features);
+        var png = document.Resources.Find(document.Resources.Ids.First())!;
+        var (resources, id) = document.Resources.Add(new Model.Resource("image/png", png.Bytes.ToArray()), "png");
+        document = document with { Resources = resources };
+        var inline = new Image(id, Length.FromInches(1), Length.FromInches(0.5));
+        var floating = new Image(id, Length.FromInches(2), Length.FromInches(1),
+            new FloatingPlacement(AnchorFrame.Margin, null, PositionAlignment.End, AnchorFrame.Paragraph, Length.FromInches(0.25), PositionAlignment.None, TextWrap.Square));
+
+        document = document.InsertInline(Find(document, "Texto normal"), inline).Document;
+        document = document.InsertInline(Find(document, "negritas") with { Offset = Find(document, "negritas").Offset + 3 }, floating).Document;
+        var bytes = Save(document);
+        var reloaded = Load(bytes);
+
+        var images = reloaded.Paragraphs().Select(reloaded.ParagraphAt).SelectMany(p => p.Inlines).OfType<Image>().ToList();
+        var inserted = images.Where(i => i.ResourceId.Contains("texsync", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, inserted.Count);
+        Assert.Equal(inline.Width, inserted[0].Width);
+        Assert.Equal(floating.Floating, inserted[1].Floating);
+        Assert.Equal(png.Bytes.ToArray(), reloaded.Resources.Find(inserted[0].ResourceId)!.Bytes.ToArray());
+        Assert.Equal(document.PlainText, reloaded.PlainText);
+        Assert.Contains("negritas", reloaded.PlainText, StringComparison.Ordinal);
+        Assert.Equal(0, SchemaErrors(bytes));
+        using var package = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(new MemoryStream(bytes), false);
+        Assert.Empty(new DocumentFormat.OpenXml.Validation.OpenXmlValidator().Validate(package, TestContext.Current.CancellationToken));
+
+        // Al volver a guardar sin cambios, el archivo queda igual.
+        Assert.Equal(bytes, Save(reloaded));
+    }
+
     private static TextPosition Find(Document document, string text)
     {
         foreach (var path in document.Paragraphs())

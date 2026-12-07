@@ -85,6 +85,39 @@ internal sealed class DocumentEditor
 
     public void Enter() => Edit(null, (document, at) => document.SplitParagraph(at));
 
+    /// <summary>
+    /// Inserta una imagen en línea en el cursor (sustituye la selección). Su tamaño es el natural según su
+    /// resolución, reducido si no cabe en el ancho de la columna. Devuelve <c>false</c> si no es una imagen legible.
+    /// </summary>
+    public bool InsertImage(byte[] bytes, string contentType, string extension)
+    {
+        if (Caret is null)
+        {
+            return false;
+        }
+
+        Size size;
+        try
+        {
+            using var bitmap = new Avalonia.Media.Imaging.Bitmap(new MemoryStream(bytes, writable: false));
+            var dpi = bitmap.Dpi.X > 1 ? bitmap.Dpi : new Vector(Units.DipPerInch, Units.DipPerInch);
+            size = new Size(bitmap.PixelSize.Width * Units.DipPerInch / dpi.X, bitmap.PixelSize.Height * Units.DipPerInch / dpi.Y);
+        }
+#pragma warning disable CA1031 // Cualquier archivo que no se pueda decodificar no es una imagen insertable.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            return false;
+        }
+
+        var column = Pages.IsEmpty ? 6.5 * Units.DipPerInch : Pages[0].Content.Width;
+        var scale = Math.Min(1, column / Math.Max(size.Width, 1));
+        var (resources, id) = Document.Resources.Add(new Resource(contentType, bytes), extension);
+        var image = new Image(id, Length.FromInches(size.Width * scale / Units.DipPerInch), Length.FromInches(size.Height * scale / Units.DipPerInch));
+        Edit(null, (document, at) => (document with { Resources = resources }).InsertInline(at, image));
+        return true;
+    }
+
     public void Backspace()
     {
         if (SelectedImage is not null)

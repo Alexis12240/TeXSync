@@ -1,0 +1,172 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using System.Xml;
+using TeXSync.Model;
+
+namespace TeXSync.Formats.Docx;
+
+/// <summary>
+/// Imágenes que el documento usa y que no tienen relación en la parte principal (insertadas o copiadas).
+/// Asigna sus relaciones y partes nuevas, y al final completa las relaciones y los tipos de contenido
+/// añadiendo solo las entradas que faltan.
+/// </summary>
+internal sealed class NewMedia
+{
+    private const string ImageRelationship = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
+    private const string RelationshipsNamespace = "http://schemas.openxmlformats.org/package/2006/relationships";
+
+    private static readonly XmlReaderSettings Settings = new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+
+    private readonly Dictionary<string, string> _byTarget = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _entries;
+    private readonly string _folder;
+    private readonly List<(string Id, string Part, Resource Resource)> _added = [];
+
+    private NewMedia(string mainPart, HashSet<string> entries)
+    {
+        _entries = entries;
+        _folder = Path.GetDirectoryName(mainPart)?.Replace('\\', '/') ?? string.Empty;
+        RelationshipsPart = (_folder.Length == 0 ? string.Empty : _folder + "/") + "_rels/" + Path.GetFileName(mainPart) + ".rels";
+    }
+
+    /// <summary>Parte de relaciones de la parte principal (<c>word/_rels/document.xml.rels</c>).</summary>
+    public string RelationshipsPart { get; }
+
+    public bool IsEmpty => _added.Count == 0;
+
+    public static NewMedia Read(ZipArchive zip, string mainPart)
+    {
+        var media = new NewMedia(mainPart, [.. zip.Entries.Select(e => e.FullName)]);
+        if (PackageIndex.Entry(zip, media.RelationshipsPart) is { } entry)
+        {
+            using var reader = XmlReader.Create(entry.Open(), Settings);
+            while (reader.Read())
+            {
+                if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "Relationship" && reader.GetAttribute("Id") is { } id)
+                {
+                    media._ids.Add(id);
+                    if (reader.GetAttribute("TargetMode") is not "External" && reader.GetAttribute("Type") == ImageRelationship
+                        && reader.GetAttribute("Target") is { } target)
+                    {
+                        media._byTarget.TryAdd(media.Resolve(target), id);
+                    }
+                }
+            }
+        }
+
+        return media;
+    }
+
+    /// <summary>Relación de imagen hacia un recurso: la existente si ya es una parte del paquete o una nueva.</summary>
+    public string RelationshipFor(string resourceId, Resource resource)
+    {
+        if (_byTarget.TryGetValue(resourceId, out var id))
+        {
+            return id;
+        }
+
+        var extension = Extension(resourceId, resource.ContentType);
+        var n = 1;
+        string part;
+        while (_entries.Contains(part = $"{(_folder.Length == 0 ? string.Empty : _folder + "/")}media/texsync{n}.{extension}"))
+        {
+            n++;
+        }
+
+        n = 1;
+        while (!_ids.Add(id = $"rIdTs{n}"))
+        {
+            n++;
+        }
+
+        _entries.Add(part);
+        _byTarget[resourceId] = id;
+        _added.Add((id, part, resource));
+        return id;
+    }
+
+    /// <summary>Escribe las partes de las imágenes nuevas.</summary>
+    public void WriteParts(ZipArchive zip)
+    {
+        foreach (var (_, part, resource) in _added)
+        {
+            using var stream = zip.CreateEntry(part, CompressionLevel.NoCompression).Open();
+            stream.Write(resource.Bytes.Span);
+        }
+    }
+
+    /// <summary>Relaciones con las nuevas añadidas antes del cierre (o un archivo de relaciones nuevo).</summary>
+    public string Relationships(string? original)
+    {
+        var added = new StringBuilder();
+        foreach (var (id, part, _) in _added)
+        {
+            var target = _folder.Length > 0 && part.StartsWith(_folder + "/", StringComparison.Ordinal) ? part[(_folder.Length + 1)..] : "/" + part;
+            added.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"{id}\" Type=\"{ImageRelationship}\" Target=\"{Escape.Attribute(target)}\"/>");
+        }
+
+        if (original is null)
+        {
+            return $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<Relationships xmlns=\"{RelationshipsNamespace}\">{added}</Relationships>";
+        }
+
+        var close = original.LastIndexOf("</", StringComparison.Ordinal);
+        return close < 0 ? original : original.Insert(close, added.ToString());
+    }
+
+    /// <summary>Tipos de contenido con un <c>Default</c> para cada extensión nueva que no lo tuviera.</summary>
+    public string ContentTypes(string original)
+    {
+        var added = new StringBuilder();
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var reader = XmlReader.Create(new StringReader(original), Settings))
+        {
+            while (reader.Read())
+            {
+                if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "Default" && reader.GetAttribute("Extension") is { } extension)
+                {
+                    known.Add(extension);
+                }
+            }
+        }
+
+        foreach (var (_, part, resource) in _added)
+        {
+            var extension = Path.GetExtension(part).TrimStart('.');
+            if (known.Add(extension))
+            {
+                added.Append(CultureInfo.InvariantCulture, $"<Default Extension=\"{extension}\" ContentType=\"{Escape.Attribute(resource.ContentType)}\"/>");
+            }
+        }
+
+        var close = original.LastIndexOf("</", StringComparison.Ordinal);
+        return close < 0 || added.Length == 0 ? original : original.Insert(close, added.ToString());
+    }
+
+    private static string Extension(string resourceId, string contentType)
+    {
+        var extension = Path.GetExtension(resourceId).TrimStart('.').ToLowerInvariant();
+        if (extension is "png" or "jpg" or "jpeg" or "gif" or "bmp" or "tif" or "tiff" or "emf" or "wmf" or "svg")
+        {
+            return extension;
+        }
+
+        return contentType switch
+        {
+            "image/jpeg" => "jpeg",
+            "image/gif" => "gif",
+            "image/bmp" => "bmp",
+            "image/tiff" => "tiff",
+            "image/svg+xml" => "svg",
+            _ => "png",
+        };
+    }
+
+    private string Resolve(string target)
+    {
+        var resolved = new Uri(new Uri("http://package/" + (_folder.Length == 0 ? string.Empty : _folder + "/")), target.Replace('\\', '/'));
+        return Uri.UnescapeDataString(resolved.AbsolutePath.TrimStart('/'));
+    }
+}

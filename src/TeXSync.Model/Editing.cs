@@ -172,6 +172,45 @@ public static class Editing
         return (document, at);
     }
 
+    /// <summary>
+    /// Inserta un elemento en línea (una imagen) en una posición. Si cae dentro de un fragmento de texto lo parte,
+    /// y el elemento queda en su mismo envoltorio (dentro del hipervínculo o del control, por ejemplo).
+    /// El cursor queda justo después del elemento.
+    /// </summary>
+    public static (Document Document, TextPosition Caret) InsertInline(this Document document, TextPosition at, Inline inline)
+    {
+        var paragraph = document.ParagraphAt(at.Paragraph);
+        var inlines = paragraph.Inlines;
+        var position = 0;
+        var index = inlines.Length;
+        for (var i = 0; i < inlines.Length; i++)
+        {
+            var length = inlines[i].PlainText.Length;
+            if (at.Offset < position + length || (at.Offset == position && length > 0))
+            {
+                if (inlines[i] is TextRun run && at.Offset > position)
+                {
+                    var cut = at.Offset - position;
+                    inlines = inlines.SetItem(i, run with { Text = run.Text[..cut] })
+                        .Insert(i + 1, run with { Text = run.Text[cut..] });
+                    inline = inline with { Wrapper = run.Wrapper };
+                    index = i + 1;
+                }
+                else
+                {
+                    index = i;
+                }
+
+                break;
+            }
+
+            position += length;
+        }
+
+        var edited = paragraph with { Inlines = inlines.Insert(index, inline) };
+        return (document.ReplaceAt(at.Paragraph, edited), at with { Offset = at.Offset + inline.PlainText.Length });
+    }
+
     /// <summary>Parte un párrafo en dos (tecla Intro); el nuevo hereda estilo y formato.</summary>
     public static (Document Document, TextPosition Caret) SplitParagraph(this Document document, TextPosition at)
     {

@@ -217,6 +217,68 @@ internal static class Drawings
         return result.Append(fragment, position, fragment.Length - position).ToString();
     }
 
+    /// <summary>
+    /// Contenido de un <c>w:drawing</c> nuevo para una imagen insertada: <c>wp:inline</c> o, si flota,
+    /// <c>wp:anchor</c> con su posición y ajuste. Declara sus propios espacios de nombres.
+    /// </summary>
+    public static string Create(Image image, string relationshipId, long id, string name)
+    {
+        var (cx, cy) = (image.Width.Emu.ToString(CultureInfo.InvariantCulture), image.Height.Emu.ToString(CultureInfo.InvariantCulture));
+        var namespaces = $"xmlns:wp=\"{WordDrawing}\" xmlns:a=\"{DrawingMain}\" xmlns:pic=\"{Picture}\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
+        var escaped = Escape.Attribute(name);
+        var common =
+            $"<wp:docPr id=\"{id}\" name=\"Imagen {id}\"/>" +
+            "<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>" +
+            $"<a:graphic><a:graphicData uri=\"{Picture}\"><pic:pic>" +
+            $"<pic:nvPicPr><pic:cNvPr id=\"0\" name=\"{escaped}\"/><pic:cNvPicPr/></pic:nvPicPr>" +
+            $"<pic:blipFill><a:blip r:embed=\"{Escape.Attribute(relationshipId)}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
+            $"<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>" +
+            "</pic:pic></a:graphicData></a:graphic>";
+
+        if (image.Floating is not { } f)
+        {
+            return $"<wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\" {namespaces}><wp:extent cx=\"{cx}\" cy=\"{cy}\"/>" +
+                $"<wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>{common}</wp:inline>";
+        }
+
+        static string Position(string axis, string frame, Length? offset, PositionAlignment align, bool horizontal) =>
+            $"<wp:position{axis} relativeFrom=\"{frame}\">" +
+            (offset is { } o ? $"<wp:posOffset>{o.Emu.ToString(CultureInfo.InvariantCulture)}</wp:posOffset>" : $"<wp:align>{AlignValue(align, horizontal)}</wp:align>") +
+            $"</wp:position{axis}>";
+
+        const string Polygon = "<wp:wrapPolygon edited=\"0\"><wp:start x=\"0\" y=\"0\"/><wp:lineTo x=\"0\" y=\"21600\"/>" +
+            "<wp:lineTo x=\"21600\" y=\"21600\"/><wp:lineTo x=\"21600\" y=\"0\"/><wp:lineTo x=\"0\" y=\"0\"/></wp:wrapPolygon>";
+        var wrap = f.Wrap switch
+        {
+            TextWrap.Square => "<wp:wrapSquare wrapText=\"bothSides\"/>",
+            TextWrap.Tight => $"<wp:wrapTight wrapText=\"bothSides\">{Polygon}</wp:wrapTight>",
+            TextWrap.Through => $"<wp:wrapThrough wrapText=\"bothSides\">{Polygon}</wp:wrapThrough>",
+            TextWrap.TopAndBottom => "<wp:wrapTopAndBottom/>",
+            _ => "<wp:wrapNone/>",
+        };
+        var horizontalFrame = f.HorizontalFrame switch
+        {
+            AnchorFrame.Page => "page",
+            AnchorFrame.Margin => "margin",
+            AnchorFrame.Character => "character",
+            _ => "column",
+        };
+        var verticalFrame = f.VerticalFrame switch
+        {
+            AnchorFrame.Page => "page",
+            AnchorFrame.Margin => "margin",
+            AnchorFrame.Line => "line",
+            _ => "paragraph",
+        };
+        var behind = f.Wrap == TextWrap.BehindText ? "1" : "0";
+        var side = f.Wrap is TextWrap.InFrontOfText or TextWrap.BehindText or TextWrap.TopAndBottom ? "0" : "114300";
+        return $"<wp:anchor distT=\"0\" distB=\"0\" distL=\"{side}\" distR=\"{side}\" simplePos=\"0\" relativeHeight=\"{251659264 + id}\" " +
+            $"behindDoc=\"{behind}\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\" {namespaces}><wp:simplePos x=\"0\" y=\"0\"/>" +
+            Position("H", horizontalFrame, f.OffsetX, f.AlignX, horizontal: true) +
+            Position("V", verticalFrame, f.OffsetY, f.AlignY, horizontal: false) +
+            $"<wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>{wrap}{common}</wp:anchor>";
+    }
+
     private static void AttributeEdit(XmlReader reader, string fragment, int[] lineStarts, IXmlLineInfo info, string name, long value, List<(int, int, string)> edits)
     {
         if (!reader.MoveToAttribute(name))

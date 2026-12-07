@@ -37,4 +37,20 @@ public sealed class ResourceSet
     public int Count => _resources.Count;
 
     public Resource? Find(string id) => _resources.GetValueOrDefault(id);
+
+    /// <summary>
+    /// Añade un recurso nuevo (una imagen insertada) con un identificador libre y devuelve el conjunto nuevo.
+    /// El identificador es <c>new/N.ext</c>: el formato lo reconoce como recurso sin parte de origen.
+    /// </summary>
+    public (ResourceSet Resources, string Id) Add(Resource resource, string extension)
+    {
+        var n = _resources.Count + 1;
+        string id;
+        while (_resources.ContainsKey(id = $"new/{n}.{extension.TrimStart('.')}"))
+        {
+            n++;
+        }
+
+        return (new ResourceSet(_resources.Add(id, resource)), id);
+    }
 }

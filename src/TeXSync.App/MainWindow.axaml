@@ -8,6 +8,7 @@
       <StackPanel Orientation="Horizontal" Spacing="8">
         <Button x:Name="OpenButton" Content="Abrir Word…" />
         <Button x:Name="SaveButton" Content="Guardar como…" IsEnabled="False" />
+        <Button x:Name="ImageButton" Content="Insertar imagen…" IsEnabled="False" />
         <TextBlock x:Name="Status" VerticalAlignment="Center" Margin="12,0,0,0" Opacity="0.7"
                    Text="Abre un documento de Word para verlo y editarlo." />
       </StackPanel>
