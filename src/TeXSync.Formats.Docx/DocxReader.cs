@@ -170,29 +170,50 @@ internal sealed class DocxReader
                 break;
             }
 
-            var start = Position();
-            blocks.Add(IsWord("p") ? ReadParagraph(previousEnd, start)
-                : IsWord("tbl") ? ReadTable(previousEnd, start)
-                : ReadPreservedBlock(previousEnd, start));
+            ReadBlock(previousEnd, Position(), null, blocks);
             previousEnd = Position();
         }
 
         return blocks.ToImmutable();
     }
 
-    private PreservedBlock ReadPreservedBlock(int previousEnd, int start)
+    private void ReadBlock(int previousEnd, int start, Wrapper? wrapper, ImmutableArray<Block>.Builder blocks)
+    {
+        if (IsWord("p"))
+        {
+            blocks.Add(ReadParagraph(previousEnd, start, wrapper));
+        }
+        else if (IsWord("tbl"))
+        {
+            blocks.Add(ReadTable(previousEnd, start, wrapper));
+        }
+        else if (BlockWrapperKind() is { } kind)
+        {
+            var name = _reader.LocalName;
+            if (!ReadWrapper(previousEnd, start, kind, wrapper, blocks, (p, s, w) => ReadBlock(p, s, w, blocks), out var hidden))
+            {
+                blocks.Add(Register(new PreservedBlock(name, hidden) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, Position())));
+            }
+        }
+        else
+        {
+            blocks.Add(ReadPreservedBlock(previousEnd, start, wrapper));
+        }
+    }
+
+    private PreservedBlock ReadPreservedBlock(int previousEnd, int start, Wrapper? wrapper)
     {
         var kind = _reader.LocalName;
         var text = ConsumeElement();
-        return Register(new PreservedBlock(kind, text), Fragment.Atomic(previousEnd, start, Position()));
+        return Register(new PreservedBlock(kind, text) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, Position()));
     }
 
-    private Paragraph ReadParagraph(int previousEnd, int start)
+    private Paragraph ReadParagraph(int previousEnd, int start, Wrapper? wrapper)
     {
         if (_reader.IsEmptyElement)
         {
             _reader.Read();
-            return Register(new Paragraph(null, []), Fragment.Atomic(previousEnd, start, Position()) with { Snapshot = new ParagraphSnapshot(null, null) });
+            return Register(new Paragraph(null, []) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, Position()) with { Snapshot = new ParagraphSnapshot(null, null) });
         }
 
         var depth = _reader.Depth;
@@ -231,7 +252,7 @@ internal sealed class DocxReader
         var closeStart = previous;
         _reader.Read();
         var end = Position();
-        var paragraph = new Paragraph(styleId, inlines.ToImmutable()) { Alignment = alignment };
+        var paragraph = new Paragraph(styleId, inlines.ToImmutable()) { Alignment = alignment, Wrapper = wrapper };
         return Register(paragraph, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
@@ -248,7 +269,11 @@ internal sealed class DocxReader
         }
         else if (WrapperKind() is { } kind)
         {
-            ReadWrapper(previousEnd, start, kind, wrapper, inlines);
+            var name = _reader.LocalName;
+            if (!ReadWrapper(previousEnd, start, kind, wrapper, inlines, (p, s, w) => ReadInline(p, s, w, inlines), out var hidden))
+            {
+                inlines.Add(Register(new PreservedInline(name, hidden) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, Position())));
+            }
         }
         else
         {
@@ -271,33 +296,44 @@ internal sealed class DocxReader
         _ => null,
     };
 
+    /// <summary>Clase de envoltorio de bloques, filas o celdas del elemento actual, o <c>null</c>.</summary>
+    private string? BlockWrapperKind() => _reader.NamespaceURI != WordNames.Main ? null : _reader.LocalName switch
+    {
+        "sdt" => Wrapper.Control,
+        "customXml" => "tag",
+        _ => null,
+    };
+
     /// <summary>
     /// Lee un envoltorio: su etiqueta y propiedades (<c>w:sdtPr</c>, <c>w:smartTagPr</c>...) forman la cabecera
-    /// y su contenido se lee como elementos en línea que lo llevan en <see cref="Inline.Wrapper"/>.
-    /// Uno sin contenido se conserva entero.
+    /// y cada hijo de su contenido se lee con <paramref name="readChild"/>, que lo añade a <paramref name="items"/>
+    /// con el envoltorio en <see cref="Node.Wrapper"/>. Devuelve <c>false</c> si no tenía contenido modelable:
+    /// el llamante lo conserva entero desde <paramref name="start"/> hasta la posición actual.
     /// </summary>
-    private void ReadWrapper(int previousEnd, int start, string kind, Wrapper? outer, ImmutableArray<Inline>.Builder inlines)
+    /// <param name="hidden">Texto visible que no forma parte del contenido (marcador de posición...).</param>
+    private bool ReadWrapper<T>(
+        int previousEnd, int start, string kind, Wrapper? outer, ImmutableArray<T>.Builder items, Action<int, int, Wrapper> readChild, out string hidden)
+        where T : Node
     {
-        var name = _reader.LocalName;
-        var isControl = name == "sdt";
+        var isControl = _reader.LocalName == "sdt";
         if (_reader.IsEmptyElement)
         {
             _reader.Read();
-            inlines.Add(Register(new PreservedInline(name, string.Empty) { Wrapper = outer }, Fragment.Atomic(previousEnd, start, Position())));
-            return;
+            hidden = string.Empty;
+            return false;
         }
 
         // La clave se reserva antes de leer el contenido: sus elementos ya apuntan al envoltorio.
         var key = _source.Add(Fragment.Atomic(previousEnd, start, start));
         var wrapper = new Wrapper(kind, outer);
         wrapper = wrapper with { Origin = new Origin(key, wrapper.Fingerprint) };
-        var first = inlines.Count;
+        var first = items.Count;
         var depth = _reader.Depth;
         _reader.Read();
         var openEnd = Position();
         var headerEnd = openEnd;
         var contentDepth = isControl ? -1 : depth;
-        var hidden = new StringBuilder();
+        var text = new StringBuilder();
 
         // Cabecera: propiedades al principio y, en un control de contenido, hasta abrir w:sdtContent.
         while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
@@ -321,7 +357,7 @@ internal sealed class DocxReader
                 break;
             }
 
-            hidden.Append(ConsumeElement());
+            text.Append(ConsumeElement());
             headerEnd = Position();
         }
 
@@ -336,8 +372,10 @@ internal sealed class DocxReader
                     continue;
                 }
 
-                ReadInline(previous, Position(), wrapper, inlines);
-                previous = Position();
+                // Una marca sin texto que no se modela (en filas y celdas) queda en el fragmento del hermano siguiente.
+                var count = items.Count;
+                readChild(previous, Position(), wrapper);
+                previous = items.Count != count ? Position() : previous;
             }
         }
 
@@ -346,7 +384,7 @@ internal sealed class DocxReader
         {
             if (_reader.NodeType == XmlNodeType.Element)
             {
-                hidden.Append(ConsumeElement());
+                text.Append(ConsumeElement());
             }
             else
             {
@@ -356,19 +394,20 @@ internal sealed class DocxReader
 
         _reader.Read();
         var end = Position();
-        if (inlines.Count == first)
+        hidden = text.ToString();
+        if (items.Count == first)
         {
-            inlines.Add(Register(new PreservedInline(name, hidden.ToString()) { Wrapper = outer }, Fragment.Atomic(previousEnd, start, end)));
-            return;
+            return false;
         }
 
-        var children = ImmutableArray.CreateBuilder<int>(inlines.Count - first);
-        for (var i = first; i < inlines.Count; i++)
+        var children = ImmutableArray.CreateBuilder<int>(items.Count - first);
+        for (var i = first; i < items.Count; i++)
         {
-            children.Add(inlines[i].Origin!.Key);
+            children.Add(items[i].Origin!.Key);
         }
 
         _source.Fragments[key] = new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, previous..end) { Snapshot = children.MoveToImmutable() };
+        return true;
     }
 
     private Inline ReadRun(int previousEnd, int start, Wrapper? wrapper)
@@ -447,11 +486,11 @@ internal sealed class DocxReader
         return Register(new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), text.ToString()) { Wrapper = wrapper }, fragment);
     }
 
-    private Block ReadTable(int previousEnd, int start)
+    private Block ReadTable(int previousEnd, int start, Wrapper? wrapper)
     {
         if (_reader.IsEmptyElement || _tableDepth >= MaxTableDepth)
         {
-            return ReadPreservedBlock(previousEnd, start);
+            return ReadPreservedBlock(previousEnd, start, wrapper);
         }
 
         var outerUnsupported = _tableUnsupported;
@@ -500,31 +539,27 @@ internal sealed class DocxReader
                 var tblGrid = new W.TableGrid(scope.Inject(_source.Slice(grid.Value)));
                 columns = [.. tblGrid.Elements<W.GridColumn>().Select(c => Measures.Twips(c.Width?.InnerText) ?? Length.Zero)];
             }
-            else if (IsWord("tr"))
-            {
-                rows.Add(ReadRow(previous, childStart, text));
-                text.Append('\n');
-                previous = Position();
-            }
             else
             {
-                SkipMarker(text);
+                var count = rows.Count;
+                ReadRowChild(previous, childStart, null, rows, text);
+                previous = rows.Count != count ? Position() : previous;
             }
         }
 
         var closeStart = previous;
         _reader.Read();
         var end = Position();
-        var unsupported = _tableUnsupported || properties is null || grid is null;
+        var unsupported = _tableUnsupported || properties is null;
         _tableDepth--;
         _tableUnsupported = outerUnsupported;
 
         if (unsupported)
         {
-            return Register(new PreservedBlock("tbl", text.ToString().TrimEnd('\n')), Fragment.Atomic(previousEnd, start, end));
+            return Register(new PreservedBlock("tbl", text.ToString().TrimEnd('\n')) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, end));
         }
 
-        var table = new Table(styleId, columns, borders, rows.ToImmutable());
+        var table = new Table(styleId, columns, borders, rows.ToImmutable()) { Wrapper = wrapper };
         return Register(table, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
@@ -534,12 +569,57 @@ internal sealed class DocxReader
         });
     }
 
-    private TableRow ReadRow(int previousEnd, int start, StringBuilder text)
+    /// <summary>Lee un hijo de tabla: una fila, un envoltorio de filas o una marca sin texto.</summary>
+    private void ReadRowChild(int previousEnd, int start, Wrapper? wrapper, ImmutableArray<TableRow>.Builder rows, StringBuilder text)
+    {
+        if (IsWord("tr"))
+        {
+            rows.Add(ReadRow(previousEnd, start, text, wrapper));
+            text.Append('\n');
+        }
+        else if (BlockWrapperKind() is { } kind)
+        {
+            if (!ReadWrapper(previousEnd, start, kind, wrapper, rows, (p, s, w) => ReadRowChild(p, s, w, rows, text), out var hidden))
+            {
+                text.Append(hidden);
+                _tableUnsupported = true;
+            }
+        }
+        else
+        {
+            SkipMarker(text);
+        }
+    }
+
+    /// <summary>Lee un hijo de fila: una celda, un envoltorio de celdas o una marca sin texto.</summary>
+    private void ReadCellChild(int previousEnd, int start, Wrapper? wrapper, ImmutableArray<TableCell>.Builder cells, StringBuilder text)
+    {
+        if (IsWord("tc"))
+        {
+            var cell = ReadCell(previousEnd, start, wrapper);
+            cells.Add(cell);
+            text.Append(cell.PlainText).Append('\t');
+        }
+        else if (BlockWrapperKind() is { } kind)
+        {
+            if (!ReadWrapper(previousEnd, start, kind, wrapper, cells, (p, s, w) => ReadCellChild(p, s, w, cells, text), out var hidden))
+            {
+                text.Append(hidden);
+                _tableUnsupported = true;
+            }
+        }
+        else
+        {
+            SkipMarker(text);
+        }
+    }
+
+    private TableRow ReadRow(int previousEnd, int start, StringBuilder text, Wrapper? wrapper)
     {
         if (_reader.IsEmptyElement)
         {
             _reader.Read();
-            return Register(new TableRow([]), Fragment.Atomic(previousEnd, start, Position()));
+            return Register(new TableRow([]) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, Position()));
         }
 
         var depth = _reader.Depth;
@@ -563,31 +643,26 @@ internal sealed class DocxReader
                 ConsumeElement();
                 headerEnd = previous = Position();
             }
-            else if (IsWord("tc"))
-            {
-                var cell = ReadCell(previous, childStart);
-                cells.Add(cell);
-                text.Append(cell.PlainText).Append('\t');
-                previous = Position();
-            }
             else
             {
-                SkipMarker(text);
+                var count = cells.Count;
+                ReadCellChild(previous, childStart, null, cells, text);
+                previous = cells.Count != count ? Position() : previous;
             }
         }
 
         var closeStart = previous;
         _reader.Read();
         var end = Position();
-        return Register(new TableRow(cells.ToImmutable()), new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end));
+        return Register(new TableRow(cells.ToImmutable()) { Wrapper = wrapper }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end));
     }
 
-    private TableCell ReadCell(int previousEnd, int start)
+    private TableCell ReadCell(int previousEnd, int start, Wrapper? wrapper)
     {
         if (_reader.IsEmptyElement)
         {
             _reader.Read();
-            return Register(new TableCell([]), Fragment.Atomic(previousEnd, start, Position()) with { Snapshot = new CellSnapshot(1, VerticalMerge.None, default) });
+            return Register(new TableCell([]) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, Position()) with { Snapshot = new CellSnapshot(1, VerticalMerge.None, default) });
         }
 
         var depth = _reader.Depth;
@@ -624,7 +699,7 @@ internal sealed class DocxReader
         var closeStart = previous;
         _reader.Read();
         var end = Position();
-        return Register(new TableCell(blocks, span, merge, borders), new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
+        return Register(new TableCell(blocks, span, merge, borders) { Wrapper = wrapper }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
             Scope = scope,

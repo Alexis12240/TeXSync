@@ -218,6 +218,38 @@ public sealed class DocxEditingTests
         Assert.Equal(0, SchemaErrors(bytes));
     }
 
+    [Fact]
+    public void Text_in_content_controls_around_paragraphs_rows_and_cells_is_editable()
+    {
+        var original = CorpusGenerator.Controls();
+        var document = Load(original);
+        Assert.DoesNotContain(document.Blocks, b => b is PreservedBlock);
+        var table = Assert.Single(document.Blocks.OfType<Table>());
+        Assert.Equal(Wrapper.Control, table.Rows[0].Cells[1].Wrapper?.Kind);
+        Assert.Equal(Wrapper.Control, table.Rows[1].Wrapper?.Kind);
+        Assert.Equal(2, document.Blocks.Count(b => b.Wrapper?.Kind == Wrapper.Control));
+        Assert.Equal(original, Save(document));
+
+        var edited = document;
+        foreach (var (text, insert) in new[] { ("b2", "X"), ("b1", "Y"), ("Párrafo en", "Z") })
+        {
+            edited = edited.InsertText(Find(edited, text), insert).Document;
+        }
+
+        var bytes = Save(edited);
+        var reloaded = Load(bytes);
+        Assert.Equal(edited.PlainText, reloaded.PlainText);
+        Assert.Contains("ZPárrafo en un control.", reloaded.PlainText, StringComparison.Ordinal);
+        Assert.Equal(3, Count(DocumentXml(bytes), "<w:sdt>"));
+        Assert.Equal(0, SchemaErrors(bytes));
+
+        // Partir el párrafo del control deja los dos dentro del mismo control.
+        var split = Save(edited.InsertText(Find(edited, "en un control"), "\n").Document);
+        Assert.Equal(3, Count(DocumentXml(split), "<w:sdt>"));
+        Assert.Equal(3, Load(split).Blocks.Count(b => b.Wrapper?.Kind == Wrapper.Control));
+        Assert.Equal(0, SchemaErrors(split));
+    }
+
     private static TextPosition Find(Document document, string text)
     {
         foreach (var path in document.Paragraphs())

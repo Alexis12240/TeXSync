@@ -99,6 +99,38 @@ public static class CorpusGenerator
     }
 
     /// <summary>Documento largo de unas <paramref name="pages"/> páginas (≈ 450 palabras por página).</summary>
+    /// <summary>Controles de contenido (w:sdt) alrededor de un párrafo, de una fila y de una celda.</summary>
+    public static byte[] Controls()
+    {
+        const string W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        static string Sdt(int id, string content) =>
+            $"<w:sdt><w:sdtPr><w:alias w:val=\"c{id}\"/><w:id w:val=\"{id}\"/></w:sdtPr><w:sdtContent>{content}</w:sdtContent></w:sdt>";
+        static string Cell(string text) =>
+            $"<w:tc><w:tcPr><w:tcW w:w=\"2000\" w:type=\"dxa\"/></w:tcPr><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:tc>";
+
+        var xml =
+            $"<w:document xmlns:w=\"{W}\"><w:body>" +
+            "<w:p><w:r><w:t>Antes de los controles.</w:t></w:r></w:p>" +
+            Sdt(101, "<w:p><w:r><w:t>Párrafo en un control.</w:t></w:r></w:p><w:p><w:r><w:t>Segundo párrafo del control.</w:t></w:r></w:p>") +
+            "<w:tbl><w:tblPr><w:tblW w:w=\"4000\" w:type=\"dxa\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"2000\"/><w:gridCol w:w=\"2000\"/></w:tblGrid>" +
+            "<w:tr>" + Cell("a1") + Sdt(102, Cell("b1")) + "</w:tr>" +
+            Sdt(103, "<w:tr>" + Cell("a2") + Cell("b2") + "</w:tr>") +
+            "</w:tbl>" +
+            "<w:p><w:r><w:t>Después.</w:t></w:r></w:p>" +
+            "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr>" +
+            "</w:body></w:document>";
+
+        using var stream = new MemoryStream();
+        using (var doc = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+        {
+            var main = doc.AddMainDocumentPart();
+            AddStyles(main);
+            main.Document = new Document(xml);
+        }
+
+        return stream.ToArray();
+    }
+
     public static byte[] LongDocument(int pages, int seed = 7)
     {
         var random = new Random(seed);

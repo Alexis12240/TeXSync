@@ -43,8 +43,18 @@ public abstract record Node
 {
     public Origin? Origin { get; init; }
 
-    /// <summary>Huella del contenido modelado; cambia en cuanto cambia algo editable.</summary>
-    public abstract ulong Fingerprint { get; }
+    /// <summary>
+    /// Envoltorio al que pertenece: hipervínculo, cambio controlado, campo, control de contenido... Los nodos
+    /// hermanos consecutivos con el mismo envoltorio forman su contenido.
+    /// </summary>
+    public Wrapper? Wrapper { get; init; }
+
+    /// <summary>Huella del contenido modelado (envoltorio incluido); cambia en cuanto cambia algo editable.</summary>
+    public ulong Fingerprint =>
+        Wrapper is null ? ContentFingerprint : new Fnv64().Add(ContentFingerprint).Add(Wrapper.Fingerprint).Value;
+
+    /// <summary>Huella del contenido propio, sin el envoltorio.</summary>
+    protected abstract ulong ContentFingerprint { get; }
 
     /// <summary>Verdadero si el nodo sigue igual que cuando se importó.</summary>
     public bool IsUnchanged => Origin is { } origin && origin.Fingerprint == Fingerprint;
@@ -72,7 +82,7 @@ public sealed record Paragraph(string? StyleId, ImmutableArray<Inline> Inlines) 
 
     public override string PlainText => string.Concat(Inlines.Select(i => i.PlainText));
 
-    public override ulong Fingerprint
+    protected override ulong ContentFingerprint
     {
         get
         {
@@ -97,29 +107,18 @@ public sealed record PreservedBlock(string Kind, string Text) : Block
 {
     public override string PlainText => Text;
 
-    public override ulong Fingerprint => new Fnv64().Add("pb").Add(Kind).Add(Text).Value;
+    protected override ulong ContentFingerprint => new Fnv64().Add("pb").Add(Kind).Add(Text).Value;
 }
 
 public abstract record Inline : Node
 {
     public abstract string PlainText { get; }
-
-    /// <summary>
-    /// Envoltorio al que pertenece (hipervínculo, cambio controlado, campo, control de contenido...);
-    /// los elementos consecutivos con el mismo envoltorio forman su contenido.
-    /// </summary>
-    public Wrapper? Wrapper { get; init; }
-
-    public sealed override ulong Fingerprint =>
-        Wrapper is null ? ContentFingerprint : new Fnv64().Add(ContentFingerprint).Add(Wrapper.Fingerprint).Value;
-
-    /// <summary>Huella del contenido propio, sin el envoltorio.</summary>
-    protected abstract ulong ContentFingerprint { get; }
 }
 
 /// <summary>
-/// Elemento que envuelve texto sin ser texto: hipervínculo, inserción o eliminación controlada, campo,
-/// control de contenido, etiqueta... Sus atributos se conservan; el contenido se edita como el resto.
+/// Elemento que envuelve contenido sin ser contenido: hipervínculo, inserción o eliminación controlada, campo,
+/// control de contenido, etiqueta... Envuelve texto, bloques, filas o celdas. Sus atributos se conservan;
+/// el contenido se edita como el resto.
 /// </summary>
 /// <param name="Kind">Clase: <see cref="Link"/>, <see cref="Insertion"/>, <see cref="Deletion"/>, <see cref="Field"/>, <see cref="Control"/> u otra.</param>
 /// <param name="Outer">Envoltorio que contiene a este, si lo hay.</param>
@@ -131,7 +130,7 @@ public sealed record Wrapper(string Kind, Wrapper? Outer = null) : Node
     public const string Field = "field";
     public const string Control = "control";
 
-    public override ulong Fingerprint => new Fnv64().Add("w").Add(Kind).Add(Outer?.Fingerprint ?? 0).Value;
+    protected override ulong ContentFingerprint => new Fnv64().Add("w").Add(Kind).Add(Outer?.Fingerprint ?? 0).Value;
 
     /// <summary>Verdadero si este envoltorio o uno exterior es de la clase indicada.</summary>
     public bool Is(string kind) => Kind == kind || (Outer?.Is(kind) ?? false);

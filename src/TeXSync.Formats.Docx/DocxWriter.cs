@@ -94,11 +94,7 @@ internal sealed class DocxWriter
     private void WriteDocument(Document document)
     {
         Write(_source.Head);
-        foreach (var block in document.Blocks)
-        {
-            WriteBlock(block);
-        }
-
+        WriteGrouped(document.Blocks, 0, document.Blocks.Length, null, WriteBlock);
         WriteTail(document.Page);
     }
 
@@ -184,33 +180,34 @@ internal sealed class DocxWriter
             }
         }
 
-        WriteInlines(paragraph.Inlines, 0, paragraph.Inlines.Length, null);
+        WriteGrouped(paragraph.Inlines, 0, paragraph.Inlines.Length, null, WriteInline);
         WriteClose(fragment, copy || selfClosing, "p");
     }
 
     /// <summary>
-    /// Escribe <c>inlines[from..to]</c>, que están dentro de <paramref name="current"/>. Los consecutivos que
-    /// comparten un envoltorio hijo de <paramref name="current"/> se escriben juntos dentro de él.
+    /// Escribe <c>items[from..to]</c> (hermanos dentro de <paramref name="current"/>) con <paramref name="write"/>.
+    /// Los consecutivos que comparten un envoltorio hijo de <paramref name="current"/> se escriben juntos dentro de él.
     /// </summary>
-    private void WriteInlines(ImmutableArray<Inline> inlines, int from, int to, Wrapper? current)
+    private void WriteGrouped<T>(ImmutableArray<T> items, int from, int to, Wrapper? current, Action<T> write)
+        where T : Node
     {
         var i = from;
         while (i < to)
         {
-            if (ChildOf(inlines[i].Wrapper, current) is not { } child)
+            if (ChildOf(items[i].Wrapper, current) is not { } child)
             {
-                WriteInline(inlines[i]);
+                write(items[i]);
                 i++;
                 continue;
             }
 
             var j = i + 1;
-            while (j < to && Equals(ChildOf(inlines[j].Wrapper, current), child))
+            while (j < to && Equals(ChildOf(items[j].Wrapper, current), child))
             {
                 j++;
             }
 
-            WriteWrapper(child, inlines, i, j);
+            WriteWrapper(child, items, i, j, write);
             i = j;
         }
     }
@@ -230,17 +227,18 @@ internal sealed class DocxWriter
     /// Escribe un envoltorio con su contenido. Si el contenido es exactamente el original y sin cambios, se copia
     /// entero; si no, se copian su apertura y cabecera, se escribe el contenido y se copia su cierre.
     /// </summary>
-    private void WriteWrapper(Wrapper wrapper, ImmutableArray<Inline> inlines, int from, int to)
+    private void WriteWrapper<T>(Wrapper wrapper, ImmutableArray<T> items, int from, int to, Action<T> write)
+        where T : Node
     {
         if (wrapper.Origin is not { } origin)
         {
             // Un envoltorio nuevo (sin atributos que copiar) aún no se crea: se escribe solo su contenido.
-            WriteInlines(inlines, from, to, wrapper);
+            WriteGrouped(items, from, to, wrapper, write);
             return;
         }
 
         var fragment = FragmentOf(origin);
-        if (fragment.Snapshot is ImmutableArray<int> keys && IsOriginalContent(origin.Key, keys, inlines, from, to))
+        if (fragment.Snapshot is ImmutableArray<int> keys && IsOriginalContent(origin.Key, keys, items, from, to))
         {
             Write(fragment.Whole);
             _written.Add(origin.Key);
@@ -262,7 +260,7 @@ internal sealed class DocxWriter
             _out.Write(FreshIds(_source.Slice(fragment.Open.Start..fragment.Header.End).ToString()));
         }
 
-        WriteInlines(inlines, from, to, wrapper);
+        WriteGrouped(items, from, to, wrapper, write);
         Write(fragment.Close);
     }
 
@@ -290,7 +288,8 @@ internal sealed class DocxWriter
         return new Regex($"(?<head>(?:\\s{p}id=\"|<{p}id\\s+{p}val=\"))(?<id>-?\\d+)\"", RegexOptions.CultureInvariant);
     }
 
-    private bool IsOriginalContent(int key, ImmutableArray<int> keys, ImmutableArray<Inline> inlines, int from, int to)
+    private bool IsOriginalContent<T>(int key, ImmutableArray<int> keys, ImmutableArray<T> items, int from, int to)
+        where T : Node
     {
         if (to - from != keys.Length || _written.Contains(key))
         {
@@ -299,8 +298,8 @@ internal sealed class DocxWriter
 
         for (var i = 0; i < keys.Length; i++)
         {
-            var inline = inlines[from + i];
-            if (!inline.IsUnchanged || inline.Origin!.Key != keys[i] || _written.Contains(keys[i]))
+            var item = items[from + i];
+            if (!item.IsUnchanged || item.Origin!.Key != keys[i] || _written.Contains(keys[i]))
             {
                 return false;
             }
@@ -371,15 +370,21 @@ internal sealed class DocxWriter
         if (fragment is not null && before is not null)
         {
             var edits = new List<(Range, string)>();
-            if (before.StyleId != table.StyleId || before.Borders != table.Borders)
+            var gridChanged = !before.Grid.SequenceEqual(table.Grid);
+            var properties = fragment.Properties!.Value;
+            var propertiesChanged = before.StyleId != table.StyleId || before.Borders != table.Borders;
+            if (propertiesChanged || (gridChanged && fragment.Inner is null))
             {
-                var properties = fragment.Properties!.Value;
-                edits.Add((properties, EditProperties(properties, fragment.Scope, e => ApplyTable(e, before, table))));
+                var text = propertiesChanged
+                    ? EditProperties(properties, fragment.Scope, e => ApplyTable(e, before, table))
+                    : _source.Slice(properties).ToString();
+
+                // Sin w:tblGrid original, la rejilla nueva se crea justo después de w:tblPr.
+                edits.Add((properties, gridChanged && fragment.Inner is null ? text + Serialize(ApplyGrid(new XElement(Ns + "tblGrid"), table)) : text));
             }
 
-            if (!before.Grid.SequenceEqual(table.Grid))
+            if (gridChanged && fragment.Inner is { } grid)
             {
-                var grid = fragment.Inner!.Value;
                 edits.Add((grid, EditProperties(grid, fragment.Scope, e => ApplyGrid(e, table))));
             }
 
@@ -394,10 +399,7 @@ internal sealed class DocxWriter
             _out.Write(Serialize(ApplyGrid(new XElement(Ns + "tblGrid"), table)));
         }
 
-        foreach (var row in table.Rows)
-        {
-            WriteRow(row);
-        }
+        WriteGrouped(table.Rows, 0, table.Rows.Length, null, WriteRow);
 
         WriteClose(fragment, copy, "tbl");
     }
@@ -417,10 +419,7 @@ internal sealed class DocxWriter
             Write(fragment.Header);
         }
 
-        foreach (var cell in row.Cells)
-        {
-            WriteCell(cell);
-        }
+        WriteGrouped(row.Cells, 0, row.Cells.Length, null, WriteCell);
 
         WriteClose(fragment, copy || selfClosing, "tr");
     }
@@ -455,10 +454,7 @@ internal sealed class DocxWriter
             }
         }
 
-        foreach (var block in cell.Blocks)
-        {
-            WriteBlock(block);
-        }
+        WriteGrouped(cell.Blocks, 0, cell.Blocks.Length, null, WriteBlock);
 
         if (cell.Blocks.IsEmpty)
         {

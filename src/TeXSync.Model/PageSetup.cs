@@ -20,7 +20,7 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
         new PageMargins(Length.FromInches(1), Length.FromInches(1), Length.FromInches(1), Length.FromInches(1),
             Length.FromInches(0.5), Length.FromInches(0.5), Length.Zero));
 
-    public override ulong Fingerprint
+    protected override ulong ContentFingerprint
     {
         get
         {

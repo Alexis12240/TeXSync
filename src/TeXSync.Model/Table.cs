@@ -15,7 +15,7 @@ public sealed record Table(string? StyleId, ImmutableArray<Length> Grid, BorderS
     /// <summary>Filas separadas por saltos de línea y celdas por tabuladores.</summary>
     public override string PlainText => string.Join('\n', Rows.Select(r => r.PlainText));
 
-    public override ulong Fingerprint
+    protected override ulong ContentFingerprint
     {
         get
         {
@@ -46,7 +46,7 @@ public sealed record TableRow(ImmutableArray<TableCell> Cells) : Node
 {
     public string PlainText => string.Join('\t', Cells.Select(c => c.PlainText));
 
-    public override ulong Fingerprint
+    protected override ulong ContentFingerprint
     {
         get
         {
@@ -85,7 +85,7 @@ public sealed record TableCell(ImmutableArray<Block> Blocks, int GridSpan = 1, V
 {
     public string PlainText => string.Join('\n', Blocks.Select(b => b.PlainText));
 
-    public override ulong Fingerprint
+    protected override ulong ContentFingerprint
     {
         get
         {
