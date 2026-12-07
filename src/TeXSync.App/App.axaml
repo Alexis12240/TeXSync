@@ -2,6 +2,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="TeXSync.App.App"
              RequestedThemeVariant="Default">
+  <Application.Resources>
+    <!-- Iconos de la cinta: Material Symbols (Apache 2.0), por punto de código. -->
+    <FontFamily x:Key="Icons">avares://TeXSync.App/Assets/Fonts#Material Symbols Outlined</FontFamily>
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme />
   </Application.Styles>

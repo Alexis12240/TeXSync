@@ -159,6 +159,23 @@ internal sealed class DocumentEditor
     /// <summary>Formato del texto en el cursor (el del carácter anterior), para mostrarlo en la cinta.</summary>
     public RunFormat CurrentFormat => Caret is { } caret ? Document.FormatAt(caret) : default;
 
+    /// <summary>Alinea los párrafos de la selección o el del cursor.</summary>
+    public void SetAlignment(ParagraphAlignment alignment)
+    {
+        if (Caret is not { } caret)
+        {
+            return;
+        }
+
+        var anchor = Anchor ?? caret;
+        Commit(null, Document.SetAlignment(anchor, caret, alignment), Caret, Anchor, null);
+    }
+
+    /// <summary>Alineación del párrafo del cursor (la directa o la de su estilo).</summary>
+    public ParagraphAlignment? CurrentAlignment => Caret is { } caret && Document.ParagraphAt(caret.Paragraph) is var paragraph
+        ? paragraph.Alignment ?? Document.Styles.Resolve(paragraph.StyleId).Alignment
+        : null;
+
     /// <summary>Estilo resuelto del párrafo del cursor.</summary>
     public ParagraphStyle? CurrentParagraphStyle => Caret is { } caret ? Document.Styles.Resolve(Document.ParagraphAt(caret.Paragraph).StyleId) : null;
 

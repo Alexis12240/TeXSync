@@ -12,6 +12,7 @@ public sealed class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            AppTheme.Saved().Apply(this);
             var window = new MainWindow();
             if (desktop.Args is [var path, ..])
             {

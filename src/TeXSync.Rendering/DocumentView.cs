@@ -135,6 +135,12 @@ public sealed class DocumentView : UserControl
     /// <summary>Aplica un tamaño de letra, en puntos, a la selección.</summary>
     public void SetSize(double points) => _editor?.SetSize(points);
 
+    /// <summary>Alinea los párrafos de la selección o el del cursor.</summary>
+    public void SetAlignment(ParagraphAlignment alignment) => _editor?.SetAlignment(alignment);
+
+    /// <summary>Alineación del párrafo del cursor; <c>null</c> sin documento.</summary>
+    public ParagraphAlignment? CurrentAlignment => _editor?.CurrentAlignment;
+
     /// <summary>Formato del texto en el cursor; <c>null</c> sin documento.</summary>
     public RunFormat? CurrentFormat => _editor?.CurrentFormat;
 

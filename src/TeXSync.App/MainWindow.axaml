@@ -2,17 +2,215 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:r="using:TeXSync.Rendering"
         x:Class="TeXSync.App.MainWindow"
-        Title="TeXSync" Width="1100" Height="760">
+        Title="TeXSync" Width="1200" Height="800" MinWidth="720" MinHeight="480">
+  <Window.Styles>
+    <!-- Pestañas de la cinta, sobre la barra de color del tema. -->
+    <Style Selector="TabControl#Ribbon">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
+    </Style>
+    <Style Selector="TabControl#Ribbon /template/ ItemsPresenter#PART_ItemsPresenter">
+      <Setter Property="Margin" Value="8,0" />
+    </Style>
+    <Style Selector="TabControl#Ribbon > TabItem">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Padding" Value="14,0" />
+      <Setter Property="Foreground" Value="{DynamicResource HeaderTextBrush}" />
+    </Style>
+    <Style Selector="TabControl#Ribbon > TabItem:pointerover /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{DynamicResource HeaderHoverBrush}" />
+    </Style>
+    <Style Selector="TabControl#Ribbon > TabItem:selected /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{DynamicResource RibbonBrush}" />
+      <Setter Property="CornerRadius" Value="4,4,0,0" />
+    </Style>
+    <Style Selector="TabControl#Ribbon > TabItem:selected">
+      <Setter Property="Foreground" Value="{DynamicResource RibbonTextBrush}" />
+    </Style>
+    <Style Selector="TabControl#Ribbon > TabItem:selected /template/ Border#PART_SelectedPipe">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+
+    <!-- Panel de cada pestaña y sus grupos con el nombre debajo, como en Office. -->
+    <Style Selector="Border.panel">
+      <Setter Property="Background" Value="{DynamicResource RibbonBrush}" />
+      <Setter Property="Height" Value="96" />
+      <Setter Property="Padding" Value="6,4" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RibbonSeparatorBrush}" />
+    </Style>
+    <Style Selector="DockPanel.group">
+      <Setter Property="Margin" Value="4,0" />
+    </Style>
+    <Style Selector="TextBlock.groupName">
+      <Setter Property="DockPanel.Dock" Value="Bottom" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Opacity" Value="0.7" />
+      <Setter Property="Foreground" Value="{DynamicResource RibbonTextBrush}" />
+    </Style>
+    <Style Selector="Rectangle.separator">
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Margin" Value="4,6" />
+      <Setter Property="Fill" Value="{DynamicResource RibbonSeparatorBrush}" />
+    </Style>
+
+    <!-- Botones de la cinta: planos, con icono Material Symbols. -->
+    <Style Selector="Button.ribbon, ToggleButton.ribbon">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6,4" />
+      <Setter Property="Foreground" Value="{DynamicResource RibbonTextBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.ribbon:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource RibbonSeparatorBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource RibbonTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.icon">
+      <Setter Property="FontFamily" Value="{StaticResource Icons}" />
+      <Setter Property="FontSize" Value="20" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.bigIcon">
+      <Setter Property="FontFamily" Value="{StaticResource Icons}" />
+      <Setter Property="FontSize" Value="32" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.large">
+      <Setter Property="MinWidth" Value="64" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.large TextBlock.label">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="TextAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ComboBox.ribbon">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="8,2" />
+    </Style>
+  </Window.Styles>
+
   <DockPanel>
-    <Border DockPanel.Dock="Top" Padding="12,8" BorderThickness="0,0,0,1" BorderBrush="#22000000">
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button x:Name="OpenButton" Content="Abrir Word…" />
-        <Button x:Name="SaveButton" Content="Guardar como…" IsEnabled="False" />
-        <Button x:Name="ImageButton" Content="Insertar imagen…" IsEnabled="False" />
-        <TextBlock x:Name="Status" VerticalAlignment="Center" Margin="12,0,0,0" Opacity="0.7"
-                   Text="Abre un documento de Word para verlo y editarlo." />
-      </StackPanel>
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource HeaderBrush}" Padding="12,3">
+      <TextBlock x:Name="Status" FontSize="12" Foreground="{DynamicResource HeaderTextBrush}"
+                 Text="Abre un documento de Word para verlo y editarlo." />
     </Border>
-    <r:DocumentView x:Name="Pages" />
+
+    <TabControl x:Name="Ribbon" DockPanel.Dock="Top" SelectedIndex="1">
+      <TabItem Header="Archivo">
+        <Border Classes="panel">
+          <StackPanel Orientation="Horizontal">
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Documento" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="OpenButton" Classes="ribbon large" ToolTip.Tip="Abrir un documento de Word (Ctrl+O)">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe2c8;" />
+                    <TextBlock Classes="label" Text="Abrir" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="SaveButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Guardar como (Ctrl+Mayús+S)">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe161;" />
+                    <TextBlock Classes="label" Text="Guardar como" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </TabItem>
+
+      <TabItem Header="Inicio">
+        <Border Classes="panel">
+          <StackPanel Orientation="Horizontal">
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Deshacer" />
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="UndoButton" Classes="ribbon" ToolTip.Tip="Deshacer (Ctrl+Z)">
+                  <TextBlock Classes="icon" Text="&#xe166;" />
+                </Button>
+                <Button x:Name="RedoButton" Classes="ribbon" ToolTip.Tip="Rehacer (Ctrl+Y)">
+                  <TextBlock Classes="icon" Text="&#xe15a;" />
+                </Button>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Fuente" />
+              <StackPanel Spacing="4" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <ComboBox x:Name="FontBox" Classes="ribbon" Width="180" ToolTip.Tip="Tipo de letra" />
+                  <ComboBox x:Name="SizeBox" Classes="ribbon" Width="72" ToolTip.Tip="Tamaño de letra" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                  <ToggleButton x:Name="BoldButton" Classes="ribbon" ToolTip.Tip="Negrita (Ctrl+B)">
+                    <TextBlock Classes="icon" Text="&#xe238;" />
+                  </ToggleButton>
+                  <ToggleButton x:Name="ItalicButton" Classes="ribbon" ToolTip.Tip="Cursiva (Ctrl+I)">
+                    <TextBlock Classes="icon" Text="&#xe23f;" />
+                  </ToggleButton>
+                  <ToggleButton x:Name="UnderlineButton" Classes="ribbon" ToolTip.Tip="Subrayado (Ctrl+U)">
+                    <TextBlock Classes="icon" Text="&#xe249;" />
+                  </ToggleButton>
+                </StackPanel>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Párrafo" />
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <ToggleButton x:Name="AlignLeftButton" Classes="ribbon" ToolTip.Tip="Alinear a la izquierda">
+                  <TextBlock Classes="icon" Text="&#xe236;" />
+                </ToggleButton>
+                <ToggleButton x:Name="AlignCenterButton" Classes="ribbon" ToolTip.Tip="Centrar">
+                  <TextBlock Classes="icon" Text="&#xe234;" />
+                </ToggleButton>
+                <ToggleButton x:Name="AlignRightButton" Classes="ribbon" ToolTip.Tip="Alinear a la derecha">
+                  <TextBlock Classes="icon" Text="&#xe237;" />
+                </ToggleButton>
+                <ToggleButton x:Name="JustifyButton" Classes="ribbon" ToolTip.Tip="Justificar">
+                  <TextBlock Classes="icon" Text="&#xe235;" />
+                </ToggleButton>
+              </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </TabItem>
+
+      <TabItem Header="Insertar">
+        <Border Classes="panel">
+          <StackPanel Orientation="Horizontal">
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Ilustraciones" />
+              <Button x:Name="ImageButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Insertar una imagen en el cursor">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="bigIcon" Text="&#xe3f4;" />
+                  <TextBlock Classes="label" Text="Imagen" />
+                </StackPanel>
+              </Button>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </TabItem>
+
+      <TabItem Header="Vista">
+        <Border Classes="panel">
+          <StackPanel Orientation="Horizontal">
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Tema de Office" />
+              <StackPanel x:Name="ThemeButtons" Orientation="Horizontal" Spacing="2" />
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </TabItem>
+    </TabControl>
+
+    <r:DocumentView x:Name="Pages" Background="{DynamicResource CanvasBrush}" />
   </DockPanel>
 </Window>

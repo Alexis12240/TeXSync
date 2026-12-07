@@ -327,6 +327,31 @@ public static class Editing
     public static Document SetSize(this Document document, TextPosition from, TextPosition to, double points) =>
         document.Restyle(from, to, f => f with { Size = Math.Clamp(points, 1, 1638) });
 
+    /// <summary>Alinea los párrafos entre dos posiciones del mismo contenedor (basta con que el cursor esté en uno).</summary>
+    public static Document SetAlignment(this Document document, TextPosition from, TextPosition to, ParagraphAlignment alignment)
+    {
+        if (from > to)
+        {
+            (from, to) = (to, from);
+        }
+
+        if (!from.Paragraph.SameContainer(to.Paragraph))
+        {
+            return document;
+        }
+
+        for (var i = from.Paragraph.Index; i <= to.Paragraph.Index; i++)
+        {
+            var path = from.Paragraph.WithIndex(i);
+            if (document.BlockAt(path) is Paragraph paragraph)
+            {
+                document = document.ReplaceAt(path, paragraph with { Alignment = alignment });
+            }
+        }
+
+        return document;
+    }
+
     /// <summary>Formato del texto en una posición: el del carácter anterior, como en Word (al principio, el del primero).</summary>
     public static RunFormat FormatAt(this Document document, TextPosition at)
     {
