@@ -21,6 +21,8 @@ public sealed partial class MainWindow
 
     private void BuildParagraphControls()
     {
+        ParagraphLauncher.Click += (_, _) => OpenParagraphDialog();
+        LayoutParagraphLauncher.Click += (_, _) => OpenParagraphDialog();
         BulletsButton.Click += (_, _) => Act(() => Pages.ToggleList(numbered: false));
         NumberingButton.Click += (_, _) => Act(() => Pages.ToggleList(numbered: true));
 
@@ -56,6 +58,21 @@ public sealed partial class MainWindow
         SpaceAfterBox.ValueChanged += (_, e) => ApplyParagraphBox(e.NewValue, (format, value) => format with { SpaceAfter = value });
     }
 
+    /// <summary>Abre el cuadro Párrafo con el formato del párrafo del cursor y aplica lo que se cambió en él.</summary>
+    private async void OpenParagraphDialog()
+    {
+        if (Pages.CurrentParagraphStyle is not { } style)
+        {
+            return;
+        }
+
+        var result = await new ParagraphDialog(style, Pages.CurrentAlignment ?? style.Alignment).ShowDialog<ParagraphDialog.Result?>(this);
+        if (result is not null)
+        {
+            Act(() => Pages.FormatParagraphs((_, format) => result.Change(format), result.Alignment));
+        }
+    }
+
     /// <summary>Opciones de interlineado, con la actual marcada, y agregar o quitar espacio antes y después.</summary>
     private void FillLineSpacingMenu(MenuFlyout menu)
     {
@@ -71,12 +88,16 @@ public sealed partial class MainWindow
             {
                 Header = spacing.ToString("0.0#", System.Globalization.CultureInfo.CurrentCulture),
                 ToggleType = MenuItemToggleType.Radio,
-                IsChecked = style.ExactLineHeight is null && Math.Abs(style.LineSpacing - spacing) < 0.01,
+                IsChecked = style.ExactLineHeight is null && style.MinimumLineHeight is null && Math.Abs(style.LineSpacing - spacing) < 0.01,
             };
-            item.Click += (_, _) => Act(() => Pages.FormatParagraphs((_, format) => format with { LineSpacing = spacing, ExactLineHeight = null }));
+            item.Click += (_, _) => Act(() => Pages.FormatParagraphs((_, format) => format with { LineSpacing = spacing, ExactLineHeight = null, MinimumLineHeight = null }));
             menu.Items.Add(item);
         }
 
+        menu.Items.Add(new Separator());
+        var options = new MenuItem { Header = "Opciones de interlineado..." };
+        options.Click += (_, _) => OpenParagraphDialog();
+        menu.Items.Add(options);
         menu.Items.Add(new Separator());
         var before = style.SpaceBefore > 0;
         var after = style.SpaceAfter > 0;
@@ -104,7 +125,7 @@ public sealed partial class MainWindow
     /// <summary>Pone el grupo Párrafo de Disposición al día con el párrafo del cursor.</summary>
     private void SyncParagraphControls(ParagraphStyle? style)
     {
-        foreach (var control in new Control[] { BulletsButton, NumberingButton, IncreaseIndentButton, DecreaseIndentButton, LineSpacingButton, IndentLeftBox, IndentRightBox, SpaceBeforeBox, SpaceAfterBox })
+        foreach (var control in new Control[] { ParagraphLauncher, LayoutParagraphLauncher, BulletsButton, NumberingButton, IncreaseIndentButton, DecreaseIndentButton, LineSpacingButton, IndentLeftBox, IndentRightBox, SpaceBeforeBox, SpaceAfterBox })
         {
             control.IsEnabled = style is not null;
         }

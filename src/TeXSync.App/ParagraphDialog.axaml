@@ -1,0 +1,90 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:TeXSync.App"
+        x:Class="TeXSync.App.ParagraphDialog"
+        Title="Párrafo" Width="540" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Window.Styles>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,10,0,6" />
+    </Style>
+    <Style Selector="Grid.fields > TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
+    <Style Selector="Grid.fields > NumericUpDown">
+      <Setter Property="Width" Value="120" />
+      <Setter Property="Margin" Value="0,3,16,3" />
+    </Style>
+    <Style Selector="Grid.fields > ComboBox">
+      <Setter Property="Width" Value="140" />
+      <Setter Property="Margin" Value="0,3,16,3" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel Margin="16">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
+      <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+    </StackPanel>
+
+    <TabControl Padding="0,4,0,0">
+      <TabItem Header="Sangría y espaciado">
+        <StackPanel>
+          <TextBlock Classes="heading" Text="General" />
+          <Grid Classes="fields" ColumnDefinitions="Auto,Auto">
+            <TextBlock Text="Alineación:" />
+            <ComboBox x:Name="AlignmentBox" Grid.Column="1">
+              <ComboBoxItem Content="Izquierda" />
+              <ComboBoxItem Content="Centrada" />
+              <ComboBoxItem Content="Derecha" />
+              <ComboBoxItem Content="Justificada" />
+            </ComboBox>
+          </Grid>
+
+          <TextBlock Classes="heading" Text="Sangría" />
+          <Grid Classes="fields" ColumnDefinitions="Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
+            <TextBlock Text="Izquierda:" />
+            <NumericUpDown x:Name="LeftBox" Grid.Column="1" FormatString="0.## cm" Increment="0.1" Minimum="-55.87" Maximum="55.87" />
+            <TextBlock Grid.Column="2" Text="Especial:" />
+            <ComboBox x:Name="SpecialBox" Grid.Column="3">
+              <ComboBoxItem Content="(ninguno)" />
+              <ComboBoxItem Content="Primera línea" />
+              <ComboBoxItem Content="Francesa" />
+            </ComboBox>
+            <TextBlock Grid.Row="1" Text="Derecha:" />
+            <NumericUpDown x:Name="RightBox" Grid.Row="1" Grid.Column="1" FormatString="0.## cm" Increment="0.1" Minimum="-55.87" Maximum="55.87" />
+            <TextBlock Grid.Row="1" Grid.Column="2" Text="En:" />
+            <NumericUpDown x:Name="SpecialByBox" Grid.Row="1" Grid.Column="3" FormatString="0.## cm" Increment="0.1" Minimum="0" Maximum="55.87" />
+          </Grid>
+
+          <TextBlock Classes="heading" Text="Espaciado" />
+          <Grid Classes="fields" ColumnDefinitions="Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
+            <TextBlock Text="Anterior:" />
+            <NumericUpDown x:Name="BeforeBox" Grid.Column="1" FormatString="0.# pto" Increment="6" Minimum="0" Maximum="1584" />
+            <TextBlock Grid.Column="2" Text="Interlineado:" />
+            <ComboBox x:Name="LineRuleBox" Grid.Column="3">
+              <ComboBoxItem Content="Sencillo" />
+              <ComboBoxItem Content="1,5 líneas" />
+              <ComboBoxItem Content="Doble" />
+              <ComboBoxItem Content="Mínimo" />
+              <ComboBoxItem Content="Exacto" />
+              <ComboBoxItem Content="Múltiple" />
+            </ComboBox>
+            <TextBlock Grid.Row="1" Text="Posterior:" />
+            <NumericUpDown x:Name="AfterBox" Grid.Row="1" Grid.Column="1" FormatString="0.# pto" Increment="6" Minimum="0" Maximum="1584" />
+            <TextBlock Grid.Row="1" Grid.Column="2" Text="En:" />
+            <NumericUpDown x:Name="LineByBox" Grid.Row="1" Grid.Column="3" Increment="0.5" Minimum="0" Maximum="1584" />
+          </Grid>
+          <CheckBox x:Name="ContextualBox" Content="No agregar espacio entre párrafos del mismo estilo" Margin="0,6,0,0" />
+
+          <TextBlock Classes="heading" Text="Vista previa" />
+          <Border BorderBrush="#A0A0A0" BorderThickness="1" Background="White" Height="150">
+            <app:ParagraphPreview x:Name="Preview" Margin="12,8" />
+          </Border>
+        </StackPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

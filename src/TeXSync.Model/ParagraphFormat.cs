@@ -28,6 +28,12 @@ public sealed record ParagraphFormat(
     /// </summary>
     public ImmutableArray<TabStop> Tabs { get; init; } = [];
 
+    /// <summary>Altura mínima de línea ("Como mínimo"). Excluye <see cref="LineSpacing"/> y <see cref="ExactLineHeight"/>.</summary>
+    public double? MinimumLineHeight { get; init; }
+
+    /// <summary>No agregar espacio entre párrafos del mismo estilo; <c>null</c> deja lo del estilo.</summary>
+    public bool? ContextualSpacing { get; init; }
+
     /// <summary>Sin formato directo: todo sale del estilo.</summary>
     public static ParagraphFormat None { get; } = new();
 
@@ -39,13 +45,15 @@ public sealed record ParagraphFormat(
             return style;
         }
 
-        var line = LineSpacing is not null || ExactLineHeight is not null;
+        var line = LineSpacing is not null || ExactLineHeight is not null || MinimumLineHeight is not null;
         return style with
         {
             SpaceBefore = SpaceBefore ?? style.SpaceBefore,
             SpaceAfter = SpaceAfter ?? style.SpaceAfter,
             LineSpacing = line ? LineSpacing ?? 1 : style.LineSpacing,
             ExactLineHeight = line ? ExactLineHeight : style.ExactLineHeight,
+            MinimumLineHeight = line ? MinimumLineHeight : style.MinimumLineHeight,
+            ContextualSpacing = ContextualSpacing ?? style.ContextualSpacing,
             LeftIndent = LeftIndent ?? style.LeftIndent,
             RightIndent = RightIndent ?? style.RightIndent,
             FirstLineIndent = FirstLineIndent ?? style.FirstLineIndent,
@@ -68,11 +76,12 @@ public sealed record ParagraphFormat(
         get
         {
             var hash = new Fnv64();
-            foreach (var value in (ReadOnlySpan<double?>)[SpaceBefore, SpaceAfter, LineSpacing, ExactLineHeight, LeftIndent, RightIndent, FirstLineIndent])
+            foreach (var value in (ReadOnlySpan<double?>)[SpaceBefore, SpaceAfter, LineSpacing, ExactLineHeight, MinimumLineHeight, LeftIndent, RightIndent, FirstLineIndent])
             {
                 hash = hash.Add(value is { } v ? (ulong)BitConverter.DoubleToInt64Bits(v) : 0x7FF8_0000_0000_0001UL);
             }
 
+            hash = hash.Add(ContextualSpacing is { } contextual ? (contextual ? 1UL : 2UL) : 0UL);
             foreach (var tab in Tabs)
             {
                 hash = hash.Add((ulong)BitConverter.DoubleToInt64Bits(tab.Position)).Add(((ulong)tab.Alignment << 8) | (ulong)tab.Leader);

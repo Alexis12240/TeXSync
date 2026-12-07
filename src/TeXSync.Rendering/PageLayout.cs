@@ -152,7 +152,7 @@ internal sealed class PageLayout
                 chunks = LayoutBlock(block, content.Width);
             }
 
-            foreach (var chunk in chunks)
+            foreach (var chunk in Spaced(_document.Blocks, index, chunks))
             {
                 if (chunk.IsGap)
                 {
@@ -774,6 +774,24 @@ internal sealed class PageLayout
     /// Maqueta los bloques de una celda en un solo bloque, con rutas <c>[fila, celda, bloque, ...]</c>; las
     /// flotantes se anclan a la celda.
     /// </summary>
+    /// <summary>
+    /// Trozos del bloque <paramref name="index"/> sin el espacio que se come "No agregar espacio entre párrafos
+    /// del mismo estilo": el de después si el siguiente párrafo tiene su estilo y el de antes si lo tiene el
+    /// anterior, cada uno según el párrafo que lo pone.
+    /// </summary>
+    private IEnumerable<Chunk> Spaced(ImmutableArray<Block> blocks, int index, IReadOnlyList<Chunk> chunks)
+    {
+        if (blocks[index] is not Paragraph paragraph || chunks.Count < 2 || !_document.Styles.Resolve(paragraph).ContextualSpacing)
+        {
+            return chunks;
+        }
+
+        bool SameStyle(int other) => other >= 0 && other < blocks.Length && blocks[other] is Paragraph p && p.StyleId == paragraph.StyleId;
+        var skipFirst = chunks[0].IsGap && SameStyle(index - 1);
+        var skipLast = chunks[^1].IsGap && SameStyle(index + 1);
+        return chunks.Skip(skipFirst ? 1 : 0).Take(chunks.Count - (skipFirst ? 1 : 0) - (skipLast ? 1 : 0));
+    }
+
     private (ImmutableArray<Primitive> Items, double Height) Compose(ImmutableArray<Block> blocks, double width, ReadOnlySpan<int> cell)
     {
         var items = ImmutableArray.CreateBuilder<Primitive>();
@@ -781,7 +799,7 @@ internal sealed class PageLayout
         for (var b = 0; b < blocks.Length; b++)
         {
             int[] prefix = [.. cell, b];
-            foreach (var chunk in LayoutBlock(blocks[b], width))
+            foreach (var chunk in Spaced(blocks, b, LayoutBlock(blocks[b], width)))
             {
                 foreach (var item in chunk.Items)
                 {
@@ -979,7 +997,7 @@ internal sealed class PageLayout
         {
             var offset = 0;
             var first = true;
-            var estimate = double.IsNaN(LineHeight()) ? _size * 1.2 : LineHeight();
+            var estimate = double.IsNaN(LineHeight()) ? Spread(_size * 1.2).Height : LineHeight();
             for (var guard = 0; guard < 100_000; guard++)
             {
                 var advance = first ? LabelAdvance() : 0;
@@ -1013,7 +1031,7 @@ internal sealed class PageLayout
                 var line = lines[0];
                 AddLine(chunks, line, offset, left, objects, first ? left - advance : null);
                 offset += line.Length;
-                estimate = line.Height;
+                estimate = Spread(line.Height).Height;
                 first = false;
                 if (lines.Count == 1 || line.Length == 0 || offset >= text.Length)
                 {
@@ -1061,7 +1079,8 @@ internal sealed class PageLayout
                 items.Add(new LabelPrimitive(new Rect(LabelLeft(at), line.Baseline - layout.Baseline, layout.WidthIncludingTrailingWhitespace, layout.Height), layout));
             }
 
-            chunks.Add(new Chunk(line.Height, items.ToImmutable(), [], BreakAfter: breakAfter));
+            var (height, top) = Spread(line.Height);
+            chunks.Add(new Chunk(height, top > 0 ? [.. items.Select(i => i.Offset(new Vector(0, top)))] : items.ToImmutable(), [], BreakAfter: breakAfter));
         }
 
         /// <summary>
@@ -1270,10 +1289,29 @@ internal sealed class PageLayout
         private static Typeface Typeface(FontFamily family, bool bold, bool italic) =>
             new(family, italic ? FontStyle.Italic : FontStyle.Normal, bold ? FontWeight.Bold : FontWeight.Normal);
 
-        /// <summary>Altura de línea fija, proporcional (respecto a 1,15 × tamaño) o natural (<c>NaN</c>).</summary>
-        private double LineHeight() => style.ExactLineHeight is { } exact
-            ? Units.FromPoints(exact)
-            : Math.Abs(style.LineSpacing - 1) > 0.01 ? _size * 1.15 * style.LineSpacing : double.NaN;
+        /// <summary>
+        /// Altura fija de las líneas con interlineado exacto; <c>NaN</c> para las demás, que se maquetan con su alto
+        /// natural y se ajustan después (<see cref="Spread"/>).
+        /// </summary>
+        private double LineHeight() => style.ExactLineHeight is { } exact ? Units.FromPoints(exact) : double.NaN;
+
+        /// <summary>
+        /// Alto de una línea según el interlineado y cuánto baja el texto dentro de ella. El múltiple multiplica el
+        /// alto natural de la línea (el de su letra más alta) y "Como mínimo" solo agranda las más bajas; en los
+        /// dos, el espacio de más queda encima del texto, como en Word.
+        /// </summary>
+        private (double Height, double Top) Spread(double natural)
+        {
+            if (style.ExactLineHeight is not null)
+            {
+                return (natural, 0);
+            }
+
+            var height = style.MinimumLineHeight is { } minimum
+                ? Math.Max(natural, Units.FromPoints(minimum))
+                : natural * Math.Max(style.LineSpacing, 0.06);
+            return (height, Math.Max(height - natural, 0));
+        }
     }
 }
 

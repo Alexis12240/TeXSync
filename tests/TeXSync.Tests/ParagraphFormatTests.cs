@@ -122,6 +122,62 @@ public sealed class ParagraphFormatTests
         Assert.Equal(36, Assert.IsType<Paragraph>(once.Blocks[0]).Format.LeftIndent);
     }
 
+    [Fact]
+    public void At_least_and_contextual_spacing_are_read_and_written()
+    {
+        var document = Load("<w:pPr><w:contextualSpacing/><w:spacing w:line=\"300\" w:lineRule=\"atLeast\"/></w:pPr><w:r><w:t>x</w:t></w:r>");
+        var paragraph = Single(document);
+        Assert.Equal((15d, true), (paragraph.Format.MinimumLineHeight!.Value, paragraph.Format.ContextualSpacing!.Value));
+        Assert.Null(paragraph.Format.ExactLineHeight);
+
+        var edited = document.ReplaceBlock(0, paragraph with { Format = paragraph.Format with { MinimumLineHeight = 20, ContextualSpacing = false } });
+        var bytes = Packages.Save(edited);
+        var xml = Packages.DocumentXml(bytes);
+
+        Assert.Equal(0, Packages.SchemaErrors(bytes));
+        Assert.Contains("<w:contextualSpacing w:val=\"0\" />", xml, StringComparison.Ordinal);
+        Assert.Contains("w:line=\"400\" w:lineRule=\"atLeast\"", xml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Multiple_spacing_scales_the_natural_height_and_puts_the_extra_above()
+    {
+        Paragraph P(ParagraphFormat format) => new(null, [new TextRun("Línea")]) { Format = format };
+        var single = PageLayout.Paginate(new Document([P(ParagraphFormat.None), P(ParagraphFormat.None)]))[0].Items.OfType<TextPrimitive>().ToList();
+        var doubled = PageLayout.Paginate(new Document([P(new ParagraphFormat(LineSpacing: 2)), P(new ParagraphFormat(LineSpacing: 2))]))[0].Items.OfType<TextPrimitive>().ToList();
+
+        var natural = single[1].Origin.Y - single[0].Origin.Y;
+        Assert.Equal(natural, single[0].Line.Height, 1);
+        Assert.Equal(2 * natural, doubled[1].Origin.Y - doubled[0].Origin.Y, 1);
+        Assert.Equal(single[0].Origin.Y + natural, doubled[0].Origin.Y, 1); // El espacio de más va encima.
+    }
+
+    [Fact]
+    public void At_least_only_grows_short_lines()
+    {
+        Paragraph P(double minimum) => new(null, [new TextRun("Línea")]) { Format = new ParagraphFormat { MinimumLineHeight = minimum } };
+        double Step(double minimum)
+        {
+            var lines = PageLayout.Paginate(new Document([P(minimum), P(minimum)]))[0].Items.OfType<TextPrimitive>().ToList();
+            return lines[1].Origin.Y - lines[0].Origin.Y;
+        }
+
+        Assert.Equal(40, Step(30), 1); // 30 pt = 40 DIP, más que la línea natural.
+        Assert.True(Step(1) > 10 && Step(1) < 20, $"{Step(1)}"); // Mínimo pequeño: la altura natural.
+    }
+
+    [Fact]
+    public void Contextual_spacing_removes_space_only_between_paragraphs_of_the_same_style()
+    {
+        var style = ParagraphStyle.Default with { SpaceAfter = 30, ContextualSpacing = true };
+        var styles = StyleSheet.Empty with { DefaultParagraph = style, Paragraphs = StyleSheet.Empty.Paragraphs.Add("Lista", style with { Id = "Lista" }) };
+        Paragraph P(string? id) => new(id, [new TextRun("Línea")]);
+        var lines = PageLayout.Paginate(new Document([P(null), P(null), P("Lista")]) { Styles = styles })[0].Items.OfType<TextPrimitive>().ToList();
+
+        Assert.Equal(lines[0].Line.Height, lines[1].Origin.Y - lines[0].Origin.Y, 1); // Mismo estilo: sin espacio.
+        Assert.Equal(lines[1].Line.Height + 40, lines[2].Origin.Y - lines[1].Origin.Y, 1); // Otro estilo: 30 pt.
+    }
+
     private static Paragraph Single(Document document) => Assert.IsType<Paragraph>(Assert.Single(document.Blocks));
 
     private static Document Load(string paragraphContent) => Packages.Load(Package(paragraphContent));

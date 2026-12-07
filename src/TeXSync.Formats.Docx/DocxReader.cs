@@ -1170,8 +1170,12 @@ internal sealed class DocxReader
                 }
                 else if (IsWord("spacing"))
                 {
-                    var (before, after, line, exact) = StyleReader.Spacing(WordAttribute("before"), WordAttribute("after"), WordAttribute("line"), WordAttribute("lineRule"));
-                    format = format with { SpaceBefore = before, SpaceAfter = after, LineSpacing = line, ExactLineHeight = exact };
+                    var (before, after, line, exact, minimum) = StyleReader.Spacing(WordAttribute("before"), WordAttribute("after"), WordAttribute("line"), WordAttribute("lineRule"));
+                    format = format with { SpaceBefore = before, SpaceAfter = after, LineSpacing = line, ExactLineHeight = exact, MinimumLineHeight = minimum };
+                }
+                else if (IsWord("contextualSpacing"))
+                {
+                    format = format with { ContextualSpacing = IsOn(WordAttribute("val")) };
                 }
                 else if (IsWord("ind"))
                 {

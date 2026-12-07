@@ -752,7 +752,17 @@ internal sealed class DocxWriter
     /// </summary>
     private static void ApplySpacing(XElement properties, ParagraphFormat before, ParagraphFormat after)
     {
-        var line = before.LineSpacing != after.LineSpacing || before.ExactLineHeight != after.ExactLineHeight;
+        if (before.ContextualSpacing != after.ContextualSpacing)
+        {
+            Set(properties, "contextualSpacing", after.ContextualSpacing switch
+            {
+                true => new XElement(Ns + "contextualSpacing"),
+                false => Val("contextualSpacing", "0"),
+                null => null,
+            }, WordNames.ParagraphPropertyOrder);
+        }
+
+        var line = before.LineSpacing != after.LineSpacing || before.ExactLineHeight != after.ExactLineHeight || before.MinimumLineHeight != after.MinimumLineHeight;
         if (before.SpaceBefore == after.SpaceBefore && before.SpaceAfter == after.SpaceAfter && !line)
         {
             return;
@@ -774,6 +784,7 @@ internal sealed class DocxWriter
             var (value, rule) = after switch
             {
                 { ExactLineHeight: { } exact } => (Twips(exact), "exact"),
+                { MinimumLineHeight: { } minimum } => (Twips(minimum), "atLeast"),
                 { LineSpacing: { } multiple } => (Math.Round(multiple * 240).ToString(System.Globalization.CultureInfo.InvariantCulture), "auto"),
                 _ => (null, null),
             };

@@ -18,7 +18,7 @@ namespace TeXSync.Model;
 /// <param name="SpaceBefore">Espacio antes del párrafo.</param>
 /// <param name="SpaceAfter">Espacio después del párrafo.</param>
 /// <param name="LineSpacing">Interlineado proporcional (1 = sencillo).</param>
-/// <param name="ExactLineHeight">Altura de línea fija o mínima, si el estilo la define en puntos.</param>
+/// <param name="ExactLineHeight">Altura de línea fija, si el estilo la define en puntos.</param>
 public sealed record ParagraphStyle(
     string? Id,
     string? Name,
@@ -51,6 +51,12 @@ public sealed record ParagraphStyle(
 
     /// <summary>Posiciones de tabulación, ordenadas.</summary>
     public ImmutableArray<TabStop> Tabs { get; init; } = [];
+
+    /// <summary>Altura mínima de línea ("Como mínimo"), en puntos; excluye las otras dos formas de interlineado.</summary>
+    public double? MinimumLineHeight { get; init; }
+
+    /// <summary>No agregar espacio entre párrafos del mismo estilo (<c>w:contextualSpacing</c>).</summary>
+    public bool ContextualSpacing { get; init; }
 
     /// <summary>Lista a la que pertenecen los párrafos de este estilo (títulos numerados), si la hay.</summary>
     public ListItem? List { get; init; }

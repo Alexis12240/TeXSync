@@ -340,7 +340,13 @@ internal sealed class DocumentEditor
     public void SetAlignment(ParagraphAlignment alignment) => ChangeParagraphs((d, from, to) => d.SetAlignment(from, to, alignment));
 
     /// <summary>Cambia el espaciado o la sangría de los párrafos de la selección o del cursor.</summary>
-    public void FormatParagraphs(Func<ParagraphStyle, ParagraphFormat, ParagraphFormat> change) => ChangeParagraphs((d, from, to) => d.FormatParagraphs(from, to, change));
+    /// <param name="alignment">Alineación que se aplica a la vez, en el mismo paso de deshacer (cuadro Párrafo).</param>
+    public void FormatParagraphs(Func<ParagraphStyle, ParagraphFormat, ParagraphFormat> change, ParagraphAlignment? alignment = null) =>
+        ChangeParagraphs((d, from, to) =>
+        {
+            var formatted = d.FormatParagraphs(from, to, change);
+            return alignment is { } a ? formatted.SetAlignment(from, to, a) : formatted;
+        });
 
     /// <summary>Aplica un estilo de párrafo a los párrafos de la selección o al del cursor.</summary>
     public void SetStyle(string? styleId) => ChangeParagraphs((d, from, to) => d.SetStyle(from, to, styleId));

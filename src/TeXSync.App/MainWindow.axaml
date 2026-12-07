@@ -251,7 +251,12 @@
             </DockPanel>
             <Rectangle Classes="separator" />
             <DockPanel Classes="group">
-              <TextBlock Classes="groupName" Text="Párrafo" />
+              <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto">
+                <TextBlock Classes="groupName" Text="Párrafo" Grid.ColumnSpan="2" />
+                <Button x:Name="ParagraphLauncher" Grid.Column="1" Classes="launcher" ToolTip.Tip="Configuración de párrafo: sangría, espaciado e interlineado">
+                  <TextBlock Classes="icon" FontSize="12" Text="&#xf1e4;" />
+                </Button>
+              </Grid>
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <ToggleButton x:Name="BulletsButton" Classes="ribbon" ToolTip.Tip="Viñetas">
                   <TextBlock Classes="icon" Text="&#xe241;" />
@@ -406,7 +411,12 @@
             </DockPanel>
             <Rectangle Classes="separator" />
             <DockPanel Classes="group">
-              <TextBlock Classes="groupName" Text="Párrafo" />
+              <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto">
+                <TextBlock Classes="groupName" Text="Párrafo" Grid.ColumnSpan="2" />
+                <Button x:Name="LayoutParagraphLauncher" Grid.Column="1" Classes="launcher" ToolTip.Tip="Configuración de párrafo: sangría, espaciado e interlineado">
+                  <TextBlock Classes="icon" FontSize="12" Text="&#xf1e4;" />
+                </Button>
+              </Grid>
               <Grid ColumnDefinitions="Auto,Auto,16,Auto,Auto" RowDefinitions="Auto,Auto,Auto" VerticalAlignment="Center">
                 <TextBlock Grid.ColumnSpan="2" FontSize="12" Text="Aplicar sangría" Margin="0,0,0,2" />
                 <TextBlock Grid.Column="3" Grid.ColumnSpan="2" FontSize="12" Text="Espaciado" Margin="0,0,0,2" />

@@ -172,6 +172,11 @@ internal static partial class StyleReader
                 props = props with { List = id is { } n ? new ListItem(n, ilvl ?? -1) : props.List is { } inherited && ilvl is { } l ? inherited with { Level = l } : props.List };
             }
 
+            if (Toggle(paragraph.GetFirstChild<W.ContextualSpacing>()) is { } contextual)
+            {
+                props = props with { Contextual = contextual };
+            }
+
             if (paragraph.GetFirstChild<W.Justification>()?.Val?.InnerText is { } jc)
             {
                 props = props with { Alignment = Alignment(jc) ?? props.Alignment };
@@ -265,22 +270,26 @@ internal static partial class StyleReader
     /// Espaciado directo de <c>w:spacing</c> en puntos. El interlineado <c>auto</c> es proporcional (240 =
     /// sencillo) y el <c>exact</c> o <c>atLeast</c> es una altura fija.
     /// </summary>
-    public static (double? Before, double? After, double? LineSpacing, double? Exact) Spacing(string? before, string? after, string? line, string? lineRule)
+    public static (double? Before, double? After, double? LineSpacing, double? Exact, double? Minimum) Spacing(string? before, string? after, string? line, string? lineRule)
     {
-        double? multiple = null, exact = null;
+        double? multiple = null, exact = null, minimum = null;
         if (Measures.Integer(line) is { } value)
         {
-            if (lineRule is "exact" or "atLeast")
+            switch (lineRule)
             {
-                exact = value / 20.0;
-            }
-            else
-            {
-                multiple = value / 240.0;
+                case "exact":
+                    exact = value / 20.0;
+                    break;
+                case "atLeast":
+                    minimum = value / 20.0;
+                    break;
+                default:
+                    multiple = value / 240.0;
+                    break;
             }
         }
 
-        return (Measures.Twips(before)?.Points, Measures.Twips(after)?.Points, multiple, exact);
+        return (Measures.Twips(before)?.Points, Measures.Twips(after)?.Points, multiple, exact, minimum);
     }
 
     /// <summary>
@@ -352,7 +361,8 @@ internal static partial class StyleReader
         double Right = 0,
         double First = 0,
         ImmutableArray<TabStop> Tabs = default,
-        ListItem? List = null)
+        ListItem? List = null,
+        bool Contextual = false)
     {
         public static Props Empty { get; } = new(null, null, false, false, null, null, ParagraphAlignment.Left, 0, 0, null, null);
 
@@ -364,8 +374,9 @@ internal static partial class StyleReader
                 heading = match.Groups[1].Value[0] - '0';
             }
 
-            var exact = Line is { } line && LineRule is "exact" or "atLeast" ? line / 20.0 : (double?)null;
-            var multiple = Line is { } l && exact is null ? l / 240.0 : 1;
+            var exact = Line is { } line && LineRule is "exact" ? line / 20.0 : (double?)null;
+            var minimum = Line is { } least && LineRule is "atLeast" ? least / 20.0 : (double?)null;
+            var multiple = Line is { } l && exact is null && minimum is null ? l / 240.0 : 1;
             return new ParagraphStyle(id, name, Font, Size ?? 10, Bold, Italic, Color, heading, Alignment, Before, After, multiple, exact)
             {
                 LeftIndent = Left,
@@ -373,6 +384,8 @@ internal static partial class StyleReader
                 FirstLineIndent = First,
                 Tabs = Tabs.IsDefault ? [] : Tabs,
                 List = List,
+                MinimumLineHeight = minimum,
+                ContextualSpacing = Contextual,
             };
         }
     }
