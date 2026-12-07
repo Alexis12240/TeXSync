@@ -21,17 +21,17 @@ internal sealed record AppTheme(
 {
     public static readonly AppTheme[] All =
     [
-        new("Colorido", ThemeVariant.Light, Color.Parse("#2B579A"), Colors.White, Color.Parse("#F3F3F3"), Color.Parse("#262626"), Color.Parse("#E6E6E6"), Color.Parse("#2B579A")),
-        new("Blanco", ThemeVariant.Light, Colors.White, Color.Parse("#262626"), Colors.White, Color.Parse("#262626"), Color.Parse("#F0F0F0"), Color.Parse("#2B579A")),
-        new("Gris oscuro", ThemeVariant.Dark, Color.Parse("#444444"), Colors.White, Color.Parse("#525252"), Color.Parse("#F0F0F0"), Color.Parse("#6A6A6A"), Color.Parse("#8AB4F8")),
-        new("Negro", ThemeVariant.Dark, Color.Parse("#1F1F1F"), Colors.White, Color.Parse("#292929"), Color.Parse("#F0F0F0"), Color.Parse("#141414"), Color.Parse("#8AB4F8")),
+        new("TeXSync", ThemeVariant.Light, Color.Parse("#0F5C57"), Colors.White, Color.Parse("#F4F6F5"), Color.Parse("#1F2624"), Color.Parse("#E3E8E6"), Color.Parse("#0F766E")),
+        new("Claro", ThemeVariant.Light, Color.Parse("#FBFCFC"), Color.Parse("#1F2624"), Color.Parse("#FBFCFC"), Color.Parse("#1F2624"), Color.Parse("#EEF1F0"), Color.Parse("#0F766E")),
+        new("Grafito", ThemeVariant.Dark, Color.Parse("#2E3533"), Color.Parse("#EEF2F1"), Color.Parse("#3A4240"), Color.Parse("#EEF2F1"), Color.Parse("#555E5B"), Color.Parse("#5EC4B6")),
+        new("Noche", ThemeVariant.Dark, Color.Parse("#151918"), Color.Parse("#EEF2F1"), Color.Parse("#1E2321"), Color.Parse("#EEF2F1"), Color.Parse("#0E1110"), Color.Parse("#5EC4B6")),
         new("Sepia", ThemeVariant.Light, Color.Parse("#7A5C3E"), Color.Parse("#FFF8EE"), Color.Parse("#F4ECE1"), Color.Parse("#3B2F24"), Color.Parse("#E7DCCB"), Color.Parse("#7A5C3E")),
     ];
 
     private static readonly string SettingsFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TeXSync", "tema.txt");
 
-    /// <summary>Tema guardado o, si no hay ninguno, el colorido.</summary>
+    /// <summary>Tema guardado o, si no hay ninguno, el de TeXSync.</summary>
     public static AppTheme Saved()
     {
         try

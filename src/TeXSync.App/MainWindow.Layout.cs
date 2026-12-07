@@ -17,7 +17,7 @@ public sealed partial class MainWindow
         ("Estrecho", 0.5, 0.5, 0.5, 0.5),
         ("Moderado", 1, 1, 0.75, 0.75),
         ("Ancho", 1, 1, 2, 2),
-        ("Office 2003 predeterminado", 1, 1, 1.25, 1.25),
+        ("Clásico", 1, 1, 1.25, 1.25),
     ];
 
     /// <summary>Tamaños de papel de la lista de Word, en milímetros y en vertical.</summary>

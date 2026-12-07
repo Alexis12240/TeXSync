@@ -370,7 +370,7 @@
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
             <DockPanel Classes="group">
-              <TextBlock Classes="groupName" Text="Tema de Office" />
+              <TextBlock Classes="groupName" Text="Tema" />
               <StackPanel x:Name="ThemeButtons" Orientation="Horizontal" Spacing="2" />
             </DockPanel>
           </StackPanel>
