@@ -18,6 +18,13 @@ internal sealed class DocxWriter
     private readonly DocxSource _source;
     private readonly TextWriter _out;
 
+    /// <summary>
+    /// Claves de fragmentos ya escritos. Al partir un párrafo o un fragmento de texto, las dos mitades heredan
+    /// el mismo origen (y con él estilo y propiedades no modeladas); la segunda aparición se escribe como copia:
+    /// etiqueta nueva y sin lo previo al elemento, para no duplicar marcadores ni identificadores (paraId).
+    /// </summary>
+    private readonly HashSet<int> _written = [];
+
     private DocxWriter(DocxSource source, TextWriter output)
     {
         _source = source;
@@ -116,7 +123,7 @@ internal sealed class DocxWriter
 
     private void WriteBlock(Block block)
     {
-        if (block.IsUnchanged)
+        if (block.IsUnchanged && _written.Add(block.Origin!.Key))
         {
             Write(FragmentOf(block.Origin!).Whole);
             return;
@@ -131,7 +138,8 @@ internal sealed class DocxWriter
                 WriteTable(table);
                 break;
             case PreservedBlock preserved:
-                throw new InvalidOperationException($"El bloque conservado '{preserved.Kind}' no viene de este archivo.");
+                WriteCopy(preserved, "bloque conservado");
+                break;
             default:
                 throw new NotSupportedException($"Tipo de bloque desconocido: {block.GetType().Name}.");
         }
@@ -139,14 +147,24 @@ internal sealed class DocxWriter
 
     private void WriteParagraph(Paragraph paragraph)
     {
-        var fragment = paragraph.Origin is { } origin ? FragmentOf(origin) : null;
-        var selfClosing = WriteOpenTag(fragment, "p");
+        var (fragment, copy) = Claim(paragraph);
+        var selfClosing = WriteOpenTag(fragment, copy, "p");
         var before = fragment?.Snapshot as ParagraphSnapshot ?? new ParagraphSnapshot(null, null);
         var after = new ParagraphSnapshot(paragraph.StyleId, paragraph.Alignment);
 
         if (fragment?.Properties is { } properties)
         {
-            WriteSpan(fragment.Header, before == after ? [] : [(properties, EditProperties(properties, null, e => ApplyParagraph(e, before, after)))]);
+            // Una copia no repite el salto de sección: se queda en la primera mitad.
+            var dropSection = copy && _source.Slice(properties).Contains("sectPr", StringComparison.Ordinal);
+            WriteSpan(fragment.Header, before == after && !dropSection ? [] : [(properties, EditProperties(properties, null, e =>
+            {
+                if (dropSection)
+                {
+                    e.Element(Ns + "sectPr")?.Remove();
+                }
+
+                return ApplyParagraph(e, before, after);
+            }))]);
         }
         else
         {
@@ -166,12 +184,12 @@ internal sealed class DocxWriter
             WriteInline(inline);
         }
 
-        WriteClose(fragment, selfClosing, "p");
+        WriteClose(fragment, copy || selfClosing, "p");
     }
 
     private void WriteInline(Inline inline)
     {
-        if (inline.IsUnchanged)
+        if (inline.IsUnchanged && _written.Add(inline.Origin!.Key))
         {
             Write(FragmentOf(inline.Origin!).Whole);
             return;
@@ -186,7 +204,8 @@ internal sealed class DocxWriter
                 WriteImage(image);
                 break;
             case PreservedInline preserved:
-                throw new InvalidOperationException($"El elemento conservado '{preserved.Kind}' no viene de este archivo.");
+                WriteCopy(preserved, "elemento conservado");
+                break;
             default:
                 throw new NotSupportedException($"Tipo en línea desconocido: {inline.GetType().Name}.");
         }
@@ -194,8 +213,8 @@ internal sealed class DocxWriter
 
     private void WriteRun(TextRun run)
     {
-        var fragment = run.Origin is { } origin ? FragmentOf(origin) : null;
-        WriteOpenTag(fragment, "r");
+        var (fragment, copy) = Claim(run);
+        WriteOpenTag(fragment, copy, "r");
         var before = fragment?.Snapshot as RunFormat? ?? default;
 
         if (fragment?.Properties is { } properties)
@@ -219,13 +238,13 @@ internal sealed class DocxWriter
         }
 
         var patched = Drawings.Patch(_source.Slice(drawing).ToString(), fragment.Scope!, before, image);
-        WriteSpan(fragment.Whole, (drawing, patched));
+        WriteSpan(_written.Add(origin.Key) ? fragment.Whole : fragment.Open.Start..fragment.Whole.End, (drawing, patched));
     }
 
     private void WriteTable(Table table)
     {
-        var fragment = table.Origin is { } origin ? FragmentOf(origin) : null;
-        WriteOpenTag(fragment, "tbl");
+        var (fragment, copy) = Claim(table);
+        WriteOpenTag(fragment, copy, "tbl");
         var before = fragment?.Snapshot as TableSnapshot;
         if (fragment is not null && before is not null)
         {
@@ -258,19 +277,19 @@ internal sealed class DocxWriter
             WriteRow(row);
         }
 
-        WriteClose(fragment, selfClosing: false, "tbl");
+        WriteClose(fragment, copy, "tbl");
     }
 
     private void WriteRow(TableRow row)
     {
-        if (row.IsUnchanged)
+        if (row.IsUnchanged && _written.Add(row.Origin!.Key))
         {
             Write(FragmentOf(row.Origin!).Whole);
             return;
         }
 
-        var fragment = row.Origin is { } origin ? FragmentOf(origin) : null;
-        var selfClosing = WriteOpenTag(fragment, "tr");
+        var (fragment, copy) = Claim(row);
+        var selfClosing = WriteOpenTag(fragment, copy, "tr");
         if (fragment is not null)
         {
             Write(fragment.Header);
@@ -281,19 +300,19 @@ internal sealed class DocxWriter
             WriteCell(cell);
         }
 
-        WriteClose(fragment, selfClosing, "tr");
+        WriteClose(fragment, copy || selfClosing, "tr");
     }
 
     private void WriteCell(TableCell cell)
     {
-        if (cell.IsUnchanged)
+        if (cell.IsUnchanged && _written.Add(cell.Origin!.Key))
         {
             Write(FragmentOf(cell.Origin!).Whole);
             return;
         }
 
-        var fragment = cell.Origin is { } origin ? FragmentOf(origin) : null;
-        var selfClosing = WriteOpenTag(fragment, "tc");
+        var (fragment, copy) = Claim(cell);
+        var selfClosing = WriteOpenTag(fragment, copy, "tc");
         var before = fragment?.Snapshot as CellSnapshot ?? new CellSnapshot(1, VerticalMerge.None, default);
         var after = new CellSnapshot(cell.GridSpan, cell.Merge, cell.Borders);
 
@@ -324,7 +343,7 @@ internal sealed class DocxWriter
             _out.Write($"<{Tag("p")}/>"); // Una celda debe contener al menos un párrafo.
         }
 
-        WriteClose(fragment, selfClosing, "tc");
+        WriteClose(fragment, copy || selfClosing, "tc");
     }
 
     /// <summary>Escribe el texto; tabuladores y saltos de línea son elementos propios en WordprocessingML.</summary>
@@ -358,9 +377,9 @@ internal sealed class DocxWriter
     /// Escribe lo previo al elemento (espacios y marcas sin texto) y su etiqueta de apertura original
     /// (con rsid y demás), o una nueva. Devuelve si era autocerrada.
     /// </summary>
-    private bool WriteOpenTag(Fragment? fragment, string localName)
+    private bool WriteOpenTag(Fragment? fragment, bool copy, string localName)
     {
-        if (fragment is null)
+        if (fragment is null || copy)
         {
             _out.Write($"<{Tag(localName)}>");
             return false;
@@ -379,9 +398,10 @@ internal sealed class DocxWriter
         return false;
     }
 
-    private void WriteClose(Fragment? fragment, bool selfClosing, string localName)
+    /// <param name="fresh">Cierre nuevo: el elemento era autocerrado o se escribe como copia.</param>
+    private void WriteClose(Fragment? fragment, bool fresh, string localName)
     {
-        if (fragment is null || selfClosing)
+        if (fragment is null || fresh)
         {
             _out.Write($"</{Tag(localName)}>");
         }
@@ -650,6 +670,22 @@ internal sealed class DocxWriter
     private string Tag(string localName) => _source.W.Length == 0 ? localName : $"{_source.W}:{localName}";
 
     private Fragment FragmentOf(Origin origin) => _source.Fragments[origin.Key];
+
+    /// <summary>Fragmento original de un nodo y si ya se escribió antes (entonces se escribe como copia).</summary>
+    private (Fragment? Fragment, bool Copy) Claim(Node node) =>
+        node.Origin is { } origin ? (FragmentOf(origin), !_written.Add(origin.Key)) : (null, false);
+
+    /// <summary>Un elemento conservado que aparece por segunda vez (copiado y pegado) se repite sin lo previo a él.</summary>
+    private void WriteCopy(Node node, string what)
+    {
+        if (node.Origin is not { } origin)
+        {
+            throw new InvalidOperationException($"El {what} no viene de este archivo.");
+        }
+
+        var fragment = FragmentOf(origin);
+        Write(fragment.Open.Start..fragment.Whole.End);
+    }
 
     private void Write(Range range) => _out.Write(_source.Slice(range));
 
