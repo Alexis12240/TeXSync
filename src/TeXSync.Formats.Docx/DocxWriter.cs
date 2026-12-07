@@ -741,9 +741,27 @@ internal sealed class DocxWriter
                 : null, WordNames.ParagraphPropertyOrder);
         }
 
+        Toggle(properties, "keepNext", before.Format.KeepWithNext, after.Format.KeepWithNext);
+        Toggle(properties, "keepLines", before.Format.KeepLinesTogether, after.Format.KeepLinesTogether);
+        Toggle(properties, "widowControl", before.Format.WidowControl, after.Format.WidowControl);
+        Toggle(properties, "pageBreakBefore", before.Format.PageBreakBefore, after.Format.PageBreakBefore);
         ApplySpacing(properties, before.Format, after.Format);
         ApplyIndent(properties, before.Format, after.Format);
         return properties;
+    }
+
+    /// <summary>Propiedad de sí o no del párrafo: presente si está activa, con <c>w:val="0"</c> si se desactiva y ausente si se hereda.</summary>
+    private static void Toggle(XElement properties, string name, bool? before, bool? after)
+    {
+        if (before != after)
+        {
+            Set(properties, name, after switch
+            {
+                true => new XElement(Ns + name),
+                false => Val(name, "0"),
+                null => null,
+            }, WordNames.ParagraphPropertyOrder);
+        }
     }
 
     /// <summary>
@@ -752,15 +770,7 @@ internal sealed class DocxWriter
     /// </summary>
     private static void ApplySpacing(XElement properties, ParagraphFormat before, ParagraphFormat after)
     {
-        if (before.ContextualSpacing != after.ContextualSpacing)
-        {
-            Set(properties, "contextualSpacing", after.ContextualSpacing switch
-            {
-                true => new XElement(Ns + "contextualSpacing"),
-                false => Val("contextualSpacing", "0"),
-                null => null,
-            }, WordNames.ParagraphPropertyOrder);
-        }
+        Toggle(properties, "contextualSpacing", before.ContextualSpacing, after.ContextualSpacing);
 
         var line = before.LineSpacing != after.LineSpacing || before.ExactLineHeight != after.ExactLineHeight || before.MinimumLineHeight != after.MinimumLineHeight;
         if (before.SpaceBefore == after.SpaceBefore && before.SpaceAfter == after.SpaceAfter && !line)

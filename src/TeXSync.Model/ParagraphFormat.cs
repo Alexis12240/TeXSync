@@ -34,6 +34,18 @@ public sealed record ParagraphFormat(
     /// <summary>No agregar espacio entre párrafos del mismo estilo; <c>null</c> deja lo del estilo.</summary>
     public bool? ContextualSpacing { get; init; }
 
+    /// <summary>Conservar con el siguiente: no queda al pie de una página separado del párrafo que le sigue.</summary>
+    public bool? KeepWithNext { get; init; }
+
+    /// <summary>Conservar líneas juntas: el párrafo no se parte entre páginas.</summary>
+    public bool? KeepLinesTogether { get; init; }
+
+    /// <summary>Control de líneas viudas y huérfanas: nunca queda una sola línea del párrafo arriba o abajo de una página.</summary>
+    public bool? WidowControl { get; init; }
+
+    /// <summary>Salto de página anterior: el párrafo empieza siempre en una página nueva.</summary>
+    public bool? PageBreakBefore { get; init; }
+
     /// <summary>Sin formato directo: todo sale del estilo.</summary>
     public static ParagraphFormat None { get; } = new();
 
@@ -54,6 +66,10 @@ public sealed record ParagraphFormat(
             ExactLineHeight = line ? ExactLineHeight : style.ExactLineHeight,
             MinimumLineHeight = line ? MinimumLineHeight : style.MinimumLineHeight,
             ContextualSpacing = ContextualSpacing ?? style.ContextualSpacing,
+            KeepWithNext = KeepWithNext ?? style.KeepWithNext,
+            KeepLinesTogether = KeepLinesTogether ?? style.KeepLinesTogether,
+            WidowControl = WidowControl ?? style.WidowControl,
+            PageBreakBefore = PageBreakBefore ?? style.PageBreakBefore,
             LeftIndent = LeftIndent ?? style.LeftIndent,
             RightIndent = RightIndent ?? style.RightIndent,
             FirstLineIndent = FirstLineIndent ?? style.FirstLineIndent,
@@ -81,7 +97,10 @@ public sealed record ParagraphFormat(
                 hash = hash.Add(value is { } v ? (ulong)BitConverter.DoubleToInt64Bits(v) : 0x7FF8_0000_0000_0001UL);
             }
 
-            hash = hash.Add(ContextualSpacing is { } contextual ? (contextual ? 1UL : 2UL) : 0UL);
+            foreach (var toggle in (ReadOnlySpan<bool?>)[ContextualSpacing, KeepWithNext, KeepLinesTogether, WidowControl, PageBreakBefore])
+            {
+                hash = hash.Add(toggle is { } on ? (on ? 1UL : 2UL) : 0UL);
+            }
             foreach (var tab in Tabs)
             {
                 hash = hash.Add((ulong)BitConverter.DoubleToInt64Bits(tab.Position)).Add(((ulong)tab.Alignment << 8) | (ulong)tab.Leader);

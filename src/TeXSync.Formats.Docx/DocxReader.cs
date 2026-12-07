@@ -1177,6 +1177,22 @@ internal sealed class DocxReader
                 {
                     format = format with { ContextualSpacing = IsOn(WordAttribute("val")) };
                 }
+                else if (IsWord("keepNext"))
+                {
+                    format = format with { KeepWithNext = IsOn(WordAttribute("val")) };
+                }
+                else if (IsWord("keepLines"))
+                {
+                    format = format with { KeepLinesTogether = IsOn(WordAttribute("val")) };
+                }
+                else if (IsWord("widowControl"))
+                {
+                    format = format with { WidowControl = IsOn(WordAttribute("val")) };
+                }
+                else if (IsWord("pageBreakBefore"))
+                {
+                    format = format with { PageBreakBefore = IsOn(WordAttribute("val")) };
+                }
                 else if (IsWord("ind"))
                 {
                     var (left, right, first) = StyleReader.Indent(

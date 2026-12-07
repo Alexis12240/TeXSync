@@ -85,6 +85,15 @@
           </Border>
         </StackPanel>
       </TabItem>
+      <TabItem Header="Líneas y saltos de página">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="heading" Text="Paginación" />
+          <CheckBox x:Name="WidowBox" Content="Control de líneas viudas y huérfanas" />
+          <CheckBox x:Name="KeepNextBox" Content="Conservar con el siguiente" />
+          <CheckBox x:Name="KeepLinesBox" Content="Conservar líneas juntas" />
+          <CheckBox x:Name="PageBreakBox" Content="Salto de página anterior" />
+        </StackPanel>
+      </TabItem>
     </TabControl>
   </DockPanel>
 </Window>

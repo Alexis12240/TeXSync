@@ -172,10 +172,14 @@ internal static partial class StyleReader
                 props = props with { List = id is { } n ? new ListItem(n, ilvl ?? -1) : props.List is { } inherited && ilvl is { } l ? inherited with { Level = l } : props.List };
             }
 
-            if (Toggle(paragraph.GetFirstChild<W.ContextualSpacing>()) is { } contextual)
+            props = props with
             {
-                props = props with { Contextual = contextual };
-            }
+                Contextual = Toggle(paragraph.GetFirstChild<W.ContextualSpacing>()) ?? props.Contextual,
+                KeepNext = Toggle(paragraph.GetFirstChild<W.KeepNext>()) ?? props.KeepNext,
+                KeepLines = Toggle(paragraph.GetFirstChild<W.KeepLines>()) ?? props.KeepLines,
+                Widow = Toggle(paragraph.GetFirstChild<W.WidowControl>()) ?? props.Widow,
+                BreakBefore = Toggle(paragraph.GetFirstChild<W.PageBreakBefore>()) ?? props.BreakBefore,
+            };
 
             if (paragraph.GetFirstChild<W.Justification>()?.Val?.InnerText is { } jc)
             {
@@ -362,7 +366,11 @@ internal static partial class StyleReader
         double First = 0,
         ImmutableArray<TabStop> Tabs = default,
         ListItem? List = null,
-        bool Contextual = false)
+        bool Contextual = false,
+        bool KeepNext = false,
+        bool KeepLines = false,
+        bool Widow = true,
+        bool BreakBefore = false)
     {
         public static Props Empty { get; } = new(null, null, false, false, null, null, ParagraphAlignment.Left, 0, 0, null, null);
 
@@ -386,6 +394,10 @@ internal static partial class StyleReader
                 List = List,
                 MinimumLineHeight = minimum,
                 ContextualSpacing = Contextual,
+                KeepWithNext = KeepNext,
+                KeepLinesTogether = KeepLines,
+                WidowControl = Widow,
+                PageBreakBefore = BreakBefore,
             };
         }
     }

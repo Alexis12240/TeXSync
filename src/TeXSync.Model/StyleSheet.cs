@@ -58,6 +58,18 @@ public sealed record ParagraphStyle(
     /// <summary>No agregar espacio entre párrafos del mismo estilo (<c>w:contextualSpacing</c>).</summary>
     public bool ContextualSpacing { get; init; }
 
+    /// <summary>Conservar con el siguiente (<c>w:keepNext</c>).</summary>
+    public bool KeepWithNext { get; init; }
+
+    /// <summary>Conservar líneas juntas (<c>w:keepLines</c>).</summary>
+    public bool KeepLinesTogether { get; init; }
+
+    /// <summary>Control de líneas viudas y huérfanas (<c>w:widowControl</c>); Word lo activa si nada lo quita.</summary>
+    public bool WidowControl { get; init; } = true;
+
+    /// <summary>Salto de página anterior (<c>w:pageBreakBefore</c>).</summary>
+    public bool PageBreakBefore { get; init; }
+
     /// <summary>Lista a la que pertenecen los párrafos de este estilo (títulos numerados), si la hay.</summary>
     public ListItem? List { get; init; }
 

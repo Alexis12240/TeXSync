@@ -30,7 +30,8 @@ internal sealed record LaidOutPage(Size Size, Rect Content, ImmutableArray<Primi
 /// sin cambios es el mismo objeto y no se vuelve a maquetar. Al escribir solo se maqueta el párrafo editado y
 /// se recoloca el resto. Los párrafos junto a objetos flotantes que apartan el texto se maquetan línea a línea alrededor de ellos,
 /// fuera de la caché. Cada sección tiene su página y sus encabezados y pies, que empujan el texto si no caben
-/// en el margen. Aún no hace: columnas, sangrías ni "conservar con el siguiente".
+/// en el margen. Las líneas que deben ir juntas (viudas y huérfanas, conservar
+/// líneas juntas o con el siguiente) pasan juntas a la página siguiente. Aún no hace columnas.
 /// </remarks>
 internal sealed class PageLayout
 {
@@ -115,6 +116,9 @@ internal sealed class PageLayout
         var empty = true;
         var breakPending = false;
 
+        // El último trozo colocado iba con este: su grupo ya se comprobó al empezar.
+        var kept = false;
+
         // Objetos flotantes de la página actual que apartan el texto.
         var exclusions = new List<(Rect Box, TextWrap Wrap)>();
 
@@ -152,8 +156,15 @@ internal sealed class PageLayout
                 chunks = LayoutBlock(block, content.Width);
             }
 
-            foreach (var chunk in Spaced(_document.Blocks, index, chunks))
+            if (block is Paragraph breaking && _document.Styles.Resolve(breaking).PageBreakBefore)
             {
+                breakPending = true;
+            }
+
+            var spaced = Spaced(_document.Blocks, index, chunks).ToList();
+            for (var c = 0; c < spaced.Count; c++)
+            {
+                var chunk = spaced[c];
                 if (chunk.IsGap)
                 {
                     // El espacio entre párrafos no se arrastra al principio de una página.
@@ -161,7 +172,14 @@ internal sealed class PageLayout
                     continue;
                 }
 
-                if (!empty && (breakPending || y + chunk.Height > sheet.Content.Bottom + 0.01))
+                // Un grupo que debe ir junto empieza página nueva si no cabe en esta; si no cabe ni en una entera, se parte.
+                var need = chunk.Height;
+                if (!kept && chunk.KeepWithNext && Kept(index, spaced, c, content.Width) is var group && group <= sheet.Content.Height)
+                {
+                    need = group;
+                }
+
+                if (!empty && (breakPending || y + need > sheet.Content.Bottom + 0.01))
                 {
                     Finish();
                     Start();
@@ -186,6 +204,7 @@ internal sealed class PageLayout
                 y += chunk.Height;
                 empty = false;
                 breakPending = chunk.BreakAfter;
+                kept = chunk.KeepWithNext;
             }
 
             // Fin de sección: la siguiente empieza en una página nueva (par o impar si lo pide) o sigue en esta.
@@ -216,6 +235,46 @@ internal sealed class PageLayout
         Finish();
         var total = sheets.Count;
         return [.. sheets.Select((s, i) => new LaidOutPage(s.Sheet.Page.Size, s.Sheet.Content, s.Items.InsertRange(0, PageBorder(s.Sheet))) { Decorations = Decorate(s.Sheet, i + 1, total) })];
+    }
+
+    /// <summary>
+    /// Alto del grupo que empieza en el trozo <paramref name="start"/> del bloque <paramref name="index"/>: ese trozo y
+    /// los que le siguen mientras cada uno vaya con el siguiente, también en los bloques de después, con los espacios
+    /// entre ellos. Se corta en un fin de sección y antes de un párrafo con salto de página anterior.
+    /// </summary>
+    private double Kept(int index, List<Chunk> chunks, int start, double width)
+    {
+        var height = 0d;
+        var gaps = 0d;
+        var list = chunks;
+        for (var b = index; ;)
+        {
+            for (var i = start; i < list.Count; i++)
+            {
+                var chunk = list[i];
+                if (chunk.IsGap)
+                {
+                    gaps += chunk.Height;
+                    continue;
+                }
+
+                height += gaps + chunk.Height;
+                gaps = 0;
+                if (!chunk.KeepWithNext)
+                {
+                    return height;
+                }
+            }
+
+            if (_document.Blocks[b] is Paragraph { Section: not null } || ++b >= _document.Blocks.Length
+                || (_document.Blocks[b] is Paragraph next && _document.Styles.Resolve(next).PageBreakBefore))
+            {
+                return height;
+            }
+
+            list = [.. Spaced(_document.Blocks, b, LayoutBlock(_document.Blocks[b], width))];
+            start = 0;
+        }
     }
 
     /// <summary>Secciones del documento en orden: cada párrafo con salto de sección cierra una; la última es la del documento.</summary>
@@ -441,7 +500,11 @@ internal sealed class PageLayout
     /// <param name="Floating">Imágenes flotantes ancladas al párrafo que empieza en este trozo.</param>
     /// <param name="IsGap">Espacio antes o después de un párrafo.</param>
     /// <param name="BreakAfter">La línea termina en un salto de página: lo que sigue empieza página nueva.</param>
-    internal sealed record Chunk(double Height, ImmutableArray<Primitive> Items, ImmutableArray<Floating> Floating, bool IsGap = false, bool BreakAfter = false)
+    /// <param name="KeepWithNext">
+    /// Va en la misma página que el trozo siguiente (líneas viudas y huérfanas, conservar líneas juntas o con el siguiente).
+    /// </param>
+    internal sealed record Chunk(
+        double Height, ImmutableArray<Primitive> Items, ImmutableArray<Floating> Floating, bool IsGap = false, bool BreakAfter = false, bool KeepWithNext = false)
     {
         public static Chunk Gap(double height) => new(height, [], [], IsGap: true);
     }
@@ -534,9 +597,32 @@ internal sealed class PageLayout
             chunks[first] = chunks[first] with { Floating = chunks[first].Floating.AddRange(floating) };
         }
 
+        Keep(chunks, first, style);
+
         if (style.SpaceAfter > 0)
         {
             chunks.Add(Chunk.Gap(Units.FromPoints(style.SpaceAfter)));
+        }
+    }
+
+    /// <summary>
+    /// Marca qué líneas del párrafo (desde <paramref name="first"/>) van con la siguiente, como Word: todas si se
+    /// conservan juntas; la primera y la penúltima con control de viudas y huérfanas, para que ninguna quede
+    /// sola; y la última si el párrafo se conserva con el siguiente. Un salto de página manual corta la cadena.
+    /// </summary>
+    private static void Keep(List<Chunk> chunks, int first, ParagraphStyle style)
+    {
+        var count = chunks.Count - first;
+        for (var i = 0; i < count; i++)
+        {
+            var chunk = chunks[first + i];
+            var keep = i == count - 1
+                ? style.KeepWithNext
+                : style.KeepLinesTogether || (style.WidowControl && (i == 0 || i == count - 2));
+            if (keep && !chunk.BreakAfter)
+            {
+                chunks[first + i] = chunk with { KeepWithNext = true };
+            }
         }
     }
 
@@ -771,10 +857,6 @@ internal sealed class PageLayout
     }
 
     /// <summary>
-    /// Maqueta los bloques de una celda en un solo bloque, con rutas <c>[fila, celda, bloque, ...]</c>; las
-    /// flotantes se anclan a la celda.
-    /// </summary>
-    /// <summary>
     /// Trozos del bloque <paramref name="index"/> sin el espacio que se come "No agregar espacio entre párrafos
     /// del mismo estilo": el de después si el siguiente párrafo tiene su estilo y el de antes si lo tiene el
     /// anterior, cada uno según el párrafo que lo pone.
@@ -792,6 +874,10 @@ internal sealed class PageLayout
         return chunks.Skip(skipFirst ? 1 : 0).Take(chunks.Count - (skipFirst ? 1 : 0) - (skipLast ? 1 : 0));
     }
 
+    /// <summary>
+    /// Maqueta los bloques de una celda en un solo bloque, con rutas <c>[fila, celda, bloque, ...]</c>; las
+    /// flotantes se anclan a la celda.
+    /// </summary>
     private (ImmutableArray<Primitive> Items, double Height) Compose(ImmutableArray<Block> blocks, double width, ReadOnlySpan<int> cell)
     {
         var items = ImmutableArray.CreateBuilder<Primitive>();
