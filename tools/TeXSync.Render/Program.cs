@@ -1,0 +1,64 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Headless;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using TeXSync.Formats.Docx;
+using TeXSync.Rendering;
+
+// Dibuja las páginas de un .docx a PNG con la misma maquetación y el mismo Skia que la app.
+//   <archivo.docx> <carpeta> [--pages 1-3] [--scale 1.5]
+
+if (args.Length < 2)
+{
+    Console.WriteLine("Uso: <archivo.docx> <carpeta> [--pages 1-3] [--scale 1.5]");
+    return 2;
+}
+
+AppBuilder.Configure<Application>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+    .SetupWithoutStarting();
+
+Directory.CreateDirectory(args[1]);
+using var input = File.OpenRead(args[0]);
+var document = DocxFile.Load(input);
+var normal = document.Styles.DefaultParagraph;
+Console.WriteLine($"Estilo normal: {normal.Name} · {normal.FontFamily} {normal.FontSize} pt");
+var pages = PageLayout.Paginate(document);
+var scale = Option("--scale") is { } s ? double.Parse(s, CultureInfo.InvariantCulture) : 1.5;
+var (first, last) = Option("--pages") is { } range
+    ? (int.Parse(range.Split('-')[0], CultureInfo.InvariantCulture), int.Parse(range.Split('-')[^1], CultureInfo.InvariantCulture))
+    : (1, pages.Length);
+
+for (var number = Math.Max(first, 1); number <= Math.Min(last, pages.Length); number++)
+{
+    var page = pages[number - 1];
+    var size = new PixelSize((int)Math.Ceiling(page.Size.Width * scale), (int)Math.Ceiling(page.Size.Height * scale));
+    using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+    using (var context = bitmap.CreateDrawingContext())
+    using (context.PushTransform(Matrix.CreateScale(scale, scale)))
+    {
+        context.FillRectangle(Brushes.White, new Rect(page.Size));
+        foreach (var item in page.Decorations)
+        {
+            item.Draw(context);
+        }
+
+        foreach (var item in page.Items)
+        {
+            item.Draw(context);
+        }
+    }
+
+    var path = Path.Combine(args[1], $"pagina-{number}.png");
+    bitmap.Save(path, PngBitmapEncoderOptions.Default);
+    Console.WriteLine(path);
+}
+
+Console.WriteLine($"{pages.Length} páginas.");
+return 0;
+
+string? Option(string name)
+{
+    var index = Array.IndexOf(args, name);
+    return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
+}

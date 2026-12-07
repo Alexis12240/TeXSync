@@ -7,5 +7,6 @@
     <ProjectReference Include="..\TeXSync.Model\TeXSync.Model.csproj" />
     <PackageReference Include="Avalonia" />
     <InternalsVisibleTo Include="TeXSync.Tests" />
+    <InternalsVisibleTo Include="TeXSync.Render" />
   </ItemGroup>
 </Project>
