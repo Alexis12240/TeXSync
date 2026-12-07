@@ -15,11 +15,14 @@ public sealed record Table(string? StyleId, ImmutableArray<Length> Grid, BorderS
     /// <summary>Filas separadas por saltos de línea y celdas por tabuladores.</summary>
     public override string PlainText => string.Join('\n', Rows.Select(r => r.PlainText));
 
+    /// <summary>Sangría desde el margen izquierdo; puede ser negativa (la tabla sale del margen). Aún no se edita.</summary>
+    public Length Indent { get; init; }
+
     protected override ulong ContentFingerprint
     {
         get
         {
-            var hash = new Fnv64().Add("tbl").Add(StyleId).Add((ulong)Grid.Length);
+            var hash = new Fnv64().Add("tbl").Add(StyleId).Add((ulong)Indent.Emu).Add((ulong)Grid.Length);
             foreach (var column in Grid)
             {
                 hash = hash.Add((ulong)column.Emu);
@@ -46,11 +49,14 @@ public sealed record TableRow(ImmutableArray<TableCell> Cells) : Node
 {
     public string PlainText => string.Join('\t', Cells.Select(c => c.PlainText));
 
+    /// <summary>Alto mínimo de la fila; cero si crece solo con su contenido. Aún no se edita.</summary>
+    public Length MinHeight { get; init; }
+
     protected override ulong ContentFingerprint
     {
         get
         {
-            var hash = new Fnv64().Add("tr");
+            var hash = new Fnv64().Add("tr").Add((ulong)MinHeight.Emu);
             foreach (var cell in Cells)
             {
                 hash = hash.Add(cell.Fingerprint);
@@ -76,6 +82,14 @@ public enum VerticalMerge
     Continue,
 }
 
+/// <summary>Posición vertical del contenido de una celda.</summary>
+public enum CellAlignment
+{
+    Top,
+    Center,
+    Bottom,
+}
+
 /// <summary>Celda de tabla.</summary>
 /// <param name="Blocks">Contenido de la celda (párrafos, tablas anidadas...).</param>
 /// <param name="GridSpan">Columnas de la rejilla que ocupa.</param>
@@ -85,11 +99,14 @@ public sealed record TableCell(ImmutableArray<Block> Blocks, int GridSpan = 1, V
 {
     public string PlainText => string.Join('\n', Blocks.Select(b => b.PlainText));
 
+    /// <summary>Posición vertical del contenido cuando la celda es más alta que él. Aún no se edita.</summary>
+    public CellAlignment VerticalAlignment { get; init; }
+
     protected override ulong ContentFingerprint
     {
         get
         {
-            var hash = new Fnv64().Add("tc").Add((ulong)GridSpan).Add((ulong)Merge);
+            var hash = new Fnv64().Add("tc").Add((ulong)GridSpan).Add((ulong)Merge).Add((ulong)VerticalAlignment);
             hash = Borders.AddTo(hash);
             foreach (var block in Blocks)
             {

@@ -713,6 +713,7 @@ internal sealed class DocxReader
         Namespaces? scope = null;
         string? styleId = null;
         var borders = default(BorderSet);
+        var indent = Length.Zero;
         var columns = ImmutableArray<Length>.Empty;
         var rows = ImmutableArray.CreateBuilder<TableRow>();
         var text = new StringBuilder();
@@ -735,6 +736,10 @@ internal sealed class DocxReader
                 var tblPr = new W.TableProperties(scope.Inject(_source.Slice(properties.Value)));
                 styleId = tblPr.TableStyle?.Val?.Value;
                 borders = Measures.Borders(tblPr.TableBorders);
+                if (tblPr.TableIndentation is { } indentation && indentation.Type?.InnerText is null or "dxa")
+                {
+                    indent = Measures.Twips(indentation.Width?.InnerText) ?? Length.Zero;
+                }
             }
             else if (IsWord("tblGrid") && grid is null && rows.Count == 0)
             {
@@ -765,7 +770,7 @@ internal sealed class DocxReader
             return Register(new PreservedBlock("tbl", text.ToString().TrimEnd('\n')) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, end));
         }
 
-        var table = new Table(styleId, columns, borders, rows.ToImmutable()) { Wrapper = wrapper };
+        var table = new Table(styleId, columns, borders, rows.ToImmutable()) { Wrapper = wrapper, Indent = indent };
         return Register(table, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
@@ -834,6 +839,7 @@ internal sealed class DocxReader
         var headerEnd = openEnd;
         var previous = openEnd;
         var cells = ImmutableArray.CreateBuilder<TableCell>();
+        var minHeight = Length.Zero;
 
         while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
         {
@@ -844,7 +850,16 @@ internal sealed class DocxReader
             }
 
             var childStart = Position();
-            if ((IsWord("tblPrEx") || IsWord("trPr")) && cells.Count == 0)
+            if (IsWord("trPr") && cells.Count == 0)
+            {
+                var scope = Namespaces.Capture(_reader);
+                ConsumeElement();
+                headerEnd = previous = Position();
+                var trPr = new W.TableRowProperties(scope.Inject(_source.Slice(childStart..Position())));
+                var height = trPr.GetFirstChild<W.TableRowHeight>();
+                minHeight = Measures.Twips(height?.Val?.InnerText) is { } h && height?.HeightType?.InnerText != "auto" ? h : Length.Zero;
+            }
+            else if (IsWord("tblPrEx") && cells.Count == 0)
             {
                 ConsumeElement();
                 headerEnd = previous = Position();
@@ -860,7 +875,7 @@ internal sealed class DocxReader
         var closeStart = previous;
         _reader.Read();
         var end = Position();
-        return Register(new TableRow(cells.ToImmutable()) { Wrapper = wrapper }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end));
+        return Register(new TableRow(cells.ToImmutable()) { Wrapper = wrapper, MinHeight = minHeight }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end));
     }
 
     private TableCell ReadCell(int previousEnd, int start, Wrapper? wrapper)
@@ -881,6 +896,7 @@ internal sealed class DocxReader
         var span = 1;
         var merge = VerticalMerge.None;
         var borders = default(BorderSet);
+        var alignment = CellAlignment.Top;
 
         while (_reader.NodeType != XmlNodeType.Element && !(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
         {
@@ -899,13 +915,19 @@ internal sealed class DocxReader
             merge = tcPr.VerticalMerge is null ? VerticalMerge.None
                 : tcPr.VerticalMerge.Val?.InnerText == "restart" ? VerticalMerge.Restart : VerticalMerge.Continue;
             borders = Measures.Borders(tcPr.TableCellBorders);
+            alignment = tcPr.TableCellVerticalAlignment?.Val?.InnerText switch
+            {
+                "center" => CellAlignment.Center,
+                "bottom" => CellAlignment.Bottom,
+                _ => CellAlignment.Top,
+            };
         }
 
         var blocks = ReadBlocks(depth, ref previous, body: false);
         var closeStart = previous;
         _reader.Read();
         var end = Position();
-        return Register(new TableCell(blocks, span, merge, borders) { Wrapper = wrapper }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
+        return Register(new TableCell(blocks, span, merge, borders) { Wrapper = wrapper, VerticalAlignment = alignment }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
             Scope = scope,
@@ -927,6 +949,25 @@ internal sealed class DocxReader
         {
             _tableUnsupported = true;
         }
+    }
+
+    /// <summary>Borde de página de <c>w:pgBorders</c>, con la distancia de cada lado (<c>w:space</c>, en puntos).</summary>
+    private static PageBorders? PageBorders(W.PageBorders? borders)
+    {
+        var sides = Measures.Borders(borders);
+        if (borders is null || sides.IsEmpty)
+        {
+            return null;
+        }
+
+        static double Space(W.BorderType? side) => Measures.Integer(side?.Space?.InnerText) ?? 0;
+        return new PageBorders(
+            sides,
+            borders.OffsetFrom?.InnerText == "page",
+            Space(borders.TopBorder),
+            Space(borders.RightBorder),
+            Space(borders.BottomBorder),
+            Space(borders.LeftBorder));
     }
 
     /// <summary>Lee el <c>w:sectPr</c> actual: página, encabezados y pies, y cómo empieza la sección.</summary>
@@ -952,7 +993,10 @@ internal sealed class DocxReader
                 Measures.Twips(margin?.Left?.InnerText) ?? d.Left,
                 Measures.Twips(margin?.Header?.InnerText) ?? d.Header,
                 Measures.Twips(margin?.Footer?.InnerText) ?? d.Footer,
-                Measures.Twips(margin?.Gutter?.InnerText) ?? d.Gutter));
+                Measures.Twips(margin?.Gutter?.InnerText) ?? d.Gutter))
+        {
+            Borders = PageBorders(sectPr.GetFirstChild<W.PageBorders>()),
+        };
 
         var headers = HeaderSet.Empty;
         if (_stories is not null)
@@ -1088,7 +1132,13 @@ internal sealed class DocxReader
 
     private static bool IsOn(string? value) => value is null or "1" or "true" or "on";
 
-    /// <summary>Consume el elemento actual completo y devuelve su texto visible.</summary>
+    private const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+
+    /// <summary>
+    /// Consume el elemento actual completo y devuelve su texto visible. De un <c>mc:AlternateContent</c> solo
+    /// cuenta la primera opción (la alternativa repite el mismo contenido en otro formato) y los párrafos
+    /// anidados, como los de un cuadro de texto, van en líneas separadas.
+    /// </summary>
     private string ConsumeElement()
     {
         var depth = _reader.Depth;
@@ -1101,13 +1151,31 @@ internal sealed class DocxReader
             return text.ToString();
         }
 
+        var skipping = -1;
+        var paragraphs = 0;
         while (_reader.Read())
         {
+            if (skipping >= 0)
+            {
+                if (_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == skipping)
+                {
+                    skipping = -1;
+                }
+
+                continue;
+            }
+
             switch (_reader.NodeType)
             {
                 case XmlNodeType.EndElement when _reader.Depth == depth:
                     _reader.Read();
                     return text.ToString();
+                case XmlNodeType.Element when _reader.LocalName == "Fallback" && _reader.NamespaceURI == MarkupCompatibility:
+                    skipping = _reader.IsEmptyElement ? -1 : _reader.Depth;
+                    break;
+                case XmlNodeType.Element when IsWord("p"):
+                    text.Append(paragraphs++ > 0 ? "\n" : string.Empty);
+                    break;
                 case XmlNodeType.EndElement when IsText():
                     inText = false;
                     break;

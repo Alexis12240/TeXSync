@@ -9,7 +9,8 @@ namespace TeXSync.Model;
 /// <param name="Width">Ancho mostrado.</param>
 /// <param name="Height">Alto mostrado.</param>
 /// <param name="Floating">Colocación flotante; <c>null</c> si la imagen va en línea con el texto.</param>
-public sealed record Image(string ResourceId, Length Width, Length Height, FloatingPlacement? Floating = null) : Inline
+/// <param name="Crop">Recorte de la imagen original; <c>null</c> si se muestra entera.</param>
+public sealed record Image(string ResourceId, Length Width, Length Height, FloatingPlacement? Floating = null, ImageCrop? Crop = null) : Inline
 {
     public override string PlainText => string.Empty;
 
@@ -18,6 +19,12 @@ public sealed record Image(string ResourceId, Length Width, Length Height, Float
         get
         {
             var hash = new Fnv64().Add("img").Add(ResourceId).Add((ulong)Width.Emu).Add((ulong)Height.Emu);
+            if (Crop is { } c)
+            {
+                hash = hash.Add(BitConverter.DoubleToUInt64Bits(c.Left)).Add(BitConverter.DoubleToUInt64Bits(c.Top))
+                    .Add(BitConverter.DoubleToUInt64Bits(c.Right)).Add(BitConverter.DoubleToUInt64Bits(c.Bottom));
+            }
+
             if (Floating is { } f)
             {
                 hash = hash.Add((ulong)f.HorizontalFrame).Add(f.OffsetX is { } x ? (ulong)x.Emu : ulong.MaxValue).Add((ulong)f.AlignX)
@@ -29,6 +36,12 @@ public sealed record Image(string ResourceId, Length Width, Length Height, Float
         }
     }
 }
+
+/// <summary>
+/// Parte de la imagen original que se recorta por cada lado, como fracción de su ancho o alto (0,25 = una
+/// cuarta parte). Un valor negativo añade margen vacío en ese lado.
+/// </summary>
+public readonly record struct ImageCrop(double Left, double Top, double Right, double Bottom);
 
 /// <summary>Referencia desde la que se mide la posición de un objeto flotante.</summary>
 public enum AnchorFrame

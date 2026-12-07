@@ -93,6 +93,41 @@ public sealed class RenderingTests
     }
 
     [Fact]
+    public void Inline_images_share_the_line_with_text_like_in_word()
+    {
+        var logo = new Image("missing", Length.FromInches(1), Length.FromInches(0.5));
+        var document = new Document([new Paragraph(null, [new TextRun("ab"), logo, logo, new TextRun("cd")])]);
+
+        var items = Assert.Single(PageLayout.Paginate(document)).Items;
+        var line = Assert.Single(items.OfType<TextPrimitive>());
+        var images = items.OfType<ImagePrimitive>().ToList();
+
+        // Las dos imágenes van una tras otra en la misma línea, apoyadas en su base y entre el texto.
+        Assert.Equal(2, images.Count);
+        Assert.Equal(images[0].Box.Top, images[1].Box.Top, 3);
+        Assert.Equal(images[0].Box.Right, images[1].Box.Left, 3);
+        Assert.True(line.Line.Height >= 48);
+        Assert.Equal(line.XOf(2), images[0].Box.Left, 3);
+        Assert.True(line.XOf(3) >= images[1].Box.Right - 0.01);
+
+        // Las imágenes no ocupan desplazamientos: el texto del párrafo es "abcd".
+        Assert.Equal(4, line.Last);
+        Assert.Equal(3, line.OffsetAt(line.XOf(3)));
+    }
+
+    [Fact]
+    public void Images_wrap_to_the_next_line_when_they_do_not_fit()
+    {
+        var wide = new Image("missing", Length.FromInches(4), Length.FromInches(0.5));
+        var document = new Document([new Paragraph(null, [wide, wide])]);
+
+        var images = Assert.Single(PageLayout.Paginate(document)).Items.OfType<ImagePrimitive>().ToList();
+
+        Assert.Equal(images[0].Box.Left, images[1].Box.Left, 3);
+        Assert.True(images[1].Box.Top >= images[0].Box.Bottom);
+    }
+
+    [Fact]
     public void A_page_break_starts_a_new_page()
     {
         var document = new Document([

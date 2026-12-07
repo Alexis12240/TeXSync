@@ -29,11 +29,16 @@ internal abstract record Primitive
 
 /// <summary>
 /// Una línea de texto ya maquetada. <see cref="Origin"/> es la esquina superior izquierda de la caja del párrafo
-/// (la alineación ya va dentro de la línea) y <see cref="TextStart"/> el desplazamiento en el texto del párrafo
-/// donde empieza el texto de su maquetación. <see cref="BoxWidth"/> es el ancho de la caja del párrafo (la
+/// (la alineación ya va dentro de la línea). <see cref="BoxWidth"/> es el ancho de la caja del párrafo (la
 /// columna o la celda), que decide a qué línea se va con las flechas o con un clic.
 /// </summary>
-internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart, double BoxWidth) : Primitive
+/// <remarks>
+/// La línea se maqueta sobre el texto del párrafo con un carácter de relleno por cada imagen en línea, que en
+/// el modelo no ocupa ninguno. <see cref="TextStart"/> es la posición de ese texto donde empieza su maquetación
+/// y <see cref="Objects"/> las posiciones de los rellenos, ordenadas: con ellas se traducen las posiciones de
+/// la línea a desplazamientos del párrafo y al revés.
+/// </remarks>
+internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart, double BoxWidth, ImmutableArray<int> Objects) : Primitive
 {
     /// <summary>Franja de la línea a todo el ancho de su párrafo.</summary>
     public Rect Box => new(Origin.X, Origin.Y, BoxWidth, Line.Height);
@@ -41,10 +46,10 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
     public override Rect Bounds => new(Origin.X + Line.Start, Origin.Y, Line.WidthIncludingTrailingWhitespace, Line.Height);
 
     /// <summary>Primer desplazamiento del párrafo que cubre la línea.</summary>
-    public int First => TextStart + Line.FirstTextSourceIndex;
+    public int First => ToOffset(TextStart + Line.FirstTextSourceIndex);
 
     /// <summary>Desplazamiento tras el último carácter visible (sin el salto de línea final).</summary>
-    public int Last => First + Line.Length - Line.NewLineLength;
+    public int Last => ToOffset(TextStart + Line.FirstTextSourceIndex + Line.Length - Line.NewLineLength);
 
     public override Primitive Offset(Vector by) => this with { Origin = Origin + by };
 
@@ -54,16 +59,17 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
     public int OffsetAt(double x)
     {
         var hit = Line.GetCharacterHitFromDistance(x - Origin.X);
-        return Math.Clamp(TextStart + hit.FirstCharacterIndex + hit.TrailingLength, First, Last);
+        return Math.Clamp(ToOffset(TextStart + hit.FirstCharacterIndex + hit.TrailingLength), First, Last);
     }
 
     /// <summary>Coordenada horizontal de la página de un desplazamiento del párrafo.</summary>
-    public double XOf(int offset) => Origin.X + Line.GetDistanceFromCharacterHit(new CharacterHit(offset - TextStart));
+    public double XOf(int offset) => Origin.X + Line.GetDistanceFromCharacterHit(new CharacterHit(ToSource(offset) - TextStart));
 
     /// <summary>Rectángulos que ocupa el texto entre dos desplazamientos del párrafo, dentro de esta línea.</summary>
     public IEnumerable<Rect> BoundsOf(int from, int to)
     {
-        var (start, end) = (Math.Max(from, First), Math.Min(to, First + Line.Length));
+        var lineStart = TextStart + Line.FirstTextSourceIndex;
+        var (start, end) = (Math.Max(ToSource(from), lineStart), Math.Min(to == int.MaxValue ? to : ToSource(to), lineStart + Line.Length));
         if (end <= start)
         {
             // Línea vacía seleccionada entera: una marca estrecha para que se vea.
@@ -72,6 +78,33 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
 
         return Line.GetTextBounds(start - TextStart, end - start)
             .Select(b => new Rect(Origin.X + b.Rectangle.X, Origin.Y, b.Rectangle.Width, Line.Height));
+    }
+
+    /// <summary>Desplazamiento del párrafo de una posición del texto maquetado: no cuenta los rellenos anteriores.</summary>
+    private int ToOffset(int source)
+    {
+        var before = 0;
+        while (before < Objects.Length && Objects[before] < source)
+        {
+            before++;
+        }
+
+        return source - before;
+    }
+
+    /// <summary>Posición en el texto maquetado de un desplazamiento del párrafo, antes de las imágenes que haya en él.</summary>
+    private int ToSource(int offset)
+    {
+        var source = offset;
+        foreach (var position in Objects)
+        {
+            if (position < source)
+            {
+                source++;
+            }
+        }
+
+        return source;
     }
 }
 
@@ -128,6 +161,32 @@ internal sealed record ImagePrimitive(Bitmap? Bitmap, Rect Box, Image Source, in
             return;
         }
 
-        context.DrawImage(Bitmap, new Rect(Bitmap.Size), Box);
+        if (Source.Crop is not { } crop)
+        {
+            context.DrawImage(Bitmap, new Rect(Bitmap.Size), Box);
+            return;
+        }
+
+        // El recorte elige la parte de la imagen original; un recorte negativo deja ese lado en blanco.
+        var (w, h) = (Bitmap.Size.Width, Bitmap.Size.Height);
+        var visible = new Rect(w * crop.Left, h * crop.Top, w * (1 - crop.Left - crop.Right), h * (1 - crop.Top - crop.Bottom));
+        if (visible.Width <= 0 || visible.Height <= 0)
+        {
+            return;
+        }
+
+        var source = visible.Intersect(new Rect(Bitmap.Size));
+        if (source.Width <= 0 || source.Height <= 0)
+        {
+            return;
+        }
+
+        var (sx, sy) = (Box.Width / visible.Width, Box.Height / visible.Height);
+        var target = new Rect(
+            Box.X + ((source.X - visible.X) * sx),
+            Box.Y + ((source.Y - visible.Y) * sy),
+            source.Width * sx,
+            source.Height * sy);
+        context.DrawImage(Bitmap, source, target);
     }
 }

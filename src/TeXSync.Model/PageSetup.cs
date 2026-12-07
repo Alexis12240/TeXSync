@@ -9,9 +9,18 @@ public enum PageOrientation
 /// <summary>Márgenes de página. Arriba y abajo pueden ser negativos (el texto no empuja el encabezado).</summary>
 public readonly record struct PageMargins(Length Top, Length Right, Length Bottom, Length Left, Length Header, Length Footer, Length Gutter);
 
+/// <summary>
+/// Borde de página. Cada lado está a <c>Space</c> puntos del borde del papel si <see cref="FromPageEdge"/>, o
+/// por fuera del texto (desde el margen) si no.
+/// </summary>
+public sealed record PageBorders(BorderSet Sides, bool FromPageEdge, double TopSpace, double RightSpace, double BottomSpace, double LeftSpace);
+
 /// <summary>Configuración de la página del documento (la de su última sección).</summary>
 public sealed record PageSetup(Length Width, Length Height, PageOrientation Orientation, PageMargins Margins) : Node
 {
+    /// <summary>Borde de página; <c>null</c> si no tiene. Aún no se edita: al guardar se conserva el original.</summary>
+    public PageBorders? Borders { get; init; }
+
     /// <summary>Carta (8,5 × 11 in) con márgenes de 1 in: lo que usa Word si el archivo no dice nada.</summary>
     public static PageSetup Default { get; } = new(
         Length.FromInches(8.5),
@@ -57,9 +66,17 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
         get
         {
             var m = Margins;
-            return new Fnv64().Add("page").Add((ulong)Width.Emu).Add((ulong)Height.Emu).Add((ulong)Orientation)
+            var hash = new Fnv64().Add("page").Add((ulong)Width.Emu).Add((ulong)Height.Emu).Add((ulong)Orientation)
                 .Add((ulong)m.Top.Emu).Add((ulong)m.Right.Emu).Add((ulong)m.Bottom.Emu).Add((ulong)m.Left.Emu)
-                .Add((ulong)m.Header.Emu).Add((ulong)m.Footer.Emu).Add((ulong)m.Gutter.Emu).Value;
+                .Add((ulong)m.Header.Emu).Add((ulong)m.Footer.Emu).Add((ulong)m.Gutter.Emu);
+            if (Borders is { } b)
+            {
+                hash = b.Sides.AddTo(hash).Add(b.FromPageEdge ? 1UL : 0UL)
+                    .Add(BitConverter.DoubleToUInt64Bits(b.TopSpace)).Add(BitConverter.DoubleToUInt64Bits(b.RightSpace))
+                    .Add(BitConverter.DoubleToUInt64Bits(b.BottomSpace)).Add(BitConverter.DoubleToUInt64Bits(b.LeftSpace));
+            }
+
+            return hash.Value;
         }
     }
 }

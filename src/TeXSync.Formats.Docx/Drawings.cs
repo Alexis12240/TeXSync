@@ -61,12 +61,25 @@ internal static class Drawings
                 }
             }
 
-            return new Image(resource, new Length(cx), new Length(cy), floating);
+            return new Image(resource, new Length(cx), new Length(cy), floating, Crop(picture.BlipFill.SourceRectangle));
         }
         catch (Exception exception) when (exception is XmlException or InvalidOperationException or FormatException or ArgumentException)
         {
             return null;
         }
+    }
+
+    /// <summary>Recorte de <c>a:srcRect</c>, en milésimas de porcentaje (100000 = toda la imagen).</summary>
+    private static ImageCrop? Crop(A.SourceRectangle? source)
+    {
+        if (source is null)
+        {
+            return null;
+        }
+
+        static double Part(Int32Value? value) => (value?.Value ?? 0) / 100_000d;
+        var crop = new ImageCrop(Part(source.Left), Part(source.Top), Part(source.Right), Part(source.Bottom));
+        return crop == default ? null : crop;
     }
 
     private static FloatingPlacement? Placement(DW.Anchor anchor)

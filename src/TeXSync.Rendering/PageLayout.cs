@@ -56,7 +56,7 @@ internal sealed class PageLayout
     private sealed record SectionLayout(PageSetup Page, HeaderSet Headers, SectionStart Start);
 
     /// <summary>Página en construcción: su geometría y su encabezado y pie.</summary>
-    private sealed record Sheet(Rect Page, Rect Content, PageMargins Margins, HeaderFooter? Header, HeaderFooter? Footer);
+    private sealed record Sheet(Rect Page, Rect Content, PageMargins Margins, HeaderFooter? Header, HeaderFooter? Footer, PageBorders? Borders);
 
     /// <summary>Número de página y total mientras se maquetan encabezados y pies; <c>null</c> en el cuerpo.</summary>
     private (int Page, int Total)? _fields;
@@ -173,7 +173,7 @@ internal sealed class PageLayout
 
         Finish();
         var total = sheets.Count;
-        return [.. sheets.Select((s, i) => new LaidOutPage(s.Sheet.Page.Size, s.Sheet.Content, s.Items) { Decorations = Decorate(s.Sheet, i + 1, total) })];
+        return [.. sheets.Select((s, i) => new LaidOutPage(s.Sheet.Page.Size, s.Sheet.Content, s.Items.InsertRange(0, PageBorder(s.Sheet))) { Decorations = Decorate(s.Sheet, i + 1, total) })];
     }
 
     /// <summary>Secciones del documento en orden: cada párrafo con salto de sección cierra una; la última es la del documento.</summary>
@@ -213,7 +213,34 @@ internal sealed class PageLayout
         var top = Units.Dip(m.Top) < 0 ? -Units.Dip(m.Top) : Math.Max(Units.Dip(m.Top), Units.Dip(m.Header) + headerHeight);
         var bottom = Units.Dip(m.Bottom) < 0 ? -Units.Dip(m.Bottom) : Math.Max(Units.Dip(m.Bottom), Units.Dip(m.Footer) + footerHeight);
         var content = new Rect(left, top, width, Math.Max(page.Height - top - bottom, Units.DipPerInch));
-        return new Sheet(page, content, m, header, footer);
+        return new Sheet(page, content, m, header, footer, setup.Borders);
+    }
+
+    /// <summary>
+    /// Borde de página: cada lado a su distancia del borde del papel o, si se mide desde el texto, por fuera
+    /// de los márgenes.
+    /// </summary>
+    private static ImmutableArray<Primitive> PageBorder(Sheet sheet)
+    {
+        if (sheet.Borders is not { } b)
+        {
+            return [];
+        }
+
+        var page = sheet.Page;
+        var m = sheet.Margins;
+        var (top, right, bottom, left) = (Units.FromPoints(b.TopSpace), Units.FromPoints(b.RightSpace), Units.FromPoints(b.BottomSpace), Units.FromPoints(b.LeftSpace));
+        var box = b.FromPageEdge
+            ? new Rect(new Point(left, top), new Point(page.Width - right, page.Height - bottom))
+            : new Rect(
+                new Point(sheet.Content.Left - left, Math.Abs(Units.Dip(m.Top)) - top),
+                new Point(sheet.Content.Right + right, page.Height - Math.Abs(Units.Dip(m.Bottom)) + bottom));
+        var items = ImmutableArray.CreateBuilder<Primitive>();
+        AddBorder(items, box.TopLeft, box.TopRight, b.Sides.Top);
+        AddBorder(items, box.BottomLeft, box.BottomRight, b.Sides.Bottom);
+        AddBorder(items, box.TopLeft, box.BottomLeft, b.Sides.Left);
+        AddBorder(items, box.TopRight, box.BottomRight, b.Sides.Right);
+        return items.ToImmutable();
     }
 
     /// <summary>Encabezado y pie de una página ya numerada.</summary>
@@ -442,14 +469,12 @@ internal sealed class PageLayout
                     floating.Add(new Floating(image, i, []));
                     break;
                 case Image image:
-                    text.Flush(chunks, force: false);
-                    chunks.Add(InlineImage(image, i, width, alignment));
+                    text.AppendImage(image, i, _cache.Bitmap(_document, image.ResourceId));
                     break;
             }
         }
 
-        // Un párrafo vacío ocupa igualmente una línea.
-        text.Flush(chunks, force: chunks.Count == first);
+        text.Flush(chunks);
         if (floating.Count > 0)
         {
             chunks[first] = chunks[first] with { Floating = chunks[first].Floating.AddRange(floating) };
@@ -473,19 +498,7 @@ internal sealed class PageLayout
     {
         var text = new TextBuilder(_document.Styles.DefaultParagraph, ParagraphAlignment.Left, width);
         text.Append(block.PlainText, default, "preserved");
-        text.Flush(chunks, force: true);
-    }
-
-    private Chunk InlineImage(Image image, int inline, double width, ParagraphAlignment alignment)
-    {
-        var (w, h) = (Units.Dip(image.Width), Units.Dip(image.Height));
-        var x = alignment switch
-        {
-            ParagraphAlignment.Center => (width - w) / 2,
-            ParagraphAlignment.Right => width - w,
-            _ => 0,
-        };
-        return new Chunk(h, [new ImagePrimitive(_cache.Bitmap(_document, image.ResourceId), new Rect(Math.Max(x, 0), 0, w, h), image, inline)], []);
+        text.Flush(chunks);
     }
 
     /// <summary>Imagen flotante en su marco de referencia, por desplazamiento o alineación.</summary>
@@ -513,46 +526,86 @@ internal sealed class PageLayout
         _ => start,
     };
 
+    /// <summary>Celda ya maquetada: su columna, su ancho, su contenido y las filas que abarca si está combinada.</summary>
+    private sealed record LaidOutCell(TableCell Cell, int Column, int Span, double X, double Width, ImmutableArray<Primitive> Items, double Height, int Rows);
+
+    /// <summary>
+    /// Maqueta una tabla fila a fila, como Word: cada fila mide lo que su contenido o su alto mínimo, y una celda
+    /// combinada en vertical reparte su contenido entre las filas que abarca (solo la última crece si no cabe).
+    /// El contenido se coloca arriba, en medio o abajo de su celda. La sangría desplaza toda la tabla, también
+    /// fuera del margen si es negativa.
+    /// </summary>
     private void LayoutTable(Table table, double width, List<Chunk> chunks)
     {
         var columns = Columns(table, width);
         var borders = _document.Styles.BordersOf(table);
+        var indent = Units.Dip(table.Indent);
+
+        // Primero el contenido de cada celda, para conocer el alto de las filas.
+        var rows = new List<List<LaidOutCell>>();
         for (var r = 0; r < table.Rows.Length; r++)
         {
-            var cells = new List<(TableCell Cell, int Column, int Span, double X, double Width, ImmutableArray<Primitive> Items)>();
-            var height = 0d;
-            var (column, x) = (0, 0d);
+            var cells = new List<LaidOutCell>();
+            var (column, x) = (0, indent);
             var row = table.Rows[r];
             for (var c = 0; c < row.Cells.Length; c++)
             {
                 var cell = row.Cells[c];
                 var span = Math.Max(cell.GridSpan, 1);
                 var w = ColumnsWidth(columns, column, span);
-                var items = ImmutableArray<Primitive>.Empty;
-                if (cell.Merge != VerticalMerge.Continue)
-                {
-                    (items, var h) = Compose(cell.Blocks, Math.Max(w - (2 * CellPadding), 1), [r, c]);
-                    height = Math.Max(height, h);
-                }
-
-                cells.Add((cell, column, span, x, w, items));
+                var (items, h) = cell.Merge == VerticalMerge.Continue
+                    ? (ImmutableArray<Primitive>.Empty, 0d)
+                    : Compose(cell.Blocks, Math.Max(w - (2 * CellPadding), 1), [r, c]);
+                var merged = cell.Merge == VerticalMerge.Restart ? 1 + MergedBelow(table, r, column) : 1;
+                cells.Add(new LaidOutCell(cell, column, span, x, w, items, h, merged));
                 column += span;
                 x += w;
             }
 
-            var primitives = ImmutableArray.CreateBuilder<Primitive>();
-            foreach (var (cell, col, span, cx, w, items) in cells)
+            rows.Add(cells);
+        }
+
+        var heights = new double[table.Rows.Length];
+        for (var r = 0; r < heights.Length; r++)
+        {
+            heights[r] = Math.Max(Units.Dip(table.Rows[r].MinHeight), rows[r].Where(c => c.Rows == 1).Select(c => c.Height).DefaultIfEmpty(0).Max());
+        }
+
+        // Una celda combinada que no cabe en sus filas agranda la última de ellas.
+        for (var r = 0; r < heights.Length; r++)
+        {
+            foreach (var cell in rows[r].Where(c => c.Rows > 1))
             {
-                var offset = new Vector(cx + CellPadding, 0);
-                foreach (var item in items)
+                var last = Math.Min(r + cell.Rows, heights.Length) - 1;
+                var available = heights.Skip(r).Take(last - r + 1).Sum();
+                heights[last] += Math.Max(cell.Height - available, 0);
+            }
+        }
+
+        for (var r = 0; r < table.Rows.Length; r++)
+        {
+            var height = heights[r];
+            var primitives = ImmutableArray.CreateBuilder<Primitive>();
+            foreach (var cell in rows[r])
+            {
+                var (cx, w, col) = (cell.X, cell.Width, cell.Column);
+                var box = heights.Skip(r).Take(cell.Rows).Sum();
+                var top = cell.Cell.VerticalAlignment switch
+                {
+                    CellAlignment.Center => (box - cell.Height) / 2,
+                    CellAlignment.Bottom => box - cell.Height,
+                    _ => 0,
+                };
+                var offset = new Vector(cx + CellPadding, Math.Max(top, 0));
+                foreach (var item in cell.Items)
                 {
                     primitives.Add(item.Offset(offset));
                 }
 
-                var last = col + span >= columns.Length;
-                var own = cell.Borders;
+                var last = col + cell.Span >= columns.Length;
+                var own = cell.Cell.Borders;
                 AddBorder(primitives, new Point(cx, 0), new Point(cx + w, 0),
-                    cell.Merge == VerticalMerge.Continue ? null : own.Top ?? (r == 0 ? borders.Top : borders.InsideHorizontal));
+                    cell.Cell.Merge == VerticalMerge.Continue ? null : own.Top ?? (r == 0 ? borders.Top : borders.InsideHorizontal));
                 AddBorder(primitives, new Point(cx, height), new Point(cx + w, height),
                     ContinuesBelow(table, r, col) ? null : own.Bottom ?? (r == table.Rows.Length - 1 ? borders.Bottom : borders.InsideHorizontal));
                 AddBorder(primitives, new Point(cx, 0), new Point(cx, height), own.Left ?? (col == 0 ? borders.Left : borders.InsideVertical));
@@ -561,6 +614,18 @@ internal sealed class PageLayout
 
             chunks.Add(new Chunk(height, primitives.ToImmutable(), []));
         }
+    }
+
+    /// <summary>Filas siguientes que continúan la combinación vertical que empieza en <paramref name="row"/>.</summary>
+    private static int MergedBelow(Table table, int row, int column)
+    {
+        var count = 0;
+        while (ContinuesBelow(table, row + count, column))
+        {
+            count++;
+        }
+
+        return count;
     }
 
     private static void AddBorder(ImmutableArray<Primitive>.Builder items, Point from, Point to, Border? border)
@@ -654,21 +719,38 @@ internal sealed class PageLayout
         return (items.ToImmutable(), y);
     }
 
-    /// <summary>Acumula el texto de un párrafo con el formato de cada fragmento y lo parte en líneas.</summary>
+    /// <summary>
+    /// Acumula el texto de un párrafo con el formato de cada fragmento y lo parte en líneas. Cada imagen en línea
+    /// ocupa un carácter de relleno y se maqueta como un objeto del tamaño de la imagen apoyado en la línea base,
+    /// igual que en Word: comparte línea con el texto y con otras imágenes y salta de línea si no cabe.
+    /// </summary>
     private sealed class TextBuilder(ParagraphStyle style, ParagraphAlignment alignment, double width)
     {
         private static readonly IBrush Link = new ImmutableSolidColorBrush(Color.FromRgb(0x05, 0x63, 0xC1));
         private static readonly IBrush Deleted = new ImmutableSolidColorBrush(Color.FromRgb(0xC0, 0x00, 0x00));
 
+        /// <summary>Carácter que ocupa el sitio de una imagen en el texto maquetado.</summary>
+        private const char ObjectMark = '￼';
+
         private readonly StringBuilder _text = new();
         private readonly List<int> _pageBreaks = [];
         private readonly List<ValueSpan<TextRunProperties>> _spans = [];
+        private readonly List<InlineObject> _objects = [];
         private readonly double _size = Units.FromPoints(style.FontSize);
         private readonly IBrush _foreground = Units.Brush(style.Color) ?? Brushes.Black;
         private readonly FontFamily _family = new(style.FontFamily ?? DefaultFont);
 
-        /// <summary>Desplazamiento en el párrafo del texto aún sin maquetar.</summary>
-        private int _start;
+        /// <summary>Imagen en línea en la posición <see cref="Position"/> del texto acumulado.</summary>
+        private sealed record InlineObject(int Position, Image Image, int Inline, Bitmap? Bitmap)
+        {
+            public Size Size => new(Units.Dip(Image.Width), Units.Dip(Image.Height));
+        }
+
+        public void AppendImage(Image image, int inline, Bitmap? bitmap)
+        {
+            _objects.Add(new InlineObject(_text.Length, image, inline, bitmap));
+            _text.Append(ObjectMark);
+        }
 
         public void Append(string text, RunFormat format, string? kind)
         {
@@ -710,38 +792,29 @@ internal sealed class PageLayout
         /// </summary>
         public Func<double, Band>? Band { get; init; }
 
-        /// <summary>Convierte el texto acumulado en un trozo por línea y vacía el acumulador.</summary>
-        public void Flush(List<Chunk> chunks, bool force)
+        /// <summary>Convierte el texto acumulado en un trozo por línea. Un párrafo vacío ocupa igualmente una línea.</summary>
+        public void Flush(List<Chunk> chunks)
         {
-            if (_text.Length == 0 && !force)
-            {
-                return;
-            }
-
             var text = _text.ToString();
+            ImmutableArray<int> objects = [.. _objects.Select(o => o.Position)];
             if (Band is null)
             {
-                foreach (var line in Layout(text, _spans, width).TextLines)
+                foreach (var line in Layout(text, 0, width).TextLines)
                 {
-                    AddLine(chunks, line, 0, 0, width);
+                    AddLine(chunks, line, 0, 0, width, objects);
                 }
             }
             else
             {
-                FlushAround(chunks, text);
+                FlushAround(chunks, text, objects);
             }
-
-            _start += _text.Length;
-            _text.Clear();
-            _spans.Clear();
-            _pageBreaks.Clear();
         }
 
         /// <summary>
         /// Maqueta línea a línea, cada una con el ancho libre a su altura: el texto rodea los objetos flotantes.
         /// Cada línea sale de maquetar el resto del texto con ese ancho y quedarse con la primera.
         /// </summary>
-        private void FlushAround(List<Chunk> chunks, string text)
+        private void FlushAround(List<Chunk> chunks, string text, ImmutableArray<int> objects)
         {
             var offset = 0;
             var estimate = double.IsNaN(LineHeight()) ? _size * 1.2 : LineHeight();
@@ -754,9 +827,9 @@ internal sealed class PageLayout
                     continue;
                 }
 
-                var lines = Layout(text[offset..], Slice(offset, text.Length), band.Width).TextLines;
+                var lines = Layout(text, offset, band.Width).TextLines;
                 var line = lines[0];
-                AddLine(chunks, line, offset, band.Left, band.Width);
+                AddLine(chunks, line, offset, band.Left, band.Width, objects);
                 offset += line.Length;
                 estimate = line.Height;
                 if (lines.Count == 1 || line.Length == 0 || offset >= text.Length)
@@ -766,49 +839,116 @@ internal sealed class PageLayout
             }
         }
 
-        /// <summary>Estilos de <c>[from..to]</c> del texto acumulado, con posiciones relativas a <paramref name="from"/>.</summary>
-        private List<ValueSpan<TextRunProperties>> Slice(int from, int to)
-        {
-            var result = new List<ValueSpan<TextRunProperties>>(_spans.Count);
-            foreach (var span in _spans)
-            {
-                var (a, b) = (Math.Max(span.Start, from), Math.Min(span.Start + span.Length, to));
-                if (b > a)
-                {
-                    result.Add(new ValueSpan<TextRunProperties>(a - from, b - a, span.Value));
-                }
-            }
-
-            return result;
-        }
-
-        /// <summary>Añade una línea maquetada a partir de <paramref name="offset"/> del texto acumulado.</summary>
-        private void AddLine(List<Chunk> chunks, TextLine line, int offset, double left, double boxWidth)
+        /// <summary>
+        /// Añade una línea maquetada a partir de <paramref name="offset"/> del texto acumulado, con las imágenes
+        /// en línea que caen en ella apoyadas en su línea base.
+        /// </summary>
+        private void AddLine(List<Chunk> chunks, TextLine line, int offset, double left, double boxWidth, ImmutableArray<int> objects)
         {
             // La línea ya lleva su desplazamiento por alineación (Start): se dibuja desde el borde de la caja.
             var start = offset + line.FirstTextSourceIndex;
             var end = start + line.Length;
             var breakAfter = _pageBreaks.Exists(b => b >= start && b < end);
-            chunks.Add(new Chunk(line.Height, [new TextPrimitive(line, new Point(left, 0), _start + offset, boxWidth)], [], BreakAfter: breakAfter));
+            var items = ImmutableArray.CreateBuilder<Primitive>();
+            items.Add(new TextPrimitive(line, new Point(left, 0), offset, boxWidth, objects));
+            foreach (var item in _objects)
+            {
+                if (item.Position >= start && item.Position < end)
+                {
+                    var x = line.GetDistanceFromCharacterHit(new CharacterHit(item.Position - offset));
+                    var size = item.Size;
+                    items.Add(new ImagePrimitive(item.Bitmap, new Rect(left + x, line.Baseline - size.Height, size.Width, size.Height), item.Image, item.Inline));
+                }
+            }
+
+            chunks.Add(new Chunk(line.Height, items.ToImmutable(), [], BreakAfter: breakAfter));
         }
 
-        private TextLayout Layout(string text, List<ValueSpan<TextRunProperties>> spans, double maxWidth) =>
-            new(
-                text,
-                Typeface(_family, style.Bold, style.Italic),
-                _size,
-                _foreground,
-                textAlignment: alignment switch
+        /// <summary>Maqueta el texto acumulado desde <paramref name="offset"/> con el ancho dado.</summary>
+        private TextLayout Layout(string text, int offset, double maxWidth)
+        {
+            var defaults = new GenericTextRunProperties(Typeface(_family, style.Bold, style.Italic), _size, null, _foreground);
+            var paragraph = new GenericTextParagraphProperties(
+                FlowDirection.LeftToRight,
+                alignment switch
                 {
                     ParagraphAlignment.Center => TextAlignment.Center,
                     ParagraphAlignment.Right => TextAlignment.Right,
                     ParagraphAlignment.Justify => TextAlignment.Justify,
                     _ => TextAlignment.Left,
                 },
-                textWrapping: TextWrapping.Wrap,
-                maxWidth: maxWidth,
-                lineHeight: LineHeight(),
-                textStyleOverrides: [.. spans]);
+                true,
+                false,
+                defaults,
+                TextWrapping.Wrap,
+                LineHeight(),
+                0,
+                0);
+            return new TextLayout(new Source(text, offset, _spans, _objects, defaults), paragraph, null, maxWidth);
+        }
+
+        /// <summary>Texto acumulado visto desde <c>offset</c>: fragmentos con su formato y un objeto por imagen.</summary>
+        private sealed class Source(string text, int offset, List<ValueSpan<TextRunProperties>> spans, List<InlineObject> objects, TextRunProperties defaults)
+            : ITextSource
+        {
+            public Avalonia.Media.TextFormatting.TextRun? GetTextRun(int textSourceIndex)
+            {
+                // Sin marca de fin de párrafo: ocuparía una posición más y la última línea no acabaría en el texto.
+                var at = offset + textSourceIndex;
+                if (at >= text.Length)
+                {
+                    return null;
+                }
+
+                var end = text.Length;
+                foreach (var item in objects)
+                {
+                    if (item.Position == at)
+                    {
+                        return new ObjectRun(item.Size, defaults);
+                    }
+
+                    if (item.Position > at)
+                    {
+                        end = item.Position;
+                        break;
+                    }
+                }
+
+                var properties = defaults;
+                foreach (var span in spans)
+                {
+                    if (span.Start > at)
+                    {
+                        end = Math.Min(end, span.Start);
+                        break;
+                    }
+
+                    if (at < span.Start + span.Length)
+                    {
+                        properties = span.Value;
+                        end = Math.Min(end, span.Start + span.Length);
+                        break;
+                    }
+                }
+
+                return new TextCharacters(text.AsMemory(at, end - at), properties);
+            }
+        }
+
+        /// <summary>Hueco del tamaño de una imagen en la línea; la imagen la dibuja su <see cref="ImagePrimitive"/>.</summary>
+        private sealed class ObjectRun(Size size, TextRunProperties properties) : DrawableTextRun
+        {
+            public override Size Size => size;
+
+            public override double Baseline => size.Height;
+
+            public override TextRunProperties Properties => properties;
+
+            public override void Draw(DrawingContext drawingContext, Point origin)
+            {
+            }
+        }
 
         private static Typeface Typeface(FontFamily family, bool bold, bool italic) =>
             new(family, italic ? FontStyle.Italic : FontStyle.Normal, bold ? FontWeight.Bold : FontWeight.Normal);
