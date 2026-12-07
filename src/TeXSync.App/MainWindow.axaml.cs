@@ -7,18 +7,21 @@ using TeXSync.Model;
 namespace TeXSync.App;
 
 /// <summary>
-/// Ventana mínima: abre un .docx, lo muestra como páginas desde el modelo y lo guarda sin pérdidas.
+/// Ventana mínima: abre un .docx, lo muestra y edita como páginas desde el modelo y lo guarda sin pérdidas.
 /// La interfaz completa (cinta, temas, íconos Material) se construye en el paso 2.
 /// </summary>
 public sealed partial class MainWindow : Window
 {
     private static readonly FilePickerFileType WordFiles = new("Documento de Word") { Patterns = ["*.docx"] };
 
+    private string _name = string.Empty;
+
     public MainWindow()
     {
         InitializeComponent();
         OpenButton.Click += OnOpen;
         SaveButton.Click += OnSave;
+        Pages.DocumentChanged += (_, _) => ShowStatus();
     }
 
     private async void OnOpen(object? sender, RoutedEventArgs e)
@@ -82,8 +85,16 @@ public sealed partial class MainWindow : Window
 
     private void Show(Document document, string name)
     {
+        _name = name;
         Pages.Document = document;
         SaveButton.IsEnabled = true;
-        Status.Text = $"{name}: {Pages.PageCount} páginas, {document.Blocks.Length} bloques.";
+        ShowStatus();
+        Pages.Focus();
+    }
+
+    private void ShowStatus()
+    {
+        var edited = Pages.CanUndo ? " · modificado" : string.Empty;
+        Status.Text = $"{_name}: {Pages.PageCount} páginas{edited}.";
     }
 }

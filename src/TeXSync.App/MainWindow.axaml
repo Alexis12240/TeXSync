@@ -9,7 +9,7 @@
         <Button x:Name="OpenButton" Content="Abrir Word…" />
         <Button x:Name="SaveButton" Content="Guardar como…" IsEnabled="False" />
         <TextBlock x:Name="Status" VerticalAlignment="Center" Margin="12,0,0,0" Opacity="0.7"
-                   Text="Vista de páginas. La edición y las vistas LaTeX/PDF llegan en el paso 2." />
+                   Text="Abre un documento de Word para verlo y editarlo." />
       </StackPanel>
     </Border>
     <r:DocumentView x:Name="Pages" />
