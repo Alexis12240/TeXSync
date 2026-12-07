@@ -138,6 +138,9 @@ public sealed class DocumentView : UserControl
     /// <summary>Alinea los párrafos de la selección o el del cursor.</summary>
     public void SetAlignment(ParagraphAlignment alignment) => _editor?.SetAlignment(alignment);
 
+    /// <summary>Aplica un estilo de párrafo a los párrafos de la selección o al del cursor.</summary>
+    public void SetStyle(string? styleId) => _editor?.SetStyle(styleId);
+
     /// <summary>Alineación del párrafo del cursor; <c>null</c> sin documento.</summary>
     public ParagraphAlignment? CurrentAlignment => _editor?.CurrentAlignment;
 

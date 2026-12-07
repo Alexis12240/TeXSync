@@ -88,6 +88,17 @@
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="TextAlignment" Value="Center" />
     </Style>
+    <Style Selector="ToggleButton.style">
+      <Setter Property="Width" Value="78" />
+      <Setter Property="Height" Value="62" />
+      <Setter Property="Padding" Value="4,2" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RibbonSeparatorBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.style:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
     <Style Selector="ComboBox.ribbon">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="MinHeight" Value="28" />
@@ -178,6 +189,13 @@
                   <TextBlock Classes="icon" Text="&#xe235;" />
                 </ToggleButton>
               </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Estilos" />
+              <ScrollViewer MaxWidth="480" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="StyleGallery" Orientation="Horizontal" Spacing="2" />
+              </ScrollViewer>
             </DockPanel>
           </StackPanel>
         </Border>

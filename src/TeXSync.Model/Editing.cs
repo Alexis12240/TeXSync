@@ -331,8 +331,15 @@ public static class Editing
     public static Document SetSize(this Document document, TextPosition from, TextPosition to, double points) =>
         document.Restyle(from, to, f => f with { Size = Math.Clamp(points, 1, 1638) });
 
+    /// <summary>Aplica un estilo a los párrafos entre dos posiciones del mismo contenedor (basta con el cursor en uno).</summary>
+    public static Document SetStyle(this Document document, TextPosition from, TextPosition to, string? styleId) =>
+        document.ChangeParagraphs(from, to, paragraph => paragraph with { StyleId = styleId });
+
     /// <summary>Alinea los párrafos entre dos posiciones del mismo contenedor (basta con que el cursor esté en uno).</summary>
-    public static Document SetAlignment(this Document document, TextPosition from, TextPosition to, ParagraphAlignment alignment)
+    public static Document SetAlignment(this Document document, TextPosition from, TextPosition to, ParagraphAlignment alignment) =>
+        document.ChangeParagraphs(from, to, paragraph => paragraph with { Alignment = alignment });
+
+    private static Document ChangeParagraphs(this Document document, TextPosition from, TextPosition to, Func<Paragraph, Paragraph> change)
     {
         if (from > to)
         {
@@ -349,7 +356,7 @@ public static class Editing
             var path = from.Paragraph.WithIndex(i);
             if (document.BlockAt(path) is Paragraph paragraph)
             {
-                document = document.ReplaceAt(path, paragraph with { Alignment = alignment });
+                document = document.ReplaceAt(path, change(paragraph));
             }
         }
 

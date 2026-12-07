@@ -60,7 +60,11 @@ internal static partial class StyleReader
                     props = Apply(props, ancestor.StyleParagraphProperties, ancestor.StyleRunProperties);
                 }
 
-                var resolved = props.ToStyle(id, style.StyleName?.Val?.Value);
+                var resolved = props.ToStyle(id, style.StyleName?.Val?.Value) with
+                {
+                    Quick = style.PrimaryStyle is not null && style.SemiHidden is null,
+                    Priority = style.UIPriority?.Val?.Value ?? 99,
+                };
                 paragraphs[id] = resolved;
                 if (style.Default?.Value == true && type is "paragraph")
                 {

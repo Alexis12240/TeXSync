@@ -117,6 +117,11 @@ public sealed partial class MainWindow : Window
                 control.IsEnabled = hasDocument;
             }
 
+            foreach (var button in StyleGallery.Children.OfType<ToggleButton>())
+            {
+                button.IsChecked = Equals(button.Tag, Pages.CurrentParagraphStyle?.Id);
+            }
+
             UndoButton.IsEnabled = Pages.CanUndo;
             RedoButton.IsEnabled = Pages.CanRedo;
             if (Pages.CurrentFormat is not { } format || Pages.CurrentParagraphStyle is not { } style)
@@ -145,6 +150,68 @@ public sealed partial class MainWindow : Window
         {
             _syncing = false;
         }
+    }
+
+    /// <summary>Galería de estilos del documento, cada uno con una muestra en su letra, como en Word.</summary>
+    private void FillStyleGallery(StyleSheet styles)
+    {
+        StyleGallery.Children.Clear();
+        foreach (var style in styles.Gallery())
+        {
+            var sample = new TextBlock
+            {
+                Text = "AaBbCc",
+                FontFamily = new FontFamily(style.FontFamily ?? "Times New Roman"),
+                FontSize = Math.Clamp(style.FontSize, 9, 18),
+                FontWeight = style.Bold ? FontWeight.Bold : FontWeight.Normal,
+                FontStyle = style.Italic ? FontStyle.Italic : FontStyle.Normal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                TextTrimming = TextTrimming.None,
+            };
+            if (style.Color is { Length: 6 } color && Color.TryParse("#" + color, out var parsed))
+            {
+                sample.Foreground = new SolidColorBrush(parsed);
+            }
+
+            var name = StyleName(style);
+            var button = new ToggleButton
+            {
+                Classes = { "ribbon", "style" },
+                Tag = style.Id,
+                Content = new StackPanel
+                {
+                    Spacing = 2,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children =
+                    {
+                        sample,
+                        new TextBlock { Text = name, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
+                    },
+                },
+            };
+            ToolTip.SetTip(button, name);
+            button.Click += (_, _) => Act(() => Pages.SetStyle(style.Id));
+            StyleGallery.Children.Add(button);
+        }
+    }
+
+    /// <summary>Nombre en español de los estilos integrados de Word, que el archivo guarda en inglés.</summary>
+    private static string StyleName(ParagraphStyle style)
+    {
+        var name = style.Name ?? style.Id ?? "Normal";
+        return name.ToLowerInvariant() switch
+        {
+            "normal" => "Normal",
+            "title" => "Título",
+            "subtitle" => "Subtítulo",
+            "quote" => "Cita",
+            "intense quote" => "Cita destacada",
+            "no spacing" => "Sin espaciado",
+            "list paragraph" => "Párrafo de lista",
+            "caption" => "Descripción",
+            var heading when heading.StartsWith("heading ", StringComparison.Ordinal) => "Título " + heading[8..],
+            _ => name,
+        };
     }
 
     /// <summary>Botón de tema: una muestra con sus colores de cabecera, cinta y fondo, y su nombre.</summary>
@@ -254,6 +321,7 @@ public sealed partial class MainWindow : Window
         Pages.Document = document;
         SaveButton.IsEnabled = true;
         ImageButton.IsEnabled = true;
+        FillStyleGallery(document.Styles);
         ShowStatus();
         SyncRibbon();
         Pages.Focus();

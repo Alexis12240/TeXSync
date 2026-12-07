@@ -210,15 +210,17 @@ internal sealed class DocumentEditor
     public RunFormat CurrentFormat => Pending ?? (Caret is { } caret ? Document.FormatAt(caret) : default);
 
     /// <summary>Alinea los párrafos de la selección o el del cursor.</summary>
-    public void SetAlignment(ParagraphAlignment alignment)
-    {
-        if (Caret is not { } caret)
-        {
-            return;
-        }
+    public void SetAlignment(ParagraphAlignment alignment) => ChangeParagraphs((d, from, to) => d.SetAlignment(from, to, alignment));
 
-        var anchor = Anchor ?? caret;
-        Commit(null, Document.SetAlignment(anchor, caret, alignment), Caret, Anchor, null);
+    /// <summary>Aplica un estilo de párrafo a los párrafos de la selección o al del cursor.</summary>
+    public void SetStyle(string? styleId) => ChangeParagraphs((d, from, to) => d.SetStyle(from, to, styleId));
+
+    private void ChangeParagraphs(Func<Document, TextPosition, TextPosition, Document> change)
+    {
+        if (Caret is { } caret)
+        {
+            Commit(null, change(Document, Anchor ?? caret, caret), Caret, Anchor, null);
+        }
     }
 
     /// <summary>Alineación del párrafo del cursor (la directa o la de su estilo).</summary>

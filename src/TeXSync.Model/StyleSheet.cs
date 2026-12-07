@@ -34,6 +34,12 @@ public sealed record ParagraphStyle(
     double LineSpacing,
     double? ExactLineHeight)
 {
+    /// <summary>Estilo rápido (<c>w:qFormat</c>): aparece en la galería de estilos.</summary>
+    public bool Quick { get; init; }
+
+    /// <summary>Orden en la galería (<c>w:uiPriority</c>); menor va antes.</summary>
+    public int Priority { get; init; } = 99;
+
     /// <summary>Lo que aplica Word cuando el documento no define estilos.</summary>
     public static ParagraphStyle Default { get; } =
         new(null, null, null, 10, false, false, null, null, ParagraphAlignment.Left, 0, 0, 1, null);
@@ -51,6 +57,19 @@ public sealed record StyleSheet(
     /// <summary>Estilo efectivo de un párrafo: el suyo o, si no existe, el estilo por defecto.</summary>
     public ParagraphStyle Resolve(string? styleId) =>
         styleId is not null && Paragraphs.TryGetValue(styleId, out var style) ? style : DefaultParagraph;
+
+    /// <summary>
+    /// Estilos de la galería, en el orden de Word: los rápidos visibles o, si el documento no marca ninguno, el
+    /// normal, el título, el subtítulo y los títulos numerados que defina.
+    /// </summary>
+    public IEnumerable<ParagraphStyle> Gallery()
+    {
+        var quick = Paragraphs.Values.Where(s => s.Quick).ToList();
+        var styles = quick.Count > 0
+            ? quick
+            : Paragraphs.Values.Where(s => s.Id == DefaultParagraph.Id || s.HeadingLevel is not null || s.Name is "Title" or "Subtitle").ToList();
+        return styles.OrderBy(s => s.Priority).ThenBy(s => s.HeadingLevel ?? 0).ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase);
+    }
 
     /// <summary>Bordes efectivos de una tabla: los directos y, donde falten, los de su estilo.</summary>
     public BorderSet BordersOf(Table table) =>
