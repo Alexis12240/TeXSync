@@ -29,6 +29,9 @@ internal sealed class DocxSource
     /// <summary>Clave del fragmento del <c>w:sectPr</c> final (dentro de la cola), si existe.</summary>
     public int? PageKey { get; set; }
 
+    /// <summary>Comienzo original de la última sección, para saber si hay que reescribir su <c>w:type</c>.</summary>
+    public TeXSync.Model.SectionStart LastStart { get; set; }
+
     public List<Fragment> Fragments { get; } = [];
 
     /// <summary>Claves de los bloques del cuerpo en su orden original.</summary>

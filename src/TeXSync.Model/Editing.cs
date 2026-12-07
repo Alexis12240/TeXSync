@@ -221,6 +221,44 @@ public static class Editing
     }
 
     /// <summary>
+    /// Salto de sección en el cursor, como Disposición › Saltos: parte el párrafo y el de la izquierda cierra una
+    /// sección nueva con la página y los encabezados de la actual. La parte de la derecha sigue en la sección
+    /// actual, que pasa a empezar según <paramref name="start"/>. Dentro de una tabla no hace nada.
+    /// </summary>
+    public static (Document Document, TextPosition Caret) InsertSectionBreak(this Document document, TextPosition at, SectionStart start)
+    {
+        if (at.Paragraph.Steps.Length != 1)
+        {
+            return (document, at);
+        }
+
+        var (split, caret) = document.SplitParagraph(at);
+        var index = at.Paragraph.Index;
+        var end = index + 1;
+        while (end < split.Blocks.Length && split.Blocks[end] is not Paragraph { Section: not null })
+        {
+            end++;
+        }
+
+        Section created;
+        if (end < split.Blocks.Length)
+        {
+            var closing = (Paragraph)split.Blocks[end];
+            var current = closing.Section!;
+            created = new Section(current.Page, current.Headers, current.Start);
+            split = split.ReplaceBlock(end, closing with { Section = current with { Start = start } });
+        }
+        else
+        {
+            created = new Section(split.Page, split.Headers, split.LastSectionStart);
+            split = split with { LastSectionStart = start };
+        }
+
+        var left = (Paragraph)split.Blocks[index];
+        return (split.ReplaceBlock(index, left with { Section = created }), caret);
+    }
+
+    /// <summary>
     /// Borra el texto entre dos posiciones del mismo contenedor. Si abarca varios párrafos, el primero y el último
     /// se unen y los bloques intermedios desaparecen.
     /// </summary>

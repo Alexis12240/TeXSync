@@ -110,7 +110,7 @@ internal sealed class DocxWriter
 
     private static bool IsUntouched(Document document, DocxSource source)
     {
-        if (document.Blocks.Length != source.BlockKeys.Count || !PageUntouched(document.Page, source))
+        if (document.Blocks.Length != source.BlockKeys.Count || !TailUntouched(document, source))
         {
             return false;
         }
@@ -127,38 +127,114 @@ internal sealed class DocxWriter
         return true;
     }
 
-    private static bool PageUntouched(PageSetup? page, DocxSource source) =>
-        page is null ? source.PageKey is null : page.IsUnchanged && page.Origin!.Key == source.PageKey;
+    private static bool TailUntouched(Document document, DocxSource source) =>
+        document.LastSectionStart == source.LastStart
+        && (document.Page is { } page ? page.IsUnchanged && page.Origin!.Key == source.PageKey : source.PageKey is null);
 
     private void WriteDocument(Document document)
     {
         Write(_source.Head);
+        FindSectionTemplates(document);
         WriteGrouped(document.Blocks, 0, document.Blocks.Length, null, WriteBlock);
-        WriteTail(document.Page);
+        WriteTail(document);
     }
 
-    private void WriteTail(PageSetup? page)
+    private void WriteTail(Document document)
     {
-        if (PageUntouched(page, _source))
+        if (TailUntouched(document, _source))
         {
             Write(_source.Tail);
             return;
         }
 
+        var (page, start) = (document.Page, document.LastSectionStart);
         var original = _source.PageKey is { } key ? _source.Fragments[key] : null;
         if (original is null)
         {
             // No había w:sectPr final: se crea al principio de la cola, antes de cerrar w:body.
-            Write(_source.Tail.Start.._source.Tail.Start);
-            _out.Write(page is null ? string.Empty : Serialize(PageElement(new XElement(Ns + "sectPr"), PageSetup.Default, page, created: true)));
+            var created = new XElement(Ns + "sectPr");
+            if (page is not null)
+            {
+                PageElement(created, PageSetup.Default, page, created: true);
+            }
+
+            SetSectionType(created, start);
+            WriteIfNotEmpty(created);
             Write(_source.Tail);
             return;
         }
 
         var replacement = page is null
             ? string.Empty
-            : EditProperties(original.Properties!.Value, original.Scope, e => PageElement(e, (PageSetup)original.Snapshot!, page, created: false));
+            : EditProperties(original.Properties!.Value, original.Scope, e =>
+            {
+                SetSectionType(e, start);
+                return PageElement(e, (PageSetup)original.Snapshot!, page, created: false);
+            });
         WriteSpan(_source.Tail, (original.Properties!.Value, replacement));
+    }
+
+    /// <summary>
+    /// Para cada sección nueva (un salto insertado en TeXSync), la clave del w:sectPr original de la sección de la
+    /// que salió: el de la siguiente sección importada o el final. Su copia conserva encabezados, columnas y demás
+    /// propiedades que el modelo no conoce, como hace Word al insertar el salto.
+    /// </summary>
+    private void FindSectionTemplates(Document document)
+    {
+        var next = _source.PageKey;
+        for (var i = document.Blocks.Length - 1; i >= 0; i--)
+        {
+            if (document.Blocks[i] is Paragraph { Section: { } section })
+            {
+                if (section.Origin is { } origin)
+                {
+                    next = origin.Key;
+                }
+                else
+                {
+                    _sectionTemplates[section] = next;
+                }
+            }
+        }
+    }
+
+    private readonly Dictionary<Section, int?> _sectionTemplates = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>El w:sectPr de una sección nueva: copia del de su sección de origen con su página y comienzo.</summary>
+    private XElement NewSectionElement(Section section)
+    {
+        XElement sectPr;
+        if (_sectionTemplates.GetValueOrDefault(section) is { } key)
+        {
+            sectPr = SectionElement(key);
+            var before = (PageSetup)_source.Fragments[key].Snapshot!;
+            PageElement(sectPr, before, section.Page ?? before, created: false);
+        }
+        else
+        {
+            sectPr = new XElement(Ns + "sectPr");
+            PageElement(sectPr, PageSetup.Default, section.Page ?? PageSetup.Default, created: true);
+        }
+
+        SetSectionType(sectPr, section.Start);
+        return sectPr;
+    }
+
+    /// <summary>Escribe <c>w:type</c> si el comienzo de la sección cambió; "página siguiente" es el valor por omisión.</summary>
+    private static void SetSectionType(XElement sectPr, SectionStart start)
+    {
+        var name = start switch
+        {
+            SectionStart.Continuous => "continuous",
+            SectionStart.EvenPage => "evenPage",
+            SectionStart.OddPage => "oddPage",
+            _ => "nextPage",
+        };
+        var current = sectPr.Element(Ns + "type")?.Attribute(Ns + "val")?.Value ?? "nextPage";
+        if (current != name)
+        {
+            Set(sectPr, "type", start == SectionStart.NextPage ? null : new XElement(Ns + "type", new XAttribute(Ns + "val", name)), WordNames.SectionPropertyOrder);
+        }
     }
 
     private void WriteBlock(Block block)
@@ -197,6 +273,7 @@ internal sealed class DocxWriter
         var section = paragraph.Section?.Origin is { } origin ? _source.Fragments[origin.Key].Properties : null;
         var owned = fragment?.Properties is { } own && section is { } range && range.Start.Value >= own.Start.Value && range.End.Value <= own.End.Value;
         var paged = section is not null && !paragraph.Section!.IsUnchanged;
+        var created = paragraph.Section is { Origin: null } fresh ? NewSectionElement(fresh) : null;
         XElement Apply(XElement e)
         {
             if (!owned)
@@ -206,12 +283,17 @@ internal sealed class DocxWriter
                 {
                     Set(e, "sectPr", SectionElement(paragraph.Section!.Origin!.Key), WordNames.ParagraphPropertyOrder);
                 }
+                else if (created is not null)
+                {
+                    Set(e, "sectPr", created, WordNames.ParagraphPropertyOrder);
+                }
             }
 
             if (paged && e.Element(Ns + "sectPr") is { } sectPr)
             {
                 var original = (PageSetup)_source.Fragments[paragraph.Section!.Origin!.Key].Snapshot!;
                 PageElement(sectPr, original, paragraph.Section.Page ?? original, created: false);
+                SetSectionType(sectPr, paragraph.Section.Start);
             }
 
             return ApplyParagraph(e, before, after);
@@ -219,7 +301,7 @@ internal sealed class DocxWriter
 
         if (fragment?.Properties is { } properties)
         {
-            var moved = paged || (!owned && (section is not null || _source.Slice(properties).Contains("sectPr", StringComparison.Ordinal)));
+            var moved = paged || created is not null || (!owned && (section is not null || _source.Slice(properties).Contains("sectPr", StringComparison.Ordinal)));
             WriteSpan(fragment.Header, before == after && !moved ? [] : [(properties, EditProperties(properties, null, Apply))]);
         }
         else
@@ -229,7 +311,7 @@ internal sealed class DocxWriter
                 Write(fragment.Header);
             }
 
-            if (before != after || section is not null)
+            if (before != after || section is not null || created is not null)
             {
                 WriteIfNotEmpty(Apply(new XElement(Ns + "pPr")));
             }

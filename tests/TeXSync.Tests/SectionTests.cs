@@ -95,6 +95,54 @@ public sealed class SectionTests
         }
     }
 
+    [Fact]
+    public void A_section_break_in_the_last_section_gets_a_copy_of_its_properties()
+    {
+        var (edited, caret) = Load(Original).InsertSectionBreak(new TextPosition(BlockPath.Top(2), 3), SectionStart.EvenPage);
+
+        Assert.Equal(new TextPosition(BlockPath.Top(3), 0), caret);
+        var bytes = Save(edited);
+        Assert.Equal(0, SchemaErrors(bytes));
+        Assert.Equal(3, Count(DocumentXml(bytes), "<w:sectPr"));
+
+        var reloaded = Load(bytes);
+        Assert.Equal(4, reloaded.Blocks.Length);
+        var created = ((Paragraph)reloaded.Blocks[2]).Section!;
+        Assert.Equal(PageOrientation.Landscape, created.Page!.Orientation);
+        Assert.Equal(SectionStart.NextPage, created.Start);
+        Assert.Equal(SectionStart.EvenPage, reloaded.LastSectionStart);
+
+        // Una página por sección; la última pide página par, así que la 3 queda en blanco.
+        var pages = PageLayout.Paginate(reloaded);
+        Assert.Equal(4, pages.Length);
+    }
+
+    [Fact]
+    public void A_continuous_break_in_the_first_section_keeps_its_headers_on_both_parts()
+    {
+        var (edited, _) = Load(Original).InsertSectionBreak(new TextPosition(BlockPath.Top(0), 4), SectionStart.Continuous);
+
+        var bytes = Save(edited);
+        Assert.Equal(0, SchemaErrors(bytes));
+
+        var reloaded = Load(bytes);
+        var (first, second) = (((Paragraph)reloaded.Blocks[0]).Section!, ((Paragraph)reloaded.Blocks[2]).Section!);
+        Assert.Equal(SectionStart.NextPage, first.Start);
+        Assert.Equal(SectionStart.Continuous, second.Start);
+        Assert.Equal("Página 1 de 1", first.Headers.Header!.Blocks[0].PlainText);
+        Assert.NotNull(second.Headers.Header);
+        Assert.Equal(2, PageLayout.Paginate(reloaded).Length);
+    }
+
+    [Fact]
+    public void A_section_break_inside_a_table_is_ignored()
+    {
+        var document = Load(Original);
+        var inCell = new TextPosition(new BlockPath([0, 0, 0, 0]), 0);
+
+        Assert.Same(document, document.InsertSectionBreak(inCell, SectionStart.NextPage).Document);
+    }
+
     private static string Text(TextPrimitive line) =>
         string.Concat(line.Line.TextRuns.Select(r => r.Text.ToString())).TrimEnd('\r', '\n');
 

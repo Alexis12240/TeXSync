@@ -132,6 +132,9 @@ internal sealed class DocumentEditor
     /// <summary>Salto de página manual en el cursor (Ctrl+Intro), como Insertar › Salto de página.</summary>
     public void PageBreak() => Edit(null, (document, at) => document.InsertText(at, "\f"));
 
+    /// <summary>Salto de sección en el cursor: la sección nueva empieza según <paramref name="start"/>.</summary>
+    public void SectionBreak(SectionStart start) => Edit(null, (document, at) => document.InsertSectionBreak(at, start));
+
     /// <summary>Cambia la página de las secciones de la selección o de la del cursor, o la de todas.</summary>
     public void SetPage(Func<PageSetup, PageSetup> change, bool wholeDocument = false)
     {

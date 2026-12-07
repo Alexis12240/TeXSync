@@ -240,6 +240,7 @@ internal sealed class DocxReader
                 Snapshot = section.Page,
             });
             _source.PageKey = page.Origin!.Key;
+            _source.LastStart = section.Start;
             document = document with { Page = page, Headers = section.Headers, LastSectionStart = section.Start };
         }
 

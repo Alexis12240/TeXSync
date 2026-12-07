@@ -181,6 +181,9 @@ public sealed class DocumentView : UserControl
     /// <summary>Escribe texto en el cursor como si se tecleara.</summary>
     public void TypeText(string text) => _editor?.Type(text);
 
+    /// <summary>Inserta un salto de sección en el cursor.</summary>
+    public void SectionBreak(SectionStart start) => _editor?.SectionBreak(start);
+
     /// <summary>Inserta un salto de página en el cursor.</summary>
     public void PageBreak() => _editor?.PageBreak();
 

@@ -51,10 +51,10 @@ public sealed partial class MainWindow
             Item("", "Columna", "Indica que el texto que sigue al salto de\ncolumna empezará en la columna siguiente.", ColumnBreak),
             Item("", "Ajuste del texto", "Separa el texto alrededor de los objetos\nen las páginas web.", null),
             Heading("Saltos de sección"),
-            Item("", "Página siguiente", "Inserta un salto de sección y empieza la\nnueva sección en la página siguiente.", null),
-            Item("", "Continua", "Inserta un salto de sección y empieza la\nnueva sección en la misma página.", null),
-            Item("", "Página par", "Inserta un salto de sección y empieza la\nnueva sección en la siguiente página par.", null),
-            Item("", "Página impar", "Inserta un salto de sección y empieza la\nnueva sección en la siguiente página impar.", null));
+            Item("", "Página siguiente", "Inserta un salto de sección y empieza la\nnueva sección en la página siguiente.", () => Pages.SectionBreak(SectionStart.NextPage)),
+            Item("", "Continua", "Inserta un salto de sección y empieza la\nnueva sección en la misma página.", () => Pages.SectionBreak(SectionStart.Continuous)),
+            Item("", "Página par", "Inserta un salto de sección y empieza la\nnueva sección en la siguiente página par.", () => Pages.SectionBreak(SectionStart.EvenPage)),
+            Item("", "Página impar", "Inserta un salto de sección y empieza la\nnueva sección en la siguiente página impar.", () => Pages.SectionBreak(SectionStart.OddPage)));
     }
 
     /// <summary>Abre el cuadro Configurar página y aplica lo que se cambió en él.</summary>
