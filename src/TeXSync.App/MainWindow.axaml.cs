@@ -87,6 +87,7 @@ public sealed partial class MainWindow : Window
             };
         }
 
+        BuildLayoutMenus();
         foreach (var theme in AppTheme.All)
         {
             ThemeButtons.Children.Add(ThemeButton(theme));
@@ -143,7 +144,8 @@ public sealed partial class MainWindow : Window
         try
         {
             var hasDocument = Pages.Document is not null;
-            foreach (var control in new Control[] { PasteButton, UndoButton, RedoButton, FontBox, SizeBox, BoldButton, ItalicButton, UnderlineButton, AlignLeftButton, AlignCenterButton, AlignRightButton, JustifyButton })
+            foreach (var control in new Control[] { PasteButton, UndoButton, RedoButton, FontBox, SizeBox, BoldButton, ItalicButton, UnderlineButton, AlignLeftButton, AlignCenterButton, AlignRightButton, JustifyButton,
+                PageBreakButton, BlankPageButton, MarginsButton, OrientationButton, PaperButton, BreaksButton })
             {
                 control.IsEnabled = hasDocument;
             }

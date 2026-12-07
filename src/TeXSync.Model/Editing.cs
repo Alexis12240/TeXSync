@@ -339,6 +339,33 @@ public static class Editing
     public static Document SetAlignment(this Document document, TextPosition from, TextPosition to, ParagraphAlignment alignment) =>
         document.ChangeParagraphs(from, to, paragraph => paragraph with { Alignment = alignment });
 
+    /// <summary>
+    /// Cambia la página (márgenes, orientación, tamaño) de las secciones que abarca la selección, o de la del
+    /// cursor, como los menús de Disposición de Word.
+    /// </summary>
+    public static Document SetPage(this Document document, TextPosition from, TextPosition to, Func<PageSetup, PageSetup> change)
+    {
+        var first = Math.Min(from.Paragraph.Steps[0], to.Paragraph.Steps[0]);
+        var last = Math.Max(from.Paragraph.Steps[0], to.Paragraph.Steps[0]);
+        var blocks = document.Blocks.ToBuilder();
+        var start = 0;
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            if (blocks[i] is Paragraph { Section: { } section } paragraph)
+            {
+                if (start <= last && i >= first)
+                {
+                    blocks[i] = paragraph with { Section = section with { Page = change(section.Page ?? PageSetup.Default) } };
+                }
+
+                start = i + 1;
+            }
+        }
+
+        var result = document with { Blocks = blocks.ToImmutable() };
+        return start <= last ? result with { Page = change(document.Page ?? PageSetup.Default) } : result;
+    }
+
     private static Document ChangeParagraphs(this Document document, TextPosition from, TextPosition to, Func<Paragraph, Paragraph> change)
     {
         if (from > to)

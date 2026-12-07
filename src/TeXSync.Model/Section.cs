@@ -54,6 +54,6 @@ public sealed record HeaderSet(
 /// </summary>
 public sealed record Section(PageSetup? Page, HeaderSet Headers, SectionStart Start = SectionStart.NextPage) : Node
 {
-    /// <summary>Por ahora la sección no se edita: su huella solo distingue unas de otras por su origen.</summary>
-    protected override ulong ContentFingerprint => new Fnv64().Add("sect").Add((ulong)Start).Value;
+    /// <summary>Por ahora de la sección solo se edita la página; los encabezados y pies son de solo lectura.</summary>
+    protected override ulong ContentFingerprint => new Fnv64().Add("sect").Add((ulong)Start).Add(Page?.Fingerprint ?? 0).Value;
 }

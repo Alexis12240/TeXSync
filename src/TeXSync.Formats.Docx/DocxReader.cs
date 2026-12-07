@@ -1018,6 +1018,7 @@ internal sealed class DocxReader
                     {
                         Properties = read.Range,
                         Scope = read.Scope,
+                        Snapshot = read.Page,
                     });
                     continue;
                 }

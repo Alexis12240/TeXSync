@@ -178,6 +178,18 @@ public sealed class DocumentView : UserControl
     /// <summary>Aplica un estilo de párrafo a los párrafos de la selección o al del cursor.</summary>
     public void SetStyle(string? styleId) => _editor?.SetStyle(styleId);
 
+    /// <summary>Escribe texto en el cursor como si se tecleara.</summary>
+    public void TypeText(string text) => _editor?.Type(text);
+
+    /// <summary>Inserta un salto de página en el cursor.</summary>
+    public void PageBreak() => _editor?.PageBreak();
+
+    /// <summary>Cambia márgenes, orientación o tamaño de la página de la selección o del cursor.</summary>
+    public void SetPage(Func<PageSetup, PageSetup> change) => _editor?.SetPage(change);
+
+    /// <summary>Página de la sección del cursor.</summary>
+    public PageSetup? CurrentPage => _editor?.CurrentPage;
+
     /// <summary>Alineación del párrafo del cursor; <c>null</c> sin documento.</summary>
     public ParagraphAlignment? CurrentAlignment => _editor?.CurrentAlignment;
 
@@ -281,6 +293,9 @@ public sealed class DocumentView : UserControl
                 break;
             case Key.Delete:
                 editor.DeleteForward();
+                break;
+            case Key.Enter when command:
+                editor.PageBreak();
                 break;
             case Key.Enter:
                 editor.Enter();

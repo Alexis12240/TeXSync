@@ -1,0 +1,140 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using TeXSync.Model;
+
+namespace TeXSync.App;
+
+/// <summary>Menús de la pestaña Disposición (Márgenes, Orientación, Tamaño, Saltos) e Insertar › Páginas.</summary>
+public sealed partial class MainWindow
+{
+    /// <summary>Márgenes predefinidos de Word, en pulgadas: superior, inferior, izquierdo y derecho.</summary>
+    private static readonly (string Name, double Top, double Bottom, double Left, double Right)[] MarginPresets =
+    [
+        ("Normal", 1, 1, 1, 1),
+        ("Estrecho", 0.5, 0.5, 0.5, 0.5),
+        ("Moderado", 1, 1, 0.75, 0.75),
+        ("Ancho", 1, 1, 2, 2),
+        ("Office 2003 predeterminado", 1, 1, 1.25, 1.25),
+    ];
+
+    /// <summary>Tamaños de papel de la lista de Word, en milímetros y en vertical.</summary>
+    private static readonly (string Name, double Width, double Height)[] PaperSizes =
+    [
+        ("Carta", 215.9, 279.4),
+        ("Oficio", 215.9, 355.6),
+        ("Ejecutivo", 184.15, 266.7),
+        ("Tabloide", 279.4, 431.8),
+        ("A3", 297, 420),
+        ("A4", 210, 297),
+        ("A5", 148, 210),
+        ("B5 (JIS)", 182, 257),
+    ];
+
+    private void BuildLayoutMenus()
+    {
+        PageBreakButton.Click += (_, _) => Act(Pages.PageBreak);
+        BlankPageButton.Click += (_, _) => Act(() =>
+        {
+            Pages.PageBreak();
+            Pages.PageBreak();
+        });
+
+        MarginsButton.Flyout = Menu(
+            MarginPresets.Select(p => Item("", p.Name,
+                $"Superior: {Cm(p.Top)}   Inferior: {Cm(p.Bottom)}\nIzquierda: {Cm(p.Left)}   Derecha: {Cm(p.Right)}",
+                () => SetMargins(p.Top, p.Bottom, p.Left, p.Right)))
+            .Append(Item(null, "Márgenes personalizados...", null, null)));
+
+        OrientationButton.Flyout = Menu(
+            Item("", "Vertical", null, () => Pages.SetPage(p => p.WithOrientation(PageOrientation.Portrait))),
+            Item("", "Horizontal", null, () => Pages.SetPage(p => p.WithOrientation(PageOrientation.Landscape))));
+
+        PaperButton.Flyout = Menu(
+            PaperSizes.Select(s => Item("", s.Name, $"{Cm(s.Width / 25.4)} x {Cm(s.Height / 25.4)}",
+                () => Pages.SetPage(p => p.WithPaper(Length.FromMillimeters(s.Width), Length.FromMillimeters(s.Height)))))
+            .Append(Item(null, "Más tamaños de papel...", null, null)));
+
+        BreaksButton.Flyout = Menu(
+            Heading("Saltos de página"),
+            Item("", "Página", "Marca el punto en el que termina una página\ny comienza la siguiente.", Pages.PageBreak),
+            Item("", "Columna", "Indica que el texto que sigue al salto de\ncolumna empezará en la columna siguiente.", ColumnBreak),
+            Item("", "Ajuste del texto", "Separa el texto alrededor de los objetos\nen las páginas web.", null),
+            Heading("Saltos de sección"),
+            Item("", "Página siguiente", "Inserta un salto de sección y empieza la\nnueva sección en la página siguiente.", null),
+            Item("", "Continua", "Inserta un salto de sección y empieza la\nnueva sección en la misma página.", null),
+            Item("", "Página par", "Inserta un salto de sección y empieza la\nnueva sección en la siguiente página par.", null),
+            Item("", "Página impar", "Inserta un salto de sección y empieza la\nnueva sección en la siguiente página impar.", null));
+    }
+
+    private void SetMargins(double top, double bottom, double left, double right) => Pages.SetPage(page => page with
+    {
+        Margins = page.Margins with
+        {
+            Top = Length.FromInches(top),
+            Bottom = Length.FromInches(bottom),
+            Left = Length.FromInches(left),
+            Right = Length.FromInches(right),
+        },
+    });
+
+    /// <summary>Salto de columna: con una sola columna, el texto sigue en la línea siguiente, como en Word.</summary>
+    private void ColumnBreak() => Pages.TypeText("\v");
+
+    private static string Cm(double inches) => (inches * 2.54).ToString("0.##", CultureInfo.CurrentCulture) + " cm";
+
+    /// <summary>Menú desplegable de la cinta; cada orden devuelve el foco al documento.</summary>
+    private MenuFlyout Menu(params IEnumerable<MenuItem> items)
+    {
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        foreach (var item in items)
+        {
+            if (item.Tag is Action action)
+            {
+                item.Click += (_, _) => Act(action);
+            }
+
+            menu.Items.Add(item);
+        }
+
+        return menu;
+    }
+
+    /// <summary>Opción de menú con icono grande, nombre en negrita y descripción, como en Word.</summary>
+    /// <param name="action"><c>null</c> si TeXSync aún no lo admite: se muestra desactivada.</param>
+    private static MenuItem Item(string? icon, string title, string? detail, Action? action)
+    {
+        var text = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = title, FontWeight = detail is null ? FontWeight.Normal : FontWeight.SemiBold } } };
+        if (detail is not null)
+        {
+            text.Children.Add(new TextBlock { Text = detail, FontSize = 11, Opacity = 0.8 });
+        }
+
+        // El hueco de icono del menú mide 16 px: las opciones con descripción llevan uno grande junto al texto.
+        TextBlock? Glyph(double size) => icon is null ? null : new TextBlock
+        {
+            Text = icon,
+            FontFamily = (FontFamily)Application.Current!.FindResource("Icons")!,
+            FontSize = size,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var large = detail is not null ? Glyph(36) : null;
+        return new MenuItem
+        {
+            Header = large is null ? text : new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { large, text } },
+            Icon = detail is null ? Glyph(18) : null,
+            IsEnabled = action is not null,
+            Tag = action,
+        };
+    }
+
+    /// <summary>Título de una sección del menú (por ejemplo, "Saltos de sección").</summary>
+    private static MenuItem Heading(string text) => new()
+    {
+        Header = new TextBlock { Text = text, FontWeight = FontWeight.Bold },
+        IsHitTestVisible = false,
+        Focusable = false,
+    };
+}

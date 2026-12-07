@@ -129,6 +129,36 @@ internal sealed class DocumentEditor
 
     public void Enter() => Edit(null, (document, at) => document.SplitParagraph(at));
 
+    /// <summary>Salto de página manual en el cursor (Ctrl+Intro), como Insertar › Salto de página.</summary>
+    public void PageBreak() => Edit(null, (document, at) => document.InsertText(at, "\f"));
+
+    /// <summary>Cambia la página de las secciones de la selección o de la del cursor.</summary>
+    public void SetPage(Func<PageSetup, PageSetup> change)
+    {
+        if (Caret is { } caret)
+        {
+            Commit(null, Document.SetPage(Anchor ?? caret, caret, change), Caret, Anchor, null);
+        }
+    }
+
+    /// <summary>Página de la sección del cursor.</summary>
+    public PageSetup CurrentPage
+    {
+        get
+        {
+            var index = Caret?.Paragraph.Steps[0] ?? 0;
+            for (var i = index; i < Document.Blocks.Length; i++)
+            {
+                if (Document.Blocks[i] is Paragraph { Section: { } section })
+                {
+                    return section.Page ?? PageSetup.Default;
+                }
+            }
+
+            return Document.Page ?? PageSetup.Default;
+        }
+    }
+
     /// <summary>
     /// Inserta una imagen en línea en el cursor (sustituye la selección). Su tamaño es el natural según su
     /// resolución, reducido si no cabe en el ancho de la columna. Devuelve <c>false</c> si no es una imagen legible.

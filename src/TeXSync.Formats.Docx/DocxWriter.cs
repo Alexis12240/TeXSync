@@ -196,6 +196,7 @@ internal sealed class DocxWriter
         // o unirlo), se quita de su w:pPr o se copia el w:sectPr original.
         var section = paragraph.Section?.Origin is { } origin ? _source.Fragments[origin.Key].Properties : null;
         var owned = fragment?.Properties is { } own && section is { } range && range.Start.Value >= own.Start.Value && range.End.Value <= own.End.Value;
+        var paged = section is not null && !paragraph.Section!.IsUnchanged;
         XElement Apply(XElement e)
         {
             if (!owned)
@@ -207,12 +208,18 @@ internal sealed class DocxWriter
                 }
             }
 
+            if (paged && e.Element(Ns + "sectPr") is { } sectPr)
+            {
+                var original = (PageSetup)_source.Fragments[paragraph.Section!.Origin!.Key].Snapshot!;
+                PageElement(sectPr, original, paragraph.Section.Page ?? original, created: false);
+            }
+
             return ApplyParagraph(e, before, after);
         }
 
         if (fragment?.Properties is { } properties)
         {
-            var moved = !owned && (section is not null || _source.Slice(properties).Contains("sectPr", StringComparison.Ordinal));
+            var moved = paged || (!owned && (section is not null || _source.Slice(properties).Contains("sectPr", StringComparison.Ordinal)));
             WriteSpan(fragment.Header, before == after && !moved ? [] : [(properties, EditProperties(properties, null, Apply))]);
         }
         else

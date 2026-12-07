@@ -98,7 +98,7 @@ public sealed record Paragraph(string? StyleId, ImmutableArray<Inline> Inlines) 
     {
         get
         {
-            var hash = new Fnv64().Add("p").Add(StyleId).Add(Alignment is { } a ? (ulong)a + 1 : 0).Add(Section is null ? 0UL : 1UL);
+            var hash = new Fnv64().Add("p").Add(StyleId).Add(Alignment is { } a ? (ulong)a + 1 : 0).Add(Section?.Fingerprint ?? 0);
             foreach (var inline in Inlines)
             {
                 hash = hash.Add(inline.Fingerprint);

@@ -20,6 +20,38 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
         new PageMargins(Length.FromInches(1), Length.FromInches(1), Length.FromInches(1), Length.FromInches(1),
             Length.FromInches(0.5), Length.FromInches(0.5), Length.Zero));
 
+    /// <summary>
+    /// Misma página en otra orientación: como Word, intercambia ancho y alto y gira los márgenes un cuarto
+    /// de vuelta (el izquierdo pasa a ser el superior).
+    /// </summary>
+    public PageSetup WithOrientation(PageOrientation orientation)
+    {
+        if (orientation == Orientation)
+        {
+            return this;
+        }
+
+        var m = Margins;
+        return this with
+        {
+            Width = Height,
+            Height = Width,
+            Orientation = orientation,
+            Margins = orientation == PageOrientation.Landscape
+                ? m with { Top = m.Left, Right = m.Top, Bottom = m.Right, Left = m.Bottom }
+                : m with { Top = m.Right, Right = m.Bottom, Bottom = m.Left, Left = m.Top },
+        };
+    }
+
+    /// <summary>Otro tamaño de papel (dado en vertical), conservando la orientación.</summary>
+    public PageSetup WithPaper(Length width, Length height)
+    {
+        var (shortSide, longSide) = width < height ? (width, height) : (height, width);
+        return Orientation == PageOrientation.Landscape
+            ? this with { Width = longSide, Height = shortSide }
+            : this with { Width = shortSide, Height = longSide };
+    }
+
     protected override ulong ContentFingerprint
     {
         get
