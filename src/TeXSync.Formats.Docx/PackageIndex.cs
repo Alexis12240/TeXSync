@@ -30,7 +30,16 @@ internal sealed class PackageIndex
         return index;
     }
 
-    /// <summary>Parte a la que apunta una relación interna de la parte principal.</summary>
+    /// <summary>Índice de otra parte del paquete (un encabezado o un pie), con sus propias relaciones.</summary>
+    public static PackageIndex ForPart(ZipArchive zip, string part)
+    {
+        var index = new PackageIndex(part);
+        index.ReadRelationships(zip);
+        index.ReadContentTypes(zip);
+        return index;
+    }
+
+    /// <summary>Parte a la que apunta una relación interna de esta parte.</summary>
     public string? Target(string relationshipId) =>
         _relationships.TryGetValue(relationshipId, out var relationship) ? relationship.Target : null;
 
@@ -38,10 +47,9 @@ internal sealed class PackageIndex
     public string? PartOfType(string typeSuffix) =>
         _relationships.Values.FirstOrDefault(r => r.Type.EndsWith(typeSuffix, StringComparison.Ordinal)).Target;
 
-    /// <summary>Imágenes de la parte principal como recursos del modelo, con los bytes leídos al pedirlos.</summary>
-    public ResourceSet Images(byte[] package, ZipArchive zip)
+    /// <summary>Añade las imágenes de esta parte como recursos del modelo, con los bytes leídos al pedirlos.</summary>
+    public void AddImages(byte[] package, ZipArchive zip, ImmutableDictionary<string, Resource>.Builder resources)
     {
-        var resources = ImmutableDictionary.CreateBuilder<string, Resource>(StringComparer.Ordinal);
         foreach (var (type, target) in _relationships.Values)
         {
             if (!type.EndsWith("/image", StringComparison.Ordinal) || resources.ContainsKey(target) || Entry(zip, target) is null)
@@ -51,8 +59,6 @@ internal sealed class PackageIndex
 
             resources[target] = new Resource(ContentType(target), () => ReadBytes(package, target));
         }
-
-        return new ResourceSet(resources.ToImmutable());
     }
 
     public static ZipArchiveEntry? Entry(ZipArchive zip, string part) =>

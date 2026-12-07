@@ -244,7 +244,8 @@ public static class Editing
 
         var first = DeleteRange(document.ParagraphAt(from.Paragraph), from.Offset, int.MaxValue);
         var last = document.BlockAt(to.Paragraph) is Paragraph end ? DeleteRange(end, 0, to.Offset) : null;
-        var merged = last is null ? first : first with { Inlines = first.Inlines.AddRange(last.Inlines) };
+        // La marca de párrafo que queda es la del último: su salto de sección pasa al párrafo unido.
+        var merged = last is null ? first : first with { Inlines = first.Inlines.AddRange(last.Inlines), Section = last.Section };
         var (a, b) = (from.Paragraph.Index, to.Paragraph.Index);
         document = document.UpdateContainer(from.Paragraph, blocks => blocks.RemoveRange(a + 1, b - a).SetItem(a, merged));
         return (document, from);
@@ -466,7 +467,8 @@ public static class Editing
             right.Insert(0, lastLeft with { Text = string.Empty });
         }
 
-        return (paragraph with { Inlines = left.ToImmutable() }, paragraph with { Inlines = right.ToImmutable() });
+        // El salto de sección va en la marca de párrafo, que queda en la segunda mitad.
+        return (paragraph with { Inlines = left.ToImmutable(), Section = null }, paragraph with { Inlines = right.ToImmutable() });
     }
 
     private static Paragraph DeleteRange(Paragraph paragraph, int start, int end)

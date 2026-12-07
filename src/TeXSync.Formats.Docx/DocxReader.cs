@@ -38,10 +38,17 @@ internal sealed class DocxReader
     /// <summary>Se activa al encontrar dentro de una tabla algo que su modelo no representa.</summary>
     private bool _tableUnsupported;
 
-    private DocxReader(string xml, PackageIndex package)
+    /// <summary>Lee un encabezado o pie por nombre de parte; <c>null</c> al leer uno de ellos (no tienen secciones).</summary>
+    private readonly Func<string, HeaderFooter?>? _stories;
+
+    /// <summary>Marcas de campo complejo por clave de fragmento: <c>w:fldChar</c> y texto de <c>w:instrText</c>.</summary>
+    private readonly Dictionary<int, (string? Char, string? Instruction)> _fieldMarks = [];
+
+    private DocxReader(string xml, PackageIndex package, Func<string, HeaderFooter?>? stories)
     {
         _xml = xml;
         _package = package;
+        _stories = stories;
         _lineStarts = LineStarts(xml);
         _reader = XmlReader.Create(new StringReader(xml), Settings);
         _info = (IXmlLineInfo)_reader;
@@ -61,27 +68,116 @@ internal sealed class DocxReader
             xml = text.ReadToEnd();
         }
 
-        var reader = new DocxReader(xml, index);
+        var resources = ImmutableDictionary.CreateBuilder<string, Resource>(StringComparer.Ordinal);
+        index.AddImages(package, zip, resources);
+
+        // Cada encabezado o pie se lee una vez aunque lo usen varias secciones.
+        var stories = new Dictionary<string, HeaderFooter?>(StringComparer.Ordinal);
+        HeaderFooter? Story(string part)
+        {
+            if (!stories.TryGetValue(part, out var story))
+            {
+                stories[part] = story = ReadStory(package, zip, part, resources);
+            }
+
+            return story;
+        }
+
+        var reader = new DocxReader(xml, index, Story);
         Document document;
         using (reader._reader)
         {
             document = reader.ReadDocument(package, hadBom);
         }
 
-        return document with { Styles = StyleReader.Read(zip, index), Resources = index.Images(package, zip) };
+        return document with
+        {
+            Styles = StyleReader.Read(zip, index),
+            Resources = new ResourceSet(resources.ToImmutable()),
+            EvenAndOddHeaders = EvenAndOddHeaders(zip, index),
+        };
     }
 
-    private Document ReadDocument(byte[] package, bool hadBom)
+    /// <summary>Lee un encabezado o pie (<c>w:hdr</c>, <c>w:ftr</c>) como bloques, con sus propias relaciones.</summary>
+    private static HeaderFooter? ReadStory(byte[] package, ZipArchive zip, string part, ImmutableDictionary<string, Resource>.Builder resources)
+    {
+        if (PackageIndex.Entry(zip, part) is not { } entry)
+        {
+            return null;
+        }
+
+        var index = PackageIndex.ForPart(zip, part);
+        index.AddImages(package, zip, resources);
+        var reader = new DocxReader(PackageIndex.ReadText(zip, entry), index, null);
+        try
+        {
+            using (reader._reader)
+            {
+                return new HeaderFooter(reader.ReadStoryBlocks(package));
+            }
+        }
+        catch (XmlException)
+        {
+            // Un encabezado ilegible no impide abrir el documento: se queda sin mostrar y se guarda intacto.
+            return null;
+        }
+    }
+
+    private ImmutableArray<Block> ReadStoryBlocks(byte[] package)
     {
         _reader.MoveToContent();
-        var rootNamespaces = new StringBuilder();
+        var namespaces = RootNamespaces();
+        var depth = _reader.Depth;
+        if (_reader.IsEmptyElement)
+        {
+            return [];
+        }
+
+        var prefix = _reader.Prefix;
+        _reader.Read();
+        var headEnd = Position();
+        _source = NewSource(package, false, prefix, namespaces, ..headEnd);
+        var previousEnd = headEnd;
+        return ReadBlocks(depth, ref previousEnd, body: false);
+    }
+
+    /// <summary>Ajuste <c>w:evenAndOddHeaders</c> de <c>settings.xml</c>.</summary>
+    private static bool EvenAndOddHeaders(ZipArchive zip, PackageIndex index)
+    {
+        if (index.PartOfType("/settings") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
+        {
+            return false;
+        }
+
+        using var reader = XmlReader.Create(entry.Open(), Settings);
+        try
+        {
+            while (reader.Read())
+            {
+                if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "evenAndOddHeaders" && reader.NamespaceURI == WordNames.Main)
+                {
+                    return IsOn(reader.GetAttribute("val", WordNames.Main));
+                }
+            }
+        }
+        catch (XmlException)
+        {
+        }
+
+        return false;
+    }
+
+    /// <summary>Declaraciones xmlns del elemento raíz (el lector queda sobre él).</summary>
+    private StringBuilder RootNamespaces()
+    {
+        var namespaces = new StringBuilder();
         if (_reader.MoveToFirstAttribute())
         {
             do
             {
                 if (_reader.Prefix == "xmlns" || _reader.Name == "xmlns")
                 {
-                    rootNamespaces.Append(' ').Append(_reader.Name).Append("=\"")
+                    namespaces.Append(' ').Append(_reader.Name).Append("=\"")
                         .Append(Escape.Attribute(_reader.Value)).Append('"');
                 }
             }
@@ -89,6 +185,14 @@ internal sealed class DocxReader
 
             _reader.MoveToElement();
         }
+
+        return namespaces;
+    }
+
+    private Document ReadDocument(byte[] package, bool hadBom)
+    {
+        _reader.MoveToContent();
+        var rootNamespaces = RootNamespaces();
 
         while (!(_reader.NodeType == XmlNodeType.Element && IsWord("body")))
         {
@@ -125,14 +229,22 @@ internal sealed class DocxReader
             _source.BlockKeys.Add(block.Origin!.Key);
         }
 
-        PageSetup? page = null;
+        var document = new Document(blocks, _source);
         if (_reader.NodeType == XmlNodeType.Element && IsWord("sectPr"))
         {
-            page = ReadPage();
+            var section = ReadSection();
+            var page = Register(section.Page, new Fragment(section.Range, section.Range, section.Range, section.Range)
+            {
+                Properties = section.Range,
+                Scope = section.Scope,
+                Snapshot = section.Page,
+            });
+            _source.PageKey = page.Origin!.Key;
+            document = document with { Page = page, Headers = section.Headers, LastSectionStart = section.Start };
         }
 
         _source.Tail = previousEnd..;
-        return new Document(blocks, _source) { Page = page };
+        return document;
     }
 
     /// <summary>Avanza tras el cierre de w:body; si le sigue otro w:body con contenido, entra en él.</summary>
@@ -249,6 +361,7 @@ internal sealed class DocxReader
         Range? properties = null;
         string? styleId = null;
         ParagraphAlignment? alignment = null;
+        Section? section = null;
         var inlines = ImmutableArray.CreateBuilder<Inline>();
 
         while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
@@ -262,7 +375,7 @@ internal sealed class DocxReader
             var childStart = Position();
             if (IsWord("pPr") && properties is null && inlines.Count == 0)
             {
-                (styleId, alignment) = ReadParagraphProperties();
+                (styleId, alignment, section) = ReadParagraphProperties();
                 properties = childStart..Position();
                 headerEnd = Position();
             }
@@ -277,7 +390,8 @@ internal sealed class DocxReader
         var closeStart = previous;
         _reader.Read();
         var end = Position();
-        var paragraph = new Paragraph(styleId, inlines.ToImmutable()) { Alignment = alignment, Wrapper = wrapper };
+        MarkFields(inlines);
+        var paragraph = new Paragraph(styleId, inlines.ToImmutable()) { Alignment = alignment, Section = section, Wrapper = wrapper };
         return Register(paragraph, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
@@ -295,9 +409,19 @@ internal sealed class DocxReader
         else if (WrapperKind() is { } kind)
         {
             var name = _reader.LocalName;
+            var instruction = name == "fldSimple" ? _reader.GetAttribute("instr", WordNames.Main) : null;
+            var first = inlines.Count;
             if (!ReadWrapper(previousEnd, start, kind, wrapper, inlines, (p, s, w) => ReadInline(p, s, w, inlines), out var hidden))
             {
                 inlines.Add(Register(new PreservedInline(name, hidden) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, Position())));
+            }
+            else if (instruction is not null)
+            {
+                // Lo que contiene un campo simple es su resultado.
+                for (var i = first; i < inlines.Count; i++)
+                {
+                    inlines[i] = inlines[i] with { Field = inlines[i].Field ?? instruction.Trim() };
+                }
             }
         }
         else
@@ -455,6 +579,8 @@ internal sealed class DocxReader
         List<string>? otherKinds = null;
         Range? drawing = null;
         Namespaces? drawingScope = null;
+        string? fieldChar = null;
+        StringBuilder? instruction = null;
 
         while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
         {
@@ -481,8 +607,14 @@ internal sealed class DocxReader
                 ConsumeElement();
                 text.Append(mark);
             }
+            else if (IsWord("instrText"))
+            {
+                (otherKinds ??= []).Add("instrText");
+                (instruction ??= new StringBuilder()).Append(_reader.IsEmptyElement ? ConsumeElement() : _reader.ReadElementContentAsString());
+            }
             else
             {
+                fieldChar = IsWord("fldChar") ? _reader.GetAttribute("fldCharType", WordNames.Main) : fieldChar;
                 var isDrawing = IsWord("drawing");
                 drawingScope = isDrawing ? Namespaces.Capture(_reader) : drawingScope;
                 (otherKinds ??= []).Add(_reader.LocalName);
@@ -508,7 +640,55 @@ internal sealed class DocxReader
             return Register(image with { Wrapper = wrapper }, fragment with { Inner = range, Snapshot = image, Scope = drawingScope });
         }
 
-        return Register(new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), text.ToString()) { Wrapper = wrapper }, fragment);
+        var preserved = Register(new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), text.ToString()) { Wrapper = wrapper }, fragment);
+        if (fieldChar is not null || instruction is not null)
+        {
+            _fieldMarks[preserved.Origin!.Key] = (fieldChar, instruction?.ToString());
+        }
+
+        return preserved;
+    }
+
+    /// <summary>
+    /// Marca el resultado de los campos complejos de un párrafo (entre <c>separate</c> y <c>end</c>) con la
+    /// instrucción del campo, para mostrarlo calculado. Los anidados toman la del campo más interior.
+    /// </summary>
+    private void MarkFields(ImmutableArray<Inline>.Builder inlines)
+    {
+        if (_fieldMarks.Count == 0)
+        {
+            return;
+        }
+
+        var open = new Stack<(StringBuilder Instruction, bool Result)>();
+        for (var i = 0; i < inlines.Count; i++)
+        {
+            if (inlines[i].Origin is { } origin && _fieldMarks.TryGetValue(origin.Key, out var mark))
+            {
+                if (mark.Char == "begin")
+                {
+                    open.Push((new StringBuilder(), false));
+                }
+
+                if (mark.Instruction is not null && open.TryPeek(out var current) && !current.Result)
+                {
+                    current.Instruction.Append(mark.Instruction);
+                }
+
+                if (mark.Char == "separate" && open.TryPop(out var field))
+                {
+                    open.Push((field.Instruction, true));
+                }
+                else if (mark.Char == "end")
+                {
+                    open.TryPop(out _);
+                }
+            }
+            else if (open.TryPeek(out var field) && field.Result)
+            {
+                inlines[i] = inlines[i] with { Field = field.Instruction.ToString().Trim() };
+            }
+        }
     }
 
     private Block ReadTable(int previousEnd, int start, Wrapper? wrapper)
@@ -748,7 +928,8 @@ internal sealed class DocxReader
         }
     }
 
-    private PageSetup ReadPage()
+    /// <summary>Lee el <c>w:sectPr</c> actual: página, encabezados y pies, y cómo empieza la sección.</summary>
+    private (PageSetup Page, HeaderSet Headers, SectionStart Start, Range Range, Namespaces Scope) ReadSection()
     {
         var start = Position();
         var scope = Namespaces.Capture(_reader);
@@ -771,41 +952,91 @@ internal sealed class DocxReader
                 Measures.Twips(margin?.Header?.InnerText) ?? d.Header,
                 Measures.Twips(margin?.Footer?.InnerText) ?? d.Footer,
                 Measures.Twips(margin?.Gutter?.InnerText) ?? d.Gutter));
-        page = Register(page, new Fragment(range, range, range, range) { Properties = range, Scope = scope, Snapshot = page });
-        _source.PageKey = page.Origin!.Key;
-        return page;
+
+        var headers = HeaderSet.Empty;
+        if (_stories is not null)
+        {
+            foreach (var reference in sectPr.Elements<W.HeaderFooterReferenceType>())
+            {
+                if (reference.Id?.Value is not { } id || _package.Target(id) is not { } part || _stories(part) is not { } story)
+                {
+                    continue;
+                }
+
+                var footer = reference is W.FooterReference;
+                headers = reference.Type?.InnerText switch
+                {
+                    "first" => footer ? headers with { FirstFooter = story } : headers with { FirstHeader = story },
+                    "even" => footer ? headers with { EvenFooter = story } : headers with { EvenHeader = story },
+                    _ => footer ? headers with { Footer = story } : headers with { Header = story },
+                };
+            }
+        }
+
+        if (sectPr.GetFirstChild<W.TitlePage>() is { } titlePage)
+        {
+            headers = headers with { TitlePage = IsOn(titlePage.Val?.InnerText) };
+        }
+
+        var kind = sectPr.GetFirstChild<W.SectionType>()?.Val?.InnerText switch
+        {
+            "continuous" => SectionStart.Continuous,
+            "evenPage" => SectionStart.EvenPage,
+            "oddPage" => SectionStart.OddPage,
+            _ => SectionStart.NextPage,
+        };
+        return (page, headers, kind, range, scope);
     }
 
-    private (string? Style, ParagraphAlignment? Alignment) ReadParagraphProperties()
+    private (string? Style, ParagraphAlignment? Alignment, Section? Section) ReadParagraphProperties()
     {
         string? style = null;
         ParagraphAlignment? alignment = null;
+        Section? section = null;
         var depth = _reader.Depth;
         if (_reader.IsEmptyElement)
         {
             _reader.Read();
-            return (null, null);
-        }
-
-        while (_reader.Read() && !(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
-        {
-            if (_reader.NodeType != XmlNodeType.Element || _reader.Depth != depth + 1)
-            {
-                continue;
-            }
-
-            if (IsWord("pStyle"))
-            {
-                style = _reader.GetAttribute("val", WordNames.Main);
-            }
-            else if (IsWord("jc") && _reader.GetAttribute("val", WordNames.Main) is { } jc)
-            {
-                alignment = StyleReader.Alignment(jc);
-            }
+            return (null, null, null);
         }
 
         _reader.Read();
-        return (style, alignment);
+        while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
+        {
+            if (_reader.EOF)
+            {
+                throw new InvalidDataException("El documento termina dentro de w:pPr.");
+            }
+
+            if (_reader.NodeType == XmlNodeType.Element && _reader.Depth == depth + 1)
+            {
+                if (IsWord("sectPr") && section is null)
+                {
+                    // El salto de sección de este párrafo: lee el elemento entero y deja el lector tras él.
+                    var read = ReadSection();
+                    section = Register(new Section(read.Page, read.Headers, read.Start), new Fragment(read.Range, read.Range, read.Range, read.Range)
+                    {
+                        Properties = read.Range,
+                        Scope = read.Scope,
+                    });
+                    continue;
+                }
+
+                if (IsWord("pStyle"))
+                {
+                    style = _reader.GetAttribute("val", WordNames.Main);
+                }
+                else if (IsWord("jc") && _reader.GetAttribute("val", WordNames.Main) is { } jc)
+                {
+                    alignment = StyleReader.Alignment(jc);
+                }
+            }
+
+            _reader.Read();
+        }
+
+        _reader.Read();
+        return (style, alignment, section);
     }
 
     private RunFormat ReadRunFormat()

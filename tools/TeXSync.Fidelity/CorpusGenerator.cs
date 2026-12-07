@@ -131,6 +131,45 @@ public static class CorpusGenerator
         return stream.ToArray();
     }
 
+    /// <summary>
+    /// Dos secciones: la primera vertical con encabezado (número de página con un campo complejo y total con uno
+    /// simple) y pie; la segunda horizontal, que los hereda.
+    /// </summary>
+    public static byte[] Sections()
+    {
+        const string W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        const string R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        using var stream = new MemoryStream();
+        using (var doc = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+        {
+            var main = doc.AddMainDocumentPart();
+            AddStyles(main);
+            var header = main.AddNewPart<HeaderPart>();
+            header.Header = new Header(
+                $"<w:hdr xmlns:w=\"{W}\"><w:p><w:r><w:t xml:space=\"preserve\">Página </w:t></w:r>" +
+                "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText xml:space=\"preserve\"> PAGE </w:instrText></w:r>" +
+                "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r>" +
+                "<w:r><w:t xml:space=\"preserve\"> de </w:t></w:r><w:fldSimple w:instr=\" NUMPAGES \"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:hdr>");
+            var footer = main.AddNewPart<FooterPart>();
+            footer.Footer = new Footer($"<w:ftr xmlns:w=\"{W}\"><w:p><w:r><w:t>Pie de página</w:t></w:r></w:p></w:ftr>");
+
+            var xml =
+                $"<w:document xmlns:w=\"{W}\" xmlns:r=\"{R}\"><w:body>" +
+                "<w:p><w:r><w:t>Primera sección, vertical.</w:t></w:r></w:p>" +
+                "<w:p><w:pPr><w:sectPr>" +
+                $"<w:headerReference w:type=\"default\" r:id=\"{main.GetIdOfPart(header)}\"/>" +
+                $"<w:footerReference w:type=\"default\" r:id=\"{main.GetIdOfPart(footer)}\"/>" +
+                "<w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/>" +
+                "</w:sectPr></w:pPr><w:r><w:t>Fin de la primera sección.</w:t></w:r></w:p>" +
+                "<w:p><w:r><w:t>Segunda sección, horizontal.</w:t></w:r></w:p>" +
+                "<w:sectPr><w:pgSz w:w=\"15840\" w:h=\"12240\" w:orient=\"landscape\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr>" +
+                "</w:body></w:document>";
+            main.Document = new Document(xml);
+        }
+
+        return stream.ToArray();
+    }
+
     public static byte[] LongDocument(int pages, int seed = 7)
     {
         var random = new Random(seed);

@@ -192,19 +192,28 @@ internal sealed class DocxWriter
         var before = fragment?.Snapshot as ParagraphSnapshot ?? new ParagraphSnapshot(null, null);
         var after = new ParagraphSnapshot(paragraph.StyleId, paragraph.Alignment);
 
+        // El salto de sección viaja con la marca de párrafo: si el párrafo ya no es el que lo tenía (al partirlo
+        // o unirlo), se quita de su w:pPr o se copia el w:sectPr original.
+        var section = paragraph.Section?.Origin is { } origin ? _source.Fragments[origin.Key].Properties : null;
+        var owned = fragment?.Properties is { } own && section is { } range && range.Start.Value >= own.Start.Value && range.End.Value <= own.End.Value;
+        XElement Apply(XElement e)
+        {
+            if (!owned)
+            {
+                e.Element(Ns + "sectPr")?.Remove();
+                if (section is not null)
+                {
+                    Set(e, "sectPr", SectionElement(paragraph.Section!.Origin!.Key), WordNames.ParagraphPropertyOrder);
+                }
+            }
+
+            return ApplyParagraph(e, before, after);
+        }
+
         if (fragment?.Properties is { } properties)
         {
-            // Una copia no repite el salto de sección: se queda en la primera mitad.
-            var dropSection = copy && _source.Slice(properties).Contains("sectPr", StringComparison.Ordinal);
-            WriteSpan(fragment.Header, before == after && !dropSection ? [] : [(properties, EditProperties(properties, null, e =>
-            {
-                if (dropSection)
-                {
-                    e.Element(Ns + "sectPr")?.Remove();
-                }
-
-                return ApplyParagraph(e, before, after);
-            }))]);
+            var moved = !owned && (section is not null || _source.Slice(properties).Contains("sectPr", StringComparison.Ordinal));
+            WriteSpan(fragment.Header, before == after && !moved ? [] : [(properties, EditProperties(properties, null, Apply))]);
         }
         else
         {
@@ -213,9 +222,9 @@ internal sealed class DocxWriter
                 Write(fragment.Header);
             }
 
-            if (before != after)
+            if (before != after || section is not null)
             {
-                WriteIfNotEmpty(ApplyParagraph(new XElement(Ns + "pPr"), before, after));
+                WriteIfNotEmpty(Apply(new XElement(Ns + "pPr")));
             }
         }
 
@@ -833,6 +842,18 @@ internal sealed class DocxWriter
         }
 
         return Unwrap(wrapper);
+    }
+
+    /// <summary>El <c>w:sectPr</c> original de una sección, como elemento suelto para copiarlo en otro párrafo.</summary>
+    private XElement SectionElement(int key)
+    {
+        var fragment = _source.Fragments[key];
+        var range = fragment.Properties!.Value;
+        var text = fragment.Scope is null ? _source.Slice(range).ToString() : fragment.Scope.Inject(_source.Slice(range));
+        var element = (XElement)XElement.Parse($"<x{_source.RootNamespaces}>{text}</x>", LoadOptions.PreserveWhitespace).FirstNode!;
+        element.Attributes().Where(a => a.IsNamespaceDeclaration).Remove();
+        element.Remove();
+        return element;
     }
 
     private void WriteIfNotEmpty(XElement element)

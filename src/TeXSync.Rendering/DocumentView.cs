@@ -453,6 +453,18 @@ internal sealed class PageView : Control
             }
         }
 
+        // Encabezado y pie atenuados, como en Word mientras se edita el cuerpo.
+        if (!page.Decorations.IsEmpty)
+        {
+            using (context.PushOpacity(0.6))
+            {
+                foreach (var item in page.Decorations)
+                {
+                    item.Draw(context);
+                }
+            }
+        }
+
         foreach (var item in page.Items)
         {
             item.Draw(context);

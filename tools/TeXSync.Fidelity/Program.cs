@@ -22,6 +22,7 @@ switch (args[0])
         Directory.CreateDirectory(folder);
         File.WriteAllBytes(Path.Combine(folder, "features.docx"), CorpusGenerator.Features());
         File.WriteAllBytes(Path.Combine(folder, "controls.docx"), CorpusGenerator.Controls());
+        File.WriteAllBytes(Path.Combine(folder, "sections.docx"), CorpusGenerator.Sections());
         File.WriteAllBytes(Path.Combine(folder, $"long-{pages}.docx"), CorpusGenerator.LongDocument(pages));
         Console.WriteLine($"Corpus generado en {Path.GetFullPath(folder)}");
         return 0;

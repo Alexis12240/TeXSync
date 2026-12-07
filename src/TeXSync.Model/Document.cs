@@ -18,6 +18,15 @@ public sealed record Document(ImmutableArray<Block> Blocks, object? Source = nul
     /// <summary>Tamaño, orientación y márgenes de la página; <c>null</c> si el archivo no los define.</summary>
     public PageSetup? Page { get; init; }
 
+    /// <summary>Encabezados y pies de la última sección (solo lectura por ahora).</summary>
+    public HeaderSet Headers { get; init; } = HeaderSet.Empty;
+
+    /// <summary>Dónde empieza la última sección respecto a la anterior.</summary>
+    public SectionStart LastSectionStart { get; init; }
+
+    /// <summary>Encabezados y pies distintos en páginas pares e impares (ajuste del documento).</summary>
+    public bool EvenAndOddHeaders { get; init; }
+
     /// <summary>Estilos ya resueltos (herencia incluida). Solo lectura: sirven para mostrar el documento.</summary>
     public StyleSheet Styles { get; init; } = StyleSheet.Empty;
 
@@ -80,13 +89,16 @@ public sealed record Paragraph(string? StyleId, ImmutableArray<Inline> Inlines) 
     /// <summary>Alineación aplicada directamente al párrafo; <c>null</c> usa la del estilo.</summary>
     public ParagraphAlignment? Alignment { get; init; }
 
+    /// <summary>Sección que termina en este párrafo; <c>null</c> si no hay salto de sección.</summary>
+    public Section? Section { get; init; }
+
     public override string PlainText => string.Concat(Inlines.Select(i => i.PlainText));
 
     protected override ulong ContentFingerprint
     {
         get
         {
-            var hash = new Fnv64().Add("p").Add(StyleId).Add(Alignment is { } a ? (ulong)a + 1 : 0);
+            var hash = new Fnv64().Add("p").Add(StyleId).Add(Alignment is { } a ? (ulong)a + 1 : 0).Add(Section is null ? 0UL : 1UL);
             foreach (var inline in Inlines)
             {
                 hash = hash.Add(inline.Fingerprint);
@@ -113,6 +125,12 @@ public sealed record PreservedBlock(string Kind, string Text) : Block
 public abstract record Inline : Node
 {
     public abstract string PlainText { get; }
+
+    /// <summary>
+    /// Instrucción del campo cuyo resultado muestra este elemento (<c>PAGE</c>, <c>NUMPAGES</c>...), o <c>null</c>.
+    /// Se deduce al importar y no forma parte de la huella: sirve para calcular el resultado al mostrarlo.
+    /// </summary>
+    public string? Field { get; init; }
 }
 
 /// <summary>

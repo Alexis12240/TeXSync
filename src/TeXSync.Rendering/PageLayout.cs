@@ -14,7 +14,11 @@ using TextRun = TeXSync.Model.TextRun;
 namespace TeXSync.Rendering;
 
 /// <summary>Página maquetada: su tamaño, la caja de contenido (dentro de los márgenes) y lo que se dibuja en ella.</summary>
-internal sealed record LaidOutPage(Size Size, Rect Content, ImmutableArray<Primitive> Items);
+internal sealed record LaidOutPage(Size Size, Rect Content, ImmutableArray<Primitive> Items)
+{
+    /// <summary>Encabezado y pie de la página, con los números de página ya calculados. No se editan.</summary>
+    public ImmutableArray<Primitive> Decorations { get; init; } = [];
+}
 
 /// <summary>
 /// Pagina un documento a tamaño real. Los bloques se descomponen en trozos indivisibles (una línea de texto,
@@ -25,8 +29,8 @@ internal sealed record LaidOutPage(Size Size, Rect Content, ImmutableArray<Primi
 /// Los trozos de cada bloque se guardan en una <see cref="LayoutCache"/>: como el modelo es inmutable, un bloque
 /// sin cambios es el mismo objeto y no se vuelve a maquetar. Al escribir solo se maqueta el párrafo editado y
 /// se recoloca el resto. Los párrafos junto a objetos flotantes que apartan el texto se maquetan línea a línea alrededor de ellos,
-/// fuera de la caché. Aún no hace: encabezados y pies,
-/// varias secciones, sangrías ni "conservar con el siguiente".
+/// fuera de la caché. Cada sección tiene su página y sus encabezados y pies, que empujan el texto si no caben
+/// en el margen. Aún no hace: columnas, sangrías ni "conservar con el siguiente".
 /// </remarks>
 internal sealed class PageLayout
 {
@@ -48,32 +52,52 @@ internal sealed class PageLayout
     public static ImmutableArray<LaidOutPage> Paginate(Document document, LayoutCache? cache = null) =>
         new PageLayout(document, cache ?? new LayoutCache()).Run();
 
+    /// <summary>Página, encabezados (ya heredados) y comienzo de una sección.</summary>
+    private sealed record SectionLayout(PageSetup Page, HeaderSet Headers, SectionStart Start);
+
+    /// <summary>Página en construcción: su geometría y su encabezado y pie.</summary>
+    private sealed record Sheet(Rect Page, Rect Content, PageMargins Margins, HeaderFooter? Header, HeaderFooter? Footer);
+
+    /// <summary>Número de página y total mientras se maquetan encabezados y pies; <c>null</c> en el cuerpo.</summary>
+    private (int Page, int Total)? _fields;
+
     private ImmutableArray<LaidOutPage> Run()
     {
-        var setup = _document.Page ?? PageSetup.Default;
-        var page = new Rect(0, 0, Units.Dip(setup.Width), Units.Dip(setup.Height));
-        var m = setup.Margins;
-        // Un margen negativo arriba o abajo fija la distancia sin que el encabezado la empuje.
-        var left = Units.Dip(m.Left + m.Gutter);
-        var top = Math.Abs(Units.Dip(m.Top));
-        var content = new Rect(
-            left,
-            top,
-            Math.Max(page.Width - left - Units.Dip(m.Right), Units.DipPerInch),
-            Math.Max(page.Height - top - Math.Abs(Units.Dip(m.Bottom)), Units.DipPerInch));
-
-        var pages = ImmutableArray.CreateBuilder<LaidOutPage>();
+        var sections = Sections();
+        var sheets = new List<(Sheet Sheet, ImmutableArray<Primitive> Items)>();
         var items = ImmutableArray.CreateBuilder<Primitive>();
-        var y = content.Top;
+        var section = 0;
+        var firstOfSection = true;
+        Sheet sheet = null!;
+        var y = 0d;
         var empty = true;
         var breakPending = false;
 
         // Objetos flotantes de la página actual que apartan el texto.
         var exclusions = new List<(Rect Box, TextWrap Wrap)>();
+
+        void Start()
+        {
+            sheet = NewSheet(sections[section], sheets.Count + 1, firstOfSection);
+            firstOfSection = false;
+            y = sheet.Content.Top;
+            empty = true;
+            breakPending = false;
+        }
+
+        void Finish()
+        {
+            sheets.Add((sheet, items.ToImmutable()));
+            items.Clear();
+            exclusions.Clear();
+        }
+
+        Start();
         for (var index = 0; index < _document.Blocks.Length; index++)
         {
             ReadOnlySpan<int> path = [index];
             var block = _document.Blocks[index];
+            var (page, content) = (sheet.Page, sheet.Content);
             IReadOnlyList<Chunk> chunks;
             if (block is Paragraph paragraph && (exclusions.Exists(e => e.Box.Bottom + WrapDistance > y)
                 || paragraph.Inlines.Any(i => i is Image { Floating: { } f } && Wraps(f.Wrap))))
@@ -95,15 +119,13 @@ internal sealed class PageLayout
                     continue;
                 }
 
-                if (!empty && (breakPending || y + chunk.Height > content.Bottom + 0.01))
+                if (!empty && (breakPending || y + chunk.Height > sheet.Content.Bottom + 0.01))
                 {
-                    pages.Add(new LaidOutPage(page.Size, content, items.ToImmutable()));
-                    items.Clear();
-                    exclusions.Clear();
-                    y = content.Top;
+                    Finish();
+                    Start();
                 }
 
-                var offset = new Vector(content.X, y);
+                var offset = new Vector(sheet.Content.X, y);
                 foreach (var item in chunk.Items)
                 {
                     items.Add(item.Place(offset, path));
@@ -111,7 +133,7 @@ internal sealed class PageLayout
 
                 foreach (var floating in chunk.Floating)
                 {
-                    var placed = Anchor(floating, page, content, y);
+                    var placed = Anchor(floating, sheet.Page, sheet.Content, y);
                     items.Add(placed.Place(default, path));
                     if (Wraps(floating.Image.Floating!.Wrap))
                     {
@@ -123,10 +145,151 @@ internal sealed class PageLayout
                 empty = false;
                 breakPending = chunk.BreakAfter;
             }
+
+            // Fin de sección: la siguiente empieza en una página nueva (par o impar si lo pide) o sigue en esta.
+            if (block is Paragraph { Section: not null } && index < _document.Blocks.Length - 1)
+            {
+                section++;
+                var next = sections[section];
+                if (next.Start == SectionStart.Continuous)
+                {
+                    continue;
+                }
+
+                Finish();
+                firstOfSection = true;
+                var number = sheets.Count + 1;
+                if ((next.Start == SectionStart.EvenPage && number % 2 == 1) || (next.Start == SectionStart.OddPage && number % 2 == 0))
+                {
+                    // Página en blanco para que la sección empiece en la paridad pedida.
+                    Start();
+                    Finish();
+                    firstOfSection = true;
+                }
+
+                Start();
+            }
         }
 
-        pages.Add(new LaidOutPage(page.Size, content, items.ToImmutable()));
-        return pages.ToImmutable();
+        Finish();
+        var total = sheets.Count;
+        return [.. sheets.Select((s, i) => new LaidOutPage(s.Sheet.Page.Size, s.Sheet.Content, s.Items) { Decorations = Decorate(s.Sheet, i + 1, total) })];
+    }
+
+    /// <summary>Secciones del documento en orden: cada párrafo con salto de sección cierra una; la última es la del documento.</summary>
+    private List<SectionLayout> Sections()
+    {
+        var sections = new List<SectionLayout>();
+        var inherited = HeaderSet.Empty;
+        var fallback = _document.Page ?? PageSetup.Default;
+        foreach (var block in _document.Blocks)
+        {
+            if (block is Paragraph { Section: { } section })
+            {
+                inherited = section.Headers.Inherit(inherited);
+                sections.Add(new SectionLayout(section.Page ?? fallback, inherited, section.Start));
+            }
+        }
+
+        sections.Add(new SectionLayout(fallback, _document.Headers.Inherit(inherited), _document.LastSectionStart));
+        return sections;
+    }
+
+    /// <summary>
+    /// Geometría de una página nueva. El texto empieza en el margen superior o, si el encabezado no cabe en él,
+    /// bajo el encabezado; igual abajo con el pie. Un margen negativo fija la distancia sin que lo empujen.
+    /// </summary>
+    private Sheet NewSheet(SectionLayout section, int number, bool firstOfSection)
+    {
+        var setup = section.Page;
+        var (header, footer) = section.Headers.For(firstOfSection, number % 2 == 0, _document.EvenAndOddHeaders);
+        var page = new Rect(0, 0, Units.Dip(setup.Width), Units.Dip(setup.Height));
+        var m = setup.Margins;
+        var left = Units.Dip(m.Left + m.Gutter);
+        var width = Math.Max(page.Width - left - Units.Dip(m.Right), Units.DipPerInch);
+        var frame = new Rect(left, Math.Abs(Units.Dip(m.Top)), width, 0);
+        var headerHeight = header is null ? 0 : Story(header, page, frame, 0, number, number).Height;
+        var footerHeight = footer is null ? 0 : Story(footer, page, frame, 0, number, number).Height;
+        var top = Units.Dip(m.Top) < 0 ? -Units.Dip(m.Top) : Math.Max(Units.Dip(m.Top), Units.Dip(m.Header) + headerHeight);
+        var bottom = Units.Dip(m.Bottom) < 0 ? -Units.Dip(m.Bottom) : Math.Max(Units.Dip(m.Bottom), Units.Dip(m.Footer) + footerHeight);
+        var content = new Rect(left, top, width, Math.Max(page.Height - top - bottom, Units.DipPerInch));
+        return new Sheet(page, content, m, header, footer);
+    }
+
+    /// <summary>Encabezado y pie de una página ya numerada.</summary>
+    private ImmutableArray<Primitive> Decorate(Sheet sheet, int number, int total)
+    {
+        var items = ImmutableArray.CreateBuilder<Primitive>();
+        if (sheet.Header is { } header)
+        {
+            items.AddRange(Story(header, sheet.Page, sheet.Content, Units.Dip(sheet.Margins.Header), number, total).Items);
+        }
+
+        if (sheet.Footer is { } footer)
+        {
+            var height = Story(footer, sheet.Page, sheet.Content, 0, number, total).Height;
+            items.AddRange(Story(footer, sheet.Page, sheet.Content, sheet.Page.Height - Units.Dip(sheet.Margins.Footer) - height, number, total).Items);
+        }
+
+        return items.ToImmutable();
+    }
+
+    /// <summary>Maqueta un encabezado o pie a partir de <paramref name="top"/>, con los campos de página calculados.</summary>
+    private (ImmutableArray<Primitive> Items, double Height) Story(HeaderFooter story, Rect page, Rect content, double top, int number, int total)
+    {
+        var items = ImmutableArray.CreateBuilder<Primitive>();
+        var y = top;
+        _fields = (number, total);
+        try
+        {
+            for (var b = 0; b < story.Blocks.Length; b++)
+            {
+                ReadOnlySpan<int> path = [b];
+                foreach (var chunk in LayoutBlock(story.Blocks[b], content.Width))
+                {
+                    foreach (var item in chunk.Items)
+                    {
+                        items.Add(item.Place(new Vector(content.X, y), path));
+                    }
+
+                    foreach (var floating in chunk.Floating)
+                    {
+                        items.Add(Anchor(floating, page, content, y).Place(default, path));
+                    }
+
+                    y += chunk.Height;
+                }
+            }
+        }
+        finally
+        {
+            _fields = null;
+        }
+
+        return (items.ToImmutable(), y - top);
+    }
+
+    /// <summary>
+    /// Texto que muestra un elemento con campo: el número de página o el total en encabezados y pies. El resto de
+    /// fragmentos de un mismo resultado no muestran nada. <c>null</c> si se muestra su texto guardado.
+    /// </summary>
+    private string? FieldText(Inline inline, Inline? previous)
+    {
+        if (_fields is not { } fields || inline.Field is not { } instruction)
+        {
+            return null;
+        }
+
+        var name = instruction.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.ToUpperInvariant();
+        var value = name switch
+        {
+            "PAGE" => fields.Page,
+            "NUMPAGES" or "SECTIONPAGES" => fields.Total,
+            _ => (int?)null,
+        };
+        return value is null ? null
+            : previous?.Field == instruction ? string.Empty
+            : value.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>Distancia por defecto entre el texto y un objeto que lo aparta (0,125 in, como Word).</summary>
@@ -217,7 +380,8 @@ internal sealed class PageLayout
     /// <summary>Trozos de un bloque (de la caché si el mismo bloque ya se maquetó con el mismo ancho).</summary>
     private IReadOnlyList<Chunk> LayoutBlock(Block block, double width)
     {
-        if (_cache.Find(block, width, _document) is { } cached)
+        // Los encabezados y pies se maquetan por página: sus campos cambian de una a otra.
+        if (_fields is null && _cache.Find(block, width, _document) is { } cached)
         {
             return cached;
         }
@@ -237,7 +401,11 @@ internal sealed class PageLayout
                 break;
         }
 
-        _cache.Store(block, width, _document, chunks);
+        if (_fields is null)
+        {
+            _cache.Store(block, width, _document, chunks);
+        }
+
         return chunks;
     }
 
@@ -265,7 +433,7 @@ internal sealed class PageLayout
             switch (paragraph.Inlines[i])
             {
                 case TextRun run:
-                    text.Append(run.Text, run.Format, KindOf(run.Wrapper));
+                    text.Append(FieldText(run, i > 0 ? paragraph.Inlines[i - 1] : null) ?? run.Text, run.Format, KindOf(run.Wrapper));
                     break;
                 case PreservedInline preserved:
                     text.Append(preserved.Text, default, preserved.Kind);
