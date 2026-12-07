@@ -1,29 +1,74 @@
+using System.Collections.Immutable;
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.TextFormatting;
 using TeXSync.Model;
+using Image = TeXSync.Model.Image;
 
 namespace TeXSync.Rendering;
 
-/// <summary>Lo que se dibuja en una página, en DIP (1/96 in) desde su esquina superior izquierda.</summary>
+/// <summary>
+/// Lo que se dibuja en una página, en DIP (1/96 in) desde su esquina superior izquierda. <see cref="Path"/> son
+/// los pasos de <see cref="BlockPath"/> del párrafo o la tabla del que sale; una vez colocado en la página es
+/// la ruta completa.
+/// </summary>
 internal abstract record Primitive
 {
+    public ImmutableArray<int> Path { get; init; } = [];
+
     public abstract Rect Bounds { get; }
 
     public abstract Primitive Offset(Vector by);
 
     public abstract void Draw(DrawingContext context);
+
+    /// <summary>Desplaza el elemento y antepone pasos a su ruta (al colocarlo dentro de su contenedor).</summary>
+    public Primitive Place(Vector by, ReadOnlySpan<int> prefix) => Offset(by) with { Path = [.. prefix, .. Path] };
 }
 
-/// <summary>Una línea de texto ya maquetada; <see cref="Origin"/> es su esquina superior izquierda.</summary>
-internal sealed record TextPrimitive(TextLine Line, Point Origin) : Primitive
+/// <summary>
+/// Una línea de texto ya maquetada. <see cref="Origin"/> es la esquina superior izquierda de la caja del párrafo
+/// (la alineación ya va dentro de la línea) y <see cref="TextStart"/> el desplazamiento en el texto del párrafo
+/// donde empieza el texto de su maquetación.
+/// </summary>
+internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart) : Primitive
 {
-    public override Rect Bounds => new(Origin.X, Origin.Y, Line.WidthIncludingTrailingWhitespace, Line.Height);
+    public override Rect Bounds => new(Origin.X + Line.Start, Origin.Y, Line.WidthIncludingTrailingWhitespace, Line.Height);
+
+    /// <summary>Primer desplazamiento del párrafo que cubre la línea.</summary>
+    public int First => TextStart + Line.FirstTextSourceIndex;
+
+    /// <summary>Desplazamiento tras el último carácter visible (sin el salto de línea final).</summary>
+    public int Last => First + Line.Length - Line.NewLineLength;
 
     public override Primitive Offset(Vector by) => this with { Origin = Origin + by };
 
     public override void Draw(DrawingContext context) => Line.Draw(context, Origin);
+
+    /// <summary>Desplazamiento del párrafo más cercano a una coordenada horizontal de la página.</summary>
+    public int OffsetAt(double x)
+    {
+        var hit = Line.GetCharacterHitFromDistance(x - Origin.X);
+        return Math.Clamp(TextStart + hit.FirstCharacterIndex + hit.TrailingLength, First, Last);
+    }
+
+    /// <summary>Coordenada horizontal de la página de un desplazamiento del párrafo.</summary>
+    public double XOf(int offset) => Origin.X + Line.GetDistanceFromCharacterHit(new CharacterHit(offset - TextStart));
+
+    /// <summary>Rectángulos que ocupa el texto entre dos desplazamientos del párrafo, dentro de esta línea.</summary>
+    public IEnumerable<Rect> BoundsOf(int from, int to)
+    {
+        var (start, end) = (Math.Max(from, First), Math.Min(to, First + Line.Length));
+        if (end <= start)
+        {
+            // Línea vacía seleccionada entera: una marca estrecha para que se vea.
+            return from <= First && to > Last ? [new Rect(Origin.X + Line.Start, Origin.Y, 4, Line.Height)] : [];
+        }
+
+        return Line.GetTextBounds(start - TextStart, end - start)
+            .Select(b => new Rect(Origin.X + b.Rectangle.X, Origin.Y, b.Rectangle.Width, Line.Height));
+    }
 }
 
 /// <summary>Borde de tabla o celda.</summary>
@@ -60,15 +105,16 @@ internal sealed record LinePrimitive(Point From, Point To, Border Border) : Prim
 
 /// <summary>
 /// Imagen en su tamaño y posición. <see cref="Bitmap"/> es <c>null</c> si Avalonia no sabe decodificarla
-/// (EMF, WMF, SVG...): se dibuja un marco en su lugar.
+/// (EMF, WMF, SVG...): se dibuja un marco en su lugar. <see cref="Inline"/> es su índice dentro del párrafo
+/// y, si es flotante, <see cref="Frame"/> es el origen del marco desde el que se mide su posición.
 /// </summary>
-internal sealed record ImagePrimitive(Bitmap? Bitmap, Rect Box) : Primitive
+internal sealed record ImagePrimitive(Bitmap? Bitmap, Rect Box, Image Source, int Inline, Point Frame = default) : Primitive
 {
     private static readonly Pen Placeholder = new(Brushes.Gray, 1, DashStyle.Dash);
 
     public override Rect Bounds => Box;
 
-    public override Primitive Offset(Vector by) => this with { Box = Box.Translate(by) };
+    public override Primitive Offset(Vector by) => this with { Box = Box.Translate(by), Frame = Frame + by };
 
     public override void Draw(DrawingContext context)
     {

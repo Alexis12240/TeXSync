@@ -1,9 +1,10 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Avalonia;
 using Avalonia.Media;
-using Avalonia.Media.Immutable;
 using Avalonia.Media.Imaging;
+using Avalonia.Media.Immutable;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Utilities;
 using TeXSync.Model;
@@ -21,8 +22,10 @@ internal sealed record LaidOutPage(Size Size, Rect Content, ImmutableArray<Primi
 /// no cabe pasa a la página siguiente. Los estilos ya vienen resueltos en <see cref="Document.Styles"/>.
 /// </summary>
 /// <remarks>
-/// Aún no hace: ajuste del texto alrededor de objetos flotantes, encabezados y pies, varias secciones,
-/// sangrías ni "conservar con el siguiente".
+/// Los trozos de cada bloque se guardan en una <see cref="LayoutCache"/>: como el modelo es inmutable, un bloque
+/// sin cambios es el mismo objeto y no se vuelve a maquetar. Al escribir solo se maqueta el párrafo editado y
+/// se recoloca el resto. Aún no hace: ajuste del texto alrededor de objetos flotantes, encabezados y pies,
+/// varias secciones, sangrías ni "conservar con el siguiente".
 /// </remarks>
 internal sealed class PageLayout
 {
@@ -33,11 +36,16 @@ internal sealed class PageLayout
     private const string DefaultFont = "Times New Roman";
 
     private readonly Document _document;
-    private readonly Dictionary<string, Bitmap?> _bitmaps = new(StringComparer.Ordinal);
+    private readonly LayoutCache _cache;
 
-    private PageLayout(Document document) => _document = document;
+    private PageLayout(Document document, LayoutCache cache)
+    {
+        _document = document;
+        _cache = cache;
+    }
 
-    public static ImmutableArray<LaidOutPage> Paginate(Document document) => new PageLayout(document).Run();
+    public static ImmutableArray<LaidOutPage> Paginate(Document document, LayoutCache? cache = null) =>
+        new PageLayout(document, cache ?? new LayoutCache()).Run();
 
     private ImmutableArray<LaidOutPage> Run()
     {
@@ -57,69 +65,80 @@ internal sealed class PageLayout
         var items = ImmutableArray.CreateBuilder<Primitive>();
         var y = content.Top;
         var empty = true;
-        foreach (var chunk in LayoutBlocks(_document.Blocks, content.Width))
+        for (var index = 0; index < _document.Blocks.Length; index++)
         {
-            if (chunk.IsGap)
+            ReadOnlySpan<int> path = [index];
+            foreach (var chunk in LayoutBlock(_document.Blocks[index], content.Width))
             {
-                // El espacio entre párrafos no se arrastra al principio de una página.
-                y += empty ? 0 : chunk.Height;
-                continue;
-            }
+                if (chunk.IsGap)
+                {
+                    // El espacio entre párrafos no se arrastra al principio de una página.
+                    y += empty ? 0 : chunk.Height;
+                    continue;
+                }
 
-            if (!empty && y + chunk.Height > content.Bottom + 0.01)
-            {
-                pages.Add(new LaidOutPage(page.Size, content, items.ToImmutable()));
-                items.Clear();
-                y = content.Top;
-            }
+                if (!empty && y + chunk.Height > content.Bottom + 0.01)
+                {
+                    pages.Add(new LaidOutPage(page.Size, content, items.ToImmutable()));
+                    items.Clear();
+                    y = content.Top;
+                }
 
-            var offset = new Vector(content.X, y);
-            foreach (var item in chunk.Items)
-            {
-                items.Add(item.Offset(offset));
-            }
+                var offset = new Vector(content.X, y);
+                foreach (var item in chunk.Items)
+                {
+                    items.Add(item.Place(offset, path));
+                }
 
-            foreach (var image in chunk.Floating)
-            {
-                items.Add(new ImagePrimitive(BitmapOf(image.ResourceId), Anchor(image, page, content, y)));
-            }
+                foreach (var floating in chunk.Floating)
+                {
+                    items.Add(Anchor(floating, page, content, y).Place(default, path));
+                }
 
-            y += chunk.Height;
-            empty = false;
+                y += chunk.Height;
+                empty = false;
+            }
         }
 
         pages.Add(new LaidOutPage(page.Size, content, items.ToImmutable()));
         return pages.ToImmutable();
     }
 
+    /// <summary>Imagen flotante pendiente de colocar, anclada al párrafo de <see cref="Path"/>.</summary>
+    internal sealed record Floating(Image Image, int Inline, ImmutableArray<int> Path);
+
     /// <summary>Trozo indivisible del flujo, con sus elementos relativos a su esquina superior izquierda.</summary>
     /// <param name="Floating">Imágenes flotantes ancladas al párrafo que empieza en este trozo.</param>
     /// <param name="IsGap">Espacio antes o después de un párrafo.</param>
-    private sealed record Chunk(double Height, ImmutableArray<Primitive> Items, ImmutableArray<Image> Floating, bool IsGap = false)
+    internal sealed record Chunk(double Height, ImmutableArray<Primitive> Items, ImmutableArray<Floating> Floating, bool IsGap = false)
     {
         public static Chunk Gap(double height) => new(height, [], [], IsGap: true);
     }
 
-    private List<Chunk> LayoutBlocks(IEnumerable<Block> blocks, double width)
+    /// <summary>Trozos de un bloque (de la caché si el mismo bloque ya se maquetó con el mismo ancho).</summary>
+    private IReadOnlyList<Chunk> LayoutBlock(Block block, double width)
     {
-        var chunks = new List<Chunk>();
-        foreach (var block in blocks)
+        if (_cache.Find(block, width, _document) is { } cached)
         {
-            switch (block)
-            {
-                case Paragraph paragraph:
-                    LayoutParagraph(paragraph, width, chunks);
-                    break;
-                case Table table:
-                    LayoutTable(table, width, chunks);
-                    break;
-                default:
-                    // Bloque conservado sin editar: se muestra su texto en gris.
-                    LayoutPreserved(block, width, chunks);
-                    break;
-            }
+            return cached;
         }
 
+        var chunks = new List<Chunk>();
+        switch (block)
+        {
+            case Paragraph paragraph:
+                LayoutParagraph(paragraph, width, chunks);
+                break;
+            case Table table:
+                LayoutTable(table, width, chunks);
+                break;
+            default:
+                // Bloque conservado sin editar: se muestra su texto en gris.
+                LayoutPreserved(block, width, chunks);
+                break;
+        }
+
+        _cache.Store(block, width, _document, chunks);
         return chunks;
     }
 
@@ -134,10 +153,10 @@ internal sealed class PageLayout
 
         var first = chunks.Count;
         var text = new TextBuilder(style, alignment, width);
-        var floating = ImmutableArray.CreateBuilder<Image>();
-        foreach (var inline in paragraph.Inlines)
+        var floating = ImmutableArray.CreateBuilder<Floating>();
+        for (var i = 0; i < paragraph.Inlines.Length; i++)
         {
-            switch (inline)
+            switch (paragraph.Inlines[i])
             {
                 case TextRun run:
                     text.Append(run.Text, run.Format, kind: null);
@@ -146,11 +165,11 @@ internal sealed class PageLayout
                     text.Append(preserved.Text, default, preserved.Kind);
                     break;
                 case Image { Floating: not null } image:
-                    floating.Add(image);
+                    floating.Add(new Floating(image, i, []));
                     break;
                 case Image image:
                     text.Flush(chunks, force: false);
-                    chunks.Add(InlineImage(image, width, alignment));
+                    chunks.Add(InlineImage(image, i, width, alignment));
                     break;
             }
         }
@@ -175,7 +194,7 @@ internal sealed class PageLayout
         text.Flush(chunks, force: true);
     }
 
-    private Chunk InlineImage(Image image, double width, ParagraphAlignment alignment)
+    private Chunk InlineImage(Image image, int inline, double width, ParagraphAlignment alignment)
     {
         var (w, h) = (Units.Dip(image.Width), Units.Dip(image.Height));
         var x = alignment switch
@@ -184,14 +203,14 @@ internal sealed class PageLayout
             ParagraphAlignment.Right => width - w,
             _ => 0,
         };
-        return new Chunk(h, [new ImagePrimitive(BitmapOf(image.ResourceId), new Rect(Math.Max(x, 0), 0, w, h))], []);
+        return new Chunk(h, [new ImagePrimitive(_cache.Bitmap(_document, image.ResourceId), new Rect(Math.Max(x, 0), 0, w, h), image, inline)], []);
     }
 
-    /// <summary>Caja de una imagen flotante según su marco de referencia, desplazamiento o alineación.</summary>
-    private static Rect Anchor(Image image, Rect page, Rect content, double paragraphTop)
+    /// <summary>Imagen flotante en su marco de referencia, por desplazamiento o alineación.</summary>
+    private ImagePrimitive Anchor(Floating floating, Rect page, Rect content, double paragraphTop)
     {
-        var f = image.Floating!;
-        var (w, h) = (Units.Dip(image.Width), Units.Dip(image.Height));
+        var f = floating.Image.Floating!;
+        var (w, h) = (Units.Dip(floating.Image.Width), Units.Dip(floating.Image.Height));
         var (left, width) = f.HorizontalFrame == AnchorFrame.Page ? (page.X, page.Width) : (content.X, content.Width);
         var (top, height) = f.VerticalFrame switch
         {
@@ -201,7 +220,8 @@ internal sealed class PageLayout
         };
         var x = f.OffsetX is { } ox ? left + Units.Dip(ox) : Align(f.AlignX, left, width, w);
         var y = f.OffsetY is { } oy ? top + Units.Dip(oy) : Align(f.AlignY, top, height, h);
-        return new Rect(x, y, w, h);
+        var bitmap = _cache.Bitmap(_document, floating.Image.ResourceId);
+        return new ImagePrimitive(bitmap, new Rect(x, y, w, h), floating.Image, floating.Inline, new Point(left, top)) { Path = floating.Path };
     }
 
     private static double Align(PositionAlignment align, double start, double size, double extent) => align switch
@@ -220,14 +240,16 @@ internal sealed class PageLayout
             var cells = new List<(TableCell Cell, int Column, int Span, double X, double Width, ImmutableArray<Primitive> Items)>();
             var height = 0d;
             var (column, x) = (0, 0d);
-            foreach (var cell in table.Rows[r].Cells)
+            var row = table.Rows[r];
+            for (var c = 0; c < row.Cells.Length; c++)
             {
+                var cell = row.Cells[c];
                 var span = Math.Max(cell.GridSpan, 1);
                 var w = ColumnsWidth(columns, column, span);
                 var items = ImmutableArray<Primitive>.Empty;
                 if (cell.Merge != VerticalMerge.Continue)
                 {
-                    (items, var h) = Compose(LayoutBlocks(cell.Blocks, Math.Max(w - (2 * CellPadding), 1)));
+                    (items, var h) = Compose(cell.Blocks, Math.Max(w - (2 * CellPadding), 1), [r, c]);
                     height = Math.Max(height, h);
                 }
 
@@ -236,26 +258,26 @@ internal sealed class PageLayout
                 x += w;
             }
 
-            var row = ImmutableArray.CreateBuilder<Primitive>();
+            var primitives = ImmutableArray.CreateBuilder<Primitive>();
             foreach (var (cell, col, span, cx, w, items) in cells)
             {
                 var offset = new Vector(cx + CellPadding, 0);
                 foreach (var item in items)
                 {
-                    row.Add(item.Offset(offset));
+                    primitives.Add(item.Offset(offset));
                 }
 
                 var last = col + span >= columns.Length;
                 var own = cell.Borders;
-                AddBorder(row, new Point(cx, 0), new Point(cx + w, 0),
+                AddBorder(primitives, new Point(cx, 0), new Point(cx + w, 0),
                     cell.Merge == VerticalMerge.Continue ? null : own.Top ?? (r == 0 ? borders.Top : borders.InsideHorizontal));
-                AddBorder(row, new Point(cx, height), new Point(cx + w, height),
+                AddBorder(primitives, new Point(cx, height), new Point(cx + w, height),
                     ContinuesBelow(table, r, col) ? null : own.Bottom ?? (r == table.Rows.Length - 1 ? borders.Bottom : borders.InsideHorizontal));
-                AddBorder(row, new Point(cx, 0), new Point(cx, height), own.Left ?? (col == 0 ? borders.Left : borders.InsideVertical));
-                AddBorder(row, new Point(cx + w, 0), new Point(cx + w, height), own.Right ?? (last ? borders.Right : borders.InsideVertical));
+                AddBorder(primitives, new Point(cx, 0), new Point(cx, height), own.Left ?? (col == 0 ? borders.Left : borders.InsideVertical));
+                AddBorder(primitives, new Point(cx + w, 0), new Point(cx + w, height), own.Right ?? (last ? borders.Right : borders.InsideVertical));
             }
 
-            chunks.Add(new Chunk(height, row.ToImmutable(), []));
+            chunks.Add(new Chunk(height, primitives.ToImmutable(), []));
         }
     }
 
@@ -319,59 +341,35 @@ internal sealed class PageLayout
         return width;
     }
 
-    /// <summary>Junta los trozos de una celda en un solo bloque; las flotantes se anclan a la celda.</summary>
-    private (ImmutableArray<Primitive> Items, double Height) Compose(List<Chunk> chunks)
+    /// <summary>
+    /// Maqueta los bloques de una celda en un solo bloque, con rutas <c>[fila, celda, bloque, ...]</c>; las
+    /// flotantes se anclan a la celda.
+    /// </summary>
+    private (ImmutableArray<Primitive> Items, double Height) Compose(ImmutableArray<Block> blocks, double width, ReadOnlySpan<int> cell)
     {
         var items = ImmutableArray.CreateBuilder<Primitive>();
         var y = 0d;
-        var width = chunks.SelectMany(c => c.Items).Select(i => i.Bounds.Right).DefaultIfEmpty(0).Max();
-        foreach (var chunk in chunks)
+        for (var b = 0; b < blocks.Length; b++)
         {
-            foreach (var item in chunk.Items)
+            int[] prefix = [.. cell, b];
+            foreach (var chunk in LayoutBlock(blocks[b], width))
             {
-                items.Add(item.Offset(new Vector(0, y)));
-            }
+                foreach (var item in chunk.Items)
+                {
+                    items.Add(item.Place(new Vector(0, y), prefix));
+                }
 
-            var frame = new Rect(0, 0, width, y);
-            foreach (var image in chunk.Floating)
-            {
-                items.Add(new ImagePrimitive(BitmapOf(image.ResourceId), Anchor(image, frame, frame, y)));
-            }
+                var frame = new Rect(0, 0, width, y);
+                foreach (var floating in chunk.Floating)
+                {
+                    items.Add(Anchor(floating, frame, frame, y).Place(default, prefix));
+                }
 
-            y += chunk.Height;
+                y += chunk.Height;
+            }
         }
 
         return (items.ToImmutable(), y);
-    }
-
-    private Bitmap? BitmapOf(string resourceId)
-    {
-        if (!_bitmaps.TryGetValue(resourceId, out var bitmap))
-        {
-            bitmap = Decode(_document.Resources.Find(resourceId));
-            _bitmaps[resourceId] = bitmap;
-        }
-
-        return bitmap;
-    }
-
-    private static Bitmap? Decode(Resource? resource)
-    {
-        if (resource is null)
-        {
-            return null;
-        }
-
-        try
-        {
-            return new Bitmap(new MemoryStream(resource.Bytes.ToArray(), writable: false));
-        }
-#pragma warning disable CA1031 // Cualquier imagen ilegible (EMF, WMF, dañada) se muestra como un marco vacío.
-        catch (Exception)
-#pragma warning restore CA1031
-        {
-            return null;
-        }
     }
 
     /// <summary>Acumula el texto de un párrafo con el formato de cada fragmento y lo parte en líneas.</summary>
@@ -385,6 +383,9 @@ internal sealed class PageLayout
         private readonly double _size = Units.FromPoints(style.FontSize);
         private readonly IBrush _foreground = Units.Brush(style.Color) ?? Brushes.Black;
         private readonly FontFamily _family = new(style.FontFamily ?? DefaultFont);
+
+        /// <summary>Desplazamiento en el párrafo del texto aún sin maquetar.</summary>
+        private int _start;
 
         public void Append(string text, RunFormat format, string? kind)
         {
@@ -434,9 +435,11 @@ internal sealed class PageLayout
                 textStyleOverrides: [.. _spans]);
             foreach (var line in layout.TextLines)
             {
-                chunks.Add(new Chunk(line.Height, [new TextPrimitive(line, new Point(line.Start, 0))], []));
+                // La línea ya lleva su desplazamiento por alineación (Start): se dibuja desde el borde de la caja.
+                chunks.Add(new Chunk(line.Height, [new TextPrimitive(line, default, _start)], []));
             }
 
+            _start += _text.Length;
             _text.Clear();
             _spans.Clear();
         }
@@ -448,5 +451,62 @@ internal sealed class PageLayout
         private double LineHeight() => style.ExactLineHeight is { } exact
             ? Units.FromPoints(exact)
             : Math.Abs(style.LineSpacing - 1) > 0.01 ? _size * 1.15 * style.LineSpacing : double.NaN;
+    }
+}
+
+/// <summary>
+/// Trozos ya maquetados por bloque y mapas de bits decodificados, para no rehacer trabajo entre una
+/// paginación y la siguiente. Se indexa por identidad del bloque: el modelo es inmutable.
+/// </summary>
+internal sealed class LayoutCache
+{
+    private readonly ConditionalWeakTable<Block, Entry> _blocks = [];
+    private readonly Dictionary<string, Bitmap?> _bitmaps = new(StringComparer.Ordinal);
+    private ResourceSet? _resources;
+
+    private sealed record Entry(double Width, StyleSheet Styles, IReadOnlyList<PageLayout.Chunk> Chunks);
+
+    public IReadOnlyList<PageLayout.Chunk>? Find(Block block, double width, Document document) =>
+        _blocks.TryGetValue(block, out var entry) && entry.Width == width && ReferenceEquals(entry.Styles, document.Styles)
+            ? entry.Chunks
+            : null;
+
+    public void Store(Block block, double width, Document document, IReadOnlyList<PageLayout.Chunk> chunks) =>
+        _blocks.AddOrUpdate(block, new Entry(width, document.Styles, chunks));
+
+    public Bitmap? Bitmap(Document document, string resourceId)
+    {
+        if (!ReferenceEquals(_resources, document.Resources))
+        {
+            _bitmaps.Clear();
+            _resources = document.Resources;
+        }
+
+        if (!_bitmaps.TryGetValue(resourceId, out var bitmap))
+        {
+            bitmap = Decode(document.Resources.Find(resourceId));
+            _bitmaps[resourceId] = bitmap;
+        }
+
+        return bitmap;
+    }
+
+    private static Bitmap? Decode(Resource? resource)
+    {
+        if (resource is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return new Bitmap(new MemoryStream(resource.Bytes.ToArray(), writable: false));
+        }
+#pragma warning disable CA1031 // Cualquier imagen ilegible (EMF, WMF, dañada) se muestra como un marco vacío.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            return null;
+        }
     }
 }

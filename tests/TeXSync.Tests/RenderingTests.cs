@@ -123,4 +123,71 @@ public sealed class RenderingTests
         Assert.Single(pages);
         Assert.Equal(new Size(816, 1056), pages[0].Size);
     }
+
+    [Fact]
+    public void Primitives_carry_the_path_of_their_paragraph_or_cell()
+    {
+        var document = Load(CorpusGenerator.Features());
+        var items = PageLayout.Paginate(document)[0].Items;
+
+        Assert.Contains(items.OfType<TextPrimitive>(), t => t.Path.SequenceEqual([0]));
+        Assert.Contains(items.OfType<TextPrimitive>(), t => t.Path.SequenceEqual([8, 1, 1, 0]));
+        Assert.Contains(items.OfType<TextPrimitive>(), t => t.Path.SequenceEqual([10, 1, 2, 0, 0, 1, 0]));
+        var floating = items.OfType<ImagePrimitive>().Single(i => i.Source.Floating is not null);
+        Assert.Equal(11, floating.Path.Single());
+        Assert.Equal(new Point(96, floating.Frame.Y), floating.Frame);
+    }
+
+    [Fact]
+    public void Centered_paragraphs_are_centered_in_the_content_box()
+    {
+        var document = new Document([new Paragraph(null, [new TextRun("Centrado")]) { Alignment = ParagraphAlignment.Center }]);
+        var page = PageLayout.Paginate(document)[0];
+        var line = page.Items.OfType<TextPrimitive>().Single().Bounds;
+
+        Assert.Equal(page.Content.Center.X, line.Center.X, 1);
+    }
+
+    [Fact]
+    public void Offsets_and_coordinates_round_trip_on_a_line()
+    {
+        var document = new Document([new Paragraph(null, [new TextRun("Hola "), new TextRun("mundo", new RunFormat(Bold: true))])]);
+        var line = PageLayout.Paginate(document)[0].Items.OfType<TextPrimitive>().Single();
+
+        Assert.Equal(0, line.First);
+        Assert.Equal(10, line.Last);
+        for (var offset = 0; offset <= 10; offset++)
+        {
+            Assert.Equal(offset, line.OffsetAt(line.XOf(offset)));
+        }
+
+        Assert.True(line.XOf(7) > line.XOf(5));
+        Assert.Equal(line.XOf(5), line.BoundsOf(5, 10).Single().X, 3);
+    }
+
+    [Fact]
+    public void Editing_one_paragraph_reuses_the_layout_of_the_others()
+    {
+        var cache = new LayoutCache();
+        var document = Load(CorpusGenerator.LongDocument(3));
+        var before = PageLayout.Paginate(document, cache);
+
+        var edited = document.InsertText(new TextPosition(BlockPath.Top(5), 0), "Nuevo ").Document;
+        var after = PageLayout.Paginate(edited, cache);
+
+        var linesBefore = before.SelectMany(p => p.Items.OfType<TextPrimitive>()).ToList();
+        var linesAfter = after.SelectMany(p => p.Items.OfType<TextPrimitive>()).ToList();
+        Assert.Same(linesBefore.First(l => l.Path[0] == 9).Line, linesAfter.First(l => l.Path[0] == 9).Line);
+        Assert.NotSame(linesBefore.First(l => l.Path[0] == 5).Line, linesAfter.First(l => l.Path[0] == 5).Line);
+    }
+
+    [Fact]
+    public void Empty_paragraphs_have_a_line_for_the_caret()
+    {
+        var page = PageLayout.Paginate(new Document([new Paragraph(null, [])]))[0];
+        var line = page.Items.OfType<TextPrimitive>().Single();
+
+        Assert.True(line.Line.Height > 5);
+        Assert.Equal(0, line.OffsetAt(500));
+    }
 }
