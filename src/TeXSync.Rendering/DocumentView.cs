@@ -92,6 +92,9 @@ public sealed class DocumentView : UserControl
         }
     }
 
+    /// <summary>Página del cursor, empezando en 1; 0 sin documento.</summary>
+    public int CaretPage => _editor?.CaretBox() is (var page, _) ? page + 1 : 0;
+
     /// <summary>Número de páginas del documento mostrado.</summary>
     public int PageCount => _editor?.Pages.Length ?? 0;
 
@@ -124,6 +127,40 @@ public sealed class DocumentView : UserControl
         var inserted = _editor?.InsertImage(bytes, contentType, extension.Length == 0 ? "png" : extension) ?? false;
         Focus();
         return inserted;
+    }
+
+    /// <summary>Verdadero si hay texto seleccionado (para copiar o cortar).</summary>
+    public bool HasSelection => _editor?.HasSelection ?? false;
+
+    /// <summary>Copia el texto seleccionado al portapapeles del sistema.</summary>
+    public async Task CopyAsync()
+    {
+        if (_editor is { HasSelection: true } editor && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(editor.SelectedText());
+        }
+    }
+
+    /// <summary>Copia el texto seleccionado y lo quita del documento.</summary>
+    public async Task CutAsync()
+    {
+        if (_editor is { HasSelection: true } editor)
+        {
+            await CopyAsync();
+            editor.DeleteForward();
+            RevealCaret();
+        }
+    }
+
+    /// <summary>Pega el texto del portapapeles en el cursor (sustituye la selección).</summary>
+    public async Task PasteAsync()
+    {
+        if (_editor is { } editor && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard
+            && await clipboard.TryGetTextAsync() is { Length: > 0 } text)
+        {
+            editor.Type(text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n'));
+            RevealCaret();
+        }
     }
 
     /// <summary>Activa o desactiva un formato en la selección.</summary>
@@ -270,23 +307,14 @@ public sealed class DocumentView : UserControl
             case Key.U when command:
                 editor.ToggleFormat(FormatToggle.Underline);
                 break;
-            case Key.C or Key.X when command:
-                if (editor.HasSelection && TopLevel.GetTopLevel(this)?.Clipboard is { } target)
-                {
-                    await target.SetTextAsync(editor.SelectedText());
-                    if (e.Key == Key.X)
-                    {
-                        editor.DeleteForward();
-                    }
-                }
-
+            case Key.C when command:
+                await CopyAsync();
+                break;
+            case Key.X when command:
+                await CutAsync();
                 break;
             case Key.V when command:
-                if (TopLevel.GetTopLevel(this)?.Clipboard is { } source && await source.TryGetTextAsync() is { Length: > 0 } text)
-                {
-                    editor.Type(text);
-                }
-
+                await PasteAsync();
                 break;
             default:
                 e.Handled = false;

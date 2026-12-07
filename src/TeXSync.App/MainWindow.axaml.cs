@@ -26,6 +26,15 @@ public sealed partial class MainWindow : Window
 
     private string _name = string.Empty;
 
+    /// <summary>Archivo abierto, para guardar en él con Ctrl+S; <c>null</c> si aún no tiene uno.</summary>
+    private string? _path;
+
+    /// <summary>Palabras del documento; se cuentan al cambiar el texto, no al mover el cursor.</summary>
+    private int _words;
+
+    /// <summary>Documento tal como está en el disco: si el mostrado es otro, hay cambios sin guardar.</summary>
+    private Document? _saved;
+
     /// <summary>Verdadero mientras la cinta se pone al día con el cursor: sus cambios no se aplican al texto.</summary>
     private bool _syncing;
 
@@ -33,7 +42,23 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         OpenButton.Click += OnOpen;
-        SaveButton.Click += OnSave;
+        SaveButton.Click += (_, _) => Save();
+        SaveAsButton.Click += (_, _) => SaveAs();
+        PasteButton.Click += async (_, _) =>
+        {
+            await Pages.PasteAsync();
+            Pages.Focus();
+        };
+        CutButton.Click += async (_, _) =>
+        {
+            await Pages.CutAsync();
+            Pages.Focus();
+        };
+        CopyButton.Click += async (_, _) =>
+        {
+            await Pages.CopyAsync();
+            Pages.Focus();
+        };
         ImageButton.Click += OnInsertImage;
         UndoButton.Click += (_, _) => Act(Pages.Undo);
         RedoButton.Click += (_, _) => Act(Pages.Redo);
@@ -69,12 +94,18 @@ public sealed partial class MainWindow : Window
 
         Pages.DocumentChanged += (_, _) =>
         {
+            CountWords();
             ShowStatus();
             SyncRibbon();
         };
-        Pages.SelectionChanged += (_, _) => SyncRibbon();
+        Pages.SelectionChanged += (_, _) =>
+        {
+            SyncRibbon();
+            ShowStatus();
+        };
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.O, KeyModifiers.Control), Command = new Command(() => OnOpen(null, new RoutedEventArgs())) });
-        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.S, KeyModifiers.Control | KeyModifiers.Shift), Command = new Command(() => OnSave(null, new RoutedEventArgs())) });
+        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.S, KeyModifiers.Control), Command = new Command(Save) });
+        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F12), Command = new Command(SaveAs) });
         SyncRibbon();
     }
 
@@ -112,7 +143,7 @@ public sealed partial class MainWindow : Window
         try
         {
             var hasDocument = Pages.Document is not null;
-            foreach (var control in new Control[] { UndoButton, RedoButton, FontBox, SizeBox, BoldButton, ItalicButton, UnderlineButton, AlignLeftButton, AlignCenterButton, AlignRightButton, JustifyButton })
+            foreach (var control in new Control[] { PasteButton, UndoButton, RedoButton, FontBox, SizeBox, BoldButton, ItalicButton, UnderlineButton, AlignLeftButton, AlignCenterButton, AlignRightButton, JustifyButton })
             {
                 control.IsEnabled = hasDocument;
             }
@@ -122,6 +153,7 @@ public sealed partial class MainWindow : Window
                 button.IsChecked = Equals(button.Tag, Pages.CurrentParagraphStyle?.Id);
             }
 
+            CutButton.IsEnabled = CopyButton.IsEnabled = Pages.HasSelection;
             UndoButton.IsEnabled = Pages.CanUndo;
             RedoButton.IsEnabled = Pages.CanRedo;
             if (Pages.CurrentFormat is not { } format || Pages.CurrentParagraphStyle is not { } style)
@@ -249,8 +281,15 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            await using var stream = await files[0].OpenReadAsync();
-            Show(DocxFile.Load(stream), files[0].Name);
+            if (files[0].TryGetLocalPath() is { } path)
+            {
+                Show(DocxFile.Load(path), path);
+            }
+            else
+            {
+                await using var stream = await files[0].OpenReadAsync();
+                Show(DocxFile.Load(stream), null, files[0].Name);
+            }
         }
         catch (Exception exception) when (exception is InvalidDataException or System.Xml.XmlException or IOException)
         {
@@ -263,7 +302,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            Show(DocxFile.Load(path), Path.GetFileName(path));
+            Show(DocxFile.Load(path), path);
         }
         catch (Exception exception) when (exception is InvalidDataException or System.Xml.XmlException or IOException)
         {
@@ -271,7 +310,33 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async void OnSave(object? sender, RoutedEventArgs e)
+    /// <summary>Guarda en el archivo abierto o, si no tiene uno, pregunta dónde (Ctrl+S).</summary>
+    private void Save()
+    {
+        if (Pages.Document is not { } document)
+        {
+            return;
+        }
+
+        if (_path is null)
+        {
+            SaveAs();
+            return;
+        }
+
+        try
+        {
+            DocxFile.Save(document, _path);
+            MarkSaved(document);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Status.Text = $"No se pudo guardar: {exception.Message}";
+        }
+    }
+
+    /// <summary>Guarda en un archivo nuevo, que pasa a ser el abierto (F12).</summary>
+    private async void SaveAs()
     {
         if (Pages.Document is not { } document)
         {
@@ -282,6 +347,7 @@ public sealed partial class MainWindow : Window
         {
             Title = "Guardar como",
             DefaultExtension = "docx",
+            SuggestedFileName = _name,
             FileTypeChoices = [WordFiles],
         });
         if (file is null)
@@ -289,9 +355,28 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        if (file.TryGetLocalPath() is { } path)
+        {
+            _path = path;
+            _name = Path.GetFileName(path);
+            Save();
+            return;
+        }
+
         await using var stream = await file.OpenWriteAsync();
         DocxFile.Save(document, stream);
-        Status.Text = $"Guardado: {file.Name}";
+        _name = file.Name;
+        MarkSaved(document);
+    }
+
+    private void CountWords() => _words = Pages.Document?.Blocks.Sum(b =>
+        b.PlainText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length) ?? 0;
+
+    private void MarkSaved(Document document)
+    {
+        _saved = document;
+        ShowStatus();
+        Status.Text = $"Guardado: {_name}";
     }
 
     private async void OnInsertImage(object? sender, RoutedEventArgs e)
@@ -315,11 +400,17 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void Show(Document document, string name)
+    /// <param name="path">Archivo en el disco, si se abrió de uno.</param>
+    /// <param name="name">Nombre que se muestra; por defecto, el del archivo.</param>
+    private void Show(Document document, string? path, string? name = null)
     {
-        _name = name;
+        _path = path;
+        _name = name ?? Path.GetFileName(path) ?? "Documento";
+        _saved = document;
         Pages.Document = document;
+        CountWords();
         SaveButton.IsEnabled = true;
+        SaveAsButton.IsEnabled = true;
         ImageButton.IsEnabled = true;
         FillStyleGallery(document.Styles);
         ShowStatus();
@@ -329,8 +420,9 @@ public sealed partial class MainWindow : Window
 
     private void ShowStatus()
     {
-        var edited = Pages.CanUndo ? " · modificado" : string.Empty;
-        Status.Text = $"{_name}: {Pages.PageCount} páginas{edited}.";
+        var edited = !ReferenceEquals(Pages.Document, _saved);
+        Title = $"{(edited ? "• " : string.Empty)}{_name} - TeXSync";
+        Status.Text = $"Página {Math.Max(Pages.CaretPage, 1)} de {Pages.PageCount}   ·   {_words} palabras{(edited ? "   ·   cambios sin guardar" : string.Empty)}";
     }
 
     /// <summary>Orden mínima para los atajos de teclado de la ventana.</summary>

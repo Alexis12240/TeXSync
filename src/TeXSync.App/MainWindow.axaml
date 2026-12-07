@@ -125,9 +125,15 @@
                     <TextBlock Classes="label" Text="Abrir" />
                   </StackPanel>
                 </Button>
-                <Button x:Name="SaveButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Guardar como (Ctrl+Mayús+S)">
+                <Button x:Name="SaveButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Guardar (Ctrl+S)">
                   <StackPanel Spacing="2">
                     <TextBlock Classes="bigIcon" Text="&#xe161;" />
+                    <TextBlock Classes="label" Text="Guardar" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="SaveAsButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Guardar como (F12)">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xeb60;" />
                     <TextBlock Classes="label" Text="Guardar como" />
                   </StackPanel>
                 </Button>
@@ -140,6 +146,32 @@
       <TabItem Header="Inicio">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Portapapeles" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="PasteButton" Classes="ribbon large" ToolTip.Tip="Pegar (Ctrl+V)">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe14f;" />
+                    <TextBlock Classes="label" Text="Pegar" />
+                  </StackPanel>
+                </Button>
+                <StackPanel VerticalAlignment="Center">
+                  <Button x:Name="CutButton" Classes="ribbon" ToolTip.Tip="Cortar (Ctrl+X)">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Classes="icon" FontSize="16" Text="&#xe14e;" />
+                      <TextBlock FontSize="12" Text="Cortar" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="CopyButton" Classes="ribbon" ToolTip.Tip="Copiar (Ctrl+C)">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Classes="icon" FontSize="16" Text="&#xe14d;" />
+                      <TextBlock FontSize="12" Text="Copiar" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Deshacer" />
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
