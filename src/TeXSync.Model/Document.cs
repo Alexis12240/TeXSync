@@ -15,6 +15,15 @@ public sealed record Document(ImmutableArray<Block> Blocks, object? Source = nul
 {
     public static Document Empty { get; } = new([]);
 
+    /// <summary>Tamaño, orientación y márgenes de la página; <c>null</c> si el archivo no los define.</summary>
+    public PageSetup? Page { get; init; }
+
+    /// <summary>Estilos ya resueltos (herencia incluida). Solo lectura: sirven para mostrar el documento.</summary>
+    public StyleSheet Styles { get; init; } = StyleSheet.Empty;
+
+    /// <summary>Recursos binarios (imágenes) a los que apuntan los nodos por identificador.</summary>
+    public ResourceSet Resources { get; init; } = ResourceSet.Empty;
+
     /// <summary>Texto plano del documento, un párrafo por línea.</summary>
     public string PlainText => string.Join('\n', Blocks.Select(b => b.PlainText));
 
@@ -29,11 +38,10 @@ public sealed record Document(ImmutableArray<Block> Blocks, object? Source = nul
 /// </summary>
 public sealed record Origin(int Key, ulong Fingerprint);
 
-public abstract record Block
+/// <summary>Nodo importable: bloques, elementos en línea, filas y celdas de tabla, y la página.</summary>
+public abstract record Node
 {
     public Origin? Origin { get; init; }
-
-    public abstract string PlainText { get; }
 
     /// <summary>Huella del contenido modelado; cambia en cuanto cambia algo editable.</summary>
     public abstract ulong Fingerprint { get; }
@@ -42,16 +50,33 @@ public abstract record Block
     public bool IsUnchanged => Origin is { } origin && origin.Fingerprint == Fingerprint;
 }
 
-/// <summary>Párrafo editable: estilo de párrafo y una secuencia de elementos en línea.</summary>
+public abstract record Block : Node
+{
+    public abstract string PlainText { get; }
+}
+
+/// <summary>Alineación horizontal de un párrafo.</summary>
+public enum ParagraphAlignment
+{
+    Left,
+    Center,
+    Right,
+    Justify,
+}
+
+/// <summary>Párrafo editable: estilo, alineación directa y una secuencia de elementos en línea.</summary>
 public sealed record Paragraph(string? StyleId, ImmutableArray<Inline> Inlines) : Block
 {
+    /// <summary>Alineación aplicada directamente al párrafo; <c>null</c> usa la del estilo.</summary>
+    public ParagraphAlignment? Alignment { get; init; }
+
     public override string PlainText => string.Concat(Inlines.Select(i => i.PlainText));
 
     public override ulong Fingerprint
     {
         get
         {
-            var hash = new Fnv64().Add("p").Add(StyleId);
+            var hash = new Fnv64().Add("p").Add(StyleId).Add(Alignment is { } a ? (ulong)a + 1 : 0);
             foreach (var inline in Inlines)
             {
                 hash = hash.Add(inline.Fingerprint);
@@ -65,7 +90,7 @@ public sealed record Paragraph(string? StyleId, ImmutableArray<Inline> Inlines) 
 }
 
 /// <summary>
-/// Bloque que TeXSync todavía no sabe editar (tabla, índice, control de contenido...).
+/// Bloque que TeXSync todavía no sabe editar (índice, control de contenido, tabla irregular...).
 /// Se muestra y se conserva intacto al guardar.
 /// </summary>
 public sealed record PreservedBlock(string Kind, string Text) : Block
@@ -75,15 +100,9 @@ public sealed record PreservedBlock(string Kind, string Text) : Block
     public override ulong Fingerprint => new Fnv64().Add("pb").Add(Kind).Add(Text).Value;
 }
 
-public abstract record Inline
+public abstract record Inline : Node
 {
-    public Origin? Origin { get; init; }
-
     public abstract string PlainText { get; }
-
-    public abstract ulong Fingerprint { get; }
-
-    public bool IsUnchanged => Origin is { } origin && origin.Fingerprint == Fingerprint;
 }
 
 /// <summary>Formato directo de un fragmento de texto.</summary>
@@ -99,7 +118,7 @@ public sealed record TextRun(string Text, RunFormat Format = default) : Inline
 }
 
 /// <summary>
-/// Elemento en línea que todavía no se edita (hipervínculo, campo, imagen, ecuación, cambio controlado...).
+/// Elemento en línea que todavía no se edita (hipervínculo, campo, ecuación, cambio controlado, forma...).
 /// Se conserva intacto; <see cref="Text"/> es su texto visible.
 /// </summary>
 public sealed record PreservedInline(string Kind, string Text) : Inline

@@ -1,0 +1,40 @@
+using System.Collections.Immutable;
+
+namespace TeXSync.Model;
+
+/// <summary>Recurso binario (imagen) con su tipo MIME. Los bytes se leen la primera vez que se piden.</summary>
+public sealed class Resource
+{
+    private readonly Lazy<byte[]> _bytes;
+
+    public Resource(string contentType, Func<byte[]> load)
+    {
+        ContentType = contentType;
+        _bytes = new Lazy<byte[]>(load, LazyThreadSafetyMode.ExecutionAndPublication);
+    }
+
+    public Resource(string contentType, byte[] bytes) : this(contentType, () => bytes)
+    {
+    }
+
+    /// <summary>Tipo MIME, por ejemplo <c>image/png</c>.</summary>
+    public string ContentType { get; }
+
+    public ReadOnlyMemory<byte> Bytes => _bytes.Value;
+}
+
+/// <summary>Recursos de un documento por identificador. El identificador es opaco: solo lo interpreta el formato.</summary>
+public sealed class ResourceSet
+{
+    private readonly ImmutableDictionary<string, Resource> _resources;
+
+    public ResourceSet(ImmutableDictionary<string, Resource> resources) => _resources = resources;
+
+    public static ResourceSet Empty { get; } = new(ImmutableDictionary<string, Resource>.Empty);
+
+    public IEnumerable<string> Ids => _resources.Keys;
+
+    public int Count => _resources.Count;
+
+    public Resource? Find(string id) => _resources.GetValueOrDefault(id);
+}

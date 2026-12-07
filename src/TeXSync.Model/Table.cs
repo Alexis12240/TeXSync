@@ -1,0 +1,157 @@
+using System.Collections.Immutable;
+
+namespace TeXSync.Model;
+
+/// <summary>
+/// Tabla: rejilla de columnas, bordes y filas de celdas. Cada celda contiene bloques (también tablas).
+/// Editar una celda solo regenera esa celda: las filas y celdas sin cambios se copian byte a byte.
+/// </summary>
+/// <param name="StyleId">Estilo de tabla (sus bordes están en <see cref="StyleSheet"/>).</param>
+/// <param name="Grid">Ancho de cada columna de la rejilla.</param>
+/// <param name="Borders">Bordes aplicados directamente a la tabla.</param>
+/// <param name="Rows">Filas en orden.</param>
+public sealed record Table(string? StyleId, ImmutableArray<Length> Grid, BorderSet Borders, ImmutableArray<TableRow> Rows) : Block
+{
+    /// <summary>Filas separadas por saltos de línea y celdas por tabuladores.</summary>
+    public override string PlainText => string.Join('\n', Rows.Select(r => r.PlainText));
+
+    public override ulong Fingerprint
+    {
+        get
+        {
+            var hash = new Fnv64().Add("tbl").Add(StyleId).Add((ulong)Grid.Length);
+            foreach (var column in Grid)
+            {
+                hash = hash.Add((ulong)column.Emu);
+            }
+
+            hash = Borders.AddTo(hash);
+            foreach (var row in Rows)
+            {
+                hash = hash.Add(row.Fingerprint);
+            }
+
+            return hash.Value;
+        }
+    }
+
+    public Table ReplaceRow(int index, TableRow row) => this with { Rows = Rows.SetItem(index, row) };
+
+    /// <summary>Sustituye la celda <paramref name="cell"/> de la fila <paramref name="row"/>.</summary>
+    public Table ReplaceCell(int row, int cell, TableCell value) => ReplaceRow(row, Rows[row].ReplaceCell(cell, value));
+}
+
+/// <summary>Fila de tabla.</summary>
+public sealed record TableRow(ImmutableArray<TableCell> Cells) : Node
+{
+    public string PlainText => string.Join('\t', Cells.Select(c => c.PlainText));
+
+    public override ulong Fingerprint
+    {
+        get
+        {
+            var hash = new Fnv64().Add("tr");
+            foreach (var cell in Cells)
+            {
+                hash = hash.Add(cell.Fingerprint);
+            }
+
+            return hash.Value;
+        }
+    }
+
+    public TableRow ReplaceCell(int index, TableCell cell) => this with { Cells = Cells.SetItem(index, cell) };
+}
+
+/// <summary>Combinación vertical de una celda con las de las filas siguientes.</summary>
+public enum VerticalMerge
+{
+    /// <summary>Celda normal.</summary>
+    None,
+
+    /// <summary>Primera celda de una combinación vertical; su contenido ocupa toda la combinación.</summary>
+    Restart,
+
+    /// <summary>Continúa la combinación de la celda de arriba; no tiene contenido propio visible.</summary>
+    Continue,
+}
+
+/// <summary>Celda de tabla.</summary>
+/// <param name="Blocks">Contenido de la celda (párrafos, tablas anidadas...).</param>
+/// <param name="GridSpan">Columnas de la rejilla que ocupa.</param>
+/// <param name="Merge">Combinación vertical.</param>
+/// <param name="Borders">Bordes propios de la celda; los no definidos se toman de la tabla.</param>
+public sealed record TableCell(ImmutableArray<Block> Blocks, int GridSpan = 1, VerticalMerge Merge = VerticalMerge.None, BorderSet Borders = default) : Node
+{
+    public string PlainText => string.Join('\n', Blocks.Select(b => b.PlainText));
+
+    public override ulong Fingerprint
+    {
+        get
+        {
+            var hash = new Fnv64().Add("tc").Add((ulong)GridSpan).Add((ulong)Merge);
+            hash = Borders.AddTo(hash);
+            foreach (var block in Blocks)
+            {
+                hash = hash.Add(block.Fingerprint);
+            }
+
+            return hash.Value;
+        }
+    }
+
+    public TableCell ReplaceBlock(int index, Block block) => this with { Blocks = Blocks.SetItem(index, block) };
+}
+
+/// <summary>Trazo de un borde.</summary>
+public enum BorderStyle
+{
+    None,
+    Solid,
+    Thick,
+    DoubleLine,
+    Dotted,
+    Dashed,
+
+    /// <summary>Cualquier otro trazo (ondulado, artístico...); se muestra como continuo.</summary>
+    Other,
+}
+
+/// <summary>Un borde: trazo, grosor en puntos y color RGB hexadecimal (<c>null</c> = automático).</summary>
+public readonly record struct Border(BorderStyle Style, double WidthPoints = 0.5, string? Color = null)
+{
+    public bool IsVisible => Style != BorderStyle.None;
+}
+
+/// <summary>Bordes de una tabla o celda. Un lado <c>null</c> no está definido aquí y se hereda.</summary>
+public readonly record struct BorderSet(
+    Border? Top = null,
+    Border? Bottom = null,
+    Border? Left = null,
+    Border? Right = null,
+    Border? InsideHorizontal = null,
+    Border? InsideVertical = null)
+{
+    public bool IsEmpty => this == default;
+
+    /// <summary>Completa los lados no definidos con los de <paramref name="fallback"/>.</summary>
+    public BorderSet Or(BorderSet fallback) => new(
+        Top ?? fallback.Top,
+        Bottom ?? fallback.Bottom,
+        Left ?? fallback.Left,
+        Right ?? fallback.Right,
+        InsideHorizontal ?? fallback.InsideHorizontal,
+        InsideVertical ?? fallback.InsideVertical);
+
+    internal Fnv64 AddTo(Fnv64 hash)
+    {
+        foreach (var side in (ReadOnlySpan<Border?>)[Top, Bottom, Left, Right, InsideHorizontal, InsideVertical])
+        {
+            hash = side is { } border
+                ? hash.Add((ulong)border.Style + 1).Add(BitConverter.DoubleToUInt64Bits(border.WidthPoints)).Add(border.Color)
+                : hash.Add(0UL);
+        }
+
+        return hash;
+    }
+}

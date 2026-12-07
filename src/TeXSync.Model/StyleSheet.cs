@@ -1,0 +1,58 @@
+using System.Collections.Immutable;
+
+namespace TeXSync.Model;
+
+/// <summary>
+/// Propiedades básicas de un estilo de párrafo, ya resueltas con su herencia y los valores por defecto
+/// del documento. Las medidas van en puntos.
+/// </summary>
+/// <param name="Id">Identificador del estilo; <c>null</c> para los valores por defecto del documento.</param>
+/// <param name="Name">Nombre visible.</param>
+/// <param name="FontFamily">Familia tipográfica, si el documento la define.</param>
+/// <param name="FontSize">Tamaño de letra.</param>
+/// <param name="Bold">Negritas.</param>
+/// <param name="Italic">Cursiva.</param>
+/// <param name="Color">Color RGB hexadecimal; <c>null</c> = automático.</param>
+/// <param name="HeadingLevel">Nivel de título (1 = principal); <c>null</c> si no es un título.</param>
+/// <param name="Alignment">Alineación.</param>
+/// <param name="SpaceBefore">Espacio antes del párrafo.</param>
+/// <param name="SpaceAfter">Espacio después del párrafo.</param>
+/// <param name="LineSpacing">Interlineado proporcional (1 = sencillo).</param>
+/// <param name="ExactLineHeight">Altura de línea fija o mínima, si el estilo la define en puntos.</param>
+public sealed record ParagraphStyle(
+    string? Id,
+    string? Name,
+    string? FontFamily,
+    double FontSize,
+    bool Bold,
+    bool Italic,
+    string? Color,
+    int? HeadingLevel,
+    ParagraphAlignment Alignment,
+    double SpaceBefore,
+    double SpaceAfter,
+    double LineSpacing,
+    double? ExactLineHeight)
+{
+    /// <summary>Lo que aplica Word cuando el documento no define estilos.</summary>
+    public static ParagraphStyle Default { get; } =
+        new(null, null, null, 10, false, false, null, null, ParagraphAlignment.Left, 0, 0, 1, null);
+}
+
+/// <summary>Estilos del documento, resueltos para mostrarlo. No se editan ni se guardan desde aquí.</summary>
+public sealed record StyleSheet(
+    ImmutableDictionary<string, ParagraphStyle> Paragraphs,
+    ImmutableDictionary<string, BorderSet> TableBorders,
+    ParagraphStyle DefaultParagraph)
+{
+    public static StyleSheet Empty { get; } = new(
+        ImmutableDictionary<string, ParagraphStyle>.Empty, ImmutableDictionary<string, BorderSet>.Empty, ParagraphStyle.Default);
+
+    /// <summary>Estilo efectivo de un párrafo: el suyo o, si no existe, el estilo por defecto.</summary>
+    public ParagraphStyle Resolve(string? styleId) =>
+        styleId is not null && Paragraphs.TryGetValue(styleId, out var style) ? style : DefaultParagraph;
+
+    /// <summary>Bordes efectivos de una tabla: los directos y, donde falten, los de su estilo.</summary>
+    public BorderSet BordersOf(Table table) =>
+        table.StyleId is not null && TableBorders.TryGetValue(table.StyleId, out var style) ? table.Borders.Or(style) : table.Borders;
+}
