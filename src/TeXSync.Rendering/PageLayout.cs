@@ -65,6 +65,7 @@ internal sealed class PageLayout
         var items = ImmutableArray.CreateBuilder<Primitive>();
         var y = content.Top;
         var empty = true;
+        var breakPending = false;
         for (var index = 0; index < _document.Blocks.Length; index++)
         {
             ReadOnlySpan<int> path = [index];
@@ -73,11 +74,11 @@ internal sealed class PageLayout
                 if (chunk.IsGap)
                 {
                     // El espacio entre párrafos no se arrastra al principio de una página.
-                    y += empty ? 0 : chunk.Height;
+                    y += empty || breakPending ? 0 : chunk.Height;
                     continue;
                 }
 
-                if (!empty && y + chunk.Height > content.Bottom + 0.01)
+                if (!empty && (breakPending || y + chunk.Height > content.Bottom + 0.01))
                 {
                     pages.Add(new LaidOutPage(page.Size, content, items.ToImmutable()));
                     items.Clear();
@@ -97,6 +98,7 @@ internal sealed class PageLayout
 
                 y += chunk.Height;
                 empty = false;
+                breakPending = chunk.BreakAfter;
             }
         }
 
@@ -110,7 +112,8 @@ internal sealed class PageLayout
     /// <summary>Trozo indivisible del flujo, con sus elementos relativos a su esquina superior izquierda.</summary>
     /// <param name="Floating">Imágenes flotantes ancladas al párrafo que empieza en este trozo.</param>
     /// <param name="IsGap">Espacio antes o después de un párrafo.</param>
-    internal sealed record Chunk(double Height, ImmutableArray<Primitive> Items, ImmutableArray<Floating> Floating, bool IsGap = false)
+    /// <param name="BreakAfter">La línea termina en un salto de página: lo que sigue empieza página nueva.</param>
+    internal sealed record Chunk(double Height, ImmutableArray<Primitive> Items, ImmutableArray<Floating> Floating, bool IsGap = false, bool BreakAfter = false)
     {
         public static Chunk Gap(double height) => new(height, [], [], IsGap: true);
     }
@@ -379,6 +382,7 @@ internal sealed class PageLayout
         private static readonly IBrush Deleted = new ImmutableSolidColorBrush(Color.FromRgb(0xC0, 0x00, 0x00));
 
         private readonly StringBuilder _text = new();
+        private readonly List<int> _pageBreaks = [];
         private readonly List<ValueSpan<TextRunProperties>> _spans = [];
         private readonly double _size = Units.FromPoints(style.FontSize);
         private readonly IBrush _foreground = Units.Brush(style.Color) ?? Brushes.Black;
@@ -406,7 +410,17 @@ internal sealed class PageLayout
             };
             var properties = new GenericTextRunProperties(Typeface(bold, italic), _size, decorations, brush);
             _spans.Add(new ValueSpan<TextRunProperties>(_text.Length, text.Length, properties));
-            _text.Append(text);
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (text[i] == '\f')
+                {
+                    _pageBreaks.Add(_text.Length + i);
+                }
+            }
+
+            // Los saltos de página y de columna cortan la línea; la paginación se encarga del resto.
+            // Se sustituyen por un carácter de igual longitud para que los desplazamientos no cambien.
+            _text.Append(text.Replace('\f', '\n').Replace('\v', '\n'));
         }
 
         /// <summary>Convierte el texto acumulado en un trozo por línea y vacía el acumulador.</summary>
@@ -436,12 +450,15 @@ internal sealed class PageLayout
             foreach (var line in layout.TextLines)
             {
                 // La línea ya lleva su desplazamiento por alineación (Start): se dibuja desde el borde de la caja.
-                chunks.Add(new Chunk(line.Height, [new TextPrimitive(line, default, _start, width)], []));
+                var end = line.FirstTextSourceIndex + line.Length;
+                var breakAfter = _pageBreaks.Exists(b => b >= line.FirstTextSourceIndex && b < end);
+                chunks.Add(new Chunk(line.Height, [new TextPrimitive(line, default, _start, width)], [], BreakAfter: breakAfter));
             }
 
             _start += _text.Length;
             _text.Clear();
             _spans.Clear();
+            _pageBreaks.Clear();
         }
 
         private Typeface Typeface(bool bold, bool italic) =>

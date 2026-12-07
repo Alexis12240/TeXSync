@@ -352,7 +352,7 @@ internal sealed class DocxWriter
         var start = 0;
         for (var i = 0; i <= text.Length; i++)
         {
-            if (i < text.Length && text[i] is not ('\t' or '\n'))
+            if (i < text.Length && text[i] is not ('\t' or '\n' or '\f' or '\v' or '­' or '‑'))
             {
                 continue;
             }
@@ -366,7 +366,15 @@ internal sealed class DocxWriter
 
             if (i < text.Length)
             {
-                _out.Write(text[i] == '\t' ? $"<{Tag("tab")}/>" : $"<{Tag("br")}/>");
+                _out.Write(text[i] switch
+                {
+                    '\t' => $"<{Tag("tab")}/>",
+                    '\f' => Break("page"),
+                    '\v' => Break("column"),
+                    '­' => $"<{Tag("softHyphen")}/>",
+                    '‑' => $"<{Tag("noBreakHyphen")}/>",
+                    _ => $"<{Tag("br")}/>",
+                });
             }
 
             start = i + 1;
@@ -668,6 +676,14 @@ internal sealed class DocxWriter
     }
 
     private string Tag(string localName) => _source.W.Length == 0 ? localName : $"{_source.W}:{localName}";
+
+    /// <summary>
+    /// <c>w:br</c> con tipo. Los atributos no heredan el espacio de nombres por defecto, así que si la parte usa
+    /// <c>w</c> sin prefijo se declara uno local.
+    /// </summary>
+    private string Break(string type) => _source.W.Length == 0
+        ? $"<br xmlns:w=\"{WordNames.Main}\" w:type=\"{type}\"/>"
+        : $"<{Tag("br")} {_source.W}:type=\"{type}\"/>";
 
     private Fragment FragmentOf(Origin origin) => _source.Fragments[origin.Key];
 

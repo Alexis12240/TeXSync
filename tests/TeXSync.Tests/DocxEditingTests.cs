@@ -156,6 +156,30 @@ public sealed class DocxEditingTests
         Assert.Equal(0x89, resource.Bytes.Span[0]);
     }
 
+    [Fact]
+    public void Tabs_and_breaks_are_editable_text()
+    {
+        var document = Load(Features);
+        var index = document.Blocks.IndexOf(document.Blocks.First(b => b.PlainText.Contains("tabulador", StringComparison.Ordinal)));
+        var paragraph = (Paragraph)document.Blocks[index];
+        Assert.Contains(paragraph.Inlines, i => i is TextRun { Text: " y un tabulador:\tfin" });
+        Assert.Contains("tabulador:\tfin", paragraph.PlainText, StringComparison.Ordinal);
+        Assert.Contains(document.Blocks, b => b.PlainText == "Línea uno\nLínea dos");
+
+        var edited = document.ReplaceBlock(index, new Paragraph(paragraph.StyleId,
+            [new TextRun("a\tb\nc\fd\ve­f‑g")]));
+        var bytes = Save(edited);
+        var xml = DocumentXml(bytes);
+
+        Assert.Contains("<w:tab/>", xml, StringComparison.Ordinal);
+        Assert.Contains("<w:br w:type=\"page\"/>", xml, StringComparison.Ordinal);
+        Assert.Contains("<w:br w:type=\"column\"/>", xml, StringComparison.Ordinal);
+        Assert.Contains("<w:softHyphen/>", xml, StringComparison.Ordinal);
+        Assert.Contains("<w:noBreakHyphen/>", xml, StringComparison.Ordinal);
+        Assert.Equal("a\tb\nc\fd\ve­f‑g", Load(bytes).Blocks[index].PlainText);
+        Assert.Equal(0, SchemaErrors(bytes));
+    }
+
     private static (int Index, Table Table) FirstTable(Document document)
     {
         var index = document.Blocks.IndexOf(document.Blocks.First(b => b is Table));

@@ -283,6 +283,12 @@ internal sealed class DocxReader
             {
                 text.Append(ConsumeElement());
             }
+            else if (TextMark() is { } mark)
+            {
+                // Tabulador, saltos y guiones especiales son caracteres del texto: el fragmento sigue siendo editable.
+                ConsumeElement();
+                text.Append(mark);
+            }
             else
             {
                 var isDrawing = IsWord("drawing");
@@ -662,6 +668,38 @@ internal sealed class DocxReader
                 _ => string.Empty,
             };
 
+    /// <summary>
+    /// Carácter del modelo para un elemento vacío de un fragmento de texto que equivale a texto: <c>w:tab</c>,
+    /// <c>w:br</c> sin <c>clear</c> (salto de línea, de página <c>\f</c> o de columna <c>\v</c>), <c>w:cr</c>,
+    /// guion opcional y de no separación. <c>w:lastRenderedPageBreak</c> es una pista de maquetación sin texto.
+    /// Devuelve <c>null</c> si el elemento no es uno de esos.
+    /// </summary>
+    private string? TextMark()
+    {
+        if (_reader.NamespaceURI != WordNames.Main || !_reader.IsEmptyElement)
+        {
+            return null;
+        }
+
+        var attributes = _reader.AttributeCount;
+        return _reader.LocalName switch
+        {
+            "tab" when attributes == 0 => "\t",
+            "cr" when attributes == 0 => "\n",
+            "softHyphen" when attributes == 0 => "\u00AD",
+            "noBreakHyphen" when attributes == 0 => "\u2011",
+            "lastRenderedPageBreak" when attributes == 0 => string.Empty,
+            "br" when attributes == 0 => "\n",
+            "br" when attributes == 1 => _reader.GetAttribute("type", WordNames.Main) switch
+            {
+                "textWrapping" => "\n",
+                "page" => "\f",
+                "column" => "\v",
+                _ => null,
+            },
+            _ => null,
+        };
+    }
     private bool IsWord(string localName) => _reader.LocalName == localName && _reader.NamespaceURI == WordNames.Main;
 
     /// <summary>Índice en el texto original donde empieza el nodo actual.</summary>

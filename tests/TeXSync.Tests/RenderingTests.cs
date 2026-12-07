@@ -45,6 +45,22 @@ public sealed class RenderingTests
     }
 
     [Fact]
+    public void A_page_break_starts_a_new_page()
+    {
+        var document = new Document([
+            new Paragraph(null, [new TextRun("Antes\fDespués")]),
+            new Paragraph(null, [new TextRun("Siguiente")]),
+        ]);
+
+        var pages = PageLayout.Paginate(document);
+
+        Assert.Equal(2, pages.Length);
+        var second = pages[1].Items.OfType<TextPrimitive>().ToList();
+        Assert.Equal(pages[1].Content.Top, second[0].Bounds.Top, 3);
+        Assert.Equal(6, second[0].First);
+    }
+
+    [Fact]
     public void Smaller_pages_need_more_pages()
     {
         var document = Load(CorpusGenerator.LongDocument(6));
