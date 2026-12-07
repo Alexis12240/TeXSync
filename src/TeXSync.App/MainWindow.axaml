@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:r="using:TeXSync.Rendering"
         x:Class="TeXSync.App.MainWindow"
         Title="TeXSync" Width="1100" Height="760">
   <DockPanel>
@@ -8,13 +9,9 @@
         <Button x:Name="OpenButton" Content="Abrir Word…" />
         <Button x:Name="SaveButton" Content="Guardar como…" IsEnabled="False" />
         <TextBlock x:Name="Status" VerticalAlignment="Center" Margin="12,0,0,0" Opacity="0.7"
-                   Text="Vista de lectura del paso 1. La edición y las vistas LaTeX/PDF llegan en el paso 2." />
+                   Text="Vista de páginas. La edición y las vistas LaTeX/PDF llegan en el paso 2." />
       </StackPanel>
     </Border>
-    <ScrollViewer>
-      <Border Background="White" Margin="32" Padding="64,48" MaxWidth="820" HorizontalAlignment="Center">
-        <StackPanel x:Name="Page" Spacing="10" />
-      </Border>
-    </ScrollViewer>
+    <r:DocumentView x:Name="Pages" />
   </DockPanel>
 </Window>
