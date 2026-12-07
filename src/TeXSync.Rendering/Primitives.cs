@@ -28,9 +28,10 @@ internal abstract record Primitive
 }
 
 /// <summary>
-/// Una línea de texto ya maquetada. <see cref="Origin"/> es la esquina superior izquierda de la caja del párrafo
-/// (la alineación ya va dentro de la línea). <see cref="BoxWidth"/> es el ancho de la caja del párrafo (la
-/// columna o la celda), que decide a qué línea se va con las flechas o con un clic.
+/// Una línea de texto ya maquetada. <see cref="Origin"/> es la esquina superior izquierda de la caja de la línea,
+/// ya movida por la sangría (la alineación va dentro de la línea). <see cref="Indent"/> es lo que la sangría,
+/// el número de lista o un objeto flotante la apartan del borde de la columna, y <see cref="BoxWidth"/> el
+/// ancho de la columna o la celda: esa franja decide a qué línea se va con las flechas o con un clic.
 /// </summary>
 /// <remarks>
 /// La línea se maqueta sobre el texto del párrafo con un carácter de relleno por cada imagen en línea, que en
@@ -40,8 +41,11 @@ internal abstract record Primitive
 /// </remarks>
 internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart, double BoxWidth, ImmutableArray<(int Position, int Length)> Objects) : Primitive
 {
-    /// <summary>Franja de la línea a todo el ancho de su párrafo.</summary>
-    public Rect Box => new(Origin.X, Origin.Y, BoxWidth, Line.Height);
+    /// <summary>Distancia del borde de la columna al comienzo de la caja de la línea.</summary>
+    public double Indent { get; init; }
+
+    /// <summary>Franja de la línea a todo el ancho de su columna (con la sangría incluida).</summary>
+    public Rect Box => new(Origin.X - Indent, Origin.Y, BoxWidth, Line.Height);
 
     public override Rect Bounds => new(Origin.X + Line.Start, Origin.Y, Line.WidthIncludingTrailingWhitespace, Line.Height);
 

@@ -21,10 +21,30 @@ public sealed partial class MainWindow
 
     private void BuildParagraphControls()
     {
-        IncreaseIndentButton.Click += (_, _) => Act(() => Pages.FormatParagraphs((style, format) =>
-            format with { LeftIndent = (Math.Floor((style.LeftIndent / IndentStep) + 1e-6) + 1) * IndentStep }));
-        DecreaseIndentButton.Click += (_, _) => Act(() => Pages.FormatParagraphs((style, format) =>
-            format with { LeftIndent = Math.Max((Math.Ceiling((style.LeftIndent / IndentStep) - 1e-6) - 1) * IndentStep, 0) }));
+        BulletsButton.Click += (_, _) => Act(() => Pages.ToggleList(numbered: false));
+        NumberingButton.Click += (_, _) => Act(() => Pages.ToggleList(numbered: true));
+
+        // En una lista, las sangrías cambian de nivel, como en Word.
+        IncreaseIndentButton.Click += (_, _) => Act(() =>
+        {
+            if (Pages.CurrentList is not null)
+            {
+                Pages.ChangeListLevel(1);
+                return;
+            }
+
+            Pages.FormatParagraphs((style, format) => format with { LeftIndent = (Math.Floor((style.LeftIndent / IndentStep) + 1e-6) + 1) * IndentStep });
+        });
+        DecreaseIndentButton.Click += (_, _) => Act(() =>
+        {
+            if (Pages.CurrentList is not null)
+            {
+                Pages.ChangeListLevel(-1);
+                return;
+            }
+
+            Pages.FormatParagraphs((style, format) => format with { LeftIndent = Math.Max((Math.Ceiling((style.LeftIndent / IndentStep) - 1e-6) - 1) * IndentStep, 0) });
+        });
 
         var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
         menu.Opening += (_, _) => FillLineSpacingMenu(menu);
@@ -84,7 +104,7 @@ public sealed partial class MainWindow
     /// <summary>Pone el grupo Párrafo de Disposición al día con el párrafo del cursor.</summary>
     private void SyncParagraphControls(ParagraphStyle? style)
     {
-        foreach (var control in new Control[] { IncreaseIndentButton, DecreaseIndentButton, LineSpacingButton, IndentLeftBox, IndentRightBox, SpaceBeforeBox, SpaceAfterBox })
+        foreach (var control in new Control[] { BulletsButton, NumberingButton, IncreaseIndentButton, DecreaseIndentButton, LineSpacingButton, IndentLeftBox, IndentRightBox, SpaceBeforeBox, SpaceAfterBox })
         {
             control.IsEnabled = style is not null;
         }
@@ -98,6 +118,9 @@ public sealed partial class MainWindow
         IndentRightBox.Value = (decimal)Math.Round(style.RightIndent / PointsPerCm, 2);
         SpaceBeforeBox.Value = (decimal)Math.Round(style.SpaceBefore, 1);
         SpaceAfterBox.Value = (decimal)Math.Round(style.SpaceAfter, 1);
-        DecreaseIndentButton.IsEnabled = style.LeftIndent > 0;
+        var list = Pages.CurrentList;
+        BulletsButton.IsChecked = list == false;
+        NumberingButton.IsChecked = list == true;
+        DecreaseIndentButton.IsEnabled = style.LeftIndent > 0 || list is not null;
     }
 }

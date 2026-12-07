@@ -34,7 +34,7 @@ internal sealed class DocxWriter
     /// <summary>Último <c>wp:docPr/@id</c> asignado a una imagen insertada.</summary>
     private long? _nextDrawingId;
 
-    private NewMedia _media = null!;
+    private NewParts _media = null!;
     private ResourceSet _resources = ResourceSet.Empty;
 
     private DocxWriter(DocxSource source, TextWriter output)
@@ -57,10 +57,16 @@ internal sealed class DocxWriter
         }
 
         using var input = new ZipArchive(new MemoryStream(source.Package, writable: false), ZipArchiveMode.Read);
-        var media = NewMedia.Read(input, source.DocumentPartName);
+        var media = NewParts.Read(input, source.DocumentPartName);
         var xml = new StringWriter(new StringBuilder(source.Xml.Length + 1024), CultureInfo.InvariantCulture);
         new DocxWriter(source, xml) { _media = media, _resources = document.Resources }.WriteDocument(document);
         var main = DocxRepair.Text(source.DocumentPartName, xml.ToString());
+        var lists = NumberingWriter.Added(document, source);
+        var numbering = PackageIndex.Read(input).PartOfType("/numbering") is { } part && PackageIndex.Entry(input, part) is not null ? part : null;
+        if (lists.Count > 0 && numbering is null)
+        {
+            media.AddPart(NumberingWriter.Relationship, "numbering.xml", NumberingWriter.ContentType, Encoding.UTF8.GetBytes(NumberingWriter.Write(null, lists)));
+        }
 
         using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
         var hasRelationships = false;
@@ -73,6 +79,10 @@ internal sealed class DocxWriter
             {
                 using var writer = new StreamWriter(target, new UTF8Encoding(source.HadBom), bufferSize: 1 << 16);
                 writer.Write(main);
+            }
+            else if (lists.Count > 0 && entry.FullName == numbering)
+            {
+                WriteText(target, NumberingWriter.Write(PackageIndex.ReadText(input, entry), lists));
             }
             else if (!media.IsEmpty && entry.FullName.Equals(media.RelationshipsPart, StringComparison.OrdinalIgnoreCase))
             {

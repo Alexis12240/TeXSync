@@ -127,7 +127,46 @@ internal sealed class DocumentEditor
         }
     }
 
-    public void Enter() => Edit(null, (document, at) => document.SplitParagraph(at));
+    /// <summary>Intro. En un elemento de lista vacío termina la lista en vez de crear otro, como en Word.</summary>
+    public void Enter()
+    {
+        if (!HasSelection && Caret is { } caret && Document.ParagraphAt(caret.Paragraph) is var empty
+            && empty.Inlines.All(i => i is TextRun { Text.Length: 0 }) && Document.Styles.ListOf(empty) is not null)
+        {
+            ChangeParagraphs((d, from, to) => d.RemoveList(from, to));
+            return;
+        }
+
+        Edit(null, (document, at) => document.SplitParagraph(at));
+    }
+
+    /// <summary>Botones Viñetas y Numeración: pone o quita la lista en los párrafos de la selección o del cursor.</summary>
+    public void ToggleList(bool numbered) => ChangeParagraphs((d, from, to) => d.ToggleList(from, to, numbered));
+
+    /// <summary>Sube o baja de nivel los elementos de lista de la selección o del cursor.</summary>
+    public void ChangeListLevel(int delta) => ChangeParagraphs((d, from, to) => d.ChangeListLevel(from, to, delta));
+
+    /// <summary>
+    /// Tab o Mayús+Tab al comienzo de un elemento de lista (o con varios seleccionados): cambia su nivel como en
+    /// Word. Devuelve <c>false</c> si no aplica y la tecla debe escribir una tabulación.
+    /// </summary>
+    public bool TabInList(bool back)
+    {
+        if (Caret is not { } caret || Document.Styles.ListOf(Document.ParagraphAt(caret.Paragraph)) is null
+            || (!HasSelection && caret.Offset != 0) || (HasSelection && Anchor!.Value.Paragraph == caret.Paragraph))
+        {
+            return false;
+        }
+
+        ChangeListLevel(back ? -1 : 1);
+        return true;
+    }
+
+    /// <summary>Lista del párrafo del cursor: <c>true</c> numerada, <c>false</c> de viñetas, <c>null</c> ninguna.</summary>
+    public bool? CurrentList => Caret is { } caret && Document.Styles.ListOf(Document.ParagraphAt(caret.Paragraph)) is { } item
+        && Document.Styles.Lists.GetValueOrDefault(item.List) is { } list
+        ? list.IsNumbered(item.Level)
+        : null;
 
     /// <summary>Salto de página manual en el cursor (Ctrl+Intro), como Insertar › Salto de página.</summary>
     public void PageBreak() => Edit(null, (document, at) => document.InsertText(at, "\f"));
@@ -248,6 +287,13 @@ internal sealed class DocumentEditor
         if (SelectedImage is not null)
         {
             DeleteImage();
+            return;
+        }
+
+        // Al comienzo de un elemento de lista, Retroceso quita primero el número, como en Word.
+        if (!HasSelection && Caret is { Offset: 0 } caret && Document.Styles.ListOf(Document.ParagraphAt(caret.Paragraph)) is not null)
+        {
+            ChangeParagraphs((d, from, to) => d.RemoveList(from, to));
             return;
         }
 

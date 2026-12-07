@@ -7,11 +7,12 @@ using TeXSync.Model;
 namespace TeXSync.Formats.Docx;
 
 /// <summary>
-/// Imágenes que el documento usa y que no tienen relación en la parte principal (insertadas o copiadas).
-/// Asigna sus relaciones y partes nuevas, y al final completa las relaciones y los tipos de contenido
-/// añadiendo solo las entradas que faltan.
+/// Partes nuevas que cuelgan de la parte principal: imágenes que el documento usa sin tener relación
+/// (insertadas o copiadas) y partes que no existían (<c>numbering.xml</c> al crear la primera lista). Asigna
+/// sus relaciones y nombres, y al final completa las relaciones y los tipos de contenido añadiendo solo las
+/// entradas que faltan.
 /// </summary>
-internal sealed class NewMedia
+internal sealed class NewParts
 {
     private const string ImageRelationship = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
     private const string RelationshipsNamespace = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -23,8 +24,9 @@ internal sealed class NewMedia
     private readonly HashSet<string> _entries;
     private readonly string _folder;
     private readonly List<(string Id, string Part, Resource Resource)> _added = [];
+    private readonly List<(string Id, string Type, string Part, string ContentType, byte[] Content)> _parts = [];
 
-    private NewMedia(string mainPart, HashSet<string> entries)
+    private NewParts(string mainPart, HashSet<string> entries)
     {
         _entries = entries;
         _folder = Path.GetDirectoryName(mainPart)?.Replace('\\', '/') ?? string.Empty;
@@ -34,11 +36,36 @@ internal sealed class NewMedia
     /// <summary>Parte de relaciones de la parte principal (<c>word/_rels/document.xml.rels</c>).</summary>
     public string RelationshipsPart { get; }
 
-    public bool IsEmpty => _added.Count == 0;
+    public bool IsEmpty => _added.Count == 0 && _parts.Count == 0;
 
-    public static NewMedia Read(ZipArchive zip, string mainPart)
+    /// <summary>
+    /// Añade una parte nueva junto a la principal (por ejemplo <c>numbering.xml</c>), con su relación y su tipo
+    /// de contenido. Si el nombre ya existe, se numera.
+    /// </summary>
+    public void AddPart(string relationshipType, string fileName, string contentType, byte[] content)
     {
-        var media = new NewMedia(mainPart, [.. zip.Entries.Select(e => e.FullName)]);
+        var folder = _folder.Length == 0 ? string.Empty : _folder + "/";
+        var (stem, extension) = (Path.GetFileNameWithoutExtension(fileName), Path.GetExtension(fileName));
+        var part = folder + fileName;
+        for (var n = 1; _entries.Contains(part); n++)
+        {
+            part = $"{folder}{stem}{n}{extension}";
+        }
+
+        string id;
+        var i = 1;
+        while (!_ids.Add(id = $"rIdTs{i}"))
+        {
+            i++;
+        }
+
+        _entries.Add(part);
+        _parts.Add((id, relationshipType, part, contentType, content));
+    }
+
+    public static NewParts Read(ZipArchive zip, string mainPart)
+    {
+        var media = new NewParts(mainPart, [.. zip.Entries.Select(e => e.FullName)]);
         if (PackageIndex.Entry(zip, media.RelationshipsPart) is { } entry)
         {
             using var reader = XmlReader.Create(entry.Open(), Settings);
@@ -95,6 +122,12 @@ internal sealed class NewMedia
             using var stream = zip.CreateEntry(part, CompressionLevel.NoCompression).Open();
             stream.Write(resource.Bytes.Span);
         }
+
+        foreach (var (_, _, part, _, content) in _parts)
+        {
+            using var stream = zip.CreateEntry(part, CompressionLevel.Optimal).Open();
+            stream.Write(content);
+        }
     }
 
     /// <summary>Relaciones con las nuevas añadidas antes del cierre (o un archivo de relaciones nuevo).</summary>
@@ -103,8 +136,13 @@ internal sealed class NewMedia
         var added = new StringBuilder();
         foreach (var (id, part, _) in _added)
         {
-            var target = _folder.Length > 0 && part.StartsWith(_folder + "/", StringComparison.Ordinal) ? part[(_folder.Length + 1)..] : "/" + part;
+            var target = Target(part);
             added.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"{id}\" Type=\"{ImageRelationship}\" Target=\"{Escape.Attribute(target)}\"/>");
+        }
+
+        foreach (var (id, type, part, _, _) in _parts)
+        {
+            added.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"{id}\" Type=\"{type}\" Target=\"{Escape.Attribute(Target(part))}\"/>");
         }
 
         if (original is null)
@@ -141,9 +179,17 @@ internal sealed class NewMedia
             }
         }
 
+        foreach (var (_, _, part, contentType, _) in _parts)
+        {
+            added.Append(CultureInfo.InvariantCulture, $"<Override PartName=\"/{Escape.Attribute(part)}\" ContentType=\"{Escape.Attribute(contentType)}\"/>");
+        }
+
         var close = original.LastIndexOf("</", StringComparison.Ordinal);
         return close < 0 || added.Length == 0 ? original : original.Insert(close, added.ToString());
     }
+
+    /// <summary>Destino de una relación desde la parte principal: relativo a su carpeta o absoluto.</summary>
+    private string Target(string part) => _folder.Length > 0 && part.StartsWith(_folder + "/", StringComparison.Ordinal) ? part[(_folder.Length + 1)..] : "/" + part;
 
     private static string Extension(string resourceId, string contentType)
     {

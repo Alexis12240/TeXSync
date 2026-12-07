@@ -961,7 +961,7 @@ internal sealed class PageLayout
             {
                 foreach (var line in Layout(text, 0, _body, _left).TextLines)
                 {
-                    AddLine(chunks, line, 0, _left, _body, objects);
+                    AddLine(chunks, line, 0, _left, objects);
                 }
             }
             else
@@ -1004,14 +1004,14 @@ internal sealed class PageLayout
                     // Sin nada flotante, las líneas tras la primera comparten caja: se añaden de una vez.
                     foreach (var rest in lines)
                     {
-                        AddLine(chunks, rest, offset, left, boxWidth, objects);
+                        AddLine(chunks, rest, offset, left, objects);
                     }
 
                     return;
                 }
 
                 var line = lines[0];
-                AddLine(chunks, line, offset, left, boxWidth, objects, first ? left - advance : null);
+                AddLine(chunks, line, offset, left, objects, first ? left - advance : null);
                 offset += line.Length;
                 estimate = line.Height;
                 first = false;
@@ -1027,14 +1027,14 @@ internal sealed class PageLayout
         /// en línea que caen en ella apoyadas en su línea base.
         /// </summary>
         /// <param name="label">Dónde va el número o la viñeta de lista, si esta es la primera línea.</param>
-        private void AddLine(List<Chunk> chunks, TextLine line, int offset, double left, double boxWidth, ImmutableArray<(int Position, int Length)> objects, double? label = null)
+        private void AddLine(List<Chunk> chunks, TextLine line, int offset, double left, ImmutableArray<(int Position, int Length)> objects, double? label = null)
         {
             // La línea ya lleva su desplazamiento por alineación (Start): se dibuja desde el borde de la caja.
             var start = offset + line.FirstTextSourceIndex;
             var end = start + line.Length;
             var breakAfter = _pageBreaks.Exists(b => b >= start && b < end);
             var items = ImmutableArray.CreateBuilder<Primitive>();
-            items.Add(new TextPrimitive(line, new Point(left, 0), offset, boxWidth, objects));
+            items.Add(new TextPrimitive(line, new Point(left, 0), offset, width, objects) { Indent = left });
             foreach (var item in _objects)
             {
                 if (item.Position >= start && item.Position < end)

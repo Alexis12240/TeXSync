@@ -279,6 +279,15 @@ public sealed class DocumentView : UserControl
     /// <summary>Aplica un estilo de párrafo a los párrafos de la selección o al del cursor.</summary>
     public void SetStyle(string? styleId) => _editor?.SetStyle(styleId);
 
+    /// <summary>Botones Viñetas y Numeración: pone o quita la lista en los párrafos de la selección o del cursor.</summary>
+    public void ToggleList(bool numbered) => _editor?.ToggleList(numbered);
+
+    /// <summary>Sube o baja de nivel los elementos de lista de la selección o del cursor.</summary>
+    public void ChangeListLevel(int delta) => _editor?.ChangeListLevel(delta);
+
+    /// <summary>Lista del párrafo del cursor: <c>true</c> numerada, <c>false</c> de viñetas, <c>null</c> ninguna.</summary>
+    public bool? CurrentList => _editor?.CurrentList;
+
     /// <summary>
     /// Cambia el espaciado o la sangría de los párrafos de la selección o del cursor; la función recibe el
     /// formato efectivo y el directo de cada párrafo.
@@ -411,7 +420,11 @@ public sealed class DocumentView : UserControl
                 editor.Enter();
                 break;
             case Key.Tab when !command:
-                editor.Type("\t");
+                if (!editor.TabInList(shift))
+                {
+                    editor.Type("\t");
+                }
+
                 break;
             case Key.Z when command && shift:
             case Key.Y when command:

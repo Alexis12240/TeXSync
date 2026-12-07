@@ -93,6 +93,11 @@ internal sealed class DocxReader
 
         var settings = ReadSettings(zip, index);
         var styles = StyleReader.WithLists(StyleReader.Read(zip, index), NumberingReader.Read(zip, index));
+        if (document.Source is DocxSource source)
+        {
+            source.Lists = styles.Lists;
+        }
+
         return document with
         {
             Styles = settings.DefaultTabStop is { } tab ? styles with { DefaultTabStop = tab } : styles,

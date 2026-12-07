@@ -378,6 +378,47 @@ public static class Editing
         document.ChangeParagraphs(from, to, paragraph => paragraph with { Alignment = alignment });
 
     /// <summary>
+    /// Botones Viñetas y Numeración: si el primer párrafo ya está en una lista de esa clase, la quita de todos;
+    /// si no, los pone en una. La numeración sigue la de una lista igual justo encima; si no la hay, empieza
+    /// una nueva en 1. Las viñetas reutilizan una lista de viñetas del documento.
+    /// </summary>
+    public static Document ToggleList(this Document document, TextPosition from, TextPosition to, bool numbered)
+    {
+        var styles = document.Styles;
+        var start = from.CompareTo(to) <= 0 ? from : to;
+        bool Same(ListItem? item) => item is { } i && styles.Lists.GetValueOrDefault(i.List) is { } list && list.IsNumbered(i.Level) == numbered;
+        if (Same(styles.ListOf(document.ParagraphAt(start.Paragraph))))
+        {
+            return document.RemoveList(from, to);
+        }
+
+        var path = start.Paragraph;
+        int? id = path.Index > 0 && document.ContainerOf(path)[path.Index - 1] is Paragraph above && Same(styles.ListOf(above))
+            ? styles.ListOf(above)!.Value.List
+            : null;
+        if (id is null && !numbered)
+        {
+            id = styles.Lists.Where(l => !l.Value.IsNumbered(0)).Select(l => (int?)l.Key).Min();
+        }
+
+        if (id is not { } chosen)
+        {
+            chosen = styles.Lists.IsEmpty ? 1 : styles.Lists.Keys.Max() + 1;
+            document = document with { Styles = styles with { Lists = styles.Lists.SetItem(chosen, ListDefinition.Default(numbered, -chosen)) } };
+        }
+
+        return document.ChangeParagraphs(from, to, p => p with { List = new ListItem(chosen, styles.ListOf(p)?.Level ?? 0) });
+    }
+
+    /// <summary>Saca de su lista los párrafos entre dos posiciones (también si la lista viene de su estilo).</summary>
+    public static Document RemoveList(this Document document, TextPosition from, TextPosition to) =>
+        document.ChangeParagraphs(from, to, p => p with { List = document.Styles.Resolve(p.StyleId).List is null ? null : ListItem.None });
+
+    /// <summary>Sube o baja de nivel los elementos de lista entre dos posiciones (Tab y Mayús+Tab en Word).</summary>
+    public static Document ChangeListLevel(this Document document, TextPosition from, TextPosition to, int delta) =>
+        document.ChangeParagraphs(from, to, p => document.Styles.ListOf(p) is { } item ? p with { List = item with { Level = Math.Clamp(item.Level + delta, 0, 8) } } : p);
+
+    /// <summary>
     /// Cambia el espaciado o la sangría directos de los párrafos entre dos posiciones. <paramref name="change"/>
     /// recibe el formato efectivo de cada párrafo (estilo y directo) y su formato directo actual.
     /// </summary>

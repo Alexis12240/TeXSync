@@ -60,7 +60,10 @@ public sealed record ParagraphStyle(
         new(null, null, null, 10, false, false, null, null, ParagraphAlignment.Left, 0, 0, 1, null);
 }
 
-/// <summary>Estilos del documento, resueltos para mostrarlo. No se editan ni se guardan desde aquí.</summary>
+/// <summary>
+/// Estilos del documento, resueltos para mostrarlo. Los estilos no se editan desde aquí; las listas sí se
+/// añaden (botones Viñetas y Numeración) y el formato las guarda.
+/// </summary>
 public sealed record StyleSheet(
     ImmutableDictionary<string, ParagraphStyle> Paragraphs,
     ImmutableDictionary<string, BorderSet> TableBorders,

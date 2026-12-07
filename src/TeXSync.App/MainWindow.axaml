@@ -253,6 +253,12 @@
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Párrafo" />
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <ToggleButton x:Name="BulletsButton" Classes="ribbon" ToolTip.Tip="Viñetas">
+                  <TextBlock Classes="icon" Text="&#xe241;" />
+                </ToggleButton>
+                <ToggleButton x:Name="NumberingButton" Classes="ribbon" Margin="0,0,8,0" ToolTip.Tip="Numeración">
+                  <TextBlock Classes="icon" Text="&#xe242;" />
+                </ToggleButton>
                 <ToggleButton x:Name="AlignLeftButton" Classes="ribbon" ToolTip.Tip="Alinear a la izquierda">
                   <TextBlock Classes="icon" Text="&#xe236;" />
                 </ToggleButton>

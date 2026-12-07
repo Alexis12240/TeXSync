@@ -1,3 +1,4 @@
+using Avalonia;
 using TeXSync.Model;
 using TeXSync.Rendering;
 
@@ -94,10 +95,9 @@ public sealed class ParagraphFormatTests
         var lines = PageLayout.Paginate(new Document([indented]))[0].Items.OfType<TextPrimitive>().ToList();
 
         Assert.True(lines.Count > 2);
-        Assert.Equal(96 + 48, lines[0].Box.Left, 1); // 72 pt − 36 pt = 48 DIP desde el margen.
-        Assert.Equal(624 - 96 - 48 + 48, lines[0].Box.Width, 1);
-        Assert.All(lines.Skip(1), l => Assert.Equal(96 + 96, l.Box.Left, 1));
-        Assert.All(lines.Skip(1), l => Assert.Equal(624 - 96 - 48, l.Box.Width, 1));
+        Assert.Equal(96 + 48, lines[0].Origin.X, 1); // 72 pt − 36 pt = 48 DIP desde el margen.
+        Assert.All(lines.Skip(1), l => Assert.Equal(96 + 96, l.Origin.X, 1));
+        Assert.All(lines, l => Assert.Equal(new Rect(96, l.Origin.Y, 624, l.Line.Height), l.Box)); // La franja es la columna.
         Assert.All(lines, l => Assert.True(l.Bounds.Right <= 96 + 624 - 48 + 0.5, $"{l.Bounds}"));
     }
 

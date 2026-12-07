@@ -72,6 +72,29 @@ public sealed record ListLevel(NumberFormat Format, string Text, int Start = 1)
 public sealed record ListDefinition(int Sequence, ImmutableArray<ListLevel> Levels)
 {
     public ListLevel? Level(int level) => level >= 0 && level < Levels.Length ? Levels[level] : null;
+
+    /// <summary>
+    /// Lista nueva como las de los botones Viñetas y Numeración de Word: nueve niveles con 0,5 in más de sangría
+    /// cada uno y 0,25 in de sangría francesa; viñetas • ◦ ▪ o números 1. a. i. que se repiten.
+    /// </summary>
+    public static ListDefinition Default(bool numbered, int sequence)
+    {
+        string[] bullets = ["•", "◦", "▪"];
+        (NumberFormat Format, string Text)[] numbers = [(NumberFormat.Arabic, "."), (NumberFormat.LowerLetter, "."), (NumberFormat.LowerRoman, ".")];
+        return new ListDefinition(sequence,
+        [
+            .. Enumerable.Range(0, 9).Select(i => (numbered
+                ? new ListLevel(numbers[i % 3].Format, $"%{i + 1}{numbers[i % 3].Text}") { Alignment = numbers[i % 3].Format == NumberFormat.LowerRoman ? ParagraphAlignment.Right : ParagraphAlignment.Left }
+                : new ListLevel(NumberFormat.Bullet, bullets[i % 3])) with
+            {
+                LeftIndent = 36 * (i + 1),
+                FirstLineIndent = -18,
+            }),
+        ]);
+    }
+
+    /// <summary>¿Es una lista de números (y no de viñetas) en ese nivel?</summary>
+    public bool IsNumbered(int level) => Level(level)?.Format is not (null or NumberFormat.Bullet or NumberFormat.None);
 }
 
 /// <summary>Pertenencia de un párrafo a una lista. <see cref="List"/> = 0 quita la del estilo.</summary>

@@ -11,6 +11,10 @@ internal sealed class DocxSource
 
     public required string DocumentPartName { get; init; }
 
+    /// <summary>Listas del archivo original: las demás del documento son nuevas y se añaden a <c>numbering.xml</c>.</summary>
+    public System.Collections.Immutable.ImmutableDictionary<int, TeXSync.Model.ListDefinition> Lists { get; set; } =
+        System.Collections.Immutable.ImmutableDictionary<int, TeXSync.Model.ListDefinition>.Empty;
+
     /// <summary>Contenido original de <c>document.xml</c>.</summary>
     public required string Xml { get; init; }
 
