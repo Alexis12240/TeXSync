@@ -52,6 +52,9 @@ public sealed record ParagraphStyle(
     /// <summary>Posiciones de tabulación, ordenadas.</summary>
     public ImmutableArray<TabStop> Tabs { get; init; } = [];
 
+    /// <summary>Lista a la que pertenecen los párrafos de este estilo (títulos numerados), si la hay.</summary>
+    public ListItem? List { get; init; }
+
     /// <summary>Lo que aplica Word cuando el documento no define estilos.</summary>
     public static ParagraphStyle Default { get; } =
         new(null, null, null, 10, false, false, null, null, ParagraphAlignment.Left, 0, 0, 1, null);
@@ -63,6 +66,9 @@ public sealed record StyleSheet(
     ImmutableDictionary<string, BorderSet> TableBorders,
     ParagraphStyle DefaultParagraph)
 {
+    /// <summary>Listas del documento (<c>w:num</c>), por número.</summary>
+    public ImmutableDictionary<int, ListDefinition> Lists { get; init; } = ImmutableDictionary<int, ListDefinition>.Empty;
+
     /// <summary>Distancia entre las tabulaciones predeterminadas (<c>w:defaultTabStop</c>), en puntos.</summary>
     public double DefaultTabStop { get; init; } = 36;
 
@@ -73,8 +79,27 @@ public sealed record StyleSheet(
     public ParagraphStyle Resolve(string? styleId) =>
         styleId is not null && Paragraphs.TryGetValue(styleId, out var style) ? style : DefaultParagraph;
 
-    /// <summary>Formato efectivo de un párrafo: su estilo con el espaciado y la sangría directos encima.</summary>
-    public ParagraphStyle Resolve(Paragraph paragraph) => paragraph.Format.Over(Resolve(paragraph.StyleId));
+    /// <summary>
+    /// Formato efectivo de un párrafo: su estilo, encima la sangría de su nivel de lista y encima el espaciado
+    /// y la sangría directos, en el orden de prioridad de Word.
+    /// </summary>
+    public ParagraphStyle Resolve(Paragraph paragraph)
+    {
+        var style = Resolve(paragraph.StyleId);
+        if (ListOf(paragraph) is { } item && Lists.GetValueOrDefault(item.List)?.Level(item.Level) is { } level)
+        {
+            style = style with
+            {
+                LeftIndent = level.LeftIndent ?? style.LeftIndent,
+                FirstLineIndent = level.FirstLineIndent ?? style.FirstLineIndent,
+            };
+        }
+
+        return paragraph.Format.Over(style);
+    }
+
+    /// <summary>Lista y nivel del párrafo: los suyos o los de su estilo; <c>null</c> si no está en ninguna.</summary>
+    public ListItem? ListOf(Paragraph paragraph) => (paragraph.List ?? Resolve(paragraph.StyleId).List) is { List: > 0 } item ? item : null;
 
     /// <summary>
     /// Estilos de la galería, en el orden de Word: los rápidos visibles o, si el documento no marca ninguno, el

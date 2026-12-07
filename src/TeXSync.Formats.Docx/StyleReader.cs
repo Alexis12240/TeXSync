@@ -92,6 +92,32 @@ internal static partial class StyleReader
         return new StyleSheet(paragraphs.ToImmutable(), tables.ToImmutable(), defaultParagraph ?? defaults.ToStyle(null, null));
     }
 
+    /// <summary>
+    /// Añade las listas del documento a los estilos. Un estilo con lista pero sin nivel (los títulos numerados)
+    /// toma el nivel de la lista enlazado a él, o el primero.
+    /// </summary>
+    public static StyleSheet WithLists(StyleSheet styles, ImmutableDictionary<int, ListDefinition> lists)
+    {
+        ParagraphStyle Link(ParagraphStyle style)
+        {
+            if (style.List is not { Level: < 0 } item)
+            {
+                return style;
+            }
+
+            var levels = lists.GetValueOrDefault(item.List)?.Levels ?? [];
+            var level = style.Id is null ? -1 : levels.IndexOf(levels.FirstOrDefault(l => l.StyleId == style.Id)!);
+            return style with { List = item with { Level = Math.Max(level, 0) } };
+        }
+
+        return styles with
+        {
+            Paragraphs = styles.Paragraphs.ToImmutableDictionary(p => p.Key, p => Link(p.Value), styles.Paragraphs.KeyComparer),
+            DefaultParagraph = Link(styles.DefaultParagraph),
+            Lists = lists,
+        };
+    }
+
     /// <summary>El estilo y sus antepasados, del más general al más concreto.</summary>
     private static List<W.Style> Chain(W.Style style, Dictionary<string, W.Style> byId)
     {
@@ -137,6 +163,13 @@ internal static partial class StyleReader
             {
                 ImmutableArray<TabStop> own = [.. tabs.Elements<W.TabStop>().Select(t => Tab(t.Val?.InnerText, t.Position?.InnerText, t.Leader?.InnerText)).OfType<TabStop>()];
                 props = props with { Tabs = ParagraphFormat.MergeTabs(props.Tabs.IsDefault ? [] : props.Tabs, own) };
+            }
+
+            if (paragraph.GetFirstChild<W.NumberingProperties>() is { } numPr)
+            {
+                var id = numPr.NumberingId?.Val?.Value;
+                var ilvl = numPr.NumberingLevelReference?.Val?.Value;
+                props = props with { List = id is { } n ? new ListItem(n, ilvl ?? -1) : props.List is { } inherited && ilvl is { } l ? inherited with { Level = l } : props.List };
             }
 
             if (paragraph.GetFirstChild<W.Justification>()?.Val?.InnerText is { } jc)
@@ -293,7 +326,7 @@ internal static partial class StyleReader
         _ => null,
     };
 
-    private static string WithoutDeclaration(string xml)
+    public static string WithoutDeclaration(string xml)
     {
         var text = xml.TrimStart('﻿', ' ', '\r', '\n', '\t');
         return text.StartsWith("<?xml", StringComparison.Ordinal) ? text[(text.IndexOf("?>", StringComparison.Ordinal) + 2)..] : text;
@@ -318,7 +351,8 @@ internal static partial class StyleReader
         double Left = 0,
         double Right = 0,
         double First = 0,
-        ImmutableArray<TabStop> Tabs = default)
+        ImmutableArray<TabStop> Tabs = default,
+        ListItem? List = null)
     {
         public static Props Empty { get; } = new(null, null, false, false, null, null, ParagraphAlignment.Left, 0, 0, null, null);
 
@@ -338,6 +372,7 @@ internal static partial class StyleReader
                 RightIndent = Right,
                 FirstLineIndent = First,
                 Tabs = Tabs.IsDefault ? [] : Tabs,
+                List = List,
             };
         }
     }

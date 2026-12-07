@@ -77,9 +77,9 @@ internal sealed record Fragment(Range Whole, Range Open, Range Header, Range Clo
 }
 
 /// <summary>Propiedades modeladas de un párrafo al importarlo.</summary>
-internal sealed record ParagraphSnapshot(string? StyleId, TeXSync.Model.ParagraphAlignment? Alignment, TeXSync.Model.ParagraphFormat Format)
+internal sealed record ParagraphSnapshot(string? StyleId, TeXSync.Model.ParagraphAlignment? Alignment, TeXSync.Model.ParagraphFormat Format, TeXSync.Model.ListItem? List)
 {
-    public static ParagraphSnapshot Empty { get; } = new(null, null, TeXSync.Model.ParagraphFormat.None);
+    public static ParagraphSnapshot Empty { get; } = new(null, null, TeXSync.Model.ParagraphFormat.None, null);
 }
 
 /// <summary>Propiedades modeladas de una tabla al importarla.</summary>

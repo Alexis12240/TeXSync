@@ -92,7 +92,7 @@ internal sealed class DocxReader
         }
 
         var settings = ReadSettings(zip, index);
-        var styles = StyleReader.Read(zip, index);
+        var styles = StyleReader.WithLists(StyleReader.Read(zip, index), NumberingReader.Read(zip, index));
         return document with
         {
             Styles = settings.DefaultTabStop is { } tab ? styles with { DefaultTabStop = tab } : styles,
@@ -380,6 +380,7 @@ internal sealed class DocxReader
         string? styleId = null;
         ParagraphAlignment? alignment = null;
         var format = ParagraphFormat.None;
+        ListItem? list = null;
         Section? section = null;
         var inlines = ImmutableArray.CreateBuilder<Inline>();
 
@@ -394,7 +395,7 @@ internal sealed class DocxReader
             var childStart = Position();
             if (IsWord("pPr") && properties is null && inlines.Count == 0)
             {
-                (styleId, alignment, format, section) = ReadParagraphProperties();
+                (styleId, alignment, format, list, section) = ReadParagraphProperties();
                 properties = childStart..Position();
                 headerEnd = Position();
             }
@@ -410,11 +411,11 @@ internal sealed class DocxReader
         _reader.Read();
         var end = Position();
         MarkFields(inlines);
-        var paragraph = new Paragraph(styleId, inlines.ToImmutable()) { Alignment = alignment, Format = format, Section = section, Wrapper = wrapper };
+        var paragraph = new Paragraph(styleId, inlines.ToImmutable()) { Alignment = alignment, Format = format, List = list, Section = section, Wrapper = wrapper };
         return Register(paragraph, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
-            Snapshot = new ParagraphSnapshot(styleId, alignment, format),
+            Snapshot = new ParagraphSnapshot(styleId, alignment, format, list),
         });
     }
 
@@ -1094,19 +1095,21 @@ internal sealed class DocxReader
         return (page, headers, kind, range, scope);
     }
 
-    private (string? Style, ParagraphAlignment? Alignment, ParagraphFormat Format, Section? Section) ReadParagraphProperties()
+    private (string? Style, ParagraphAlignment? Alignment, ParagraphFormat Format, ListItem? List, Section? Section) ReadParagraphProperties()
     {
         string? style = null;
         ParagraphAlignment? alignment = null;
         var format = ParagraphFormat.None;
         Section? section = null;
         var inTabs = false;
+        var inNumbering = false;
+        int? listId = null, listLevel = null;
         var tabs = ImmutableArray.CreateBuilder<TabStop>();
         var depth = _reader.Depth;
         if (_reader.IsEmptyElement)
         {
             _reader.Read();
-            return (null, null, format, null);
+            return (null, null, format, null, null);
         }
 
         _reader.Read();
@@ -1123,9 +1126,22 @@ internal sealed class DocxReader
                 tabs.Add(tab);
             }
 
+            if (_reader.NodeType == XmlNodeType.Element && _reader.Depth == depth + 2 && inNumbering)
+            {
+                if (IsWord("numId") && Measures.Integer(WordAttribute("val")) is { } id)
+                {
+                    listId = (int)id;
+                }
+                else if (IsWord("ilvl") && Measures.Integer(WordAttribute("val")) is { } level)
+                {
+                    listLevel = (int)level;
+                }
+            }
+
             if (_reader.NodeType == XmlNodeType.Element && _reader.Depth == depth + 1)
             {
                 inTabs = IsWord("tabs");
+                inNumbering = IsWord("numPr");
                 if (IsWord("sectPr") && section is null)
                 {
                     // El salto de sección de este párrafo: lee el elemento entero y deja el lector tras él.
@@ -1164,7 +1180,8 @@ internal sealed class DocxReader
         }
 
         _reader.Read();
-        return (style, alignment, tabs.Count > 0 ? format with { Tabs = tabs.ToImmutable() } : format, section);
+        ListItem? list = listId is { } numbered ? new ListItem(numbered, Math.Clamp(listLevel ?? 0, 0, 8)) : null;
+        return (style, alignment, tabs.Count > 0 ? format with { Tabs = tabs.ToImmutable() } : format, list, section);
     }
 
     private string? WordAttribute(string localName) => _reader.GetAttribute(localName, WordNames.Main);

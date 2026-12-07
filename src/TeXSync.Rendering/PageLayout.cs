@@ -43,10 +43,52 @@ internal sealed class PageLayout
     private readonly Document _document;
     private readonly LayoutCache _cache;
 
+    /// <summary>Número o viñeta de cada párrafo de lista del cuerpo (también en tablas), por identidad.</summary>
+    private readonly Dictionary<Paragraph, (string Text, ListLevel Level)> _labels = new(ReferenceEqualityComparer.Instance);
+
     private PageLayout(Document document, LayoutCache cache)
     {
         _document = document;
         _cache = cache;
+        if (!document.Styles.Lists.IsEmpty)
+        {
+            Count(document.Blocks, new ListCounter(document.Styles));
+        }
+    }
+
+    /// <summary>Numera los párrafos de lista en el orden del documento, entrando en las celdas de las tablas.</summary>
+    private void Count(ImmutableArray<Block> blocks, ListCounter counter)
+    {
+        foreach (var block in blocks)
+        {
+            if (block is Paragraph paragraph && counter.Next(paragraph) is { } label)
+            {
+                _labels[paragraph] = label;
+            }
+            else if (block is Table table)
+            {
+                foreach (var cell in table.Rows.SelectMany(r => r.Cells))
+                {
+                    Count(cell.Blocks, counter);
+                }
+            }
+        }
+    }
+
+    /// <summary>Números de lista que salen en un bloque: si cambian, el bloque se vuelve a maquetar.</summary>
+    private string? LabelsOf(Block block)
+    {
+        if (_labels.Count == 0)
+        {
+            return null;
+        }
+
+        return block switch
+        {
+            Paragraph paragraph => _labels.TryGetValue(paragraph, out var label) ? label.Text : null,
+            Table table => string.Join('\u0001', table.Rows.SelectMany(r => r.Cells).SelectMany(c => c.Blocks).Select(LabelsOf)),
+            _ => null,
+        };
     }
 
     public static ImmutableArray<LaidOutPage> Paginate(Document document, LayoutCache? cache = null) =>
@@ -408,7 +450,8 @@ internal sealed class PageLayout
     private IReadOnlyList<Chunk> LayoutBlock(Block block, double width)
     {
         // Los encabezados y pies se maquetan por página: sus campos cambian de una a otra.
-        if (_fields is null && _cache.Find(block, width, _document) is { } cached)
+        var labels = LabelsOf(block);
+        if (_fields is null && _cache.Find(block, width, _document, labels) is { } cached)
         {
             return cached;
         }
@@ -430,7 +473,7 @@ internal sealed class PageLayout
 
         if (_fields is null)
         {
-            _cache.Store(block, width, _document, chunks);
+            _cache.Store(block, width, _document, labels, chunks);
         }
 
         return chunks;
@@ -454,6 +497,11 @@ internal sealed class PageLayout
         {
             Band = band is null ? null : height => band(chunks.Skip(first).Sum(c => c.Height), height),
         };
+        if (_labels.TryGetValue(paragraph, out var label))
+        {
+            text.SetLabel(label.Text, label.Level);
+        }
+
         var floating = ImmutableArray.CreateBuilder<Floating>();
         for (var i = 0; i < paragraph.Inlines.Length; i++)
         {
@@ -816,6 +864,47 @@ internal sealed class PageLayout
             AppendObject(0, line, box => new EquationPrimitive(formula, box, _size, Math.Max((box.Width - size.Width) / 2, 0), air, inline), ascent + air);
         }
 
+        /// <summary>Número o viñeta de lista ya maquetado; va delante de la primera línea, fuera del texto.</summary>
+        private (TextLayout Layout, ListSuffix Suffix, ParagraphAlignment Alignment)? _label;
+
+        /// <summary>
+        /// Pone el número o la viñeta de lista del párrafo. Se dibuja en la sangría de primera línea y el texto
+        /// empieza tras él en la tabulación siguiente (o tras un espacio), como en Word. No forma parte del texto:
+        /// el cursor no puede ponerse en él.
+        /// </summary>
+        public void SetLabel(string text, ListLevel level)
+        {
+            var family = level.Font is { } font ? new FontFamily(font) : _family;
+            var typeface = Typeface(family, style.Bold || level.Bold, style.Italic);
+            _label = (new TextLayout(text, typeface, _size, _foreground), level.Suffix, level.Alignment);
+        }
+
+        /// <summary>Borde izquierdo del número: empieza, se centra o termina en la sangría de primera línea.</summary>
+        private double LabelLeft(double start) => _label switch
+        {
+            { Alignment: ParagraphAlignment.Right } label => start - label.Layout.WidthIncludingTrailingWhitespace,
+            { Alignment: ParagraphAlignment.Center } label => start - (label.Layout.WidthIncludingTrailingWhitespace / 2),
+            _ => start,
+        };
+
+        /// <summary>Lo que el número o la viñeta empuja el comienzo de la primera línea.</summary>
+        private double LabelAdvance()
+        {
+            if (_label is not { } label)
+            {
+                return 0;
+            }
+
+            var start = _left + _first;
+            var end = LabelLeft(start) + label.Layout.WidthIncludingTrailingWhitespace;
+            return label.Suffix switch
+            {
+                ListSuffix.Tab => NextStop(end).Position - start,
+                ListSuffix.Space => end - start + (_size * 0.25),
+                _ => end - start,
+            };
+        }
+
         /// <summary>Añade un objeto que ocupa <paramref name="length"/> caracteres del párrafo y se dibuja con <paramref name="draw"/>.</summary>
         public void AppendObject(int length, Size size, Func<Rect, Primitive> draw, double? ascent = null)
         {
@@ -868,7 +957,7 @@ internal sealed class PageLayout
         {
             var text = _text.ToString();
             ImmutableArray<(int Position, int Length)> objects = [.. _objects.Select(o => (o.Position, o.Length))];
-            if (Band is null && _first == 0)
+            if (Band is null && _first == 0 && _label is null)
             {
                 foreach (var line in Layout(text, 0, _body, _left).TextLines)
                 {
@@ -893,7 +982,8 @@ internal sealed class PageLayout
             var estimate = double.IsNaN(LineHeight()) ? _size * 1.2 : LineHeight();
             for (var guard = 0; guard < 100_000; guard++)
             {
-                var (left, boxWidth) = first ? (_left + _first, Math.Max(_body - _first, 1)) : (_left, _body);
+                var advance = first ? LabelAdvance() : 0;
+                var (left, boxWidth) = first ? (_left + _first + advance, Math.Max(_body - _first - advance, 1)) : (_left, _body);
                 if (Band is not null)
                 {
                     var band = Band(estimate);
@@ -921,7 +1011,7 @@ internal sealed class PageLayout
                 }
 
                 var line = lines[0];
-                AddLine(chunks, line, offset, left, boxWidth, objects);
+                AddLine(chunks, line, offset, left, boxWidth, objects, first ? left - advance : null);
                 offset += line.Length;
                 estimate = line.Height;
                 first = false;
@@ -936,7 +1026,8 @@ internal sealed class PageLayout
         /// Añade una línea maquetada a partir de <paramref name="offset"/> del texto acumulado, con las imágenes
         /// en línea que caen en ella apoyadas en su línea base.
         /// </summary>
-        private void AddLine(List<Chunk> chunks, TextLine line, int offset, double left, double boxWidth, ImmutableArray<(int Position, int Length)> objects)
+        /// <param name="label">Dónde va el número o la viñeta de lista, si esta es la primera línea.</param>
+        private void AddLine(List<Chunk> chunks, TextLine line, int offset, double left, double boxWidth, ImmutableArray<(int Position, int Length)> objects, double? label = null)
         {
             // La línea ya lleva su desplazamiento por alineación (Start): se dibuja desde el borde de la caja.
             var start = offset + line.FirstTextSourceIndex;
@@ -962,6 +1053,12 @@ internal sealed class PageLayout
                     var fill = leader switch { TabLeader.Hyphen => '-', TabLeader.Underscore => '_', TabLeader.MiddleDot => '·', _ => '.' };
                     items.Add(new LeaderPrimitive(new Rect(left + x, 0, tab, line.Baseline), fill, properties.Typeface, properties.FontRenderingEmSize, properties.ForegroundBrush ?? _foreground));
                 }
+            }
+
+            if (label is { } at && _label is { } mark)
+            {
+                var layout = mark.Layout;
+                items.Add(new LabelPrimitive(new Rect(LabelLeft(at), line.Baseline - layout.Baseline, layout.WidthIncludingTrailingWhitespace, layout.Height), layout));
             }
 
             chunks.Add(new Chunk(line.Height, items.ToImmutable(), [], BreakAfter: breakAfter));
@@ -1190,15 +1287,16 @@ internal sealed class LayoutCache
     private readonly Dictionary<string, Bitmap?> _bitmaps = new(StringComparer.Ordinal);
     private ResourceSet? _resources;
 
-    private sealed record Entry(double Width, StyleSheet Styles, IReadOnlyList<PageLayout.Chunk> Chunks);
+    private sealed record Entry(double Width, StyleSheet Styles, string? Labels, IReadOnlyList<PageLayout.Chunk> Chunks);
 
-    public IReadOnlyList<PageLayout.Chunk>? Find(Block block, double width, Document document) =>
-        _blocks.TryGetValue(block, out var entry) && entry.Width == width && ReferenceEquals(entry.Styles, document.Styles)
+    /// <param name="labels">Números de lista que salen en el bloque: dependen de los párrafos anteriores.</param>
+    public IReadOnlyList<PageLayout.Chunk>? Find(Block block, double width, Document document, string? labels) =>
+        _blocks.TryGetValue(block, out var entry) && entry.Width == width && ReferenceEquals(entry.Styles, document.Styles) && entry.Labels == labels
             ? entry.Chunks
             : null;
 
-    public void Store(Block block, double width, Document document, IReadOnlyList<PageLayout.Chunk> chunks) =>
-        _blocks.AddOrUpdate(block, new Entry(width, document.Styles, chunks));
+    public void Store(Block block, double width, Document document, string? labels, IReadOnlyList<PageLayout.Chunk> chunks) =>
+        _blocks.AddOrUpdate(block, new Entry(width, document.Styles, labels, chunks));
 
     public Bitmap? Bitmap(Document document, string resourceId)
     {

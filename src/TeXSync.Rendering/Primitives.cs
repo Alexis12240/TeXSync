@@ -203,6 +203,16 @@ internal sealed record LeaderPrimitive(Rect Box, char Fill, Typeface Typeface, d
     }
 }
 
+/// <summary>Número o viñeta de un párrafo de lista, delante de su primera línea. No es texto editable.</summary>
+internal sealed record LabelPrimitive(Rect Box, TextLayout Layout) : Primitive
+{
+    public override Rect Bounds => Box;
+
+    public override Primitive Offset(Vector by) => this with { Box = Box.Translate(by) };
+
+    public override void Draw(DrawingContext context) => Layout.Draw(context, Box.TopLeft);
+}
+
 /// <summary>Borde de tabla o celda.</summary>
 internal sealed record LinePrimitive(Point From, Point To, Border Border) : Primitive
 {

@@ -92,6 +92,9 @@ public sealed record Paragraph(string? StyleId, ImmutableArray<Inline> Inlines) 
     /// <summary>Espaciado y sangría directos; <see cref="ParagraphFormat.None"/> usa los del estilo.</summary>
     public ParagraphFormat Format { get; init; } = ParagraphFormat.None;
 
+    /// <summary>Lista y nivel propios; <c>null</c> usa los del estilo y <see cref="ListItem.None"/> los quita.</summary>
+    public ListItem? List { get; init; }
+
     /// <summary>Sección que termina en este párrafo; <c>null</c> si no hay salto de sección.</summary>
     public Section? Section { get; init; }
 
@@ -101,7 +104,8 @@ public sealed record Paragraph(string? StyleId, ImmutableArray<Inline> Inlines) 
     {
         get
         {
-            var hash = new Fnv64().Add("p").Add(StyleId).Add(Alignment is { } a ? (ulong)a + 1 : 0).Add(Format == ParagraphFormat.None ? 0 : Format.Fingerprint).Add(Section?.Fingerprint ?? 0);
+            var hash = new Fnv64().Add("p").Add(StyleId).Add(Alignment is { } a ? (ulong)a + 1 : 0).Add(Format == ParagraphFormat.None ? 0 : Format.Fingerprint)
+                .Add(List is { } item ? ((ulong)(uint)item.List << 8) | (uint)item.Level + 1 : 0).Add(Section?.Fingerprint ?? 0);
             foreach (var inline in Inlines)
             {
                 hash = hash.Add(inline.Fingerprint);

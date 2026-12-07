@@ -226,6 +226,55 @@ public static class CorpusGenerator
         return stream.ToArray();
     }
 
+    /// <summary>
+    /// Listas como las guarda Word (<c>numbering.xml</c>): viñetas de Symbol, Courier New y Wingdings, numeración
+    /// de varios niveles, una lista que se reinicia con <c>w:startOverride</c> y tabulaciones con relleno.
+    /// </summary>
+    public static byte[] Lists()
+    {
+        const string W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        static string Level(int ilvl, string format, string text, string? font = null) =>
+            $"<w:lvl w:ilvl=\"{ilvl}\"><w:start w:val=\"1\"/><w:numFmt w:val=\"{format}\"/><w:lvlText w:val=\"{text}\"/><w:lvlJc w:val=\"left\"/>" +
+            $"<w:pPr><w:ind w:left=\"{720 * (ilvl + 1)}\" w:hanging=\"360\"/></w:pPr>" +
+            (font is null ? string.Empty : $"<w:rPr><w:rFonts w:ascii=\"{font}\" w:hAnsi=\"{font}\" w:hint=\"default\"/></w:rPr>") + "</w:lvl>";
+        static string Item(int num, int ilvl, string text) =>
+            $"<w:p><w:pPr><w:pStyle w:val=\"ListParagraph\"/><w:numPr><w:ilvl w:val=\"{ilvl}\"/><w:numId w:val=\"{num}\"/></w:numPr></w:pPr><w:r><w:t xml:space=\"preserve\">{text}</w:t></w:r></w:p>";
+        static string Para(string text) => $"<w:p><w:r><w:t xml:space=\"preserve\">{text}</w:t></w:r></w:p>";
+
+        var numbering =
+            $"<w:numbering xmlns:w=\"{W}\">" +
+            "<w:abstractNum w:abstractNumId=\"0\"><w:multiLevelType w:val=\"hybridMultilevel\"/>" +
+            Level(0, "bullet", "", "Symbol") + Level(1, "bullet", "o", "Courier New") + Level(2, "bullet", "", "Wingdings") + "</w:abstractNum>" +
+            "<w:abstractNum w:abstractNumId=\"1\"><w:multiLevelType w:val=\"multilevel\"/>" +
+            Level(0, "decimal", "%1.") + Level(1, "lowerLetter", "%2)") + Level(2, "lowerRoman", "%3.") + "</w:abstractNum>" +
+            "<w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num>" +
+            "<w:num w:numId=\"2\"><w:abstractNumId w:val=\"1\"/></w:num>" +
+            "<w:num w:numId=\"3\"><w:abstractNumId w:val=\"1\"/><w:lvlOverride w:ilvl=\"0\"><w:startOverride w:val=\"1\"/></w:lvlOverride></w:num>" +
+            "</w:numbering>";
+        var xml =
+            $"<w:document xmlns:w=\"{W}\"><w:body>" +
+            Para("Componentes del sistema:") +
+            Item(1, 0, "Motor de corriente continua") + Item(1, 1, "Escobillas") + Item(1, 2, "Carbón") + Item(1, 0, "Sensor de velocidad") +
+            Para("Procedimiento:") +
+            Item(2, 0, "Medir la respuesta al escalón") + Item(2, 1, "Con carga") + Item(2, 1, "Sin carga") + Item(2, 0, "Ajustar las ganancias") +
+            Para("Se sigue numerando tras un párrafo normal:") + Item(2, 0, "Validar en lazo cerrado") +
+            Para("Una lista nueva empieza otra vez en 1:") + Item(3, 0, "Primer paso") + Item(3, 2, "Detalle") + Item(3, 0, "Segundo paso") +
+            "<w:p><w:pPr><w:tabs><w:tab w:val=\"right\" w:leader=\"dot\" w:pos=\"9350\"/></w:tabs></w:pPr><w:r><w:t>Resultados</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>12</w:t></w:r></w:p>" +
+            "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr>" +
+            "</w:body></w:document>";
+
+        using var stream = new MemoryStream();
+        using (var doc = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+        {
+            var main = doc.AddMainDocumentPart();
+            AddStyles(main);
+            main.AddNewPart<NumberingDefinitionsPart>().Numbering = new Numbering(numbering);
+            main.Document = new Document(xml);
+        }
+
+        return stream.ToArray();
+    }
+
     public static byte[] LongDocument(int pages, int seed = 7)
     {
         var random = new Random(seed);

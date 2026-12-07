@@ -266,7 +266,7 @@ internal sealed class DocxWriter
         var (fragment, copy) = Claim(paragraph);
         var selfClosing = WriteOpenTag(fragment, copy, "p");
         var before = fragment?.Snapshot as ParagraphSnapshot ?? ParagraphSnapshot.Empty;
-        var after = new ParagraphSnapshot(paragraph.StyleId, paragraph.Alignment, paragraph.Format);
+        var after = new ParagraphSnapshot(paragraph.StyleId, paragraph.Alignment, paragraph.Format, paragraph.List);
 
         // El salto de sección viaja con la marca de párrafo: si el párrafo ya no es el que lo tenía (al partirlo
         // o unirlo), se quita de su w:pPr o se copia el w:sectPr original.
@@ -722,6 +722,13 @@ internal sealed class DocxWriter
                 _ => null,
             };
             Set(properties, "jc", value is null ? null : Val("jc", value), WordNames.ParagraphPropertyOrder);
+        }
+
+        if (before.List != after.List)
+        {
+            Set(properties, "numPr", after.List is { } item
+                ? new XElement(Ns + "numPr", Val("ilvl", item.Level.ToString(System.Globalization.CultureInfo.InvariantCulture)), Val("numId", item.List.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                : null, WordNames.ParagraphPropertyOrder);
         }
 
         ApplySpacing(properties, before.Format, after.Format);

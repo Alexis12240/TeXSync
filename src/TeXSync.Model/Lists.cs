@@ -1,0 +1,199 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Text;
+
+namespace TeXSync.Model;
+
+/// <summary>Cómo se escribe el número de un nivel de lista.</summary>
+public enum NumberFormat
+{
+    /// <summary>Sin número: el texto del nivel se muestra tal cual (una viñeta).</summary>
+    Bullet,
+
+    /// <summary>1, 2, 3...</summary>
+    Arabic,
+
+    /// <summary>Decimal con cero delante hasta el 9 (01, 02...).</summary>
+    DecimalZero,
+    LowerLetter,
+    UpperLetter,
+    LowerRoman,
+    UpperRoman,
+
+    /// <summary>El nivel no muestra nada.</summary>
+    None,
+}
+
+/// <summary>Lo que separa el número del texto del párrafo.</summary>
+public enum ListSuffix
+{
+    Tab,
+    Space,
+    Nothing,
+}
+
+/// <summary>
+/// Un nivel de una lista. <see cref="Text"/> es el patrón del número, con <c>%1</c>...<c>%9</c> en lugar del
+/// contador de cada nivel (<c>"%1."</c>, <c>"%1.%2"</c>), o la viñeta.
+/// </summary>
+/// <param name="Format">Formato del contador de este nivel.</param>
+/// <param name="Text">Patrón del número o viñeta.</param>
+/// <param name="Start">Primer valor del contador.</param>
+public sealed record ListLevel(NumberFormat Format, string Text, int Start = 1)
+{
+    /// <summary>Sangría izquierda del párrafo en este nivel, en puntos; <c>null</c> deja la del estilo.</summary>
+    public double? LeftIndent { get; init; }
+
+    /// <summary>Sangría de primera línea en este nivel (negativa = francesa), en puntos.</summary>
+    public double? FirstLineIndent { get; init; }
+
+    /// <summary>Tipo de letra del número o la viñeta; <c>null</c> usa la del párrafo.</summary>
+    public string? Font { get; init; }
+
+    /// <summary>Número o viñeta en negrita.</summary>
+    public bool Bold { get; init; }
+
+    public ListSuffix Suffix { get; init; } = ListSuffix.Tab;
+
+    /// <summary>Alineación del número respecto a la sangría de primera línea (<c>w:lvlJc</c>).</summary>
+    public ParagraphAlignment Alignment { get; init; } = ParagraphAlignment.Left;
+
+    /// <summary>Estilo de párrafo enlazado a este nivel (listas de títulos numerados).</summary>
+    public string? StyleId { get; init; }
+
+    /// <summary>Numeración legal: los contadores de los niveles superiores salen en decimal.</summary>
+    public bool Legal { get; init; }
+}
+
+/// <summary>
+/// Una lista (<c>w:num</c> en Word) con sus niveles ya resueltos. Las listas con la misma
+/// <see cref="Sequence"/> comparten la cuenta: siguen numerando donde la otra se quedó.
+/// </summary>
+public sealed record ListDefinition(int Sequence, ImmutableArray<ListLevel> Levels)
+{
+    public ListLevel? Level(int level) => level >= 0 && level < Levels.Length ? Levels[level] : null;
+}
+
+/// <summary>Pertenencia de un párrafo a una lista. <see cref="List"/> = 0 quita la del estilo.</summary>
+public readonly record struct ListItem(int List, int Level)
+{
+    /// <summary>Sin lista, aunque el estilo tenga una.</summary>
+    public static ListItem None { get; } = new(0, 0);
+}
+
+/// <summary>
+/// Cuenta los elementos de lista en el orden del documento y da el número o viñeta de cada uno, como Word:
+/// un elemento reinicia los niveles inferiores al suyo.
+/// </summary>
+public sealed class ListCounter(StyleSheet styles)
+{
+    private readonly Dictionary<int, int[]> _counters = [];
+
+    /// <summary>
+    /// Número o viñeta del párrafo y su nivel, o <c>null</c> si no está en una lista. Hay que llamarlo con
+    /// todos los párrafos en orden.
+    /// </summary>
+    public (string Label, ListLevel Level)? Next(Paragraph paragraph)
+    {
+        if (styles.ListOf(paragraph) is not { } item || styles.Lists.GetValueOrDefault(item.List) is not { } list
+            || list.Level(item.Level) is not { } level)
+        {
+            return null;
+        }
+
+        if (!_counters.TryGetValue(list.Sequence, out var counts))
+        {
+            counts = new int[9];
+            for (var i = 0; i < counts.Length; i++)
+            {
+                counts[i] = (list.Level(i)?.Start ?? 1) - 1;
+            }
+
+            _counters[list.Sequence] = counts;
+        }
+
+        var at = Math.Clamp(item.Level, 0, 8);
+        counts[at]++;
+        for (var i = at + 1; i < counts.Length; i++)
+        {
+            counts[i] = (list.Level(i)?.Start ?? 1) - 1;
+        }
+
+        return (Label(list, level, counts), level);
+    }
+
+    private static string Label(ListDefinition list, ListLevel level, int[] counts)
+    {
+        if (level.Format == NumberFormat.None)
+        {
+            return string.Empty;
+        }
+
+        var text = new StringBuilder();
+        for (var i = 0; i < level.Text.Length; i++)
+        {
+            if (level.Text[i] == '%' && i + 1 < level.Text.Length && level.Text[i + 1] is >= '1' and <= '9')
+            {
+                var n = level.Text[i + 1] - '1';
+                var format = list.Level(n)?.Format ?? NumberFormat.Arabic;
+                text.Append(Format(level.Legal && format is not NumberFormat.Bullet ? NumberFormat.Arabic : format, Math.Max(counts[n], 0)));
+                i++;
+            }
+            else
+            {
+                text.Append(level.Text[i]);
+            }
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>Un contador escrito en el formato dado.</summary>
+    public static string Format(NumberFormat format, int value) => format switch
+    {
+        NumberFormat.DecimalZero => value.ToString("00", CultureInfo.InvariantCulture),
+        NumberFormat.LowerLetter => Letters(value).ToLowerInvariant(),
+        NumberFormat.UpperLetter => Letters(value),
+        NumberFormat.LowerRoman => Roman(value).ToLowerInvariant(),
+        NumberFormat.UpperRoman => Roman(value),
+        NumberFormat.Bullet or NumberFormat.None => string.Empty,
+        _ => value.ToString(CultureInfo.InvariantCulture),
+    };
+
+    /// <summary>A..Z, luego AA..ZZ, AAA... como Word.</summary>
+    private static string Letters(int value)
+    {
+        if (value <= 0)
+        {
+            return string.Empty;
+        }
+
+        var letter = (char)('A' + ((value - 1) % 26));
+        return new string(letter, ((value - 1) / 26) + 1);
+    }
+
+    private static string Roman(int value)
+    {
+        if (value is <= 0 or >= 4000)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        ReadOnlySpan<(int Value, string Text)> numerals =
+        [
+            (1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"),
+            (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I"),
+        ];
+        var text = new StringBuilder();
+        foreach (var (amount, numeral) in numerals)
+        {
+            while (value >= amount)
+            {
+                text.Append(numeral);
+                value -= amount;
+            }
+        }
+
+        return text.ToString();
+    }
+}
