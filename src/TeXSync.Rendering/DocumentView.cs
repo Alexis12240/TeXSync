@@ -1,77 +1,471 @@
-using System.Collections.Immutable;
+using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
+using Avalonia.Threading;
 using TeXSync.Model;
 
 namespace TeXSync.Rendering;
 
 /// <summary>
-/// Muestra un documento como páginas de papel a tamaño real, una debajo de otra. Solo se crean los controles
-/// de las páginas visibles, así que un documento de mil páginas se desplaza con fluidez.
+/// Muestra un documento como páginas de papel a tamaño real y permite editarlo sobre ellas: cursor, selección
+/// con ratón y teclado, escritura, deshacer y rehacer, formato rápido y mover o redimensionar imágenes. Solo se
+/// crean los controles de las páginas visibles, así que un documento de mil páginas se desplaza con fluidez.
 /// </summary>
 public sealed class DocumentView : UserControl
 {
     private static readonly BoxShadows PaperShadow = BoxShadows.Parse("0 2 8 0 #40000000");
 
     private readonly ItemsControl _pages;
-    private Document? _document;
+    private readonly ObservableCollection<PageSlot> _slots = [];
+    private readonly DispatcherTimer _blink;
+    private DocumentEditor? _editor;
+    private bool _caretOn = true;
+    private bool _pressed;
 
     public DocumentView()
     {
         _pages = new ItemsControl
         {
+            ItemsSource = _slots,
             ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel { Margin = new Thickness(0, 24) }),
-            ItemTemplate = new FuncDataTemplate<LaidOutPage>((page, _) => new Avalonia.Controls.Border
+            ItemTemplate = new FuncDataTemplate<PageSlot>((slot, _) => new Avalonia.Controls.Border
             {
                 Margin = new Thickness(0, 0, 0, 24),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 BoxShadow = PaperShadow,
-                Child = new PageView(page),
+                Child = new PageView(this, slot),
             }),
         };
         Background = new SolidColorBrush(Color.FromRgb(0xE8, 0xE8, 0xEC));
-        Content = new ScrollViewer { Content = _pages, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
+        Content = new ScrollViewer { Content = _pages, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Focusable = true;
+        Cursor = new Cursor(StandardCursorType.Ibeam);
+
+        _blink = new DispatcherTimer(TimeSpan.FromMilliseconds(530), DispatcherPriority.Background, (_, _) =>
+        {
+            _caretOn = !_caretOn;
+            InvalidateCaretPage();
+        });
+
+        AddHandler(PointerPressedEvent, OnPress, RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(PointerMovedEvent, OnMove, RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(PointerReleasedEvent, OnRelease, RoutingStrategies.Bubble, handledEventsToo: true);
     }
 
-    /// <summary>Documento mostrado. Al asignarlo se vuelve a paginar.</summary>
+    /// <summary>Documento mostrado. Al asignarlo se vuelve a paginar y se reinicia el historial.</summary>
     public Document? Document
     {
-        get => _document;
+        get => _editor?.Document;
         set
         {
-            _document = value;
-            var pages = value is null ? [] : PageLayout.Paginate(value);
-            PageCount = pages.Length;
-            _pages.ItemsSource = pages;
+            if (_editor is not null)
+            {
+                _editor.DocumentChanged -= OnDocumentChanged;
+                _editor.SelectionChanged -= OnSelectionChanged;
+            }
+
+            _editor = value is null ? null : new DocumentEditor(value);
+            if (_editor is not null)
+            {
+                _editor.DocumentChanged += OnDocumentChanged;
+                _editor.SelectionChanged += OnSelectionChanged;
+            }
+
+            _slots.Clear();
+            SyncPages();
+            RestartBlink();
         }
     }
 
     /// <summary>Número de páginas del documento mostrado.</summary>
-    public int PageCount { get; private set; }
+    public int PageCount => _editor?.Pages.Length ?? 0;
+
+    public bool CanUndo => _editor?.CanUndo ?? false;
+
+    public bool CanRedo => _editor?.CanRedo ?? false;
+
+    /// <summary>Se produce tras cada edición (escribir, borrar, deshacer, mover una imagen...).</summary>
+    public event EventHandler? DocumentChanged;
+
+    public void Undo() => _editor?.Undo();
+
+    public void Redo() => _editor?.Redo();
+
+    /// <summary>Activa o desactiva un formato en la selección.</summary>
+    public void ToggleFormat(FormatToggle format) => _editor?.ToggleFormat(format);
+
+    internal DocumentEditor? Editor => _editor;
+
+    internal bool CaretVisible => _caretOn && IsFocused;
+
+    protected override void OnGotFocus(FocusChangedEventArgs e)
+    {
+        base.OnGotFocus(e);
+        RestartBlink();
+    }
+
+    protected override void OnLostFocus(FocusChangedEventArgs e)
+    {
+        base.OnLostFocus(e);
+        _blink.Stop();
+        InvalidateCaretPage();
+    }
+
+    protected override void OnTextInput(TextInputEventArgs e)
+    {
+        base.OnTextInput(e);
+        if (_editor is null || string.IsNullOrEmpty(e.Text) || e.Text.Any(char.IsControl))
+        {
+            return;
+        }
+
+        _editor.Type(e.Text);
+        e.Handled = true;
+        RevealCaret();
+    }
+
+    protected override async void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (_editor is not { } editor)
+        {
+            return;
+        }
+
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        var command = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+        e.Handled = true;
+        switch (e.Key)
+        {
+            case Key.Left or Key.Right:
+                editor.MoveHorizontal(e.Key == Key.Left ? -1 : 1, shift, word: command);
+                break;
+            case Key.Up or Key.Down:
+                editor.MoveVertical(e.Key == Key.Up ? -1 : 1, shift);
+                break;
+            case Key.Home or Key.End when command:
+                editor.MoveToDocumentEdge(e.Key == Key.End, shift);
+                break;
+            case Key.Home or Key.End:
+                editor.MoveToLineEdge(e.Key == Key.End, shift);
+                break;
+            case Key.Back:
+                editor.Backspace();
+                break;
+            case Key.Delete:
+                editor.DeleteForward();
+                break;
+            case Key.Enter:
+                editor.Enter();
+                break;
+            case Key.Tab when !command:
+                editor.Type("\t");
+                break;
+            case Key.Z when command && shift:
+            case Key.Y when command:
+                editor.Redo();
+                break;
+            case Key.Z when command:
+                editor.Undo();
+                break;
+            case Key.A when command:
+                editor.SelectAll();
+                break;
+            case Key.B when command:
+                editor.ToggleFormat(FormatToggle.Bold);
+                break;
+            case Key.I when command:
+                editor.ToggleFormat(FormatToggle.Italic);
+                break;
+            case Key.U when command:
+                editor.ToggleFormat(FormatToggle.Underline);
+                break;
+            case Key.C or Key.X when command:
+                if (editor.HasSelection && TopLevel.GetTopLevel(this)?.Clipboard is { } target)
+                {
+                    await target.SetTextAsync(editor.SelectedText());
+                    if (e.Key == Key.X)
+                    {
+                        editor.DeleteForward();
+                    }
+                }
+
+                break;
+            case Key.V when command:
+                if (TopLevel.GetTopLevel(this)?.Clipboard is { } source && await source.TryGetTextAsync() is { Length: > 0 } text)
+                {
+                    editor.Type(text);
+                }
+
+                break;
+            default:
+                e.Handled = false;
+                return;
+        }
+
+        RevealCaret();
+    }
+
+    private void OnPress(object? sender, PointerPressedEventArgs e)
+    {
+        if (_editor is null || PageUnder(e) is not ({ } view, var point))
+        {
+            return;
+        }
+
+        Focus();
+        var properties = e.GetCurrentPoint(this).Properties;
+        if (!properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        _editor.Press(view.Slot.Index, point, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+        _pressed = true;
+        e.Pointer.Capture(this);
+        RestartBlink();
+        e.Handled = true;
+    }
+
+    private void OnMove(object? sender, PointerEventArgs e)
+    {
+        if (_editor is null || PageUnder(e) is not ({ } view, var point))
+        {
+            return;
+        }
+
+        if (_pressed)
+        {
+            _editor.Drag(view.Slot.Index, point);
+            return;
+        }
+
+        Cursor = _editor.HandleAt(view.Slot.Index, point) switch
+        {
+            ImageHandle.TopLeft or ImageHandle.BottomRight => new Cursor(StandardCursorType.TopLeftCorner),
+            ImageHandle.TopRight or ImageHandle.BottomLeft => new Cursor(StandardCursorType.TopRightCorner),
+            ImageHandle.Body => new Cursor(StandardCursorType.SizeAll),
+            _ => new Cursor(StandardCursorType.Ibeam),
+        };
+    }
+
+    private void OnRelease(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_pressed)
+        {
+            _pressed = false;
+            _editor?.Release();
+            e.Pointer.Capture(null);
+        }
+    }
+
+    /// <summary>Página bajo el puntero (o la más cercana en vertical, al arrastrar fuera de ellas) y el punto en ella.</summary>
+    private (PageView? View, Point Point) PageUnder(PointerEventArgs e)
+    {
+        PageView? nearest = null;
+        var point = default(Point);
+        var distance = double.MaxValue;
+        foreach (var container in _pages.GetRealizedContainers())
+        {
+            if (container is ContentPresenter { Child: Avalonia.Controls.Border { Child: PageView view } })
+            {
+                var p = e.GetPosition(view);
+                var d = p.Y < 0 ? -p.Y : p.Y > view.Bounds.Height ? p.Y - view.Bounds.Height : 0;
+                if (d < distance)
+                {
+                    (nearest, point, distance) = (view, p, d);
+                }
+            }
+        }
+
+        return (nearest, point);
+    }
+
+    private void OnDocumentChanged(object? sender, EventArgs e)
+    {
+        SyncPages();
+        DocumentChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnSelectionChanged(object? sender, EventArgs e)
+    {
+        RestartBlink();
+        foreach (var slot in _slots)
+        {
+            slot.RaiseChanged();
+        }
+    }
+
+    /// <summary>Actualiza las páginas sin recrear los controles: cada hoja conserva su sitio en el desplazamiento.</summary>
+    private void SyncPages()
+    {
+        var pages = _editor?.Pages ?? [];
+        for (var i = 0; i < pages.Length; i++)
+        {
+            if (i < _slots.Count)
+            {
+                _slots[i].Page = pages[i];
+            }
+            else
+            {
+                _slots.Add(new PageSlot(i, pages[i]));
+            }
+        }
+
+        while (_slots.Count > pages.Length)
+        {
+            _slots.RemoveAt(_slots.Count - 1);
+        }
+    }
+
+    private void RestartBlink()
+    {
+        _caretOn = true;
+        _blink.Stop();
+        if (_editor is not null)
+        {
+            _blink.Start();
+        }
+
+        InvalidateCaretPage();
+    }
+
+    private void InvalidateCaretPage()
+    {
+        if (_editor?.CaretBox() is (var page, _) && page < _slots.Count)
+        {
+            _slots[page].RaiseChanged();
+        }
+    }
+
+    /// <summary>Desplaza la vista para que se vea el cursor tras una acción del teclado.</summary>
+    private void RevealCaret()
+    {
+        if (_editor?.CaretBox() is not (var page, var box))
+        {
+            return;
+        }
+
+        _pages.ScrollIntoView(page);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_pages.ContainerFromIndex(page) is ContentPresenter { Child: Avalonia.Controls.Border { Child: PageView view } })
+            {
+                view.BringIntoView(box.Inflate(new Thickness(0, 24)));
+            }
+        }, DispatcherPriority.Loaded);
+    }
 }
 
-/// <summary>Una hoja: fondo blanco del tamaño de la página y lo que la maquetación colocó en ella.</summary>
+/// <summary>Hueco estable de una página en la lista: su control se reutiliza aunque cambie su contenido.</summary>
+internal sealed class PageSlot(int index, LaidOutPage page)
+{
+    private LaidOutPage _page = page;
+
+    public int Index { get; } = index;
+
+    public LaidOutPage Page
+    {
+        get => _page;
+        set
+        {
+            if (!ReferenceEquals(_page, value))
+            {
+                _page = value;
+                RaiseChanged();
+            }
+        }
+    }
+
+    public event EventHandler? Changed;
+
+    public void RaiseChanged() => Changed?.Invoke(this, EventArgs.Empty);
+}
+
+/// <summary>Una hoja: fondo blanco, lo que la maquetación colocó en ella, la selección, el cursor y las asas.</summary>
 internal sealed class PageView : Control
 {
-    private readonly LaidOutPage _page;
+    private static readonly IBrush SelectionBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x55, 0x33, 0x88, 0xFF));
+    private static readonly IPen ImageOutline = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(0x33, 0x88, 0xFF)), 1);
 
-    public PageView(LaidOutPage page)
+    private readonly DocumentView _owner;
+
+    public PageView(DocumentView owner, PageSlot slot)
     {
-        _page = page;
-        Width = page.Size.Width;
-        Height = page.Size.Height;
+        _owner = owner;
+        Slot = slot;
         ClipToBounds = true;
+        Resize();
+    }
+
+    public PageSlot Slot { get; }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        Slot.Changed += OnSlotChanged;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        Slot.Changed -= OnSlotChanged;
     }
 
     public override void Render(DrawingContext context)
     {
-        context.FillRectangle(Brushes.White, new Rect(_page.Size));
-        foreach (var item in _page.Items)
+        var page = Slot.Page;
+        context.FillRectangle(Brushes.White, new Rect(page.Size));
+        if (_owner.Editor is { } editor)
+        {
+            foreach (var box in editor.SelectionBoxes(Slot.Index))
+            {
+                context.FillRectangle(SelectionBrush, box);
+            }
+        }
+
+        foreach (var item in page.Items)
         {
             item.Draw(context);
         }
+
+        if (_owner.Editor is not { } current)
+        {
+            return;
+        }
+
+        if (current.SelectedImageBox(Slot.Index) is { } image)
+        {
+            context.DrawRectangle(null, ImageOutline, image);
+            foreach (var (_, handle) in DocumentEditor.Handles(image))
+            {
+                context.DrawRectangle(Brushes.White, ImageOutline, handle);
+            }
+        }
+        else if (_owner.CaretVisible && !current.HasSelection && current.CaretBox() is (var caretPage, var caret) && caretPage == Slot.Index)
+        {
+            context.FillRectangle(Brushes.Black, caret);
+        }
+    }
+
+    private void OnSlotChanged(object? sender, EventArgs e)
+    {
+        Resize();
+        InvalidateVisual();
+    }
+
+    private void Resize()
+    {
+        Width = Slot.Page.Size.Width;
+        Height = Slot.Page.Size.Height;
     }
 }

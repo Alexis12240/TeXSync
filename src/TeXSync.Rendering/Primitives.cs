@@ -30,10 +30,14 @@ internal abstract record Primitive
 /// <summary>
 /// Una línea de texto ya maquetada. <see cref="Origin"/> es la esquina superior izquierda de la caja del párrafo
 /// (la alineación ya va dentro de la línea) y <see cref="TextStart"/> el desplazamiento en el texto del párrafo
-/// donde empieza el texto de su maquetación.
+/// donde empieza el texto de su maquetación. <see cref="BoxWidth"/> es el ancho de la caja del párrafo (la
+/// columna o la celda), que decide a qué línea se va con las flechas o con un clic.
 /// </summary>
-internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart) : Primitive
+internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart, double BoxWidth) : Primitive
 {
+    /// <summary>Franja de la línea a todo el ancho de su párrafo.</summary>
+    public Rect Box => new(Origin.X, Origin.Y, BoxWidth, Line.Height);
+
     public override Rect Bounds => new(Origin.X + Line.Start, Origin.Y, Line.WidthIncludingTrailingWhitespace, Line.Height);
 
     /// <summary>Primer desplazamiento del párrafo que cubre la línea.</summary>

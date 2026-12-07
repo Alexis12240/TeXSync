@@ -436,7 +436,7 @@ internal sealed class PageLayout
             foreach (var line in layout.TextLines)
             {
                 // La línea ya lleva su desplazamiento por alineación (Start): se dibuja desde el borde de la caja.
-                chunks.Add(new Chunk(line.Height, [new TextPrimitive(line, default, _start)], []));
+                chunks.Add(new Chunk(line.Height, [new TextPrimitive(line, default, _start, width)], []));
             }
 
             _start += _text.Length;

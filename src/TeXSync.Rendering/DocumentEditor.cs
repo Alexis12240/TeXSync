@@ -1,0 +1,677 @@
+using System.Collections.Immutable;
+using Avalonia;
+using TeXSync.Model;
+using Image = TeXSync.Model.Image;
+
+namespace TeXSync.Rendering;
+
+/// <summary>Imagen seleccionada: el párrafo que la contiene y su índice entre los elementos en línea.</summary>
+internal sealed record ImageSelection(BlockPath Paragraph, int Inline);
+
+/// <summary>Asa de una imagen seleccionada: el cuerpo (mover) o una esquina (redimensionar).</summary>
+internal enum ImageHandle
+{
+    Body,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+/// <summary>
+/// Estado de edición sobre la vista de páginas: documento, cursor, selección, imagen seleccionada e historial.
+/// Traduce gestos (clic, flechas, escritura, arrastre de asas) en ediciones del modelo y vuelve a paginar con
+/// la caché, que solo maqueta los bloques que cambiaron. No depende de controles: se prueba sin ventana.
+/// </summary>
+internal sealed class DocumentEditor
+{
+    /// <summary>Lado de las asas de una imagen seleccionada, en DIP.</summary>
+    public const double HandleSize = 8;
+
+    private const int MaxUndo = 500;
+
+    private readonly LayoutCache _cache = new();
+    private readonly List<State> _undo = [];
+    private readonly Stack<State> _redo = new();
+    private Dictionary<BlockPath, List<(int Page, TextPrimitive Line)>>? _lines;
+    private string? _lastEdit;
+    private (State Start, ImagePrimitive Image, ImageHandle Handle, Point From)? _drag;
+
+    /// <summary>Lo que se guarda en el historial: el documento y dónde estaba el cursor.</summary>
+    private sealed record State(Document Document, TextPosition? Caret, TextPosition? Anchor, ImageSelection? Image);
+
+    public DocumentEditor(Document document)
+    {
+        Document = document;
+        Pages = PageLayout.Paginate(document, _cache);
+        Caret = document.Start();
+    }
+
+    public Document Document { get; private set; }
+
+    public ImmutableArray<LaidOutPage> Pages { get; private set; }
+
+    /// <summary>Posición del cursor; <c>null</c> si el documento no tiene texto editable.</summary>
+    public TextPosition? Caret { get; private set; }
+
+    /// <summary>Extremo fijo de la selección; igual al cursor o <c>null</c> si no hay selección.</summary>
+    public TextPosition? Anchor { get; private set; }
+
+    public ImageSelection? SelectedImage { get; private set; }
+
+    public bool CanUndo => _undo.Count > 0;
+
+    public bool CanRedo => _redo.Count > 0;
+
+    public bool HasSelection => Anchor is { } a && Caret is { } c && a != c;
+
+    /// <summary>Se produce cuando cambia el documento (y por tanto las páginas).</summary>
+    public event EventHandler? DocumentChanged;
+
+    /// <summary>Se produce cuando cambian el cursor, la selección o la imagen seleccionada.</summary>
+    public event EventHandler? SelectionChanged;
+
+    // ---- Escritura ----
+
+    public void Type(string text)
+    {
+        if (text.Length == 0 || Caret is null)
+        {
+            return;
+        }
+
+        Edit(text.Contains('\n', StringComparison.Ordinal) ? null : "type", (document, at) => document.InsertText(at, text));
+    }
+
+    public void Enter() => Edit(null, (document, at) => document.SplitParagraph(at));
+
+    public void Backspace()
+    {
+        if (SelectedImage is not null)
+        {
+            DeleteImage();
+            return;
+        }
+
+        Edit(HasSelection ? null : "delete", (document, at) => HasSelection ? (document, at) : document.Backspace(at));
+    }
+
+    public void DeleteForward()
+    {
+        if (SelectedImage is not null)
+        {
+            DeleteImage();
+            return;
+        }
+
+        Edit(HasSelection ? null : "delete", (document, at) => HasSelection ? (document, at) : document.DeleteForward(at));
+    }
+
+    public void ToggleFormat(FormatToggle format)
+    {
+        if (Selection() is not ({ } from, { } to) || from == to)
+        {
+            return;
+        }
+
+        Commit(null, Document.ToggleFormat(from, to, format), Caret, Anchor, null);
+    }
+
+    /// <summary>Texto seleccionado (para copiar).</summary>
+    public string SelectedText() => Selection() is ({ } from, { } to) ? Document.TextBetween(from, to) : string.Empty;
+
+    public void Undo()
+    {
+        if (_undo.Count == 0)
+        {
+            return;
+        }
+
+        var previous = _undo[^1];
+        _undo.RemoveAt(_undo.Count - 1);
+        _redo.Push(Snapshot());
+        _lastEdit = null;
+        Apply(previous);
+    }
+
+    public void Redo()
+    {
+        if (_redo.Count == 0)
+        {
+            return;
+        }
+
+        _undo.Add(Snapshot());
+        _lastEdit = null;
+        Apply(_redo.Pop());
+    }
+
+    // ---- Cursor y selección ----
+
+    /// <summary>Selecciona todo el contenedor del cursor (el cuerpo o la celda).</summary>
+    public void SelectAll()
+    {
+        if (Caret is not { } caret)
+        {
+            return;
+        }
+
+        var container = Document.ContainerOf(caret.Paragraph);
+        var paragraphs = Enumerable.Range(0, container.Length).Where(i => container[i] is Paragraph).ToList();
+        if (paragraphs.Count == 0)
+        {
+            return;
+        }
+
+        var last = caret.Paragraph.WithIndex(paragraphs[^1]);
+        SetCaret(new TextPosition(last, Document.BlockAt(last).PlainText.Length), extend: false);
+        Anchor = new TextPosition(caret.Paragraph.WithIndex(paragraphs[0]), 0);
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Mueve el cursor un carácter (o una palabra) a la izquierda o la derecha, pasando de párrafo.</summary>
+    public void MoveHorizontal(int direction, bool extend, bool word = false)
+    {
+        if (Caret is not { } caret)
+        {
+            return;
+        }
+
+        if (!extend && HasSelection)
+        {
+            // Sin Mayús, una flecha contrae la selección hacia su lado.
+            var (from, to) = Selection()!.Value;
+            SetCaret(direction < 0 ? from : to, extend: false);
+            return;
+        }
+
+        var text = Document.BlockAt(caret.Paragraph).PlainText;
+        var offset = caret.Offset + direction;
+        if (offset >= 0 && offset <= text.Length)
+        {
+            if (word)
+            {
+                offset = WordBoundary(text, caret.Offset, direction);
+            }
+
+            SetCaret(caret with { Offset = offset }, extend);
+            return;
+        }
+
+        var paragraphs = Document.Paragraphs().ToList();
+        var index = paragraphs.IndexOf(caret.Paragraph) + direction;
+        if (index >= 0 && index < paragraphs.Count)
+        {
+            var target = paragraphs[index];
+            SetCaret(new TextPosition(target, direction > 0 ? 0 : Document.BlockAt(target).PlainText.Length), extend);
+        }
+    }
+
+    /// <summary>Mueve el cursor a la línea de arriba o de abajo, lo más cerca posible de su posición horizontal.</summary>
+    public void MoveVertical(int direction, bool extend)
+    {
+        if (CaretBox() is not (var page, var box))
+        {
+            return;
+        }
+
+        var x = box.X;
+        var lines = Lines();
+        for (var p = page; p >= 0 && p < Pages.Length; p += direction)
+        {
+            var height = Pages[p].Size.Height;
+            var best = lines
+                .Where(l => l.Page == p && (p != page || (direction < 0 ? l.Line.Bounds.Bottom <= box.Top + 0.5 : l.Line.Bounds.Top >= box.Bottom - 0.5)))
+                .Select(l => l.Line)
+                .OrderBy(l => (1000 * HorizontalDistance(l.Box, x)) + Gap(l.Bounds))
+                .FirstOrDefault();
+            if (best is not null)
+            {
+                SetCaret(new TextPosition(new BlockPath(best.Path), best.OffsetAt(x)), extend);
+                return;
+            }
+
+            // Distancia vertical hasta la línea, en la misma página o desde el borde de la siguiente.
+            double Gap(Rect line) => p == page
+                ? (direction < 0 ? box.Top - line.Bottom : line.Top - box.Bottom)
+                : (direction < 0 ? height - line.Bottom : line.Top);
+        }
+    }
+
+    /// <summary>Inicio o final de la línea del cursor.</summary>
+    public void MoveToLineEdge(bool end, bool extend)
+    {
+        if (CaretLine() is (_, { } line))
+        {
+            SetCaret(Caret!.Value with { Offset = end ? line.Last : line.First }, extend);
+        }
+    }
+
+    /// <summary>Inicio o final del documento (Ctrl+Inicio, Ctrl+Fin).</summary>
+    public void MoveToDocumentEdge(bool end, bool extend)
+    {
+        var paragraphs = Document.Paragraphs();
+        var target = end ? paragraphs.LastOrDefault() : paragraphs.FirstOrDefault();
+        if (target is not null)
+        {
+            SetCaret(new TextPosition(target, end ? Document.BlockAt(target).PlainText.Length : 0), extend);
+        }
+    }
+
+    /// <summary>Clic en una página: selecciona una imagen o coloca el cursor (con Mayús, extiende la selección).</summary>
+    public ImageHandle? Press(int page, Point point, bool extend)
+    {
+        if (!extend && HitImage(page, point) is ({ } image, var handle))
+        {
+            SelectedImage = new ImageSelection(new BlockPath(image.Path), image.Inline);
+            Anchor = null;
+            _drag = (Snapshot(), image, handle, point);
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
+            return handle;
+        }
+
+        _drag = null;
+        if (HitText(page, point) is { } position)
+        {
+            SelectedImage = null;
+            SetCaret(position, extend);
+        }
+
+        return null;
+    }
+
+    /// <summary>Arrastre con el botón pulsado: mueve o redimensiona la imagen, o extiende la selección.</summary>
+    public void Drag(int page, Point point)
+    {
+        if (_drag is { } drag)
+        {
+            DragImage(drag.Start, drag.Image, drag.Handle, point - drag.From);
+            return;
+        }
+
+        if (HitText(page, point) is { } position && Caret is { } caret && position != caret)
+        {
+            SetCaret(position, extend: true);
+        }
+    }
+
+    /// <summary>Fin del arrastre: un cambio de imagen se guarda como un solo paso del historial.</summary>
+    public void Release()
+    {
+        if (_drag is { } drag && !ReferenceEquals(drag.Start.Document, Document))
+        {
+            PushUndo(drag.Start);
+            _lastEdit = null;
+        }
+
+        _drag = null;
+    }
+
+    /// <summary>Asa de la imagen seleccionada bajo un punto, para mostrar el cursor del ratón adecuado.</summary>
+    public ImageHandle? HandleAt(int page, Point point) =>
+        HitImage(page, point) is ({ } image, var handle) ? handle : null;
+
+    // ---- Geometría para dibujar ----
+
+    /// <summary>Página y rectángulo del cursor.</summary>
+    public (int Page, Rect Box)? CaretBox()
+    {
+        if (CaretLine() is not (var page, { } line))
+        {
+            return null;
+        }
+
+        var x = line.XOf(Caret!.Value.Offset);
+        return (page, new Rect(x, line.Origin.Y, 1.5, line.Line.Height));
+    }
+
+    /// <summary>Rectángulos resaltados de la selección en una página.</summary>
+    public IEnumerable<Rect> SelectionBoxes(int page)
+    {
+        if (Selection() is not ({ } from, { } to) || from == to || page >= Pages.Length)
+        {
+            yield break;
+        }
+
+        foreach (var line in Pages[page].Items.OfType<TextPrimitive>())
+        {
+            var path = new BlockPath(line.Path);
+            if (path < from.Paragraph || path > to.Paragraph)
+            {
+                continue;
+            }
+
+            var start = path == from.Paragraph ? from.Offset : 0;
+            var end = path == to.Paragraph ? to.Offset : int.MaxValue;
+            foreach (var box in line.BoundsOf(start, end))
+            {
+                yield return box;
+            }
+        }
+    }
+
+    /// <summary>Caja de la imagen seleccionada en una página, si está en ella.</summary>
+    public Rect? SelectedImageBox(int page)
+    {
+        if (SelectedImage is not { } selected || page >= Pages.Length)
+        {
+            return null;
+        }
+
+        return Pages[page].Items.OfType<ImagePrimitive>()
+            .FirstOrDefault(i => i.Inline == selected.Inline && i.Path.AsSpan().SequenceEqual(selected.Paragraph.Steps.AsSpan()))?.Box;
+    }
+
+    public static IEnumerable<(ImageHandle Handle, Rect Box)> Handles(Rect image)
+    {
+        var half = HandleSize / 2;
+        yield return (ImageHandle.TopLeft, new Rect(image.Left - half, image.Top - half, HandleSize, HandleSize));
+        yield return (ImageHandle.TopRight, new Rect(image.Right - half, image.Top - half, HandleSize, HandleSize));
+        yield return (ImageHandle.BottomLeft, new Rect(image.Left - half, image.Bottom - half, HandleSize, HandleSize));
+        yield return (ImageHandle.BottomRight, new Rect(image.Right - half, image.Bottom - half, HandleSize, HandleSize));
+    }
+
+    // ---- Interno ----
+
+    /// <summary>Selección ordenada y recortada al contenedor del extremo fijo (no cruza celdas).</summary>
+    private (TextPosition From, TextPosition To)? Selection()
+    {
+        if (Caret is not { } caret)
+        {
+            return null;
+        }
+
+        var anchor = Anchor ?? caret;
+        if (!anchor.Paragraph.SameContainer(caret.Paragraph))
+        {
+            var container = Document.ContainerOf(anchor.Paragraph);
+            caret = caret > anchor
+                ? new TextPosition(anchor.Paragraph.WithIndex(container.Length - 1), int.MaxValue)
+                : new TextPosition(anchor.Paragraph.WithIndex(0), 0);
+            caret = Clamp(caret);
+        }
+
+        return anchor <= caret ? (anchor, caret) : (caret, anchor);
+    }
+
+    /// <summary>Lleva una posición al párrafo editable más cercano de su contenedor y a un desplazamiento válido.</summary>
+    private TextPosition Clamp(TextPosition position)
+    {
+        var container = Document.ContainerOf(position.Paragraph);
+        var index = position.Paragraph.Index;
+        while (index > 0 && container[index] is not Paragraph)
+        {
+            index--;
+        }
+
+        while (index < container.Length - 1 && container[index] is not Paragraph)
+        {
+            index++;
+        }
+
+        var length = container[index].PlainText.Length;
+        return new TextPosition(position.Paragraph.WithIndex(index), Math.Clamp(position.Offset, 0, length));
+    }
+
+    /// <summary>Aplica una edición de texto en el cursor; si hay selección, la borra antes.</summary>
+    private void Edit(string? kind, Func<Document, TextPosition, (Document Document, TextPosition Caret)> edit)
+    {
+        if (Caret is not { } caret)
+        {
+            return;
+        }
+
+        var document = Document;
+        if (Selection() is ({ } from, { } to) && from != to)
+        {
+            (document, caret) = document.Delete(from, to);
+        }
+
+        (document, caret) = edit(document, caret);
+        Commit(kind, document, caret, null, null);
+    }
+
+    /// <summary>
+    /// Fija un documento nuevo y apila el anterior en el historial. Las pulsaciones seguidas del mismo tipo
+    /// (escribir, borrar) se agrupan en un solo paso, como en Word.
+    /// </summary>
+    private void Commit(string? kind, Document document, TextPosition? caret, TextPosition? anchor, ImageSelection? image)
+    {
+        if (ReferenceEquals(document, Document))
+        {
+            return;
+        }
+
+        if (kind is null || kind != _lastEdit)
+        {
+            PushUndo(Snapshot());
+        }
+
+        _lastEdit = kind;
+        _redo.Clear();
+        Apply(new State(document, caret, anchor, image));
+    }
+
+    private void PushUndo(State state)
+    {
+        _undo.Add(state);
+        if (_undo.Count > MaxUndo)
+        {
+            _undo.RemoveAt(0);
+        }
+
+        _redo.Clear();
+    }
+
+    private State Snapshot() => new(Document, Caret, Anchor, SelectedImage);
+
+    private void Apply(State state)
+    {
+        var changed = !ReferenceEquals(state.Document, Document);
+        Document = state.Document;
+        Caret = state.Caret is { } c ? Clamp(c) : Document.Start();
+        Anchor = state.Anchor;
+        SelectedImage = state.Image;
+        if (changed)
+        {
+            Pages = PageLayout.Paginate(Document, _cache);
+            _lines = null;
+            DocumentChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void SetCaret(TextPosition position, bool extend)
+    {
+        Anchor = extend ? Anchor ?? Caret : null;
+        Caret = Clamp(position);
+        SelectedImage = null;
+        _lastEdit = null;
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void DeleteImage()
+    {
+        var selected = SelectedImage!;
+        var paragraph = Document.ParagraphAt(selected.Paragraph);
+        var edited = paragraph with { Inlines = paragraph.Inlines.RemoveAt(selected.Inline) };
+        Commit(null, Document.ReplaceAt(selected.Paragraph, edited), new TextPosition(selected.Paragraph, 0), null, null);
+    }
+
+    /// <summary>Vista previa del arrastre: aplica el cambio al documento de partida sin tocar el historial.</summary>
+    private void DragImage(State start, ImagePrimitive image, ImageHandle handle, Vector delta)
+    {
+        var source = image.Source;
+        var box = image.Box;
+        Rect target;
+        if (handle == ImageHandle.Body)
+        {
+            if (source.Floating is null)
+            {
+                return; // Una imagen en línea se mueve con el texto, no con el ratón.
+            }
+
+            target = box.Translate(delta);
+        }
+        else
+        {
+            // Las esquinas mantienen la proporción, como en Word; la esquina opuesta queda fija.
+            var sx = handle is ImageHandle.TopLeft or ImageHandle.BottomLeft ? -1 : 1;
+            var sy = handle is ImageHandle.TopLeft or ImageHandle.TopRight ? -1 : 1;
+            var scale = Math.Max((box.Width + (sx * delta.X)) / box.Width, (box.Height + (sy * delta.Y)) / box.Height);
+            scale = Math.Max(scale, 8 / Math.Min(box.Width, box.Height));
+            var (w, h) = (box.Width * scale, box.Height * scale);
+            target = new Rect(sx < 0 ? box.Right - w : box.X, sy < 0 ? box.Bottom - h : box.Y, w, h);
+        }
+
+        var edited = source with { Width = ToLength(target.Width), Height = ToLength(target.Height) };
+        if (source.Floating is { } floating && target.Position != box.Position)
+        {
+            edited = edited with
+            {
+                Floating = floating with
+                {
+                    OffsetX = ToLength(target.X - image.Frame.X),
+                    AlignX = PositionAlignment.None,
+                    OffsetY = ToLength(target.Y - image.Frame.Y),
+                    AlignY = PositionAlignment.None,
+                },
+            };
+        }
+
+        var path = new BlockPath(image.Path);
+        var paragraph = start.Document.ParagraphAt(path);
+        var document = start.Document.ReplaceAt(path, paragraph.ReplaceInline(image.Inline, edited));
+        _redo.Clear();
+        Apply(new State(document, start.Caret, null, new ImageSelection(path, image.Inline)));
+    }
+
+    private static Length ToLength(double dip) => Length.FromInches(dip / Units.DipPerInch);
+
+    private (ImagePrimitive? Image, ImageHandle Handle) HitImage(int page, Point point)
+    {
+        if (page < 0 || page >= Pages.Length)
+        {
+            return (null, ImageHandle.Body);
+        }
+
+        // Primero las asas de la imagen ya seleccionada, que sobresalen de ella.
+        if (SelectedImageBox(page) is { } selected)
+        {
+            foreach (var (handle, box) in Handles(selected))
+            {
+                if (box.Inflate(2).Contains(point))
+                {
+                    var image = Pages[page].Items.OfType<ImagePrimitive>().First(i => i.Box == selected);
+                    return (image, handle);
+                }
+            }
+        }
+
+        var hit = Pages[page].Items.OfType<ImagePrimitive>().LastOrDefault(i => i.Box.Contains(point));
+        return (hit, ImageHandle.Body);
+    }
+
+    private TextPosition? HitText(int page, Point point)
+    {
+        if (page < 0 || page >= Pages.Length)
+        {
+            return null;
+        }
+
+        var best = Lines().Where(l => l.Page == page)
+            .OrderBy(l => (1000 * VerticalDistance(l.Line.Bounds, point.Y)) + HorizontalDistance(l.Line.Box, point.X))
+            .Select(l => l.Line)
+            .FirstOrDefault();
+        return best is null ? null : new TextPosition(new BlockPath(best.Path), best.OffsetAt(point.X));
+    }
+
+    private static double VerticalDistance(Rect box, double y) => y < box.Top ? box.Top - y : y > box.Bottom ? y - box.Bottom : 0;
+
+    private static double HorizontalDistance(Rect box, double x) => x < box.Left ? box.Left - x : x > box.Right ? x - box.Right : 0;
+
+    /// <summary>Línea del cursor: la última del párrafo que empieza en o antes de su desplazamiento.</summary>
+    private (int Page, TextPrimitive? Line)? CaretLine()
+    {
+        if (Caret is not { } caret || !LinesByParagraph().TryGetValue(caret.Paragraph, out var lines))
+        {
+            return null;
+        }
+
+        var found = lines[0];
+        foreach (var line in lines)
+        {
+            if (line.Line.First <= caret.Offset)
+            {
+                found = line;
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>Líneas de párrafos editables en todas las páginas.</summary>
+    private IEnumerable<(int Page, TextPrimitive Line)> Lines() => LinesByParagraph().Values.SelectMany(l => l);
+
+    private Dictionary<BlockPath, List<(int Page, TextPrimitive Line)>> LinesByParagraph()
+    {
+        if (_lines is not null)
+        {
+            return _lines;
+        }
+
+        _lines = [];
+        for (var page = 0; page < Pages.Length; page++)
+        {
+            foreach (var line in Pages[page].Items.OfType<TextPrimitive>())
+            {
+                var path = new BlockPath(line.Path);
+                if (!_lines.TryGetValue(path, out var list))
+                {
+                    if (Document.BlockAt(path) is not Paragraph)
+                    {
+                        continue;
+                    }
+
+                    _lines[path] = list = [];
+                }
+
+                list.Add((page, line));
+            }
+        }
+
+        return _lines;
+    }
+
+    private static int WordBoundary(string text, int offset, int direction)
+    {
+        var i = offset;
+        if (direction > 0)
+        {
+            while (i < text.Length && char.IsLetterOrDigit(text[i]))
+            {
+                i++;
+            }
+
+            while (i < text.Length && !char.IsLetterOrDigit(text[i]))
+            {
+                i++;
+            }
+        }
+        else
+        {
+            while (i > 0 && !char.IsLetterOrDigit(text[i - 1]))
+            {
+                i--;
+            }
+
+            while (i > 0 && char.IsLetterOrDigit(text[i - 1]))
+            {
+                i--;
+            }
+        }
+
+        return i;
+    }
+}

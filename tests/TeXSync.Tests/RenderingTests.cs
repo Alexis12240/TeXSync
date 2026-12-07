@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using Avalonia;
-using Avalonia.Headless;
 using TeXSync.Fidelity;
 using TeXSync.Model;
 using TeXSync.Rendering;
@@ -11,15 +10,7 @@ namespace TeXSync.Tests;
 /// <summary>Maquetación de páginas: tamaño real, márgenes, paginación, tablas e imágenes.</summary>
 public sealed class RenderingTests
 {
-    private static readonly Lazy<bool> Platform = new(() =>
-    {
-        // Skia real sin ventanas: mide texto y decodifica imágenes igual que la aplicación.
-        AppBuilder.Configure<Application>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
-            .SetupWithoutStarting();
-        return true;
-    });
-
-    public RenderingTests() => _ = Platform.Value;
+    public RenderingTests() => Headless.Start();
 
     [Fact]
     public void Letter_page_is_816_by_1056_DIP_with_one_inch_margins()
