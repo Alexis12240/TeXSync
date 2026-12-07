@@ -41,9 +41,10 @@ public sealed class DocxRoundTripTests
         Assert.Contains(formatted, r => r.Text == "subrayado" && r.Format.Underline);
         Assert.EndsWith("Escapes: <a & b> \"c\".", paragraphs[2].PlainText, StringComparison.Ordinal);
 
-        Assert.Contains(paragraphs[3].Inlines, i => i is PreservedInline { Kind: "hyperlink", Text: "un enlace" });
+        Assert.Contains(paragraphs[3].Inlines, i => i is TextRun { Text: "un enlace", Wrapper.Kind: Wrapper.Link });
         Assert.Contains(paragraphs[3].Inlines, i => i is PreservedInline { Kind: "bookmarkStart" });
-        Assert.Contains(paragraphs[4].Inlines, i => i is PreservedInline { Kind: "ins", Text: " Texto insertado." });
+        Assert.Contains(paragraphs[4].Inlines, i => i is TextRun { Text: " Texto insertado.", Wrapper.Kind: Wrapper.Insertion });
+        Assert.Contains(paragraphs[4].Inlines, i => i is TextRun { Text: " Texto borrado.", Wrapper.Kind: Wrapper.Deletion });
         Assert.Contains(document.Blocks, b => b is Table);
     }
 

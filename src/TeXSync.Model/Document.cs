@@ -103,6 +103,38 @@ public sealed record PreservedBlock(string Kind, string Text) : Block
 public abstract record Inline : Node
 {
     public abstract string PlainText { get; }
+
+    /// <summary>
+    /// Envoltorio al que pertenece (hipervínculo, cambio controlado, campo, control de contenido...);
+    /// los elementos consecutivos con el mismo envoltorio forman su contenido.
+    /// </summary>
+    public Wrapper? Wrapper { get; init; }
+
+    public sealed override ulong Fingerprint =>
+        Wrapper is null ? ContentFingerprint : new Fnv64().Add(ContentFingerprint).Add(Wrapper.Fingerprint).Value;
+
+    /// <summary>Huella del contenido propio, sin el envoltorio.</summary>
+    protected abstract ulong ContentFingerprint { get; }
+}
+
+/// <summary>
+/// Elemento que envuelve texto sin ser texto: hipervínculo, inserción o eliminación controlada, campo,
+/// control de contenido, etiqueta... Sus atributos se conservan; el contenido se edita como el resto.
+/// </summary>
+/// <param name="Kind">Clase: <see cref="Link"/>, <see cref="Insertion"/>, <see cref="Deletion"/>, <see cref="Field"/>, <see cref="Control"/> u otra.</param>
+/// <param name="Outer">Envoltorio que contiene a este, si lo hay.</param>
+public sealed record Wrapper(string Kind, Wrapper? Outer = null) : Node
+{
+    public const string Link = "link";
+    public const string Insertion = "insertion";
+    public const string Deletion = "deletion";
+    public const string Field = "field";
+    public const string Control = "control";
+
+    public override ulong Fingerprint => new Fnv64().Add("w").Add(Kind).Add(Outer?.Fingerprint ?? 0).Value;
+
+    /// <summary>Verdadero si este envoltorio o uno exterior es de la clase indicada.</summary>
+    public bool Is(string kind) => Kind == kind || (Outer?.Is(kind) ?? false);
 }
 
 /// <summary>Formato directo de un fragmento de texto.</summary>
@@ -113,7 +145,7 @@ public sealed record TextRun(string Text, RunFormat Format = default) : Inline
 {
     public override string PlainText => Text;
 
-    public override ulong Fingerprint =>
+    protected override ulong ContentFingerprint =>
         new Fnv64().Add("r").Add(Text).Add(Format.Bold).Add(Format.Italic).Add(Format.Underline).Value;
 }
 
@@ -125,5 +157,5 @@ public sealed record PreservedInline(string Kind, string Text) : Inline
 {
     public override string PlainText => Text;
 
-    public override ulong Fingerprint => new Fnv64().Add("pi").Add(Kind).Add(Text).Value;
+    protected override ulong ContentFingerprint => new Fnv64().Add("pi").Add(Kind).Add(Text).Value;
 }

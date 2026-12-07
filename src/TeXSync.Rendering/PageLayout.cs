@@ -162,7 +162,7 @@ internal sealed class PageLayout
             switch (paragraph.Inlines[i])
             {
                 case TextRun run:
-                    text.Append(run.Text, run.Format, kind: null);
+                    text.Append(run.Text, run.Format, KindOf(run.Wrapper));
                     break;
                 case PreservedInline preserved:
                     text.Append(preserved.Text, default, preserved.Kind);
@@ -189,6 +189,14 @@ internal sealed class PageLayout
             chunks.Add(Chunk.Gap(Units.FromPoints(style.SpaceAfter)));
         }
     }
+
+    /// <summary>Aspecto del texto según su envoltorio: lo eliminado manda sobre lo insertado y esto sobre un enlace.</summary>
+    private static string? KindOf(Wrapper? wrapper) =>
+        wrapper is null ? null
+        : wrapper.Is(Wrapper.Deletion) ? "del"
+        : wrapper.Is(Wrapper.Insertion) ? "ins"
+        : wrapper.Is(Wrapper.Link) ? "hyperlink"
+        : null;
 
     private void LayoutPreserved(Block block, double width, List<Chunk> chunks)
     {

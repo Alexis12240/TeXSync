@@ -1,5 +1,7 @@
+using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using TeXSync.Model;
 
@@ -24,6 +26,9 @@ internal sealed class DocxWriter
     /// etiqueta nueva y sin lo previo al elemento, para no duplicar marcadores ni identificadores (paraId).
     /// </summary>
     private readonly HashSet<int> _written = [];
+
+    /// <summary>Último <c>w:id</c> asignado a una copia; empieza en el mayor del documento original.</summary>
+    private long? _nextId;
 
     private DocxWriter(DocxSource source, TextWriter output)
     {
@@ -179,12 +184,129 @@ internal sealed class DocxWriter
             }
         }
 
-        foreach (var inline in paragraph.Inlines)
+        WriteInlines(paragraph.Inlines, 0, paragraph.Inlines.Length, null);
+        WriteClose(fragment, copy || selfClosing, "p");
+    }
+
+    /// <summary>
+    /// Escribe <c>inlines[from..to]</c>, que están dentro de <paramref name="current"/>. Los consecutivos que
+    /// comparten un envoltorio hijo de <paramref name="current"/> se escriben juntos dentro de él.
+    /// </summary>
+    private void WriteInlines(ImmutableArray<Inline> inlines, int from, int to, Wrapper? current)
+    {
+        var i = from;
+        while (i < to)
         {
-            WriteInline(inline);
+            if (ChildOf(inlines[i].Wrapper, current) is not { } child)
+            {
+                WriteInline(inlines[i]);
+                i++;
+                continue;
+            }
+
+            var j = i + 1;
+            while (j < to && Equals(ChildOf(inlines[j].Wrapper, current), child))
+            {
+                j++;
+            }
+
+            WriteWrapper(child, inlines, i, j);
+            i = j;
+        }
+    }
+
+    /// <summary>El envoltorio de la cadena de <paramref name="wrapper"/> que está justo dentro de <paramref name="current"/>.</summary>
+    private static Wrapper? ChildOf(Wrapper? wrapper, Wrapper? current)
+    {
+        while (wrapper is not null && !Equals(wrapper.Outer, current))
+        {
+            wrapper = wrapper.Outer;
         }
 
-        WriteClose(fragment, copy || selfClosing, "p");
+        return wrapper;
+    }
+
+    /// <summary>
+    /// Escribe un envoltorio con su contenido. Si el contenido es exactamente el original y sin cambios, se copia
+    /// entero; si no, se copian su apertura y cabecera, se escribe el contenido y se copia su cierre.
+    /// </summary>
+    private void WriteWrapper(Wrapper wrapper, ImmutableArray<Inline> inlines, int from, int to)
+    {
+        if (wrapper.Origin is not { } origin)
+        {
+            // Un envoltorio nuevo (sin atributos que copiar) aún no se crea: se escribe solo su contenido.
+            WriteInlines(inlines, from, to, wrapper);
+            return;
+        }
+
+        var fragment = FragmentOf(origin);
+        if (fragment.Snapshot is ImmutableArray<int> keys && IsOriginalContent(origin.Key, keys, inlines, from, to))
+        {
+            Write(fragment.Whole);
+            _written.Add(origin.Key);
+            foreach (var key in keys)
+            {
+                _written.Add(key);
+            }
+
+            return;
+        }
+
+        if (_written.Add(origin.Key))
+        {
+            Write(fragment.Whole.Start..fragment.Header.End);
+        }
+        else
+        {
+            // Una copia (el envoltorio quedó partido en dos) necesita identificadores propios: w:id es único.
+            _out.Write(FreshIds(_source.Slice(fragment.Open.Start..fragment.Header.End).ToString()));
+        }
+
+        WriteInlines(inlines, from, to, wrapper);
+        Write(fragment.Close);
+    }
+
+    /// <summary>Sustituye cada <c>w:id</c> (atributo o elemento <c>w:id w:val</c>) por uno sin usar en el documento.</summary>
+    private string FreshIds(string xml)
+    {
+        if (_nextId is null)
+        {
+            _nextId = 0;
+            foreach (Match match in IdPattern(_source.W).Matches(_source.Xml))
+            {
+                if (long.TryParse(match.Groups["id"].ValueSpan, out var id))
+                {
+                    _nextId = Math.Max(_nextId.Value, id);
+                }
+            }
+        }
+
+        return IdPattern(_source.W).Replace(xml, m => $"{m.Groups["head"].Value}{++_nextId}\"");
+    }
+
+    private static Regex IdPattern(string w)
+    {
+        var p = w.Length == 0 ? string.Empty : Regex.Escape(w) + ":";
+        return new Regex($"(?<head>(?:\\s{p}id=\"|<{p}id\\s+{p}val=\"))(?<id>-?\\d+)\"", RegexOptions.CultureInvariant);
+    }
+
+    private bool IsOriginalContent(int key, ImmutableArray<int> keys, ImmutableArray<Inline> inlines, int from, int to)
+    {
+        if (to - from != keys.Length || _written.Contains(key))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < keys.Length; i++)
+        {
+            var inline = inlines[from + i];
+            if (!inline.IsUnchanged || inline.Origin!.Key != keys[i] || _written.Contains(keys[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void WriteInline(Inline inline)
@@ -226,7 +348,7 @@ internal sealed class DocxWriter
             WriteIfNotEmpty(ApplyFormat(new XElement(Ns + "rPr"), default, run.Format));
         }
 
-        WriteRunText(run.Text);
+        WriteRunText(run.Text, run.Wrapper?.Is(Wrapper.Deletion) ?? false);
         _out.Write($"</{Tag("r")}>");
     }
 
@@ -347,8 +469,9 @@ internal sealed class DocxWriter
     }
 
     /// <summary>Escribe el texto; tabuladores y saltos de línea son elementos propios en WordprocessingML.</summary>
-    private void WriteRunText(string text)
+    private void WriteRunText(string text, bool deleted)
     {
+        var t = deleted ? "delText" : "t";
         var start = 0;
         for (var i = 0; i <= text.Length; i++)
         {
@@ -361,7 +484,7 @@ internal sealed class DocxWriter
             {
                 var piece = text[start..i];
                 var preserve = char.IsWhiteSpace(piece[0]) || char.IsWhiteSpace(piece[^1]) ? " xml:space=\"preserve\"" : string.Empty;
-                _out.Write($"<{Tag("t")}{preserve}>{Escape.Text(piece)}</{Tag("t")}>");
+                _out.Write($"<{Tag(t)}{preserve}>{Escape.Text(piece)}</{Tag(t)}>");
             }
 
             if (i < text.Length)

@@ -13,7 +13,7 @@ public sealed record Image(string ResourceId, Length Width, Length Height, Float
 {
     public override string PlainText => string.Empty;
 
-    public override ulong Fingerprint
+    protected override ulong ContentFingerprint
     {
         get
         {

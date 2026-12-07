@@ -180,6 +180,69 @@ public sealed class DocxEditingTests
         Assert.Equal(0, SchemaErrors(bytes));
     }
 
+    [Fact]
+    public void Editing_a_hyperlink_keeps_its_target_and_changes_only_its_text()
+    {
+        var document = Load(Features);
+        var at = Find(document, "un enlace");
+
+        var bytes = Save(document.InsertText(at with { Offset = at.Offset + 3 }, "nuevo ").Document);
+        var (before, after) = Difference(DocumentXml(Features), DocumentXml(bytes));
+
+        Assert.Equal(string.Empty, before);
+        Assert.Equal("nuevo ", after);
+        var reloaded = Load(bytes);
+        var link = reloaded.Paragraphs().Select(reloaded.ParagraphAt).SelectMany(p => p.Inlines)
+            .OfType<TextRun>().Single(r => r.Wrapper?.Kind == Wrapper.Link);
+        Assert.Equal("un nuevo enlace", link.Text);
+        Assert.Equal(0, SchemaErrors(bytes));
+    }
+
+    [Fact]
+    public void Splitting_a_paragraph_inside_a_hyperlink_and_a_deletion_stays_valid()
+    {
+        var document = Load(Features);
+        var link = Find(document, "un enlace");
+        var deleted = Find(document, "Texto borrado.");
+
+        var edited = document
+            .InsertText(deleted with { Offset = deleted.Offset + 6 }, "\n").Document
+            .InsertText(link with { Offset = link.Offset + 3 }, "\n").Document;
+        var bytes = Save(edited);
+        var xml = DocumentXml(bytes);
+
+        Assert.Equal(2, Count(xml, "<w:hyperlink "));
+        Assert.Equal(2, Count(xml, "<w:del "));
+        Assert.Contains("<w:delText>borrado.</w:delText>", xml, StringComparison.Ordinal);
+        Assert.Contains(Load(bytes).Blocks, b => b.PlainText == "enlace, una nota y un tabulador:\tfin");
+        Assert.Equal(0, SchemaErrors(bytes));
+    }
+
+    private static TextPosition Find(Document document, string text)
+    {
+        foreach (var path in document.Paragraphs())
+        {
+            var offset = document.ParagraphAt(path).PlainText.IndexOf(text, StringComparison.Ordinal);
+            if (offset >= 0)
+            {
+                return new TextPosition(path, offset);
+            }
+        }
+
+        throw new InvalidOperationException($"No se encontró «{text}».");
+    }
+
+    private static int Count(string text, string value)
+    {
+        var count = 0;
+        for (var i = text.IndexOf(value, StringComparison.Ordinal); i >= 0; i = text.IndexOf(value, i + 1, StringComparison.Ordinal))
+        {
+            count++;
+        }
+
+        return count;
+    }
+
     private static (int Index, Table Table) FirstTable(Document document)
     {
         var index = document.Blocks.IndexOf(document.Blocks.First(b => b is Table));

@@ -220,15 +220,9 @@ internal sealed class DocxReader
                 properties = childStart..Position();
                 headerEnd = Position();
             }
-            else if (IsWord("r"))
-            {
-                inlines.Add(ReadRun(previous, childStart));
-            }
             else
             {
-                var kind = _reader.LocalName;
-                var text = ConsumeElement();
-                inlines.Add(Register(new PreservedInline(kind, text), Fragment.Atomic(previous, childStart, Position())));
+                ReadInline(previous, childStart, null, inlines);
             }
 
             previous = Position();
@@ -245,13 +239,147 @@ internal sealed class DocxReader
         });
     }
 
-    private Inline ReadRun(int previousEnd, int start)
+    /// <summary>Lee un hijo en línea de un párrafo o de un envoltorio.</summary>
+    private void ReadInline(int previousEnd, int start, Wrapper? wrapper, ImmutableArray<Inline>.Builder inlines)
+    {
+        if (IsWord("r"))
+        {
+            inlines.Add(ReadRun(previousEnd, start, wrapper));
+        }
+        else if (WrapperKind() is { } kind)
+        {
+            ReadWrapper(previousEnd, start, kind, wrapper, inlines);
+        }
+        else
+        {
+            var name = _reader.LocalName;
+            var text = ConsumeElement();
+            inlines.Add(Register(new PreservedInline(name, text) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, Position())));
+        }
+    }
+
+    /// <summary>Clase de envoltorio del elemento actual, o <c>null</c> si no envuelve contenido en línea.</summary>
+    private string? WrapperKind() => _reader.NamespaceURI != WordNames.Main ? null : _reader.LocalName switch
+    {
+        "hyperlink" => Wrapper.Link,
+        "ins" or "moveTo" => Wrapper.Insertion,
+        "del" or "moveFrom" => Wrapper.Deletion,
+        "fldSimple" => Wrapper.Field,
+        "sdt" => Wrapper.Control,
+        "smartTag" or "customXml" => "tag",
+        "dir" or "bdo" => "direction",
+        _ => null,
+    };
+
+    /// <summary>
+    /// Lee un envoltorio: su etiqueta y propiedades (<c>w:sdtPr</c>, <c>w:smartTagPr</c>...) forman la cabecera
+    /// y su contenido se lee como elementos en línea que lo llevan en <see cref="Inline.Wrapper"/>.
+    /// Uno sin contenido se conserva entero.
+    /// </summary>
+    private void ReadWrapper(int previousEnd, int start, string kind, Wrapper? outer, ImmutableArray<Inline>.Builder inlines)
+    {
+        var name = _reader.LocalName;
+        var isControl = name == "sdt";
+        if (_reader.IsEmptyElement)
+        {
+            _reader.Read();
+            inlines.Add(Register(new PreservedInline(name, string.Empty) { Wrapper = outer }, Fragment.Atomic(previousEnd, start, Position())));
+            return;
+        }
+
+        // La clave se reserva antes de leer el contenido: sus elementos ya apuntan al envoltorio.
+        var key = _source.Add(Fragment.Atomic(previousEnd, start, start));
+        var wrapper = new Wrapper(kind, outer);
+        wrapper = wrapper with { Origin = new Origin(key, wrapper.Fingerprint) };
+        var first = inlines.Count;
+        var depth = _reader.Depth;
+        _reader.Read();
+        var openEnd = Position();
+        var headerEnd = openEnd;
+        var contentDepth = isControl ? -1 : depth;
+        var hidden = new StringBuilder();
+
+        // Cabecera: propiedades al principio y, en un control de contenido, hasta abrir w:sdtContent.
+        while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
+        {
+            if (_reader.NodeType != XmlNodeType.Element)
+            {
+                _reader.Read();
+                continue;
+            }
+
+            if (isControl && IsWord("sdtContent") && !_reader.IsEmptyElement)
+            {
+                contentDepth = _reader.Depth;
+                _reader.Read();
+                headerEnd = Position();
+                break;
+            }
+
+            if (!isControl && !(IsWord("fldData") || IsWord("smartTagPr") || IsWord("customXmlPr")))
+            {
+                break;
+            }
+
+            hidden.Append(ConsumeElement());
+            headerEnd = Position();
+        }
+
+        var previous = headerEnd;
+        if (contentDepth >= 0)
+        {
+            while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == contentDepth))
+            {
+                if (_reader.NodeType != XmlNodeType.Element)
+                {
+                    _reader.Read();
+                    continue;
+                }
+
+                ReadInline(previous, Position(), wrapper, inlines);
+                previous = Position();
+            }
+        }
+
+        // Lo que quede hasta cerrar el envoltorio (el cierre de w:sdtContent, en un control) es su cola.
+        while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
+        {
+            if (_reader.NodeType == XmlNodeType.Element)
+            {
+                hidden.Append(ConsumeElement());
+            }
+            else
+            {
+                _reader.Read();
+            }
+        }
+
+        _reader.Read();
+        var end = Position();
+        if (inlines.Count == first)
+        {
+            inlines.Add(Register(new PreservedInline(name, hidden.ToString()) { Wrapper = outer }, Fragment.Atomic(previousEnd, start, end)));
+            return;
+        }
+
+        var children = ImmutableArray.CreateBuilder<int>(inlines.Count - first);
+        for (var i = first; i < inlines.Count; i++)
+        {
+            children.Add(inlines[i].Origin!.Key);
+        }
+
+        _source.Fragments[key] = new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, previous..end) { Snapshot = children.MoveToImmutable() };
+    }
+
+    private Inline ReadRun(int previousEnd, int start, Wrapper? wrapper)
     {
         if (_reader.IsEmptyElement)
         {
             _reader.Read();
-            return Register(new TextRun(string.Empty), Fragment.Atomic(previousEnd, start, Position()));
+            return Register(new TextRun(string.Empty) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, Position()));
         }
+
+        var deleted = wrapper?.Is(Wrapper.Deletion) ?? false;
 
         var depth = _reader.Depth;
         _reader.Read();
@@ -279,7 +407,7 @@ internal sealed class DocxReader
                 properties = childStart..Position();
                 headerEnd = Position();
             }
-            else if (IsWord("t"))
+            else if (IsWord(deleted ? "delText" : "t"))
             {
                 text.Append(ConsumeElement());
             }
@@ -306,17 +434,17 @@ internal sealed class DocxReader
 
         if (otherKinds is null)
         {
-            return Register(new TextRun(text.ToString(), format), fragment);
+            return Register(new TextRun(text.ToString(), format) { Wrapper = wrapper }, fragment);
         }
 
         // Una imagen es un fragmento con un único w:drawing de imagen y sin texto visible.
         if (text.Length == 0 && otherKinds.Count(k => k == "drawing") == 1 && drawing is { } range
             && Drawings.Read(_source.Slice(range), drawingScope!, _package) is { } image)
         {
-            return Register(image, fragment with { Inner = range, Snapshot = image, Scope = drawingScope });
+            return Register(image with { Wrapper = wrapper }, fragment with { Inner = range, Snapshot = image, Scope = drawingScope });
         }
 
-        return Register(new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), text.ToString()), fragment);
+        return Register(new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), text.ToString()) { Wrapper = wrapper }, fragment);
     }
 
     private Block ReadTable(int previousEnd, int start)
@@ -623,7 +751,7 @@ internal sealed class DocxReader
     {
         var depth = _reader.Depth;
         var text = new StringBuilder();
-        var inText = IsWord("t");
+        var inText = IsText();
         if (_reader.IsEmptyElement)
         {
             text.Append(VisibleTextOfEmpty());
@@ -638,10 +766,10 @@ internal sealed class DocxReader
                 case XmlNodeType.EndElement when _reader.Depth == depth:
                     _reader.Read();
                     return text.ToString();
-                case XmlNodeType.EndElement when IsWord("t"):
+                case XmlNodeType.EndElement when IsText():
                     inText = false;
                     break;
-                case XmlNodeType.Element when IsWord("t"):
+                case XmlNodeType.Element when IsText():
                     inText = !_reader.IsEmptyElement;
                     break;
                 case XmlNodeType.Element when _reader.IsEmptyElement:
@@ -656,6 +784,9 @@ internal sealed class DocxReader
 
         return text.ToString();
     }
+
+    /// <summary>Elemento de texto: <c>w:t</c> o el texto eliminado de un cambio controlado (<c>w:delText</c>), que también se muestra.</summary>
+    private bool IsText() => IsWord("t") || IsWord("delText");
 
     private string VisibleTextOfEmpty() =>
         _reader.NamespaceURI != WordNames.Main
