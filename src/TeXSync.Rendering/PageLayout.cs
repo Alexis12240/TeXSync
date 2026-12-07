@@ -462,6 +462,9 @@ internal sealed class PageLayout
                 case TextRun run:
                     text.Append(FieldText(run, i > 0 ? paragraph.Inlines[i - 1] : null) ?? run.Text, run.Format, KindOf(run.Wrapper));
                     break;
+                case PreservedInline { Box: { } box } preserved:
+                    AppendTextBox(text, box, preserved.Text.Length);
+                    break;
                 case PreservedInline preserved:
                     text.Append(preserved.Text, default, preserved.Kind);
                     break;
@@ -484,6 +487,22 @@ internal sealed class PageLayout
         {
             chunks.Add(Chunk.Gap(Units.FromPoints(style.SpaceAfter)));
         }
+    }
+
+    /// <summary>
+    /// Cuadro de texto en línea: ocupa en la línea su tamaño, como una imagen, y dentro se maquetan sus
+    /// párrafos con su margen interior. Lo que no cabe en su alto queda recortado, como en Word.
+    /// </summary>
+    private void AppendTextBox(TextBuilder text, TextBox box, int length)
+    {
+        var size = new Size(Units.Dip(box.Width), Units.Dip(box.Height));
+        var padding = new Thickness(Units.Dip(box.PaddingLeft), Units.Dip(box.PaddingTop), Units.Dip(box.PaddingRight), Units.Dip(box.PaddingBottom));
+        var (items, _) = Compose(box.Blocks, Math.Max(size.Width - padding.Left - padding.Right, 1), []);
+        text.AppendObject(length, size, frame =>
+        {
+            var inner = new Vector(frame.X + padding.Left, frame.Y + padding.Top);
+            return new GroupPrimitive([.. items.Select(i => i.Offset(inner))], frame);
+        });
     }
 
     /// <summary>Aspecto del texto según su envoltorio: lo eliminado manda sobre lo insertado y esto sobre un enlace.</summary>
@@ -740,15 +759,20 @@ internal sealed class PageLayout
         private readonly IBrush _foreground = Units.Brush(style.Color) ?? Brushes.Black;
         private readonly FontFamily _family = new(style.FontFamily ?? DefaultFont);
 
-        /// <summary>Imagen en línea en la posición <see cref="Position"/> del texto acumulado.</summary>
-        private sealed record InlineObject(int Position, Image Image, int Inline, Bitmap? Bitmap)
-        {
-            public Size Size => new(Units.Dip(Image.Width), Units.Dip(Image.Height));
-        }
+        /// <summary>
+        /// Objeto en línea (imagen o cuadro de texto) en la posición <see cref="Position"/> del texto acumulado.
+        /// <see cref="Length"/> son los caracteres que ocupa en el texto del párrafo del modelo y
+        /// <see cref="Draw"/> lo dibuja en la caja que le toca en la línea.
+        /// </summary>
+        private sealed record InlineObject(int Position, int Length, Size Size, Func<Rect, Primitive> Draw);
 
-        public void AppendImage(Image image, int inline, Bitmap? bitmap)
+        public void AppendImage(Image image, int inline, Bitmap? bitmap) =>
+            AppendObject(0, new Size(Units.Dip(image.Width), Units.Dip(image.Height)), box => new ImagePrimitive(bitmap, box, image, inline));
+
+        /// <summary>Añade un objeto que ocupa <paramref name="length"/> caracteres del párrafo y se dibuja con <paramref name="draw"/>.</summary>
+        public void AppendObject(int length, Size size, Func<Rect, Primitive> draw)
         {
-            _objects.Add(new InlineObject(_text.Length, image, inline, bitmap));
+            _objects.Add(new InlineObject(_text.Length, length, size, draw));
             _text.Append(ObjectMark);
         }
 
@@ -767,7 +791,7 @@ internal sealed class PageLayout
                 "ins" => (_foreground, TextDecorations.Underline),
                 "del" => (Deleted, TextDecorations.Strikethrough),
                 "preserved" => (Brushes.Gray, null),
-                _ => (_foreground, format.Underline ? TextDecorations.Underline : null),
+                _ => (Units.Brush(format.Color) ?? _foreground, format.Underline ? TextDecorations.Underline : null),
             };
             var family = format.Font is { } font ? new FontFamily(font) : _family;
             var size = format.Size is { } points ? Units.FromPoints(points) : _size;
@@ -796,7 +820,7 @@ internal sealed class PageLayout
         public void Flush(List<Chunk> chunks)
         {
             var text = _text.ToString();
-            ImmutableArray<int> objects = [.. _objects.Select(o => o.Position)];
+            ImmutableArray<(int Position, int Length)> objects = [.. _objects.Select(o => (o.Position, o.Length))];
             if (Band is null)
             {
                 foreach (var line in Layout(text, 0, width).TextLines)
@@ -814,7 +838,7 @@ internal sealed class PageLayout
         /// Maqueta línea a línea, cada una con el ancho libre a su altura: el texto rodea los objetos flotantes.
         /// Cada línea sale de maquetar el resto del texto con ese ancho y quedarse con la primera.
         /// </summary>
-        private void FlushAround(List<Chunk> chunks, string text, ImmutableArray<int> objects)
+        private void FlushAround(List<Chunk> chunks, string text, ImmutableArray<(int Position, int Length)> objects)
         {
             var offset = 0;
             var estimate = double.IsNaN(LineHeight()) ? _size * 1.2 : LineHeight();
@@ -843,7 +867,7 @@ internal sealed class PageLayout
         /// Añade una línea maquetada a partir de <paramref name="offset"/> del texto acumulado, con las imágenes
         /// en línea que caen en ella apoyadas en su línea base.
         /// </summary>
-        private void AddLine(List<Chunk> chunks, TextLine line, int offset, double left, double boxWidth, ImmutableArray<int> objects)
+        private void AddLine(List<Chunk> chunks, TextLine line, int offset, double left, double boxWidth, ImmutableArray<(int Position, int Length)> objects)
         {
             // La línea ya lleva su desplazamiento por alineación (Start): se dibuja desde el borde de la caja.
             var start = offset + line.FirstTextSourceIndex;
@@ -857,7 +881,7 @@ internal sealed class PageLayout
                 {
                     var x = line.GetDistanceFromCharacterHit(new CharacterHit(item.Position - offset));
                     var size = item.Size;
-                    items.Add(new ImagePrimitive(item.Bitmap, new Rect(left + x, line.Baseline - size.Height, size.Width, size.Height), item.Image, item.Inline));
+                    items.Add(item.Draw(new Rect(left + x, line.Baseline - size.Height, size.Width, size.Height)));
                 }
             }
 

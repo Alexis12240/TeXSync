@@ -56,6 +56,28 @@ public sealed class DocxEditingTests
     }
 
     [Fact]
+    public void Text_color_round_trips_and_can_be_removed()
+    {
+        var document = Load(Features);
+        var at = Find(document, "Celda");
+        var paragraph = document.ParagraphAt(at.Paragraph);
+        var run = (TextRun)paragraph.Inlines[0];
+        var path = at.Paragraph;
+        var blue = document.ReplaceAt(path, paragraph.ReplaceInline(0, run with { Format = run.Format with { Color = "1F4E79" } }));
+
+        var bytes = Save(blue);
+        var reloaded = Load(bytes);
+        var colored = (TextRun)reloaded.ParagraphAt(path).Inlines[0];
+
+        Assert.Equal("1F4E79", colored.Format.Color);
+        Assert.Contains("<w:color w:val=\"1F4E79\"", DocumentXml(bytes), StringComparison.Ordinal);
+        Assert.Equal(0, SchemaErrors(bytes));
+
+        var plain = reloaded.ReplaceAt(path, reloaded.ParagraphAt(path).ReplaceInline(0, colored with { Format = colored.Format with { Color = null } }));
+        Assert.Null(((TextRun)Load(Save(plain)).ParagraphAt(path).Inlines[0]).Format.Color);
+    }
+
+    [Fact]
     public void Resizing_an_inline_image_changes_only_its_drawing()
     {
         var document = Load(Features);

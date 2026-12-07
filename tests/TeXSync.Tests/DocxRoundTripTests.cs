@@ -73,12 +73,12 @@ public sealed class DocxRoundTripTests
         var paragraph = (Paragraph)document.Blocks[2];
         var italicIndex = paragraph.Inlines.IndexOf(paragraph.Inlines.First(i => i is TextRun { Format.Italic: true }));
         var italic = (TextRun)paragraph.Inlines[italicIndex];
-        var edited = document.ReplaceBlock(2, paragraph.ReplaceInline(italicIndex, italic with { Format = new RunFormat(Bold: true) }));
+        var edited = document.ReplaceBlock(2, paragraph.ReplaceInline(italicIndex, italic with { Format = italic.Format with { Italic = false, Bold = true } }));
 
         var bytes = Save(edited);
         var reloaded = (TextRun)((Paragraph)DocxFile.Load(new MemoryStream(bytes)).Blocks[2]).Inlines[italicIndex];
 
-        Assert.Equal(new RunFormat(Bold: true), reloaded.Format);
+        Assert.Equal(new RunFormat(Bold: true, Color: "1F4E79"), reloaded.Format);
         Assert.Contains("<w:rPr><w:b /><w:color w:val=\"1F4E79\" /></w:rPr>", DocumentXml(bytes), StringComparison.Ordinal);
         Assert.Equal(0, SchemaErrors(bytes));
     }

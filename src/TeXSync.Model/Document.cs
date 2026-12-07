@@ -157,7 +157,8 @@ public sealed record Wrapper(string Kind, Wrapper? Outer = null) : Node
 /// <summary>Formato directo de un fragmento de texto.</summary>
 /// <param name="Font">Tipo de letra aplicado directamente; <c>null</c> usa el del estilo.</param>
 /// <param name="Size">Tamaño en puntos aplicado directamente; <c>null</c> usa el del estilo.</param>
-public readonly record struct RunFormat(bool Bold = false, bool Italic = false, bool Underline = false, string? Font = null, double? Size = null);
+/// <param name="Color">Color del texto en RGB hexadecimal (<c>1F4E79</c>); <c>null</c> = el del estilo o automático.</param>
+public readonly record struct RunFormat(bool Bold = false, bool Italic = false, bool Underline = false, string? Font = null, double? Size = null, string? Color = null);
 
 /// <summary>Fragmento de texto editable con formato directo.</summary>
 public sealed record TextRun(string Text, RunFormat Format = default) : Inline
@@ -166,7 +167,7 @@ public sealed record TextRun(string Text, RunFormat Format = default) : Inline
 
     protected override ulong ContentFingerprint =>
         new Fnv64().Add("r").Add(Text).Add(Format.Bold).Add(Format.Italic).Add(Format.Underline)
-            .Add(Format.Font).Add(Format.Size is { } size ? BitConverter.DoubleToUInt64Bits(size) : 0).Value;
+            .Add(Format.Font).Add(Format.Size is { } size ? BitConverter.DoubleToUInt64Bits(size) : 0).Add(Format.Color).Value;
 }
 
 /// <summary>
@@ -177,5 +178,23 @@ public sealed record PreservedInline(string Kind, string Text) : Inline
 {
     public override string PlainText => Text;
 
+    /// <summary>
+    /// Si es un cuadro de texto en línea, su tamaño y su contenido, para mostrarlo como en Word. Aún no se
+    /// edita: sale de los mismos bytes que se conservan.
+    /// </summary>
+    public TextBox? Box { get; init; }
+
     protected override ulong ContentFingerprint => new Fnv64().Add("pi").Add(Kind).Add(Text).Value;
+}
+
+/// <summary>Cuadro de texto: su tamaño, el margen interior y los bloques que contiene.</summary>
+public sealed record TextBox(Length Width, Length Height, ImmutableArray<Block> Blocks)
+{
+    public Length PaddingLeft { get; init; } = Length.FromInches(0.1);
+
+    public Length PaddingTop { get; init; } = Length.FromInches(0.05);
+
+    public Length PaddingRight { get; init; } = Length.FromInches(0.1);
+
+    public Length PaddingBottom { get; init; } = Length.FromInches(0.05);
 }

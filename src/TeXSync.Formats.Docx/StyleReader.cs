@@ -42,9 +42,11 @@ internal static partial class StyleReader
             }
         }
 
+        var theme = ThemeFonts(zip, index);
         var defaults = Apply(Props.Empty,
             styles.DocDefaults?.ParagraphPropertiesDefault?.ParagraphPropertiesBaseStyle,
-            styles.DocDefaults?.RunPropertiesDefault?.RunPropertiesBaseStyle);
+            styles.DocDefaults?.RunPropertiesDefault?.RunPropertiesBaseStyle,
+            theme);
 
         var paragraphs = ImmutableDictionary.CreateBuilder<string, ParagraphStyle>(StringComparer.Ordinal);
         var tables = ImmutableDictionary.CreateBuilder<string, BorderSet>(StringComparer.Ordinal);
@@ -57,7 +59,7 @@ internal static partial class StyleReader
                 var props = defaults;
                 foreach (var ancestor in Chain(style, byId))
                 {
-                    props = Apply(props, ancestor.StyleParagraphProperties, ancestor.StyleRunProperties);
+                    props = Apply(props, ancestor.StyleParagraphProperties, ancestor.StyleRunProperties, theme);
                 }
 
                 var resolved = props.ToStyle(id, style.StyleName?.Val?.Value) with
@@ -105,7 +107,7 @@ internal static partial class StyleReader
         return chain;
     }
 
-    private static Props Apply(Props props, OpenXmlCompositeElement? paragraph, OpenXmlCompositeElement? run)
+    private static Props Apply(Props props, OpenXmlCompositeElement? paragraph, OpenXmlCompositeElement? run, (string? Major, string? Minor) theme)
     {
         if (paragraph is not null)
         {
@@ -138,7 +140,11 @@ internal static partial class StyleReader
                 props = props with { Size = halfPoints / 2.0 };
             }
 
-            if (run.GetFirstChild<W.RunFonts>() is { } fonts && (fonts.Ascii?.Value ?? fonts.HighAnsi?.Value) is { } family)
+            // Una fuente del tema (asciiTheme) manda sobre la explícita: es la mayor (títulos) o la menor (cuerpo).
+            if (run.GetFirstChild<W.RunFonts>() is { } fonts
+                && ((fonts.AsciiTheme?.InnerText ?? fonts.HighAnsiTheme?.InnerText) is { } themed
+                    ? themed.StartsWith("major", StringComparison.Ordinal) ? theme.Major : theme.Minor
+                    : fonts.Ascii?.Value ?? fonts.HighAnsi?.Value) is { } family)
             {
                 props = props with { Font = family };
             }
@@ -156,6 +162,43 @@ internal static partial class StyleReader
         }
 
         return props;
+    }
+
+    /// <summary>Fuentes latinas mayor y menor del tema del documento (<c>a:majorFont</c>, <c>a:minorFont</c>).</summary>
+    private static (string? Major, string? Minor) ThemeFonts(ZipArchive zip, PackageIndex index)
+    {
+        if (index.PartOfType("/theme") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
+        {
+            return (null, null);
+        }
+
+        string? major = null, minor = null, current = null;
+        try
+        {
+            using var reader = System.Xml.XmlReader.Create(entry.Open(), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null });
+            while (reader.Read())
+            {
+                if (reader.NodeType != System.Xml.XmlNodeType.Element)
+                {
+                    continue;
+                }
+
+                if (reader.LocalName is "majorFont" or "minorFont")
+                {
+                    current = reader.LocalName;
+                }
+                else if (reader.LocalName == "latin" && current is not null && reader.GetAttribute("typeface") is { Length: > 0 } typeface)
+                {
+                    (major, minor) = current == "majorFont" ? (major ?? typeface, minor) : (major, minor ?? typeface);
+                    current = null;
+                }
+            }
+        }
+        catch (System.Xml.XmlException)
+        {
+        }
+
+        return (major, minor);
     }
 
     private static bool? Toggle(W.OnOffType? element) =>

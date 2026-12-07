@@ -580,6 +580,8 @@ internal sealed class DocxReader
         List<string>? otherKinds = null;
         Range? drawing = null;
         Namespaces? drawingScope = null;
+        Range? shape = null;
+        Namespaces? shapeScope = null;
         string? fieldChar = null;
         StringBuilder? instruction = null;
 
@@ -617,10 +619,13 @@ internal sealed class DocxReader
             {
                 fieldChar = IsWord("fldChar") ? _reader.GetAttribute("fldCharType", WordNames.Main) : fieldChar;
                 var isDrawing = IsWord("drawing");
+                var isShape = isDrawing || (_reader.LocalName == "AlternateContent" && _reader.NamespaceURI == MarkupCompatibility);
                 drawingScope = isDrawing ? Namespaces.Capture(_reader) : drawingScope;
+                shapeScope = isShape && shape is null ? Namespaces.Capture(_reader) : shapeScope;
                 (otherKinds ??= []).Add(_reader.LocalName);
                 text.Append(ConsumeElement());
                 drawing = isDrawing ? childStart..Position() : drawing;
+                shape = isShape && shape is null ? childStart..Position() : shape;
             }
         }
 
@@ -641,7 +646,8 @@ internal sealed class DocxReader
             return Register(image with { Wrapper = wrapper }, fragment with { Inner = range, Snapshot = image, Scope = drawingScope });
         }
 
-        var preserved = Register(new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), text.ToString()) { Wrapper = wrapper }, fragment);
+        var box = shape is { } shapeRange && otherKinds.Count == 1 ? ReadTextBox(shapeRange, shapeScope!) : null;
+        var preserved = Register(new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), text.ToString()) { Wrapper = wrapper, Box = box }, fragment);
         if (fieldChar is not null || instruction is not null)
         {
             _fieldMarks[preserved.Origin!.Key] = (fieldChar, instruction?.ToString());
@@ -1123,6 +1129,10 @@ internal sealed class DocxReader
                 case "sz" when Measures.Integer(value) is { } halfPoints and > 0:
                     format = format with { Size = halfPoints / 2d };
                     break;
+                case "color":
+                    // Con color del tema, w:val guarda el RGB ya calculado.
+                    format = format with { Color = value is null || value.Equals("auto", StringComparison.OrdinalIgnoreCase) ? null : value };
+                    break;
             }
         }
 
@@ -1133,6 +1143,82 @@ internal sealed class DocxReader
     private static bool IsOn(string? value) => value is null or "1" or "true" or "on";
 
     private const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+
+    private const string WordDrawing = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+
+    /// <summary>
+    /// Lee un cuadro de texto en línea (<c>wp:inline</c> con <c>wps:txbx</c>, la primera opción de un
+    /// <c>mc:AlternateContent</c>): su tamaño, su margen interior y sus párrafos, leídos con este mismo lector.
+    /// Devuelve <c>null</c> si es otra cosa o flota (aún no se muestran cuadros flotantes).
+    /// </summary>
+    private TextBox? ReadTextBox(Range range, Namespaces scope)
+    {
+        try
+        {
+            using var reader = XmlReader.Create(new StringReader(scope.Inject(_source.Slice(range))), Settings);
+            long? width = null, height = null;
+            string? content = null;
+            var inline = false;
+            long left = 91440, top = 45720, right = 91440, bottom = 45720;
+            reader.Read();
+            while (!reader.EOF)
+            {
+                if (reader.NodeType != XmlNodeType.Element)
+                {
+                    reader.Read();
+                    continue;
+                }
+
+                switch (reader.LocalName)
+                {
+                    case "Fallback" when reader.NamespaceURI == MarkupCompatibility:
+                        reader.Skip();
+                        continue;
+                    case "anchor" when reader.NamespaceURI == WordDrawing:
+                        return null;
+                    case "inline" when reader.NamespaceURI == WordDrawing:
+                        inline = true;
+                        break;
+                    case "extent" when reader.NamespaceURI == WordDrawing && width is null:
+                        width = Measures.Integer(reader.GetAttribute("cx"));
+                        height = Measures.Integer(reader.GetAttribute("cy"));
+                        break;
+                    case "txbxContent" when reader.NamespaceURI == WordNames.Main && content is null:
+                        content = reader.ReadOuterXml();
+                        continue;
+                    case "bodyPr":
+                        left = Measures.Integer(reader.GetAttribute("lIns")) ?? left;
+                        top = Measures.Integer(reader.GetAttribute("tIns")) ?? top;
+                        right = Measures.Integer(reader.GetAttribute("rIns")) ?? right;
+                        bottom = Measures.Integer(reader.GetAttribute("bIns")) ?? bottom;
+                        break;
+                }
+
+                reader.Read();
+            }
+
+            if (!inline || width is not { } w || height is not { } h || content is null)
+            {
+                return null;
+            }
+
+            var nested = new DocxReader(content, _package, null);
+            using (nested._reader)
+            {
+                return new TextBox(new Length(w), new Length(h), nested.ReadStoryBlocks(_source.Package))
+                {
+                    PaddingLeft = new Length(left),
+                    PaddingTop = new Length(top),
+                    PaddingRight = new Length(right),
+                    PaddingBottom = new Length(bottom),
+                };
+            }
+        }
+        catch (XmlException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
     /// Consume el elemento actual completo y devuelve su texto visible. De un <c>mc:AlternateContent</c> solo

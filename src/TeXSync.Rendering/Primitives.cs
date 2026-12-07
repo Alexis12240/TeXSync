@@ -38,7 +38,7 @@ internal abstract record Primitive
 /// y <see cref="Objects"/> las posiciones de los rellenos, ordenadas: con ellas se traducen las posiciones de
 /// la línea a desplazamientos del párrafo y al revés.
 /// </remarks>
-internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart, double BoxWidth, ImmutableArray<int> Objects) : Primitive
+internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart, double BoxWidth, ImmutableArray<(int Position, int Length)> Objects) : Primitive
 {
     /// <summary>Franja de la línea a todo el ancho de su párrafo.</summary>
     public Rect Box => new(Origin.X, Origin.Y, BoxWidth, Line.Height);
@@ -80,31 +80,72 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
             .Select(b => new Rect(Origin.X + b.Rectangle.X, Origin.Y, b.Rectangle.Width, Line.Height));
     }
 
-    /// <summary>Desplazamiento del párrafo de una posición del texto maquetado: no cuenta los rellenos anteriores.</summary>
+    /// <summary>
+    /// Desplazamiento del párrafo de una posición del texto maquetado: cada relleno anterior vale los caracteres
+    /// que su objeto ocupa en el modelo (ninguno una imagen, su texto un cuadro de texto).
+    /// </summary>
     private int ToOffset(int source)
     {
-        var before = 0;
-        while (before < Objects.Length && Objects[before] < source)
+        var offset = source;
+        foreach (var (position, length) in Objects)
         {
-            before++;
+            if (position >= source)
+            {
+                break;
+            }
+
+            offset += length - 1;
         }
 
-        return source - before;
+        return offset;
     }
 
-    /// <summary>Posición en el texto maquetado de un desplazamiento del párrafo, antes de las imágenes que haya en él.</summary>
+    /// <summary>
+    /// Posición en el texto maquetado de un desplazamiento del párrafo: antes de las imágenes que haya en él y
+    /// tras un cuadro de texto si cae dentro de su texto.
+    /// </summary>
     private int ToSource(int offset)
     {
-        var source = offset;
-        foreach (var position in Objects)
+        var shift = 0;
+        foreach (var (position, length) in Objects)
         {
-            if (position < source)
+            var start = position - shift;
+            if (offset <= start)
             {
-                source++;
+                break;
             }
+
+            if (offset < start + length)
+            {
+                return position + 1;
+            }
+
+            shift += 1 - length;
         }
 
-        return source;
+        return offset + shift;
+    }
+}
+
+/// <summary>
+/// Contenido ya maquetado de un objeto que aún no se edita (un cuadro de texto): se dibuja entero y el editor
+/// no ve sus líneas, que no son párrafos del documento.
+/// </summary>
+internal sealed record GroupPrimitive(ImmutableArray<Primitive> Items, Rect Box) : Primitive
+{
+    public override Rect Bounds => Box;
+
+    public override Primitive Offset(Vector by) => this with { Items = [.. Items.Select(i => i.Offset(by))], Box = Box.Translate(by) };
+
+    public override void Draw(DrawingContext context)
+    {
+        using (context.PushClip(Box))
+        {
+            foreach (var item in Items)
+            {
+                item.Draw(context);
+            }
+        }
     }
 }
 

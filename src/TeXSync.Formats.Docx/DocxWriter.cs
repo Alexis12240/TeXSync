@@ -755,6 +755,12 @@ internal sealed class DocxWriter
             Set(properties, "szCs", halfPoints is null ? null : Val("szCs", halfPoints), WordNames.RunPropertyOrder);
         }
 
+        if (before.Color != after.Color)
+        {
+            // Un color elegido sustituye también al del tema.
+            Set(properties, "color", after.Color is { } color ? Val("color", color) : null, WordNames.RunPropertyOrder);
+        }
+
         return properties;
     }
 
