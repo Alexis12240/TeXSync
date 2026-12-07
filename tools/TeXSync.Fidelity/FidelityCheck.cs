@@ -311,7 +311,8 @@ public static class FidelityCheck
             return false;
         }
 
-        return a.Where(kv => kv.Key != mainPart).All(kv => kv.Value.AsSpan().SequenceEqual(b[kv.Key]));
+        // Guardar un documento editado solo puede cambiar las demás partes para reparar defectos de esquema.
+        return a.Where(kv => kv.Key != mainPart).All(kv => DocxFile.RepairedPart(kv.Key, kv.Value).AsSpan().SequenceEqual(b[kv.Key]));
     }
 
     private static Dictionary<string, byte[]> Parts(byte[] package)

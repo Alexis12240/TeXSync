@@ -113,6 +113,13 @@ internal sealed class DocxReader
         _source = NewSource(package, hadBom, prefix, rootNamespaces, ..headEnd);
         var previousEnd = headEnd;
         var blocks = ReadBlocks(bodyDepth, ref previousEnd, body: true);
+
+        // Un archivo defectuoso puede repetir w:body: se sigue leyendo, y el cierre y la nueva apertura quedan
+        // como lo previo al primer bloque siguiente (se copian tal cual; la reparación al guardar los une).
+        while (_reader.NodeType == XmlNodeType.EndElement && IsWord("body") && NextBody())
+        {
+            blocks = blocks.AddRange(ReadBlocks(bodyDepth, ref previousEnd, body: true));
+        }
         foreach (var block in blocks)
         {
             _source.BlockKeys.Add(block.Origin!.Key);
@@ -126,6 +133,24 @@ internal sealed class DocxReader
 
         _source.Tail = previousEnd..;
         return new Document(blocks, _source) { Page = page };
+    }
+
+    /// <summary>Avanza tras el cierre de w:body; si le sigue otro w:body con contenido, entra en él.</summary>
+    private bool NextBody()
+    {
+        _reader.Read();
+        while (_reader.NodeType is not (XmlNodeType.Element or XmlNodeType.EndElement or XmlNodeType.None))
+        {
+            _reader.Read();
+        }
+
+        if (_reader.NodeType != XmlNodeType.Element || !IsWord("body") || _reader.IsEmptyElement)
+        {
+            return false;
+        }
+
+        _reader.Read();
+        return true;
     }
 
     private DocxSource NewSource(byte[] package, bool hadBom, string prefix, StringBuilder namespaces, Range head) =>

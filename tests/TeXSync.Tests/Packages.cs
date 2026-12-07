@@ -24,6 +24,21 @@ internal static class Packages
         return reader.ReadToEnd();
     }
 
+    /// <summary>Copia del paquete con otro <c>word/document.xml</c>.</summary>
+    public static byte[] WithDocumentXml(byte[] package, string xml)
+    {
+        using var output = new MemoryStream();
+        output.Write(package);
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            zip.GetEntry("word/document.xml")!.Delete();
+            using var writer = new StreamWriter(zip.CreateEntry("word/document.xml").Open(), new UTF8Encoding(false));
+            writer.Write(xml);
+        }
+
+        return output.ToArray();
+    }
+
     /// <summary>Errores de esquema de la parte principal según el validador del SDK oficial de OpenXML.</summary>
     public static int SchemaErrors(byte[] package)
     {

@@ -16,6 +16,12 @@ public static class DocxFile
 
     public static void Save(Document document, Stream output) => DocxWriter.Export(document, output);
 
+    /// <summary>
+    /// Parte del paquete tal como queda al guardar un documento editado: igual, salvo los elementos que
+    /// incumplían el esquema, que se reparan. Sirve para comprobar que guardar no cambió nada más.
+    /// </summary>
+    public static byte[] RepairedPart(string partName, byte[] content) => DocxRepair.Part(partName, content);
+
     /// <summary>Guarda en un archivo temporal y lo mueve al final, para no dejar un archivo a medias.</summary>
     public static void Save(Document document, string path)
     {

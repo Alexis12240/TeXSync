@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Text;
@@ -58,13 +59,15 @@ internal sealed class DocxWriter
             using var target = copy.Open();
             if (entry.FullName == source.DocumentPartName)
             {
+                var xml = new StringWriter(new StringBuilder(source.Xml.Length + 1024), CultureInfo.InvariantCulture);
+                new DocxWriter(source, xml).WriteDocument(document);
                 using var writer = new StreamWriter(target, new UTF8Encoding(source.HadBom), bufferSize: 1 << 16);
-                new DocxWriter(source, writer).WriteDocument(document);
+                writer.Write(DocxRepair.Text(entry.FullName, xml.ToString()));
             }
             else
             {
-                using var stream = entry.Open();
-                stream.CopyTo(target);
+                // Al guardar un documento editado se reparan también los defectos de esquema de las demás partes.
+                target.Write(DocxRepair.Part(entry.FullName, PackageIndex.ReadBytes(input, entry)));
             }
         }
     }
