@@ -167,7 +167,7 @@ public sealed class DocxEditingTests
         Assert.Contains(document.Blocks, b => b.PlainText == "Línea uno\nLínea dos");
 
         var edited = document.ReplaceBlock(index, new Paragraph(paragraph.StyleId,
-            [new TextRun("a\tb\nc\fd\ve­f‑g")]));
+            [new TextRun("a\tb\nc\fd\ve\u00ADf\u2011g")]));
         var bytes = Save(edited);
         var xml = DocumentXml(bytes);
 
@@ -176,7 +176,7 @@ public sealed class DocxEditingTests
         Assert.Contains("<w:br w:type=\"column\"/>", xml, StringComparison.Ordinal);
         Assert.Contains("<w:softHyphen/>", xml, StringComparison.Ordinal);
         Assert.Contains("<w:noBreakHyphen/>", xml, StringComparison.Ordinal);
-        Assert.Equal("a\tb\nc\fd\ve­f‑g", Load(bytes).Blocks[index].PlainText);
+        Assert.Equal("a\tb\nc\fd\ve\u00ADf\u2011g", Load(bytes).Blocks[index].PlainText);
         Assert.Equal(0, SchemaErrors(bytes));
     }
 

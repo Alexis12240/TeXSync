@@ -352,7 +352,7 @@ internal sealed class DocxWriter
         var start = 0;
         for (var i = 0; i <= text.Length; i++)
         {
-            if (i < text.Length && text[i] is not ('\t' or '\n' or '\f' or '\v' or '­' or '‑'))
+            if (i < text.Length && text[i] is not ('\t' or '\n' or '\f' or '\v' or '\u00AD' or '\u2011'))
             {
                 continue;
             }
@@ -371,8 +371,8 @@ internal sealed class DocxWriter
                     '\t' => $"<{Tag("tab")}/>",
                     '\f' => Break("page"),
                     '\v' => Break("column"),
-                    '­' => $"<{Tag("softHyphen")}/>",
-                    '‑' => $"<{Tag("noBreakHyphen")}/>",
+                    '\u00AD' => $"<{Tag("softHyphen")}/>",
+                    '\u2011' => $"<{Tag("noBreakHyphen")}/>",
                     _ => $"<{Tag("br")}/>",
                 });
             }

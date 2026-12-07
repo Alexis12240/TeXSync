@@ -664,7 +664,7 @@ internal sealed class DocxReader
             {
                 "tab" or "ptab" => "\t",
                 "br" or "cr" => "\n",
-                "noBreakHyphen" => "‑",
+                "noBreakHyphen" => "\u2011",
                 _ => string.Empty,
             };
 
