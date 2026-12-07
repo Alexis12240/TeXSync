@@ -28,8 +28,10 @@ public sealed class DocumentView : UserControl
     private readonly ObservableCollection<PageSlot> _slots = [];
     private readonly DispatcherTimer _blink;
     private DocumentEditor? _editor;
+    private readonly DocumentInputClient _input;
     private bool _caretOn = true;
     private bool _pressed;
+    private string _preedit = string.Empty;
 
     public DocumentView()
     {
@@ -55,6 +57,10 @@ public sealed class DocumentView : UserControl
             _caretOn = !_caretOn;
             InvalidateCaretPage();
         });
+
+        // El método de entrada del sistema (IME) pide su cliente cuando la vista recibe el foco.
+        _input = new DocumentInputClient(this);
+        AddHandler(TextInputMethodClientRequestedEvent, (_, e) => e.Client = _input);
 
         AddHandler(PointerPressedEvent, OnPress, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerMovedEvent, OnMove, RoutingStrategies.Bubble, handledEventsToo: true);
@@ -127,6 +133,33 @@ public sealed class DocumentView : UserControl
 
     internal bool CaretVisible => _caretOn && IsFocused;
 
+    /// <summary>Texto que el método de entrada está componiendo, aún sin confirmar; vacío si no hay.</summary>
+    internal string Preedit
+    {
+        get => _preedit;
+        set
+        {
+            if (_preedit != value)
+            {
+                _preedit = value;
+                InvalidateCaretPage();
+            }
+        }
+    }
+
+    /// <summary>Caja del cursor en coordenadas de esta vista, o <c>null</c> si no se ve.</summary>
+    internal Rect? CaretRectangle()
+    {
+        if (_editor?.CaretBox() is not (var page, var box)
+            || _pages.ContainerFromIndex(page) is not ContentPresenter { Child: Avalonia.Controls.Border { Child: PageView pageView } }
+            || pageView.TranslatePoint(box.TopLeft, this) is not { } origin)
+        {
+            return null;
+        }
+
+        return new Rect(origin, box.Size);
+    }
+
     protected override void OnGotFocus(FocusChangedEventArgs e)
     {
         base.OnGotFocus(e);
@@ -148,6 +181,8 @@ public sealed class DocumentView : UserControl
             return;
         }
 
+        // El texto confirmado sustituye a la composición, si el método de entrada no la vació antes.
+        Preedit = string.Empty;
         _editor.Type(e.Text);
         e.Handled = true;
         RevealCaret();
@@ -156,7 +191,9 @@ public sealed class DocumentView : UserControl
     protected override async void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (_editor is not { } editor)
+
+        // Mientras el método de entrada compone, las teclas son suyas.
+        if (_editor is not { } editor || e.Key == Key.ImeProcessed || _preedit.Length > 0)
         {
             return;
         }
@@ -318,6 +355,7 @@ public sealed class DocumentView : UserControl
 
     private void OnSelectionChanged(object? sender, EventArgs e)
     {
+        _input.CaretMoved();
         RestartBlink();
         foreach (var slot in _slots)
         {
@@ -483,10 +521,32 @@ internal sealed class PageView : Control
                 context.DrawRectangle(Brushes.White, ImageOutline, handle);
             }
         }
+        else if (_owner.Preedit.Length > 0 && current.CaretBox() is (var preeditPage, var at) && preeditPage == Slot.Index)
+        {
+            DrawPreedit(context, _owner.Preedit, at);
+        }
         else if (_owner.CaretVisible && !current.HasSelection && current.CaretBox() is (var caretPage, var caret) && caretPage == Slot.Index)
         {
             context.FillRectangle(Brushes.Black, caret);
         }
+    }
+
+    /// <summary>Texto en composición sobre el cursor: fondo blanco, subrayado y el cursor al final, como en Word.</summary>
+    private static void DrawPreedit(DrawingContext context, string text, Rect caret)
+    {
+        var formatted = new FormattedText(
+            text,
+            System.Globalization.CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight,
+            Typeface.Default,
+            Math.Max(caret.Height * 0.75, 8),
+            Brushes.Black);
+        var top = caret.Top + ((caret.Height - formatted.Height) / 2);
+        var box = new Rect(caret.Left, caret.Top, formatted.WidthIncludingTrailingWhitespace, caret.Height);
+        context.FillRectangle(Brushes.White, box);
+        context.DrawText(formatted, new Point(box.Left, top));
+        context.DrawLine(new Pen(Brushes.Black, 1, DashStyle.Dash), box.BottomLeft, box.BottomRight);
+        context.FillRectangle(Brushes.Black, new Rect(box.Right, caret.Top, caret.Width, caret.Height));
     }
 
     private void OnSlotChanged(object? sender, EventArgs e)
