@@ -464,6 +464,10 @@ internal sealed class DocxWriter
             case PreservedInline preserved:
                 WriteCopy(preserved, "elemento conservado");
                 break;
+            case Equation equation:
+                // Ecuación nueva o editada: OMML generado desde su LaTeX (ADR-0024).
+                _out.Write(LatexToOmml.Convert(equation.Latex, equation.Display));
+                break;
             default:
                 throw new NotSupportedException($"Tipo en línea desconocido: {inline.GetType().Name}.");
         }

@@ -26,13 +26,13 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
-    public void Rendering_depends_only_on_the_model_and_Avalonia()
+    public void Rendering_depends_only_on_the_model_Avalonia_and_the_formula_engine()
     {
         var references = References(typeof(DocumentView).Assembly);
 
         Assert.Contains("TeXSync.Model", references);
         Assert.All(references, name => Assert.True(
-            name == "TeXSync.Model" || name == "Avalonia" || name.StartsWith("Avalonia.", StringComparison.Ordinal),
+            name is "TeXSync.Model" or "Avalonia" or "RaTeX" or "RaTeX.Avalonia" || name.StartsWith("Avalonia.", StringComparison.Ordinal),
             $"TeXSync.Rendering no puede depender de {name}: dibuja solo a partir del modelo."));
     }
 

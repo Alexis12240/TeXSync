@@ -9,6 +9,7 @@ Registra aquí las decisiones sobre fronteras entre módulos, formatos de almace
 | [0021](ADR-0021-edicion-sobre-la-pagina.md) | Vigente | Edición sobre la página: ediciones puras en el modelo, historial de documentos, mitades que heredan el origen y maquetación incremental. |
 | [0022](ADR-0022-envoltorios-y-reparacion-al-guardar.md) | Vigente | Envoltorios editables (`Node.Wrapper`) en texto, bloques, filas y celdas, y reparación de esquema al guardar un documento editado. |
 | [0023](ADR-0023-secciones-encabezados-y-pies.md) | Vigente | Secciones en la marca de párrafo, encabezados y pies de solo lectura y campos de página calculados al maquetar. |
+| [0024](ADR-0024-ecuaciones-latex-y-ratex.md) | Vigente | Ecuaciones guardadas en LaTeX, traducidas de y hacia OMML en Word y dibujadas con RaTeX en `TeXSync.Rendering`. |
 | [0001](ADR-0001-contrato-binario-ffi-v1.md) | Histórica | ABI C v1, mensajes FlatBuffers con identificador `TSV1`, concurrencia por handle y propiedad de los búferes. |
 | [0002](ADR-0002-convergencia-de-texto.md) | Histórica | Convergencia de réplicas Automerge y validación de deltas. WebRTC y SQLite quedan diferidos. |
 | [0003](ADR-0003-contenido-academico.md) | Histórica | Figuras, ecuaciones y citas ancladas al cuerpo del documento. |

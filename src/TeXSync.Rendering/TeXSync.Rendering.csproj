@@ -6,6 +6,9 @@
     <!-- Dibuja solo a partir del modelo: nunca referencia un formato (AGENTS.md, ADR-0020). -->
     <ProjectReference Include="..\TeXSync.Model\TeXSync.Model.csproj" />
     <PackageReference Include="Avalonia" />
+    <!-- Motor de fórmulas: disposición y dibujo de ecuaciones LaTeX (ADR-0024). -->
+    <PackageReference Include="RaTeX" />
+    <PackageReference Include="RaTeX.Avalonia" />
     <InternalsVisibleTo Include="TeXSync.Tests" />
     <InternalsVisibleTo Include="TeXSync.Render" />
   </ItemGroup>

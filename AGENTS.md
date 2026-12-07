@@ -13,7 +13,7 @@ TeXSync es un editor nativo, libre y autoalojado: LaTeX, Word (`.docx`), PowerPo
 | `TeXSync.Model` | nada (solo la BCL) | Modelo documental inmutable: la única fuente de verdad. |
 | `TeXSync.Formats.*` | `Model` | Traducir un formato de archivo al modelo y de vuelta. |
 | `TeXSync.Formats.Docx` | `Model`, `DocumentFormat.OpenXml` | Word. El SDK solo interpreta fragmentos sueltos, nunca el DOM del documento. [ADR-0020](docs/adr/ADR-0020-traductor-docx-hibrido.md) |
-| `TeXSync.Rendering` | `Model`, Avalonia | Paginar y dibujar el documento (páginas, estilos, tablas, imágenes). |
+| `TeXSync.Rendering` | `Model`, Avalonia, RaTeX | Paginar y dibujar el documento (páginas, estilos, tablas, imágenes, ecuaciones). RaTeX solo dibuja fórmulas. [ADR-0024](docs/adr/ADR-0024-ecuaciones-latex-y-ratex.md) |
 | `TeXSync.App` | `Model`, `Formats.*`, `Rendering` | Interfaz Avalonia. |
 | `tools/*`, `tests/*` | cualquiera | Desarrollo y verificación. |
 

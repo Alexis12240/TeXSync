@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Text;
 using System.Xml;
+using System.Xml.Linq;
 using TeXSync.Model;
 using W = DocumentFormat.OpenXml.Wordprocessing;
 
@@ -425,11 +426,36 @@ internal sealed class DocxReader
                 }
             }
         }
+        else if (_reader.NamespaceURI == OmmlToLatex.MathNamespace && _reader.LocalName is "oMath" or "oMathPara")
+        {
+            // Ecuación: se traduce a LaTeX; si tiene algo que aún no se traduce, se conserva como antes.
+            var display = _reader.LocalName == "oMathPara";
+            var scope = Namespaces.Capture(_reader);
+            var text = ConsumeElement();
+            var fragment = Fragment.Atomic(previousEnd, start, Position());
+            Inline equation = ReadEquation(start..Position(), scope) is { } latex
+                ? new Equation(latex, display)
+                : new PreservedInline(display ? "oMathPara" : "oMath", text);
+            inlines.Add(Register(equation with { Wrapper = wrapper }, fragment));
+        }
         else
         {
             var name = _reader.LocalName;
             var text = ConsumeElement();
             inlines.Add(Register(new PreservedInline(name, text) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, Position())));
+        }
+    }
+
+    /// <summary>LaTeX de la ecuación de <paramref name="range"/>, o <c>null</c> si no se puede traducir.</summary>
+    private string? ReadEquation(Range range, Namespaces scope)
+    {
+        try
+        {
+            return OmmlToLatex.Convert(XElement.Parse(scope.Inject(_source.Slice(range)), LoadOptions.PreserveWhitespace));
+        }
+        catch (XmlException)
+        {
+            return null;
         }
     }
 
