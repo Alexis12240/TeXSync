@@ -40,6 +40,28 @@ public static class FidelityCheck
 {
     public static FidelityReport Run(string name, byte[] package, bool validateSchema = true)
     {
+        // El SDK oficial carga el DOM de forma recursiva: un documento con miles de tablas anidadas
+        // (deep-table-cell.docx de POI) desborda la pila normal de 1 MB y tumba el proceso.
+        FidelityReport? report = null;
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                report = RunGuarded(name, package, validateSchema);
+            }
+            catch (Exception exception)
+            {
+                error = exception;
+            }
+        }, maxStackSize: 512 * 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        return error is null ? report! : throw new InvalidOperationException($"Fallo inesperado con {name}.", error);
+    }
+
+    private static FidelityReport RunGuarded(string name, byte[] package, bool validateSchema)
+    {
         try
         {
             return RunCore(name, package, validateSchema);
