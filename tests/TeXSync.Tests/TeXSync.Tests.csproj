@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- Los nombres de prueba usan guiones bajos para leerse como frases. -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="DocumentFormat.OpenXml" />
+    <ProjectReference Include="..\..\src\TeXSync.Model\TeXSync.Model.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.Formats.Docx\TeXSync.Formats.Docx.csproj" />
+    <ProjectReference Include="..\..\tools\TeXSync.Fidelity\TeXSync.Fidelity.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

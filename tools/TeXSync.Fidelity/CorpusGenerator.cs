@@ -1,0 +1,219 @@
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Wordprocessing;
+
+namespace TeXSync.Fidelity;
+
+/// <summary>
+/// Genera documentos de Word con el SDK oficial de OpenXML. Sirven de corpus reproducible:
+/// uno reúne construcciones difíciles y otro mide documentos largos.
+/// </summary>
+public static class CorpusGenerator
+{
+    private static readonly string[] Words =
+    [
+        "control", "sistema", "respuesta", "motor", "señal", "modelo", "planta", "error", "ganancia", "tiempo",
+        "frecuencia", "estabilidad", "lazo", "cerrado", "abierto", "integral", "derivativo", "proporcional",
+        "sensor", "actuador", "muestreo", "filtro", "ruido", "datos", "análisis", "resultado", "prueba",
+    ];
+
+    /// <summary>Documento con construcciones difíciles: hipervínculos, notas, comentarios, cambios controlados, ecuaciones, tablas, imágenes y campos.</summary>
+    public static byte[] Features()
+    {
+        using var stream = new MemoryStream();
+        using (var doc = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+        {
+            var main = doc.AddMainDocumentPart();
+            AddStyles(main);
+            var link = main.AddHyperlinkRelationship(new Uri("https://example.org/texsync"), true);
+            var footnotes = main.AddNewPart<FootnotesPart>();
+            footnotes.Footnotes = new Footnotes(
+                new Footnote(new Paragraph(new Run(new Text("Separador")))) { Type = FootnoteEndnoteValues.Separator, Id = -1 },
+                new Footnote(new Paragraph(new Run(new Text("Nota al pie de prueba.")))) { Id = 1 });
+            var comments = main.AddNewPart<WordprocessingCommentsPart>();
+            comments.Comments = new Comments(
+                new Comment(new Paragraph(new Run(new Text("Revisar esta frase.")))) { Id = "0", Author = "TeXSync", Initials = "TS" });
+            var image = main.AddImagePart(ImagePartType.Png);
+            using (var png = new MemoryStream(TinyPng))
+            {
+                image.FeedData(png);
+            }
+
+            var imageId = main.GetIdOfPart(image);
+            var header = main.AddNewPart<HeaderPart>();
+            header.Header = new Header(new Paragraph(new Run(new Text("Encabezado TeXSync"))));
+            var headerId = main.GetIdOfPart(header);
+
+            var body = new Body(
+                new Paragraph(
+                    new ParagraphProperties(new ParagraphStyleId { Val = "Title" }),
+                    new Run(new Text("Control PID en motor DC"))) { RsidParagraphAddition = "00A1B2C3", RsidRunAdditionDefault = "00A1B2C3" },
+                new Paragraph(
+                    new ParagraphProperties(new ParagraphStyleId { Val = "Heading1" }),
+                    new Run(new Text("Introducción"))),
+                new Paragraph(
+                    new Run(new Text("Texto normal, ") { Space = SpaceProcessingModeValues.Preserve }),
+                    new Run(new RunProperties(new Bold()), new Text("negritas")),
+                    new Run(new Text(", ") { Space = SpaceProcessingModeValues.Preserve }),
+                    new Run(new RunProperties(new Italic(), new Color { Val = "1F4E79" }), new Text("cursiva con color")),
+                    new Run(new Text(" y ") { Space = SpaceProcessingModeValues.Preserve }),
+                    new Run(new RunProperties(new Underline { Val = UnderlineValues.Single }), new Text("subrayado")),
+                    new Run(new Text(". Escapes: <a & b> \"c\".") { Space = SpaceProcessingModeValues.Preserve })),
+                new Paragraph(
+                    new BookmarkStart { Id = "1", Name = "marcador" },
+                    new Run(new Text("Con marcador, ") { Space = SpaceProcessingModeValues.Preserve }),
+                    new BookmarkEnd { Id = "1" },
+                    new Hyperlink(new Run(new RunProperties(new RunStyle { Val = "Hyperlink" }), new Text("un enlace"))) { Id = link.Id },
+                    new Run(new Text(", una nota") { Space = SpaceProcessingModeValues.Preserve }),
+                    new Run(new RunProperties(new VerticalTextAlignment { Val = VerticalPositionValues.Superscript }), new FootnoteReference { Id = 1 }),
+                    new Run(new Text(" y un tabulador:") { Space = SpaceProcessingModeValues.Preserve }, new TabChar(), new Text("fin"))),
+                new Paragraph(
+                    new CommentRangeStart { Id = "0" },
+                    new Run(new Text("Frase comentada.")),
+                    new CommentRangeEnd { Id = "0" },
+                    new Run(new CommentReference { Id = "0" }),
+                    new InsertedRun(new Run(new Text(" Texto insertado."))) { Id = "10", Author = "TeXSync", Date = new DateTime(2026, 1, 1) },
+                    new DeletedRun(new Run(new DeletedText(" Texto borrado."))) { Id = "11", Author = "TeXSync", Date = new DateTime(2026, 1, 1) }),
+                Raw("<w:p xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\">" +
+                    "<w:r><w:t xml:space=\"preserve\">Ecuación: </w:t></w:r>" +
+                    "<m:oMath><m:r><m:t>u(t)=</m:t></m:r><m:sSub><m:e><m:r><m:t>K</m:t></m:r></m:e><m:sub><m:r><m:t>p</m:t></m:r></m:sub></m:sSub><m:r><m:t>e(t)</m:t></m:r></m:oMath></w:p>"),
+                Raw("<w:p xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:r><w:t xml:space=\"preserve\">Página </w:t></w:r>" +
+                    "<w:fldSimple w:instr=\" PAGE \"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>"),
+                new Paragraph(new Run(new Drawing(Picture(imageId)))),
+                Table(3, 3),
+                new Paragraph(new Run(new Text("Línea uno")), new Run(new Break(), new Text("Línea dos"))),
+                new Paragraph(),
+                new SectionProperties(
+                    new HeaderReference { Type = HeaderFooterValues.Default, Id = headerId },
+                    new PageSize { Width = 12240, Height = 15840 },
+                    new PageMargin { Top = 1440, Right = 1440, Bottom = 1440, Left = 1440, Header = 720, Footer = 720, Gutter = 0 }));
+            main.Document = new Document(body);
+        }
+
+        return stream.ToArray();
+    }
+
+    /// <summary>Documento largo de unas <paramref name="pages"/> páginas (≈ 450 palabras por página).</summary>
+    public static byte[] LongDocument(int pages, int seed = 7)
+    {
+        var random = new Random(seed);
+        using var stream = new MemoryStream();
+        using (var doc = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+        {
+            var main = doc.AddMainDocumentPart();
+            AddStyles(main);
+            main.Document = new Document(new Body());
+            var body = main.Document.Body!;
+            for (var page = 1; page <= pages; page++)
+            {
+                if (page % 10 == 1)
+                {
+                    body.Append(new Paragraph(
+                        new ParagraphProperties(new ParagraphStyleId { Val = "Heading1" }),
+                        new Run(new Text($"Capítulo {(page / 10) + 1}"))));
+                }
+
+                for (var p = 0; p < 8; p++)
+                {
+                    var paragraph = new Paragraph { RsidParagraphAddition = "00C0FFEE", RsidRunAdditionDefault = "00C0FFEE" };
+                    for (var r = 0; r < 5; r++)
+                    {
+                        var run = new Run(new Text(Sentence(random, 11) + " ") { Space = SpaceProcessingModeValues.Preserve });
+                        if (random.Next(6) == 0)
+                        {
+                            run.PrependChild(new RunProperties(random.Next(2) == 0 ? new Bold() : new Italic()));
+                        }
+
+                        paragraph.Append(run);
+                    }
+
+                    body.Append(paragraph);
+                }
+
+                if (page % 25 == 0)
+                {
+                    body.Append(Table(4, 3));
+                }
+            }
+
+            body.Append(new SectionProperties(new PageSize { Width = 12240, Height = 15840 }));
+        }
+
+        return stream.ToArray();
+    }
+
+    private static string Sentence(Random random, int words)
+    {
+        var parts = new string[words];
+        for (var i = 0; i < words; i++)
+        {
+            parts[i] = Words[random.Next(Words.Length)];
+        }
+
+        parts[0] = char.ToUpperInvariant(parts[0][0]) + parts[0][1..];
+        return string.Join(' ', parts) + ".";
+    }
+
+    private static void AddStyles(MainDocumentPart main)
+    {
+        var styles = main.AddNewPart<StyleDefinitionsPart>();
+        styles.Styles = new Styles(
+            new Style(new StyleName { Val = "Normal" }) { Type = StyleValues.Paragraph, StyleId = "Normal", Default = true },
+            new Style(new StyleName { Val = "Title" }, new BasedOn { Val = "Normal" }, new StyleRunProperties(new FontSize { Val = "56" }))
+            { Type = StyleValues.Paragraph, StyleId = "Title" },
+            new Style(new StyleName { Val = "heading 1" }, new BasedOn { Val = "Normal" }, new StyleRunProperties(new Bold(), new FontSize { Val = "32" }))
+            { Type = StyleValues.Paragraph, StyleId = "Heading1" },
+            new Style(new StyleName { Val = "heading 2" }, new BasedOn { Val = "Normal" }, new StyleRunProperties(new Bold(), new FontSize { Val = "28" }))
+            { Type = StyleValues.Paragraph, StyleId = "Heading2" },
+            new Style(new StyleName { Val = "Hyperlink" }, new StyleRunProperties(new Color { Val = "0563C1" }, new Underline { Val = UnderlineValues.Single }))
+            { Type = StyleValues.Character, StyleId = "Hyperlink" });
+    }
+
+    private static Table Table(int rows, int columns)
+    {
+        var table = new Table(new TableProperties(
+            new TableWidth { Width = "0", Type = TableWidthUnitValues.Auto },
+            new TableBorders(new TopBorder { Val = BorderValues.Single, Size = 4 }, new BottomBorder { Val = BorderValues.Single, Size = 4 })));
+        var grid = new TableGrid();
+        for (var c = 0; c < columns; c++)
+        {
+            grid.Append(new GridColumn { Width = "2000" });
+        }
+
+        table.Append(grid);
+        for (var r = 0; r < rows; r++)
+        {
+            var row = new TableRow();
+            for (var c = 0; c < columns; c++)
+            {
+                row.Append(new TableCell(new Paragraph(new Run(new Text($"Celda {r + 1},{c + 1}")))));
+            }
+
+            table.Append(row);
+        }
+
+        return table;
+    }
+
+    private static Paragraph Raw(string xml) => new(xml);
+
+    private static DocumentFormat.OpenXml.Drawing.Wordprocessing.Inline Picture(string relationshipId)
+    {
+        var xml =
+            "<wp:inline xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" " +
+            "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" " +
+            "xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" " +
+            "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
+            "<wp:extent cx=\"914400\" cy=\"914400\"/><wp:docPr id=\"1\" name=\"Figura 1\"/>" +
+            "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">" +
+            "<pic:pic><pic:nvPicPr><pic:cNvPr id=\"0\" name=\"figura.png\"/><pic:cNvPicPr/></pic:nvPicPr>" +
+            $"<pic:blipFill><a:blip r:embed=\"{relationshipId}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
+            "<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"914400\" cy=\"914400\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>" +
+            "</pic:pic></a:graphicData></a:graphic></wp:inline>";
+        return new DocumentFormat.OpenXml.Drawing.Wordprocessing.Inline(xml);
+    }
+
+    /// <summary>PNG de 1×1 píxel.</summary>
+    private static readonly byte[] TinyPng = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+}

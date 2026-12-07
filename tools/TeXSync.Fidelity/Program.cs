@@ -1,0 +1,87 @@
+using System.Globalization;
+using System.Text;
+using TeXSync.Fidelity;
+
+// Banco de fidelidad de TeXSync.
+//   generate <carpeta> [--pages N]   crea el corpus reproducible (features.docx y long-N.docx)
+//   check <archivo|carpeta>... [--out informe.md] [--no-schema]
+//                                    abre, guarda y compara cada .docx e imprime un informe
+
+if (args.Length == 0)
+{
+    Console.WriteLine("Uso: generate <carpeta> [--pages N] | check <archivo|carpeta>... [--out informe.md] [--no-schema]");
+    return 2;
+}
+
+switch (args[0])
+{
+    case "generate":
+    {
+        var folder = args.Length > 1 ? args[1] : "corpus";
+        var pages = Option(args, "--pages") is { } p ? int.Parse(p, CultureInfo.InvariantCulture) : 1000;
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "features.docx"), CorpusGenerator.Features());
+        File.WriteAllBytes(Path.Combine(folder, $"long-{pages}.docx"), CorpusGenerator.LongDocument(pages));
+        Console.WriteLine($"Corpus generado en {Path.GetFullPath(folder)}");
+        return 0;
+    }
+
+    case "check":
+    {
+        var output = Option(args, "--out");
+        var validate = !args.Contains("--no-schema");
+        var files = args.Skip(1).TakeWhile(a => !a.StartsWith("--", StringComparison.Ordinal))
+            .SelectMany(path => Directory.Exists(path)
+                ? Directory.EnumerateFiles(path, "*.docx", SearchOption.AllDirectories).Order()
+                : (IEnumerable<string>)[path])
+            .ToList();
+        var reports = files.Select(f => FidelityCheck.Run(Path.GetFileName(f), File.ReadAllBytes(f), validate)).ToList();
+        var markdown = Markdown(reports);
+        Console.WriteLine(markdown);
+        if (output is not null)
+        {
+            File.WriteAllText(output, markdown);
+        }
+
+        return reports.All(r => r.Passed || r.Rejected) ? 0 : 1;
+    }
+
+    default:
+        Console.WriteLine($"Orden desconocida: {args[0]}");
+        return 2;
+}
+
+static string? Option(string[] args, string name)
+{
+    var index = Array.IndexOf(args, name);
+    return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
+}
+
+static string Markdown(IReadOnlyList<FidelityReport> reports)
+{
+    var c = CultureInfo.InvariantCulture;
+    var text = new StringBuilder();
+    text.AppendLine("| Documento | Tamaño | Párrafos | Bloques conservados | Texto editable | Sin cambios = idéntico | Edición sin pérdidas | Errores de esquema (antes → después) | Abrir | Guardar | Memoria | Resultado |");
+    text.AppendLine("|---|---:|---:|---:|---:|:---:|:---:|:---:|---:|---:|---:|:---:|");
+    foreach (var r in reports)
+    {
+        if (r.Failure is not null)
+        {
+            var mark = r.Rejected ? "🚫" : "❌";
+            text.AppendLine(c, $"| {r.Name} | {r.SizeBytes / 1024} KB | | | | | | | | | | {mark} {r.Failure.Replace('|', '/')} |");
+            continue;
+        }
+
+        var lossless = r.EditedReloads && r.EditedTextMatches && r.OtherPartsIdentical;
+        text.AppendLine(c,
+            $"| {r.Name} | {r.SizeBytes / 1024} KB | {r.Paragraphs} | {r.PreservedBlocks} | {r.EditableTextShare:P0} | {Mark(r.UntouchedIdentical)} | {Mark(lossless)} | {r.OriginalSchemaErrors} → {r.EditedSchemaErrors} | {r.Load.TotalMilliseconds:F0} ms | {r.Save.TotalMilliseconds:F0} ms | {r.ManagedMemoryBytes / (1024.0 * 1024):F1} MB | {Mark(r.Passed)} |");
+    }
+
+    var passed = reports.Count(r => r.Passed);
+    var rejected = reports.Count(r => r.Rejected);
+    var valid = reports.Count - rejected;
+    text.AppendLine().AppendLine(c, $"{passed} de {valid} documentos válidos sin pérdidas. {rejected} archivos dañados, cifrados o inseguros rechazados (🚫).");
+    return text.ToString();
+}
+
+static string Mark(bool ok) => ok ? "✅" : "❌";

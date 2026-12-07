@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TeXSync.App/TeXSync.App.csproj" />
+    <Project Path="src/TeXSync.Formats.Docx/TeXSync.Formats.Docx.csproj" />
+    <Project Path="src/TeXSync.Model/TeXSync.Model.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TeXSync.Tests/TeXSync.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/TeXSync.Fidelity/TeXSync.Fidelity.csproj" />
+  </Folder>
+</Solution>
