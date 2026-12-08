@@ -214,6 +214,72 @@ public sealed class DocumentView : UserControl
 
     public void Redo() => _editor?.Redo();
 
+    /// <summary>Texto seleccionado; vacío si no hay selección.</summary>
+    public string SelectedText() => _editor?.SelectedText() ?? string.Empty;
+
+    /// <summary>Número de coincidencias de la búsqueda activa.</summary>
+    public int MatchCount => _editor?.Matches.Length ?? 0;
+
+    /// <summary>Coincidencia seleccionada (desde 0); -1 si la selección no es una.</summary>
+    public int CurrentMatch => _editor?.CurrentMatch ?? -1;
+
+    /// <summary>Empieza, cambia o (con <c>null</c>) quita la búsqueda: se resaltan sus coincidencias.</summary>
+    public void SetSearch(string? query, SearchOptions options) => _editor?.SetSearch(query, options);
+
+    /// <summary>Selecciona la coincidencia siguiente o la anterior y la muestra.</summary>
+    public bool FindNext(bool backward = false)
+    {
+        var found = _editor?.FindNext(backward) ?? false;
+        if (found)
+        {
+            RevealCaret();
+        }
+
+        return found;
+    }
+
+    /// <summary>Selecciona la coincidencia <paramref name="index"/> y la muestra.</summary>
+    public void SelectMatch(int index)
+    {
+        if (_editor?.SelectMatch(index) == true)
+        {
+            RevealCaret();
+        }
+    }
+
+    /// <summary>
+    /// Fragmentos de texto de las coincidencias (lo de antes, la coincidencia y lo de después), para la lista de
+    /// resultados; como mucho <paramref name="limit"/>.
+    /// </summary>
+    public IReadOnlyList<(string Before, string Match, string After)> MatchSnippets(int limit)
+    {
+        if (_editor is not { } editor)
+        {
+            return [];
+        }
+
+        var document = editor.Document;
+        return [.. editor.Matches.Take(limit).Select(m =>
+        {
+            var text = document.ParagraphAt(m.From.Paragraph).PlainText;
+            var start = Math.Max(0, m.From.Offset - 30);
+            var end = Math.Min(text.Length, m.To.Offset + 50);
+            static string Clean(string s) => s.Replace('	', ' ').Replace('', ' ');
+            return ((start > 0 ? "…" : string.Empty) + Clean(text[start..m.From.Offset]), Clean(text[m.From.Offset..m.To.Offset]), Clean(text[m.To.Offset..end]) + (end < text.Length ? "…" : string.Empty));
+        })];
+    }
+
+    /// <summary>Reemplaza la coincidencia seleccionada y pasa a la siguiente.</summary>
+    public bool ReplaceCurrent(string replacement)
+    {
+        var replaced = _editor?.ReplaceCurrent(replacement) ?? false;
+        RevealCaret();
+        return replaced;
+    }
+
+    /// <summary>Reemplaza todas las coincidencias en un solo paso; devuelve cuántas.</summary>
+    public int ReplaceAll(string replacement) => _editor?.ReplaceAll(replacement) ?? 0;
+
     /// <summary>
     /// Inserta en el cursor la imagen de un archivo (PNG, JPEG, GIF, BMP o TIFF). Devuelve <c>false</c> si no
     /// hay documento o el archivo no es una imagen legible.
@@ -691,6 +757,9 @@ internal sealed class PageSlot(int index, LaidOutPage page)
 internal sealed class PageView : Control
 {
     private static readonly IBrush SelectionBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x55, 0x33, 0x88, 0xFF));
+    /// <summary>Resaltado de las coincidencias de la búsqueda: amarillo translúcido, también sobre formas con relleno.</summary>
+    private static readonly IBrush MatchBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x70, 0xFF, 0xD7, 0x00));
+
     private static readonly IPen ImageOutline = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(0x33, 0x88, 0xFF)), 1);
 
     private readonly DocumentView _owner;
@@ -749,6 +818,11 @@ internal sealed class PageView : Control
         if (_owner.Editor is not { } current)
         {
             return;
+        }
+
+        foreach (var box in current.MatchBoxes(Slot.Index))
+        {
+            context.FillRectangle(MatchBrush, box);
         }
 
         foreach (var also in current.AlsoSelectedBoxes(Slot.Index))

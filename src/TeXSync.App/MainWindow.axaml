@@ -297,6 +297,24 @@
                 <StackPanel x:Name="StyleGallery" Orientation="Horizontal" Spacing="2" />
               </ScrollViewer>
             </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Edición" />
+              <StackPanel VerticalAlignment="Center">
+                <Button x:Name="FindButton" Classes="ribbon" ToolTip.Tip="Buscar en el documento (Ctrl+F)">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Classes="icon" FontSize="16" Text="&#xe8b6;" />
+                    <TextBlock FontSize="12" Text="Buscar" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="ReplaceRibbonButton" Classes="ribbon" ToolTip.Tip="Reemplazar texto (Ctrl+H)">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Classes="icon" FontSize="16" Text="&#xe881;" />
+                    <TextBlock FontSize="12" Text="Reemplazar" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
           </StackPanel>
         </Border>
       </TabItem>
@@ -512,6 +530,41 @@
         </Border>
       </TabItem>
     </TabControl>
+
+    <!-- Panel de navegación: buscar, resultados y reemplazar, como el de Word. -->
+    <Border x:Name="SearchPane" DockPanel.Dock="Left" Width="300" IsVisible="False" Padding="12"
+            Background="{DynamicResource RibbonBrush}" BorderBrush="{DynamicResource RibbonSeparatorBrush}" BorderThickness="0,0,1,0">
+      <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+          <TextBlock Text="Navegación" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource RibbonTextBrush}" VerticalAlignment="Center" />
+          <Button x:Name="CloseSearchButton" Grid.Column="1" Classes="ribbon" ToolTip.Tip="Cerrar (Esc)">
+            <TextBlock Classes="icon" Text="&#xe5cd;" />
+          </Button>
+        </Grid>
+        <TextBox x:Name="SearchBox" DockPanel.Dock="Top" PlaceholderText="Buscar en el documento" />
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,4,0,0">
+          <TextBlock x:Name="SearchStatus" FontSize="12" Foreground="{DynamicResource RibbonTextBrush}" VerticalAlignment="Center" />
+          <Button x:Name="PreviousMatchButton" Grid.Column="1" Classes="ribbon" ToolTip.Tip="Resultado anterior (Mayús+F3)">
+            <TextBlock Classes="icon" Text="&#xe316;" />
+          </Button>
+          <Button x:Name="NextMatchButton" Grid.Column="2" Classes="ribbon" ToolTip.Tip="Resultado siguiente (F3)">
+            <TextBlock Classes="icon" Text="&#xe313;" />
+          </Button>
+        </Grid>
+        <StackPanel DockPanel.Dock="Top" Margin="0,2,0,0">
+          <CheckBox x:Name="MatchCaseBox" FontSize="12" Foreground="{DynamicResource RibbonTextBrush}" Content="Coincidir mayúsculas y minúsculas" />
+          <CheckBox x:Name="WholeWordBox" FontSize="12" Foreground="{DynamicResource RibbonTextBrush}" Content="Solo palabras completas" />
+        </StackPanel>
+        <StackPanel x:Name="ReplacePanel" DockPanel.Dock="Top" Spacing="6" Margin="0,8,0,8">
+          <TextBox x:Name="ReplaceBox" PlaceholderText="Reemplazar con" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button x:Name="ReplaceButton" Content="Reemplazar" />
+            <Button x:Name="ReplaceAllButton" Content="Reemplazar todo" />
+          </StackPanel>
+        </StackPanel>
+        <ListBox x:Name="MatchList" Background="Transparent" />
+      </DockPanel>
+    </Border>
 
     <r:DocumentView x:Name="Pages" Background="{DynamicResource CanvasBrush}" />
   </DockPanel>

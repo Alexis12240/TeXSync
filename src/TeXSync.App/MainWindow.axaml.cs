@@ -92,6 +92,7 @@ public sealed partial class MainWindow : Window
         BuildLayoutMenus();
         BuildParagraphControls();
         BuildPictureControls();
+        BuildSearchControls();
         foreach (var theme in AppTheme.All)
         {
             ThemeButtons.Children.Add(ThemeButton(theme));

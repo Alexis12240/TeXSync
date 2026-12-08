@@ -32,7 +32,7 @@ internal enum ImageHandle
 /// Traduce gestos (clic, flechas, escritura, arrastre de asas) en ediciones del modelo y vuelve a paginar con
 /// la caché, que solo maqueta los bloques que cambiaron. No depende de controles: se prueba sin ventana.
 /// </summary>
-internal sealed class DocumentEditor
+internal sealed partial class DocumentEditor
 {
     /// <summary>Lado de las asas de una imagen seleccionada, en DIP.</summary>
     public const double HandleSize = 8;
