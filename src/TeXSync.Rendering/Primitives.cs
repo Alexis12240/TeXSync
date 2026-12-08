@@ -135,17 +135,55 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
 }
 
 /// <summary>
-/// Contenido ya maquetado de un objeto que aún no se edita (un cuadro de texto): se dibuja entero y el editor
-/// no ve sus líneas, que no son párrafos del documento.
+/// Forma de dibujo ya maquetada (cuadro de texto, forma o grupo): su contorno relleno, lo de dentro (texto y
+/// formas de un grupo) recortado a su caja y su borde. El editor no ve sus líneas, que no son párrafos del
+/// documento: aún no se editan.
 /// </summary>
-internal sealed record GroupPrimitive(ImmutableArray<Primitive> Items, Rect Box) : Primitive
+internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box) : Primitive
 {
+    public ShapeGeometry Geometry { get; init; }
+
+    public IBrush? Fill { get; init; }
+
+    public IPen? Outline { get; init; }
+
+    public bool HeadArrow { get; init; }
+
+    public bool TailArrow { get; init; }
+
+    public bool FlipHorizontal { get; init; }
+
+    public bool FlipVertical { get; init; }
+
+    /// <summary>Colocación si flota sobre la página.</summary>
+    public FloatingPlacement? Placement { get; init; }
+
+    /// <summary>Posición del objeto entre los elementos de su párrafo.</summary>
+    public int Inline { get; init; }
+
+    /// <summary>Origen del marco desde el que se mide su posición, si flota.</summary>
+    public Point Frame { get; init; }
+
+    public override FloatingPlacement? Floating => Placement;
+
     public override Rect Bounds => Box;
 
-    public override Primitive Offset(Vector by) => this with { Items = [.. Items.Select(i => i.Offset(by))], Box = Box.Translate(by) };
+    public override Primitive Offset(Vector by) => this with { Items = [.. Items.Select(i => i.Offset(by))], Box = Box.Translate(by), Frame = Frame + by };
 
     public override void Draw(DrawingContext context)
     {
+        if (Geometry == ShapeGeometry.Line)
+        {
+            DrawLine(context);
+            return;
+        }
+
+        var outline = Contour();
+        if (Fill is not null || Outline is not null)
+        {
+            context.DrawGeometry(Fill, null, outline);
+        }
+
         using (context.PushClip(Box))
         {
             foreach (var item in Items)
@@ -153,6 +191,102 @@ internal sealed record GroupPrimitive(ImmutableArray<Primitive> Items, Rect Box)
                 item.Draw(context);
             }
         }
+
+        if (Outline is not null)
+        {
+            context.DrawGeometry(null, Outline, outline);
+        }
+    }
+
+    /// <summary>Punto de la caja a partir de fracciones de su ancho y alto, con los volteos aplicados.</summary>
+    private Point At(double fx, double fy) =>
+        new(Box.X + (Box.Width * (FlipHorizontal ? 1 - fx : fx)), Box.Y + (Box.Height * (FlipVertical ? 1 - fy : fy)));
+
+    private Geometry Contour()
+    {
+        switch (Geometry)
+        {
+            case ShapeGeometry.Ellipse:
+                return new EllipseGeometry(Box);
+            case ShapeGeometry.RoundedRectangle:
+                var radius = Math.Min(Box.Width, Box.Height) / 6;
+                return new RectangleGeometry(Box, radius, radius);
+            case ShapeGeometry.Rectangle:
+                return new RectangleGeometry(Box);
+        }
+
+        // Flechas: el cuerpo ocupa la mitad del alto y la punta tanto como la mitad del lado corto.
+        var head = Math.Min(Box.Width, Box.Height) / 2;
+        var (hx, hy) = (head / Math.Max(Box.Width, 1), head / Math.Max(Box.Height, 1));
+        (double X, double Y)[] points = Geometry switch
+        {
+            ShapeGeometry.Triangle => [(0.5, 0), (1, 1), (0, 1)],
+            ShapeGeometry.RightTriangle => [(0, 0), (1, 1), (0, 1)],
+            ShapeGeometry.Diamond => [(0.5, 0), (1, 0.5), (0.5, 1), (0, 0.5)],
+            ShapeGeometry.RightArrow => [(0, 0.25), (1 - hx, 0.25), (1 - hx, 0), (1, 0.5), (1 - hx, 1), (1 - hx, 0.75), (0, 0.75)],
+            ShapeGeometry.LeftArrow => [(1, 0.25), (hx, 0.25), (hx, 0), (0, 0.5), (hx, 1), (hx, 0.75), (1, 0.75)],
+            ShapeGeometry.DownArrow => [(0.25, 0), (0.25, 1 - hy), (0, 1 - hy), (0.5, 1), (1, 1 - hy), (0.75, 1 - hy), (0.75, 0)],
+            _ => [(0.25, 1), (0.25, hy), (0, hy), (0.5, 0), (1, hy), (0.75, hy), (0.75, 1)],
+        };
+        var geometry = new StreamGeometry();
+        using (var figure = geometry.Open())
+        {
+            figure.BeginFigure(At(points[0].X, points[0].Y), isFilled: true);
+            foreach (var (x, y) in points.Skip(1))
+            {
+                figure.LineTo(At(x, y));
+            }
+
+            figure.EndFigure(isClosed: true);
+        }
+
+        return geometry;
+    }
+
+    /// <summary>Línea de una esquina de la caja a la opuesta, con sus puntas de flecha.</summary>
+    private void DrawLine(DrawingContext context)
+    {
+        if (Outline is null)
+        {
+            return;
+        }
+
+        var (from, to) = (At(0, 0), At(1, 1));
+        context.DrawLine(Outline, from, to);
+        if (HeadArrow)
+        {
+            ArrowHead(context, to, from);
+        }
+
+        if (TailArrow)
+        {
+            ArrowHead(context, from, to);
+        }
+    }
+
+    private void ArrowHead(DrawingContext context, Point from, Point tip)
+    {
+        var direction = tip - from;
+        var length = Math.Sqrt((direction.X * direction.X) + (direction.Y * direction.Y));
+        if (length < 1e-6)
+        {
+            return;
+        }
+
+        var unit = direction / length;
+        var size = Math.Max(Outline!.Thickness * 3, 6);
+        var back = tip - (unit * size);
+        var side = new Vector(-unit.Y, unit.X) * (size / 2);
+        var geometry = new StreamGeometry();
+        using (var figure = geometry.Open())
+        {
+            figure.BeginFigure(tip, isFilled: true);
+            figure.LineTo(back + side);
+            figure.LineTo(back - side);
+            figure.EndFigure(isClosed: true);
+        }
+
+        context.DrawGeometry(Outline.Brush, null, geometry);
     }
 }
 

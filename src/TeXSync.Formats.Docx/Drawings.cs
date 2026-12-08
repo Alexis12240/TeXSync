@@ -82,7 +82,7 @@ internal static class Drawings
         return crop == default ? null : crop;
     }
 
-    private static FloatingPlacement? Placement(DW.Anchor anchor)
+    internal static FloatingPlacement? Placement(DW.Anchor anchor)
     {
         if (anchor.SimplePos?.Value == true || anchor.HorizontalPosition is not { } h || anchor.VerticalPosition is not { } v)
         {
@@ -116,7 +116,7 @@ internal static class Drawings
             : null;
     }
 
-    private static AnchorFrame Frame(string? value) => value switch
+    internal static AnchorFrame Frame(string? value) => value switch
     {
         "page" => AnchorFrame.Page,
         "margin" or "leftMargin" or "rightMargin" or "topMargin" or "bottomMargin" or "insideMargin" or "outsideMargin" => AnchorFrame.Margin,
@@ -127,7 +127,7 @@ internal static class Drawings
         _ => AnchorFrame.Other,
     };
 
-    private static PositionAlignment Align(string? value) => value?.Trim() switch
+    internal static PositionAlignment Align(string? value) => value?.Trim() switch
     {
         "left" or "top" => PositionAlignment.Start,
         "center" => PositionAlignment.Center,

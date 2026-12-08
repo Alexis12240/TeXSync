@@ -186,22 +186,10 @@ public sealed record PreservedInline(string Kind, string Text) : Inline
     public override string PlainText => Text;
 
     /// <summary>
-    /// Si es un cuadro de texto en línea, su tamaño y su contenido, para mostrarlo como en Word. Aún no se
-    /// edita: sale de los mismos bytes que se conservan.
+    /// Si es un cuadro de texto, una forma o un grupo de formas, en línea o flotante, lo necesario para mostrarlo
+    /// como en Word. Aún no se edita: sale de los mismos bytes que se conservan.
     /// </summary>
-    public TextBox? Box { get; init; }
+    public Shape? Shape { get; init; }
 
     protected override ulong ContentFingerprint => new Fnv64().Add("pi").Add(Kind).Add(Text).Value;
-}
-
-/// <summary>Cuadro de texto: su tamaño, el margen interior y los bloques que contiene.</summary>
-public sealed record TextBox(Length Width, Length Height, ImmutableArray<Block> Blocks)
-{
-    public Length PaddingLeft { get; init; } = Length.FromInches(0.1);
-
-    public Length PaddingTop { get; init; } = Length.FromInches(0.05);
-
-    public Length PaddingRight { get; init; } = Length.FromInches(0.1);
-
-    public Length PaddingBottom { get; init; } = Length.FromInches(0.05);
 }

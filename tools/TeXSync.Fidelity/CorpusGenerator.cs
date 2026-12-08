@@ -275,6 +275,68 @@ public static class CorpusGenerator
         return stream.ToArray();
     }
 
+    /// <summary>
+    /// Formas de dibujo flotantes y en línea: un cuadro de texto, una elipse con texto en medio, una flecha con
+    /// colores del estilo de la forma, un conector con punta y un grupo de dos rectángulos.
+    /// </summary>
+    public static byte[] Shapes()
+    {
+        const string Ns =
+            "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" " +
+            "xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" " +
+            "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" " +
+            "xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" " +
+            "xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" " +
+            "xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" " +
+            "xmlns:v=\"urn:schemas-microsoft-com:vml\"";
+        static string Text(string text) => $"<wps:txbx><w:txbxContent><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:txbxContent></wps:txbx>";
+        static string Shape(string geometry, string properties, string? text, string body = "<wps:bodyPr/>", string style = "") =>
+            "<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></a:xfrm>" +
+            $"<a:prstGeom prst=\"{geometry}\"><a:avLst/></a:prstGeom>{properties}</wps:spPr>{style}{(text is null ? string.Empty : Text(text))}{body}</wps:wsp>";
+        static string Child(string geometry, long x, long y, long cx, long cy, string fill) =>
+            $"<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x=\"{x}\" y=\"{y}\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm>" +
+            $"<a:prstGeom prst=\"{geometry}\"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val=\"{fill}\"/></a:solidFill></wps:spPr><wps:bodyPr/></wps:wsp>";
+        static string Anchor(int id, long x, long y, long cx, long cy, string wrap, string requires, string graphic, string uri) =>
+            $"<w:r><mc:AlternateContent><mc:Choice Requires=\"{requires}\"><w:drawing><wp:anchor distT=\"0\" distB=\"0\" distL=\"114300\" distR=\"114300\" simplePos=\"0\" " +
+            $"relativeHeight=\"{251659264 + id}\" behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\"><wp:simplePos x=\"0\" y=\"0\"/>" +
+            $"<wp:positionH relativeFrom=\"column\"><wp:posOffset>{x}</wp:posOffset></wp:positionH><wp:positionV relativeFrom=\"paragraph\"><wp:posOffset>{y}</wp:posOffset></wp:positionV>" +
+            $"<wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>{wrap}<wp:docPr id=\"{id}\" name=\"Forma {id}\"/><wp:cNvGraphicFramePr/>" +
+            $"<a:graphic><a:graphicData uri=\"{uri}\">{graphic}</a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>" +
+            "<mc:Fallback><w:pict><v:rect style=\"width:1pt;height:1pt\"/></w:pict></mc:Fallback></mc:AlternateContent></w:r>";
+        const string WpsUri = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
+        const string WpgUri = "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup";
+
+        var box = Shape("rect", "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"12700\"><a:solidFill><a:prstClr val=\"black\"/></a:solidFill></a:ln>", "Cuadro flotante");
+        var ellipse = Shape("ellipse", "<a:solidFill><a:srgbClr val=\"4472C4\"/></a:solidFill><a:ln><a:noFill/></a:ln>", "Elipse", "<wps:bodyPr anchor=\"ctr\"/>",
+            "<wps:style><a:lnRef idx=\"0\"><a:srgbClr val=\"000000\"/></a:lnRef><a:fillRef idx=\"0\"><a:srgbClr val=\"000000\"/></a:fillRef><a:effectRef idx=\"0\"><a:srgbClr val=\"000000\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></wps:style>");
+        var arrow = Shape("rightArrow", string.Empty, null, style:
+            "<wps:style><a:lnRef idx=\"2\"><a:srgbClr val=\"4472C4\"><a:shade val=\"50000\"/></a:srgbClr></a:lnRef><a:fillRef idx=\"1\"><a:srgbClr val=\"4472C4\"/></a:fillRef><a:effectRef idx=\"0\"><a:srgbClr val=\"000000\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></wps:style>");
+        var connector = Shape("straightConnector1", "<a:ln w=\"19050\"><a:solidFill><a:srgbClr val=\"C00000\"/></a:solidFill><a:tailEnd type=\"triangle\"/></a:ln>", null);
+        var group = "<wpg:wgp><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1828800\" cy=\"457200\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"3657600\" cy=\"914400\"/></a:xfrm></wpg:grpSpPr>" +
+            Child("rect", 0, 0, 1828800, 914400, "70AD47") + Child("rect", 1828800, 0, 1828800, 914400, "FFC000") + "</wpg:wgp>";
+
+        var xml =
+            $"<w:document {Ns}><w:body>" +
+            "<w:p>" + Anchor(1, 0, 0, 1828800, 457200, "<wp:wrapSquare wrapText=\"bothSides\"/>", "wps", box, WpsUri) +
+            Anchor(2, 3657600, 0, 1371600, 914400, "<wp:wrapNone/>", "wps", ellipse, WpsUri) +
+            "<w:r><w:t>Texto que rodea el cuadro de texto flotante de la izquierda.</w:t></w:r></w:p>" +
+            "<w:p>" + Anchor(3, 0, 914400, 914400, 457200, "<wp:wrapNone/>", "wps", arrow, WpsUri) +
+            Anchor(4, 1371600, 914400, 1371600, 457200, "<wp:wrapNone/>", "wps", connector, WpsUri) +
+            Anchor(5, 3657600, 914400, 1828800, 457200, "<wp:wrapNone/>", "wpg", group, WpgUri) + "<w:r><w:t>Formas</w:t></w:r></w:p>" +
+            "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr>" +
+            "</w:body></w:document>";
+
+        using var stream = new MemoryStream();
+        using (var doc = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+        {
+            var main = doc.AddMainDocumentPart();
+            AddStyles(main);
+            main.Document = new Document(xml);
+        }
+
+        return stream.ToArray();
+    }
+
     public static byte[] LongDocument(int pages, int seed = 7)
     {
         var random = new Random(seed);

@@ -59,6 +59,7 @@ internal sealed class DocxReader
     {
         using var zip = new ZipArchive(new MemoryStream(package, writable: false), ZipArchiveMode.Read);
         var index = PackageIndex.Read(zip);
+        index.Theme = Shapes.ThemeColors(zip, index);
         var entry = zip.GetEntry(index.MainPart) ?? throw new InvalidDataException($"Falta la parte {index.MainPart}.");
         var bytes = PackageIndex.ReadBytes(zip, entry);
 
@@ -78,7 +79,7 @@ internal sealed class DocxReader
         {
             if (!stories.TryGetValue(part, out var story))
             {
-                stories[part] = story = ReadStory(package, zip, part, resources);
+                stories[part] = story = ReadStory(package, zip, part, resources, index.Theme);
             }
 
             return story;
@@ -107,7 +108,7 @@ internal sealed class DocxReader
     }
 
     /// <summary>Lee un encabezado o pie (<c>w:hdr</c>, <c>w:ftr</c>) como bloques, con sus propias relaciones.</summary>
-    private static HeaderFooter? ReadStory(byte[] package, ZipArchive zip, string part, ImmutableDictionary<string, Resource>.Builder resources)
+    private static HeaderFooter? ReadStory(byte[] package, ZipArchive zip, string part, ImmutableDictionary<string, Resource>.Builder resources, ImmutableDictionary<string, string> theme)
     {
         if (PackageIndex.Entry(zip, part) is not { } entry)
         {
@@ -115,6 +116,7 @@ internal sealed class DocxReader
         }
 
         var index = PackageIndex.ForPart(zip, part);
+        index.Theme = theme;
         index.AddImages(package, zip, resources);
         var reader = new DocxReader(PackageIndex.ReadText(zip, entry), index, null);
         try
@@ -695,8 +697,8 @@ internal sealed class DocxReader
             return Register(image with { Wrapper = wrapper }, fragment with { Inner = range, Snapshot = image, Scope = drawingScope });
         }
 
-        var box = shape is { } shapeRange && otherKinds.Count == 1 ? ReadTextBox(shapeRange, shapeScope!) : null;
-        var preserved = Register(new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), text.ToString()) { Wrapper = wrapper, Box = box }, fragment);
+        var drawn = shape is { } shapeRange && otherKinds.Count == 1 ? ReadShape(shapeRange, shapeScope!) : null;
+        var preserved = Register(new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), text.ToString()) { Wrapper = wrapper, Shape = drawn }, fragment);
         if (fieldChar is not null || instruction is not null)
         {
             _fieldMarks[preserved.Origin!.Key] = (fieldChar, instruction?.ToString());
@@ -1294,78 +1296,18 @@ internal sealed class DocxReader
     private const string WordDrawing = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
 
     /// <summary>
-    /// Lee un cuadro de texto en línea (<c>wp:inline</c> con <c>wps:txbx</c>, la primera opción de un
-    /// <c>mc:AlternateContent</c>): su tamaño, su margen interior y sus párrafos, leídos con este mismo lector.
-    /// Devuelve <c>null</c> si es otra cosa o flota (aún no se muestran cuadros flotantes).
+    /// Lee la forma, el cuadro de texto o el grupo de formas de un fragmento, con los párrafos de dentro leídos
+    /// con este mismo lector. Devuelve <c>null</c> si es otra cosa.
     /// </summary>
-    private TextBox? ReadTextBox(Range range, Namespaces scope)
-    {
-        try
+    private Shape? ReadShape(Range range, Namespaces scope) =>
+        Shapes.Read(scope.Inject(_source.Slice(range)), _package.Theme, content =>
         {
-            using var reader = XmlReader.Create(new StringReader(scope.Inject(_source.Slice(range))), Settings);
-            long? width = null, height = null;
-            string? content = null;
-            var inline = false;
-            long left = 91440, top = 45720, right = 91440, bottom = 45720;
-            reader.Read();
-            while (!reader.EOF)
-            {
-                if (reader.NodeType != XmlNodeType.Element)
-                {
-                    reader.Read();
-                    continue;
-                }
-
-                switch (reader.LocalName)
-                {
-                    case "Fallback" when reader.NamespaceURI == MarkupCompatibility:
-                        reader.Skip();
-                        continue;
-                    case "anchor" when reader.NamespaceURI == WordDrawing:
-                        return null;
-                    case "inline" when reader.NamespaceURI == WordDrawing:
-                        inline = true;
-                        break;
-                    case "extent" when reader.NamespaceURI == WordDrawing && width is null:
-                        width = Measures.Integer(reader.GetAttribute("cx"));
-                        height = Measures.Integer(reader.GetAttribute("cy"));
-                        break;
-                    case "txbxContent" when reader.NamespaceURI == WordNames.Main && content is null:
-                        content = reader.ReadOuterXml();
-                        continue;
-                    case "bodyPr":
-                        left = Measures.Integer(reader.GetAttribute("lIns")) ?? left;
-                        top = Measures.Integer(reader.GetAttribute("tIns")) ?? top;
-                        right = Measures.Integer(reader.GetAttribute("rIns")) ?? right;
-                        bottom = Measures.Integer(reader.GetAttribute("bIns")) ?? bottom;
-                        break;
-                }
-
-                reader.Read();
-            }
-
-            if (!inline || width is not { } w || height is not { } h || content is null)
-            {
-                return null;
-            }
-
             var nested = new DocxReader(content, _package, null);
             using (nested._reader)
             {
-                return new TextBox(new Length(w), new Length(h), nested.ReadStoryBlocks(_source.Package))
-                {
-                    PaddingLeft = new Length(left),
-                    PaddingTop = new Length(top),
-                    PaddingRight = new Length(right),
-                    PaddingBottom = new Length(bottom),
-                };
+                return nested.ReadStoryBlocks(_source.Package);
             }
-        }
-        catch (XmlException)
-        {
-            return null;
-        }
-    }
+        });
 
     /// <summary>
     /// Consume el elemento actual completo y devuelve su texto visible. De un <c>mc:AlternateContent</c> solo

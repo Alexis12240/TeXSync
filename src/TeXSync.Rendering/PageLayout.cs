@@ -158,7 +158,7 @@ internal sealed class PageLayout
             var (page, content) = (sheet.Page, sheet.Content);
             IReadOnlyList<Chunk> chunks;
             if (block is Paragraph paragraph && (exclusions.Exists(e => e.Box.Bottom + WrapDistance > y)
-                || paragraph.Inlines.Any(i => i is Image { Floating: { } f } && Wraps(f.Wrap))))
+                || paragraph.Inlines.Any(i => PlacementOf(i) is { } f && Wraps(f.Wrap))))
             {
                 var before = empty ? 0 : Units.FromPoints(_document.Styles.Resolve(paragraph).SpaceBefore);
                 chunks = LayoutAround(paragraph, page, content, y + before, exclusions);
@@ -207,9 +207,9 @@ internal sealed class PageLayout
                 {
                     var placed = Anchor(floating, sheet.Page, sheet.Content, y);
                     items.Add(placed.Place(default, path));
-                    if (Wraps(floating.Image.Floating!.Wrap))
+                    if (Wraps(floating.Placement.Wrap))
                     {
-                        exclusions.Add((placed.Box, floating.Image.Floating.Wrap));
+                        exclusions.Add((placed.Bounds, floating.Placement.Wrap));
                     }
                 }
 
@@ -483,9 +483,9 @@ internal sealed class PageLayout
         var around = new List<(Rect, TextWrap)>(exclusions);
         for (var i = 0; i < paragraph.Inlines.Length; i++)
         {
-            if (paragraph.Inlines[i] is Image { Floating: { } f } image && Wraps(f.Wrap))
+            if (PlacementOf(paragraph.Inlines[i]) is { } f && Wraps(f.Wrap))
             {
-                around.Add((Anchor(new Floating(image, i, []), page, content, top).Box, f.Wrap));
+                around.Add((Anchor(new Floating(paragraph.Inlines[i], i, []), page, content, top).Bounds, f.Wrap));
             }
         }
 
@@ -539,7 +539,18 @@ internal sealed class PageLayout
     internal readonly record struct Band(double Left, double Width, double Down);
 
     /// <summary>Imagen flotante pendiente de colocar, anclada al párrafo de <see cref="Path"/>.</summary>
-    internal sealed record Floating(Image Image, int Inline, ImmutableArray<int> Path);
+    internal sealed record Floating(Inline Source, int Inline, ImmutableArray<int> Path)
+    {
+        public FloatingPlacement Placement => PlacementOf(Source)!;
+    }
+
+    /// <summary>Colocación de un objeto flotante (imagen o forma); <c>null</c> si va en línea.</summary>
+    private static FloatingPlacement? PlacementOf(Inline inline) => inline switch
+    {
+        Image image => image.Floating,
+        PreservedInline { Shape: { } shape } => shape.Floating,
+        _ => null,
+    };
 
     /// <summary>Trozo indivisible del flujo, con sus elementos relativos a su esquina superior izquierda.</summary>
     /// <param name="Floating">Imágenes flotantes ancladas al párrafo que empieza en este trozo.</param>
@@ -618,8 +629,11 @@ internal sealed class PageLayout
                 case TextRun run:
                     text.Append(FieldText(run, i > 0 ? paragraph.Inlines[i - 1] : null) ?? run.Text, run.Format, KindOf(run.Wrapper));
                     break;
-                case PreservedInline { Box: { } box } preserved:
-                    AppendTextBox(text, box, preserved.Text.Length);
+                case PreservedInline { Shape.Floating: not null } preserved:
+                    floating.Add(new Floating(preserved, i, []));
+                    break;
+                case PreservedInline { Shape: { } shape } preserved:
+                    AppendShape(text, shape, preserved.Text.Length);
                     break;
                 case PreservedInline preserved:
                     text.Append(preserved.Text, default, preserved.Kind);
@@ -672,20 +686,61 @@ internal sealed class PageLayout
     }
 
     /// <summary>
-    /// Cuadro de texto en línea: ocupa en la línea su tamaño, como una imagen, y dentro se maquetan sus
+    /// Forma o cuadro de texto en línea: ocupa en la línea su tamaño, como una imagen, y dentro se maquetan sus
     /// párrafos con su margen interior. Lo que no cabe en su alto queda recortado, como en Word.
     /// </summary>
-    private void AppendTextBox(TextBuilder text, TextBox box, int length)
+    private void AppendShape(TextBuilder text, Shape shape, int length) =>
+        text.AppendObject(length, new Size(Units.Dip(shape.Width), Units.Dip(shape.Height)), frame => Draw(shape, frame));
+
+    /// <summary>
+    /// Forma maquetada dentro de <paramref name="frame"/>: su contorno, su texto con el margen interior (arriba, en
+    /// medio o abajo) y, si es un grupo, sus formas en su sitio dentro de él.
+    /// </summary>
+    private ShapePrimitive Draw(Shape shape, Rect frame)
     {
-        var size = new Size(Units.Dip(box.Width), Units.Dip(box.Height));
-        var padding = new Thickness(Units.Dip(box.PaddingLeft), Units.Dip(box.PaddingTop), Units.Dip(box.PaddingRight), Units.Dip(box.PaddingBottom));
-        var (items, _) = Compose(box.Blocks, Math.Max(size.Width - padding.Left - padding.Right, 1), []);
-        text.AppendObject(length, size, frame =>
+        var items = ImmutableArray.CreateBuilder<Primitive>();
+        foreach (var child in shape.Children)
         {
-            var inner = new Vector(frame.X + padding.Left, frame.Y + padding.Top);
-            return new GroupPrimitive([.. items.Select(i => i.Offset(inner))], frame);
-        });
+            items.Add(Draw(child, new Rect(frame.X + Units.Dip(child.X), frame.Y + Units.Dip(child.Y), Units.Dip(child.Width), Units.Dip(child.Height))));
+        }
+
+        if (!shape.Blocks.IsEmpty)
+        {
+            // En una elipse el texto va en el rectángulo inscrito, como en Word.
+            var (ix, iy) = shape.Geometry == ShapeGeometry.Ellipse ? (frame.Width * 0.1464, frame.Height * 0.1464) : (0, 0);
+            var padding = new Thickness(Units.Dip(shape.PaddingLeft) + ix, Units.Dip(shape.PaddingTop) + iy, Units.Dip(shape.PaddingRight) + ix, Units.Dip(shape.PaddingBottom) + iy);
+            var blocks = shape.TextColor is { } color ? Colored(shape.Blocks, color) : shape.Blocks;
+            var (text, height) = Compose(blocks, Math.Max(frame.Width - padding.Left - padding.Right, 1), []);
+            var room = frame.Height - padding.Top - padding.Bottom;
+            var top = shape.TextAnchor switch
+            {
+                ShapeTextAnchor.Center => (room - height) / 2,
+                ShapeTextAnchor.Bottom => room - height,
+                _ => 0,
+            };
+            var inner = new Vector(frame.X + padding.Left, frame.Y + padding.Top + top);
+            items.AddRange(text.Select(i => i.Offset(inner)));
+        }
+
+        return new ShapePrimitive(items.ToImmutable(), frame)
+        {
+            Geometry = shape.Geometry,
+            Fill = Units.Brush(shape.Fill),
+            Outline = Units.Brush(shape.Line) is { } line ? new Pen(line, Math.Max(Units.FromPoints(shape.LineWidth), 0.75)) : null,
+            HeadArrow = shape.HeadArrow,
+            TailArrow = shape.TailArrow,
+            FlipHorizontal = shape.FlipHorizontal,
+            FlipVertical = shape.FlipVertical,
+        };
     }
+
+    /// <summary>Párrafos con el color del texto de la forma en el texto que no dice el suyo.</summary>
+    private static ImmutableArray<Block> Colored(ImmutableArray<Block> blocks, string color) =>
+    [
+        .. blocks.Select(block => block is Paragraph paragraph
+            ? paragraph with { Inlines = [.. paragraph.Inlines.Select(i => i is TextRun { Format.Color: null } run ? run with { Format = run.Format with { Color = color } } : i)] }
+            : block),
+    ];
 
     /// <summary>Aspecto del texto según su envoltorio: lo eliminado manda sobre lo insertado y esto sobre un enlace.</summary>
     private static string? KindOf(Wrapper? wrapper) =>
@@ -702,11 +757,16 @@ internal sealed class PageLayout
         text.Flush(chunks);
     }
 
-    /// <summary>Imagen flotante en su marco de referencia, por desplazamiento o alineación.</summary>
-    private ImagePrimitive Anchor(Floating floating, Rect page, Rect content, double paragraphTop)
+    /// <summary>Imagen o forma flotante en su marco de referencia, por desplazamiento o alineación.</summary>
+    private Primitive Anchor(Floating floating, Rect page, Rect content, double paragraphTop)
     {
-        var f = floating.Image.Floating!;
-        var (w, h) = (Units.Dip(floating.Image.Width), Units.Dip(floating.Image.Height));
+        var f = floating.Placement;
+        var (w, h) = floating.Source switch
+        {
+            Image image => (Units.Dip(image.Width), Units.Dip(image.Height)),
+            PreservedInline { Shape: { } shape } => (Units.Dip(shape.Width), Units.Dip(shape.Height)),
+            _ => (0d, 0d),
+        };
         var (left, width) = f.HorizontalFrame == AnchorFrame.Page ? (page.X, page.Width) : (content.X, content.Width);
         var (top, height) = f.VerticalFrame switch
         {
@@ -716,8 +776,14 @@ internal sealed class PageLayout
         };
         var x = f.OffsetX is { } ox ? left + Units.Dip(ox) : Align(f.AlignX, left, width, w);
         var y = f.OffsetY is { } oy ? top + Units.Dip(oy) : Align(f.AlignY, top, height, h);
-        var bitmap = _cache.Bitmap(_document, floating.Image.ResourceId);
-        return new ImagePrimitive(bitmap, new Rect(x, y, w, h), floating.Image, floating.Inline, new Point(left, top)) { Path = floating.Path };
+        if (floating.Source is PreservedInline { Shape: { } drawing })
+        {
+            ShapePrimitive drawn = Draw(drawing, new Rect(x, y, w, h)) with { Placement = f, Inline = floating.Inline, Frame = new Point(left, top), Path = floating.Path };
+            return drawn;
+        }
+
+        var source = (Image)floating.Source;
+        return new ImagePrimitive(_cache.Bitmap(_document, source.ResourceId), new Rect(x, y, w, h), source, floating.Inline, new Point(left, top)) { Path = floating.Path };
     }
 
     private static double Align(PositionAlignment align, double start, double size, double extent) => align switch

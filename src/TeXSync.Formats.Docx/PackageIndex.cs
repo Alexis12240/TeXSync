@@ -22,6 +22,9 @@ internal sealed class PackageIndex
 
     public string MainPart { get; }
 
+    /// <summary>Colores del tema del documento, para las formas.</summary>
+    public ImmutableDictionary<string, string> Theme { get; set; } = ImmutableDictionary<string, string>.Empty;
+
     public static PackageIndex Read(ZipArchive zip)
     {
         var index = new PackageIndex(FindMainPart(zip));
