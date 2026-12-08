@@ -18,7 +18,7 @@ internal sealed class PackageIndex
     private readonly Dictionary<string, string> _defaults = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _overrides = new(StringComparer.OrdinalIgnoreCase);
 
-    private PackageIndex(string mainPart) => MainPart = mainPart;
+    internal PackageIndex(string mainPart) => MainPart = mainPart;
 
     public string MainPart { get; }
 

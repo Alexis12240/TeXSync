@@ -15,7 +15,7 @@ internal sealed class DocxSource
     public System.Collections.Immutable.ImmutableDictionary<int, TeXSync.Model.ListDefinition> Lists { get; set; } =
         System.Collections.Immutable.ImmutableDictionary<int, TeXSync.Model.ListDefinition>.Empty;
 
-    /// <summary>Contenido original de <c>document.xml</c>.</summary>
+    /// <summary>Contenido original de la parte (<c>document.xml</c>, o el encabezado o pie).</summary>
     public required string Xml { get; init; }
 
     /// <summary>Prefijo del espacio de nombres de WordprocessingML (casi siempre <c>w</c>).</summary>
@@ -36,12 +36,15 @@ internal sealed class DocxSource
     /// <summary>Comienzo original de la última sección, para saber si hay que reescribir su <c>w:type</c>.</summary>
     public TeXSync.Model.SectionStart LastStart { get; set; }
 
+    /// <summary>Huella de los encabezados y pies de la última sección al importar (<see cref="TeXSync.Model.HeaderSet.Fingerprint"/>).</summary>
+    public ulong LastHeaders { get; set; } = TeXSync.Model.HeaderSet.Empty.Fingerprint;
+
     public List<Fragment> Fragments { get; } = [];
 
     /// <summary>División con guiones de <c>settings.xml</c> al importar: si cambia, se reescribe esa parte.</summary>
     public TeXSync.Model.Hyphenation Hyphenation { get; set; } = TeXSync.Model.Hyphenation.Off;
 
-    /// <summary>Claves de los bloques del cuerpo en su orden original.</summary>
+    /// <summary>Claves de los bloques del cuerpo (o del encabezado o pie) en su orden original.</summary>
     public List<int> BlockKeys { get; } = [];
 
     /// <summary>Verdadero si el archivo original empezaba con BOM UTF-8.</summary>

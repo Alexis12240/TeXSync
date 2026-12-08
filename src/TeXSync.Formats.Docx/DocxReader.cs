@@ -125,7 +125,8 @@ internal sealed class DocxReader
         {
             using (reader._reader)
             {
-                return new HeaderFooter(reader.ReadStoryBlocks(package));
+                var blocks = reader.ReadStoryBlocks(package, part);
+                return new HeaderFooter(blocks) { Source = reader._source };
             }
         }
         catch (XmlException)
@@ -135,7 +136,12 @@ internal sealed class DocxReader
         }
     }
 
-    private ImmutableArray<Block> ReadStoryBlocks(byte[] package)
+    /// <summary>
+    /// Lee los bloques de un encabezado o pie. Su instantánea es como la del cuerpo, con la parte como principal: lo
+    /// previo al primer bloque es la cabecera y lo posterior al último, la cola. Una raíz vacía (<c>&lt;w:hdr/&gt;</c>)
+    /// no tiene dónde escribir bloques y se queda sin instantánea: no se edita.
+    /// </summary>
+    private ImmutableArray<Block> ReadStoryBlocks(byte[] package, string? part = null)
     {
         _reader.MoveToContent();
         var namespaces = RootNamespaces();
@@ -148,9 +154,35 @@ internal sealed class DocxReader
         var prefix = _reader.Prefix;
         _reader.Read();
         var headEnd = Position();
-        _source = NewSource(package, false, prefix, namespaces, ..headEnd);
+        _source = NewSource(package, false, prefix, namespaces, ..headEnd, part);
         var previousEnd = headEnd;
-        return ReadBlocks(depth, ref previousEnd, body: false);
+        var blocks = ReadBlocks(depth, ref previousEnd, body: false);
+        foreach (var block in blocks)
+        {
+            _source.BlockKeys.Add(block.Origin!.Key);
+        }
+
+        _source.Tail = previousEnd..;
+        return blocks;
+    }
+
+    /// <summary>Instantánea de un encabezado o pie nuevo: una raíz <c>w:hdr</c> o <c>w:ftr</c> vacía donde escribir sus bloques.</summary>
+    internal static DocxSource NewStorySource(byte[] package, string part, bool footer)
+    {
+        var root = footer ? "ftr" : "hdr";
+        var xml = $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<w:{root} xmlns:w=\"{WordNames.Main}\" xmlns:r=\"{WordNames.Relationships}\"><w:p/></w:{root}>";
+        var reader = new DocxReader(xml, new PackageIndex(part), null);
+        using (reader._reader)
+        {
+            reader.ReadStoryBlocks(package, part);
+        }
+
+        // Sin bloques originales: el párrafo vacío de la plantilla solo servía para situar la cabecera y la cola.
+        var source = reader._source;
+        var tail = source.Fragments[source.BlockKeys[0]].Whole.End;
+        source.BlockKeys.Clear();
+        source.Tail = tail..;
+        return source;
     }
 
     /// <summary>
@@ -284,6 +316,7 @@ internal sealed class DocxReader
             });
             _source.PageKey = page.Origin!.Key;
             _source.LastStart = section.Start;
+            _source.LastHeaders = section.Headers.Fingerprint;
             document = document with { Page = page, Headers = section.Headers, LastSectionStart = section.Start };
         }
 
@@ -309,11 +342,11 @@ internal sealed class DocxReader
         return true;
     }
 
-    private DocxSource NewSource(byte[] package, bool hadBom, string prefix, StringBuilder namespaces, Range head) =>
+    private DocxSource NewSource(byte[] package, bool hadBom, string prefix, StringBuilder namespaces, Range head, string? part = null) =>
         new()
         {
             Package = package,
-            DocumentPartName = _package.MainPart,
+            DocumentPartName = part ?? _package.MainPart,
             Xml = _xml,
             HadBom = hadBom,
             W = prefix,

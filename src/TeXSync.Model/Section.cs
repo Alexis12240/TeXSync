@@ -12,7 +12,25 @@ public enum SectionStart
 }
 
 /// <summary>Contenido de un encabezado o pie de página.</summary>
-public sealed record HeaderFooter(ImmutableArray<Block> Blocks);
+public sealed record HeaderFooter(ImmutableArray<Block> Blocks)
+{
+    /// <summary>
+    /// Instantánea opaca de la parte de la que vino, como <see cref="Document.Source"/>: el formato reescribe
+    /// sin cambios lo que no se editó. <c>null</c> si se creó en TeXSync.
+    /// </summary>
+    public object? Source { get; init; }
+}
+
+/// <summary>Encabezado o pie de una sección: el normal, el de primera página o el de páginas pares.</summary>
+public enum HeaderSlot
+{
+    Header,
+    FirstHeader,
+    EvenHeader,
+    Footer,
+    FirstFooter,
+    EvenFooter,
+}
 
 /// <summary>
 /// Encabezados y pies de una sección. Uno <c>null</c> no está definido en la sección y se hereda de la
@@ -41,10 +59,56 @@ public sealed record HeaderSet(
     };
 
     /// <summary>Encabezado y pie de una página: primera de la sección, par o normal.</summary>
-    public (HeaderFooter? Header, HeaderFooter? Footer) For(bool firstOfSection, bool even, bool evenAndOdd) =>
-        firstOfSection && TitlePage ? (FirstHeader, FirstFooter)
-        : even && evenAndOdd ? (EvenHeader, EvenFooter)
-        : (Header, Footer);
+    public (HeaderFooter? Header, HeaderFooter? Footer) For(bool firstOfSection, bool even, bool evenAndOdd)
+    {
+        var (header, footer) = SlotsFor(firstOfSection, even, evenAndOdd);
+        return (this[header], this[footer]);
+    }
+
+    /// <summary>Posiciones del encabezado y el pie de una página: primera de la sección, par o normal.</summary>
+    public (HeaderSlot Header, HeaderSlot Footer) SlotsFor(bool firstOfSection, bool even, bool evenAndOdd) =>
+        firstOfSection && TitlePage ? (HeaderSlot.FirstHeader, HeaderSlot.FirstFooter)
+        : even && evenAndOdd ? (HeaderSlot.EvenHeader, HeaderSlot.EvenFooter)
+        : (HeaderSlot.Header, HeaderSlot.Footer);
+
+    public HeaderFooter? this[HeaderSlot slot] => slot switch
+    {
+        HeaderSlot.Header => Header,
+        HeaderSlot.FirstHeader => FirstHeader,
+        HeaderSlot.EvenHeader => EvenHeader,
+        HeaderSlot.Footer => Footer,
+        HeaderSlot.FirstFooter => FirstFooter,
+        _ => EvenFooter,
+    };
+
+    /// <summary>Mismo conjunto con otro encabezado o pie en una posición.</summary>
+    public HeaderSet With(HeaderSlot slot, HeaderFooter? story) => slot switch
+    {
+        HeaderSlot.Header => this with { Header = story },
+        HeaderSlot.FirstHeader => this with { FirstHeader = story },
+        HeaderSlot.EvenHeader => this with { EvenHeader = story },
+        HeaderSlot.Footer => this with { Footer = story },
+        HeaderSlot.FirstFooter => this with { FirstFooter = story },
+        _ => this with { EvenFooter = story },
+    };
+
+    /// <summary>
+    /// Huella de qué posiciones tienen encabezado o pie y de cuáles son nuevos (sin <see cref="HeaderFooter.Source"/>):
+    /// si cambia, el formato reescribe las referencias de la sección. El contenido de cada uno va aparte.
+    /// </summary>
+    public ulong Fingerprint
+    {
+        get
+        {
+            var hash = new Fnv64().Add("hdr").Add(TitlePage ? 1UL : 0UL);
+            foreach (var slot in Enum.GetValues<HeaderSlot>())
+            {
+                hash = hash.Add(this[slot] is not { } story ? 0UL : story.Source is null ? 2UL : 1UL);
+            }
+
+            return hash.Value;
+        }
+    }
 }
 
 /// <summary>
@@ -54,6 +118,6 @@ public sealed record HeaderSet(
 /// </summary>
 public sealed record Section(PageSetup? Page, HeaderSet Headers, SectionStart Start = SectionStart.NextPage) : Node
 {
-    /// <summary>Por ahora de la sección solo se edita la página; los encabezados y pies son de solo lectura.</summary>
-    protected override ulong ContentFingerprint => new Fnv64().Add("sect").Add((ulong)Start).Add(Page?.Fingerprint ?? 0).Value;
+    /// <summary>La página, el comienzo y qué encabezados y pies tiene (su contenido se guarda en sus propias partes).</summary>
+    protected override ulong ContentFingerprint => new Fnv64().Add("sect").Add((ulong)Start).Add(Page?.Fingerprint ?? 0).Add(Headers.Fingerprint).Value;
 }

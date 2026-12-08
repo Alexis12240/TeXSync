@@ -42,7 +42,8 @@ internal sealed class NewParts
     /// Añade una parte nueva junto a la principal (por ejemplo <c>numbering.xml</c>), con su relación y su tipo
     /// de contenido. Si el nombre ya existe, se numera.
     /// </summary>
-    public void AddPart(string relationshipType, string fileName, string contentType, byte[] content)
+    /// <returns>Identificador de la relación y nombre de la parte; su contenido puede fijarse después con <see cref="SetContent"/>.</returns>
+    public (string Id, string Part) AddPart(string relationshipType, string fileName, string contentType, byte[] content)
     {
         var folder = _folder.Length == 0 ? string.Empty : _folder + "/";
         var (stem, extension) = (Path.GetFileNameWithoutExtension(fileName), Path.GetExtension(fileName));
@@ -61,11 +62,23 @@ internal sealed class NewParts
 
         _entries.Add(part);
         _parts.Add((id, relationshipType, part, contentType, content));
+        return (id, part);
     }
 
-    public static NewParts Read(ZipArchive zip, string mainPart)
+    /// <summary>Contenido de una parte añadida con <see cref="AddPart"/>.</summary>
+    public void SetContent(string part, byte[] content)
     {
-        var media = new NewParts(mainPart, [.. zip.Entries.Select(e => e.FullName)]);
+        var index = _parts.FindIndex(p => p.Part == part);
+        _parts[index] = _parts[index] with { Content = content };
+    }
+
+    /// <summary>
+    /// Partes nuevas de <paramref name="mainPart"/>. Las de varias partes del mismo paquete (el documento y sus
+    /// encabezados) comparten <paramref name="entries"/> para no repetir nombres.
+    /// </summary>
+    public static NewParts Read(ZipArchive zip, string mainPart, HashSet<string>? entries = null)
+    {
+        var media = new NewParts(mainPart, entries ?? [.. zip.Entries.Select(e => e.FullName)]);
         if (PackageIndex.Entry(zip, media.RelationshipsPart) is { } entry)
         {
             using var reader = XmlReader.Create(entry.Open(), Settings);

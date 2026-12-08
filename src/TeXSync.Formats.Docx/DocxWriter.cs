@@ -14,7 +14,7 @@ namespace TeXSync.Formats.Docx;
 /// Dentro de un nodo editado, solo se reescriben las propiedades modeladas que cambiaron.
 /// El resto de partes del paquete (estilos, imágenes, encabezados...) se copian sin tocar.
 /// </summary>
-internal sealed class DocxWriter
+internal sealed partial class DocxWriter
 {
     private static readonly XNamespace Ns = WordNames.Main;
     private const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
@@ -51,17 +51,21 @@ internal sealed class DocxWriter
             throw new NotSupportedException("Crear un .docx desde cero llega con las vistas bidireccionales; este documento no viene de un .docx.");
         }
 
-        if (IsUntouched(document, source))
+        if (IsUntouched(document, source) && !Stories.AnyChanged(document))
         {
             output.Write(source.Package);
             return;
         }
 
         using var input = new ZipArchive(new MemoryStream(source.Package, writable: false), ZipArchiveMode.Read);
-        var media = NewParts.Read(input, source.DocumentPartName);
+        var entries = new HashSet<string>(input.Entries.Select(e => e.FullName), StringComparer.Ordinal);
+        var media = NewParts.Read(input, source.DocumentPartName, entries);
+        var stories = Stories.Prepare(document, source, input, media, entries);
         var xml = new StringWriter(new StringBuilder(source.Xml.Length + 1024), CultureInfo.InvariantCulture);
-        new DocxWriter(source, xml) { _media = media, _resources = document.Resources }.WriteDocument(document);
+        var body = new DocxWriter(source, xml) { _media = media, _resources = document.Resources, _storyIds = stories.Ids };
+        body.WriteDocument(document);
         var main = DocxRepair.Text(source.DocumentPartName, xml.ToString());
+        var written = stories.Write(document, body._nextDrawingId ?? body.DocPrIds().DefaultIfEmpty(0).Max());
         var lists = NumberingWriter.Added(document, source);
         var numbering = PackageIndex.Read(input).PartOfType("/numbering") is { } part && PackageIndex.Entry(input, part) is not null ? part : null;
         var settings = document.Hyphenation != source.Hyphenation ? PackageIndex.Read(input).PartOfType("/settings") : null;
@@ -77,17 +81,26 @@ internal sealed class DocxWriter
             media.AddPart(NumberingWriter.Relationship, "numbering.xml", NumberingWriter.ContentType, Encoding.UTF8.GetBytes(NumberingWriter.Write(null, lists)));
         }
 
+        // Partes nuevas del documento y de cada encabezado o pie reescrito, con sus relaciones.
+        var allMedia = new List<NewParts> { media };
+        allMedia.AddRange(written.Select(w => w.Media));
+        var pending = allMedia.Where(m => !m.IsEmpty).ToList();
+
         using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
-        var hasRelationships = false;
         foreach (var entry in input.Entries)
         {
             var copy = zip.CreateEntry(entry.FullName, CompressionLevel.Optimal);
             copy.LastWriteTime = entry.LastWriteTime;
             using var target = copy.Open();
+            var relationships = pending.FirstOrDefault(m => entry.FullName.Equals(m.RelationshipsPart, StringComparison.OrdinalIgnoreCase));
             if (entry.FullName == source.DocumentPartName)
             {
                 using var writer = new StreamWriter(target, new UTF8Encoding(source.HadBom), bufferSize: 1 << 16);
                 writer.Write(main);
+            }
+            else if (written.FindIndex(w => w.Part == entry.FullName) is var story and >= 0)
+            {
+                WriteText(target, written[story].Xml);
             }
             else if (lists.Count > 0 && entry.FullName == numbering)
             {
@@ -97,14 +110,14 @@ internal sealed class DocxWriter
             {
                 WriteText(target, HyphenationSettings(PackageIndex.ReadText(input, entry), document.Hyphenation));
             }
-            else if (!media.IsEmpty && entry.FullName.Equals(media.RelationshipsPart, StringComparison.OrdinalIgnoreCase))
+            else if (relationships is not null)
             {
-                hasRelationships = true;
-                WriteText(target, media.Relationships(PackageIndex.ReadText(input, entry)));
+                pending.Remove(relationships);
+                WriteText(target, relationships.Relationships(PackageIndex.ReadText(input, entry)));
             }
-            else if (!media.IsEmpty && entry.FullName == "[Content_Types].xml")
+            else if (entry.FullName == "[Content_Types].xml" && allMedia.Any(m => !m.IsEmpty))
             {
-                WriteText(target, media.ContentTypes(PackageIndex.ReadText(input, entry)));
+                WriteText(target, allMedia.Aggregate(PackageIndex.ReadText(input, entry), (types, m) => m.ContentTypes(types)));
             }
             else
             {
@@ -113,15 +126,16 @@ internal sealed class DocxWriter
             }
         }
 
-        if (!media.IsEmpty)
+        // Relaciones de las partes que no tenían, y las partes nuevas.
+        foreach (var parts in pending)
         {
-            if (!hasRelationships)
-            {
-                using var target = zip.CreateEntry(media.RelationshipsPart, CompressionLevel.Optimal).Open();
-                WriteText(target, media.Relationships(null));
-            }
+            using var target = zip.CreateEntry(parts.RelationshipsPart, CompressionLevel.Optimal).Open();
+            WriteText(target, parts.Relationships(null));
+        }
 
-            media.WriteParts(zip);
+        foreach (var parts in allMedia)
+        {
+            parts.WriteParts(zip);
         }
     }
 
@@ -211,6 +225,7 @@ internal sealed class DocxWriter
 
     private static bool TailUntouched(Document document, DocxSource source) =>
         document.LastSectionStart == source.LastStart
+        && document.Headers.Fingerprint == source.LastHeaders
         && (document.Page is { } page ? page.IsUnchanged && page.Origin!.Key == source.PageKey : source.PageKey is null);
 
     private void WriteDocument(Document document)
@@ -241,6 +256,7 @@ internal sealed class DocxWriter
             }
 
             SetSectionType(created, start);
+            HeaderReferences(created, document.Headers);
             WriteIfNotEmpty(created);
             Write(_source.Tail);
             return;
@@ -251,6 +267,7 @@ internal sealed class DocxWriter
             : EditProperties(original.Properties!.Value, original.Scope, e =>
             {
                 SetSectionType(e, start);
+                HeaderReferences(e, document.Headers);
                 return PageElement(e, (PageSetup)original.Snapshot!, page, created: false);
             });
         WriteSpan(_source.Tail, (original.Properties!.Value, replacement));
@@ -299,6 +316,7 @@ internal sealed class DocxWriter
         }
 
         SetSectionType(sectPr, section.Start);
+        HeaderReferences(sectPr, section.Headers);
         return sectPr;
     }
 
@@ -376,6 +394,7 @@ internal sealed class DocxWriter
                 var original = (PageSetup)_source.Fragments[paragraph.Section!.Origin!.Key].Snapshot!;
                 PageElement(sectPr, original, paragraph.Section.Page ?? original, created: false);
                 SetSectionType(sectPr, paragraph.Section.Start);
+                HeaderReferences(sectPr, paragraph.Section.Headers);
             }
 
             return ApplyParagraph(e, before, after);
