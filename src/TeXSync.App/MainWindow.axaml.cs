@@ -170,7 +170,7 @@ public sealed partial class MainWindow : Window
         {
             var hasDocument = Pages.Document is not null;
             foreach (var control in new Control[] { PasteButton, UndoButton, RedoButton, FontBox, SizeBox, BoldButton, ItalicButton, UnderlineButton, AlignLeftButton, AlignCenterButton, AlignRightButton, JustifyButton,
-                PageBreakButton, BlankPageButton, MarginsButton, OrientationButton, PaperButton, BreaksButton, PageSetupLauncher })
+                PageBreakButton, BlankPageButton, MarginsButton, OrientationButton, PaperButton, BreaksButton, LineNumbersButton, PageSetupLauncher })
             {
                 control.IsEnabled = hasDocument;
             }

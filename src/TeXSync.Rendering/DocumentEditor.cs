@@ -367,6 +367,11 @@ internal sealed class DocumentEditor
     /// <summary>Estilo resuelto del párrafo del cursor.</summary>
     public ParagraphStyle? CurrentParagraphStyle => Caret is { } caret ? Document.Styles.Resolve(Document.ParagraphAt(caret.Paragraph)) : null;
 
+    /// <summary>Formato resuelto de cada párrafo de la selección (o del cursor); vacío sin cursor.</summary>
+    public IReadOnlyList<ParagraphStyle> SelectedParagraphStyles => Caret is { } caret
+        ? [.. Document.SelectedParagraphs(Anchor ?? caret, caret).Select(Document.Styles.Resolve)]
+        : [];
+
     /// <param name="pending">Cambio del formato pendiente cuando no hay selección.</param>
     private void Restyle(Func<Document, Func<TextPosition, TextPosition, Document>> change, Func<RunFormat, RunFormat> pending)
     {

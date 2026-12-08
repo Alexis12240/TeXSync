@@ -9,7 +9,8 @@ namespace TeXSync.App;
 /// Cuadro Párrafo, como en Word. Sangría y espaciado: alineación, sangrías (con la especial de primera línea o
 /// francesa), espacio antes y después, interlineado y "No agregar espacio entre párrafos del mismo estilo".
 /// Líneas y saltos de página: líneas viudas y huérfanas, conservar con el siguiente, conservar líneas juntas y
-/// salto de página anterior. Solo cambia los valores que se tocaron, así que lo demás de cada párrafo se conserva.
+/// salto de página anterior, y las excepciones (suprimir números de línea, no dividir con guiones). Una casilla
+/// en la que los párrafos seleccionados no coinciden sale a medias y no cambia nada si no se toca. Solo cambia los valores que se tocaron, así que lo demás de cada párrafo se conserva.
 /// </summary>
 public sealed partial class ParagraphDialog : Window
 {
@@ -21,12 +22,13 @@ public sealed partial class ParagraphDialog : Window
     private readonly object?[] _start;
 
     public ParagraphDialog()
-        : this(ParagraphStyle.Default, ParagraphAlignment.Left)
+        : this(ParagraphStyle.Default, [], ParagraphAlignment.Left)
     {
     }
 
     /// <param name="style">Formato efectivo del párrafo del cursor.</param>
-    public ParagraphDialog(ParagraphStyle style, ParagraphAlignment alignment)
+    /// <param name="selected">Formato efectivo de cada párrafo seleccionado, para las casillas.</param>
+    public ParagraphDialog(ParagraphStyle style, IReadOnlyList<ParagraphStyle> selected, ParagraphAlignment alignment)
     {
         InitializeComponent();
         AlignmentBox.SelectedIndex = (int)alignment;
@@ -45,11 +47,14 @@ public sealed partial class ParagraphDialog : Window
             { LineSpacing: var m } when Math.Abs(m - 2) < 0.005 => (2, 2m),
             { LineSpacing: var m } => (5, (decimal)Math.Round(m, 2)),
         };
-        ContextualBox.IsChecked = style.ContextualSpacing;
-        WidowBox.IsChecked = style.WidowControl;
-        KeepNextBox.IsChecked = style.KeepWithNext;
-        KeepLinesBox.IsChecked = style.KeepLinesTogether;
-        PageBreakBox.IsChecked = style.PageBreakBefore;
+        IReadOnlyList<ParagraphStyle> styles = selected.Count > 0 ? selected : [style];
+        Check(ContextualBox, styles, s => s.ContextualSpacing);
+        Check(WidowBox, styles, s => s.WidowControl);
+        Check(KeepNextBox, styles, s => s.KeepWithNext);
+        Check(KeepLinesBox, styles, s => s.KeepLinesTogether);
+        Check(PageBreakBox, styles, s => s.PageBreakBefore);
+        Check(NoNumbersBox, styles, s => s.SuppressLineNumbers);
+        Check(NoHyphensBox, styles, s => s.SuppressHyphenation);
         ChooseLineRule();
         _start = Values();
 
@@ -65,6 +70,18 @@ public sealed partial class ParagraphDialog : Window
         CancelButton.Click += (_, _) => Close(null);
     }
 
+    /// <summary>
+    /// Marca la casilla si todos los párrafos tienen la opción, la deja vacía si ninguno y a medias si no coinciden;
+    /// al tocarla deja de admitir el estado a medias.
+    /// </summary>
+    private static void Check(CheckBox box, IReadOnlyList<ParagraphStyle> styles, Func<ParagraphStyle, bool> option)
+    {
+        var values = styles.Select(option).Distinct().ToList();
+        box.IsThreeState = values.Count > 1;
+        box.IsChecked = values.Count == 1 ? values[0] : null;
+        box.IsCheckedChanged += (_, _) => box.IsThreeState &= box.IsChecked is null;
+    }
+
     private static decimal Cm(double points) => (decimal)Math.Round(points / PointsPerCm, 2);
 
     private static double Points(decimal? cm) => (double)(cm ?? 0) * PointsPerCm;
@@ -73,7 +90,8 @@ public sealed partial class ParagraphDialog : Window
     [
         AlignmentBox.SelectedIndex, LeftBox.Value, RightBox.Value, SpecialBox.SelectedIndex, SpecialByBox.Value,
         BeforeBox.Value, AfterBox.Value, LineRuleBox.SelectedIndex, LineByBox.Value, ContextualBox.IsChecked,
-        WidowBox.IsChecked, KeepNextBox.IsChecked, KeepLinesBox.IsChecked, PageBreakBox.IsChecked,
+        WidowBox.IsChecked, KeepNextBox.IsChecked, KeepLinesBox.IsChecked, PageBreakBox.IsChecked, NoNumbersBox.IsChecked,
+        NoHyphensBox.IsChecked,
     ];
 
     private bool Changed(params int[] indexes)
@@ -150,12 +168,14 @@ public sealed partial class ParagraphDialog : Window
         var before = Changed(5) ? (double?)(BeforeBox.Value ?? 0) : null;
         var after = Changed(6) ? (double?)(AfterBox.Value ?? 0) : null;
         var line = Changed(7, 8) ? Line() : ((double?, double?, double?)?)null;
-        bool? Toggle(int index, CheckBox box) => Changed(index) ? box.IsChecked == true : null;
+        bool? Toggle(int index, CheckBox box) => Changed(index) && box.IsChecked is { } on ? on : null;
         var contextual = Toggle(9, ContextualBox);
         var widow = Toggle(10, WidowBox);
         var keepNext = Toggle(11, KeepNextBox);
         var keepLines = Toggle(12, KeepLinesBox);
         var pageBreak = Toggle(13, PageBreakBox);
+        var noNumbers = Toggle(14, NoNumbersBox);
+        var noHyphens = Toggle(15, NoHyphensBox);
         return new Result(alignment, format =>
         {
             format = format with
@@ -170,6 +190,8 @@ public sealed partial class ParagraphDialog : Window
                 KeepWithNext = keepNext ?? format.KeepWithNext,
                 KeepLinesTogether = keepLines ?? format.KeepLinesTogether,
                 PageBreakBefore = pageBreak ?? format.PageBreakBefore,
+                SuppressLineNumbers = noNumbers ?? format.SuppressLineNumbers,
+                SuppressHyphenation = noHyphens ?? format.SuppressHyphenation,
             };
             return line is var (multiple, exact, minimum)
                 ? format with { LineSpacing = multiple, ExactLineHeight = exact, MinimumLineHeight = minimum }

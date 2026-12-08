@@ -15,11 +15,30 @@ public readonly record struct PageMargins(Length Top, Length Right, Length Botto
 /// </summary>
 public sealed record PageBorders(BorderSet Sides, bool FromPageEdge, double TopSpace, double RightSpace, double BottomSpace, double LeftSpace);
 
+/// <summary>Cuándo vuelven a empezar los números de línea.</summary>
+public enum LineNumberRestart
+{
+    NewPage,
+    NewSection,
+    Continuous,
+}
+
+/// <summary>
+/// Números de línea de una sección (<c>w:lnNumType</c>), en el margen izquierdo junto a cada línea del cuerpo.
+/// </summary>
+/// <param name="CountBy">Se muestra uno de cada tantos (1 = todos).</param>
+/// <param name="Start">Primer número.</param>
+/// <param name="Distance">Distancia del número al texto; <c>null</c> = automática (0,25 in).</param>
+public sealed record LineNumbering(int CountBy = 1, int Start = 1, LineNumberRestart Restart = LineNumberRestart.NewPage, Length? Distance = null);
+
 /// <summary>Configuración de la página del documento (la de su última sección).</summary>
 public sealed record PageSetup(Length Width, Length Height, PageOrientation Orientation, PageMargins Margins) : Node
 {
     /// <summary>Borde de página; <c>null</c> si no tiene. Aún no se edita: al guardar se conserva el original.</summary>
     public PageBorders? Borders { get; init; }
+
+    /// <summary>Números de línea de la sección; <c>null</c> si no tiene.</summary>
+    public LineNumbering? LineNumbers { get; init; }
 
     /// <summary>Carta (8,5 × 11 in) con márgenes de 1 in: lo que usa Word si el archivo no dice nada.</summary>
     public static PageSetup Default { get; } = new(
@@ -74,6 +93,11 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
                 hash = b.Sides.AddTo(hash).Add(b.FromPageEdge ? 1UL : 0UL)
                     .Add(BitConverter.DoubleToUInt64Bits(b.TopSpace)).Add(BitConverter.DoubleToUInt64Bits(b.RightSpace))
                     .Add(BitConverter.DoubleToUInt64Bits(b.BottomSpace)).Add(BitConverter.DoubleToUInt64Bits(b.LeftSpace));
+            }
+
+            if (LineNumbers is { } n)
+            {
+                hash = hash.Add("lnNum").Add((ulong)n.CountBy).Add((ulong)n.Start).Add((ulong)n.Restart).Add((ulong)(n.Distance?.Emu ?? -1));
             }
 
             return hash.Value;

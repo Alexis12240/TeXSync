@@ -46,6 +46,12 @@ public sealed record ParagraphFormat(
     /// <summary>Salto de página anterior: el párrafo empieza siempre en una página nueva.</summary>
     public bool? PageBreakBefore { get; init; }
 
+    /// <summary>Suprimir números de línea: el párrafo no se numera ni cuenta.</summary>
+    public bool? SuppressLineNumbers { get; init; }
+
+    /// <summary>No dividir con guiones: la división automática de palabras no se aplica al párrafo.</summary>
+    public bool? SuppressHyphenation { get; init; }
+
     /// <summary>Sin formato directo: todo sale del estilo.</summary>
     public static ParagraphFormat None { get; } = new();
 
@@ -70,6 +76,8 @@ public sealed record ParagraphFormat(
             KeepLinesTogether = KeepLinesTogether ?? style.KeepLinesTogether,
             WidowControl = WidowControl ?? style.WidowControl,
             PageBreakBefore = PageBreakBefore ?? style.PageBreakBefore,
+            SuppressLineNumbers = SuppressLineNumbers ?? style.SuppressLineNumbers,
+            SuppressHyphenation = SuppressHyphenation ?? style.SuppressHyphenation,
             LeftIndent = LeftIndent ?? style.LeftIndent,
             RightIndent = RightIndent ?? style.RightIndent,
             FirstLineIndent = FirstLineIndent ?? style.FirstLineIndent,
@@ -97,7 +105,7 @@ public sealed record ParagraphFormat(
                 hash = hash.Add(value is { } v ? (ulong)BitConverter.DoubleToInt64Bits(v) : 0x7FF8_0000_0000_0001UL);
             }
 
-            foreach (var toggle in (ReadOnlySpan<bool?>)[ContextualSpacing, KeepWithNext, KeepLinesTogether, WidowControl, PageBreakBefore])
+            foreach (var toggle in (ReadOnlySpan<bool?>)[ContextualSpacing, KeepWithNext, KeepLinesTogether, WidowControl, PageBreakBefore, SuppressLineNumbers, SuppressHyphenation])
             {
                 hash = hash.Add(toggle is { } on ? (on ? 1UL : 2UL) : 0UL);
             }

@@ -745,6 +745,8 @@ internal sealed class DocxWriter
         Toggle(properties, "keepLines", before.Format.KeepLinesTogether, after.Format.KeepLinesTogether);
         Toggle(properties, "widowControl", before.Format.WidowControl, after.Format.WidowControl);
         Toggle(properties, "pageBreakBefore", before.Format.PageBreakBefore, after.Format.PageBreakBefore);
+        Toggle(properties, "suppressLineNumbers", before.Format.SuppressLineNumbers, after.Format.SuppressLineNumbers);
+        Toggle(properties, "suppressAutoHyphens", before.Format.SuppressHyphenation, after.Format.SuppressHyphenation);
         ApplySpacing(properties, before.Format, after.Format);
         ApplyIndent(properties, before.Format, after.Format);
         return properties;
@@ -998,7 +1000,33 @@ internal sealed class DocxWriter
             SetTwips(margins, "gutter", b.Gutter, a.Gutter);
         }
 
+        if (before.LineNumbers != after.LineNumbers)
+        {
+            Set(sectPr, "lnNumType", after.LineNumbers is { } n ? LineNumberElement(n) : null, WordNames.SectionPropertyOrder);
+        }
+
         return sectPr;
+    }
+
+    private static XElement LineNumberElement(LineNumbering numbering)
+    {
+        var element = new XElement(Ns + "lnNumType", new XAttribute(Ns + "countBy", numbering.CountBy.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        if (numbering.Start != 1)
+        {
+            element.SetAttributeValue(Ns + "start", (numbering.Start - 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        if (numbering.Distance is { } distance)
+        {
+            element.SetAttributeValue(Ns + "distance", Measures.ToTwips(distance));
+        }
+
+        if (numbering.Restart != LineNumberRestart.NewPage)
+        {
+            element.SetAttributeValue(Ns + "restart", numbering.Restart == LineNumberRestart.NewSection ? "newSection" : "continuous");
+        }
+
+        return element;
     }
 
     private static void SetTwips(XElement element, string attribute, Length before, Length after)

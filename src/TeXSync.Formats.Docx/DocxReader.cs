@@ -1063,6 +1063,7 @@ internal sealed class DocxReader
                 Measures.Twips(margin?.Gutter?.InnerText) ?? d.Gutter))
         {
             Borders = PageBorders(sectPr.GetFirstChild<W.PageBorders>()),
+            LineNumbers = LineNumbers(sectPr.GetFirstChild<W.LineNumberType>()),
         };
 
         var headers = HeaderSet.Empty;
@@ -1099,6 +1100,24 @@ internal sealed class DocxReader
         };
         return (page, headers, kind, range, scope);
     }
+
+    /// <summary>
+    /// Números de línea de la sección. Sin <c>w:countBy</c> no se muestran, como en Word; <c>w:start</c> cuenta
+    /// desde cero (0 = empieza en 1).
+    /// </summary>
+    private static LineNumbering? LineNumbers(W.LineNumberType? element) =>
+        element is null || Measures.Integer(element.CountBy?.InnerText) is not ({ } countBy and > 0)
+            ? null
+            : new LineNumbering(
+                (int)countBy,
+                (int)(Measures.Integer(element.Start?.InnerText) ?? 0) + 1,
+                element.Restart?.InnerText switch
+                {
+                    "newSection" => LineNumberRestart.NewSection,
+                    "continuous" => LineNumberRestart.Continuous,
+                    _ => LineNumberRestart.NewPage,
+                },
+                Measures.Twips(element.Distance?.InnerText));
 
     private (string? Style, ParagraphAlignment? Alignment, ParagraphFormat Format, ListItem? List, Section? Section) ReadParagraphProperties()
     {
@@ -1192,6 +1211,14 @@ internal sealed class DocxReader
                 else if (IsWord("pageBreakBefore"))
                 {
                     format = format with { PageBreakBefore = IsOn(WordAttribute("val")) };
+                }
+                else if (IsWord("suppressLineNumbers"))
+                {
+                    format = format with { SuppressLineNumbers = IsOn(WordAttribute("val")) };
+                }
+                else if (IsWord("suppressAutoHyphens"))
+                {
+                    format = format with { SuppressHyphenation = IsOn(WordAttribute("val")) };
                 }
                 else if (IsWord("ind"))
                 {

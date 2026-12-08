@@ -108,6 +108,69 @@ public sealed class LineBreakTests
         Assert.Equal((null, true, false), (reloaded.KeepWithNext, reloaded.PageBreakBefore, reloaded.WidowControl));
     }
 
-    private static byte[] Package(string body) => Packages.WithDocumentXml(Base,
-        $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {Namespaces}><w:body>{body}<w:sectPr/></w:body></w:document>");
+    [Fact]
+    public void Table_rows_kept_with_the_next_move_together()
+    {
+        Table Rows(bool keep) => new(null, [], default,
+        [
+            .. Enumerable.Range(0, 3).Select(i => new TableRow([new TableCell([Filler() with { Format = Tall with { KeepWithNext = keep && i < 2 } }])])),
+        ]);
+        int[] Pages(bool keep) =>
+            [.. PageLayout.Paginate(new Document([.. Fillers(7), Rows(keep)])).Select(p => p.Items.OfType<TextPrimitive>().Count())];
+
+        Assert.Equal([9, 1], Pages(keep: false));
+        Assert.Equal([7, 3], Pages(keep: true));
+    }
+
+    [Fact]
+    public void The_selection_gives_every_paragraph_it_covers()
+    {
+        var document = new Document([Filler(), Filler() with { Format = Tall with { KeepWithNext = true } }, Filler()]);
+
+        var selected = document.SelectedParagraphs(new TextPosition(BlockPath.Top(1), 0), new TextPosition(BlockPath.Top(0), 0)).ToList();
+
+        Assert.Equal([false, true], selected.Select(p => document.Styles.Resolve(p).KeepWithNext));
+    }
+
+    [Fact]
+    public void Format_exceptions_are_read_and_written()
+    {
+        var document = Packages.Load(Package("<w:p><w:pPr><w:suppressLineNumbers/></w:pPr><w:r><w:t>x</w:t></w:r></w:p>"));
+        var paragraph = Assert.IsType<Paragraph>(document.Blocks[0]);
+        Assert.Equal(true, paragraph.Format.SuppressLineNumbers);
+
+        var bytes = Packages.Save(document.ReplaceBlock(0, paragraph with { Format = paragraph.Format with { SuppressHyphenation = true } }));
+
+        Assert.Equal(0, Packages.SchemaErrors(bytes));
+        Assert.Contains("<w:suppressLineNumbers /><w:suppressAutoHyphens />", Packages.DocumentXml(bytes), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Line_numbers_go_in_the_left_margin_skipping_suppressed_paragraphs()
+    {
+        var page = PageSetup.Default with { LineNumbers = new LineNumbering(CountBy: 2) };
+        var suppressed = Filler() with { Format = Tall with { SuppressLineNumbers = true } };
+        var pages = PageLayout.Paginate(new Document([.. Fillers(2), suppressed, .. Fillers(8)]) { Page = page });
+
+        var labels = pages[0].Items.OfType<LabelPrimitive>().ToList();
+        Assert.Equal(4, labels.Count); // Ocho líneas numeradas en la primera página: se ven 2, 4, 6 y 8.
+        Assert.All(labels, l => Assert.Equal(96 - 24, l.Box.Right, 1)); // A 0,25 in del texto.
+        Assert.Single(pages[1].Items.OfType<LabelPrimitive>()); // Cada página vuelve a empezar: se ve el 2.
+    }
+
+    [Fact]
+    public void Line_numbering_is_read_and_written()
+    {
+        var document = Packages.Load(Package("<w:p><w:r><w:t>x</w:t></w:r></w:p>",
+            "<w:lnNumType w:countBy=\"5\" w:start=\"9\" w:restart=\"newSection\"/>"));
+        Assert.Equal(new LineNumbering(5, 10, LineNumberRestart.NewSection), document.Page!.LineNumbers);
+
+        var saved = Packages.Save(document with { Page = document.Page with { LineNumbers = new LineNumbering(1, 1, LineNumberRestart.Continuous) } });
+
+        Assert.Equal(0, Packages.SchemaErrors(saved));
+        Assert.Contains("<w:lnNumType w:countBy=\"1\" w:restart=\"continuous\" />", Packages.DocumentXml(saved), StringComparison.Ordinal);
+    }
+
+    private static byte[] Package(string body, string section = "") => Packages.WithDocumentXml(Base,
+        $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {Namespaces}><w:body>{body}<w:sectPr>{section}</w:sectPr></w:body></w:document>");
 }

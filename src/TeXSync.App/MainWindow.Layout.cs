@@ -55,6 +55,17 @@ public sealed partial class MainWindow
             Item("", "Continua", "Inserta un salto de sección y empieza la\nnueva sección en la misma página.", () => Pages.SectionBreak(SectionStart.Continuous)),
             Item("", "Página par", "Inserta un salto de sección y empieza la\nnueva sección en la siguiente página par.", () => Pages.SectionBreak(SectionStart.EvenPage)),
             Item("", "Página impar", "Inserta un salto de sección y empieza la\nnueva sección en la siguiente página impar.", () => Pages.SectionBreak(SectionStart.OddPage)));
+
+        LineNumbersButton.Flyout = Menu(
+            Item(null, "Ninguno", null, () => Pages.SetPage(p => p with { LineNumbers = null })),
+            Item(null, "Continuo", null, () => NumberLines(LineNumberRestart.Continuous)),
+            Item(null, "Reiniciar cada página", null, () => NumberLines(LineNumberRestart.NewPage)),
+            Item(null, "Reiniciar cada sección", null, () => NumberLines(LineNumberRestart.NewSection)),
+            Item(null, "Suprimir para el párrafo actual", null, () =>
+            {
+                var suppressed = Pages.CurrentParagraphStyle?.SuppressLineNumbers == true;
+                Pages.FormatParagraphs((_, format) => format with { SuppressLineNumbers = !suppressed });
+            }));
     }
 
     /// <summary>Abre el cuadro Configurar página y aplica lo que se cambió en él.</summary>
@@ -82,6 +93,10 @@ public sealed partial class MainWindow
             Right = Length.FromInches(right),
         },
     });
+
+    /// <summary>Numera las líneas de la sección, conservando el intervalo y el primer número si ya tenía.</summary>
+    private void NumberLines(LineNumberRestart restart) =>
+        Pages.SetPage(p => p with { LineNumbers = (p.LineNumbers ?? new LineNumbering()) with { Restart = restart } });
 
     /// <summary>Salto de columna: con una sola columna, el texto sigue en la línea siguiente, como en Word.</summary>
     private void ColumnBreak() => Pages.TypeText("\v");

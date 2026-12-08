@@ -392,7 +392,7 @@
                       <TextBlock Classes="chevron" />
                     </StackPanel>
                   </Button>
-                  <Button Classes="ribbon" IsEnabled="False" ToolTip.Tip="Números de línea (todavía no disponible)">
+                  <Button x:Name="LineNumbersButton" Classes="ribbon" ToolTip.Tip="Números de línea: numera las líneas en el margen">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <TextBlock Classes="icon" FontSize="16" Text="&#xe242;" />
                       <TextBlock FontSize="12" Text="Números de línea" VerticalAlignment="Center" />

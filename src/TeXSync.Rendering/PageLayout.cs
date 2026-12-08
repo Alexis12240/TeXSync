@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Avalonia;
@@ -119,6 +120,16 @@ internal sealed class PageLayout
         // El último trozo colocado iba con este: su grupo ya se comprobó al empezar.
         var kept = false;
 
+        // Último número de línea dado, si la sección numera sus líneas.
+        var lineNumber = (sections[0].Page.LineNumbers?.Start ?? 1) - 1;
+        void RestartNumbers(LineNumberRestart when)
+        {
+            if (sections[section].Page.LineNumbers is { } numbering && numbering.Restart == when)
+            {
+                lineNumber = numbering.Start - 1;
+            }
+        }
+
         // Objetos flotantes de la página actual que apartan el texto.
         var exclusions = new List<(Rect Box, TextWrap Wrap)>();
 
@@ -129,6 +140,7 @@ internal sealed class PageLayout
             y = sheet.Content.Top;
             empty = true;
             breakPending = false;
+            RestartNumbers(LineNumberRestart.NewPage);
         }
 
         void Finish()
@@ -201,6 +213,13 @@ internal sealed class PageLayout
                     }
                 }
 
+                if (block is Paragraph numbered && sections[section].Page.LineNumbers is { } numbering
+                    && chunk.Items.OfType<TextPrimitive>().FirstOrDefault() is { } line && !_document.Styles.Resolve(numbered).SuppressLineNumbers
+                    && ++lineNumber % numbering.CountBy == 0)
+                {
+                    items.Add(LineNumber(lineNumber, line, numbering).Place(offset, path));
+                }
+
                 y += chunk.Height;
                 empty = false;
                 breakPending = chunk.BreakAfter;
@@ -211,6 +230,7 @@ internal sealed class PageLayout
             if (block is Paragraph { Section: not null } && index < _document.Blocks.Length - 1)
             {
                 section++;
+                RestartNumbers(LineNumberRestart.NewSection);
                 var next = sections[section];
                 if (next.Start == SectionStart.Continuous)
                 {
@@ -235,6 +255,20 @@ internal sealed class PageLayout
         Finish();
         var total = sheets.Count;
         return [.. sheets.Select((s, i) => new LaidOutPage(s.Sheet.Page.Size, s.Sheet.Content, s.Items.InsertRange(0, PageBorder(s.Sheet))) { Decorations = Decorate(s.Sheet, i + 1, total) })];
+    }
+
+    /// <summary>Distancia automática de los números de línea al texto (0,25 in, como Word).</summary>
+    private const double LineNumberDistance = 0.25 * Units.DipPerInch;
+
+    /// <summary>Número de línea a la izquierda del texto, alineado a la derecha y en la línea base de la línea.</summary>
+    private LabelPrimitive LineNumber(int number, TextPrimitive line, LineNumbering numbering)
+    {
+        var normal = _document.Styles.DefaultParagraph;
+        var layout = new TextLayout(number.ToString(CultureInfo.InvariantCulture), new Typeface(new FontFamily(normal.FontFamily ?? DefaultFont)),
+            Units.FromPoints(normal.FontSize), Brushes.Black);
+        var right = -(numbering.Distance is { } distance ? Units.Dip(distance) : LineNumberDistance);
+        var baseline = line.Origin.Y + line.Line.Baseline;
+        return new LabelPrimitive(new Rect(right - layout.Width, baseline - layout.Baseline, layout.Width, layout.Height), layout);
     }
 
     /// <summary>
@@ -780,8 +814,25 @@ internal sealed class PageLayout
                 AddBorder(primitives, new Point(cx + w, 0), new Point(cx + w, height), own.Right ?? (last ? borders.Right : borders.InsideVertical));
             }
 
-            chunks.Add(new Chunk(height, primitives.ToImmutable(), []));
+            chunks.Add(new Chunk(height, primitives.ToImmutable(), [], KeepWithNext: KeepsRow(table, rows, r)));
         }
+    }
+
+    /// <summary>
+    /// Verdadero si la fila va en la misma página que la siguiente: un párrafo suyo se conserva con el siguiente
+    /// (así se mantiene junta una tabla en Word) o una celda combinada en vertical sigue en la fila de abajo.
+    /// </summary>
+    private bool KeepsRow(Table table, List<List<LaidOutCell>> rows, int row)
+    {
+        for (var r = 0; r <= row; r++)
+        {
+            if (rows[r].Exists(c => c.Rows > 1 && r + c.Rows - 1 > row) && row < table.Rows.Length - 1)
+            {
+                return true;
+            }
+        }
+
+        return table.Rows[row].Cells.Any(c => c.Blocks.OfType<Paragraph>().Any(p => _document.Styles.Resolve(p).KeepWithNext));
     }
 
     /// <summary>Filas siguientes que continúan la combinación vertical que empieza en <paramref name="row"/>.</summary>

@@ -70,6 +70,12 @@ public sealed record ParagraphStyle(
     /// <summary>Salto de página anterior (<c>w:pageBreakBefore</c>).</summary>
     public bool PageBreakBefore { get; init; }
 
+    /// <summary>Suprimir números de línea (<c>w:suppressLineNumbers</c>).</summary>
+    public bool SuppressLineNumbers { get; init; }
+
+    /// <summary>No dividir con guiones (<c>w:suppressAutoHyphens</c>).</summary>
+    public bool SuppressHyphenation { get; init; }
+
     /// <summary>Lista a la que pertenecen los párrafos de este estilo (títulos numerados), si la hay.</summary>
     public ListItem? List { get; init; }
 

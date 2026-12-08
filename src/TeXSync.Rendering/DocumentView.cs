@@ -319,6 +319,9 @@ public sealed class DocumentView : UserControl
     /// <summary>Estilo resuelto del párrafo del cursor, para mostrar el tipo y tamaño de letra heredados.</summary>
     public ParagraphStyle? CurrentParagraphStyle => _editor?.CurrentParagraphStyle;
 
+    /// <summary>Formato resuelto de cada párrafo de la selección.</summary>
+    public IReadOnlyList<ParagraphStyle> SelectedParagraphStyles => _editor?.SelectedParagraphStyles ?? [];
+
     /// <summary>Se produce al mover el cursor o cambiar la selección.</summary>
     public event EventHandler? SelectionChanged;
 

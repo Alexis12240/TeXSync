@@ -66,7 +66,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var result = await new ParagraphDialog(style, Pages.CurrentAlignment ?? style.Alignment).ShowDialog<ParagraphDialog.Result?>(this);
+        var result = await new ParagraphDialog(style, Pages.SelectedParagraphStyles, Pages.CurrentAlignment ?? style.Alignment).ShowDialog<ParagraphDialog.Result?>(this);
         if (result is not null)
         {
             Act(() => Pages.FormatParagraphs((_, format) => result.Change(format), result.Alignment));

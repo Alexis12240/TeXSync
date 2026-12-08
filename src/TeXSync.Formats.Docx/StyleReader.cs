@@ -179,6 +179,8 @@ internal static partial class StyleReader
                 KeepLines = Toggle(paragraph.GetFirstChild<W.KeepLines>()) ?? props.KeepLines,
                 Widow = Toggle(paragraph.GetFirstChild<W.WidowControl>()) ?? props.Widow,
                 BreakBefore = Toggle(paragraph.GetFirstChild<W.PageBreakBefore>()) ?? props.BreakBefore,
+                NoNumbers = Toggle(paragraph.GetFirstChild<W.SuppressLineNumbers>()) ?? props.NoNumbers,
+                NoHyphens = Toggle(paragraph.GetFirstChild<W.SuppressAutoHyphens>()) ?? props.NoHyphens,
             };
 
             if (paragraph.GetFirstChild<W.Justification>()?.Val?.InnerText is { } jc)
@@ -370,7 +372,9 @@ internal static partial class StyleReader
         bool KeepNext = false,
         bool KeepLines = false,
         bool Widow = true,
-        bool BreakBefore = false)
+        bool BreakBefore = false,
+        bool NoNumbers = false,
+        bool NoHyphens = false)
     {
         public static Props Empty { get; } = new(null, null, false, false, null, null, ParagraphAlignment.Left, 0, 0, null, null);
 
@@ -398,6 +402,8 @@ internal static partial class StyleReader
                 KeepLinesTogether = KeepLines,
                 WidowControl = Widow,
                 PageBreakBefore = BreakBefore,
+                SuppressLineNumbers = NoNumbers,
+                SuppressHyphenation = NoHyphens,
             };
         }
     }

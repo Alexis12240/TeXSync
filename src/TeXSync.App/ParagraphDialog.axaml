@@ -92,6 +92,9 @@
           <CheckBox x:Name="KeepNextBox" Content="Conservar con el siguiente" />
           <CheckBox x:Name="KeepLinesBox" Content="Conservar líneas juntas" />
           <CheckBox x:Name="PageBreakBox" Content="Salto de página anterior" />
+          <TextBlock Classes="heading" Text="Excepciones de formato" />
+          <CheckBox x:Name="NoNumbersBox" Content="Suprimir números de línea" />
+          <CheckBox x:Name="NoHyphensBox" Content="No dividir con guiones" />
         </StackPanel>
       </TabItem>
     </TabControl>

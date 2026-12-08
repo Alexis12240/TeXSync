@@ -454,26 +454,39 @@ public static class Editing
 
     private static Document ChangeParagraphs(this Document document, TextPosition from, TextPosition to, Func<Paragraph, Paragraph> change)
     {
+        foreach (var path in ParagraphsBetween(document, from, to))
+        {
+            document = document.ReplaceAt(path, change((Paragraph)document.BlockAt(path)));
+        }
+
+        return document;
+    }
+
+    /// <summary>Párrafos de la selección (o el del cursor), si están en el mismo contenedor.</summary>
+    public static IEnumerable<Paragraph> SelectedParagraphs(this Document document, TextPosition from, TextPosition to) =>
+        ParagraphsBetween(document, from, to).Select(path => (Paragraph)document.BlockAt(path));
+
+    private static List<BlockPath> ParagraphsBetween(Document document, TextPosition from, TextPosition to)
+    {
         if (from > to)
         {
             (from, to) = (to, from);
         }
 
-        if (!from.Paragraph.SameContainer(to.Paragraph))
+        var paths = new List<BlockPath>();
+        if (from.Paragraph.SameContainer(to.Paragraph))
         {
-            return document;
-        }
-
-        for (var i = from.Paragraph.Index; i <= to.Paragraph.Index; i++)
-        {
-            var path = from.Paragraph.WithIndex(i);
-            if (document.BlockAt(path) is Paragraph paragraph)
+            for (var i = from.Paragraph.Index; i <= to.Paragraph.Index; i++)
             {
-                document = document.ReplaceAt(path, change(paragraph));
+                var path = from.Paragraph.WithIndex(i);
+                if (document.BlockAt(path) is Paragraph)
+                {
+                    paths.Add(path);
+                }
             }
         }
 
-        return document;
+        return paths;
     }
 
     /// <summary>Formato del texto en una posición: el del carácter anterior, como en Word (al principio, el del primero).</summary>
