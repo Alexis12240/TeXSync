@@ -54,7 +54,7 @@ public sealed class ShapeTests
             "<a:ln><a:solidFill><a:schemeClr val=\"bg1\"><a:lumMod val=\"85000\"/></a:schemeClr></a:solidFill></a:ln></wps:spPr><wps:bodyPr/></wps:wsp>" +
             "</a:graphicData></a:graphic></wp:inline></w:drawing>";
 
-        var shape = Shapes.Read(Xml, theme, _ => ([], null))!;
+        var shape = Shapes.Read(Xml, theme, _ => ([], null), _ => null)!;
 
         Assert.Equal(("203864", "D9D9D9"), (shape.Fill, shape.Line));
         Assert.Null(shape.Floating);
@@ -327,4 +327,68 @@ public sealed class ShapeTests
         editor.Undo();
         Assert.Equal(4, Read(editor.Document).Count);
     }
+
+    [Fact]
+    public void Images_and_groups_nest_inside_new_groups_and_ungroup_one_level_at_a_time()
+    {
+        // Una imagen en línea al final del primer párrafo.
+        var features = Packages.Load(TeXSync.Fidelity.CorpusGenerator.Features());
+        var png = features.Resources.Find(features.Resources.Ids.First())!;
+        var document = Packages.Load(Package);
+        var (resources, id) = document.Resources.Add(new Resource("image/png", png.Bytes.ToArray()), "png");
+        var first = (Paragraph)document.Blocks[0];
+        document = (document with { Resources = resources }).ReplaceAt(BlockPath.Top(0), first with { Inlines = first.Inlines.Add(new Image(id, Length.FromInches(0.5), Length.FromInches(0.5))) });
+        var editor = new DocumentEditor(document);
+        var image = editor.Pages[0].Items.OfType<ImagePrimitive>().Single();
+        var drawn = editor.Pages[0].Items.OfType<ShapePrimitive>().ToList();
+        var (arrow, connector) = (drawn[2], drawn[3]);
+
+        // Conector + imagen en línea: el grupo flota donde el conector y la imagen pasa a ser parte de él.
+        editor.Press(0, connector.Box.Center, extend: false);
+        editor.Press(0, image.Box.Center, extend: true);
+        Assert.True(editor.CanGroup);
+        editor.Group();
+        var inner = Assert.IsType<PreservedInline>(editor.CurrentDrawing).Shape!;
+        Assert.Contains(inner.Children, c => c.Picture == id);
+        Assert.Empty(editor.Document.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<Image>());
+
+        // Ese grupo + la flecha: queda anidado, no se aplana.
+        var box = editor.SelectedImageBox(0)!.Value;
+        arrow = editor.Pages[0].Items.OfType<ShapePrimitive>().Single(s => s.Geometry == ShapeGeometry.RightArrow);
+        Assert.False(box.Contains(arrow.Box.Center), $"{box} {arrow.Box}");
+        editor.Press(0, arrow.Box.Center, extend: true);
+        Assert.True(editor.CanGroup);
+        editor.Group();
+        var outer = Assert.IsType<PreservedInline>(editor.CurrentDrawing).Shape!;
+        Assert.Equal(2, outer.Children.Length);
+        Assert.Contains(outer.Children, c => c.Children.Length == 2);
+        Assert.Equal(3, outer.Leaves().Length);
+        Assert.Contains(editor.Pages[0].Items.OfType<ShapePrimitive>().SelectMany(Flatten).OfType<ImagePrimitive>(), i => i.Bitmap is not null);
+
+        var saved = Packages.Save(editor.Document);
+        Assert.Equal(0, Packages.SchemaErrors(saved));
+        var reloaded = Packages.Load(saved);
+        var group = Read(reloaded).Single(s => s.Children.Length == 2 && s.Children.Any(c => !c.Children.IsEmpty));
+        var picture = group.Leaves().Single(l => l.Picture is not null);
+        Assert.NotNull(reloaded.Resources.Find(picture.Picture!));
+
+        // Desagrupar quita un nivel: vuelve el grupo del conector y la imagen; después, la imagen es una imagen.
+        editor.Ungroup();
+        var pieces = Read(editor.Document);
+        Assert.Contains(pieces, s => s.Children.Length == 2 && s.Children.Any(c => c.Picture == id));
+        Assert.Equal(0, Packages.SchemaErrors(Packages.Save(editor.Document)));
+
+        editor.Press(0, box.Center, extend: false);
+        Assert.True(editor.CanUngroup);
+        editor.Ungroup();
+        var restored = Assert.Single(editor.Document.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<Image>());
+        Assert.Equal((id, Length.FromInches(0.5)), (restored.ResourceId, restored.Width));
+        Assert.NotNull(restored.Floating);
+        saved = Packages.Save(editor.Document);
+        Assert.Equal(0, Packages.SchemaErrors(saved));
+        Assert.Single(Packages.Load(saved).Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<Image>());
+    }
+
+    private static IEnumerable<Primitive> Flatten(ShapePrimitive shape) =>
+        shape.Items.SelectMany(i => i is ShapePrimitive inner ? Flatten(inner) : [i]);
 }

@@ -695,17 +695,27 @@ internal sealed class PageLayout
 
     /// <summary>
     /// Forma maquetada dentro de <paramref name="frame"/>: su contorno, su texto con el margen interior (arriba, en
-    /// medio o abajo) y, si es un grupo, sus formas en su sitio dentro de él.
+    /// medio o abajo) y, si es un grupo, sus formas, imágenes y grupos en su sitio dentro de él.
     /// </summary>
     /// <param name="inline">Elemento del párrafo que es la forma: las rutas de su texto son <c>[elemento, hija, bloque...]</c>.</param>
-    /// <param name="child">Forma del grupo (o -1 si es la forma entera).</param>
+    /// <param name="child">
+    /// Forma suelta del grupo (<see cref="Shape.Leaves"/>) o, en un grupo anidado, la primera de las suyas; -1 si
+    /// es la forma entera.
+    /// </param>
     private ShapePrimitive Draw(Shape shape, Rect frame, int inline, int child = -1)
     {
         var items = ImmutableArray.CreateBuilder<Primitive>();
-        for (var k = 0; k < shape.Children.Length; k++)
+        var leaf = Math.Max(child, 0);
+        foreach (var part in shape.Children)
         {
-            var part = shape.Children[k];
-            items.Add(Draw(part, new Rect(frame.X + Units.Dip(part.X), frame.Y + Units.Dip(part.Y), Units.Dip(part.Width), Units.Dip(part.Height)), inline, k));
+            items.Add(Draw(part, new Rect(frame.X + Units.Dip(part.X), frame.Y + Units.Dip(part.Y), Units.Dip(part.Width), Units.Dip(part.Height)), inline, leaf));
+            leaf += part.Leaves().Length;
+        }
+
+        if (shape.Picture is { } picture)
+        {
+            var bitmap = picture.Length == 0 ? null : _cache.Bitmap(_document, picture);
+            items.Add(new ImagePrimitive(bitmap, frame, new Image(picture, shape.Width, shape.Height, null, shape.Crop), inline));
         }
 
         if (!shape.Blocks.IsEmpty)

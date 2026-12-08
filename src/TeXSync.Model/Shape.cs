@@ -48,8 +48,20 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
     /// <summary>Posición dentro de su grupo, desde la esquina superior izquierda del grupo.</summary>
     public Length Y { get; init; }
 
-    /// <summary>Formas de un grupo; vacío si es una sola forma.</summary>
+    /// <summary>
+    /// Formas de un grupo, que pueden ser a su vez grupos; vacío si es una sola forma. Su posición y su tamaño
+    /// van en la caja del grupo.
+    /// </summary>
     public ImmutableArray<Shape> Children { get; init; } = [];
+
+    /// <summary>
+    /// Recurso con la imagen si la forma es una imagen dentro de un grupo; <c>null</c> si es una forma. Vacío si
+    /// la imagen no se encontró.
+    /// </summary>
+    public string? Picture { get; init; }
+
+    /// <summary>Recorte de la imagen de <see cref="Picture"/>; <c>null</c> si se muestra entera.</summary>
+    public ImageCrop? Crop { get; init; }
 
     /// <summary>Color de relleno; <c>null</c> = sin relleno.</summary>
     public string? Fill { get; init; }
@@ -90,6 +102,34 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
     /// agruparla o desagruparla. Es <c>null</c> en un grupo, que se rehace con las de sus formas.
     /// </summary>
     public object? Source { get; init; }
+
+    /// <summary>
+    /// Formas sueltas (sin grupo) de dentro, en el orden del documento y entrando en los grupos anidados; la
+    /// forma misma si no es un grupo. Su índice es el de la forma en las rutas de su texto.
+    /// </summary>
+    public ImmutableArray<Shape> Leaves() => Children.IsEmpty ? [this] : [.. Children.SelectMany(c => c.Leaves())];
+
+    /// <summary>Cambia la forma suelta número <paramref name="index"/> de <see cref="Leaves"/>.</summary>
+    internal Shape WithLeaf(int index, Func<Shape, Shape> update)
+    {
+        if (Children.IsEmpty)
+        {
+            return index == 0 ? update(this) : throw new ArgumentOutOfRangeException(nameof(index));
+        }
+
+        for (var k = 0; k < Children.Length; k++)
+        {
+            var count = Children[k].Leaves().Length;
+            if (index < count)
+            {
+                return this with { Children = Children.SetItem(k, Children[k].WithLeaf(index, update)) };
+            }
+
+            index -= count;
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(index));
+    }
 
     /// <summary>Huella del texto de la forma y de las de su grupo: cambia en cuanto se edita alguno.</summary>
     public ulong TextFingerprint

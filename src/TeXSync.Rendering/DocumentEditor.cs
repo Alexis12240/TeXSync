@@ -847,14 +847,7 @@ internal sealed class DocumentEditor
             }
             else
             {
-                var content = Pages[page].Content;
-                var top = Pages[page].Items.OfType<TextPrimitive>().Where(l => l.Path.AsSpan().SequenceEqual(placed.Path.AsSpan()))
-                    .Select(l => l.Origin.Y).DefaultIfEmpty(placed.Box.Y).Min();
-                floating = new FloatingPlacement(AnchorFrame.Column, ToLength(placed.Box.X - content.X), PositionAlignment.None,
-                    AnchorFrame.Paragraph, ToLength(placed.Box.Y - top), PositionAlignment.None, mode)
-                {
-                    Order = Floating().Select(f => f.Placement.Order).DefaultIfEmpty(251659264).Max() + 1,
-                };
+                floating = FloatingAt(page, placed, placed.Box.Position, mode);
             }
         }
 
@@ -865,6 +858,22 @@ internal sealed class DocumentEditor
 
         var paragraph = Document.ParagraphAt(selected.Paragraph);
         Commit(null, Document.ReplaceAt(selected.Paragraph, paragraph.ReplaceInline(selected.Inline, Placing(drawing, floating))), Caret, Anchor, selected);
+    }
+
+    /// <summary>
+    /// Colocación con la que un objeto en línea pasa a flotar en <paramref name="position"/> de su página, sin
+    /// moverse: medida desde la columna y desde su párrafo, encima de los demás.
+    /// </summary>
+    private FloatingPlacement FloatingAt(int page, IDrawn placed, Point position, TextWrap wrap)
+    {
+        var content = Pages[page].Content;
+        var top = Pages[page].Items.OfType<TextPrimitive>().Where(l => l.Path.AsSpan().SequenceEqual(placed.Path.AsSpan()))
+            .Select(l => l.Origin.Y).DefaultIfEmpty(placed.Box.Y).Min();
+        return new FloatingPlacement(AnchorFrame.Column, ToLength(position.X - content.X), PositionAlignment.None,
+            AnchorFrame.Paragraph, ToLength(position.Y - top), PositionAlignment.None, wrap)
+        {
+            Order = Floating().Select(f => f.Placement.Order).DefaultIfEmpty(251659264).Max() + 1,
+        };
     }
 
     /// <summary>
@@ -913,59 +922,65 @@ internal sealed class DocumentEditor
         Commit(null, document, Caret, Anchor, selected);
     }
 
-    /// <summary>Hay dos o más formas flotantes seleccionadas en la misma página: se pueden agrupar.</summary>
+    /// <summary>Hay dos o más imágenes o formas seleccionadas en la misma página: se pueden agrupar.</summary>
     public bool CanGroup => GroupParts() is not null;
 
     /// <summary>La forma seleccionada es un grupo flotante: se puede desagrupar.</summary>
     public bool CanUngroup => CurrentDrawing is PreservedInline { Shape: { Floating: not null, Children.Length: > 0 } };
 
     /// <summary>
-    /// Agrupa las formas seleccionadas, como Agrupar de Word: un grupo que ocupa la caja que las contiene, anclado
-    /// donde la primera seleccionada, con su ajuste y encima de todas. Las formas de un grupo seleccionado pasan al
-    /// nuevo (no se anidan).
+    /// Agrupa las imágenes y formas seleccionadas, como Agrupar de Word: un grupo que ocupa la caja que las
+    /// contiene, anclado donde la primera seleccionada que flota, con su ajuste y encima de todas. Un grupo
+    /// seleccionado queda dentro del nuevo, anidado. Si ninguna flota, el grupo flota con ajuste cuadrado donde
+    /// estaban.
     /// </summary>
     public void Group()
     {
-        if (GroupParts() is not { } parts)
+        if (GroupParts() is not (var page, { } parts))
         {
             return;
         }
 
         var bounds = parts.Select(p => p.Placed.Box).Aggregate((a, b) => a.Union(b));
-        var first = parts[0];
-        var children = ImmutableArray.CreateBuilder<Shape>();
-        foreach (var (_, shape, placed) in parts.OrderBy(p => p.Shape.Floating!.Order))
+        var main = parts.Find(p => PageLayout.PlacementOf(p.Drawing) is not null);
+        if (main.Drawing is null)
         {
-            var (x, y) = (ToLength(placed.Box.X - bounds.X), ToLength(placed.Box.Y - bounds.Y));
-            if (shape.Children.IsEmpty)
-            {
-                children.Add(shape with { Floating = null, X = x, Y = y });
-            }
-            else
-            {
-                children.AddRange(shape.Children.Select(c => c with { X = c.X + x, Y = c.Y + y }));
-            }
+            main = parts[0];
         }
 
+        var children = ImmutableArray.CreateBuilder<Shape>();
+        foreach (var (_, drawing, placed) in parts.OrderBy(p => PageLayout.PlacementOf(p.Drawing)?.Order ?? long.MinValue))
+        {
+            var part = drawing switch
+            {
+                Image image => new Shape(image.Width, image.Height, []) { Picture = image.ResourceId, Crop = image.Crop, Line = null, Fill = null },
+                _ => ((PreservedInline)drawing).Shape! with { Floating = null },
+            };
+            children.Add(part with { X = ToLength(placed.Box.X - bounds.X), Y = ToLength(placed.Box.Y - bounds.Y) });
+        }
+
+        var floating = PageLayout.PlacementOf(main.Drawing) is { } placement
+            ? placement with
+            {
+                OffsetX = ToLength(bounds.X - main.Placed.Frame.X),
+                AlignX = PositionAlignment.None,
+                OffsetY = ToLength(bounds.Y - main.Placed.Frame.Y),
+                AlignY = PositionAlignment.None,
+                Order = parts.Select(p => PageLayout.PlacementOf(p.Drawing)?.Order ?? long.MinValue).Max(),
+            }
+            : FloatingAt(page, main.Placed, bounds.Position, TextWrap.Square);
         var group = new Shape(ToLength(bounds.Width), ToLength(bounds.Height), [])
         {
             Children = children.ToImmutable(),
             Line = null,
             Fill = null,
-            Floating = first.Shape.Floating! with
-            {
-                OffsetX = ToLength(bounds.X - first.Placed.Frame.X),
-                AlignX = PositionAlignment.None,
-                OffsetY = ToLength(bounds.Y - first.Placed.Frame.Y),
-                AlignY = PositionAlignment.None,
-                Order = parts.Max(p => p.Shape.Floating!.Order),
-            },
+            Floating = floating,
         };
 
         // Se quitan las demás de atrás hacia delante, para que no se muevan los índices de las que faltan.
         var document = Document;
-        var anchor = first.Selection;
-        foreach (var (selection, _, _) in parts.Skip(1).OrderByDescending(p => p.Selection.Paragraph).ThenByDescending(p => p.Selection.Inline))
+        var anchor = main.Selection;
+        foreach (var (selection, _, _) in parts.Where(p => p.Selection != main.Selection).OrderByDescending(p => p.Selection.Paragraph).ThenByDescending(p => p.Selection.Inline))
         {
             var paragraph = document.ParagraphAt(selection.Paragraph);
             document = document.ReplaceAt(selection.Paragraph, paragraph with { Inlines = paragraph.Inlines.RemoveAt(selection.Inline) });
@@ -981,8 +996,9 @@ internal sealed class DocumentEditor
     }
 
     /// <summary>
-    /// Deshace el grupo seleccionado: cada una de sus formas queda flotando en su sitio, con el ajuste del grupo y
-    /// en el mismo orden de apilado, ancladas al mismo párrafo. Quedan seleccionadas.
+    /// Deshace el grupo seleccionado, un nivel: cada una de sus formas, imágenes y grupos anidados queda flotando en
+    /// su sitio, con el ajuste del grupo y en el mismo orden de apilado, anclados al mismo párrafo. Quedan
+    /// seleccionados.
     /// </summary>
     public void Ungroup()
     {
@@ -993,21 +1009,21 @@ internal sealed class DocumentEditor
 
         var group = ((PreservedInline)CurrentDrawing!).Shape!;
         var floating = group.Floating!;
-        var pieces = group.Children.Select((child, k) => (Inline)new PreservedInline("r:drawing", string.Empty)
+        var pieces = group.Children.Select((child, k) =>
         {
-            Shape = child with
+            var placement = floating with
             {
-                X = default,
-                Y = default,
-                Floating = floating with
-                {
-                    OffsetX = ToLength(placed.Box.X - placed.Frame.X) + child.X,
-                    AlignX = PositionAlignment.None,
-                    OffsetY = ToLength(placed.Box.Y - placed.Frame.Y) + child.Y,
-                    AlignY = PositionAlignment.None,
-                    Order = floating.Order + k,
-                },
-            },
+                OffsetX = ToLength(placed.Box.X - placed.Frame.X) + child.X,
+                AlignX = PositionAlignment.None,
+                OffsetY = ToLength(placed.Box.Y - placed.Frame.Y) + child.Y,
+                AlignY = PositionAlignment.None,
+                Order = floating.Order + k,
+            };
+
+            // Una imagen vuelve a ser una imagen del documento, que se edita como las demás.
+            return child is { Picture.Length: > 0, Children.IsEmpty: true }
+                ? (Inline)new Image(child.Picture, child.Width, child.Height, placement, child.Crop)
+                : new PreservedInline("r:drawing", string.Empty) { Shape = child with { X = default, Y = default, Floating = placement } };
         }).ToList();
 
         // Las que estaban por encima del grupo suben para dejar sitio a las piezas, que conservan su orden relativo.
@@ -1030,26 +1046,26 @@ internal sealed class DocumentEditor
     }
 
     /// <summary>
-    /// Formas seleccionadas que se pueden agrupar (flotantes, de un archivo de Word y en la misma página), la
-    /// primera seleccionada delante; <c>null</c> si no hay al menos dos.
+    /// Imágenes y formas seleccionadas que se pueden agrupar (en la misma página, en línea o flotantes) y su página;
+    /// <c>null</c> si no hay al menos dos.
     /// </summary>
-    private List<(ImageSelection Selection, Shape Shape, IDrawn Placed)>? GroupParts()
+    private (int Page, List<(ImageSelection Selection, Inline Drawing, IDrawn Placed)> Parts)? GroupParts()
     {
-        var parts = new List<(ImageSelection, Shape, IDrawn)>();
+        var parts = new List<(ImageSelection, Inline, IDrawn)>();
         var page = -1;
         foreach (var selection in SelectedDrawings)
         {
-            if (Document.ParagraphAt(selection.Paragraph).Inlines.ElementAtOrDefault(selection.Inline) is not PreservedInline { Shape: { Floating: not null } shape }
+            if (Document.ParagraphAt(selection.Paragraph).Inlines.ElementAtOrDefault(selection.Inline) is not { } drawing || !IsDrawing(drawing)
                 || Placed(selection) is not (var at, { } placed) || (page >= 0 && at != page))
             {
                 return null;
             }
 
             page = at;
-            parts.Add((selection, shape, placed));
+            parts.Add((selection, drawing, placed));
         }
 
-        return parts.Count >= 2 ? parts : null;
+        return parts.Count >= 2 ? (page, parts) : null;
     }
 
     /// <summary>Imágenes y formas flotantes del documento, también en tablas y cuadros, con su colocación.</summary>
@@ -1155,9 +1171,23 @@ internal sealed class DocumentEditor
     private static Inline Sizing(Inline drawing, Length width, Length height) => drawing switch
     {
         Image image => image with { Width = width, Height = height },
-        PreservedInline { Shape: { } shape } preserved => preserved with { Shape = shape with { Width = width, Height = height } },
+        PreservedInline { Shape: { } shape } preserved => preserved with { Shape = Resized(shape, width, height) },
         _ => drawing,
     };
+
+    /// <summary>Forma con otro tamaño; las de un grupo se escalan con él, como en Word.</summary>
+    private static Shape Resized(Shape shape, Length width, Length height)
+    {
+        var sx = shape.Width.Emu > 0 ? width.Emu / (double)shape.Width.Emu : 1;
+        var sy = shape.Height.Emu > 0 ? height.Emu / (double)shape.Height.Emu : 1;
+        static Length Scale(Length length, double by) => new((long)Math.Round(length.Emu * by));
+        return shape with
+        {
+            Width = width,
+            Height = height,
+            Children = [.. shape.Children.Select(c => Resized(c, Scale(c.Width, sx), Scale(c.Height, sy)) with { X = Scale(c.X, sx), Y = Scale(c.Y, sy) })],
+        };
+    }
 
     private (IDrawn? Image, ImageHandle Handle) HitImage(int page, Point point)
     {

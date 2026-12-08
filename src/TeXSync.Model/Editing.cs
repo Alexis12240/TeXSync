@@ -180,12 +180,12 @@ public static class Editing
     /// <summary>
     /// Bloques de dentro de un bloque: de una tabla, los de la celda (<paramref name="a"/> fila, <paramref name="b"/>
     /// celda); de un párrafo, los de la forma de su elemento <paramref name="a"/> (<paramref name="b"/> = -1) o de
-    /// la forma <paramref name="b"/> de su grupo.
+    /// la forma suelta <paramref name="b"/> de su grupo (<see cref="Shape.Leaves"/>).
     /// </summary>
     private static ImmutableArray<Block> Inner(Block block, int a, int b) => block switch
     {
         Table table => table.Rows[a].Cells[b].Blocks,
-        Paragraph { } paragraph when paragraph.Inlines[a] is PreservedInline { Shape: { } shape } => b < 0 ? shape.Blocks : shape.Children[b].Blocks,
+        Paragraph { } paragraph when paragraph.Inlines[a] is PreservedInline { Shape: { } shape } => b < 0 ? shape.Blocks : shape.Leaves()[b].Blocks,
         _ => throw new ArgumentException("La ruta no entra en una celda ni en una forma.", nameof(block)),
     };
 
@@ -200,7 +200,7 @@ public static class Editing
         var paragraph = (Paragraph)block;
         var preserved = (PreservedInline)paragraph.Inlines[a];
         var shape = preserved.Shape!;
-        shape = b < 0 ? shape with { Blocks = update(shape.Blocks) } : shape with { Children = shape.Children.SetItem(b, shape.Children[b] with { Blocks = update(shape.Children[b].Blocks) }) };
+        shape = b < 0 ? shape with { Blocks = update(shape.Blocks) } : shape.WithLeaf(b, leaf => leaf with { Blocks = update(leaf.Blocks) });
         return paragraph.ReplaceInline(a, preserved with { Shape = shape });
     }
 

@@ -609,7 +609,7 @@ internal sealed class DocxWriter
     private void WriteShape(Origin origin, Fragment fragment, Range drawing, Shape before, Shape after)
     {
         var texts = new Dictionary<int, string>();
-        var leaves = after.Children.IsEmpty ? [after] : after.Children;
+        var leaves = after.Leaves();
         for (var i = 0; i < leaves.Length; i++)
         {
             if (StoryText(leaves[i]) is { } text)
@@ -622,16 +622,24 @@ internal sealed class DocxWriter
     }
 
     /// <summary>
-    /// Forma o grupo nuevo, al agrupar o desagrupar: un fragmento de texto con su dibujo hecho de los
-    /// <c>wps:wsp</c> originales, en un <c>mc:AlternateContent</c> como los escribe Word.
+    /// Forma o grupo nuevo, al agrupar o desagrupar: un fragmento de texto con su dibujo hecho de las formas,
+    /// imágenes y grupos originales, en un <c>mc:AlternateContent</c> como los escribe Word. Una imagen suelta va
+    /// sin él.
     /// </summary>
     private void WriteNewShape(Shape shape)
     {
         _nextDrawingId ??= DocPrIds().DefaultIfEmpty(0).Max();
         var id = ++_nextDrawingId;
-        var (uri, graphic) = Shapes.Graphic(shape, StoryText);
+        var (uri, graphic) = Shapes.Graphic(shape, StoryText, Relationship);
         var group = !shape.Children.IsEmpty;
-        var drawing = Drawings.CreateShape(Drawings.Extent.Of(shape), uri, graphic, id.Value, (group ? "Grupo " : "Forma ") + id.Value.ToString(CultureInfo.InvariantCulture));
+        var name = (group ? "Grupo " : shape.Picture is not null ? "Imagen " : "Forma ") + id.Value.ToString(CultureInfo.InvariantCulture);
+        var drawing = Drawings.CreateShape(Drawings.Extent.Of(shape), uri, graphic, id.Value, name);
+        if (uri == Drawings.PictureNamespace)
+        {
+            _out.Write($"<{Tag("r")}><{Tag("drawing")}>{drawing}</{Tag("drawing")}></{Tag("r")}>");
+            return;
+        }
+
         var requires = group ? "wpg" : "wps";
         _out.Write(
             $"<{Tag("r")}><mc:AlternateContent xmlns:mc=\"{MarkupCompatibility}\"><mc:Choice xmlns:{requires}=\"{uri}\" Requires=\"{requires}\">" +
@@ -642,7 +650,7 @@ internal sealed class DocxWriter
     private string? StoryText(Shape shape)
     {
         var source = shape.Source as ShapeSource;
-        if (source?.Text == shape.TextFingerprint)
+        if (shape.Picture is not null || source?.Text == shape.TextFingerprint)
         {
             return null;
         }
@@ -663,12 +671,18 @@ internal sealed class DocxWriter
         return text.ToString();
     }
 
+    /// <summary>Relación con la que el documento apunta a un recurso de imagen; la crea si no existe.</summary>
+    private string Relationship(string resourceId)
+    {
+        var resource = _resources.Find(resourceId)
+            ?? throw new InvalidOperationException($"La imagen apunta a un recurso que no existe: {resourceId}.");
+        return _media.RelationshipFor(resourceId, resource);
+    }
+
     /// <summary>Imagen insertada: un fragmento de texto nuevo con su <c>w:drawing</c> generado y su relación.</summary>
     private void WriteNewImage(Image image)
     {
-        var resource = _resources.Find(image.ResourceId)
-            ?? throw new InvalidOperationException($"La imagen apunta a un recurso que no existe: {image.ResourceId}.");
-        var relationship = _media.RelationshipFor(image.ResourceId, resource);
+        var relationship = Relationship(image.ResourceId);
         _nextDrawingId ??= DocPrIds().DefaultIfEmpty(0).Max();
         var id = ++_nextDrawingId;
         var name = Path.GetFileName(image.ResourceId);

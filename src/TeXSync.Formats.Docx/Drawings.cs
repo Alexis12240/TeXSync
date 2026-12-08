@@ -273,19 +273,33 @@ internal static class Drawings
     /// </summary>
     public static string Create(Image image, string relationshipId, long id, string name)
     {
-        var (cx, cy) = (image.Width.Emu.ToString(CultureInfo.InvariantCulture), image.Height.Emu.ToString(CultureInfo.InvariantCulture));
         var namespaces = $"xmlns:wp=\"{WordDrawing}\" xmlns:a=\"{DrawingMain}\" xmlns:pic=\"{Picture}\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
-        var escaped = Escape.Attribute(name);
         var common =
             $"<wp:docPr id=\"{id}\" name=\"Imagen {id}\"/>" +
             "<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>" +
-            $"<a:graphic><a:graphicData uri=\"{Picture}\"><pic:pic>" +
-            $"<pic:nvPicPr><pic:cNvPr id=\"0\" name=\"{escaped}\"/><pic:cNvPicPr/></pic:nvPicPr>" +
-            $"<pic:blipFill><a:blip r:embed=\"{Escape.Attribute(relationshipId)}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
-            $"<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>" +
-            "</pic:pic></a:graphicData></a:graphic>";
+            $"<a:graphic><a:graphicData uri=\"{Picture}\">{PictureElement(name, relationshipId, image.Crop, default, default, image.Width, image.Height)}</a:graphicData></a:graphic>";
 
         return Container(Extent.Of(image), "wp:", " " + namespaces, common, 251659264 + id);
+    }
+
+    /// <summary>Espacio de nombres de <c>pic:pic</c>, el <c>a:graphicData/@uri</c> de una imagen.</summary>
+    public const string PictureNamespace = Picture;
+
+    /// <summary>
+    /// <c>pic:pic</c> de una imagen en (<paramref name="x"/>, <paramref name="y"/>) con su recorte (<c>a:srcRect</c>).
+    /// Declara sus propios espacios de nombres.
+    /// </summary>
+    public static string PictureElement(string name, string relationshipId, ImageCrop? crop, Length x, Length y, Length width, Length height)
+    {
+        static string Emu(Length length) => length.Emu.ToString(CultureInfo.InvariantCulture);
+        static string Part(double fraction) => ((long)Math.Round(fraction * 100_000)).ToString(CultureInfo.InvariantCulture);
+        var source = crop is { } c ? $"<a:srcRect l=\"{Part(c.Left)}\" t=\"{Part(c.Top)}\" r=\"{Part(c.Right)}\" b=\"{Part(c.Bottom)}\"/>" : string.Empty;
+        return
+            $"<pic:pic xmlns:pic=\"{Picture}\" xmlns:a=\"{DrawingMain}\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
+            $"<pic:nvPicPr><pic:cNvPr id=\"0\" name=\"{Escape.Attribute(name)}\"/><pic:cNvPicPr/></pic:nvPicPr>" +
+            $"<pic:blipFill><a:blip r:embed=\"{Escape.Attribute(relationshipId)}\"/>{source}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
+            $"<pic:spPr><a:xfrm><a:off x=\"{Emu(x)}\" y=\"{Emu(y)}\"/><a:ext cx=\"{Emu(width)}\" cy=\"{Emu(height)}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>" +
+            "</pic:pic>";
     }
 
     /// <summary>

@@ -11,8 +11,9 @@ namespace TeXSync.Formats.Docx;
 
 /// <summary>
 /// Formas de dibujo de Word (<c>wps:wsp</c>) y grupos de formas (<c>wpg:wgp</c>): su contorno, colores (directos,
-/// del tema o del estilo de la forma), texto y posición. Cada forma guarda su elemento original
-/// (<see cref="ShapeSource"/>) para reescribirla al editar su texto, agruparla o desagruparla.
+/// del tema o del estilo de la forma), texto y posición, y las imágenes (<c>pic:pic</c>) y grupos anidados de un grupo.
+/// Cada forma y cada grupo guarda su elemento original (<see cref="ShapeSource"/>) para reescribirlo al editar su
+/// texto, agruparlo o desagruparlo.
 /// </summary>
 internal static class Shapes
 {
@@ -20,6 +21,7 @@ internal static class Shapes
     private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private static readonly XNamespace Wps = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
     private static readonly XNamespace Wpg = "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup";
+    private static readonly XNamespace Pic = Drawings.PictureNamespace;
     private static readonly XNamespace Mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
     private static readonly XNamespace W = WordNames.Main;
 
@@ -69,7 +71,12 @@ internal static class Shapes
     /// Lee los párrafos de un <c>w:txbxContent</c> a partir de su XML, con la instantánea con la que se
     /// reescriben al guardar.
     /// </param>
-    public static Shape? Read(string xml, IReadOnlyDictionary<string, string> theme, Func<string, (ImmutableArray<Block> Blocks, DocxSource? Story)> text)
+    /// <param name="picture">Recurso al que apunta una relación (<c>r:embed</c> de una imagen).</param>
+    public static Shape? Read(
+        string xml,
+        IReadOnlyDictionary<string, string> theme,
+        Func<string, (ImmutableArray<Block> Blocks, DocxSource? Story)> text,
+        Func<string, string?> picture)
     {
         XElement root;
         try
@@ -113,7 +120,7 @@ internal static class Shapes
         }
 
         var data = container.Element(A + "graphic")?.Element(A + "graphicData")?.Elements().FirstOrDefault();
-        var reader = new Reader(theme, text);
+        var reader = new Reader(theme, text, picture);
         var shape = data switch
         {
             { } wsp when wsp.Name == Wps + "wsp" => reader.Shape(wsp, cx, cy),
@@ -125,8 +132,8 @@ internal static class Shapes
 
     /// <summary>
     /// Sustituye el contenido de los cuadros de texto (<c>w:txbxContent</c>) de las formas indicadas, por su orden
-    /// entre las <c>wps:wsp</c> del dibujo sin contar las que van dentro de otro cuadro de texto (el mismo de
-    /// <see cref="Shape.Children"/> en un grupo). El resto del texto queda igual.
+    /// entre las formas e imágenes (<c>wps:wsp</c>, <c>pic:pic</c>) del dibujo sin contar las que van dentro de otro
+    /// cuadro de texto: el de <see cref="Shape.Leaves"/>. El resto del texto queda igual.
     /// </summary>
     public static string ReplaceText(string xml, Namespaces scope, IReadOnlyDictionary<int, string> texts)
     {
@@ -165,7 +172,7 @@ internal static class Shapes
                     continue;
                 }
 
-                if (reader.NamespaceURI == Wps.NamespaceName && reader.LocalName == "wsp")
+                if ((reader.NamespaceURI == Wps.NamespaceName && reader.LocalName == "wsp") || (reader.NamespaceURI == Pic.NamespaceName && reader.LocalName == "pic"))
                 {
                     leaf++;
                 }
@@ -197,67 +204,128 @@ internal static class Shapes
     }
 
     /// <summary>
-    /// Gráfico de una forma o un grupo creado al agrupar o desagrupar: el <c>wps:wsp</c> original de cada forma,
-    /// colocado en su sitio, y para un grupo el <c>wpg:wgp</c> que las reúne. Devuelve también el
-    /// <c>a:graphicData/@uri</c>.
+    /// Gráfico de una forma o un grupo creado al agrupar o desagrupar, con su <c>a:graphicData/@uri</c>. Lo que
+    /// viene de un archivo se escribe con su elemento original, colocado en su sitio; un grupo nuevo, con un
+    /// <c>wpg:wgp</c> que reúne los de sus formas, y una imagen nueva, con su <c>pic:pic</c>.
     /// </summary>
     /// <param name="text">Contenido nuevo del cuadro de texto de una forma, o <c>null</c> si no cambió.</param>
-    public static (string Uri, string Xml) Graphic(Shape shape, Func<Shape, string?> text)
+    /// <param name="relationship">Relación con la que el documento apunta a un recurso de imagen.</param>
+    public static (string Uri, string Xml) Graphic(Shape shape, Func<Shape, string?> text, Func<string, string> relationship) =>
+        !shape.Children.IsEmpty ? (Wpg.NamespaceName, Group(shape, default, default, Wpg + "wgp", text, relationship))
+        : shape.Picture is not null ? (Pic.NamespaceName, Leaf(shape, default, default, null, relationship))
+        : (Wps.NamespaceName, Leaf(shape, default, default, text(shape), relationship));
+
+    /// <summary>Un grupo (<paramref name="name"/>: <c>wpg:wgp</c> o, dentro de otro, <c>wpg:grpSp</c>) con su caja en (x, y).</summary>
+    private static string Group(Shape shape, Length x, Length y, XName name, Func<Shape, string?> text, Func<string, string> relationship)
     {
-        if (shape.Children.IsEmpty)
+        if (shape.Source is ShapeSource source)
         {
-            return (Wps.NamespaceName, Leaf(shape, default, default, text(shape)));
+            // Sus formas conservan su sitio en el sistema de coordenadas del grupo (a:chOff, a:chExt).
+            var element = XElement.Parse(source.Xml);
+            element.Name = name;
+            Place(Transform(element, Wpg + "grpSpPr", Wpg + "cNvGrpSpPr"), shape, x, y);
+            var leaves = shape.Leaves();
+            var texts = new Dictionary<int, string>();
+            for (var i = 0; i < leaves.Length; i++)
+            {
+                if (leaves[i].Picture is null && text(leaves[i]) is { } content)
+                {
+                    texts[i] = content;
+                }
+            }
+
+            return ReplaceText(element.ToString(SaveOptions.DisableFormatting), Namespaces.None, texts);
         }
 
+        var (ox, oy) = (x.Emu.ToString(CultureInfo.InvariantCulture), y.Emu.ToString(CultureInfo.InvariantCulture));
         var (cx, cy) = (shape.Width.Emu.ToString(CultureInfo.InvariantCulture), shape.Height.Emu.ToString(CultureInfo.InvariantCulture));
+        var prefix = name.LocalName;
         var xml = new StringBuilder()
-            .Append(CultureInfo.InvariantCulture, $"<wpg:wgp xmlns:wpg=\"{Wpg.NamespaceName}\" xmlns:a=\"{A.NamespaceName}\"><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm>")
-            .Append(CultureInfo.InvariantCulture, $"<a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"{cx}\" cy=\"{cy}\"/>")
+            .Append(CultureInfo.InvariantCulture, $"<wpg:{prefix} xmlns:wpg=\"{Wpg.NamespaceName}\" xmlns:a=\"{A.NamespaceName}\"><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm>")
+            .Append(CultureInfo.InvariantCulture, $"<a:off x=\"{ox}\" y=\"{oy}\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"{cx}\" cy=\"{cy}\"/>")
             .Append("</a:xfrm></wpg:grpSpPr>");
         foreach (var child in shape.Children)
         {
-            xml.Append(Leaf(child, child.X, child.Y, text(child)));
+            xml.Append(child.Children.IsEmpty
+                ? Leaf(child, child.X, child.Y, child.Picture is null ? text(child) : null, relationship)
+                : Group(child, child.X, child.Y, Wpg + "grpSp", text, relationship));
         }
 
-        return (Wpg.NamespaceName, xml.Append("</wpg:wgp>").ToString());
+        return xml.Append(CultureInfo.InvariantCulture, $"</wpg:{prefix}>").ToString();
     }
 
-    /// <summary>El <c>wps:wsp</c> original de una forma con su caja en (<paramref name="x"/>, <paramref name="y"/>).</summary>
-    private static string Leaf(Shape shape, Length x, Length y, string? text)
+    /// <summary>
+    /// El <c>wps:wsp</c> o <c>pic:pic</c> original de una forma o imagen con su caja en (<paramref name="x"/>,
+    /// <paramref name="y"/>); una imagen que no viene de un archivo, uno nuevo.
+    /// </summary>
+    private static string Leaf(Shape shape, Length x, Length y, string? text, Func<string, string> relationship)
     {
         if (shape.Source is not ShapeSource source)
         {
-            throw new NotSupportedException("Solo se pueden agrupar o desagrupar formas que vienen de un archivo de Word.");
+            return shape.Picture is { Length: > 0 } picture
+                ? Drawings.PictureElement(Path.GetFileName(picture), relationship(picture), shape.Crop, x, y, shape.Width, shape.Height)
+                : throw new NotSupportedException("Solo se pueden agrupar o desagrupar formas que vienen de un archivo de Word.");
         }
 
         var element = XElement.Parse(source.Xml);
-        var properties = element.Element(Wps + "spPr");
-        if (properties is null)
+        var ns = element.Name.Namespace;
+        Place(Transform(element, ns + "spPr", ns == Pic ? Pic + "nvPicPr" : null), shape, x, y);
+        var xml = element.ToString(SaveOptions.DisableFormatting);
+        return text is null ? xml : ReplaceText(xml, Namespaces.None, new Dictionary<int, string> { [0] = text });
+    }
+
+    /// <summary>El <c>a:xfrm</c> de las propiedades <paramref name="properties"/> de una forma o grupo; lo crea si falta.</summary>
+    private static XElement Transform(XElement element, XName properties, XName? after)
+    {
+        var props = element.Element(properties);
+        if (props is null)
         {
-            properties = new XElement(Wps + "spPr");
-            (element.Element(Wps + "cNvSpPr") ?? element.Element(Wps + "cNvCnPr"))?.AddAfterSelf(properties);
+            props = new XElement(properties);
+            var previous = (after is null ? null : element.Element(after))
+                ?? element.Element(Wps + "cNvSpPr") ?? element.Element(Wps + "cNvCnPr") ?? element.Element(Wpg + "cNvGrpSpPr");
+            if (previous is null)
+            {
+                element.AddFirst(props);
+            }
+            else
+            {
+                previous.AddAfterSelf(props);
+            }
         }
 
-        var transform = properties.Element(A + "xfrm");
+        var transform = props.Element(A + "xfrm");
         if (transform is null)
         {
             transform = new XElement(A + "xfrm");
-            properties.AddFirst(transform);
+            props.AddFirst(transform);
         }
 
+        return transform;
+    }
+
+    /// <summary>Pone la caja de <paramref name="shape"/> en (x, y) en su <c>a:xfrm</c>; un grupo conserva su <c>a:chOff</c> y <c>a:chExt</c>.</summary>
+    private static void Place(XElement transform, Shape shape, Length x, Length y)
+    {
         transform.Elements(A + "off").Remove();
         transform.Elements(A + "ext").Remove();
         transform.AddFirst(
             new XElement(A + "off", new XAttribute("x", x.Emu), new XAttribute("y", y.Emu)),
             new XElement(A + "ext", new XAttribute("cx", shape.Width.Emu), new XAttribute("cy", shape.Height.Emu)));
-        var xml = element.ToString(SaveOptions.DisableFormatting);
-        return text is null ? xml : ReplaceText(xml, Namespaces.None, new Dictionary<int, string> { [0] = text });
+        if (!shape.Children.IsEmpty && transform.Element(A + "chOff") is null)
+        {
+            transform.Add(
+                new XElement(A + "chOff", new XAttribute("x", 0), new XAttribute("y", 0)),
+                new XElement(A + "chExt", new XAttribute("cx", shape.Width.Emu), new XAttribute("cy", shape.Height.Emu)));
+        }
     }
 
     private static Length? Emu(XElement? element, string attribute) =>
         Measures.Integer((string?)element?.Attribute(attribute)) is { } value ? new Length(value) : null;
 
-    private sealed class Reader(IReadOnlyDictionary<string, string> theme, Func<string, (ImmutableArray<Block> Blocks, DocxSource? Story)> text)
+    private sealed class Reader(
+        IReadOnlyDictionary<string, string> theme,
+        Func<string, (ImmutableArray<Block> Blocks, DocxSource? Story)> text,
+        Func<string, string?> picture)
     {
         /// <summary>Una forma con su caja de <paramref name="width"/> por <paramref name="height"/>.</summary>
         public Shape Shape(XElement wsp, Length width, Length height)
@@ -301,47 +369,67 @@ internal static class Shapes
         }
 
         /// <summary>
-        /// Un grupo: cada forma de dentro se coloca y se escala del sistema de coordenadas del grupo
-        /// (<c>a:chOff</c>, <c>a:chExt</c>) a la caja que ocupa el grupo. Los grupos anidados se aplanan: sus
-        /// formas quedan como hijas directas, en su sitio, en el orden del documento.
+        /// Un grupo: cada forma, imagen o grupo de dentro se coloca y se escala del sistema de coordenadas del grupo
+        /// (<c>a:chOff</c>, <c>a:chExt</c>) a la caja que ocupa el grupo, de <paramref name="width"/> por
+        /// <paramref name="height"/>. Lo demás (un gráfico, un lienzo) se conserva sin mostrarse.
         /// </summary>
         public Shape Group(XElement group, Length width, Length height)
-        {
-            var children = ImmutableArray.CreateBuilder<Shape>();
-            Collect(group, 0, 0, width.Emu, height.Emu, children);
-            return new Shape(width, height, []) { Children = children.ToImmutable(), Line = null, Fill = null };
-        }
-
-        /// <summary>Formas de un grupo que ocupa la caja (x, y, w, h), en EMU desde el grupo de fuera.</summary>
-        private void Collect(XElement group, double x, double y, double w, double h, ImmutableArray<Shape>.Builder children)
         {
             var transform = group.Element(Wpg + "grpSpPr")?.Element(A + "xfrm");
             var childOffset = transform?.Element(A + "chOff");
             var childExtent = transform?.Element(A + "chExt");
             var (ox, oy) = (Emu(childOffset, "x")?.Emu ?? 0, Emu(childOffset, "y")?.Emu ?? 0);
-            var sx = Emu(childExtent, "cx") is { Emu: > 0 } ex ? w / ex.Emu : 1;
-            var sy = Emu(childExtent, "cy") is { Emu: > 0 } ey ? h / ey.Emu : 1;
+            var sx = Emu(childExtent, "cx") is { Emu: > 0 } ex ? width.Emu / (double)ex.Emu : 1;
+            var sy = Emu(childExtent, "cy") is { Emu: > 0 } ey ? height.Emu / (double)ey.Emu : 1;
 
+            var children = ImmutableArray.CreateBuilder<Shape>();
             foreach (var child in group.Elements())
             {
-                var own = (child.Name == Wps + "wsp" ? child.Element(Wps + "spPr") : child.Element(Wpg + "grpSpPr"))?.Element(A + "xfrm");
-                if (own is null || (child.Name != Wps + "wsp" && child.Name != Wpg + "grpSp"))
+                var properties = child.Name == Wps + "wsp" ? Wps + "spPr"
+                    : child.Name == Pic + "pic" ? Pic + "spPr"
+                    : child.Name == Wpg + "grpSp" ? Wpg + "grpSpPr"
+                    : null;
+                if (properties is null)
                 {
                     continue;
                 }
 
-                var off = own.Element(A + "off");
-                var ext = own.Element(A + "ext");
-                var (cx, cy) = (x + (((Emu(off, "x")?.Emu ?? 0) - ox) * sx), y + (((Emu(off, "y")?.Emu ?? 0) - oy) * sy));
-                var (cw, ch) = ((Emu(ext, "cx")?.Emu ?? 0) * sx, (Emu(ext, "cy")?.Emu ?? 0) * sy);
-                if (child.Name == Wpg + "grpSp")
+                var own = child.Element(properties)?.Element(A + "xfrm");
+                var off = own?.Element(A + "off");
+                var ext = own?.Element(A + "ext");
+                var (x, y) = (((Emu(off, "x")?.Emu ?? 0) - ox) * sx, ((Emu(off, "y")?.Emu ?? 0) - oy) * sy);
+                var (w, h) = (Round((Emu(ext, "cx")?.Emu ?? 0) * sx), Round((Emu(ext, "cy")?.Emu ?? 0) * sy));
+                Shape? part = child.Name == Wps + "wsp" ? Shape(child, w, h)
+                    : child.Name == Pic + "pic" ? Picture(child, w, h)
+                    : Group(child, w, h) is { Children.IsEmpty: false } nested ? nested : null;
+                if (part is not null)
                 {
-                    Collect(child, cx, cy, cw, ch, children);
-                    continue;
+                    children.Add(part with { X = Round(x), Y = Round(y) });
                 }
-
-                children.Add(Shape(child, Round(cw), Round(ch)) with { X = Round(cx), Y = Round(cy) });
             }
+
+            var shape = new Shape(width, height, []) { Children = children.ToImmutable(), Line = null, Fill = null };
+            return shape with { Source = new ShapeSource(group.ToString(SaveOptions.DisableFormatting), null, shape.TextFingerprint) };
+        }
+
+        /// <summary>Una imagen de un grupo, con su recorte.</summary>
+        private Shape Picture(XElement pic, Length width, Length height)
+        {
+            var fill = pic.Element(Pic + "blipFill");
+            var embed = (string?)fill?.Element(A + "blip")?.Attribute(XName.Get("embed", "http://schemas.openxmlformats.org/officeDocument/2006/relationships"));
+            var crop = fill?.Element(A + "srcRect") is { } rect
+                ? new ImageCrop(Fraction(rect, "l"), Fraction(rect, "t"), Fraction(rect, "r"), Fraction(rect, "b"))
+                : default;
+            return new Shape(width, height, [])
+            {
+                Picture = (embed is null ? null : picture(embed)) ?? string.Empty,
+                Crop = crop == default ? null : crop,
+                Line = null,
+                Fill = null,
+                Source = new ShapeSource(pic.ToString(SaveOptions.DisableFormatting), null, 0),
+            };
+
+            static double Fraction(XElement rect, string side) => (Measures.Integer((string?)rect.Attribute(side)) ?? 0) / 100_000d;
         }
 
         private static Length Round(double emu) => new((long)Math.Round(emu));
