@@ -9,6 +9,15 @@ namespace TeXSync.Rendering;
 internal sealed record ImageSelection(BlockPath Paragraph, int Inline);
 
 /// <summary>Asa de una imagen seleccionada: el cuerpo (mover) o una esquina (redimensionar).</summary>
+/// <summary>Cambios de orden de un objeto flotante, como en Organizar de Word.</summary>
+public enum Arrangement
+{
+    BringForward,
+    BringToFront,
+    SendBackward,
+    SendToBack,
+}
+
 internal enum ImageHandle
 {
     Body,
@@ -73,6 +82,9 @@ internal sealed class DocumentEditor
     public TextPosition? Anchor { get; private set; }
 
     public ImageSelection? SelectedImage { get; private set; }
+
+    /// <summary>Imagen seleccionada, para mostrar su ajuste; <c>null</c> si no hay ninguna.</summary>
+    public Image? CurrentImage => SelectedImage is { } s && Document.ParagraphAt(s.Paragraph).Inlines.ElementAtOrDefault(s.Inline) is Image image ? image : null;
 
     public bool CanUndo => _undo.Count > 0;
 
@@ -766,6 +778,125 @@ internal sealed class DocumentEditor
         Commit(null, Document.ReplaceAt(selected.Paragraph, edited), new TextPosition(selected.Paragraph, 0), null, null);
     }
 
+    /// <summary>
+    /// Ajuste del texto de la imagen seleccionada; <c>null</c> la pone en línea con el texto. Una imagen en línea
+    /// que pasa a flotar se queda donde estaba: medida desde la columna y desde su párrafo, encima de las demás.
+    /// </summary>
+    public void WrapImage(TextWrap? wrap)
+    {
+        if (SelectedImage is not { } selected || Placed(selected) is not (var page, { } placed))
+        {
+            return;
+        }
+
+        var image = placed.Source;
+        FloatingPlacement? floating = null;
+        if (wrap is { } mode)
+        {
+            if (image.Floating is { } current)
+            {
+                floating = current with { Wrap = mode };
+            }
+            else
+            {
+                var content = Pages[page].Content;
+                var top = Pages[page].Items.OfType<TextPrimitive>().Where(l => l.Path.AsSpan().SequenceEqual(placed.Path.AsSpan()))
+                    .Select(l => l.Origin.Y).DefaultIfEmpty(placed.Box.Y).Min();
+                floating = new FloatingPlacement(AnchorFrame.Column, ToLength(placed.Box.X - content.X), PositionAlignment.None,
+                    AnchorFrame.Paragraph, ToLength(placed.Box.Y - top), PositionAlignment.None, mode)
+                {
+                    Order = Floating().Select(f => f.Placement.Order).DefaultIfEmpty(251659264).Max() + 1,
+                };
+            }
+        }
+
+        if (floating == image.Floating)
+        {
+            return;
+        }
+
+        var paragraph = Document.ParagraphAt(selected.Paragraph);
+        Commit(null, Document.ReplaceAt(selected.Paragraph, paragraph.ReplaceInline(selected.Inline, image with { Floating = floating })), Caret, Anchor, selected);
+    }
+
+    /// <summary>
+    /// Cambia el orden de apilado de la imagen flotante seleccionada: adelante o atrás un puesto (se cambia con la
+    /// vecina) o del todo, por encima o por debajo de todas las del documento.
+    /// </summary>
+    public void Arrange(Arrangement arrangement)
+    {
+        if (CurrentImage is not { Floating: { } mine } || SelectedImage is not { } selected)
+        {
+            return;
+        }
+
+        var others = Floating().Where(f => f.Path != selected.Paragraph || f.Inline != selected.Inline).ToList();
+        var document = Document;
+        void SetOrder(BlockPath path, int inline, long order)
+        {
+            var paragraph = document.ParagraphAt(path);
+            var image = (Image)paragraph.Inlines[inline];
+            document = document.ReplaceAt(path, paragraph.ReplaceInline(inline, image with { Floating = image.Floating! with { Order = order } }));
+        }
+
+        var forward = arrangement == Arrangement.BringForward;
+        var neighbour = others.Where(o => forward ? o.Placement.Order >= mine.Order : o.Placement.Order <= mine.Order)
+            .OrderBy(o => forward ? o.Placement.Order : -o.Placement.Order)
+            .Select(o => ((BlockPath Path, int Inline, FloatingPlacement Placement)?)o)
+            .FirstOrDefault();
+        var orders = others.Select(o => o.Placement.Order).DefaultIfEmpty(mine.Order).ToList();
+        switch (arrangement)
+        {
+            case Arrangement.BringToFront when orders.Max() >= mine.Order && others.Count > 0:
+                SetOrder(selected.Paragraph, selected.Inline, orders.Max() + 1);
+                break;
+            case Arrangement.SendToBack when orders.Min() <= mine.Order && others.Count > 0:
+                SetOrder(selected.Paragraph, selected.Inline, Math.Max(orders.Min() - 1, 1));
+                break;
+            case Arrangement.BringForward or Arrangement.SendBackward when neighbour is { } other:
+                var swapped = other.Placement.Order == mine.Order ? mine.Order + (forward ? 1 : -1) : other.Placement.Order;
+                SetOrder(other.Path, other.Inline, mine.Order);
+                SetOrder(selected.Paragraph, selected.Inline, swapped);
+                break;
+            default:
+                return;
+        }
+
+        Commit(null, document, Caret, Anchor, selected);
+    }
+
+    /// <summary>Imágenes flotantes del documento, también en tablas y cuadros, con su colocación.</summary>
+    private IEnumerable<(BlockPath Path, int Inline, FloatingPlacement Placement)> Floating()
+    {
+        foreach (var path in Document.Paragraphs())
+        {
+            var inlines = Document.ParagraphAt(path).Inlines;
+            for (var i = 0; i < inlines.Length; i++)
+            {
+                if (inlines[i] is Image { Floating: { } floating })
+                {
+                    yield return (path, i, floating);
+                }
+            }
+        }
+    }
+
+    /// <summary>Página y figura de una imagen en la maquetación actual.</summary>
+    private (int Page, ImagePrimitive? Image) Placed(ImageSelection selection)
+    {
+        for (var page = 0; page < Pages.Length; page++)
+        {
+            var image = Pages[page].Items.OfType<ImagePrimitive>()
+                .FirstOrDefault(i => i.Inline == selection.Inline && i.Path.AsSpan().SequenceEqual(selection.Paragraph.Steps.AsSpan()));
+            if (image is not null)
+            {
+                return (page, image);
+            }
+        }
+
+        return (-1, null);
+    }
+
     /// <summary>Vista previa del arrastre: aplica el cambio al documento de partida sin tocar el historial.</summary>
     private void DragImage(State start, ImagePrimitive image, ImageHandle handle, Vector delta)
     {
@@ -836,7 +967,10 @@ internal sealed class DocumentEditor
             }
         }
 
-        var hit = Pages[page].Items.OfType<ImagePrimitive>().LastOrDefault(i => i.Box.Contains(point));
+        // La de más arriba; una que va detrás del texto solo se toma donde no hay texto encima, como en Word.
+        var items = Pages[page].Items;
+        var onText = items.OfType<TextPrimitive>().Any(l => l.Bounds.Contains(point));
+        var hit = items.OfType<ImagePrimitive>().LastOrDefault(i => i.Box.Contains(point) && !(onText && i.Floating is { Wrap: TextWrap.BehindText }));
         return (hit, ImageHandle.Body);
     }
 

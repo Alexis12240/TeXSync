@@ -145,7 +145,7 @@ internal sealed class PageLayout
 
         void Finish()
         {
-            sheets.Add((sheet, items.ToImmutable()));
+            sheets.Add((sheet, Layered(items)));
             items.Clear();
             exclusions.Clear();
         }
@@ -310,6 +310,17 @@ internal sealed class PageLayout
             start = 0;
         }
     }
+
+    /// <summary>
+    /// Capas de una página, como en Word: los objetos detrás del texto, el texto y lo que va en él, y encima los
+    /// demás objetos flotantes; cada grupo de objetos en su orden de apilado.
+    /// </summary>
+    private static ImmutableArray<Primitive> Layered(ImmutableArray<Primitive>.Builder items) =>
+    [
+        .. items.Where(i => i.Floating is { Wrap: TextWrap.BehindText }).OrderBy(i => i.Floating!.Order),
+        .. items.Where(i => i.Floating is null),
+        .. items.Where(i => i.Floating is { Wrap: not TextWrap.BehindText }).OrderBy(i => i.Floating!.Order),
+    ];
 
     /// <summary>Secciones del documento en orden: cada párrafo con salto de sección cierra una; la última es la del documento.</summary>
     private List<SectionLayout> Sections()

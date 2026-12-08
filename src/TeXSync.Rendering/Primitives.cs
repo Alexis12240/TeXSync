@@ -23,6 +23,9 @@ internal abstract record Primitive
 
     public abstract void Draw(DrawingContext context);
 
+    /// <summary>Colocación si es un objeto flotante: decide si va detrás o delante del texto y en qué orden.</summary>
+    public virtual FloatingPlacement? Floating => null;
+
     /// <summary>Desplaza el elemento y antepone pasos a su ruta (al colocarlo dentro de su contenedor).</summary>
     public Primitive Place(Vector by, ReadOnlySpan<int> prefix) => Offset(by) with { Path = [.. prefix, .. Path] };
 }
@@ -257,6 +260,8 @@ internal sealed record LinePrimitive(Point From, Point To, Border Border) : Prim
 internal sealed record ImagePrimitive(Bitmap? Bitmap, Rect Box, Image Source, int Inline, Point Frame = default) : Primitive
 {
     private static readonly Pen Placeholder = new(Brushes.Gray, 1, DashStyle.Dash);
+
+    public override FloatingPlacement? Floating => Source.Floating;
 
     public override Rect Bounds => Box;
 

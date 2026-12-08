@@ -110,6 +110,9 @@ internal static class Drawings
 
         return wrap is { } mode
             ? new FloatingPlacement(Frame(h.RelativeFrom?.InnerText), offsetX, alignX, Frame(v.RelativeFrom?.InnerText), offsetY, alignY, mode)
+            {
+                Order = anchor.RelativeHeight?.Value ?? 0,
+            }
             : null;
     }
 
@@ -145,9 +148,10 @@ internal static class Drawings
     };
 
     /// <summary>
-    /// Reescribe tamaño y posición de una imagen sobre su <c>w:drawing</c> original. Solo cambian los números
-    /// de <c>wp:extent</c>, <c>a:xfrm/a:ext</c> de la imagen y <c>wp:posOffset</c>/<c>wp:align</c>; el resto
-    /// del texto queda idéntico.
+    /// Reescribe tamaño, posición y orden de una imagen sobre su <c>w:drawing</c> original. Solo cambian los
+    /// números de <c>wp:extent</c>, <c>a:xfrm/a:ext</c> de la imagen, <c>wp:posOffset</c>/<c>wp:align</c> y
+    /// <c>relativeHeight</c>; el resto del texto queda idéntico. Si cambia el ajuste del texto, los marcos o si
+    /// pasa a flotar o a ir en línea, se rehace el contenedor (<see cref="Rewrap"/>).
     /// </summary>
     public static string Patch(string fragment, Namespaces scope, Image before, Image after)
     {
@@ -160,7 +164,7 @@ internal static class Drawings
             || (before.Floating is { } b && after.Floating is { } a
                 && (b.HorizontalFrame != a.HorizontalFrame || b.VerticalFrame != a.VerticalFrame || b.Wrap != a.Wrap)))
         {
-            throw new NotSupportedException("Cambiar el anclaje o el ajuste del texto de una imagen aún no se admite; solo su tamaño y posición.");
+            return Rewrap(fragment, scope, before, after);
         }
 
         var edits = new List<(int Start, int End, string Text)>();
@@ -194,6 +198,10 @@ internal static class Drawings
             {
                 AttributeEdit(reader, fragment, lineStarts, info, "cx", after.Width.Emu, edits);
                 AttributeEdit(reader, fragment, lineStarts, info, "cy", after.Height.Emu, edits);
+            }
+            else if (ns == WordDrawing && name == "anchor" && before.Floating is { } was && after.Floating is { } will && was.Order != will.Order)
+            {
+                AttributeEdit(reader, fragment, lineStarts, info, "relativeHeight", will.Order, edits);
             }
             else if (ns == WordDrawing && name is "posOffset" or "align" && parent is (WordDrawing, "positionH" or "positionV")
                 && before.Floating is { } old && after.Floating is { } now)
@@ -248,26 +256,84 @@ internal static class Drawings
             $"<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>" +
             "</pic:pic></a:graphicData></a:graphic>";
 
-        if (image.Floating is not { } f)
+        return Container(image, "wp:", " " + namespaces, common, 251659264 + id);
+    }
+
+    /// <summary>
+    /// Rehace el contenedor de una imagen que cambia de ajuste o pasa a flotar o a ir en línea: <c>wp:inline</c>
+    /// o <c>wp:anchor</c> nuevo, con la identificación (<c>wp:docPr</c>), los bloqueos y el gráfico originales
+    /// (recorte, efectos, texto alternativo) dentro.
+    /// </summary>
+    private static string Rewrap(string fragment, Namespaces scope, Image before, Image after)
+    {
+        var sized = Patch(fragment, scope, before with { Floating = null }, after with { Floating = null });
+        string? prefix = null;
+        var inner = new StringBuilder();
+        using (var reader = XmlReader.Create(new StringReader(sized), Settings, scope.Context()))
         {
-            return $"<wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\" {namespaces}><wp:extent cx=\"{cx}\" cy=\"{cy}\"/>" +
-                $"<wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>{common}</wp:inline>";
+            reader.MoveToContent();
+            reader.Read();
+            while (!reader.EOF)
+            {
+                if (reader.NodeType != XmlNodeType.Element)
+                {
+                    reader.Read();
+                    continue;
+                }
+
+                switch ((reader.NamespaceURI, reader.LocalName))
+                {
+                    case (WordDrawing, "inline" or "anchor") when prefix is null:
+                        prefix = reader.Prefix;
+                        reader.Read();
+                        break;
+                    case (WordDrawing, "docPr" or "cNvGraphicFramePr") or (DrawingMain, "graphic"):
+                        inner.Append(reader.ReadOuterXml());
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
+                }
+            }
         }
 
-        static string Position(string axis, string frame, Length? offset, PositionAlignment align, bool horizontal) =>
-            $"<wp:position{axis} relativeFrom=\"{frame}\">" +
-            (offset is { } o ? $"<wp:posOffset>{o.Emu.ToString(CultureInfo.InvariantCulture)}</wp:posOffset>" : $"<wp:align>{AlignValue(align, horizontal)}</wp:align>") +
-            $"</wp:position{axis}>";
+        var open = sized[..(sized.IndexOf('>', StringComparison.Ordinal) + 1)];
+        var close = sized[sized.LastIndexOf("</", StringComparison.Ordinal)..];
+        var order = after.Floating?.Order is > 0 and var o ? o : before.Floating?.Order ?? 251659264;
+        // El prefijo puede estar declarado en el propio contenedor que se sustituye: se vuelve a declarar.
+        var declaration = string.IsNullOrEmpty(prefix) ? $" xmlns=\"{WordDrawing}\"" : $" xmlns:{prefix}=\"{WordDrawing}\"";
+        return open + Container(after, string.IsNullOrEmpty(prefix) ? string.Empty : prefix + ":", declaration, inner.ToString(), order) + close;
+    }
 
-        const string Polygon = "<wp:wrapPolygon edited=\"0\"><wp:start x=\"0\" y=\"0\"/><wp:lineTo x=\"0\" y=\"21600\"/>" +
-            "<wp:lineTo x=\"21600\" y=\"21600\"/><wp:lineTo x=\"21600\" y=\"0\"/><wp:lineTo x=\"0\" y=\"0\"/></wp:wrapPolygon>";
+    /// <summary>
+    /// <c>wp:inline</c> o, si la imagen flota, <c>wp:anchor</c> con su posición, ajuste y orden, alrededor de
+    /// <paramref name="inner"/> (<c>wp:docPr</c>, <c>wp:cNvGraphicFramePr</c> y <c>a:graphic</c>).
+    /// </summary>
+    /// <param name="p">Prefijo de los elementos de dibujo de Word, con los dos puntos.</param>
+    /// <param name="namespaces">Declaraciones de espacios de nombres para el contenedor, si hacen falta.</param>
+    private static string Container(Image image, string p, string namespaces, string inner, long order)
+    {
+        var (cx, cy) = (image.Width.Emu.ToString(CultureInfo.InvariantCulture), image.Height.Emu.ToString(CultureInfo.InvariantCulture));
+        if (image.Floating is not { } f)
+        {
+            return $"<{p}inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"{namespaces}><{p}extent cx=\"{cx}\" cy=\"{cy}\"/>" +
+                $"<{p}effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>{inner}</{p}inline>";
+        }
+
+        string Position(string axis, string frame, Length? offset, PositionAlignment align, bool horizontal) =>
+            $"<{p}position{axis} relativeFrom=\"{frame}\">" +
+            (offset is { } o ? $"<{p}posOffset>{o.Emu.ToString(CultureInfo.InvariantCulture)}</{p}posOffset>" : $"<{p}align>{AlignValue(align, horizontal)}</{p}align>") +
+            $"</{p}position{axis}>";
+
+        var polygon = $"<{p}wrapPolygon edited=\"0\"><{p}start x=\"0\" y=\"0\"/><{p}lineTo x=\"0\" y=\"21600\"/>" +
+            $"<{p}lineTo x=\"21600\" y=\"21600\"/><{p}lineTo x=\"21600\" y=\"0\"/><{p}lineTo x=\"0\" y=\"0\"/></{p}wrapPolygon>";
         var wrap = f.Wrap switch
         {
-            TextWrap.Square => "<wp:wrapSquare wrapText=\"bothSides\"/>",
-            TextWrap.Tight => $"<wp:wrapTight wrapText=\"bothSides\">{Polygon}</wp:wrapTight>",
-            TextWrap.Through => $"<wp:wrapThrough wrapText=\"bothSides\">{Polygon}</wp:wrapThrough>",
-            TextWrap.TopAndBottom => "<wp:wrapTopAndBottom/>",
-            _ => "<wp:wrapNone/>",
+            TextWrap.Square => $"<{p}wrapSquare wrapText=\"bothSides\"/>",
+            TextWrap.Tight => $"<{p}wrapTight wrapText=\"bothSides\">{polygon}</{p}wrapTight>",
+            TextWrap.Through => $"<{p}wrapThrough wrapText=\"bothSides\">{polygon}</{p}wrapThrough>",
+            TextWrap.TopAndBottom => $"<{p}wrapTopAndBottom/>",
+            _ => $"<{p}wrapNone/>",
         };
         var horizontalFrame = f.HorizontalFrame switch
         {
@@ -285,11 +351,12 @@ internal static class Drawings
         };
         var behind = f.Wrap == TextWrap.BehindText ? "1" : "0";
         var side = f.Wrap is TextWrap.InFrontOfText or TextWrap.BehindText or TextWrap.TopAndBottom ? "0" : "114300";
-        return $"<wp:anchor distT=\"0\" distB=\"0\" distL=\"{side}\" distR=\"{side}\" simplePos=\"0\" relativeHeight=\"{251659264 + id}\" " +
-            $"behindDoc=\"{behind}\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\" {namespaces}><wp:simplePos x=\"0\" y=\"0\"/>" +
+        var height = (f.Order > 0 ? f.Order : order).ToString(CultureInfo.InvariantCulture);
+        return $"<{p}anchor distT=\"0\" distB=\"0\" distL=\"{side}\" distR=\"{side}\" simplePos=\"0\" relativeHeight=\"{height}\" " +
+            $"behindDoc=\"{behind}\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\"{namespaces}><{p}simplePos x=\"0\" y=\"0\"/>" +
             Position("H", horizontalFrame, f.OffsetX, f.AlignX, horizontal: true) +
             Position("V", verticalFrame, f.OffsetY, f.AlignY, horizontal: false) +
-            $"<wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>{wrap}{common}</wp:anchor>";
+            $"<{p}extent cx=\"{cx}\" cy=\"{cy}\"/><{p}effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>{wrap}{inner}</{p}anchor>";
     }
 
     private static void AttributeEdit(XmlReader reader, string fragment, int[] lineStarts, IXmlLineInfo info, string name, long value, List<(int, int, string)> edits)

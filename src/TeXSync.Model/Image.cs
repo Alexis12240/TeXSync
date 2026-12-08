@@ -29,7 +29,7 @@ public sealed record Image(string ResourceId, Length Width, Length Height, Float
             {
                 hash = hash.Add((ulong)f.HorizontalFrame).Add(f.OffsetX is { } x ? (ulong)x.Emu : ulong.MaxValue).Add((ulong)f.AlignX)
                     .Add((ulong)f.VerticalFrame).Add(f.OffsetY is { } y ? (ulong)y.Emu : ulong.MaxValue).Add((ulong)f.AlignY)
-                    .Add((ulong)f.Wrap);
+                    .Add((ulong)f.Wrap).Add((ulong)f.Order);
             }
 
             return hash.Value;
@@ -92,4 +92,11 @@ public sealed record FloatingPlacement(
     AnchorFrame VerticalFrame,
     Length? OffsetY,
     PositionAlignment AlignY,
-    TextWrap Wrap);
+    TextWrap Wrap)
+{
+    /// <summary>
+    /// Orden de apilado (<c>relativeHeight</c>): un objeto con un número mayor se dibuja encima de los demás.
+    /// Los que van detrás del texto se apilan entre sí con el mismo número.
+    /// </summary>
+    public long Order { get; init; }
+}

@@ -292,7 +292,7 @@ public sealed class DocxEditingTests
         var inserted = images.Where(i => i.ResourceId.Contains("texsync", StringComparison.Ordinal)).ToList();
         Assert.Equal(2, inserted.Count);
         Assert.Equal(inline.Width, inserted[0].Width);
-        Assert.Equal(floating.Floating, inserted[1].Floating);
+        Assert.Equal(floating.Floating, inserted[1].Floating! with { Order = 0 }); // El orden lo da el guardado.
         Assert.Equal(png.Bytes.ToArray(), reloaded.Resources.Find(inserted[0].ResourceId)!.Bytes.ToArray());
         Assert.Equal(document.PlainText, reloaded.PlainText);
         Assert.Contains("negritas", reloaded.PlainText, StringComparison.Ordinal);

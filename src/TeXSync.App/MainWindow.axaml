@@ -472,6 +472,38 @@
           </StackPanel>
         </Border>
       </TabItem>
+      <TabItem x:Name="PictureTab" Header="Formato de imagen" IsVisible="False">
+        <Border Classes="panel">
+          <StackPanel Orientation="Horizontal">
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Organizar" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="WrapTextButton" Classes="ribbon large" ToolTip.Tip="Ajustar texto: cómo fluye el texto alrededor de la imagen">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe25b;" />
+                    <TextBlock Classes="label" Text="Ajustar&#x0a;texto" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="BringForwardButton" Classes="ribbon large" ToolTip.Tip="Traer adelante: pone la imagen por delante de otros objetos">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe883;" />
+                    <TextBlock Classes="label" Text="Traer&#x0a;adelante" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="SendBackwardButton" Classes="ribbon large" ToolTip.Tip="Enviar atrás: pone la imagen por detrás de otros objetos">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe882;" />
+                    <TextBlock Classes="label" Text="Enviar&#x0a;atrás" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </TabItem>
     </TabControl>
 
     <r:DocumentView x:Name="Pages" Background="{DynamicResource CanvasBrush}" />

@@ -91,6 +91,7 @@ public sealed partial class MainWindow : Window
 
         BuildLayoutMenus();
         BuildParagraphControls();
+        BuildPictureControls();
         foreach (var theme in AppTheme.All)
         {
             ThemeButtons.Children.Add(ThemeButton(theme));
@@ -184,6 +185,7 @@ public sealed partial class MainWindow : Window
             UndoButton.IsEnabled = Pages.CanUndo;
             RedoButton.IsEnabled = Pages.CanRedo;
             SyncParagraphControls(Pages.CurrentParagraphStyle);
+            SyncPictureControls();
             if (Pages.CurrentFormat is not { } format || Pages.CurrentParagraphStyle is not { } style)
             {
                 return;
