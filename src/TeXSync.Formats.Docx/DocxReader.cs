@@ -98,6 +98,7 @@ internal sealed class DocxReader
         {
             source.Lists = styles.Lists;
             source.Hyphenation = settings.Hyphenation;
+            source.EvenAndOddHeaders = settings.EvenAndOddHeaders;
         }
 
         return document with

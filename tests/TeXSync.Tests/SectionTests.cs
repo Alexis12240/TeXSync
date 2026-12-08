@@ -87,7 +87,7 @@ public sealed class SectionTests
             Assert.Equal([$"Página {i + 1} de 2", "Pie de página"], texts);
 
             // Encabezado a 0,5 in del borde superior y pie terminando a 0,5 in del inferior, fuera del cuerpo.
-            var (header, footer) = (page.Decorations[0].Bounds, page.Decorations[^1].Bounds);
+            var (header, footer) = (page.Header.Items[0].Bounds, page.Footer.Items[^1].Bounds);
             Assert.Equal(48, header.Top, 1);
             Assert.True(header.Bottom <= page.Content.Top);
             Assert.True(footer.Top >= page.Content.Bottom);

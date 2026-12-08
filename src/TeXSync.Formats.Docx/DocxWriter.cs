@@ -68,12 +68,13 @@ internal sealed partial class DocxWriter
         var written = stories.Write(document, body._nextDrawingId ?? body.DocPrIds().DefaultIfEmpty(0).Max());
         var lists = NumberingWriter.Added(document, source);
         var numbering = PackageIndex.Read(input).PartOfType("/numbering") is { } part && PackageIndex.Entry(input, part) is not null ? part : null;
-        var settings = document.Hyphenation != source.Hyphenation ? PackageIndex.Read(input).PartOfType("/settings") : null;
-        if (document.Hyphenation != source.Hyphenation && (settings is null || PackageIndex.Entry(input, settings) is null))
+        var settingsChanged = document.Hyphenation != source.Hyphenation || document.EvenAndOddHeaders != source.EvenAndOddHeaders;
+        var settings = settingsChanged ? PackageIndex.Read(input).PartOfType("/settings") : null;
+        if (settingsChanged && (settings is null || PackageIndex.Entry(input, settings) is null))
         {
-            // Sin settings.xml, se crea con solo la división con guiones.
+            // Sin settings.xml, se crea con solo esos ajustes.
             var empty = $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:settings xmlns:w=\"{WordNames.Main}\"/>";
-            media.AddPart(SettingsRelationship, "settings.xml", SettingsContentType, Encoding.UTF8.GetBytes(HyphenationSettings(empty, document.Hyphenation)));
+            media.AddPart(SettingsRelationship, "settings.xml", SettingsContentType, Encoding.UTF8.GetBytes(Settings(empty, document)));
             settings = null;
         }
         if (lists.Count > 0 && numbering is null)
@@ -108,7 +109,7 @@ internal sealed partial class DocxWriter
             }
             else if (entry.FullName == settings)
             {
-                WriteText(target, HyphenationSettings(PackageIndex.ReadText(input, entry), document.Hyphenation));
+                WriteText(target, Settings(PackageIndex.ReadText(input, entry), document));
             }
             else if (relationships is not null)
             {
@@ -154,13 +155,21 @@ internal sealed partial class DocxWriter
         "styleLockTheme", "styleLockQFSet", "defaultTabStop",
     ];
 
+    /// <summary>Ajustes que van antes de <c>w:evenAndOddHeaders</c>, en el orden del esquema.</summary>
+    private static readonly HashSet<string> BeforeEvenAndOdd =
+    [
+        .. BeforeHyphenation, "autoHyphenation", "consecutiveHyphenLimit", "hyphenationZone", "doNotHyphenateCaps",
+        "showEnvelope", "summaryLength", "clickAndTypeStyle", "defaultTableStyle",
+    ];
+
     /// <summary>
-    /// <c>settings.xml</c> con la división con guiones del documento: se quitan <c>w:autoHyphenation</c>,
+    /// <c>settings.xml</c> con la división con guiones y Pares e impares diferentes del documento: se quitan <c>w:autoHyphenation</c>,
     /// <c>w:consecutiveHyphenLimit</c>, <c>w:hyphenationZone</c> y <c>w:doNotHyphenateCaps</c> y se escriben los
     /// que no tienen el valor por defecto, en su sitio. El resto de la parte queda igual.
     /// </summary>
-    private static string HyphenationSettings(string xml, Hyphenation hyphenation)
+    private static string Settings(string xml, Document edited)
     {
+        var hyphenation = edited.Hyphenation;
         var document = XDocument.Parse(xml, LoadOptions.PreserveWhitespace);
         var root = document.Root!;
         XNamespace w = WordNames.Main;
@@ -195,6 +204,21 @@ internal sealed partial class DocxWriter
             root.AddFirst(added);
         }
 
+        // Pares e impares diferentes va tras los ajustes de división y de estilo de tabla predeterminado.
+        root.Elements(w + "evenAndOddHeaders").Remove();
+        if (edited.EvenAndOddHeaders)
+        {
+            var even = new XElement(w + "evenAndOddHeaders");
+            if (root.Elements().LastOrDefault(e => e.Name.Namespace == w && BeforeEvenAndOdd.Contains(e.Name.LocalName)) is { } before)
+            {
+                before.AddAfterSelf(even);
+            }
+            else
+            {
+                root.AddFirst(even);
+            }
+        }
+
         return document.Declaration + document.ToString(SaveOptions.DisableFormatting);
     }
 
@@ -206,7 +230,7 @@ internal sealed partial class DocxWriter
 
     private static bool IsUntouched(Document document, DocxSource source)
     {
-        if (document.Blocks.Length != source.BlockKeys.Count || !TailUntouched(document, source) || document.Hyphenation != source.Hyphenation)
+        if (document.Blocks.Length != source.BlockKeys.Count || !TailUntouched(document, source) || document.Hyphenation != source.Hyphenation || document.EvenAndOddHeaders != source.EvenAndOddHeaders)
         {
             return false;
         }
@@ -583,6 +607,14 @@ internal sealed partial class DocxWriter
     private void WriteRun(TextRun run)
     {
         var (fragment, copy) = Claim(run);
+
+        // Un campo nuevo (Insertar › Número de página) va en un w:fldSimple con su resultado.
+        var field = fragment is null ? run.Field : null;
+        if (field is not null)
+        {
+            _out.Write($"<{Tag("fldSimple")} {Tag("instr")}=\"{Escape.Attribute(" " + field + " ")}\">");
+        }
+
         WriteOpenTag(fragment, copy, "r");
         var before = fragment?.Snapshot as RunFormat? ?? default;
 
@@ -597,6 +629,10 @@ internal sealed partial class DocxWriter
 
         WriteRunText(run.Text, run.Wrapper?.Is(Wrapper.Deletion) ?? false);
         _out.Write($"</{Tag("r")}>");
+        if (field is not null)
+        {
+            _out.Write($"</{Tag("fldSimple")}>");
+        }
     }
 
     private void WriteImage(Image image)

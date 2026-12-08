@@ -153,7 +153,7 @@ public sealed class DocumentView : UserControl
     /// <summary>Documento mostrado. Al asignarlo se vuelve a paginar y se reinicia el historial.</summary>
     public Document? Document
     {
-        get => _editor?.Document;
+        get => _editor?.Whole;
         set
         {
             if (_editor is not null)
@@ -245,6 +245,35 @@ public sealed class DocumentView : UserControl
     public void DistributeColumns() => _editor?.DistributeColumns();
 
     public void SelectTable() => _editor?.SelectTable();
+
+    /// <summary>Se está editando un encabezado o pie: se muestra su pestaña en la cinta.</summary>
+    public bool InHeaderFooter => _editor?.InHeaderFooter ?? false;
+
+    /// <summary>Lo que se edita es un pie de página.</summary>
+    public bool InFooter => _editor?.InFooter ?? false;
+
+    public bool DifferentFirstPage => _editor?.DifferentFirstPage ?? false;
+
+    public bool DifferentOddAndEven => _editor?.DifferentOddAndEven ?? false;
+
+    /// <summary>Entra en el encabezado o pie de la página del cursor (lo crea si no hay), como Insertar › Encabezado.</summary>
+    public void EditHeaderFooter(bool footer)
+    {
+        if (_editor is { } editor)
+        {
+            editor.EditHeaderFooter(Math.Max(CaretPage - 1, 0), footer);
+            RevealCaret();
+        }
+    }
+
+    public void CloseHeaderFooter() => _editor?.CloseHeaderFooter();
+
+    public void SetDifferentFirstPage(bool on) => _editor?.SetDifferentFirstPage(on);
+
+    public void SetDifferentOddAndEven(bool on) => _editor?.SetDifferentOddAndEven(on);
+
+    /// <summary>Número de página en el cursor (un campo que se actualiza en cada página).</summary>
+    public void InsertPageNumber() => _editor?.InsertPageNumber();
 
     /// <summary>Texto seleccionado; vacío si no hay selección.</summary>
     public string SelectedText() => _editor?.SelectedText() ?? string.Empty;
@@ -524,6 +553,9 @@ public sealed class DocumentView : UserControl
         e.Handled = true;
         switch (e.Key)
         {
+            case Key.Escape when editor.InHeaderFooter:
+                editor.CloseHeaderFooter();
+                break;
             case Key.Left or Key.Right:
                 editor.MoveHorizontal(e.Key == Key.Left ? -1 : 1, shift, word: command);
                 break;
@@ -602,6 +634,14 @@ public sealed class DocumentView : UserControl
         var properties = e.GetCurrentPoint(this).Properties;
         if (!properties.IsLeftButtonPressed)
         {
+            return;
+        }
+
+        // Doble clic sobre o bajo el texto entra en el encabezado o el pie; editándolos, en el cuerpo vuelve a él.
+        if (e.ClickCount == 2 && _editor.DoubleClick(view.Slot.Index, point))
+        {
+            e.Handled = true;
+            RestartBlink();
             return;
         }
 
@@ -830,21 +870,27 @@ internal sealed class PageView : Control
             }
         }
 
-        // Encabezado y pie atenuados, como en Word mientras se edita el cuerpo.
-        if (!page.Decorations.IsEmpty)
+        // Lo que no se edita va atenuado, como en Word: el encabezado y el pie mientras se edita el cuerpo, y al revés.
+        var inStory = _owner.Editor?.InHeaderFooter ?? false;
+        using (context.PushOpacity(inStory ? 1 : 0.6))
         {
-            using (context.PushOpacity(0.6))
+            foreach (var item in page.Decorations)
             {
-                foreach (var item in page.Decorations)
-                {
-                    item.Draw(context);
-                }
+                item.Draw(context);
             }
         }
 
-        foreach (var item in page.Items)
+        using (context.PushOpacity(inStory ? 0.5 : 1))
         {
-            item.Draw(context);
+            foreach (var item in page.Items)
+            {
+                item.Draw(context);
+            }
+        }
+
+        if (inStory)
+        {
+            DrawStoryBorders(context, page);
         }
 
         if (_owner.Editor is not { } current)
@@ -877,6 +923,42 @@ internal sealed class PageView : Control
         else if (_owner.CaretVisible && !current.HasSelection && current.CaretBox() is (var caretPage, var caret) && caretPage == Slot.Index)
         {
             context.FillRectangle(Brushes.Black, caret);
+        }
+    }
+
+    private static readonly Pen StoryPen = new(new SolidColorBrush(Color.FromRgb(0x2B, 0x57, 0x9A)), 1, DashStyle.Dash);
+
+    /// <summary>
+    /// Línea discontinua bajo el encabezado y sobre el pie, con su nombre (Encabezado, Pie de página, de primera
+    /// página o de página par), como en Word al editarlos.
+    /// </summary>
+    private static void DrawStoryBorders(DrawingContext context, LaidOutPage page)
+    {
+        static string Name(HeaderSlot slot) => slot switch
+        {
+            HeaderSlot.FirstHeader => "Encabezado de primera página",
+            HeaderSlot.EvenHeader => "Encabezado de página par",
+            HeaderSlot.Header => "Encabezado",
+            HeaderSlot.FirstFooter => "Pie de página de primera página",
+            HeaderSlot.EvenFooter => "Pie de página de página par",
+            _ => "Pie de página",
+        };
+
+        foreach (var footer in new[] { false, true })
+        {
+            var area = page.AreaOf(footer);
+            var y = footer ? area.Top : area.Bottom;
+            context.DrawLine(StoryPen, new Point(0, y), new Point(page.Size.Width, y));
+            var label = new FormattedText(
+                Name(footer ? page.Footer.Slot : page.Header.Slot),
+                System.Globalization.CultureInfo.CurrentCulture,
+                FlowDirection.LeftToRight,
+                Typeface.Default,
+                11,
+                Brushes.White);
+            var box = new Rect(page.Content.Left, footer ? y - label.Height - 4 : y, label.Width + 10, label.Height + 4);
+            context.FillRectangle(StoryPen.Brush!, box);
+            context.DrawText(label, new Point(box.Left + 5, box.Top + 2));
         }
     }
 

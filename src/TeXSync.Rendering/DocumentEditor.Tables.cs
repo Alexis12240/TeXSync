@@ -89,7 +89,7 @@ internal sealed partial class DocumentEditor
 
         var model = (Table)Document.BlockAt(table);
         var depth = table.Steps.Length;
-        foreach (var cell in Pages[page].Items.OfType<CellPrimitive>())
+        foreach (var cell in ItemsOf(page).OfType<CellPrimitive>())
         {
             if (cell.Path.Length != depth + 2 || !cell.Path.AsSpan()[..depth].SequenceEqual(table.Steps.AsSpan()))
             {

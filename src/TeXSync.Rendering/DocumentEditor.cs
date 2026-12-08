@@ -46,17 +46,27 @@ internal sealed partial class DocumentEditor
     private string? _lastEdit;
     private (State Start, IDrawn Image, ImageHandle Handle, Point From)? _drag;
 
-    /// <summary>Lo que se guarda en el historial: el documento y dónde estaba el cursor.</summary>
-    private sealed record State(Document Document, TextPosition? Caret, TextPosition? Anchor, ImageSelection? Image);
+    /// <summary>
+    /// Lo que se guarda en el historial: el documento entero, el encabezado o pie que se editaba (<c>null</c> en el
+    /// cuerpo) y dónde estaba el cursor.
+    /// </summary>
+    private sealed record State(Document Document, HeaderFooter? Story, TextPosition? Caret, TextPosition? Anchor, ImageSelection? Image);
 
     public DocumentEditor(Document document)
     {
-        Document = document;
+        Whole = Document = document;
         Pages = PageLayout.Paginate(document, _cache);
         Caret = document.Start();
     }
 
+    /// <summary>
+    /// Texto que se edita: el documento o, al editar un encabezado o pie, un documento cuyo cuerpo es ese encabezado
+    /// (<see cref="Editing.StoryDocument"/>). Las rutas del cursor y la selección son de este documento.
+    /// </summary>
     public Document Document { get; private set; }
+
+    /// <summary>Documento entero, con el encabezado o pie en edición ya en su sitio: el que se muestra y se guarda.</summary>
+    public Document Whole { get; private set; }
 
     public ImmutableArray<LaidOutPage> Pages { get; private set; }
 
@@ -198,15 +208,29 @@ internal sealed partial class DocumentEditor
         : null;
 
     /// <summary>Salto de página manual en el cursor (Ctrl+Intro), como Insertar › Salto de página.</summary>
-    public void PageBreak() => Edit(null, (document, at) => document.InsertText(at, "\f"));
+    public void PageBreak()
+    {
+        // En un encabezado o pie no hay saltos de página ni de sección, como en Word.
+        if (_story is null)
+        {
+            Edit(null, (document, at) => document.InsertText(at, "\f"));
+        }
+    }
 
     /// <summary>Salto de sección en el cursor: la sección nueva empieza según <paramref name="start"/>.</summary>
-    public void SectionBreak(SectionStart start) => Edit(null, (document, at) => document.InsertSectionBreak(at, start));
+    public void SectionBreak(SectionStart start)
+    {
+        if (_story is null)
+        {
+            Edit(null, (document, at) => document.InsertSectionBreak(at, start));
+        }
+    }
 
     /// <summary>Cambia la página de las secciones de la selección o de la del cursor, o la de todas.</summary>
     /// <summary>Cambia la división con guiones de todo el documento, como un paso del historial.</summary>
     public void SetHyphenation(Hyphenation hyphenation)
     {
+        CloseHeaderFooter();
         if (hyphenation != Document.Hyphenation)
         {
             Commit(null, Document with { Hyphenation = hyphenation }, Caret, Anchor, SelectedImage);
@@ -215,6 +239,7 @@ internal sealed partial class DocumentEditor
 
     public void SetPage(Func<PageSetup, PageSetup> change, bool wholeDocument = false)
     {
+        CloseHeaderFooter();
         if (Caret is not { } caret)
         {
             return;
@@ -231,16 +256,16 @@ internal sealed partial class DocumentEditor
     {
         get
         {
-            var index = Caret?.Paragraph.Steps[0] ?? 0;
-            for (var i = index; i < Document.Blocks.Length; i++)
+            var index = (_story is null ? Caret : _bodyCaret)?.Paragraph.Steps[0] ?? 0;
+            for (var i = index; i < Whole.Blocks.Length; i++)
             {
-                if (Document.Blocks[i] is Paragraph { Section: { } section })
+                if (Whole.Blocks[i] is Paragraph { Section: { } section })
                 {
                     return section.Page ?? PageSetup.Default;
                 }
             }
 
-            return Document.Page ?? PageSetup.Default;
+            return Whole.Page ?? PageSetup.Default;
         }
     }
 
@@ -296,7 +321,7 @@ internal sealed partial class DocumentEditor
     public (BlockPath Paragraph, int Inline, Equation Equation)? EquationAt(int page, Point point)
     {
         if (page < 0 || page >= Pages.Length
-            || Pages[page].Items.OfType<EquationPrimitive>().LastOrDefault(e => e.Box.Contains(point)) is not { } hit)
+            || ItemsOf(page).OfType<EquationPrimitive>().LastOrDefault(e => e.Box.Contains(point)) is not { } hit)
         {
             return null;
         }
@@ -567,6 +592,12 @@ internal sealed partial class DocumentEditor
     /// <summary>Clic en una página: selecciona una imagen o coloca el cursor (con Mayús, extiende la selección).</summary>
     public ImageHandle? Press(int page, Point point, bool extend)
     {
+        // Editando un encabezado o pie, un clic en el cuerpo no hace nada y uno en otro encabezado o pie pasa a él.
+        if (_story is not null && !PressStory(page, point))
+        {
+            return null;
+        }
+
         // Con Mayús, una forma más se añade a la selección (o se quita), para agruparlas.
         if (extend && SelectedImage is { } selected && HitImage(page, point) is ({ } other, var with))
         {
@@ -691,7 +722,7 @@ internal sealed partial class DocumentEditor
     /// <summary>Cajas de las formas añadidas a la selección en una página (sin asas).</summary>
     public IEnumerable<Rect> AlsoSelectedBoxes(int page) =>
         page < Pages.Length
-            ? Pages[page].Items.OfType<IDrawn>().Where(i => _alsoSelected.Exists(s => s.Inline == i.Inline && i.Path.AsSpan().SequenceEqual(s.Paragraph.Steps.AsSpan()))).Select(i => i.Box)
+            ? ItemsOf(page).OfType<IDrawn>().Where(i => _alsoSelected.Exists(s => s.Inline == i.Inline && i.Path.AsSpan().SequenceEqual(s.Paragraph.Steps.AsSpan()))).Select(i => i.Box)
             : [];
 
     /// <summary>Caja de la imagen seleccionada en una página, si está en ella.</summary>
@@ -702,7 +733,7 @@ internal sealed partial class DocumentEditor
             return null;
         }
 
-        return Pages[page].Items.OfType<IDrawn>()
+        return ItemsOf(page).OfType<IDrawn>()
             .FirstOrDefault(i => i.Inline == selected.Inline && i.Path.AsSpan().SequenceEqual(selected.Paragraph.Steps.AsSpan()))?.Box;
     }
 
@@ -793,7 +824,14 @@ internal sealed partial class DocumentEditor
 
         _lastEdit = kind;
         _redo.Clear();
-        Apply(new State(document, caret, anchor, image));
+        if (_story is { } story)
+        {
+            var (whole, edited) = Whole.WithStory(story, document);
+            Apply(new State(whole, edited, caret, anchor, image));
+            return;
+        }
+
+        Apply(new State(document, null, caret, anchor, image));
     }
 
     private void PushUndo(State state)
@@ -807,19 +845,31 @@ internal sealed partial class DocumentEditor
         _redo.Clear();
     }
 
-    private State Snapshot() => new(Document, Caret, Anchor, SelectedImage);
+    private State Snapshot() => new(Whole, _story, Caret, Anchor, SelectedImage);
 
     private void Apply(State state)
     {
-        var changed = !ReferenceEquals(state.Document, Document);
-        Document = state.Document;
+        var changed = !ReferenceEquals(state.Document, Whole);
+        var switched = !ReferenceEquals(state.Story, _story);
+        Whole = state.Document;
+        _story = state.Story;
+        Document = _story is { } story ? Whole.StoryDocument(story) : Whole;
+        if (changed)
+        {
+            Pages = PageLayout.Paginate(Whole, _cache);
+        }
+
+        if (changed || switched)
+        {
+            _lines = null;
+            _storyPage = StoryPage(_storyPage);
+        }
+
         Caret = state.Caret is { } c ? Clamp(c) : Document.Start();
         Anchor = state.Anchor;
         SelectedImage = state.Image;
         if (changed)
         {
-            Pages = PageLayout.Paginate(Document, _cache);
-            _lines = null;
             DocumentChanged?.Invoke(this, EventArgs.Empty);
         }
 
@@ -884,7 +934,7 @@ internal sealed partial class DocumentEditor
     private FloatingPlacement FloatingAt(int page, IDrawn placed, Point position, TextWrap wrap)
     {
         var content = Pages[page].Content;
-        var top = Pages[page].Items.OfType<TextPrimitive>().Where(l => l.Path.AsSpan().SequenceEqual(placed.Path.AsSpan()))
+        var top = ItemsOf(page).OfType<TextPrimitive>().Where(l => l.Path.AsSpan().SequenceEqual(placed.Path.AsSpan()))
             .Select(l => l.Origin.Y).DefaultIfEmpty(placed.Box.Y).Min();
         return new FloatingPlacement(AnchorFrame.Column, ToLength(position.X - content.X), PositionAlignment.None,
             AnchorFrame.Paragraph, ToLength(position.Y - top), PositionAlignment.None, wrap)
@@ -1106,7 +1156,7 @@ internal sealed partial class DocumentEditor
     {
         for (var page = 0; page < Pages.Length; page++)
         {
-            var image = Pages[page].Items.OfType<IDrawn>()
+            var image = ItemsOf(page).OfType<IDrawn>()
                 .FirstOrDefault(i => i.Inline == selection.Inline && i.Path.AsSpan().SequenceEqual(selection.Paragraph.Steps.AsSpan()));
             if (image is not null)
             {
@@ -1121,7 +1171,8 @@ internal sealed partial class DocumentEditor
     private void DragImage(State start, IDrawn image, ImageHandle handle, Vector delta)
     {
         var path = new BlockPath(image.Path);
-        var paragraph = start.Document.ParagraphAt(path);
+        var working = start.Story is { } story ? start.Document.StoryDocument(story) : start.Document;
+        var paragraph = working.ParagraphAt(path);
         var source = paragraph.Inlines[image.Inline];
         var placement = PageLayout.PlacementOf(source);
         var box = image.Box;
@@ -1168,9 +1219,10 @@ internal sealed partial class DocumentEditor
             });
         }
 
-        var document = start.Document.ReplaceAt(path, paragraph.ReplaceInline(image.Inline, edited));
+        var document = working.ReplaceAt(path, paragraph.ReplaceInline(image.Inline, edited));
+        var (whole, placed) = start.Story is { } moved ? start.Document.WithStory(moved, document) : (document, null);
         _redo.Clear();
-        Apply(new State(document, start.Caret, null, new ImageSelection(path, image.Inline)));
+        Apply(new State(whole, placed, start.Caret, null, new ImageSelection(path, image.Inline)));
     }
 
     private static Length ToLength(double dip) => Length.FromInches(dip / Units.DipPerInch);
@@ -1220,7 +1272,7 @@ internal sealed partial class DocumentEditor
             {
                 if (box.Inflate(2).Contains(point))
                 {
-                    var image = Pages[page].Items.OfType<IDrawn>().First(i => i.Box == selected);
+                    var image = ItemsOf(page).OfType<IDrawn>().First(i => i.Box == selected);
                     return (image, handle);
                 }
             }
@@ -1233,7 +1285,7 @@ internal sealed partial class DocumentEditor
         }
 
         // La de más arriba; una que va detrás del texto solo se toma donde no hay texto encima, como en Word.
-        var items = Pages[page].Items;
+        var items = ItemsOf(page);
         var onText = items.OfType<TextPrimitive>().Any(l => l.Bounds.Contains(point));
         // Una línea apenas tiene alto o ancho: se toma también un poco alrededor.
         var hit = items.OfType<IDrawn>().LastOrDefault(i => i.Box.Inflate(2).Contains(point) && !(onText && i.Floating is { Wrap: TextWrap.BehindText }));
@@ -1282,7 +1334,7 @@ internal sealed partial class DocumentEditor
 
     /// <summary>Líneas de texto de una página, también las de dentro de las formas.</summary>
     private IEnumerable<TextPrimitive> PageLines(int page) =>
-        Pages[page].Items.SelectMany(i => i switch
+        ItemsOf(page).SelectMany(i => i switch
         {
             TextPrimitive line => [line],
             ShapePrimitive shape => shape.Lines(),
@@ -1294,7 +1346,7 @@ internal sealed partial class DocumentEditor
     /// (el borde sigue sirviendo para moverla), como en Word.
     /// </summary>
     private ShapePrimitive? TextShapeAt(int page, Point point) =>
-        Pages[page].Items.OfType<ShapePrimitive>()
+        ItemsOf(page).OfType<ShapePrimitive>()
             .LastOrDefault(s => s.Box.Deflate(BorderGrip).Contains(point) && s.Lines().Any());
 
     /// <summary>Ancho del borde de una forma con texto por el que se agarra para moverla.</summary>
@@ -1311,7 +1363,9 @@ internal sealed partial class DocumentEditor
         }
 
         _lines = [];
-        for (var page = 0; page < Pages.Length; page++)
+        // Un encabezado o pie se repite en muchas páginas: se edita en la de su cursor.
+        var pages = _story is null ? Enumerable.Range(0, Pages.Length) : _storyPage < Pages.Length ? [_storyPage] : [];
+        foreach (var page in pages)
         {
             foreach (var line in PageLines(page))
             {

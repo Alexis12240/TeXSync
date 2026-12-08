@@ -683,7 +683,9 @@ public static partial class Editing
         {
             var inline = paragraph.Inlines[i];
             var length = inline.PlainText.Length;
-            if (inline is TextRun run && offset >= position && offset <= position + length)
+            // En los bordes de un campo (el número de página) se escribe fuera de él, como en Word.
+            if (inline is TextRun run && offset >= position && offset <= position + length
+                && (run.Field is null || (offset > position && offset < position + length)))
             {
                 return (paragraph.ReplaceInline(i, run with { Text = run.Text.Insert(offset - position, text) }), offset + text.Length);
             }
@@ -702,7 +704,7 @@ public static partial class Editing
 
         // El fragmento nuevo copia el anterior (o el primero del párrafo) para heredar su formato.
         var template = previous ?? paragraph.Inlines.OfType<TextRun>().FirstOrDefault();
-        var created = template is null ? new TextRun(text) : template with { Text = text };
+        var created = template is null ? new TextRun(text) : template with { Text = text, Field = null };
         return (paragraph with { Inlines = paragraph.Inlines.Insert(insertAt, created) }, offset + text.Length);
     }
 

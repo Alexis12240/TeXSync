@@ -17,8 +17,31 @@ namespace TeXSync.Rendering;
 /// <summary>Página maquetada: su tamaño, la caja de contenido (dentro de los márgenes) y lo que se dibuja en ella.</summary>
 internal sealed record LaidOutPage(Size Size, Rect Content, ImmutableArray<Primitive> Items)
 {
-    /// <summary>Encabezado y pie de la página, con los números de página ya calculados. No se editan.</summary>
-    public ImmutableArray<Primitive> Decorations { get; init; } = [];
+    /// <summary>Encabezado de la página, con los números de página ya calculados.</summary>
+    public PageStory Header { get; init; } = PageStory.None(HeaderSlot.Header);
+
+    /// <summary>Pie de la página.</summary>
+    public PageStory Footer { get; init; } = PageStory.None(HeaderSlot.Footer);
+
+    /// <summary>Sección de la página: el párrafo que la cierra, o <c>null</c> si es la última.</summary>
+    public int? Section { get; init; }
+
+    /// <summary>Encabezado y pie juntos, para dibujarlos.</summary>
+    public IEnumerable<Primitive> Decorations => Header.Items.Concat(Footer.Items);
+
+    /// <summary>Zona del encabezado (sobre el texto) o del pie (bajo él), donde un doble clic los edita, como en Word.</summary>
+    public Rect AreaOf(bool footer) => footer
+        ? new Rect(0, Content.Bottom, Size.Width, Math.Max(0, Size.Height - Content.Bottom))
+        : new Rect(0, 0, Size.Width, Content.Top);
+}
+
+/// <summary>
+/// Encabezado o pie de una página: el que se muestra (<c>null</c> si no hay), en qué posición de su sección va
+/// (normal, primera página o par) y sus elementos, con rutas relativas a sus bloques.
+/// </summary>
+internal sealed record PageStory(HeaderFooter? Story, HeaderSlot Slot, ImmutableArray<Primitive> Items)
+{
+    public static PageStory None(HeaderSlot slot) => new(null, slot, []);
 }
 
 /// <summary>
@@ -97,10 +120,17 @@ internal sealed class PageLayout
         new PageLayout(document, cache ?? new LayoutCache()).Run();
 
     /// <summary>Página, encabezados (ya heredados) y comienzo de una sección.</summary>
-    private sealed record SectionLayout(PageSetup Page, HeaderSet Headers, SectionStart Start);
+    private sealed record SectionLayout(PageSetup Page, HeaderSet Headers, SectionStart Start, int? Paragraph);
 
     /// <summary>Página en construcción: su geometría y su encabezado y pie.</summary>
-    private sealed record Sheet(Rect Page, Rect Content, PageMargins Margins, HeaderFooter? Header, HeaderFooter? Footer, PageBorders? Borders);
+    private sealed record Sheet(Rect Page, Rect Content, PageMargins Margins, HeaderFooter? Header, HeaderFooter? Footer, PageBorders? Borders)
+    {
+        public HeaderSlot HeaderSlot { get; init; }
+
+        public HeaderSlot FooterSlot { get; init; } = HeaderSlot.Footer;
+
+        public int? Section { get; init; }
+    }
 
     /// <summary>Número de página y total mientras se maquetan encabezados y pies; <c>null</c> en el cuerpo.</summary>
     private (int Page, int Total)? _fields;
@@ -254,7 +284,11 @@ internal sealed class PageLayout
 
         Finish();
         var total = sheets.Count;
-        return [.. sheets.Select((s, i) => new LaidOutPage(s.Sheet.Page.Size, s.Sheet.Content, s.Items.InsertRange(0, PageBorder(s.Sheet))) { Decorations = Decorate(s.Sheet, i + 1, total) })];
+        return [.. sheets.Select((s, i) =>
+        {
+            var (header, footer) = Decorate(s.Sheet, i + 1, total);
+            return new LaidOutPage(s.Sheet.Page.Size, s.Sheet.Content, s.Items.InsertRange(0, PageBorder(s.Sheet))) { Header = header, Footer = footer, Section = s.Sheet.Section };
+        })];
     }
 
     /// <summary>Distancia automática de los números de línea al texto (0,25 in, como Word).</summary>
@@ -328,16 +362,16 @@ internal sealed class PageLayout
         var sections = new List<SectionLayout>();
         var inherited = HeaderSet.Empty;
         var fallback = _document.Page ?? PageSetup.Default;
-        foreach (var block in _document.Blocks)
+        for (var i = 0; i < _document.Blocks.Length; i++)
         {
-            if (block is Paragraph { Section: { } section })
+            if (_document.Blocks[i] is Paragraph { Section: { } section })
             {
                 inherited = section.Headers.Inherit(inherited);
-                sections.Add(new SectionLayout(section.Page ?? fallback, inherited, section.Start));
+                sections.Add(new SectionLayout(section.Page ?? fallback, inherited, section.Start, i));
             }
         }
 
-        sections.Add(new SectionLayout(fallback, _document.Headers.Inherit(inherited), _document.LastSectionStart));
+        sections.Add(new SectionLayout(fallback, _document.Headers.Inherit(inherited), _document.LastSectionStart, null));
         return sections;
     }
 
@@ -348,7 +382,8 @@ internal sealed class PageLayout
     private Sheet NewSheet(SectionLayout section, int number, bool firstOfSection)
     {
         var setup = section.Page;
-        var (header, footer) = section.Headers.For(firstOfSection, number % 2 == 0, _document.EvenAndOddHeaders);
+        var slots = section.Headers.SlotsFor(firstOfSection, number % 2 == 0, _document.EvenAndOddHeaders);
+        var (header, footer) = (section.Headers[slots.Header], section.Headers[slots.Footer]);
         var page = new Rect(0, 0, Units.Dip(setup.Width), Units.Dip(setup.Height));
         var m = setup.Margins;
         var left = Units.Dip(m.Left + m.Gutter);
@@ -359,7 +394,7 @@ internal sealed class PageLayout
         var top = Units.Dip(m.Top) < 0 ? -Units.Dip(m.Top) : Math.Max(Units.Dip(m.Top), Units.Dip(m.Header) + headerHeight);
         var bottom = Units.Dip(m.Bottom) < 0 ? -Units.Dip(m.Bottom) : Math.Max(Units.Dip(m.Bottom), Units.Dip(m.Footer) + footerHeight);
         var content = new Rect(left, top, width, Math.Max(page.Height - top - bottom, Units.DipPerInch));
-        return new Sheet(page, content, m, header, footer, setup.Borders);
+        return new Sheet(page, content, m, header, footer, setup.Borders) { HeaderSlot = slots.Header, FooterSlot = slots.Footer, Section = section.Paragraph };
     }
 
     /// <summary>
@@ -390,21 +425,19 @@ internal sealed class PageLayout
     }
 
     /// <summary>Encabezado y pie de una página ya numerada.</summary>
-    private ImmutableArray<Primitive> Decorate(Sheet sheet, int number, int total)
+    private (PageStory Header, PageStory Footer) Decorate(Sheet sheet, int number, int total)
     {
-        var items = ImmutableArray.CreateBuilder<Primitive>();
-        if (sheet.Header is { } header)
+        var header = sheet.Header is { } top
+            ? new PageStory(top, sheet.HeaderSlot, Story(top, sheet.Page, sheet.Content, Units.Dip(sheet.Margins.Header), number, total).Items)
+            : PageStory.None(sheet.HeaderSlot);
+        var footer = PageStory.None(sheet.FooterSlot);
+        if (sheet.Footer is { } bottom)
         {
-            items.AddRange(Story(header, sheet.Page, sheet.Content, Units.Dip(sheet.Margins.Header), number, total).Items);
+            var height = Story(bottom, sheet.Page, sheet.Content, 0, number, total).Height;
+            footer = new PageStory(bottom, sheet.FooterSlot, Story(bottom, sheet.Page, sheet.Content, sheet.Page.Height - Units.Dip(sheet.Margins.Footer) - height, number, total).Items);
         }
 
-        if (sheet.Footer is { } footer)
-        {
-            var height = Story(footer, sheet.Page, sheet.Content, 0, number, total).Height;
-            items.AddRange(Story(footer, sheet.Page, sheet.Content, sheet.Page.Height - Units.Dip(sheet.Margins.Footer) - height, number, total).Items);
-        }
-
-        return items.ToImmutable();
+        return (header, footer);
     }
 
     /// <summary>Maqueta un encabezado o pie a partir de <paramref name="top"/>, con los campos de página calculados.</summary>

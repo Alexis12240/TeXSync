@@ -44,6 +44,9 @@ internal sealed class DocxSource
     /// <summary>División con guiones de <c>settings.xml</c> al importar: si cambia, se reescribe esa parte.</summary>
     public TeXSync.Model.Hyphenation Hyphenation { get; set; } = TeXSync.Model.Hyphenation.Off;
 
+    /// <summary>Pares e impares diferentes al importar: si cambia, se reescribe <c>settings.xml</c>.</summary>
+    public bool EvenAndOddHeaders { get; set; }
+
     /// <summary>Claves de los bloques del cuerpo (o del encabezado o pie) en su orden original.</summary>
     public List<int> BlockKeys { get; } = [];
 
