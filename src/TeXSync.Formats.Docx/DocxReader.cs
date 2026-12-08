@@ -1326,7 +1326,8 @@ internal sealed class DocxReader
             var nested = new DocxReader(content, _package, null);
             using (nested._reader)
             {
-                return nested.ReadStoryBlocks(_source.Package);
+                var blocks = nested.ReadStoryBlocks(_source.Package);
+                return (blocks, nested._source);
             }
         });
 

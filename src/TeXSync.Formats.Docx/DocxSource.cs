@@ -83,6 +83,12 @@ internal sealed record Fragment(Range Whole, Range Open, Range Header, Range Clo
     public static Fragment Atomic(int previousEnd, int start, int end) => new(previousEnd..end, start..end, end..end, end..end);
 }
 
+/// <summary>
+/// Instantánea de una forma (<see cref="TeXSync.Model.Shape.Source"/>): su <c>wps:wsp</c> original, con sus
+/// espacios de nombres, la de los párrafos de su cuadro de texto (si tiene) y la huella de ese texto al importar.
+/// </summary>
+internal sealed record ShapeSource(string Xml, DocxSource? Story, ulong Text);
+
 /// <summary>Propiedades modeladas de un párrafo al importarlo.</summary>
 internal sealed record ParagraphSnapshot(string? StyleId, TeXSync.Model.ParagraphAlignment? Alignment, TeXSync.Model.ParagraphFormat Format, TeXSync.Model.ListItem? List)
 {

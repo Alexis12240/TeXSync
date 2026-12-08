@@ -128,18 +128,80 @@ public static class Editing
     public static Document ReplaceAt(this Document document, BlockPath path, Block block) =>
         document.UpdateContainer(path, blocks => blocks.SetItem(path.Index, block));
 
-    /// <summary>Bloques del contenedor (el cuerpo o una celda) de una ruta.</summary>
+    /// <summary>Bloques del contenedor (el cuerpo, una celda o el texto de una forma) de una ruta.</summary>
     public static ImmutableArray<Block> ContainerOf(this Document document, BlockPath path)
     {
         var blocks = document.Blocks;
         var steps = path.Steps.AsSpan();
         while (steps.Length > 1)
         {
-            blocks = ((Table)blocks[steps[0]]).Rows[steps[1]].Cells[steps[2]].Blocks;
+            blocks = Inner(blocks[steps[0]], steps[1], steps[2]);
             steps = steps[3..];
         }
 
         return blocks;
+    }
+
+    /// <summary>
+    /// Rutas de los párrafos de la misma historia que <paramref name="path"/>, en orden de lectura: los del texto
+    /// de su forma si está en una (un cuadro de texto es una historia aparte, como en Word) o los del documento.
+    /// </summary>
+    public static IEnumerable<BlockPath> StoryParagraphs(this Document document, BlockPath path)
+    {
+        var story = document.StoryOf(path);
+        if (story.IsEmpty)
+        {
+            return document.Paragraphs();
+        }
+
+        // La ruta de la historia sirve de ruta de un bloque ficticio dentro de ella: su contenedor es el texto de la forma.
+        return Paragraphs(document.ContainerOf(new BlockPath(story.Add(0))), story);
+    }
+
+    /// <summary>
+    /// Pasos de la ruta hasta el texto de la forma que la contiene (<c>[..., párrafo, elemento, hija]</c>), o vacío
+    /// si está en el cuerpo del documento. Dos rutas son de la misma historia si coinciden.
+    /// </summary>
+    public static ImmutableArray<int> StoryOf(this Document document, BlockPath path)
+    {
+        var blocks = document.Blocks;
+        var steps = path.Steps.AsSpan();
+        var story = 0;
+        for (var at = 0; steps.Length - at > 1; at += 3)
+        {
+            var container = blocks[steps[at]];
+            blocks = Inner(container, steps[at + 1], steps[at + 2]);
+            story = container is Paragraph ? at + 3 : story;
+        }
+
+        return [.. steps[..story]];
+    }
+
+    /// <summary>
+    /// Bloques de dentro de un bloque: de una tabla, los de la celda (<paramref name="a"/> fila, <paramref name="b"/>
+    /// celda); de un párrafo, los de la forma de su elemento <paramref name="a"/> (<paramref name="b"/> = -1) o de
+    /// la forma <paramref name="b"/> de su grupo.
+    /// </summary>
+    private static ImmutableArray<Block> Inner(Block block, int a, int b) => block switch
+    {
+        Table table => table.Rows[a].Cells[b].Blocks,
+        Paragraph { } paragraph when paragraph.Inlines[a] is PreservedInline { Shape: { } shape } => b < 0 ? shape.Blocks : shape.Children[b].Blocks,
+        _ => throw new ArgumentException("La ruta no entra en una celda ni en una forma.", nameof(block)),
+    };
+
+    private static Block WithInner(Block block, int a, int b, Func<ImmutableArray<Block>, ImmutableArray<Block>> update)
+    {
+        if (block is Table table)
+        {
+            var cell = table.Rows[a].Cells[b];
+            return table.ReplaceCell(a, b, cell with { Blocks = update(cell.Blocks) });
+        }
+
+        var paragraph = (Paragraph)block;
+        var preserved = (PreservedInline)paragraph.Inlines[a];
+        var shape = preserved.Shape!;
+        shape = b < 0 ? shape with { Blocks = update(shape.Blocks) } : shape with { Children = shape.Children.SetItem(b, shape.Children[b] with { Blocks = update(shape.Children[b].Blocks) }) };
+        return paragraph.ReplaceInline(a, preserved with { Shape = shape });
     }
 
     /// <summary>Rutas de todos los párrafos editables en orden de lectura, entrando en las tablas.</summary>
@@ -569,7 +631,7 @@ public static class Editing
     }
 
     private static Block Get(ImmutableArray<Block> blocks, ReadOnlySpan<int> steps) =>
-        steps.Length == 1 ? blocks[steps[0]] : Get(((Table)blocks[steps[0]]).Rows[steps[1]].Cells[steps[2]].Blocks, steps[3..]);
+        steps.Length == 1 ? blocks[steps[0]] : Get(Inner(blocks[steps[0]], steps[1], steps[2]), steps[3..]);
 
     private static Document UpdateContainer(this Document document, BlockPath path, Func<ImmutableArray<Block>, ImmutableArray<Block>> update) =>
         document with { Blocks = Update(document.Blocks, path.Steps.AsSpan()[..^1], update) };
@@ -581,10 +643,8 @@ public static class Editing
             return update(blocks);
         }
 
-        var table = (Table)blocks[container[0]];
-        var cell = table.Rows[container[1]].Cells[container[2]];
-        var edited = cell with { Blocks = Update(cell.Blocks, container[3..], update) };
-        return blocks.SetItem(container[0], table.ReplaceCell(container[1], container[2], edited));
+        var rest = container[3..].ToArray();
+        return blocks.SetItem(container[0], WithInner(blocks[container[0]], container[1], container[2], inner => Update(inner, rest, update)));
     }
 
     private static IEnumerable<BlockPath> Paragraphs(ImmutableArray<Block> blocks, ImmutableArray<int> prefix)

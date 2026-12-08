@@ -15,6 +15,9 @@ internal sealed class Namespaces
 
     private Namespaces(KeyValuePair<string, string>[] pairs) => _pairs = pairs;
 
+    /// <summary>Sin espacios de nombres heredados: para un fragmento que declara los suyos.</summary>
+    public static Namespaces None { get; } = new([]);
+
     /// <summary>Captura los espacios de nombres en ámbito del nodo actual del lector.</summary>
     public static Namespaces Capture(XmlReader reader) =>
         new([.. ((IXmlNamespaceResolver)reader).GetNamespacesInScope(XmlNamespaceScope.ExcludeXml)]);

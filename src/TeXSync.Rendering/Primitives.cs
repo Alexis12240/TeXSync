@@ -27,7 +27,7 @@ internal abstract record Primitive
     public virtual FloatingPlacement? Floating => null;
 
     /// <summary>Desplaza el elemento y antepone pasos a su ruta (al colocarlo dentro de su contenedor).</summary>
-    public Primitive Place(Vector by, ReadOnlySpan<int> prefix) => Offset(by) with { Path = [.. prefix, .. Path] };
+    public virtual Primitive Place(Vector by, ReadOnlySpan<int> prefix) => Offset(by) with { Path = [.. prefix, .. Path] };
 }
 
 /// <summary>
@@ -160,7 +160,8 @@ internal interface IDrawn
 /// <summary>
 /// Forma de dibujo ya maquetada (cuadro de texto, forma o grupo): su contorno relleno, lo de dentro (texto y
 /// formas de un grupo) recortado a su caja y su borde. El editor no ve sus líneas, que no son párrafos del
-/// documento: aún no se editan, pero la forma entera se mueve, se redimensiona y cambia de ajuste y orden.
+/// documento con su ruta completa (entrando en la forma), así que se editan como los demás; la forma entera se
+/// mueve, se redimensiona y cambia de ajuste y orden.
 /// </summary>
 internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box) : Primitive, IDrawn
 {
@@ -192,6 +193,27 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
     public override Rect Bounds => Box;
 
     public override Primitive Offset(Vector by) => this with { Items = [.. Items.Select(i => i.Offset(by))], Box = Box.Translate(by), Frame = Frame + by };
+
+    /// <summary>Lo de dentro (el texto, las formas del grupo) también recibe los pasos de su contenedor.</summary>
+    public override Primitive Place(Vector by, ReadOnlySpan<int> prefix)
+    {
+        var items = ImmutableArray.CreateBuilder<Primitive>(Items.Length);
+        foreach (var item in Items)
+        {
+            items.Add(item.Place(by, prefix));
+        }
+
+        return this with { Items = items.MoveToImmutable(), Box = Box.Translate(by), Frame = Frame + by, Path = [.. prefix, .. Path] };
+    }
+
+    /// <summary>Líneas de texto de la forma y de las de su grupo, para editarlas.</summary>
+    public IEnumerable<TextPrimitive> Lines() =>
+        Items.SelectMany(i => i switch
+        {
+            TextPrimitive line => [line],
+            ShapePrimitive shape => shape.Lines(),
+            _ => Enumerable.Empty<TextPrimitive>(),
+        });
 
     public override void Draw(DrawingContext context)
     {

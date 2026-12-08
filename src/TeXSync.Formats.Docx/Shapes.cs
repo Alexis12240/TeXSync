@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.IO.Compression;
+using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using TeXSync.Model;
@@ -10,7 +11,8 @@ namespace TeXSync.Formats.Docx;
 
 /// <summary>
 /// Formas de dibujo de Word (<c>wps:wsp</c>) y grupos de formas (<c>wpg:wgp</c>): su contorno, colores (directos,
-/// del tema o del estilo de la forma), texto y posición, para mostrarlas. Se conservan sin editar.
+/// del tema o del estilo de la forma), texto y posición. Cada forma guarda su elemento original
+/// (<see cref="ShapeSource"/>) para reescribirla al editar su texto, agruparla o desagruparla.
 /// </summary>
 internal static class Shapes
 {
@@ -63,8 +65,11 @@ internal static class Shapes
     /// Lee la forma de un <c>w:drawing</c> o de la primera opción de un <c>mc:AlternateContent</c>. Devuelve
     /// <c>null</c> si es otra cosa (imagen, lienzo, gráfico) o no se sabe colocar.
     /// </summary>
-    /// <param name="text">Lee los párrafos de un <c>w:txbxContent</c> a partir de su XML.</param>
-    public static Shape? Read(string xml, IReadOnlyDictionary<string, string> theme, Func<string, ImmutableArray<Block>> text)
+    /// <param name="text">
+    /// Lee los párrafos de un <c>w:txbxContent</c> a partir de su XML, con la instantánea con la que se
+    /// reescriben al guardar.
+    /// </param>
+    public static Shape? Read(string xml, IReadOnlyDictionary<string, string> theme, Func<string, (ImmutableArray<Block> Blocks, DocxSource? Story)> text)
     {
         XElement root;
         try
@@ -118,10 +123,141 @@ internal static class Shapes
         return shape is null ? null : shape with { Floating = floating };
     }
 
+    /// <summary>
+    /// Sustituye el contenido de los cuadros de texto (<c>w:txbxContent</c>) de las formas indicadas, por su orden
+    /// entre las <c>wps:wsp</c> del dibujo sin contar las que van dentro de otro cuadro de texto (el mismo de
+    /// <see cref="Shape.Children"/> en un grupo). El resto del texto queda igual.
+    /// </summary>
+    public static string ReplaceText(string xml, Namespaces scope, IReadOnlyDictionary<int, string> texts)
+    {
+        if (texts.Count == 0)
+        {
+            return xml;
+        }
+
+        var lineStarts = Drawings.LineStarts(xml);
+        var edits = new List<(int Start, int End, string Text)>();
+        using (var reader = XmlReader.Create(new StringReader(xml), Drawings.Settings, scope.Context()))
+        {
+            var info = (IXmlLineInfo)reader;
+            var leaf = -1;
+            int? inside = null;
+            var contentStart = 0;
+            while (reader.Read())
+            {
+                if (inside is { } depth)
+                {
+                    if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+                    {
+                        if (texts.TryGetValue(leaf, out var content))
+                        {
+                            edits.Add((contentStart, Drawings.Index(lineStarts, info) - 2, content));
+                        }
+
+                        inside = null;
+                    }
+
+                    continue;
+                }
+
+                if (reader.NodeType != XmlNodeType.Element)
+                {
+                    continue;
+                }
+
+                if (reader.NamespaceURI == Wps.NamespaceName && reader.LocalName == "wsp")
+                {
+                    leaf++;
+                }
+                else if (reader.NamespaceURI == W.NamespaceName && reader.LocalName == "txbxContent")
+                {
+                    var start = Drawings.Index(lineStarts, info) - 1;
+                    var tagEnd = xml.IndexOf('>', start);
+                    if (!reader.IsEmptyElement)
+                    {
+                        (contentStart, inside) = (tagEnd + 1, reader.Depth);
+                    }
+                    else if (texts.TryGetValue(leaf, out var content))
+                    {
+                        edits.Add((start, tagEnd + 1, $"<{reader.Name}>{content}</{reader.Name}>"));
+                    }
+                }
+            }
+        }
+
+        var result = new StringBuilder(xml.Length + 256);
+        var position = 0;
+        foreach (var (start, end, text) in edits.OrderBy(e => e.Start))
+        {
+            result.Append(xml, position, start - position).Append(text);
+            position = end;
+        }
+
+        return result.Append(xml, position, xml.Length - position).ToString();
+    }
+
+    /// <summary>
+    /// Gráfico de una forma o un grupo creado al agrupar o desagrupar: el <c>wps:wsp</c> original de cada forma,
+    /// colocado en su sitio, y para un grupo el <c>wpg:wgp</c> que las reúne. Devuelve también el
+    /// <c>a:graphicData/@uri</c>.
+    /// </summary>
+    /// <param name="text">Contenido nuevo del cuadro de texto de una forma, o <c>null</c> si no cambió.</param>
+    public static (string Uri, string Xml) Graphic(Shape shape, Func<Shape, string?> text)
+    {
+        if (shape.Children.IsEmpty)
+        {
+            return (Wps.NamespaceName, Leaf(shape, default, default, text(shape)));
+        }
+
+        var (cx, cy) = (shape.Width.Emu.ToString(CultureInfo.InvariantCulture), shape.Height.Emu.ToString(CultureInfo.InvariantCulture));
+        var xml = new StringBuilder()
+            .Append(CultureInfo.InvariantCulture, $"<wpg:wgp xmlns:wpg=\"{Wpg.NamespaceName}\" xmlns:a=\"{A.NamespaceName}\"><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm>")
+            .Append(CultureInfo.InvariantCulture, $"<a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"{cx}\" cy=\"{cy}\"/>")
+            .Append("</a:xfrm></wpg:grpSpPr>");
+        foreach (var child in shape.Children)
+        {
+            xml.Append(Leaf(child, child.X, child.Y, text(child)));
+        }
+
+        return (Wpg.NamespaceName, xml.Append("</wpg:wgp>").ToString());
+    }
+
+    /// <summary>El <c>wps:wsp</c> original de una forma con su caja en (<paramref name="x"/>, <paramref name="y"/>).</summary>
+    private static string Leaf(Shape shape, Length x, Length y, string? text)
+    {
+        if (shape.Source is not ShapeSource source)
+        {
+            throw new NotSupportedException("Solo se pueden agrupar o desagrupar formas que vienen de un archivo de Word.");
+        }
+
+        var element = XElement.Parse(source.Xml);
+        var properties = element.Element(Wps + "spPr");
+        if (properties is null)
+        {
+            properties = new XElement(Wps + "spPr");
+            (element.Element(Wps + "cNvSpPr") ?? element.Element(Wps + "cNvCnPr"))?.AddAfterSelf(properties);
+        }
+
+        var transform = properties.Element(A + "xfrm");
+        if (transform is null)
+        {
+            transform = new XElement(A + "xfrm");
+            properties.AddFirst(transform);
+        }
+
+        transform.Elements(A + "off").Remove();
+        transform.Elements(A + "ext").Remove();
+        transform.AddFirst(
+            new XElement(A + "off", new XAttribute("x", x.Emu), new XAttribute("y", y.Emu)),
+            new XElement(A + "ext", new XAttribute("cx", shape.Width.Emu), new XAttribute("cy", shape.Height.Emu)));
+        var xml = element.ToString(SaveOptions.DisableFormatting);
+        return text is null ? xml : ReplaceText(xml, Namespaces.None, new Dictionary<int, string> { [0] = text });
+    }
+
     private static Length? Emu(XElement? element, string attribute) =>
         Measures.Integer((string?)element?.Attribute(attribute)) is { } value ? new Length(value) : null;
 
-    private sealed class Reader(IReadOnlyDictionary<string, string> theme, Func<string, ImmutableArray<Block>> text)
+    private sealed class Reader(IReadOnlyDictionary<string, string> theme, Func<string, (ImmutableArray<Block> Blocks, DocxSource? Story)> text)
     {
         /// <summary>Una forma con su caja de <paramref name="width"/> por <paramref name="height"/>.</summary>
         public Shape Shape(XElement wsp, Length width, Length height)
@@ -136,7 +272,8 @@ internal static class Shapes
             var lineReference = style?.Element(A + "lnRef");
             var lineIndex = Measures.Integer((string?)lineReference?.Attribute("idx")) ?? 0;
 
-            return new Shape(width, height, content is null ? [] : text(content.ToString(SaveOptions.DisableFormatting)))
+            var (blocks, story) = content is null ? ([], null) : text(content.ToString(SaveOptions.DisableFormatting));
+            var shape = new Shape(width, height, blocks)
             {
                 Geometry = geometry,
                 Fill = geometry == ShapeGeometry.Line ? null : Fill(properties, style),
@@ -159,22 +296,32 @@ internal static class Shapes
                 PaddingRight = Emu(body, "rIns") ?? Length.FromInches(0.1),
                 PaddingBottom = Emu(body, "bIns") ?? Length.FromInches(0.05),
             };
+
+            return shape with { Source = new ShapeSource(wsp.ToString(SaveOptions.DisableFormatting), story, shape.TextFingerprint) };
         }
 
         /// <summary>
         /// Un grupo: cada forma de dentro se coloca y se escala del sistema de coordenadas del grupo
-        /// (<c>a:chOff</c>, <c>a:chExt</c>) a la caja que ocupa el grupo.
+        /// (<c>a:chOff</c>, <c>a:chExt</c>) a la caja que ocupa el grupo. Los grupos anidados se aplanan: sus
+        /// formas quedan como hijas directas, en su sitio, en el orden del documento.
         /// </summary>
         public Shape Group(XElement group, Length width, Length height)
+        {
+            var children = ImmutableArray.CreateBuilder<Shape>();
+            Collect(group, 0, 0, width.Emu, height.Emu, children);
+            return new Shape(width, height, []) { Children = children.ToImmutable(), Line = null, Fill = null };
+        }
+
+        /// <summary>Formas de un grupo que ocupa la caja (x, y, w, h), en EMU desde el grupo de fuera.</summary>
+        private void Collect(XElement group, double x, double y, double w, double h, ImmutableArray<Shape>.Builder children)
         {
             var transform = group.Element(Wpg + "grpSpPr")?.Element(A + "xfrm");
             var childOffset = transform?.Element(A + "chOff");
             var childExtent = transform?.Element(A + "chExt");
             var (ox, oy) = (Emu(childOffset, "x")?.Emu ?? 0, Emu(childOffset, "y")?.Emu ?? 0);
-            var sx = Emu(childExtent, "cx") is { Emu: > 0 } ex ? (double)width.Emu / ex.Emu : 1;
-            var sy = Emu(childExtent, "cy") is { Emu: > 0 } ey ? (double)height.Emu / ey.Emu : 1;
+            var sx = Emu(childExtent, "cx") is { Emu: > 0 } ex ? w / ex.Emu : 1;
+            var sy = Emu(childExtent, "cy") is { Emu: > 0 } ey ? h / ey.Emu : 1;
 
-            var children = ImmutableArray.CreateBuilder<Shape>();
             foreach (var child in group.Elements())
             {
                 var own = (child.Name == Wps + "wsp" ? child.Element(Wps + "spPr") : child.Element(Wpg + "grpSpPr"))?.Element(A + "xfrm");
@@ -185,18 +332,19 @@ internal static class Shapes
 
                 var off = own.Element(A + "off");
                 var ext = own.Element(A + "ext");
-                var w = new Length((long)Math.Round((Emu(ext, "cx")?.Emu ?? 0) * sx));
-                var h = new Length((long)Math.Round((Emu(ext, "cy")?.Emu ?? 0) * sy));
-                var shape = child.Name == Wps + "wsp" ? Shape(child, w, h) : Group(child, w, h);
-                children.Add(shape with
+                var (cx, cy) = (x + (((Emu(off, "x")?.Emu ?? 0) - ox) * sx), y + (((Emu(off, "y")?.Emu ?? 0) - oy) * sy));
+                var (cw, ch) = ((Emu(ext, "cx")?.Emu ?? 0) * sx, (Emu(ext, "cy")?.Emu ?? 0) * sy);
+                if (child.Name == Wpg + "grpSp")
                 {
-                    X = new Length((long)Math.Round(((Emu(off, "x")?.Emu ?? 0) - ox) * sx)),
-                    Y = new Length((long)Math.Round(((Emu(off, "y")?.Emu ?? 0) - oy) * sy)),
-                });
-            }
+                    Collect(child, cx, cy, cw, ch, children);
+                    continue;
+                }
 
-            return new Shape(width, height, []) { Children = children.ToImmutable(), Line = null, Fill = null };
+                children.Add(Shape(child, Round(cw), Round(ch)) with { X = Round(cx), Y = Round(cy) });
+            }
         }
+
+        private static Length Round(double emu) => new((long)Math.Round(emu));
 
         private static ShapeGeometry Geometry(string? preset) => preset switch
         {

@@ -17,6 +17,7 @@ namespace TeXSync.Formats.Docx;
 internal sealed class DocxWriter
 {
     private static readonly XNamespace Ns = WordNames.Main;
+    private const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 
     private readonly DocxSource _source;
     private readonly TextWriter _out;
@@ -543,8 +544,10 @@ internal sealed class DocxWriter
                 WriteImage(image);
                 break;
             case PreservedInline { Shape: { } shape, Origin: { } origin } when FragmentOf(origin) is { Inner: { } drawing, Snapshot: Shape before } fragment:
-                // Forma movida, redimensionada o con otro ajuste u orden: se reescriben solo esas medidas.
-                WriteDrawing(origin, fragment, drawing, Drawings.Extent.Of(before), Drawings.Extent.Of(shape));
+                WriteShape(origin, fragment, drawing, before, shape);
+                break;
+            case PreservedInline { Shape: { } shape, Origin: null }:
+                WriteNewShape(shape);
                 break;
             case PreservedInline preserved:
                 WriteCopy(preserved, "elemento conservado");
@@ -593,10 +596,71 @@ internal sealed class DocxWriter
         WriteDrawing(origin, fragment, drawing, Drawings.Extent.Of(before), Drawings.Extent.Of(image));
     }
 
-    private void WriteDrawing(Origin origin, Fragment fragment, Range drawing, Drawings.Extent before, Drawings.Extent after)
+    private void WriteDrawing(Origin origin, Fragment fragment, Range drawing, Drawings.Extent before, Drawings.Extent after, Func<string, string>? text = null)
     {
         var patched = Drawings.Patch(_source.Slice(drawing).ToString(), fragment.Scope!, before, after);
-        WriteSpan(_written.Add(origin.Key) ? fragment.Whole : fragment.Open.Start..fragment.Whole.End, (drawing, patched));
+        WriteSpan(_written.Add(origin.Key) ? fragment.Whole : fragment.Open.Start..fragment.Whole.End, (drawing, text?.Invoke(patched) ?? patched));
+    }
+
+    /// <summary>
+    /// Forma importada y editada: se reescriben solo su tamaño, posición, ajuste y orden, y el contenido de los
+    /// cuadros de texto que cambiaron (el suyo o los de las formas de su grupo).
+    /// </summary>
+    private void WriteShape(Origin origin, Fragment fragment, Range drawing, Shape before, Shape after)
+    {
+        var texts = new Dictionary<int, string>();
+        var leaves = after.Children.IsEmpty ? [after] : after.Children;
+        for (var i = 0; i < leaves.Length; i++)
+        {
+            if (StoryText(leaves[i]) is { } text)
+            {
+                texts[i] = text;
+            }
+        }
+
+        WriteDrawing(origin, fragment, drawing, Drawings.Extent.Of(before), Drawings.Extent.Of(after), xml => Shapes.ReplaceText(xml, fragment.Scope!, texts));
+    }
+
+    /// <summary>
+    /// Forma o grupo nuevo, al agrupar o desagrupar: un fragmento de texto con su dibujo hecho de los
+    /// <c>wps:wsp</c> originales, en un <c>mc:AlternateContent</c> como los escribe Word.
+    /// </summary>
+    private void WriteNewShape(Shape shape)
+    {
+        _nextDrawingId ??= DocPrIds().DefaultIfEmpty(0).Max();
+        var id = ++_nextDrawingId;
+        var (uri, graphic) = Shapes.Graphic(shape, StoryText);
+        var group = !shape.Children.IsEmpty;
+        var drawing = Drawings.CreateShape(Drawings.Extent.Of(shape), uri, graphic, id.Value, (group ? "Grupo " : "Forma ") + id.Value.ToString(CultureInfo.InvariantCulture));
+        var requires = group ? "wpg" : "wps";
+        _out.Write(
+            $"<{Tag("r")}><mc:AlternateContent xmlns:mc=\"{MarkupCompatibility}\"><mc:Choice xmlns:{requires}=\"{uri}\" Requires=\"{requires}\">" +
+            $"<{Tag("drawing")}>{drawing}</{Tag("drawing")}></mc:Choice></mc:AlternateContent></{Tag("r")}>");
+    }
+
+    /// <summary>Contenido nuevo del cuadro de texto de una forma; <c>null</c> si su texto no cambió desde que se importó.</summary>
+    private string? StoryText(Shape shape)
+    {
+        var source = shape.Source as ShapeSource;
+        if (source?.Text == shape.TextFingerprint)
+        {
+            return null;
+        }
+
+        // Los párrafos se escriben con la instantánea del cuadro de texto: los que no cambiaron, byte a byte.
+        using var text = new StringWriter(CultureInfo.InvariantCulture);
+        var writer = new DocxWriter(source?.Story ?? _source, text) { _media = _media, _resources = _resources, _nextDrawingId = _nextDrawingId };
+        if (shape.Blocks.IsEmpty)
+        {
+            text.Write($"<{Tag("p")}/>");
+        }
+        else
+        {
+            writer.WriteGrouped(shape.Blocks, 0, shape.Blocks.Length, null, writer.WriteBlock);
+        }
+
+        _nextDrawingId = writer._nextDrawingId;
+        return text.ToString();
     }
 
     /// <summary>Imagen insertada: un fragmento de texto nuevo con su <c>w:drawing</c> generado y su relación.</summary>

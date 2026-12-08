@@ -489,7 +489,7 @@ internal sealed class DocumentEditor
             return;
         }
 
-        var paragraphs = Document.Paragraphs().ToList();
+        var paragraphs = Document.StoryParagraphs(caret.Paragraph).ToList();
         var index = paragraphs.IndexOf(caret.Paragraph) + direction;
         if (index >= 0 && index < paragraphs.Count)
         {
@@ -507,7 +507,8 @@ internal sealed class DocumentEditor
         }
 
         var x = box.X;
-        var lines = Lines();
+        var story = Document.StoryOf(Caret!.Value.Paragraph);
+        var lines = Lines().Where(l => Document.StoryOf(new BlockPath(l.Line.Path)).AsSpan().SequenceEqual(story.AsSpan())).ToList();
         for (var p = page; p >= 0 && p < Pages.Length; p += direction)
         {
             var height = Pages[p].Size.Height;
@@ -541,7 +542,7 @@ internal sealed class DocumentEditor
     /// <summary>Inicio o final del documento (Ctrl+Inicio, Ctrl+Fin).</summary>
     public void MoveToDocumentEdge(bool end, bool extend)
     {
-        var paragraphs = Document.Paragraphs();
+        var paragraphs = Caret is { } caret ? Document.StoryParagraphs(caret.Paragraph) : Document.Paragraphs();
         var target = end ? paragraphs.LastOrDefault() : paragraphs.FirstOrDefault();
         if (target is not null)
         {
@@ -624,10 +625,11 @@ internal sealed class DocumentEditor
             yield break;
         }
 
-        foreach (var line in Pages[page].Items.OfType<TextPrimitive>())
+        var story = Document.StoryOf(from.Paragraph);
+        foreach (var line in PageLines(page))
         {
             var path = new BlockPath(line.Path);
-            if (path < from.Paragraph || path > to.Paragraph)
+            if (path < from.Paragraph || path > to.Paragraph || !Document.StoryOf(path).AsSpan().SequenceEqual(story.AsSpan()))
             {
                 continue;
             }
@@ -1004,6 +1006,12 @@ internal sealed class DocumentEditor
             }
         }
 
+        // Dentro de una forma con texto se escribe en ella: no se selecciona.
+        if (TextShapeAt(page, point) is not null)
+        {
+            return (null, ImageHandle.Body);
+        }
+
         // La de más arriba; una que va detrás del texto solo se toma donde no hay texto encima, como en Word.
         var items = Pages[page].Items;
         var onText = items.OfType<TextPrimitive>().Any(l => l.Bounds.Contains(point));
@@ -1019,7 +1027,9 @@ internal sealed class DocumentEditor
             return null;
         }
 
-        var best = Lines().Where(l => l.Page == page)
+        // Dentro de una forma con texto, sus líneas; fuera, las del cuerpo (no las de las formas).
+        var inside = TextShapeAt(page, point)?.Lines().ToHashSet();
+        var best = Lines().Where(l => l.Page == page && (inside?.Contains(l.Line) ?? Document.StoryOf(new BlockPath(l.Line.Path)).IsEmpty))
             .OrderBy(l => (1000 * VerticalDistance(l.Line.Bounds, point.Y)) + HorizontalDistance(l.Line.Box, point.X))
             .Select(l => l.Line)
             .FirstOrDefault();
@@ -1050,6 +1060,26 @@ internal sealed class DocumentEditor
         return found;
     }
 
+    /// <summary>Líneas de texto de una página, también las de dentro de las formas.</summary>
+    private IEnumerable<TextPrimitive> PageLines(int page) =>
+        Pages[page].Items.SelectMany(i => i switch
+        {
+            TextPrimitive line => [line],
+            ShapePrimitive shape => shape.Lines(),
+            _ => Enumerable.Empty<TextPrimitive>(),
+        });
+
+    /// <summary>
+    /// Forma con texto bajo un punto, por dentro de su borde: ahí un clic escribe en ella en lugar de seleccionarla
+    /// (el borde sigue sirviendo para moverla), como en Word.
+    /// </summary>
+    private ShapePrimitive? TextShapeAt(int page, Point point) =>
+        Pages[page].Items.OfType<ShapePrimitive>()
+            .LastOrDefault(s => s.Box.Deflate(BorderGrip).Contains(point) && s.Lines().Any());
+
+    /// <summary>Ancho del borde de una forma con texto por el que se agarra para moverla.</summary>
+    private const double BorderGrip = 5;
+
     /// <summary>Líneas de párrafos editables en todas las páginas.</summary>
     private IEnumerable<(int Page, TextPrimitive Line)> Lines() => LinesByParagraph().Values.SelectMany(l => l);
 
@@ -1063,7 +1093,7 @@ internal sealed class DocumentEditor
         _lines = [];
         for (var page = 0; page < Pages.Length; page++)
         {
-            foreach (var line in Pages[page].Items.OfType<TextPrimitive>())
+            foreach (var line in PageLines(page))
             {
                 var path = new BlockPath(line.Path);
                 if (!_lines.TryGetValue(path, out var list))

@@ -200,7 +200,7 @@ public sealed record PreservedInline(string Kind, string Text) : Inline
         get
         {
             var hash = new Fnv64().Add("pi").Add(Kind).Add(Text);
-            return Shape is { } s ? FloatingPlacement.Add(hash.Add((ulong)s.Width.Emu).Add((ulong)s.Height.Emu), s.Floating).Value : hash.Value;
+            return Shape is { } s ? FloatingPlacement.Add(hash.Add((ulong)s.Width.Emu).Add((ulong)s.Height.Emu).Add(s.TextFingerprint), s.Floating).Value : hash.Value;
         }
     }
 }

@@ -691,18 +691,21 @@ internal sealed class PageLayout
     /// párrafos con su margen interior. Lo que no cabe en su alto queda recortado, como en Word.
     /// </summary>
     private void AppendShape(TextBuilder text, Shape shape, int inline, int length) =>
-        text.AppendObject(length, new Size(Units.Dip(shape.Width), Units.Dip(shape.Height)), frame => Draw(shape, frame) with { Inline = inline });
+        text.AppendObject(length, new Size(Units.Dip(shape.Width), Units.Dip(shape.Height)), frame => Draw(shape, frame, inline) with { Inline = inline });
 
     /// <summary>
     /// Forma maquetada dentro de <paramref name="frame"/>: su contorno, su texto con el margen interior (arriba, en
     /// medio o abajo) y, si es un grupo, sus formas en su sitio dentro de él.
     /// </summary>
-    private ShapePrimitive Draw(Shape shape, Rect frame)
+    /// <param name="inline">Elemento del párrafo que es la forma: las rutas de su texto son <c>[elemento, hija, bloque...]</c>.</param>
+    /// <param name="child">Forma del grupo (o -1 si es la forma entera).</param>
+    private ShapePrimitive Draw(Shape shape, Rect frame, int inline, int child = -1)
     {
         var items = ImmutableArray.CreateBuilder<Primitive>();
-        foreach (var child in shape.Children)
+        for (var k = 0; k < shape.Children.Length; k++)
         {
-            items.Add(Draw(child, new Rect(frame.X + Units.Dip(child.X), frame.Y + Units.Dip(child.Y), Units.Dip(child.Width), Units.Dip(child.Height))));
+            var part = shape.Children[k];
+            items.Add(Draw(part, new Rect(frame.X + Units.Dip(part.X), frame.Y + Units.Dip(part.Y), Units.Dip(part.Width), Units.Dip(part.Height)), inline, k));
         }
 
         if (!shape.Blocks.IsEmpty)
@@ -711,7 +714,7 @@ internal sealed class PageLayout
             var (ix, iy) = shape.Geometry == ShapeGeometry.Ellipse ? (frame.Width * 0.1464, frame.Height * 0.1464) : (0, 0);
             var padding = new Thickness(Units.Dip(shape.PaddingLeft) + ix, Units.Dip(shape.PaddingTop) + iy, Units.Dip(shape.PaddingRight) + ix, Units.Dip(shape.PaddingBottom) + iy);
             var blocks = shape.TextColor is { } color ? Colored(shape.Blocks, color) : shape.Blocks;
-            var (text, height) = Compose(blocks, Math.Max(frame.Width - padding.Left - padding.Right, 1), []);
+            var (text, height) = Compose(blocks, Math.Max(frame.Width - padding.Left - padding.Right, 1), [inline, child]);
             var room = frame.Height - padding.Top - padding.Bottom;
             var top = shape.TextAnchor switch
             {
@@ -779,7 +782,7 @@ internal sealed class PageLayout
         var y = f.OffsetY is { } oy ? top + Units.Dip(oy) : Align(f.AlignY, top, height, h);
         if (floating.Source is PreservedInline { Shape: { } drawing })
         {
-            ShapePrimitive drawn = Draw(drawing, new Rect(x, y, w, h)) with { Placement = f, Inline = floating.Inline, Frame = new Point(left, top), Path = floating.Path };
+            ShapePrimitive drawn = Draw(drawing, new Rect(x, y, w, h), floating.Inline) with { Placement = f, Inline = floating.Inline, Frame = new Point(left, top), Path = floating.Path };
             return drawn;
         }
 

@@ -54,7 +54,7 @@ public sealed class ShapeTests
             "<a:ln><a:solidFill><a:schemeClr val=\"bg1\"><a:lumMod val=\"85000\"/></a:schemeClr></a:solidFill></a:ln></wps:spPr><wps:bodyPr/></wps:wsp>" +
             "</a:graphicData></a:graphic></wp:inline></w:drawing>";
 
-        var shape = Shapes.Read(Xml, theme, _ => [])!;
+        var shape = Shapes.Read(Xml, theme, _ => ([], null))!;
 
         Assert.Equal(("203864", "D9D9D9"), (shape.Fill, shape.Line));
         Assert.Null(shape.Floating);
@@ -137,9 +137,11 @@ public sealed class ShapeTests
         var editor = new DocumentEditor(Packages.Load(Package));
         var box = editor.Pages[0].Items.OfType<ShapePrimitive>().First();
 
-        Assert.Equal(ImageHandle.Body, editor.Press(0, box.Box.Center, extend: false));
+        // Un cuadro de texto se agarra por el borde; dentro se escribe.
+        var border = new Point(box.Box.Left + 2, box.Box.Center.Y);
+        Assert.Equal(ImageHandle.Body, editor.Press(0, border, extend: false));
         Assert.IsType<PreservedInline>(editor.CurrentDrawing);
-        editor.Drag(0, box.Box.Center + new Vector(48, 24));
+        editor.Drag(0, border + new Vector(48, 24));
         editor.Release();
         var before = Read(Packages.Load(Package))[0].Floating!;
         Assert.Equal(Length.FromInches(0.5), editor.CurrentPlacement!.OffsetX!.Value - (before.OffsetX ?? default));
@@ -163,5 +165,107 @@ public sealed class ShapeTests
         var reloaded = Read(Packages.Load(saved))[0];
         Assert.Equal((TextWrap.InFrontOfText, Length.FromInches(3)), (reloaded.Floating!.Wrap, reloaded.Width));
         Assert.Equal("Cuadro flotante", Assert.IsType<Paragraph>(Assert.Single(reloaded.Blocks)).PlainText);
+    }
+
+    /// <summary>Sustituye las formas de los párrafos con <paramref name="change"/> (por su orden en el documento).</summary>
+    private static Document EditShapes(Document document, Func<int, PreservedInline, IEnumerable<Inline>> change)
+    {
+        var index = 0;
+        return document with
+        {
+            Blocks = [.. document.Blocks.Select(block => block is Paragraph paragraph
+                ? paragraph with { Inlines = [.. paragraph.Inlines.SelectMany(i => i is PreservedInline { Shape: not null } p ? change(index++, p) : [i])] }
+                : block)],
+        };
+    }
+
+    [Fact]
+    public void Text_edited_inside_a_text_box_is_saved_and_the_rest_is_kept()
+    {
+        var document = Packages.Load(Package);
+        var edited = EditShapes(document, (i, p) =>
+        [
+            i == 0
+                ? p with { Shape = p.Shape! with { Blocks = [((Paragraph)p.Shape.Blocks[0]).ReplaceInline(0, new TextRun("Texto nuevo"))] } }
+                : p,
+        ]);
+
+        var saved = Packages.Save(edited);
+        Assert.Equal(0, Packages.SchemaErrors(saved));
+        var shapes = Read(Packages.Load(saved));
+        Assert.Equal("Texto nuevo", shapes[0].Blocks[0].PlainText);
+        Assert.Equal("Elipse", shapes[1].Blocks[0].PlainText);
+        Assert.Equal(Read(document)[0].Floating, shapes[0].Floating);
+    }
+
+    [Fact]
+    public void Shapes_grouped_and_ungrouped_in_the_model_are_saved_as_new_drawings()
+    {
+        var document = Packages.Load(Package);
+        var shapes = Read(document);
+        var (box, ellipse) = (shapes[0], shapes[1]);
+        var group = new Shape(Length.FromInches(4), Length.FromInches(2), [])
+        {
+            Floating = box.Floating,
+            Children =
+            [
+                box with { Floating = null, X = default, Y = default },
+                ellipse with { Floating = null, X = Length.FromInches(2), Y = Length.FromInches(1), Blocks = [new Paragraph(null, [new TextRun("Dentro")])] },
+            ],
+        };
+        var edited = EditShapes(document, (i, p) => i switch
+        {
+            0 => [new PreservedInline("r:drawing", "") { Shape = group }],
+            1 => [],
+            4 => shapes[4].Children.Select(c => (Inline)new PreservedInline("r:drawing", "") { Shape = c with { Floating = shapes[4].Floating, X = default, Y = default } }),
+            _ => [p],
+        });
+
+        var saved = Packages.Save(edited);
+        Assert.Equal(0, Packages.SchemaErrors(saved));
+        var reloaded = Read(Packages.Load(saved));
+
+        Assert.Equal(5, reloaded.Count); // El grupo nuevo, flecha, conector y las dos formas del grupo deshecho.
+        var made = reloaded[0];
+        Assert.Equal((2, Length.FromInches(4)), (made.Children.Length, made.Width));
+        Assert.Equal("Cuadro flotante", made.Children[0].Blocks[0].PlainText);
+        Assert.Equal("Dentro", made.Children[1].Blocks[0].PlainText);
+        Assert.Equal((Length.FromInches(2), Length.FromInches(1)), (made.Children[1].X, made.Children[1].Y));
+        Assert.Equal(ShapeGeometry.Ellipse, made.Children[1].Geometry);
+        Assert.Equal(shapes[4].Children[1].Fill, reloaded[4].Fill);
+        Assert.Empty(reloaded[3].Children);
+    }
+
+    [Fact]
+    public void Typing_inside_a_text_box_edits_its_own_paragraphs()
+    {
+        var editor = new DocumentEditor(Packages.Load(Package));
+        var box = editor.Pages[0].Items.OfType<ShapePrimitive>().First();
+        var line = box.Lines().Single();
+
+        // Un clic sobre el texto pone el cursor dentro; en el borde, selecciona la forma.
+        Assert.Null(editor.Press(0, new Point(line.Bounds.Right - 1, line.Bounds.Center.Y), extend: false));
+        Assert.Null(editor.CurrentDrawing);
+        Assert.Equal(ImageHandle.Body, editor.HandleAt(0, new Point(box.Box.Left + 1, box.Box.Center.Y)));
+
+        editor.MoveToLineEdge(end: true, extend: false);
+        editor.Type(" editado");
+        editor.Enter();
+        editor.Type("Segunda línea");
+        editor.MoveVertical(-1, extend: false);
+        editor.MoveToDocumentEdge(end: false, extend: false);
+        editor.Type("¡");
+
+        var shape = Read(editor.Document)[0];
+        Assert.Equal(["¡Cuadro flotante editado", "Segunda línea"], shape.Blocks.Select(b => b.PlainText));
+        Assert.Equal(2, editor.Pages[0].Items.OfType<ShapePrimitive>().First().Lines().Count());
+
+        var saved = Packages.Save(editor.Document);
+        Assert.Equal(0, Packages.SchemaErrors(saved));
+        Assert.Equal(["¡Cuadro flotante editado", "Segunda línea"], Read(Packages.Load(saved))[0].Blocks.Select(b => b.PlainText));
+
+        // El texto del documento no cambió.
+        Assert.Equal(Packages.Load(Package).Blocks.OfType<Paragraph>().First().Inlines.OfType<TextRun>().First().Text,
+            Packages.Load(saved).Blocks.OfType<Paragraph>().First().Inlines.OfType<TextRun>().First().Text);
     }
 }

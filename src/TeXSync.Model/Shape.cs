@@ -84,4 +84,30 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
     public Length PaddingRight { get; init; } = Length.FromInches(0.1);
 
     public Length PaddingBottom { get; init; } = Length.FromInches(0.05);
+
+    /// <summary>
+    /// Instantánea opaca del formato del que viene la forma; le permite reescribirla al editar su texto,
+    /// agruparla o desagruparla. Es <c>null</c> en un grupo, que se rehace con las de sus formas.
+    /// </summary>
+    public object? Source { get; init; }
+
+    /// <summary>Huella del texto de la forma y de las de su grupo: cambia en cuanto se edita alguno.</summary>
+    public ulong TextFingerprint
+    {
+        get
+        {
+            var hash = new Fnv64().Add("txt");
+            foreach (var block in Blocks)
+            {
+                hash = hash.Add(block.Fingerprint);
+            }
+
+            foreach (var child in Children)
+            {
+                hash = hash.Add(child.TextFingerprint);
+            }
+
+            return hash.Value;
+        }
+    }
 }

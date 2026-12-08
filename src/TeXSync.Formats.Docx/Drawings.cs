@@ -29,7 +29,7 @@ internal static class Drawings
         public static Extent Of(Shape shape) => new(shape.Width, shape.Height, shape.Floating);
     }
 
-    private static readonly XmlReaderSettings Settings = new()
+    internal static readonly XmlReaderSettings Settings = new()
     {
         ConformanceLevel = ConformanceLevel.Fragment,
         DtdProcessing = DtdProcessing.Prohibit,
@@ -289,6 +289,18 @@ internal static class Drawings
     }
 
     /// <summary>
+    /// Contenido de un <c>w:drawing</c> nuevo para una forma o un grupo (al agrupar o desagrupar):
+    /// <c>wp:inline</c> o <c>wp:anchor</c> con <paramref name="graphic"/> dentro de su <c>a:graphicData</c>.
+    /// </summary>
+    public static string CreateShape(Extent extent, string uri, string graphic, long id, string name)
+    {
+        var inner =
+            $"<wp:docPr id=\"{id}\" name=\"{Escape.Attribute(name)}\"/><wp:cNvGraphicFramePr/>" +
+            $"<a:graphic xmlns:a=\"{DrawingMain}\"><a:graphicData uri=\"{uri}\">{graphic}</a:graphicData></a:graphic>";
+        return Container(extent, "wp:", $" xmlns:wp=\"{WordDrawing}\"", inner, 251659264 + id);
+    }
+
+    /// <summary>
     /// Rehace el contenedor de un dibujo que cambia de ajuste o pasa a flotar o a ir en línea: <c>wp:inline</c>
     /// o <c>wp:anchor</c> nuevo, con la identificación (<c>wp:docPr</c>), los bloqueos y el gráfico originales
     /// (recorte, efectos, texto alternativo, forma) dentro. Lo que rodea al contenedor queda igual.
@@ -435,9 +447,9 @@ internal static class Drawings
         return fragment.IndexOf('>', close) + 1;
     }
 
-    private static int Index(int[] lineStarts, IXmlLineInfo info) => lineStarts[info.LineNumber - 1] + info.LinePosition - 1;
+    internal static int Index(int[] lineStarts, IXmlLineInfo info) => lineStarts[info.LineNumber - 1] + info.LinePosition - 1;
 
-    private static int[] LineStarts(string text)
+    internal static int[] LineStarts(string text)
     {
         var starts = new List<int> { 0 };
         for (var i = 0; i < text.Length; i++)
