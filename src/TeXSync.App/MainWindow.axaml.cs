@@ -94,6 +94,7 @@ public sealed partial class MainWindow : Window
         BuildPictureControls();
         BuildSearchControls();
         BuildTableControls();
+        BuildHeaderFooterControls();
         foreach (var theme in AppTheme.All)
         {
             ThemeButtons.Children.Add(ThemeButton(theme));
@@ -189,6 +190,7 @@ public sealed partial class MainWindow : Window
             SyncParagraphControls(Pages.CurrentParagraphStyle);
             SyncPictureControls();
             SyncTableControls();
+            SyncHeaderFooterControls();
             if (Pages.CurrentFormat is not { } format || Pages.CurrentParagraphStyle is not { } style)
             {
                 return;
@@ -446,6 +448,7 @@ public sealed partial class MainWindow : Window
         SaveAsButton.IsEnabled = true;
         ImageButton.IsEnabled = true;
         TableButton.IsEnabled = true;
+        HeaderButton.IsEnabled = FooterButton.IsEnabled = PageNumberButton.IsEnabled = true;
         EquationButton.IsEnabled = true;
         FillStyleGallery(document.Styles);
         ShowStatus();

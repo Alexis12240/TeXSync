@@ -268,6 +268,13 @@ public sealed class DocumentView : UserControl
 
     public void CloseHeaderFooter() => _editor?.CloseHeaderFooter();
 
+    /// <summary>Número de página centrado arriba o abajo de la página del cursor.</summary>
+    public void AddPageNumber(bool footer)
+    {
+        _editor?.AddPageNumber(footer);
+        RevealCaret();
+    }
+
     public void SetDifferentFirstPage(bool on) => _editor?.SetDifferentFirstPage(on);
 
     public void SetDifferentOddAndEven(bool on) => _editor?.SetDifferentOddAndEven(on);

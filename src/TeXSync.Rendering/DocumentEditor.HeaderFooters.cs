@@ -76,6 +76,12 @@ internal sealed partial class DocumentEditor
             return;
         }
 
+        // Ya en él: no cambia nada (el cursor se queda donde está).
+        if (_story is not null && page == _storyPage && footer == InFooter)
+        {
+            return;
+        }
+
         var shown = footer ? Pages[page].Footer : Pages[page].Header;
         _bodyCaret = _story is null ? Caret : _bodyCaret;
         _lastEdit = null;
@@ -138,6 +144,23 @@ internal sealed partial class DocumentEditor
 
     /// <summary>Inserta el número de página (campo PAGE) en el cursor, como Insertar › Número de página.</summary>
     public void InsertPageNumber() => Edit(null, (document, at) => document.InsertInline(at, new Model.TextRun("1") { Field = "PAGE" }));
+
+    /// <summary>
+    /// Número de página arriba o abajo de la página del cursor, centrado en un párrafo propio, como Número de página ›
+    /// Principio o Final de página.
+    /// </summary>
+    public void AddPageNumber(bool footer)
+    {
+        EditHeaderFooter(_story is null ? CaretBox()?.Page ?? 0 : _storyPage, footer);
+        MoveToDocumentEdge(end: true, extend: false);
+        if (Caret is { } caret && Document.ParagraphAt(caret.Paragraph).PlainText.Length > 0)
+        {
+            Enter();
+        }
+
+        SetAlignment(ParagraphAlignment.Center);
+        InsertPageNumber();
+    }
 
     /// <summary>Elementos editables de una página: los del cuerpo o los del encabezado o pie en edición.</summary>
     private ImmutableArray<Primitive> ItemsOf(int page)

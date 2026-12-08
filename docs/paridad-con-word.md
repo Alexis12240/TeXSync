@@ -16,7 +16,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Imágenes en línea y flotantes, formas, cuadros de texto y grupos | ✅ | |
 | Ecuaciones | ✅ | Se escriben en LaTeX. |
 | Tablas (vista) | ✅ | Estilos, bordes, sombreado, celdas combinadas y alineación vertical. |
-| Encabezados y pies (vista) | ✅ | Con números de página. |
+| Encabezados y pies | ✅ | Se ven con números de página y se editan en la página (ver Insertar). |
 | Columnas de texto | ⬜ | Se ven en una sola columna. |
 | Notas al pie y notas finales | ⬜ | Se conservan pero no se ven. |
 | Comentarios | ⬜ | Se conservan pero no se ven. |
@@ -34,7 +34,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Arrastrar texto seleccionado | ⬜ | |
 | Menú contextual (clic derecho) | ⬜ | Cortar, copiar, pegar, fuente, párrafo y opciones de tabla. |
 | Doble clic para seleccionar una palabra y triple clic para un párrafo | ⬜ | |
-| Buscar y reemplazar | ✅ | Cuerpo, tablas y formas. Faltan comodines y los encabezados. |
+| Buscar y reemplazar | ✅ | Cuerpo, tablas y formas (en un encabezado, mientras se edita). Faltan comodines. |
 | Ortografía (subrayado rojo y sugerencias) | ⬜ | Necesita diccionarios libres (Hunspell, LibreOffice). |
 | Autocorrección (mayúscula inicial, comillas, «-» → «—», listas automáticas) | ⬜ | |
 | Sugerencias de texto mientras se escribe | ⬜ | Word las tiene en Microsoft 365 y dependen de la nube. Opcional. |
@@ -63,8 +63,8 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Función | Estado | Nota |
 | --- | --- | --- |
 | Imagen, salto de página, salto de sección y ecuación | ✅ | |
-| Tabla | ⬜ | En curso. |
-| Encabezado, pie y número de página | ⬜ | En curso. |
+| Tabla | ✅ | Cuadrícula para elegir el tamaño, o filas y columnas a mano. |
+| Encabezado, pie y número de página | ✅ | Doble clic para editarlos, texto, imágenes y tablas; primera página y pares e impares diferentes. Faltan las galerías de diseños y quitar un encabezado. |
 | Formas y cuadro de texto nuevos | ⬜ | Las de un archivo ya se editan, agrupan y mueven. |
 | Vínculo, marcador y referencia cruzada | ⬜ | |
 | Símbolo | ⬜ | |
@@ -78,18 +78,18 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Función | Estado |
 | --- | --- |
 | Escribir y dar formato al texto de las celdas | ✅ |
-| Insertar tabla | ⬜ En curso |
-| Insertar y eliminar filas y columnas | ⬜ En curso |
-| Combinar y dividir celdas | ⬜ En curso |
-| Alineación en la celda (las nueve posiciones) | ⬜ En curso |
-| Sombreado y bordes de celdas | ⬜ En curso |
+| Insertar tabla | ✅ |
+| Insertar y eliminar filas y columnas | ✅ |
+| Combinar y dividir celdas | ✅ |
+| Alineación en la celda (las nueve posiciones) | ✅ |
+| Sombreado y bordes de celdas | ✅ |
 | Estilos de tabla (galería) | ⬜ |
 | Arrastrar el ancho de columnas y el alto de filas | ⬜ |
 | Repetir la fila de encabezado, ordenar y fórmulas | ⬜ |
 
 ## Orden propuesto
 
-1. Tablas y encabezados y pies editables (en curso), y documento nuevo en blanco.
+1. Documento nuevo en blanco (tablas y encabezados y pies ya están).
 2. Menú contextual, pegar con formato y selección con doble y triple clic: es lo primero que se echa de menos.
 3. Ortografía y autocorrección.
 4. Color de fuente, resaltado, tachado, subíndice, superíndice, copiar formato y borrar formato.

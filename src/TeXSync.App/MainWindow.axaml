@@ -362,6 +362,33 @@
             </DockPanel>
             <Rectangle Classes="separator" />
             <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Encabezado y pie de página" />
+              <StackPanel Orientation="Horizontal">
+              <Button x:Name="HeaderButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Encabezado: editar el de la página del cursor (lo crea si no hay)">
+                <StackPanel>
+                  <TextBlock Classes="bigIcon" Text="&#xe25a;" />
+                  <TextBlock Classes="label" Text="Encabezado" />
+                  <TextBlock Classes="chevron" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="FooterButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Pie de página: editar el de la página del cursor (lo crea si no hay)">
+                <StackPanel>
+                  <TextBlock Classes="bigIcon" Text="&#xe258;" />
+                  <TextBlock Classes="label" Text="Pie de página" />
+                  <TextBlock Classes="chevron" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="PageNumberButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Número de página: insertarlo arriba, abajo o en el cursor">
+                <StackPanel>
+                  <TextBlock Classes="bigIcon" Text="&#xe9ef;" />
+                  <TextBlock Classes="label" Text="Número de página" />
+                  <TextBlock Classes="chevron" />
+                </StackPanel>
+              </Button>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Símbolos" />
               <Button x:Name="EquationButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Ecuación: inserta una ecuación escrita en LaTeX (doble clic sobre una ecuación para editarla)">
                 <StackPanel Spacing="2">
@@ -536,6 +563,66 @@
                   </StackPanel>
                 </Button>
               </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </TabItem>
+      <TabItem x:Name="HeaderFooterTab" Header="Encabezado y pie de página" IsVisible="False">
+        <Border Classes="panel">
+          <StackPanel Orientation="Horizontal">
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Insertar" />
+              <StackPanel Orientation="Horizontal">
+              <Button x:Name="StoryPageNumberButton" Classes="ribbon large" ToolTip.Tip="Número de página">
+                <StackPanel>
+                  <TextBlock Classes="bigIcon" Text="&#xe9ef;" />
+                  <TextBlock Classes="label" Text="Número de página" />
+                  <TextBlock Classes="chevron" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="StoryImageButton" Classes="ribbon large" ToolTip.Tip="Insertar una imagen en el cursor">
+                <StackPanel>
+                  <TextBlock Classes="bigIcon" Text="&#xe3f4;" />
+                  <TextBlock Classes="label" Text="Imagen" />
+                </StackPanel>
+              </Button>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Navegación" />
+              <StackPanel Orientation="Horizontal">
+              <Button x:Name="GoToHeaderButton" Classes="ribbon large" ToolTip.Tip="Ir al encabezado de esta página">
+                <StackPanel>
+                  <TextBlock Classes="bigIcon" Text="&#xe25a;" />
+                  <TextBlock Classes="label" Text="Ir al encabezado" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="GoToFooterButton" Classes="ribbon large" ToolTip.Tip="Ir al pie de página de esta página">
+                <StackPanel>
+                  <TextBlock Classes="bigIcon" Text="&#xe258;" />
+                  <TextBlock Classes="label" Text="Ir al pie" />
+                </StackPanel>
+              </Button>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Opciones" />
+              <StackPanel VerticalAlignment="Center" Spacing="2">
+                <CheckBox x:Name="FirstPageBox" FontSize="12" Foreground="{DynamicResource RibbonTextBrush}" Content="Primera página diferente" />
+                <CheckBox x:Name="OddEvenBox" FontSize="12" Foreground="{DynamicResource RibbonTextBrush}" Content="Páginas pares e impares diferentes" />
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Cerrar" />
+              <Button x:Name="CloseHeaderFooterButton" Classes="ribbon large" ToolTip.Tip="Volver al cuerpo del documento (Esc o doble clic en el cuerpo)">
+                <StackPanel>
+                  <TextBlock Classes="bigIcon" Text="&#xe5cd;" />
+                  <TextBlock Classes="label" Text="Cerrar" />
+                </StackPanel>
+              </Button>
             </DockPanel>
           </StackPanel>
         </Border>
