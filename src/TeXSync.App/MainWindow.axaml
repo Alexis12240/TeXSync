@@ -499,6 +499,13 @@
                     <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
+                <Button x:Name="GroupButton" Classes="ribbon large" ToolTip.Tip="Agrupar: une las formas seleccionadas (Mayús + clic) para moverlas juntas">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe65b;" />
+                    <TextBlock Classes="label" Text="Agrupar" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
               </StackPanel>
             </DockPanel>
           </StackPanel>

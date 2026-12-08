@@ -268,4 +268,63 @@ public sealed class ShapeTests
         Assert.Equal(Packages.Load(Package).Blocks.OfType<Paragraph>().First().Inlines.OfType<TextRun>().First().Text,
             Packages.Load(saved).Blocks.OfType<Paragraph>().First().Inlines.OfType<TextRun>().First().Text);
     }
+
+    [Fact]
+    public void The_text_of_a_shape_does_not_count_in_the_paragraph_that_anchors_it()
+    {
+        var document = Packages.Load(Package);
+        var anchor = document.Blocks.OfType<Paragraph>().First(p => p.Inlines.Any(i => i is PreservedInline { Shape: not null }));
+        var line = PageLayout.Paginate(document)[0].Items.OfType<TextPrimitive>().First();
+
+        Assert.Equal("Texto que rodea el cuadro de texto flotante de la izquierda.", anchor.PlainText);
+        Assert.Equal(anchor.PlainText.Length, line.Last);
+    }
+
+    [Fact]
+    public void Shapes_selected_with_shift_are_grouped_moved_and_ungrouped()
+    {
+        var editor = new DocumentEditor(Packages.Load(Package));
+        var drawn = editor.Pages[0].Items.OfType<ShapePrimitive>().ToList();
+        var (arrow, connector) = (drawn[2], drawn[3]);
+
+        editor.Press(0, arrow.Box.Center, extend: false);
+        Assert.False(editor.CanGroup);
+        editor.Press(0, connector.Box.Center, extend: true);
+        Assert.True(editor.CanGroup);
+        Assert.Single(editor.AlsoSelectedBoxes(0));
+
+        editor.Group();
+
+        var group = Assert.IsType<PreservedInline>(editor.CurrentDrawing).Shape!;
+        Assert.Equal(2, group.Children.Length);
+        Assert.True(editor.CanUngroup);
+        var box = editor.SelectedImageBox(0)!.Value;
+        Assert.Equal(arrow.Box.Union(connector.Box), box);
+        Assert.Equal(4, Read(editor.Document).Count);
+
+        // El grupo se mueve entero: su posición (medida desde el párrafo) baja media pulgada.
+        var top = editor.CurrentPlacement!.OffsetY!.Value;
+        editor.Press(0, box.Center, extend: false);
+        editor.Drag(0, box.Center + new Vector(0, 48));
+        editor.Release();
+        Assert.Equal(Length.FromInches(0.5), editor.CurrentPlacement!.OffsetY!.Value - top);
+        var shift = editor.SelectedImageBox(0)!.Value.Y - box.Y;
+
+        var saved = Packages.Save(editor.Document);
+        Assert.Equal(0, Packages.SchemaErrors(saved));
+        var reloaded = Read(Packages.Load(saved));
+        Assert.Equal(4, reloaded.Count);
+        Assert.Contains(reloaded, s => s.Children.Length == 2 && s.Children.Any(c => c.Geometry == ShapeGeometry.RightArrow) && s.Children.Any(c => c.Geometry == ShapeGeometry.Line));
+
+        editor.Ungroup();
+        Assert.Equal(5, Read(editor.Document).Count);
+        var pieces = editor.Pages[0].Items.OfType<ShapePrimitive>().Where(s => s.Items.IsEmpty || s.Items.All(i => i is not ShapePrimitive)).Select(s => s.Box).ToList();
+        Assert.Contains(pieces, b => Math.Abs(b.X - arrow.Box.X) < 1 && Math.Abs(b.Y - (arrow.Box.Y + shift)) < 1);
+        Assert.Contains(pieces, b => Math.Abs(b.X - connector.Box.X) < 1 && Math.Abs(b.Y - (connector.Box.Y + shift)) < 1);
+        Assert.Single(editor.AlsoSelectedBoxes(0));
+        Assert.Equal(0, Packages.SchemaErrors(Packages.Save(editor.Document)));
+
+        editor.Undo();
+        Assert.Equal(4, Read(editor.Document).Count);
+    }
 }

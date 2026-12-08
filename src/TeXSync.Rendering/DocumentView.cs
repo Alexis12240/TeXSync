@@ -199,6 +199,16 @@ public sealed class DocumentView : UserControl
     /// <summary>Ajuste del texto de la imagen o forma seleccionada; <c>null</c> la pone en línea con el texto.</summary>
     public void WrapDrawing(Model.TextWrap? wrap) => _editor?.WrapDrawing(wrap);
 
+    /// <summary>Hay varias formas flotantes seleccionadas (con Mayús y clic) que se pueden agrupar.</summary>
+    public bool CanGroup => _editor?.CanGroup ?? false;
+
+    /// <summary>La forma seleccionada es un grupo que se puede desagrupar.</summary>
+    public bool CanUngroup => _editor?.CanUngroup ?? false;
+
+    public void Group() => _editor?.Group();
+
+    public void Ungroup() => _editor?.Ungroup();
+
     /// <summary>Trae adelante o envía atrás la imagen o forma flotante seleccionada.</summary>
     public void Arrange(Arrangement arrangement) => _editor?.Arrange(arrangement);
 
@@ -739,6 +749,11 @@ internal sealed class PageView : Control
         if (_owner.Editor is not { } current)
         {
             return;
+        }
+
+        foreach (var also in current.AlsoSelectedBoxes(Slot.Index))
+        {
+            context.DrawRectangle(null, ImageOutline, also);
         }
 
         if (current.SelectedImageBox(Slot.Index) is { } image)

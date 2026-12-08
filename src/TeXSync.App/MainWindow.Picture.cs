@@ -42,6 +42,19 @@ public sealed partial class MainWindow
             Item(null, "Traer adelante", null, () => Pages.Arrange(Arrangement.BringForward)),
             Item(null, "Traer al frente", null, () => Pages.Arrange(Arrangement.BringToFront)),
             Item(null, "Traer delante del texto", null, () => Pages.WrapDrawing(TextWrap.InFrontOfText)));
+        var group = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        group.Opening += (_, _) =>
+        {
+            group.Items.Clear();
+            var join = new MenuItem { Header = "Agrupar", IsEnabled = Pages.CanGroup };
+            join.Click += (_, _) => Act(Pages.Group);
+            var split = new MenuItem { Header = "Desagrupar", IsEnabled = Pages.CanUngroup };
+            split.Click += (_, _) => Act(Pages.Ungroup);
+            group.Items.Add(join);
+            group.Items.Add(split);
+        };
+        GroupButton.Flyout = group;
+
         SendBackwardButton.Flyout = Menu(
             Item(null, "Enviar atrás", null, () => Pages.Arrange(Arrangement.SendBackward)),
             Item(null, "Enviar al fondo", null, () => Pages.Arrange(Arrangement.SendToBack)),
@@ -63,5 +76,6 @@ public sealed partial class MainWindow
         }
 
         BringForwardButton.IsEnabled = SendBackwardButton.IsEnabled = Pages.CurrentPlacement is not null;
+        GroupButton.IsEnabled = Pages.CanGroup || Pages.CanUngroup;
     }
 }

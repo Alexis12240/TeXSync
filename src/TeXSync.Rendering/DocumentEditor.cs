@@ -81,7 +81,21 @@ internal sealed class DocumentEditor
     /// <summary>Extremo fijo de la selección; igual al cursor o <c>null</c> si no hay selección.</summary>
     public TextPosition? Anchor { get; private set; }
 
-    public ImageSelection? SelectedImage { get; private set; }
+    public ImageSelection? SelectedImage
+    {
+        get;
+        private set
+        {
+            field = value;
+            _alsoSelected.Clear();
+        }
+    }
+
+    /// <summary>Formas que se añadieron a la selección con Mayús y clic, además de <see cref="SelectedImage"/>.</summary>
+    private readonly List<ImageSelection> _alsoSelected = [];
+
+    /// <summary>Imágenes y formas seleccionadas: la primera y las añadidas con Mayús y clic.</summary>
+    public IReadOnlyList<ImageSelection> SelectedDrawings => SelectedImage is { } first ? [first, .. _alsoSelected] : [];
 
     /// <summary>Imagen o forma seleccionada; <c>null</c> si no hay ninguna.</summary>
     public Inline? CurrentDrawing => SelectedImage is { } s && Document.ParagraphAt(s.Paragraph).Inlines.ElementAtOrDefault(s.Inline) is { } inline && IsDrawing(inline) ? inline : null;
@@ -553,6 +567,20 @@ internal sealed class DocumentEditor
     /// <summary>Clic en una página: selecciona una imagen o coloca el cursor (con Mayús, extiende la selección).</summary>
     public ImageHandle? Press(int page, Point point, bool extend)
     {
+        // Con Mayús, una forma más se añade a la selección (o se quita), para agruparlas.
+        if (extend && SelectedImage is { } selected && HitImage(page, point) is ({ } other, var with))
+        {
+            var added = new ImageSelection(new BlockPath(other.Path), other.Inline);
+            if (added != selected && !_alsoSelected.Remove(added))
+            {
+                _alsoSelected.Add(added);
+            }
+
+            _drag = null;
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
+            return with;
+        }
+
         if (!extend && HitImage(page, point) is ({ } image, var handle))
         {
             SelectedImage = new ImageSelection(new BlockPath(image.Path), image.Inline);
@@ -642,6 +670,12 @@ internal sealed class DocumentEditor
             }
         }
     }
+
+    /// <summary>Cajas de las formas añadidas a la selección en una página (sin asas).</summary>
+    public IEnumerable<Rect> AlsoSelectedBoxes(int page) =>
+        page < Pages.Length
+            ? Pages[page].Items.OfType<IDrawn>().Where(i => _alsoSelected.Exists(s => s.Inline == i.Inline && i.Path.AsSpan().SequenceEqual(s.Paragraph.Steps.AsSpan()))).Select(i => i.Box)
+            : [];
 
     /// <summary>Caja de la imagen seleccionada en una página, si está en ella.</summary>
     public Rect? SelectedImageBox(int page)
@@ -877,6 +911,145 @@ internal sealed class DocumentEditor
         }
 
         Commit(null, document, Caret, Anchor, selected);
+    }
+
+    /// <summary>Hay dos o más formas flotantes seleccionadas en la misma página: se pueden agrupar.</summary>
+    public bool CanGroup => GroupParts() is not null;
+
+    /// <summary>La forma seleccionada es un grupo flotante: se puede desagrupar.</summary>
+    public bool CanUngroup => CurrentDrawing is PreservedInline { Shape: { Floating: not null, Children.Length: > 0 } };
+
+    /// <summary>
+    /// Agrupa las formas seleccionadas, como Agrupar de Word: un grupo que ocupa la caja que las contiene, anclado
+    /// donde la primera seleccionada, con su ajuste y encima de todas. Las formas de un grupo seleccionado pasan al
+    /// nuevo (no se anidan).
+    /// </summary>
+    public void Group()
+    {
+        if (GroupParts() is not { } parts)
+        {
+            return;
+        }
+
+        var bounds = parts.Select(p => p.Placed.Box).Aggregate((a, b) => a.Union(b));
+        var first = parts[0];
+        var children = ImmutableArray.CreateBuilder<Shape>();
+        foreach (var (_, shape, placed) in parts.OrderBy(p => p.Shape.Floating!.Order))
+        {
+            var (x, y) = (ToLength(placed.Box.X - bounds.X), ToLength(placed.Box.Y - bounds.Y));
+            if (shape.Children.IsEmpty)
+            {
+                children.Add(shape with { Floating = null, X = x, Y = y });
+            }
+            else
+            {
+                children.AddRange(shape.Children.Select(c => c with { X = c.X + x, Y = c.Y + y }));
+            }
+        }
+
+        var group = new Shape(ToLength(bounds.Width), ToLength(bounds.Height), [])
+        {
+            Children = children.ToImmutable(),
+            Line = null,
+            Fill = null,
+            Floating = first.Shape.Floating! with
+            {
+                OffsetX = ToLength(bounds.X - first.Placed.Frame.X),
+                AlignX = PositionAlignment.None,
+                OffsetY = ToLength(bounds.Y - first.Placed.Frame.Y),
+                AlignY = PositionAlignment.None,
+                Order = parts.Max(p => p.Shape.Floating!.Order),
+            },
+        };
+
+        // Se quitan las demás de atrás hacia delante, para que no se muevan los índices de las que faltan.
+        var document = Document;
+        var anchor = first.Selection;
+        foreach (var (selection, _, _) in parts.Skip(1).OrderByDescending(p => p.Selection.Paragraph).ThenByDescending(p => p.Selection.Inline))
+        {
+            var paragraph = document.ParagraphAt(selection.Paragraph);
+            document = document.ReplaceAt(selection.Paragraph, paragraph with { Inlines = paragraph.Inlines.RemoveAt(selection.Inline) });
+            if (selection.Paragraph == anchor.Paragraph && selection.Inline < anchor.Inline)
+            {
+                anchor = anchor with { Inline = anchor.Inline - 1 };
+            }
+        }
+
+        var target = document.ParagraphAt(anchor.Paragraph);
+        var made = new PreservedInline("r:drawing", string.Empty) { Shape = group };
+        Commit(null, document.ReplaceAt(anchor.Paragraph, target.ReplaceInline(anchor.Inline, made)), Caret, null, anchor);
+    }
+
+    /// <summary>
+    /// Deshace el grupo seleccionado: cada una de sus formas queda flotando en su sitio, con el ajuste del grupo y
+    /// en el mismo orden de apilado, ancladas al mismo párrafo. Quedan seleccionadas.
+    /// </summary>
+    public void Ungroup()
+    {
+        if (!CanUngroup || SelectedImage is not { } selected || Placed(selected) is not (_, { } placed))
+        {
+            return;
+        }
+
+        var group = ((PreservedInline)CurrentDrawing!).Shape!;
+        var floating = group.Floating!;
+        var pieces = group.Children.Select((child, k) => (Inline)new PreservedInline("r:drawing", string.Empty)
+        {
+            Shape = child with
+            {
+                X = default,
+                Y = default,
+                Floating = floating with
+                {
+                    OffsetX = ToLength(placed.Box.X - placed.Frame.X) + child.X,
+                    AlignX = PositionAlignment.None,
+                    OffsetY = ToLength(placed.Box.Y - placed.Frame.Y) + child.Y,
+                    AlignY = PositionAlignment.None,
+                    Order = floating.Order + k,
+                },
+            },
+        }).ToList();
+
+        // Las que estaban por encima del grupo suben para dejar sitio a las piezas, que conservan su orden relativo.
+        var document = Document;
+        foreach (var (path, inline, placement) in Floating().ToList())
+        {
+            if (placement.Order > floating.Order && (path != selected.Paragraph || inline != selected.Inline))
+            {
+                var paragraph = document.ParagraphAt(path);
+                var drawing = paragraph.Inlines[inline];
+                document = document.ReplaceAt(path, paragraph.ReplaceInline(inline, Placing(drawing, placement with { Order = placement.Order + pieces.Count })));
+            }
+        }
+
+        var target = document.ParagraphAt(selected.Paragraph);
+        var inlines = target.Inlines.RemoveAt(selected.Inline).InsertRange(selected.Inline, pieces);
+        Commit(null, document.ReplaceAt(selected.Paragraph, target with { Inlines = inlines }), Caret, null, selected);
+        _alsoSelected.AddRange(Enumerable.Range(1, pieces.Count - 1).Select(k => selected with { Inline = selected.Inline + k }));
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Formas seleccionadas que se pueden agrupar (flotantes, de un archivo de Word y en la misma página), la
+    /// primera seleccionada delante; <c>null</c> si no hay al menos dos.
+    /// </summary>
+    private List<(ImageSelection Selection, Shape Shape, IDrawn Placed)>? GroupParts()
+    {
+        var parts = new List<(ImageSelection, Shape, IDrawn)>();
+        var page = -1;
+        foreach (var selection in SelectedDrawings)
+        {
+            if (Document.ParagraphAt(selection.Paragraph).Inlines.ElementAtOrDefault(selection.Inline) is not PreservedInline { Shape: { Floating: not null } shape }
+                || Placed(selection) is not (var at, { } placed) || (page >= 0 && at != page))
+            {
+                return null;
+            }
+
+            page = at;
+            parts.Add((selection, shape, placed));
+        }
+
+        return parts.Count >= 2 ? parts : null;
     }
 
     /// <summary>Imágenes y formas flotantes del documento, también en tablas y cuadros, con su colocación.</summary>

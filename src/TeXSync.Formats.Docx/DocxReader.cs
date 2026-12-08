@@ -718,7 +718,8 @@ internal sealed class DocxReader
 
         var drawn = shape is { } shapeRange && otherKinds.Count == 1 ? ReadShape(shapeRange, shapeScope!) : null;
         var preserved = Register(
-            new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), text.ToString()) { Wrapper = wrapper, Shape = drawn },
+            // El texto de una forma es una historia aparte (sus párrafos), no texto del párrafo que la ancla.
+            new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), drawn is null ? text.ToString() : string.Empty) { Wrapper = wrapper, Shape = drawn },
             drawn is null ? fragment : fragment with { Inner = shape, Snapshot = drawn, Scope = shapeScope });
         if (fieldChar is not null || instruction is not null)
         {
