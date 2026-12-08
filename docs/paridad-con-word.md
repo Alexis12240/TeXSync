@@ -1,0 +1,98 @@
+# Paridad con Word: qué hay y qué falta
+
+Inventario del editor de Word de TeXSync frente a Word de escritorio, ordenado por lo que más se nota al cambiar
+de uno a otro. Complementa la [referencia de la cinta](referencia-cinta-word.md), que detalla cada control.
+
+Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
+
+## Abrir, ver y guardar
+
+| Función | Estado | Nota |
+| --- | --- | --- |
+| Abrir y guardar `.docx` sin perder nada | ✅ | Lo que no se edita se conserva byte a byte. |
+| Documento nuevo en blanco (Archivo › Nuevo) | ⬜ | Hoy solo se editan documentos que ya existen. |
+| Páginas, márgenes, secciones, orientación y tamaño | ✅ | |
+| Estilos, listas, tabulaciones, sangrías e interlineado | ✅ | |
+| Imágenes en línea y flotantes, formas, cuadros de texto y grupos | ✅ | |
+| Ecuaciones | ✅ | Se escriben en LaTeX. |
+| Tablas (vista) | ✅ | Estilos, bordes, sombreado, celdas combinadas y alineación vertical. |
+| Encabezados y pies (vista) | ✅ | Con números de página. |
+| Columnas de texto | ⬜ | Se ven en una sola columna. |
+| Notas al pie y notas finales | ⬜ | Se conservan pero no se ven. |
+| Comentarios | ⬜ | Se conservan pero no se ven. |
+| Control de cambios | 🟡 | Se ven; falta aceptar, rechazar y registrar los cambios nuevos. |
+| Exportar a PDF e imprimir | ⬜ | |
+| Documentos recientes y autoguardado | ⬜ | |
+
+## Escribir y editar
+
+| Función | Estado | Nota |
+| --- | --- | --- |
+| Escribir, borrar, seleccionar, deshacer y rehacer | ✅ | |
+| Cortar, copiar y pegar texto | ✅ | Solo texto; el formato no viaja por el portapapeles. |
+| Pegar con formato, desde Word o desde la web (RTF/HTML) | ⬜ | Muy notorio al pasar de Word. |
+| Arrastrar texto seleccionado | ⬜ | |
+| Menú contextual (clic derecho) | ⬜ | Cortar, copiar, pegar, fuente, párrafo y opciones de tabla. |
+| Doble clic para seleccionar una palabra y triple clic para un párrafo | ⬜ | |
+| Buscar y reemplazar | ✅ | Cuerpo, tablas y formas. Faltan comodines y los encabezados. |
+| Ortografía (subrayado rojo y sugerencias) | ⬜ | Necesita diccionarios libres (Hunspell, LibreOffice). |
+| Autocorrección (mayúscula inicial, comillas, «-» → «—», listas automáticas) | ⬜ | |
+| Sugerencias de texto mientras se escribe | ⬜ | Word las tiene en Microsoft 365 y dependen de la nube. Opcional. |
+| Contar palabras | ✅ | En la barra de estado. |
+
+## Formato
+
+| Función | Estado | Nota |
+| --- | --- | --- |
+| Fuente, tamaño, negrita, cursiva y subrayado | ✅ | |
+| Color de fuente y resaltado | ⬜ | El modelo ya guarda el color; falta la paleta. |
+| Tachado, subíndice, superíndice y versalitas | ⬜ | |
+| Tipos de subrayado | ⬜ | |
+| Copiar formato (brocha) y borrar formato | ⬜ | |
+| Cambiar mayúsculas y minúsculas | ⬜ | |
+| Cuadro Fuente | ⬜ | |
+| Alineación, sangrías, espaciado e interlineado, cuadro Párrafo | ✅ | |
+| Viñetas y numeración | ✅ | Falta elegir el símbolo y el formato de número. |
+| Sombreado y bordes de párrafo | ⬜ | |
+| Galería de estilos | ✅ | Falta crear y modificar estilos. |
+| Regla con sangrías y tabulaciones | ⬜ | |
+| Mostrar marcas de formato (¶) | ⬜ | |
+
+## Insertar
+
+| Función | Estado | Nota |
+| --- | --- | --- |
+| Imagen, salto de página, salto de sección y ecuación | ✅ | |
+| Tabla | ⬜ | En curso. |
+| Encabezado, pie y número de página | ⬜ | En curso. |
+| Formas y cuadro de texto nuevos | ⬜ | Las de un archivo ya se editan, agrupan y mueven. |
+| Vínculo, marcador y referencia cruzada | ⬜ | |
+| Símbolo | ⬜ | |
+| Comentario | ⬜ | |
+| Nota al pie | ⬜ | |
+| Tabla de contenido | ⬜ | |
+| Fecha y hora, letra capital, WordArt, SmartArt y gráficos | ⬜ | |
+
+## Tablas
+
+| Función | Estado |
+| --- | --- |
+| Escribir y dar formato al texto de las celdas | ✅ |
+| Insertar tabla | ⬜ En curso |
+| Insertar y eliminar filas y columnas | ⬜ En curso |
+| Combinar y dividir celdas | ⬜ En curso |
+| Alineación en la celda (las nueve posiciones) | ⬜ En curso |
+| Sombreado y bordes de celdas | ⬜ En curso |
+| Estilos de tabla (galería) | ⬜ |
+| Arrastrar el ancho de columnas y el alto de filas | ⬜ |
+| Repetir la fila de encabezado, ordenar y fórmulas | ⬜ |
+
+## Orden propuesto
+
+1. Tablas y encabezados y pies editables (en curso), y documento nuevo en blanco.
+2. Menú contextual, pegar con formato y selección con doble y triple clic: es lo primero que se echa de menos.
+3. Ortografía y autocorrección.
+4. Color de fuente, resaltado, tachado, subíndice, superíndice, copiar formato y borrar formato.
+5. Exportar a PDF e imprimir.
+6. Vínculos, comentarios, notas al pie y tabla de contenido.
+7. Columnas, regla, marcas de formato y control de cambios completo.
