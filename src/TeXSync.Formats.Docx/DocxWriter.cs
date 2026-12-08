@@ -618,7 +618,36 @@ internal sealed class DocxWriter
             }
         }
 
-        WriteDrawing(origin, fragment, drawing, Drawings.Extent.Of(before), Drawings.Extent.Of(after), xml => Shapes.ReplaceText(xml, fragment.Scope!, texts));
+        WriteDrawing(origin, fragment, drawing, Drawings.Extent.Of(before), Drawings.Extent.Of(after), xml => WithFallback(Shapes.ReplaceText(xml, fragment.Scope!, texts), fragment.Scope!, after));
+    }
+
+    /// <summary>
+    /// Vuelve a poner la copia VML (<c>mc:Fallback</c>) de una forma editada que va en un <c>mc:AlternateContent</c>,
+    /// hecha de la forma ya cambiada: la vieja se quitó al reescribir el dibujo.
+    /// </summary>
+    private static string WithFallback(string xml, Namespaces scope, Shape shape)
+    {
+        XElement root;
+        try
+        {
+            root = XElement.Parse(scope.Inject(xml));
+        }
+        catch (System.Xml.XmlException)
+        {
+            return xml;
+        }
+
+        XNamespace mc = MarkupCompatibility;
+        if (root.Name != mc + "AlternateContent" || root.Element(mc + "Fallback") is not null
+            || root.Descendants(XName.Get("graphicData", "http://schemas.openxmlformats.org/drawingml/2006/main")).FirstOrDefault()?.Elements().FirstOrDefault() is not { } graphic)
+        {
+            return xml;
+        }
+
+        var close = xml.LastIndexOf("</", StringComparison.Ordinal);
+        var name = xml[(close + 2)..xml.IndexOf('>', close)].Trim();
+        var prefix = name.Contains(':', StringComparison.Ordinal) ? name[..(name.IndexOf(':', StringComparison.Ordinal) + 1)] : string.Empty;
+        return string.Concat(xml.AsSpan(0, close), $"<{prefix}Fallback>{Vml.Pict(shape, graphic)}</{prefix}Fallback>", xml.AsSpan(close));
     }
 
     /// <summary>
@@ -640,10 +669,12 @@ internal sealed class DocxWriter
             return;
         }
 
+        // La copia VML, para los lectores que no conocen las formas de Word 2010.
         var requires = group ? "wpg" : "wps";
+        var fallback = Vml.Pict(shape, XElement.Parse(graphic));
         _out.Write(
             $"<{Tag("r")}><mc:AlternateContent xmlns:mc=\"{MarkupCompatibility}\"><mc:Choice xmlns:{requires}=\"{uri}\" Requires=\"{requires}\">" +
-            $"<{Tag("drawing")}>{drawing}</{Tag("drawing")}></mc:Choice></mc:AlternateContent></{Tag("r")}>");
+            $"<{Tag("drawing")}>{drawing}</{Tag("drawing")}></mc:Choice><mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent></{Tag("r")}>");
     }
 
     /// <summary>Contenido nuevo del cuadro de texto de una forma; <c>null</c> si su texto no cambió desde que se importó.</summary>

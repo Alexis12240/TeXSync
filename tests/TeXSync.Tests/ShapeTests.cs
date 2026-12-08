@@ -101,8 +101,12 @@ public sealed class ShapeTests
         var saved = Packages.Save(edited);
         Assert.Equal(0, Packages.SchemaErrors(saved));
         var xml = Packages.DocumentXml(saved);
-        // Las formas editadas pierden su copia VML; la que no cambia (la flecha) la conserva.
-        Assert.Equal(Packages.DocumentXml(Package).Split("<mc:Fallback>").Length - 3, xml.Split("<mc:Fallback>").Length);
+        // Las formas editadas rehacen su copia VML con los cambios; la que no cambia (la flecha) conserva la suya.
+        Assert.Equal(Packages.DocumentXml(Package).Split("<mc:Fallback>").Length, xml.Split("<mc:Fallback>").Length);
+        Assert.Contains("margin-left:216pt;", xml, StringComparison.Ordinal);
+        Assert.Contains("width:180pt;", xml, StringComparison.Ordinal);
+        Assert.Contains("<w10:wrap type=\"topAndBottom\"/>", xml, StringComparison.Ordinal);
+        Assert.Contains("<v:textbox", xml, StringComparison.Ordinal);
         var shapes = Read(Packages.Load(saved));
 
         Assert.Equal(Length.FromInches(3), shapes[0].Floating!.OffsetX);
@@ -368,6 +372,11 @@ public sealed class ShapeTests
         var saved = Packages.Save(editor.Document);
         Assert.Equal(0, Packages.SchemaErrors(saved));
         var reloaded = Packages.Load(saved);
+
+        // Con su copia VML para Word 2007: el grupo dentro del grupo y la imagen con su relación.
+        var vml = Packages.DocumentXml(saved);
+        Assert.Equal(2, vml.Split("<v:group ").Length - 1);
+        Assert.Matches(@"<v:imagedata r:id=""rId\w+""", vml);
         var group = Read(reloaded).Single(s => s.Children.Length == 2 && s.Children.Any(c => !c.Children.IsEmpty));
         var picture = group.Leaves().Single(l => l.Picture is not null);
         Assert.NotNull(reloaded.Resources.Find(picture.Picture!));

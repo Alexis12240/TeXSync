@@ -161,7 +161,7 @@ internal static class Drawings
     /// (<c>w:drawing</c> o <c>mc:AlternateContent</c>). Solo cambian los números de <c>wp:extent</c>, el
     /// <c>a:xfrm/a:ext</c> del objeto de primer nivel, <c>wp:posOffset</c>/<c>wp:align</c> y <c>relativeHeight</c>;
     /// el resto del texto queda idéntico. La alternativa VML de una forma (<c>mc:Fallback</c>, para Word 2007)
-    /// se quita: repetiría la forma sin los cambios, y los lectores actuales usan la primera opción. Si cambia el ajuste del
+    /// se quita: repetiría la forma sin los cambios (quien escribe la forma la rehace con ellos). Si cambia el ajuste del
     /// texto, los marcos o si pasa a flotar o a ir en línea, se rehace el contenedor (<see cref="Rewrap"/>).
     /// </summary>
     public static string Patch(string fragment, Namespaces scope, Extent before, Extent after)
