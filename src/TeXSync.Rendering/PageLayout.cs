@@ -545,7 +545,7 @@ internal sealed class PageLayout
     }
 
     /// <summary>Colocación de un objeto flotante (imagen o forma); <c>null</c> si va en línea.</summary>
-    private static FloatingPlacement? PlacementOf(Inline inline) => inline switch
+    internal static FloatingPlacement? PlacementOf(Inline inline) => inline switch
     {
         Image image => image.Floating,
         PreservedInline { Shape: { } shape } => shape.Floating,
@@ -633,7 +633,7 @@ internal sealed class PageLayout
                     floating.Add(new Floating(preserved, i, []));
                     break;
                 case PreservedInline { Shape: { } shape } preserved:
-                    AppendShape(text, shape, preserved.Text.Length);
+                    AppendShape(text, shape, i, preserved.Text.Length);
                     break;
                 case PreservedInline preserved:
                     text.Append(preserved.Text, default, preserved.Kind);
@@ -689,8 +689,8 @@ internal sealed class PageLayout
     /// Forma o cuadro de texto en línea: ocupa en la línea su tamaño, como una imagen, y dentro se maquetan sus
     /// párrafos con su margen interior. Lo que no cabe en su alto queda recortado, como en Word.
     /// </summary>
-    private void AppendShape(TextBuilder text, Shape shape, int length) =>
-        text.AppendObject(length, new Size(Units.Dip(shape.Width), Units.Dip(shape.Height)), frame => Draw(shape, frame));
+    private void AppendShape(TextBuilder text, Shape shape, int inline, int length) =>
+        text.AppendObject(length, new Size(Units.Dip(shape.Width), Units.Dip(shape.Height)), frame => Draw(shape, frame) with { Inline = inline });
 
     /// <summary>
     /// Forma maquetada dentro de <paramref name="frame"/>: su contorno, su texto con el margen interior (arriba, en

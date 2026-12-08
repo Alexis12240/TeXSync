@@ -471,6 +471,10 @@ internal sealed class DocxWriter
             case Image image:
                 WriteImage(image);
                 break;
+            case PreservedInline { Shape: { } shape, Origin: { } origin } when FragmentOf(origin) is { Inner: { } drawing, Snapshot: Shape before } fragment:
+                // Forma movida, redimensionada o con otro ajuste u orden: se reescriben solo esas medidas.
+                WriteDrawing(origin, fragment, drawing, Drawings.Extent.Of(before), Drawings.Extent.Of(shape));
+                break;
             case PreservedInline preserved:
                 WriteCopy(preserved, "elemento conservado");
                 break;
@@ -510,7 +514,17 @@ internal sealed class DocxWriter
             return;
         }
 
-        var patched = Drawings.Patch(_source.Slice(drawing).ToString(), fragment.Scope!, before, image);
+        if (before.ResourceId != image.ResourceId)
+        {
+            throw new NotSupportedException("Cambiar la imagen de origen aún no se admite; solo su tamaño y posición.");
+        }
+
+        WriteDrawing(origin, fragment, drawing, Drawings.Extent.Of(before), Drawings.Extent.Of(image));
+    }
+
+    private void WriteDrawing(Origin origin, Fragment fragment, Range drawing, Drawings.Extent before, Drawings.Extent after)
+    {
+        var patched = Drawings.Patch(_source.Slice(drawing).ToString(), fragment.Scope!, before, after);
         WriteSpan(_written.Add(origin.Key) ? fragment.Whole : fragment.Open.Start..fragment.Whole.End, (drawing, patched));
     }
 

@@ -25,14 +25,7 @@ public sealed record Image(string ResourceId, Length Width, Length Height, Float
                     .Add(BitConverter.DoubleToUInt64Bits(c.Right)).Add(BitConverter.DoubleToUInt64Bits(c.Bottom));
             }
 
-            if (Floating is { } f)
-            {
-                hash = hash.Add((ulong)f.HorizontalFrame).Add(f.OffsetX is { } x ? (ulong)x.Emu : ulong.MaxValue).Add((ulong)f.AlignX)
-                    .Add((ulong)f.VerticalFrame).Add(f.OffsetY is { } y ? (ulong)y.Emu : ulong.MaxValue).Add((ulong)f.AlignY)
-                    .Add((ulong)f.Wrap).Add((ulong)f.Order);
-            }
-
-            return hash.Value;
+            return FloatingPlacement.Add(hash, Floating).Value;
         }
     }
 }
@@ -99,4 +92,11 @@ public sealed record FloatingPlacement(
     /// Los que van detrás del texto se apilan entre sí con el mismo número.
     /// </summary>
     public long Order { get; init; }
+
+    /// <summary>Añade la colocación (o su ausencia) a la huella de quien la lleva.</summary>
+    internal static Fnv64 Add(Fnv64 hash, FloatingPlacement? placement) => placement is not { } f
+        ? hash.Add(ulong.MaxValue)
+        : hash.Add((ulong)f.HorizontalFrame).Add(f.OffsetX is { } x ? (ulong)x.Emu : ulong.MaxValue).Add((ulong)f.AlignX)
+            .Add((ulong)f.VerticalFrame).Add(f.OffsetY is { } y ? (ulong)y.Emu : ulong.MaxValue).Add((ulong)f.AlignY)
+            .Add((ulong)f.Wrap).Add((ulong)f.Order);
 }

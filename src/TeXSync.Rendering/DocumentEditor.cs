@@ -5,7 +5,7 @@ using Image = TeXSync.Model.Image;
 
 namespace TeXSync.Rendering;
 
-/// <summary>Imagen seleccionada: el párrafo que la contiene y su índice entre los elementos en línea.</summary>
+/// <summary>Imagen o forma seleccionada: el párrafo que la contiene y su índice entre los elementos en línea.</summary>
 internal sealed record ImageSelection(BlockPath Paragraph, int Inline);
 
 /// <summary>Asa de una imagen seleccionada: el cuerpo (mover) o una esquina (redimensionar).</summary>
@@ -44,7 +44,7 @@ internal sealed class DocumentEditor
     private readonly Stack<State> _redo = new();
     private Dictionary<BlockPath, List<(int Page, TextPrimitive Line)>>? _lines;
     private string? _lastEdit;
-    private (State Start, ImagePrimitive Image, ImageHandle Handle, Point From)? _drag;
+    private (State Start, IDrawn Image, ImageHandle Handle, Point From)? _drag;
 
     /// <summary>Lo que se guarda en el historial: el documento y dónde estaba el cursor.</summary>
     private sealed record State(Document Document, TextPosition? Caret, TextPosition? Anchor, ImageSelection? Image);
@@ -83,8 +83,11 @@ internal sealed class DocumentEditor
 
     public ImageSelection? SelectedImage { get; private set; }
 
-    /// <summary>Imagen seleccionada, para mostrar su ajuste; <c>null</c> si no hay ninguna.</summary>
-    public Image? CurrentImage => SelectedImage is { } s && Document.ParagraphAt(s.Paragraph).Inlines.ElementAtOrDefault(s.Inline) is Image image ? image : null;
+    /// <summary>Imagen o forma seleccionada; <c>null</c> si no hay ninguna.</summary>
+    public Inline? CurrentDrawing => SelectedImage is { } s && Document.ParagraphAt(s.Paragraph).Inlines.ElementAtOrDefault(s.Inline) is { } inline && IsDrawing(inline) ? inline : null;
+
+    /// <summary>Colocación de la imagen o forma seleccionada; <c>null</c> si va en línea con el texto o no hay ninguna.</summary>
+    public FloatingPlacement? CurrentPlacement => CurrentDrawing is { } drawing ? PageLayout.PlacementOf(drawing) : null;
 
     public bool CanUndo => _undo.Count > 0;
 
@@ -637,7 +640,7 @@ internal sealed class DocumentEditor
             return null;
         }
 
-        return Pages[page].Items.OfType<ImagePrimitive>()
+        return Pages[page].Items.OfType<IDrawn>()
             .FirstOrDefault(i => i.Inline == selected.Inline && i.Path.AsSpan().SequenceEqual(selected.Paragraph.Steps.AsSpan()))?.Box;
     }
 
@@ -779,21 +782,21 @@ internal sealed class DocumentEditor
     }
 
     /// <summary>
-    /// Ajuste del texto de la imagen seleccionada; <c>null</c> la pone en línea con el texto. Una imagen en línea
-    /// que pasa a flotar se queda donde estaba: medida desde la columna y desde su párrafo, encima de las demás.
+    /// Ajuste del texto de la imagen o forma seleccionada; <c>null</c> la pone en línea con el texto. Un objeto en
+    /// línea que pasa a flotar se queda donde estaba: medido desde la columna y desde su párrafo, encima de los demás.
     /// </summary>
-    public void WrapImage(TextWrap? wrap)
+    public void WrapDrawing(TextWrap? wrap)
     {
-        if (SelectedImage is not { } selected || Placed(selected) is not (var page, { } placed))
+        if (SelectedImage is not { } selected || CurrentDrawing is not { } drawing || Placed(selected) is not (var page, { } placed))
         {
             return;
         }
 
-        var image = placed.Source;
+        var placement = PageLayout.PlacementOf(drawing);
         FloatingPlacement? floating = null;
         if (wrap is { } mode)
         {
-            if (image.Floating is { } current)
+            if (placement is { } current)
             {
                 floating = current with { Wrap = mode };
             }
@@ -810,22 +813,22 @@ internal sealed class DocumentEditor
             }
         }
 
-        if (floating == image.Floating)
+        if (floating == placement)
         {
             return;
         }
 
         var paragraph = Document.ParagraphAt(selected.Paragraph);
-        Commit(null, Document.ReplaceAt(selected.Paragraph, paragraph.ReplaceInline(selected.Inline, image with { Floating = floating })), Caret, Anchor, selected);
+        Commit(null, Document.ReplaceAt(selected.Paragraph, paragraph.ReplaceInline(selected.Inline, Placing(drawing, floating))), Caret, Anchor, selected);
     }
 
     /// <summary>
-    /// Cambia el orden de apilado de la imagen flotante seleccionada: adelante o atrás un puesto (se cambia con la
+    /// Cambia el orden de apilado de la imagen o forma flotante seleccionada: adelante o atrás un puesto (se cambia con la
     /// vecina) o del todo, por encima o por debajo de todas las del documento.
     /// </summary>
     public void Arrange(Arrangement arrangement)
     {
-        if (CurrentImage is not { Floating: { } mine } || SelectedImage is not { } selected)
+        if (CurrentPlacement is not { } mine || SelectedImage is not { } selected)
         {
             return;
         }
@@ -835,8 +838,8 @@ internal sealed class DocumentEditor
         void SetOrder(BlockPath path, int inline, long order)
         {
             var paragraph = document.ParagraphAt(path);
-            var image = (Image)paragraph.Inlines[inline];
-            document = document.ReplaceAt(path, paragraph.ReplaceInline(inline, image with { Floating = image.Floating! with { Order = order } }));
+            var drawing = paragraph.Inlines[inline];
+            document = document.ReplaceAt(path, paragraph.ReplaceInline(inline, Placing(drawing, PageLayout.PlacementOf(drawing)! with { Order = order })));
         }
 
         var forward = arrangement == Arrangement.BringForward;
@@ -865,7 +868,7 @@ internal sealed class DocumentEditor
         Commit(null, document, Caret, Anchor, selected);
     }
 
-    /// <summary>Imágenes flotantes del documento, también en tablas y cuadros, con su colocación.</summary>
+    /// <summary>Imágenes y formas flotantes del documento, también en tablas y cuadros, con su colocación.</summary>
     private IEnumerable<(BlockPath Path, int Inline, FloatingPlacement Placement)> Floating()
     {
         foreach (var path in Document.Paragraphs())
@@ -873,7 +876,7 @@ internal sealed class DocumentEditor
             var inlines = Document.ParagraphAt(path).Inlines;
             for (var i = 0; i < inlines.Length; i++)
             {
-                if (inlines[i] is Image { Floating: { } floating })
+                if (PageLayout.PlacementOf(inlines[i]) is { } floating)
                 {
                     yield return (path, i, floating);
                 }
@@ -881,12 +884,12 @@ internal sealed class DocumentEditor
         }
     }
 
-    /// <summary>Página y figura de una imagen en la maquetación actual.</summary>
-    private (int Page, ImagePrimitive? Image) Placed(ImageSelection selection)
+    /// <summary>Página y figura de una imagen o forma en la maquetación actual.</summary>
+    private (int Page, IDrawn? Image) Placed(ImageSelection selection)
     {
         for (var page = 0; page < Pages.Length; page++)
         {
-            var image = Pages[page].Items.OfType<ImagePrimitive>()
+            var image = Pages[page].Items.OfType<IDrawn>()
                 .FirstOrDefault(i => i.Inline == selection.Inline && i.Path.AsSpan().SequenceEqual(selection.Paragraph.Steps.AsSpan()));
             if (image is not null)
             {
@@ -898,48 +901,56 @@ internal sealed class DocumentEditor
     }
 
     /// <summary>Vista previa del arrastre: aplica el cambio al documento de partida sin tocar el historial.</summary>
-    private void DragImage(State start, ImagePrimitive image, ImageHandle handle, Vector delta)
+    private void DragImage(State start, IDrawn image, ImageHandle handle, Vector delta)
     {
-        var source = image.Source;
+        var path = new BlockPath(image.Path);
+        var paragraph = start.Document.ParagraphAt(path);
+        var source = paragraph.Inlines[image.Inline];
+        var placement = PageLayout.PlacementOf(source);
         var box = image.Box;
         Rect target;
         if (handle == ImageHandle.Body)
         {
-            if (source.Floating is null)
+            if (placement is null)
             {
-                return; // Una imagen en línea se mueve con el texto, no con el ratón.
+                return; // Un objeto en línea se mueve con el texto, no con el ratón.
             }
 
             target = box.Translate(delta);
         }
         else
         {
-            // Las esquinas mantienen la proporción, como en Word; la esquina opuesta queda fija.
+            // La esquina opuesta queda fija. Las de una imagen mantienen la proporción, como en Word; las de una
+            // forma la cambian libremente (una línea puede no tener alto o ancho).
             var sx = handle is ImageHandle.TopLeft or ImageHandle.BottomLeft ? -1 : 1;
             var sy = handle is ImageHandle.TopLeft or ImageHandle.TopRight ? -1 : 1;
-            var scale = Math.Max((box.Width + (sx * delta.X)) / box.Width, (box.Height + (sy * delta.Y)) / box.Height);
-            scale = Math.Max(scale, 8 / Math.Min(box.Width, box.Height));
-            var (w, h) = (box.Width * scale, box.Height * scale);
+            double w, h;
+            if (source is Image)
+            {
+                var scale = Math.Max((box.Width + (sx * delta.X)) / box.Width, (box.Height + (sy * delta.Y)) / box.Height);
+                scale = Math.Max(scale, 8 / Math.Min(box.Width, box.Height));
+                (w, h) = (box.Width * scale, box.Height * scale);
+            }
+            else
+            {
+                (w, h) = (Math.Max(box.Width + (sx * delta.X), box.Width > 0 ? 4 : 0), Math.Max(box.Height + (sy * delta.Y), box.Height > 0 ? 4 : 0));
+            }
+
             target = new Rect(sx < 0 ? box.Right - w : box.X, sy < 0 ? box.Bottom - h : box.Y, w, h);
         }
 
-        var edited = source with { Width = ToLength(target.Width), Height = ToLength(target.Height) };
-        if (source.Floating is { } floating && target.Position != box.Position)
+        var edited = Sizing(source, ToLength(target.Width), ToLength(target.Height));
+        if (placement is { } floating && target.Position != box.Position)
         {
-            edited = edited with
+            edited = Placing(edited, floating with
             {
-                Floating = floating with
-                {
-                    OffsetX = ToLength(target.X - image.Frame.X),
-                    AlignX = PositionAlignment.None,
-                    OffsetY = ToLength(target.Y - image.Frame.Y),
-                    AlignY = PositionAlignment.None,
-                },
-            };
+                OffsetX = ToLength(target.X - image.Frame.X),
+                AlignX = PositionAlignment.None,
+                OffsetY = ToLength(target.Y - image.Frame.Y),
+                AlignY = PositionAlignment.None,
+            });
         }
 
-        var path = new BlockPath(image.Path);
-        var paragraph = start.Document.ParagraphAt(path);
         var document = start.Document.ReplaceAt(path, paragraph.ReplaceInline(image.Inline, edited));
         _redo.Clear();
         Apply(new State(document, start.Caret, null, new ImageSelection(path, image.Inline)));
@@ -947,7 +958,24 @@ internal sealed class DocumentEditor
 
     private static Length ToLength(double dip) => Length.FromInches(dip / Units.DipPerInch);
 
-    private (ImagePrimitive? Image, ImageHandle Handle) HitImage(int page, Point point)
+    /// <summary>Imagen o forma: lo que se selecciona y se coloca con el ratón.</summary>
+    private static bool IsDrawing(Inline inline) => inline is Image or PreservedInline { Shape: not null };
+
+    private static Inline Placing(Inline drawing, FloatingPlacement? floating) => drawing switch
+    {
+        Image image => image with { Floating = floating },
+        PreservedInline { Shape: { } shape } preserved => preserved with { Shape = shape with { Floating = floating } },
+        _ => drawing,
+    };
+
+    private static Inline Sizing(Inline drawing, Length width, Length height) => drawing switch
+    {
+        Image image => image with { Width = width, Height = height },
+        PreservedInline { Shape: { } shape } preserved => preserved with { Shape = shape with { Width = width, Height = height } },
+        _ => drawing,
+    };
+
+    private (IDrawn? Image, ImageHandle Handle) HitImage(int page, Point point)
     {
         if (page < 0 || page >= Pages.Length)
         {
@@ -961,7 +989,7 @@ internal sealed class DocumentEditor
             {
                 if (box.Inflate(2).Contains(point))
                 {
-                    var image = Pages[page].Items.OfType<ImagePrimitive>().First(i => i.Box == selected);
+                    var image = Pages[page].Items.OfType<IDrawn>().First(i => i.Box == selected);
                     return (image, handle);
                 }
             }
@@ -970,7 +998,8 @@ internal sealed class DocumentEditor
         // La de más arriba; una que va detrás del texto solo se toma donde no hay texto encima, como en Word.
         var items = Pages[page].Items;
         var onText = items.OfType<TextPrimitive>().Any(l => l.Bounds.Contains(point));
-        var hit = items.OfType<ImagePrimitive>().LastOrDefault(i => i.Box.Contains(point) && !(onText && i.Floating is { Wrap: TextWrap.BehindText }));
+        // Una línea apenas tiene alto o ancho: se toma también un poco alrededor.
+        var hit = items.OfType<IDrawn>().LastOrDefault(i => i.Box.Inflate(2).Contains(point) && !(onText && i.Floating is { Wrap: TextWrap.BehindText }));
         return (hit, ImageHandle.Body);
     }
 

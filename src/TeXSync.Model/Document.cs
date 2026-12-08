@@ -187,9 +187,17 @@ public sealed record PreservedInline(string Kind, string Text) : Inline
 
     /// <summary>
     /// Si es un cuadro de texto, una forma o un grupo de formas, en línea o flotante, lo necesario para mostrarlo
-    /// como en Word. Aún no se edita: sale de los mismos bytes que se conservan.
+    /// como en Word. Se pueden cambiar su tamaño, posición, ajuste y orden; el resto sale de los mismos bytes
+    /// que se conservan.
     /// </summary>
     public Shape? Shape { get; init; }
 
-    protected override ulong ContentFingerprint => new Fnv64().Add("pi").Add(Kind).Add(Text).Value;
+    protected override ulong ContentFingerprint
+    {
+        get
+        {
+            var hash = new Fnv64().Add("pi").Add(Kind).Add(Text);
+            return Shape is { } s ? FloatingPlacement.Add(hash.Add((ulong)s.Width.Emu).Add((ulong)s.Height.Emu), s.Floating).Value : hash.Value;
+        }
+    }
 }

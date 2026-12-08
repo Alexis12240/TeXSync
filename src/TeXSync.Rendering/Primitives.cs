@@ -135,11 +135,31 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
 }
 
 /// <summary>
+/// Figura de un objeto de dibujo del documento, imagen o forma, colocada en la página: se selecciona, se mueve
+/// y se redimensiona. Solo cuentan las de primer nivel de la página, no las formas de dentro de un grupo.
+/// </summary>
+internal interface IDrawn
+{
+    Rect Box { get; }
+
+    /// <summary>Pasos de <see cref="BlockPath"/> del párrafo que lo contiene.</summary>
+    ImmutableArray<int> Path { get; }
+
+    /// <summary>Posición del objeto entre los elementos de su párrafo.</summary>
+    int Inline { get; }
+
+    /// <summary>Origen del marco desde el que se mide su posición, si flota.</summary>
+    Point Frame { get; }
+
+    FloatingPlacement? Floating { get; }
+}
+
+/// <summary>
 /// Forma de dibujo ya maquetada (cuadro de texto, forma o grupo): su contorno relleno, lo de dentro (texto y
 /// formas de un grupo) recortado a su caja y su borde. El editor no ve sus líneas, que no son párrafos del
-/// documento: aún no se editan.
+/// documento: aún no se editan, pero la forma entera se mueve, se redimensiona y cambia de ajuste y orden.
 /// </summary>
-internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box) : Primitive
+internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box) : Primitive, IDrawn
 {
     public ShapeGeometry Geometry { get; init; }
 
@@ -391,7 +411,7 @@ internal sealed record LinePrimitive(Point From, Point To, Border Border) : Prim
 /// (EMF, WMF, SVG...): se dibuja un marco en su lugar. <see cref="Inline"/> es su índice dentro del párrafo
 /// y, si es flotante, <see cref="Frame"/> es el origen del marco desde el que se mide su posición.
 /// </summary>
-internal sealed record ImagePrimitive(Bitmap? Bitmap, Rect Box, Image Source, int Inline, Point Frame = default) : Primitive
+internal sealed record ImagePrimitive(Bitmap? Bitmap, Rect Box, Image Source, int Inline, Point Frame = default) : Primitive, IDrawn
 {
     private static readonly Pen Placeholder = new(Brushes.Gray, 1, DashStyle.Dash);
 

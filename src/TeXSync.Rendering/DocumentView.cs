@@ -190,13 +190,16 @@ public sealed class DocumentView : UserControl
 
     public void Undo() => _editor?.Undo();
 
-    /// <summary>Imagen seleccionada; <c>null</c> si no hay ninguna.</summary>
-    public Model.Image? CurrentImage => _editor?.CurrentImage;
+    /// <summary>Imagen o forma seleccionada; <c>null</c> si no hay ninguna.</summary>
+    public Model.Inline? CurrentDrawing => _editor?.CurrentDrawing;
 
-    /// <summary>Ajuste del texto de la imagen seleccionada; <c>null</c> la pone en línea con el texto.</summary>
-    public void WrapImage(Model.TextWrap? wrap) => _editor?.WrapImage(wrap);
+    /// <summary>Colocación de la imagen o forma seleccionada; <c>null</c> si va en línea o no hay ninguna.</summary>
+    public Model.FloatingPlacement? CurrentPlacement => _editor?.CurrentPlacement;
 
-    /// <summary>Trae adelante o envía atrás la imagen flotante seleccionada.</summary>
+    /// <summary>Ajuste del texto de la imagen o forma seleccionada; <c>null</c> la pone en línea con el texto.</summary>
+    public void WrapDrawing(Model.TextWrap? wrap) => _editor?.WrapDrawing(wrap);
+
+    /// <summary>Trae adelante o envía atrás la imagen o forma flotante seleccionada.</summary>
     public void Arrange(Arrangement arrangement) => _editor?.Arrange(arrangement);
 
     public void Redo() => _editor?.Redo();

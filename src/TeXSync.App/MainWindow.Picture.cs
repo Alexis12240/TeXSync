@@ -5,8 +5,8 @@ using TeXSync.Rendering;
 namespace TeXSync.App;
 
 /// <summary>
-/// Pestaña contextual Formato de imagen, como en Word: aparece al seleccionar una imagen y su grupo Organizar
-/// cambia el ajuste del texto y el orden de apilado.
+/// Pestaña contextual Formato de imagen o de forma, como en Word: aparece al seleccionar una imagen o una forma
+/// y su grupo Organizar cambia el ajuste del texto y el orden de apilado.
 /// </summary>
 public sealed partial class MainWindow
 {
@@ -28,11 +28,11 @@ public sealed partial class MainWindow
         wrap.Opening += (_, _) =>
         {
             wrap.Items.Clear();
-            var current = Pages.CurrentImage?.Floating?.Wrap;
+            var current = Pages.CurrentPlacement?.Wrap;
             foreach (var (title, mode) in WrapOptions)
             {
-                var item = new MenuItem { Header = title, ToggleType = MenuItemToggleType.Radio, IsChecked = Pages.CurrentImage is not null && current == mode };
-                item.Click += (_, _) => Act(() => Pages.WrapImage(mode));
+                var item = new MenuItem { Header = title, ToggleType = MenuItemToggleType.Radio, IsChecked = Pages.CurrentDrawing is not null && current == mode };
+                item.Click += (_, _) => Act(() => Pages.WrapDrawing(mode));
                 wrap.Items.Add(item);
             }
         };
@@ -41,23 +41,27 @@ public sealed partial class MainWindow
         BringForwardButton.Flyout = Menu(
             Item(null, "Traer adelante", null, () => Pages.Arrange(Arrangement.BringForward)),
             Item(null, "Traer al frente", null, () => Pages.Arrange(Arrangement.BringToFront)),
-            Item(null, "Traer delante del texto", null, () => Pages.WrapImage(TextWrap.InFrontOfText)));
+            Item(null, "Traer delante del texto", null, () => Pages.WrapDrawing(TextWrap.InFrontOfText)));
         SendBackwardButton.Flyout = Menu(
             Item(null, "Enviar atrás", null, () => Pages.Arrange(Arrangement.SendBackward)),
             Item(null, "Enviar al fondo", null, () => Pages.Arrange(Arrangement.SendToBack)),
-            Item(null, "Enviar detrás del texto", null, () => Pages.WrapImage(TextWrap.BehindText)));
+            Item(null, "Enviar detrás del texto", null, () => Pages.WrapDrawing(TextWrap.BehindText)));
     }
 
-    /// <summary>Muestra la pestaña con una imagen seleccionada; el orden solo se puede cambiar si flota.</summary>
+    /// <summary>
+    /// Muestra la pestaña con una imagen o forma seleccionada, con el nombre que le da Word; el orden solo se
+    /// puede cambiar si flota.
+    /// </summary>
     private void SyncPictureControls()
     {
-        var image = Pages.CurrentImage;
-        PictureTab.IsVisible = image is not null;
-        if (image is null && Ribbon.SelectedItem == PictureTab)
+        var drawing = Pages.CurrentDrawing;
+        PictureTab.IsVisible = drawing is not null;
+        PictureTab.Header = drawing is TeXSync.Model.Image ? "Formato de imagen" : "Formato de forma";
+        if (drawing is null && Ribbon.SelectedItem == PictureTab)
         {
             Ribbon.SelectedIndex = 1;
         }
 
-        BringForwardButton.IsEnabled = SendBackwardButton.IsEnabled = image?.Floating is not null;
+        BringForwardButton.IsEnabled = SendBackwardButton.IsEnabled = Pages.CurrentPlacement is not null;
     }
 }

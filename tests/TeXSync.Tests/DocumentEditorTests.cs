@@ -221,11 +221,11 @@ public sealed class DocumentEditorTests
         var image = editor.Pages[0].Items.OfType<ImagePrimitive>().First(i => i.Source.Floating is null);
         editor.Press(0, image.Box.Center, extend: false);
 
-        editor.WrapImage(TextWrap.InFrontOfText);
+        editor.WrapDrawing(TextWrap.InFrontOfText);
 
-        var floating = editor.CurrentImage!.Floating!;
+        var floating = editor.CurrentPlacement!;
         Assert.Equal((AnchorFrame.Column, AnchorFrame.Paragraph, TextWrap.InFrontOfText), (floating.HorizontalFrame, floating.VerticalFrame, floating.Wrap));
-        var placed = editor.Pages[0].Items.OfType<ImagePrimitive>().Single(i => i.Source == editor.CurrentImage);
+        var placed = editor.Pages[0].Items.OfType<ImagePrimitive>().Single(i => i.Source == editor.CurrentDrawing);
         Assert.Equal(image.Box.X, placed.Box.X, 1);
         Assert.Equal(image.Box.Y, placed.Box.Y, 3); // Medida desde la primera línea del párrafo.
 
@@ -235,8 +235,8 @@ public sealed class DocumentEditorTests
         Assert.Equal(2, reloaded.Count(i => i.Floating is not null));
         Assert.Contains("descr=\"Texto alternativo\"", DocumentXml(bytes), StringComparison.Ordinal);
 
-        editor.WrapImage(null);
-        Assert.Null(editor.CurrentImage!.Floating);
+        editor.WrapDrawing(null);
+        Assert.Null(editor.CurrentPlacement);
         Assert.Equal(0, SchemaErrors(Save(editor.Document)));
     }
 
@@ -247,15 +247,15 @@ public sealed class DocumentEditorTests
         var original = editor.Pages[0].Items.OfType<ImagePrimitive>().Single(i => i.Source.Floating is not null).Source;
         var inline = editor.Pages[0].Items.OfType<ImagePrimitive>().First(i => i.Source.Floating is null);
         editor.Press(0, inline.Box.Center, extend: false);
-        editor.WrapImage(TextWrap.Square);
-        var raised = editor.CurrentImage!.Floating!.Order;
+        editor.WrapDrawing(TextWrap.Square);
+        var raised = editor.CurrentPlacement!.Order;
         var floating = editor.Pages[0].Items.OfType<ImagePrimitive>().Single(i => i.Source == original);
 
         editor.Press(0, floating.Box.Center, extend: false);
-        editor.WrapImage(TextWrap.BehindText);
+        editor.WrapDrawing(TextWrap.BehindText);
         editor.Arrange(Arrangement.BringToFront);
 
-        var order = editor.CurrentImage!.Floating!.Order;
+        var order = editor.CurrentPlacement!.Order;
         Assert.True(order > raised, $"{order} > {raised}");
         Assert.IsType<ImagePrimitive>(editor.Pages[0].Items[0]); // Detrás del texto: se dibuja primero.
 
@@ -266,7 +266,7 @@ public sealed class DocumentEditorTests
         Assert.Contains(images, f => f.Wrap == TextWrap.BehindText && f.Order == order);
 
         editor.Arrange(Arrangement.SendBackward);
-        Assert.True(editor.CurrentImage!.Floating!.Order < raised + 1);
+        Assert.True(editor.CurrentPlacement!.Order < raised + 1);
     }
 
     [Fact]

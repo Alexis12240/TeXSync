@@ -86,4 +86,79 @@ public sealed class ShapeTests
     {
         Assert.Equal(Packages.DocumentXml(Package), Packages.DocumentXml(Packages.Save(Packages.Load(Package))));
     }
+
+    [Fact]
+    public void Moved_and_rewrapped_shapes_keep_everything_else()
+    {
+        var document = Packages.Load(Package);
+        var edited = document with
+        {
+            Blocks = [.. document.Blocks.Select(block => block is Paragraph paragraph
+                ? paragraph with { Inlines = [.. paragraph.Inlines.Select(Edit)] }
+                : block)],
+        };
+
+        var saved = Packages.Save(edited);
+        Assert.Equal(0, Packages.SchemaErrors(saved));
+        var shapes = Read(Packages.Load(saved));
+
+        Assert.Equal(Length.FromInches(3), shapes[0].Floating!.OffsetX);
+        Assert.Equal(Length.FromInches(2.5), shapes[0].Width);
+        Assert.Equal(TextWrap.InFrontOfText, shapes[1].Floating!.Wrap);
+        Assert.Null(shapes[4].Floating);
+        Assert.Equal(2, shapes[4].Children.Length);
+        Assert.Equal("Cuadro flotante", Assert.IsType<Paragraph>(Assert.Single(shapes[0].Blocks)).PlainText);
+        Assert.Equal(shapes[2], Read(document)[2]);
+
+        Inline Edit(Inline inline)
+        {
+            var all = Read(document);
+            return inline is PreservedInline { Shape: { } shape } preserved
+                ? preserved with
+                {
+                    Shape = all.IndexOf(shape) switch
+                    {
+                        0 => shape with { Width = Length.FromInches(2.5), Floating = shape.Floating! with { OffsetX = Length.FromInches(3) } },
+                        1 => shape with { Floating = shape.Floating! with { Wrap = TextWrap.InFrontOfText } },
+                        4 => shape with { Floating = null },
+                        _ => shape,
+                    },
+                }
+                : inline;
+        }
+    }
+
+    [Fact]
+    public void Shapes_are_selected_dragged_rewrapped_and_arranged_like_images()
+    {
+        var editor = new DocumentEditor(Packages.Load(Package));
+        var box = editor.Pages[0].Items.OfType<ShapePrimitive>().First();
+
+        Assert.Equal(ImageHandle.Body, editor.Press(0, box.Box.Center, extend: false));
+        Assert.IsType<PreservedInline>(editor.CurrentDrawing);
+        editor.Drag(0, box.Box.Center + new Vector(48, 24));
+        editor.Release();
+        var before = Read(Packages.Load(Package))[0].Floating!;
+        Assert.Equal(Length.FromInches(0.5), editor.CurrentPlacement!.OffsetX!.Value - (before.OffsetX ?? default));
+        Assert.Equal(Length.FromInches(0.25), editor.CurrentPlacement!.OffsetY!.Value - (before.OffsetY ?? default));
+
+        // Una esquina de una forma cambia ancho y alto por separado.
+        var moved = editor.SelectedImageBox(0)!.Value;
+        editor.Press(0, moved.BottomRight, extend: false);
+        editor.Drag(0, moved.BottomRight + new Vector(96, 0));
+        editor.Release();
+        var shape = Assert.IsType<PreservedInline>(editor.CurrentDrawing).Shape!;
+        Assert.Equal((Length.FromInches(3), Length.FromInches(0.5)), (shape.Width, shape.Height));
+
+        editor.WrapDrawing(TextWrap.InFrontOfText);
+        editor.Arrange(Arrangement.SendToBack);
+        var orders = Read(editor.Document).Where(s => s.Floating is not null).Select(s => s.Floating!.Order).ToList();
+        Assert.Equal(orders.Min(), editor.CurrentPlacement!.Order);
+
+        var saved = Packages.Save(editor.Document);
+        Assert.Equal(0, Packages.SchemaErrors(saved));
+        var reloaded = Read(Packages.Load(saved))[0];
+        Assert.Equal((TextWrap.InFrontOfText, Length.FromInches(3)), (reloaded.Floating!.Wrap, reloaded.Width));
+        Assert.Equal("Cuadro flotante", Assert.IsType<Paragraph>(Assert.Single(reloaded.Blocks)).PlainText);
+    }
 }

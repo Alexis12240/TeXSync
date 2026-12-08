@@ -20,6 +20,14 @@ internal static class Drawings
     private const string DrawingMain = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private const string Picture = "http://schemas.openxmlformats.org/drawingml/2006/picture";
 
+    /// <summary>Tamaño y colocación de un dibujo (imagen, forma o grupo): lo único que se reescribe al guardar.</summary>
+    internal readonly record struct Extent(Length Width, Length Height, FloatingPlacement? Floating)
+    {
+        public static Extent Of(Image image) => new(image.Width, image.Height, image.Floating);
+
+        public static Extent Of(Shape shape) => new(shape.Width, shape.Height, shape.Floating);
+    }
+
     private static readonly XmlReaderSettings Settings = new()
     {
         ConformanceLevel = ConformanceLevel.Fragment,
@@ -148,18 +156,14 @@ internal static class Drawings
     };
 
     /// <summary>
-    /// Reescribe tamaño, posición y orden de una imagen sobre su <c>w:drawing</c> original. Solo cambian los
-    /// números de <c>wp:extent</c>, <c>a:xfrm/a:ext</c> de la imagen, <c>wp:posOffset</c>/<c>wp:align</c> y
-    /// <c>relativeHeight</c>; el resto del texto queda idéntico. Si cambia el ajuste del texto, los marcos o si
-    /// pasa a flotar o a ir en línea, se rehace el contenedor (<see cref="Rewrap"/>).
+    /// Reescribe tamaño, posición y orden de un dibujo (imagen, forma o grupo) sobre su texto original
+    /// (<c>w:drawing</c> o <c>mc:AlternateContent</c>). Solo cambian los números de <c>wp:extent</c>, el
+    /// <c>a:xfrm/a:ext</c> del objeto de primer nivel, <c>wp:posOffset</c>/<c>wp:align</c> y <c>relativeHeight</c>;
+    /// el resto del texto queda idéntico (la alternativa VML de una forma no se toca). Si cambia el ajuste del
+    /// texto, los marcos o si pasa a flotar o a ir en línea, se rehace el contenedor (<see cref="Rewrap"/>).
     /// </summary>
-    public static string Patch(string fragment, Namespaces scope, Image before, Image after)
+    public static string Patch(string fragment, Namespaces scope, Extent before, Extent after)
     {
-        if (before.ResourceId != after.ResourceId)
-        {
-            throw new NotSupportedException("Cambiar la imagen de origen aún no se admite; solo su tamaño y posición.");
-        }
-
         if (before.Floating is null != after.Floating is null
             || (before.Floating is { } b && after.Floating is { } a
                 && (b.HorizontalFrame != a.HorizontalFrame || b.VerticalFrame != a.VerticalFrame || b.Wrap != a.Wrap)))
@@ -194,7 +198,8 @@ internal static class Drawings
             var name = reader.LocalName;
 
             if (sizeChanged && ((ns == WordDrawing && name == "extent" && parent.Ns == WordDrawing)
-                || (ns == DrawingMain && name == "ext" && parent is (DrawingMain, "xfrm") && grandParent is (Picture, "spPr"))))
+                || (ns == DrawingMain && name == "ext" && parent is (DrawingMain, "xfrm") && grandParent.Name is "spPr" or "grpSpPr"
+                    && path.Count > 3 && path[^4] is (DrawingMain, "graphicData"))))
             {
                 AttributeEdit(reader, fragment, lineStarts, info, "cx", after.Width.Emu, edits);
                 AttributeEdit(reader, fragment, lineStarts, info, "cy", after.Height.Emu, edits);
@@ -256,25 +261,33 @@ internal static class Drawings
             $"<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>" +
             "</pic:pic></a:graphicData></a:graphic>";
 
-        return Container(image, "wp:", " " + namespaces, common, 251659264 + id);
+        return Container(Extent.Of(image), "wp:", " " + namespaces, common, 251659264 + id);
     }
 
     /// <summary>
-    /// Rehace el contenedor de una imagen que cambia de ajuste o pasa a flotar o a ir en línea: <c>wp:inline</c>
+    /// Rehace el contenedor de un dibujo que cambia de ajuste o pasa a flotar o a ir en línea: <c>wp:inline</c>
     /// o <c>wp:anchor</c> nuevo, con la identificación (<c>wp:docPr</c>), los bloqueos y el gráfico originales
-    /// (recorte, efectos, texto alternativo) dentro.
+    /// (recorte, efectos, texto alternativo, forma) dentro. Lo que rodea al contenedor queda igual.
     /// </summary>
-    private static string Rewrap(string fragment, Namespaces scope, Image before, Image after)
+    private static string Rewrap(string fragment, Namespaces scope, Extent before, Extent after)
     {
         var sized = Patch(fragment, scope, before with { Floating = null }, after with { Floating = null });
+        var lineStarts = LineStarts(sized);
         string? prefix = null;
+        int depth = 0, start = 0, end = 0;
         var inner = new StringBuilder();
         using (var reader = XmlReader.Create(new StringReader(sized), Settings, scope.Context()))
         {
-            reader.MoveToContent();
+            var info = (IXmlLineInfo)reader;
             reader.Read();
             while (!reader.EOF)
             {
+                if (prefix is not null && reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+                {
+                    end = sized.IndexOf('>', Index(lineStarts, info)) + 1;
+                    break;
+                }
+
                 if (reader.NodeType != XmlNodeType.Element)
                 {
                     reader.Read();
@@ -284,34 +297,46 @@ internal static class Drawings
                 switch ((reader.NamespaceURI, reader.LocalName))
                 {
                     case (WordDrawing, "inline" or "anchor") when prefix is null:
-                        prefix = reader.Prefix;
+                        (prefix, depth, start) = (reader.Prefix, reader.Depth, Index(lineStarts, info) - 1);
                         reader.Read();
                         break;
-                    case (WordDrawing, "docPr" or "cNvGraphicFramePr") or (DrawingMain, "graphic"):
+                    case (WordDrawing, "docPr" or "cNvGraphicFramePr") or (DrawingMain, "graphic") when prefix is not null:
                         inner.Append(reader.ReadOuterXml());
                         break;
                     default:
-                        reader.Skip();
+                        if (prefix is null)
+                        {
+                            reader.Read();
+                        }
+                        else
+                        {
+                            reader.Skip();
+                        }
+
                         break;
                 }
             }
         }
 
-        var open = sized[..(sized.IndexOf('>', StringComparison.Ordinal) + 1)];
-        var close = sized[sized.LastIndexOf("</", StringComparison.Ordinal)..];
+        if (prefix is null || end == 0)
+        {
+            throw new InvalidOperationException("El dibujo no tiene contenedor wp:inline ni wp:anchor.");
+        }
+
         var order = after.Floating?.Order is > 0 and var o ? o : before.Floating?.Order ?? 251659264;
         // El prefijo puede estar declarado en el propio contenedor que se sustituye: se vuelve a declarar.
-        var declaration = string.IsNullOrEmpty(prefix) ? $" xmlns=\"{WordDrawing}\"" : $" xmlns:{prefix}=\"{WordDrawing}\"";
-        return open + Container(after, string.IsNullOrEmpty(prefix) ? string.Empty : prefix + ":", declaration, inner.ToString(), order) + close;
+        var declaration = prefix.Length == 0 ? $" xmlns=\"{WordDrawing}\"" : $" xmlns:{prefix}=\"{WordDrawing}\"";
+        var container = Container(after, prefix.Length == 0 ? string.Empty : prefix + ":", declaration, inner.ToString(), order);
+        return string.Concat(sized.AsSpan(0, start), container, sized.AsSpan(end));
     }
 
     /// <summary>
-    /// <c>wp:inline</c> o, si la imagen flota, <c>wp:anchor</c> con su posición, ajuste y orden, alrededor de
+    /// <c>wp:inline</c> o, si el dibujo flota, <c>wp:anchor</c> con su posición, ajuste y orden, alrededor de
     /// <paramref name="inner"/> (<c>wp:docPr</c>, <c>wp:cNvGraphicFramePr</c> y <c>a:graphic</c>).
     /// </summary>
     /// <param name="p">Prefijo de los elementos de dibujo de Word, con los dos puntos.</param>
     /// <param name="namespaces">Declaraciones de espacios de nombres para el contenedor, si hacen falta.</param>
-    private static string Container(Image image, string p, string namespaces, string inner, long order)
+    private static string Container(Extent image, string p, string namespaces, string inner, long order)
     {
         var (cx, cy) = (image.Width.Emu.ToString(CultureInfo.InvariantCulture), image.Height.Emu.ToString(CultureInfo.InvariantCulture));
         if (image.Floating is not { } f)
