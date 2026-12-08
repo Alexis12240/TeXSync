@@ -889,6 +889,8 @@ internal sealed class PageLayout
                     primitives.Add(new FillPrimitive(new Rect(cx, 0, w, box), fill));
                 }
 
+                var cellIndex = rows[r].IndexOf(cell);
+                primitives.Add(new CellPrimitive(new Rect(cx, 0, w, box)) { Path = [r, cellIndex] });
                 var offset = new Vector(cx + CellPadding, Math.Max(top, 0));
                 foreach (var item in cell.Items)
                 {

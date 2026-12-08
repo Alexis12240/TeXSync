@@ -93,6 +93,7 @@ public sealed partial class MainWindow : Window
         BuildParagraphControls();
         BuildPictureControls();
         BuildSearchControls();
+        BuildTableControls();
         foreach (var theme in AppTheme.All)
         {
             ThemeButtons.Children.Add(ThemeButton(theme));
@@ -187,6 +188,7 @@ public sealed partial class MainWindow : Window
             RedoButton.IsEnabled = Pages.CanRedo;
             SyncParagraphControls(Pages.CurrentParagraphStyle);
             SyncPictureControls();
+            SyncTableControls();
             if (Pages.CurrentFormat is not { } format || Pages.CurrentParagraphStyle is not { } style)
             {
                 return;
@@ -443,6 +445,7 @@ public sealed partial class MainWindow : Window
         SaveButton.IsEnabled = true;
         SaveAsButton.IsEnabled = true;
         ImageButton.IsEnabled = true;
+        TableButton.IsEnabled = true;
         EquationButton.IsEnabled = true;
         FillStyleGallery(document.Styles);
         ShowStatus();

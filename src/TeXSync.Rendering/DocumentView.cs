@@ -214,6 +214,38 @@ public sealed class DocumentView : UserControl
 
     public void Redo() => _editor?.Redo();
 
+    /// <summary>El cursor está en una tabla: se muestran las pestañas Diseño de tabla y Disposición.</summary>
+    public bool InTable => _editor?.InTable ?? false;
+
+    /// <summary>Hay varias celdas seleccionadas que se pueden combinar.</summary>
+    public bool CanMergeCells => _editor?.CanMergeCells ?? false;
+
+    public void InsertTable(int rows, int columns) => _editor?.InsertTable(rows, columns);
+
+    public void InsertRows(bool below) => _editor?.InsertRows(below);
+
+    public void InsertColumns(bool right) => _editor?.InsertColumns(right);
+
+    public void DeleteRows() => _editor?.DeleteRows();
+
+    public void DeleteColumns() => _editor?.DeleteColumns();
+
+    public void DeleteTable() => _editor?.DeleteTable();
+
+    public void MergeCells() => _editor?.MergeCells();
+
+    public void SplitCell(int columns, int rows) => _editor?.SplitCell(columns, rows);
+
+    public void AlignCells(CellAlignment vertical, ParagraphAlignment horizontal) => _editor?.AlignCells(vertical, horizontal);
+
+    public void ShadeCells(string? color) => _editor?.ShadeCells(color);
+
+    public void SetCellBorders(BorderPreset preset) => _editor?.SetCellBorders(preset);
+
+    public void DistributeColumns() => _editor?.DistributeColumns();
+
+    public void SelectTable() => _editor?.SelectTable();
+
     /// <summary>Texto seleccionado; vacío si no hay selección.</summary>
     public string SelectedText() => _editor?.SelectedText() ?? string.Empty;
 

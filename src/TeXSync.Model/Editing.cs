@@ -116,7 +116,7 @@ public enum FormatToggle
 /// así deshacer es volver al documento anterior. Los fragmentos y párrafos partidos conservan el origen de
 /// los originales para heredar su estilo y sus propiedades no modeladas al guardar.
 /// </summary>
-public static class Editing
+public static partial class Editing
 {
     /// <summary>Bloque en una ruta.</summary>
     public static Block BlockAt(this Document document, BlockPath path) => Get(document.Blocks, path.Steps.AsSpan());

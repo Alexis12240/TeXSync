@@ -648,7 +648,24 @@ internal sealed partial class DocumentEditor
     /// <summary>Rectángulos resaltados de la selección en una página.</summary>
     public IEnumerable<Rect> SelectionBoxes(int page)
     {
-        if (Selection() is not ({ } from, { } to) || from == to || page >= Pages.Length)
+        if (page >= Pages.Length)
+        {
+            yield break;
+        }
+
+        // Entre celdas de una tabla se seleccionan celdas enteras, como en Word.
+        var cells = CellBoxes(page).ToList();
+        if (cells.Count > 0)
+        {
+            foreach (var cell in cells)
+            {
+                yield return cell;
+            }
+
+            yield break;
+        }
+
+        if (Selection() is not ({ } from, { } to) || from == to)
         {
             yield break;
         }

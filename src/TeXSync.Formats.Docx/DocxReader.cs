@@ -1022,7 +1022,7 @@ internal sealed class DocxReader
         {
             Properties = properties,
             Scope = scope,
-            Snapshot = new CellSnapshot(span, merge, borders),
+            Snapshot = new CellSnapshot(span, merge, borders, alignment, shading),
         });
     }
 

@@ -341,6 +341,17 @@
             </DockPanel>
             <Rectangle Classes="separator" />
             <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Tablas" />
+              <Button x:Name="TableButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Tabla: elige el tamaño en la cuadrícula para insertarla en el cursor">
+                <StackPanel>
+                  <TextBlock Classes="bigIcon" Text="&#xf191;" />
+                  <TextBlock Classes="label" Text="Tabla" />
+                  <TextBlock Classes="chevron" />
+                </StackPanel>
+              </Button>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Ilustraciones" />
               <Button x:Name="ImageButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Insertar una imagen en el cursor">
                 <StackPanel Spacing="2">
@@ -525,6 +536,122 @@
                   </StackPanel>
                 </Button>
               </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </TabItem>
+      <TabItem x:Name="TableDesignTab" Header="Diseño de tabla" IsVisible="False">
+        <Border Classes="panel">
+          <StackPanel Orientation="Horizontal">
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Estilos de tabla" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="ShadingButton" Classes="ribbon large" ToolTip.Tip="Sombreado: color de fondo de las celdas seleccionadas">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe23a;" />
+                    <TextBlock Classes="label" Text="Sombreado" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Bordes" />
+              <Button x:Name="BordersButton" Classes="ribbon large" ToolTip.Tip="Bordes: pone o quita los bordes de las celdas seleccionadas">
+                <StackPanel>
+                  <TextBlock Classes="bigIcon" Text="&#xe228;" />
+                  <TextBlock Classes="label" Text="Bordes" />
+                  <TextBlock Classes="chevron" />
+                </StackPanel>
+              </Button>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </TabItem>
+      <TabItem x:Name="TableLayoutTab" Header="Disposición de tabla" IsVisible="False">
+        <Border Classes="panel">
+          <StackPanel Orientation="Horizontal">
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Tabla" />
+              <Button x:Name="SelectTableButton" Classes="ribbon large" ToolTip.Tip="Seleccionar la tabla entera">
+                <StackPanel>
+                  <TextBlock Classes="bigIcon" Text="&#xe3ec;" />
+                  <TextBlock Classes="label" Text="Seleccionar" />
+                </StackPanel>
+              </Button>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Filas y columnas" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="DeleteTableButton" Classes="ribbon large" ToolTip.Tip="Eliminar filas, columnas o la tabla">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe872;" />
+                    <TextBlock Classes="label" Text="Eliminar" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="InsertAboveButton" Classes="ribbon large" ToolTip.Tip="Insertar una fila encima">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xf423;" />
+                    <TextBlock Classes="label" Text="Insertar arriba" />
+                  </StackPanel>
+                </Button>
+                <StackPanel VerticalAlignment="Center">
+                  <Button x:Name="InsertBelowButton" Classes="ribbon" ToolTip.Tip="Insertar una fila debajo">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Classes="icon" FontSize="16" Text="&#xf422;" />
+                      <TextBlock FontSize="12" Text="Insertar debajo" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="InsertLeftButton" Classes="ribbon" ToolTip.Tip="Insertar una columna a la izquierda">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Classes="icon" FontSize="16" Text="&#xf425;" />
+                      <TextBlock FontSize="12" Text="Insertar a la izquierda" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="InsertRightButton" Classes="ribbon" ToolTip.Tip="Insertar una columna a la derecha">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Classes="icon" FontSize="16" Text="&#xf424;" />
+                      <TextBlock FontSize="12" Text="Insertar a la derecha" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Combinar" />
+              <StackPanel VerticalAlignment="Center">
+                <Button x:Name="MergeCellsButton" Classes="ribbon" ToolTip.Tip="Combinar las celdas seleccionadas en una">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Classes="icon" FontSize="16" Text="&#xf82e;" />
+                    <TextBlock FontSize="12" Text="Combinar celdas" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="SplitCellsButton" Classes="ribbon" ToolTip.Tip="Dividir la celda en varias filas o columnas">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Classes="icon" FontSize="16" Text="&#xf4fc;" />
+                    <TextBlock FontSize="12" Text="Dividir celdas" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Tamaño de celda" />
+              <Button x:Name="DistributeColumnsButton" Classes="ribbon" VerticalAlignment="Center" ToolTip.Tip="Distribuir columnas: mismo ancho para las columnas seleccionadas (o todas)">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Classes="icon" FontSize="16" Text="&#xe8ec;" />
+                  <TextBlock FontSize="12" Text="Distribuir columnas" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Alineación" />
+              <UniformGrid x:Name="CellAlignmentGrid" Rows="3" Columns="3" VerticalAlignment="Center" />
             </DockPanel>
           </StackPanel>
         </Border>

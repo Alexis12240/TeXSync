@@ -99,4 +99,4 @@ internal sealed record ParagraphSnapshot(string? StyleId, TeXSync.Model.Paragrap
 internal sealed record TableSnapshot(string? StyleId, System.Collections.Immutable.ImmutableArray<TeXSync.Model.Length> Grid, TeXSync.Model.BorderSet Borders);
 
 /// <summary>Propiedades modeladas de una celda al importarla.</summary>
-internal sealed record CellSnapshot(int GridSpan, TeXSync.Model.VerticalMerge Merge, TeXSync.Model.BorderSet Borders);
+internal sealed record CellSnapshot(int GridSpan, TeXSync.Model.VerticalMerge Merge, TeXSync.Model.BorderSet Borders, TeXSync.Model.CellAlignment VerticalAlignment = TeXSync.Model.CellAlignment.Top, string? Shading = null);

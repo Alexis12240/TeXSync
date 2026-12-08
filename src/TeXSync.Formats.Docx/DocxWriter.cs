@@ -732,9 +732,33 @@ internal sealed class DocxWriter
         }
     }
 
+    /// <summary>Rejilla de la tabla que se escribe, para el ancho de cada celda.</summary>
+    private ImmutableArray<Length> _grid = [];
+
+    /// <summary>La rejilla de la tabla que se escribe es nueva o cambió: todas sus celdas reescriben su ancho.</summary>
+    private bool _gridChanged;
+
+    /// <summary>Columna de la rejilla donde empieza la siguiente celda de la fila que se escribe.</summary>
+    private int _column;
+
     private void WriteTable(Table table)
     {
+        var outer = (_grid, _gridChanged, _column);
+        try
+        {
+            WriteTableContent(table);
+        }
+        finally
+        {
+            (_grid, _gridChanged, _column) = outer;
+        }
+    }
+
+    private void WriteTableContent(Table table)
+    {
         var (fragment, copy) = Claim(table);
+        _grid = table.Grid;
+        _gridChanged = fragment?.Snapshot is not TableSnapshot snapshot || !snapshot.Grid.SequenceEqual(table.Grid);
         WriteOpenTag(fragment, copy, "tbl");
         var before = fragment?.Snapshot as TableSnapshot;
         if (fragment is not null && before is not null)
@@ -764,7 +788,8 @@ internal sealed class DocxWriter
         {
             var empty = new TableSnapshot(null, [], default);
             var tblPr = ApplyTable(new XElement(Ns + "tblPr"), empty, table);
-            tblPr.Add(new XElement(Ns + "tblW", new XAttribute(Ns + "w", "0"), new XAttribute(Ns + "type", "auto")));
+            Set(tblPr, "tblW", new XElement(Ns + "tblW", new XAttribute(Ns + "w", "0"), new XAttribute(Ns + "type", "auto")), WordNames.TablePropertyOrder);
+            Set(tblPr, "tblLook", new XElement(Ns + "tblLook", new XAttribute(Ns + "val", "04A0")), WordNames.TablePropertyOrder);
             _out.Write(Serialize(tblPr));
             _out.Write(Serialize(ApplyGrid(new XElement(Ns + "tblGrid"), table)));
         }
@@ -776,7 +801,8 @@ internal sealed class DocxWriter
 
     private void WriteRow(TableRow row)
     {
-        if (row.IsUnchanged && _written.Add(row.Origin!.Key))
+        _column = 0;
+        if (row.IsUnchanged && !_gridChanged && _written.Add(row.Origin!.Key))
         {
             Write(FragmentOf(row.Origin!).Whole);
             return;
@@ -796,7 +822,10 @@ internal sealed class DocxWriter
 
     private void WriteCell(TableCell cell)
     {
-        if (cell.IsUnchanged && _written.Add(cell.Origin!.Key))
+        var span = Math.Max(cell.GridSpan, 1);
+        var width = new Length(_grid.Skip(_column).Take(span).Sum(g => g.Emu));
+        _column += span;
+        if (cell.IsUnchanged && !_gridChanged && _written.Add(cell.Origin!.Key))
         {
             Write(FragmentOf(cell.Origin!).Whole);
             return;
@@ -805,11 +834,13 @@ internal sealed class DocxWriter
         var (fragment, copy) = Claim(cell);
         var selfClosing = WriteOpenTag(fragment, copy, "tc");
         var before = fragment?.Snapshot as CellSnapshot ?? new CellSnapshot(1, VerticalMerge.None, default);
-        var after = new CellSnapshot(cell.GridSpan, cell.Merge, cell.Borders);
+        var after = new CellSnapshot(cell.GridSpan, cell.Merge, cell.Borders, cell.VerticalAlignment, cell.Shading);
 
+        // El ancho preferido de la celda (w:tcW) sigue a la rejilla, que es la que se edita.
+        Length? resized = (_gridChanged || fragment is null || before.GridSpan != after.GridSpan) && width.Emu > 0 ? width : null;
         if (fragment?.Properties is { } properties)
         {
-            WriteSpan(fragment.Header, before == after ? [] : [(properties, EditProperties(properties, fragment.Scope, e => ApplyCell(e, before, after)))]);
+            WriteSpan(fragment.Header, before == after && resized is null ? [] : [(properties, EditProperties(properties, fragment.Scope, e => ApplyCell(e, before, after, resized)))]);
         }
         else
         {
@@ -818,9 +849,9 @@ internal sealed class DocxWriter
                 Write(fragment.Header);
             }
 
-            if (before != after)
+            if (before != after || resized is not null)
             {
-                WriteIfNotEmpty(ApplyCell(new XElement(Ns + "tcPr"), before, after));
+                WriteIfNotEmpty(ApplyCell(new XElement(Ns + "tcPr"), before, after, resized));
             }
         }
 
@@ -1131,8 +1162,30 @@ internal sealed class DocxWriter
         return grid;
     }
 
-    private static XElement ApplyCell(XElement properties, CellSnapshot before, CellSnapshot after)
+    private static XElement ApplyCell(XElement properties, CellSnapshot before, CellSnapshot after, Length? width)
     {
+        if (width is { } w)
+        {
+            Set(properties, "tcW", new XElement(Ns + "tcW", new XAttribute(Ns + "w", Measures.ToTwips(w)), new XAttribute(Ns + "type", "dxa")), WordNames.CellPropertyOrder);
+        }
+
+        if (before.VerticalAlignment != after.VerticalAlignment)
+        {
+            Set(properties, "vAlign", after.VerticalAlignment switch
+            {
+                CellAlignment.Center => Val("vAlign", "center"),
+                CellAlignment.Bottom => Val("vAlign", "bottom"),
+                _ => null,
+            }, WordNames.CellPropertyOrder);
+        }
+
+        if (before.Shading != after.Shading)
+        {
+            Set(properties, "shd", after.Shading is { } fill
+                ? new XElement(Ns + "shd", new XAttribute(Ns + "val", "clear"), new XAttribute(Ns + "color", "auto"), new XAttribute(Ns + "fill", fill))
+                : null, WordNames.CellPropertyOrder);
+        }
+
         if (before.GridSpan != after.GridSpan)
         {
             Set(properties, "gridSpan", after.GridSpan > 1 ? Val("gridSpan", after.GridSpan.ToString(System.Globalization.CultureInfo.InvariantCulture)) : null, WordNames.CellPropertyOrder);

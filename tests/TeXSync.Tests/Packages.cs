@@ -40,10 +40,13 @@ internal static class Packages
     }
 
     /// <summary>Errores de esquema de la parte principal según el validador del SDK oficial de OpenXML.</summary>
-    public static int SchemaErrors(byte[] package)
+    public static int SchemaErrors(byte[] package) => SchemaErrorList(package).Count;
+
+    /// <summary>Descripción de cada error de esquema de la parte principal, para el mensaje de una prueba.</summary>
+    public static List<string> SchemaErrorList(byte[] package)
     {
         using var doc = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(new MemoryStream(package), false);
-        return new DocumentFormat.OpenXml.Validation.OpenXmlValidator().Validate(doc.MainDocumentPart!).Count();
+        return [.. new DocumentFormat.OpenXml.Validation.OpenXmlValidator().Validate(doc.MainDocumentPart!).Select(e => $"{e.Path?.XPath}: {e.Description}")];
     }
 
     /// <summary>

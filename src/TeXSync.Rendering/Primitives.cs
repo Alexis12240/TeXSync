@@ -335,6 +335,21 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
     }
 }
 
+/// <summary>
+/// Caja de una celda de tabla, sin dibujo: su ruta es la de la celda (<c>[..., tabla, fila, celda]</c>). Sirve para
+/// resaltar las celdas seleccionadas.
+/// </summary>
+internal sealed record CellPrimitive(Rect Box) : Primitive
+{
+    public override Rect Bounds => Box;
+
+    public override Primitive Offset(Vector by) => this with { Box = Box.Translate(by) };
+
+    public override void Draw(DrawingContext context)
+    {
+    }
+}
+
 /// <summary>Fondo de color (sombreado de una celda).</summary>
 internal sealed record FillPrimitive(Rect Box, IBrush Brush) : Primitive
 {
