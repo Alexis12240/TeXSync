@@ -196,6 +196,11 @@ internal static partial class StyleReader
 
         if (run is not null)
         {
+            if (run.GetFirstChild<W.Languages>()?.Val?.Value is { Length: > 0 } language)
+            {
+                props = props with { Language = language };
+            }
+
             if (Measures.Integer(run.GetFirstChild<W.FontSize>()?.Val?.InnerText) is { } halfPoints)
             {
                 props = props with { Size = halfPoints / 2.0 };
@@ -374,7 +379,8 @@ internal static partial class StyleReader
         bool Widow = true,
         bool BreakBefore = false,
         bool NoNumbers = false,
-        bool NoHyphens = false)
+        bool NoHyphens = false,
+        string? Language = null)
     {
         public static Props Empty { get; } = new(null, null, false, false, null, null, ParagraphAlignment.Left, 0, 0, null, null);
 
@@ -404,6 +410,7 @@ internal static partial class StyleReader
                 PageBreakBefore = BreakBefore,
                 SuppressLineNumbers = NoNumbers,
                 SuppressHyphenation = NoHyphens,
+                Language = Language,
             };
         }
     }

@@ -399,7 +399,7 @@
                       <TextBlock Classes="chevron" />
                     </StackPanel>
                   </Button>
-                  <Button Classes="ribbon" IsEnabled="False" ToolTip.Tip="Guiones (todavía no disponible)">
+                  <Button x:Name="HyphenationButton" Classes="ribbon" ToolTip.Tip="Guiones: divide las palabras al final de línea (en español)">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <TextBlock Classes="icon" FontSize="16" Text="&#xf108;" />
                       <TextBlock FontSize="12" Text="Guiones" VerticalAlignment="Center" />

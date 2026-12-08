@@ -97,6 +97,7 @@ internal sealed class DocxReader
         if (document.Source is DocxSource source)
         {
             source.Lists = styles.Lists;
+            source.Hyphenation = settings.Hyphenation;
         }
 
         return document with
@@ -104,6 +105,7 @@ internal sealed class DocxReader
             Styles = settings.DefaultTabStop is { } tab ? styles with { DefaultTabStop = tab } : styles,
             Resources = new ResourceSet(resources.ToImmutable()),
             EvenAndOddHeaders = settings.EvenAndOddHeaders,
+            Hyphenation = settings.Hyphenation,
         };
     }
 
@@ -152,14 +154,15 @@ internal sealed class DocxReader
     }
 
     /// <summary>
-    /// Ajustes de <c>settings.xml</c> que cambian el aspecto: <c>w:evenAndOddHeaders</c> y la distancia entre
-    /// tabulaciones predeterminadas (<c>w:defaultTabStop</c>, en puntos).
+    /// Ajustes de <c>settings.xml</c> que cambian el aspecto: <c>w:evenAndOddHeaders</c>, la distancia entre
+    /// tabulaciones predeterminadas (<c>w:defaultTabStop</c>, en puntos) y la división con guiones.
     /// </summary>
-    private static (bool EvenAndOddHeaders, double? DefaultTabStop) ReadSettings(ZipArchive zip, PackageIndex index)
+    private static (bool EvenAndOddHeaders, double? DefaultTabStop, Hyphenation Hyphenation) ReadSettings(ZipArchive zip, PackageIndex index)
     {
+        var hyphenation = Hyphenation.Off;
         if (index.PartOfType("/settings") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
         {
-            return (false, null);
+            return (false, null, hyphenation);
         }
 
         var evenAndOdd = false;
@@ -182,13 +185,29 @@ internal sealed class DocxReader
                 {
                     tab = points;
                 }
+                else if (reader.LocalName == "autoHyphenation")
+                {
+                    hyphenation = hyphenation with { Automatic = IsOn(reader.GetAttribute("val", WordNames.Main)) };
+                }
+                else if (reader.LocalName == "hyphenationZone" && Measures.Twips(reader.GetAttribute("val", WordNames.Main)) is { } zone)
+                {
+                    hyphenation = hyphenation with { Zone = zone };
+                }
+                else if (reader.LocalName == "consecutiveHyphenLimit" && Measures.Integer(reader.GetAttribute("val", WordNames.Main)) is { } limit)
+                {
+                    hyphenation = hyphenation with { ConsecutiveLimit = (int)Math.Clamp(limit, 0, 32767) };
+                }
+                else if (reader.LocalName == "doNotHyphenateCaps")
+                {
+                    hyphenation = hyphenation with { Capitals = !IsOn(reader.GetAttribute("val", WordNames.Main)) };
+                }
             }
         }
         catch (XmlException)
         {
         }
 
-        return (evenAndOdd, tab);
+        return (evenAndOdd, tab, hyphenation);
     }
 
     /// <summary>Declaraciones xmlns del elemento raíz (el lector queda sobre él).</summary>

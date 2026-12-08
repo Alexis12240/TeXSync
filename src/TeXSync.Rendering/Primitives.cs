@@ -47,6 +47,9 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
     /// <summary>Distancia del borde de la columna al comienzo de la caja de la línea.</summary>
     public double Indent { get; init; }
 
+    /// <summary>Caracteres del final de la línea maquetada que no son del documento (el corte de una palabra dividida).</summary>
+    public int Extra { get; init; }
+
     /// <summary>Franja de la línea a todo el ancho de su columna (con la sangría incluida).</summary>
     public Rect Box => new(Origin.X - Indent, Origin.Y, BoxWidth, Line.Height);
 
@@ -56,7 +59,7 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
     public int First => ToOffset(TextStart + Line.FirstTextSourceIndex);
 
     /// <summary>Desplazamiento tras el último carácter visible (sin el salto de línea final).</summary>
-    public int Last => ToOffset(TextStart + Line.FirstTextSourceIndex + Line.Length - Line.NewLineLength);
+    public int Last => ToOffset(TextStart + Line.FirstTextSourceIndex + Line.Length - Line.NewLineLength - Extra);
 
     public override Primitive Offset(Vector by) => this with { Origin = Origin + by };
 
@@ -76,7 +79,7 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
     public IEnumerable<Rect> BoundsOf(int from, int to)
     {
         var lineStart = TextStart + Line.FirstTextSourceIndex;
-        var (start, end) = (Math.Max(ToSource(from), lineStart), Math.Min(to == int.MaxValue ? to : ToSource(to), lineStart + Line.Length));
+        var (start, end) = (Math.Max(ToSource(from), lineStart), Math.Min(to == int.MaxValue ? to : ToSource(to), lineStart + Line.Length - Extra));
         if (end <= start)
         {
             // Línea vacía seleccionada entera: una marca estrecha para que se vea.

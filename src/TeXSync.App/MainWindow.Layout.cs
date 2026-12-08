@@ -56,6 +56,20 @@ public sealed partial class MainWindow
             Item("", "Página par", "Inserta un salto de sección y empieza la\nnueva sección en la siguiente página par.", () => Pages.SectionBreak(SectionStart.EvenPage)),
             Item("", "Página impar", "Inserta un salto de sección y empieza la\nnueva sección en la siguiente página impar.", () => Pages.SectionBreak(SectionStart.OddPage)));
 
+        var hyphenation = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        hyphenation.Opening += (_, _) =>
+        {
+            hyphenation.Items.Clear();
+            var current = Pages.Hyphenation ?? Hyphenation.Off;
+            foreach (var (title, automatic) in new[] { ("Ninguno", false), ("Automático", true) })
+            {
+                var item = new MenuItem { Header = title, ToggleType = MenuItemToggleType.Radio, IsChecked = current.Automatic == automatic };
+                item.Click += (_, _) => Act(() => Pages.SetHyphenation(current with { Automatic = automatic }));
+                hyphenation.Items.Add(item);
+            }
+        };
+        HyphenationButton.Flyout = hyphenation;
+
         LineNumbersButton.Flyout = Menu(
             Item(null, "Ninguno", null, () => Pages.SetPage(p => p with { LineNumbers = null })),
             Item(null, "Continuo", null, () => NumberLines(LineNumberRestart.Continuous)),

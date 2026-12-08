@@ -38,6 +38,9 @@ internal sealed class DocxSource
 
     public List<Fragment> Fragments { get; } = [];
 
+    /// <summary>División con guiones de <c>settings.xml</c> al importar: si cambia, se reescribe esa parte.</summary>
+    public TeXSync.Model.Hyphenation Hyphenation { get; set; } = TeXSync.Model.Hyphenation.Off;
+
     /// <summary>Claves de los bloques del cuerpo en su orden original.</summary>
     public List<int> BlockKeys { get; } = [];
 

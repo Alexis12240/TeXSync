@@ -27,6 +27,9 @@ public sealed record Document(ImmutableArray<Block> Blocks, object? Source = nul
     /// <summary>Encabezados y pies distintos en páginas pares e impares (ajuste del documento).</summary>
     public bool EvenAndOddHeaders { get; init; }
 
+    /// <summary>División automática de palabras con guiones (ajuste del documento).</summary>
+    public Hyphenation Hyphenation { get; init; } = Hyphenation.Off;
+
     /// <summary>Estilos ya resueltos (herencia incluida). Solo lectura: sirven para mostrar el documento.</summary>
     public StyleSheet Styles { get; init; } = StyleSheet.Empty;
 

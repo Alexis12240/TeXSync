@@ -615,6 +615,7 @@ internal sealed class PageLayout
         var text = new TextBuilder(style, alignment, width, Units.FromPoints(_document.Styles.DefaultTabStop))
         {
             Band = band is null ? null : height => band(chunks.Skip(first).Sum(c => c.Height), height),
+            Hyphenation = _document.Hyphenation.Automatic && !style.SuppressHyphenation ? _document.Hyphenation : null,
         };
         if (_labels.TryGetValue(paragraph, out var label))
         {
@@ -1184,12 +1185,15 @@ internal sealed class PageLayout
         /// </summary>
         public Func<double, Band>? Band { get; init; }
 
+        /// <summary>División con guiones al final de línea; <c>null</c> si el párrafo no se divide.</summary>
+        public Hyphenation? Hyphenation { get; init; }
+
         /// <summary>Convierte el texto acumulado en un trozo por línea. Un párrafo vacío ocupa igualmente una línea.</summary>
         public void Flush(List<Chunk> chunks)
         {
             var text = _text.ToString();
             ImmutableArray<(int Position, int Length)> objects = [.. _objects.Select(o => (o.Position, o.Length))];
-            if (Band is null && _first == 0 && _label is null)
+            if (Band is null && Hyphenation is null && _first == 0 && _label is null)
             {
                 foreach (var line in Layout(text, 0, _body, _left).TextLines)
                 {
@@ -1211,6 +1215,7 @@ internal sealed class PageLayout
         {
             var offset = 0;
             var first = true;
+            var hyphenated = 0;
             var estimate = double.IsNaN(LineHeight()) ? Spread(_size * 1.2).Height : LineHeight();
             for (var guard = 0; guard < 100_000; guard++)
             {
@@ -1231,7 +1236,7 @@ internal sealed class PageLayout
                 }
 
                 var lines = Layout(text, offset, boxWidth, left).TextLines;
-                if (Band is null && !first)
+                if (Band is null && Hyphenation is null && !first)
                 {
                     // Sin nada flotante, las líneas tras la primera comparten caja: se añaden de una vez.
                     foreach (var rest in lines)
@@ -1243,8 +1248,18 @@ internal sealed class PageLayout
                 }
 
                 var line = lines[0];
-                AddLine(chunks, line, offset, left, objects, first ? left - advance : null);
-                offset += line.Length;
+                var length = line.Length;
+                Primitive? hyphen = null;
+                if (lines.Count > 1 && Hyphenation is { } hyphenation
+                    && (hyphenation.ConsecutiveLimit == 0 || hyphenated < hyphenation.ConsecutiveLimit)
+                    && Divide(text, offset, line, boxWidth, left, hyphenation) is { } divided)
+                {
+                    (line, length, hyphen) = divided;
+                }
+
+                hyphenated = hyphen is null ? 0 : hyphenated + 1;
+                AddLine(chunks, line, offset, left, objects, first ? left - advance : null, length, hyphen);
+                offset += length;
                 estimate = Spread(line.Height).Height;
                 first = false;
                 if (lines.Count == 1 || line.Length == 0 || offset >= text.Length)
@@ -1259,14 +1274,17 @@ internal sealed class PageLayout
         /// en línea que caen en ella apoyadas en su línea base.
         /// </summary>
         /// <param name="label">Dónde va el número o la viñeta de lista, si esta es la primera línea.</param>
-        private void AddLine(List<Chunk> chunks, TextLine line, int offset, double left, ImmutableArray<(int Position, int Length)> objects, double? label = null)
+        /// <param name="length">Caracteres de la línea, si no son los de <paramref name="line"/>.</param>
+        /// <param name="extra">Lo que se dibuja además en la línea: el guion de una palabra dividida.</param>
+        private void AddLine(
+            List<Chunk> chunks, TextLine line, int offset, double left, ImmutableArray<(int Position, int Length)> objects, double? label = null, int? length = null, Primitive? extra = null)
         {
             // La línea ya lleva su desplazamiento por alineación (Start): se dibuja desde el borde de la caja.
             var start = offset + line.FirstTextSourceIndex;
-            var end = start + line.Length;
+            var end = start + (length ?? line.Length);
             var breakAfter = _pageBreaks.Exists(b => b >= start && b < end);
             var items = ImmutableArray.CreateBuilder<Primitive>();
-            items.Add(new TextPrimitive(line, new Point(left, 0), offset, width, objects) { Indent = left });
+            items.Add(new TextPrimitive(line, new Point(left, 0), offset, width, objects) { Indent = left, Extra = line.Length - (end - start) });
             foreach (var item in _objects)
             {
                 if (item.Position >= start && item.Position < end)
@@ -1287,6 +1305,11 @@ internal sealed class PageLayout
                 }
             }
 
+            if (extra is not null)
+            {
+                items.Add(extra);
+            }
+
             if (label is { } at && _label is { } mark)
             {
                 var layout = mark.Layout;
@@ -1298,14 +1321,75 @@ internal sealed class PageLayout
         }
 
         /// <summary>
+        /// Divide con guion la palabra con la que empieza la línea siguiente, como Word: solo si la línea acaba en un
+        /// espacio y deja un hueco mayor que la zona de división. Se prueba de la última sílaba posible hacia atrás
+        /// hasta que el trozo y el guion caben; la línea dividida se justifica si el párrafo va justificado.
+        /// </summary>
+        /// <returns>La línea con el trozo de palabra, sus caracteres y el guion que va detrás.</returns>
+        private (TextLine Line, int Length, Primitive Hyphen)? Divide(string text, int offset, TextLine line, double width, double left, Hyphenation hyphenation)
+        {
+            var next = offset + line.Length;
+            if (next <= offset || next >= text.Length || !char.IsWhiteSpace(text[next - 1]))
+            {
+                return null;
+            }
+
+            // Una línea justificada ya viene estirada: el hueco se mide con su ancho natural.
+            var natural = alignment == ParagraphAlignment.Justify ? Layout(text, offset, width, left, ragged: true).TextLines[0].Width : line.Width;
+            if (width - natural <= Units.Dip(hyphenation.Zone))
+            {
+                return null;
+            }
+
+            var end = next;
+            while (end < text.Length && char.IsLetter(text[end]))
+            {
+                end++;
+            }
+
+            var word = text[next..end];
+            if (!hyphenation.Capitals && word.Length > 0 && word.All(char.IsUpper))
+            {
+                return null;
+            }
+
+            var points = Hyphenator.Points(word, style.Language);
+            for (var i = points.Count - 1; i >= 0; i--)
+            {
+                var cut = next + points[i];
+                var properties = PropertiesAt(cut - 1);
+                var dash = new TextLayout("-", properties.Typeface, properties.FontRenderingEmSize, properties.ForegroundBrush ?? _foreground);
+                var room = width - dash.WidthIncludingTrailingWhitespace;
+
+                // Acabando el texto en el corte, la línea sería la última del párrafo, que no se justifica. Si va
+                // justificado, detrás del corte se pone un espacio de ancho cero y una palabra que no cabe (y que se parte en varias): la
+                // línea se parte ahí y se justifica como las demás. Ese carácter de más no es del documento.
+                var justify = alignment == ParagraphAlignment.Justify;
+                var extra = justify ? 1 : 0;
+                var lines = Layout(justify ? string.Concat(text.AsSpan(0, cut), "​", new string('M', 400)) : text[..cut], offset, room, left).TextLines;
+                if ((justify ? lines.Count < 2 : lines.Count != 1) || lines[0].Length != cut - offset + extra)
+                {
+                    continue;
+                }
+
+                var shown = lines[0];
+                var x = justify ? room : shown.Start + shown.Width;
+                return (shown, cut - offset, new LabelPrimitive(new Rect(left + x, shown.Baseline - dash.Baseline, dash.WidthIncludingTrailingWhitespace, dash.Height), dash));
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// Maqueta el texto acumulado desde <paramref name="offset"/> con el ancho dado, en una caja cuyo borde
         /// izquierdo está a <paramref name="left"/> del borde del texto. Cada tabulación ocupa el hueco hasta su
         /// posición: como su ancho depende de dónde cae, se mide, se ajusta y se vuelve a maquetar hasta que
         /// ninguna cambia (dos pasadas en la práctica).
         /// </summary>
-        private TextLayout Layout(string text, int offset, double maxWidth, double left)
+        /// <param name="ragged">Sin justificar, aunque el párrafo vaya justificado: para medir el ancho natural.</param>
+        private TextLayout Layout(string text, int offset, double maxWidth, double left, bool ragged = false)
         {
-            var layout = Build(text, offset, maxWidth);
+            var layout = Build(text, offset, maxWidth, ragged);
             if (text.IndexOf('\t', offset) < 0)
             {
                 return layout;
@@ -1314,7 +1398,7 @@ internal sealed class PageLayout
             for (var pass = 0; pass < 4 && ResolveTabs(layout, text, offset, maxWidth, left); pass++)
             {
                 layout.Dispose();
-                layout = Build(text, offset, maxWidth);
+                layout = Build(text, offset, maxWidth, ragged);
             }
 
             return layout;
@@ -1403,7 +1487,7 @@ internal sealed class PageLayout
         }
 
         /// <summary>Una maquetación con los anchos de tabulación que haya en ese momento.</summary>
-        private TextLayout Build(string text, int offset, double maxWidth)
+        private TextLayout Build(string text, int offset, double maxWidth, bool ragged = false)
         {
             var defaults = new GenericTextRunProperties(Typeface(_family, style.Bold, style.Italic), _size, null, _foreground);
             var paragraph = new GenericTextParagraphProperties(
@@ -1412,7 +1496,7 @@ internal sealed class PageLayout
                 {
                     ParagraphAlignment.Center => TextAlignment.Center,
                     ParagraphAlignment.Right => TextAlignment.Right,
-                    ParagraphAlignment.Justify => TextAlignment.Justify,
+                    ParagraphAlignment.Justify when !ragged => TextAlignment.Justify,
                     _ => TextAlignment.Left,
                 },
                 true,

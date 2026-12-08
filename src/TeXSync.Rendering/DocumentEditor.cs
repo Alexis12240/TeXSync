@@ -190,6 +190,15 @@ internal sealed class DocumentEditor
     public void SectionBreak(SectionStart start) => Edit(null, (document, at) => document.InsertSectionBreak(at, start));
 
     /// <summary>Cambia la página de las secciones de la selección o de la del cursor, o la de todas.</summary>
+    /// <summary>Cambia la división con guiones de todo el documento, como un paso del historial.</summary>
+    public void SetHyphenation(Hyphenation hyphenation)
+    {
+        if (hyphenation != Document.Hyphenation)
+        {
+            Commit(null, Document with { Hyphenation = hyphenation }, Caret, Anchor, SelectedImage);
+        }
+    }
+
     public void SetPage(Func<PageSetup, PageSetup> change, bool wholeDocument = false)
     {
         if (Caret is not { } caret)

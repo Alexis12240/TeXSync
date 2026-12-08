@@ -319,6 +319,11 @@ public sealed class DocumentView : UserControl
     /// <summary>Cambia márgenes, orientación o tamaño de la página de la selección o del cursor.</summary>
     public void SetPage(Func<PageSetup, PageSetup> change, bool wholeDocument = false) => _editor?.SetPage(change, wholeDocument);
 
+    /// <summary>División con guiones del documento; <c>null</c> sin documento.</summary>
+    public Hyphenation? Hyphenation => _editor?.Document.Hyphenation;
+
+    public void SetHyphenation(Hyphenation hyphenation) => _editor?.SetHyphenation(hyphenation);
+
     /// <summary>Página de la sección del cursor.</summary>
     public PageSetup? CurrentPage => _editor?.CurrentPage;
 

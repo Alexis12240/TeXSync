@@ -63,6 +63,14 @@ internal sealed class DocxWriter
         var main = DocxRepair.Text(source.DocumentPartName, xml.ToString());
         var lists = NumberingWriter.Added(document, source);
         var numbering = PackageIndex.Read(input).PartOfType("/numbering") is { } part && PackageIndex.Entry(input, part) is not null ? part : null;
+        var settings = document.Hyphenation != source.Hyphenation ? PackageIndex.Read(input).PartOfType("/settings") : null;
+        if (document.Hyphenation != source.Hyphenation && (settings is null || PackageIndex.Entry(input, settings) is null))
+        {
+            // Sin settings.xml, se crea con solo la división con guiones.
+            var empty = $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:settings xmlns:w=\"{WordNames.Main}\"/>";
+            media.AddPart(SettingsRelationship, "settings.xml", SettingsContentType, Encoding.UTF8.GetBytes(HyphenationSettings(empty, document.Hyphenation)));
+            settings = null;
+        }
         if (lists.Count > 0 && numbering is null)
         {
             media.AddPart(NumberingWriter.Relationship, "numbering.xml", NumberingWriter.ContentType, Encoding.UTF8.GetBytes(NumberingWriter.Write(null, lists)));
@@ -83,6 +91,10 @@ internal sealed class DocxWriter
             else if (lists.Count > 0 && entry.FullName == numbering)
             {
                 WriteText(target, NumberingWriter.Write(PackageIndex.ReadText(input, entry), lists));
+            }
+            else if (entry.FullName == settings)
+            {
+                WriteText(target, HyphenationSettings(PackageIndex.ReadText(input, entry), document.Hyphenation));
             }
             else if (!media.IsEmpty && entry.FullName.Equals(media.RelationshipsPart, StringComparison.OrdinalIgnoreCase))
             {
@@ -112,6 +124,65 @@ internal sealed class DocxWriter
         }
     }
 
+    private const string SettingsRelationship = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings";
+    private const string SettingsContentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml";
+
+    /// <summary>Ajustes de <c>settings.xml</c> que van antes de los de división con guiones, en el orden del esquema.</summary>
+    private static readonly HashSet<string> BeforeHyphenation =
+    [
+        "writeProtection", "view", "zoom", "removePersonalInformation", "removeDateAndTime", "doNotDisplayPageBoundaries",
+        "displayBackgroundShape", "printPostScriptOverText", "printFractionalCharacterWidth", "printFormsData", "embedTrueTypeFonts",
+        "embedSystemFonts", "saveSubsetFonts", "saveFormsData", "mirrorMargins", "alignBordersAndEdges", "bordersDoNotSurroundHeader",
+        "bordersDoNotSurroundFooter", "gutterAtTop", "hideSpellingErrors", "hideGrammaticalErrors", "activeWritingStyle", "proofState",
+        "formsDesign", "attachedTemplate", "linkStyles", "stylePaneFormatFilter", "stylePaneSortMethod", "documentType", "mailMerge",
+        "revisionView", "trackRevisions", "doNotTrackMoves", "doNotTrackFormatting", "documentProtection", "autoFormatOverride",
+        "styleLockTheme", "styleLockQFSet", "defaultTabStop",
+    ];
+
+    /// <summary>
+    /// <c>settings.xml</c> con la división con guiones del documento: se quitan <c>w:autoHyphenation</c>,
+    /// <c>w:consecutiveHyphenLimit</c>, <c>w:hyphenationZone</c> y <c>w:doNotHyphenateCaps</c> y se escriben los
+    /// que no tienen el valor por defecto, en su sitio. El resto de la parte queda igual.
+    /// </summary>
+    private static string HyphenationSettings(string xml, Hyphenation hyphenation)
+    {
+        var document = XDocument.Parse(xml, LoadOptions.PreserveWhitespace);
+        var root = document.Root!;
+        XNamespace w = WordNames.Main;
+        root.Elements().Where(e => e.Name.Namespace == w && e.Name.LocalName is "autoHyphenation" or "consecutiveHyphenLimit" or "hyphenationZone" or "doNotHyphenateCaps").Remove();
+        var added = new List<XElement>();
+        if (hyphenation.Automatic)
+        {
+            added.Add(new XElement(w + "autoHyphenation"));
+        }
+
+        if (hyphenation.ConsecutiveLimit > 0)
+        {
+            added.Add(new XElement(w + "consecutiveHyphenLimit", new XAttribute(w + "val", hyphenation.ConsecutiveLimit)));
+        }
+
+        if (hyphenation.Zone != Hyphenation.Off.Zone)
+        {
+            added.Add(new XElement(w + "hyphenationZone", new XAttribute(w + "val", Measures.ToTwips(hyphenation.Zone))));
+        }
+
+        if (!hyphenation.Capitals)
+        {
+            added.Add(new XElement(w + "doNotHyphenateCaps"));
+        }
+
+        if (root.Elements().LastOrDefault(e => e.Name.Namespace == w && BeforeHyphenation.Contains(e.Name.LocalName)) is { } previous)
+        {
+            previous.AddAfterSelf(added);
+        }
+        else
+        {
+            root.AddFirst(added);
+        }
+
+        return document.Declaration + document.ToString(SaveOptions.DisableFormatting);
+    }
+
     private static void WriteText(Stream target, string text)
     {
         using var writer = new StreamWriter(target, new UTF8Encoding(false));
@@ -120,7 +191,7 @@ internal sealed class DocxWriter
 
     private static bool IsUntouched(Document document, DocxSource source)
     {
-        if (document.Blocks.Length != source.BlockKeys.Count || !TailUntouched(document, source))
+        if (document.Blocks.Length != source.BlockKeys.Count || !TailUntouched(document, source) || document.Hyphenation != source.Hyphenation)
         {
             return false;
         }

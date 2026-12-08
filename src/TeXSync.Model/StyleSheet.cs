@@ -76,6 +76,9 @@ public sealed record ParagraphStyle(
     /// <summary>No dividir con guiones (<c>w:suppressAutoHyphens</c>).</summary>
     public bool SuppressHyphenation { get; init; }
 
+    /// <summary>Idioma del texto (<c>w:lang</c>, como <c>es-ES</c>), para dividir palabras; <c>null</c> = sin indicar.</summary>
+    public string? Language { get; init; }
+
     /// <summary>Lista a la que pertenecen los párrafos de este estilo (títulos numerados), si la hay.</summary>
     public ListItem? List { get; init; }
 
