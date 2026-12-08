@@ -100,11 +100,14 @@ public sealed class ShapeTests
 
         var saved = Packages.Save(edited);
         Assert.Equal(0, Packages.SchemaErrors(saved));
+        var xml = Packages.DocumentXml(saved);
+        // Las formas editadas pierden su copia VML; la que no cambia (la flecha) la conserva.
+        Assert.Equal(Packages.DocumentXml(Package).Split("<mc:Fallback>").Length - 3, xml.Split("<mc:Fallback>").Length);
         var shapes = Read(Packages.Load(saved));
 
         Assert.Equal(Length.FromInches(3), shapes[0].Floating!.OffsetX);
         Assert.Equal(Length.FromInches(2.5), shapes[0].Width);
-        Assert.Equal(TextWrap.InFrontOfText, shapes[1].Floating!.Wrap);
+        Assert.Equal(TextWrap.TopAndBottom, shapes[1].Floating!.Wrap);
         Assert.Null(shapes[4].Floating);
         Assert.Equal(2, shapes[4].Children.Length);
         Assert.Equal("Cuadro flotante", Assert.IsType<Paragraph>(Assert.Single(shapes[0].Blocks)).PlainText);
@@ -119,7 +122,7 @@ public sealed class ShapeTests
                     Shape = all.IndexOf(shape) switch
                     {
                         0 => shape with { Width = Length.FromInches(2.5), Floating = shape.Floating! with { OffsetX = Length.FromInches(3) } },
-                        1 => shape with { Floating = shape.Floating! with { Wrap = TextWrap.InFrontOfText } },
+                        1 => shape with { Floating = shape.Floating! with { Wrap = TextWrap.TopAndBottom } },
                         4 => shape with { Floating = null },
                         _ => shape,
                     },

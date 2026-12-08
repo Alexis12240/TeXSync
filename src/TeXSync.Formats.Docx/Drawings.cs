@@ -19,6 +19,7 @@ internal static class Drawings
     private const string WordDrawing = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
     private const string DrawingMain = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private const string Picture = "http://schemas.openxmlformats.org/drawingml/2006/picture";
+    private const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 
     /// <summary>Tamaño y colocación de un dibujo (imagen, forma o grupo): lo único que se reescribe al guardar.</summary>
     internal readonly record struct Extent(Length Width, Length Height, FloatingPlacement? Floating)
@@ -159,7 +160,8 @@ internal static class Drawings
     /// Reescribe tamaño, posición y orden de un dibujo (imagen, forma o grupo) sobre su texto original
     /// (<c>w:drawing</c> o <c>mc:AlternateContent</c>). Solo cambian los números de <c>wp:extent</c>, el
     /// <c>a:xfrm/a:ext</c> del objeto de primer nivel, <c>wp:posOffset</c>/<c>wp:align</c> y <c>relativeHeight</c>;
-    /// el resto del texto queda idéntico (la alternativa VML de una forma no se toca). Si cambia el ajuste del
+    /// el resto del texto queda idéntico. La alternativa VML de una forma (<c>mc:Fallback</c>, para Word 2007)
+    /// se quita: repetiría la forma sin los cambios, y los lectores actuales usan la primera opción. Si cambia el ajuste del
     /// texto, los marcos o si pasa a flotar o a ir en línea, se rehace el contenedor (<see cref="Rewrap"/>).
     /// </summary>
     public static string Patch(string fragment, Namespaces scope, Extent before, Extent after)
@@ -177,17 +179,39 @@ internal static class Drawings
         var info = (IXmlLineInfo)reader;
         var path = new List<(string Ns, string Name)>();
         var sizeChanged = before.Width != after.Width || before.Height != after.Height;
+        int? fallback = null;
 
         while (reader.Read())
         {
             if (reader.NodeType == XmlNodeType.EndElement)
             {
                 path.RemoveAt(path.Count - 1);
+                fallback = reader.Depth == fallback ? null : fallback;
                 continue;
             }
 
-            if (reader.NodeType != XmlNodeType.Element)
+            if (reader.NodeType != XmlNodeType.Element || fallback is not null)
             {
+                if (fallback is not null && reader.NodeType == XmlNodeType.Element && !reader.IsEmptyElement)
+                {
+                    path.Add((reader.NamespaceURI, reader.LocalName));
+                }
+
+                continue;
+            }
+
+            if (reader.NamespaceURI == MarkupCompatibility && reader.LocalName == "Fallback")
+            {
+                var at = Index(lineStarts, info) - 1;
+                var tagEnd = fragment.IndexOf('>', at);
+                var close = $"</{reader.Name}>";
+                edits.Add((at, fragment[tagEnd - 1] == '/' ? tagEnd + 1 : fragment.IndexOf(close, tagEnd, StringComparison.Ordinal) + close.Length, string.Empty));
+                if (!reader.IsEmptyElement)
+                {
+                    fallback = reader.Depth;
+                    path.Add((reader.NamespaceURI, reader.LocalName));
+                }
+
                 continue;
             }
 
