@@ -40,11 +40,38 @@ public sealed class HyphenationTests
         Assert.Equal(expected, string.Join('-', parts));
     }
 
-    [Fact]
-    public void Other_languages_are_not_split_yet()
+    [Theory]
+    [InlineData("hyphenation", "en-US", "hy-phen-ation")]
+    [InlineData("computer", "en-US", "com-puter")]
+    [InlineData("table", "en-US", "ta-ble")]
+    [InlineData("present", "en-US", "present")]
+    [InlineData("Silbentrennung", "de-DE", "Sil-ben-tren-nung")]
+    [InlineData("ortografia", "it-IT", "or-to-gra-fia")]
+    [InlineData("computador", "pt-BR", "com-pu-ta-dor")]
+    [InlineData("typographie", "fr-FR", "ty-po-gra-phie")]
+    public void Other_languages_split_with_the_tex_patterns(string word, string language, string expected)
     {
-        Assert.Empty(Hyphenator.Points("extraordinary", "en-US"));
+        Assert.Equal(expected, Split(word, language));
+    }
+
+    [Fact]
+    public void Unknown_languages_are_not_split()
+    {
         Assert.Empty(Hyphenator.Points("extraordinario", null));
+        Assert.Empty(Hyphenator.Points("pokemon", "ja-JP"));
+    }
+
+    private static string Split(string word, string language)
+    {
+        var parts = new List<string>();
+        var previous = 0;
+        foreach (var point in Hyphenator.Points(word, language).Append(word.Length))
+        {
+            parts.Add(word[previous..point]);
+            previous = point;
+        }
+
+        return string.Join('-', parts);
     }
 
     private static Document Spanish(bool automatic, ParagraphAlignment alignment = ParagraphAlignment.Justify, ParagraphFormat? format = null) =>
@@ -90,7 +117,7 @@ public sealed class HyphenationTests
     public void Paragraphs_that_suppress_hyphenation_and_unknown_languages_are_not_split()
     {
         Assert.Empty(Lay(Spanish(true, format: ParagraphFormat.None with { SuppressHyphenation = true })).Hyphens);
-        var english = Spanish(true) with { Styles = StyleSheet.Empty };
+        var english = Spanish(true) with { Styles = StyleSheet.Empty with { DefaultParagraph = ParagraphStyle.Default with { Language = "ja-JP" } } };
         Assert.Empty(Lay(english).Hyphens);
     }
 

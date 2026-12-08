@@ -9,6 +9,8 @@
     <!-- Motor de fórmulas: disposición y dibujo de ecuaciones LaTeX (ADR-0024). -->
     <PackageReference Include="RaTeX" />
     <PackageReference Include="RaTeX.Avalonia" />
+    <!-- Patrones de división con guiones de hyph-utf8 (licencias en Hyphenation/LICENSES.txt). -->
+    <EmbeddedResource Include="Hyphenation\*.txt" LogicalName="Hyphenation.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="TeXSync.Tests" />
     <InternalsVisibleTo Include="TeXSync.Render" />
   </ItemGroup>
