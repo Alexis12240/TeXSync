@@ -10,7 +10,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Función | Estado | Nota |
 | --- | --- | --- |
 | Abrir y guardar `.docx` sin perder nada | ✅ | Lo que no se edita se conserva byte a byte. |
-| Abrir y guardar `.tex`, y pasar de Word a LaTeX y al revés | 🟡 | Al guardar solo cambia lo editado. Índices, referencias, citas, notas, vínculos números de ecuación e imágenes con el texto alrededor pasan en los dos sentidos, con el aspecto del original. Los archivos de `\input` se editan como parte del documento. Falta editar la bibliografía de un `.bib` y ver las figuras en PDF y EPS. |
+| Abrir y guardar `.tex`, y pasar de Word a LaTeX y al revés | 🟡 | Al guardar solo cambia lo editado. Índices, referencias, citas, notas, vínculos números de ecuación e imágenes con el texto alrededor pasan en los dos sentidos, con el aspecto del original. Los archivos de `\input` se editan como parte del documento. Falta editar la bibliografía de un `.bib` y ver las figuras en EPS. |
 | Documento nuevo en blanco (Archivo › Nuevo) | ✅ | Ctrl+N; Carta o A4 según la región, con los estilos de Word. Se abre al iniciar sin archivo. |
 | Páginas, márgenes, secciones, orientación y tamaño | ✅ | |
 | Estilos, listas, tabulaciones, sangrías e interlineado | ✅ | |

@@ -595,8 +595,11 @@ internal sealed record LinePrimitive(Point From, Point To, Border Border) : Prim
 /// (SVG, dañada): se dibuja un marco en su lugar. <see cref="Inline"/> es su índice dentro del párrafo
 /// y, si es flotante, <see cref="Frame"/> es el origen del marco desde el que se mide su posición.
 /// </summary>
-internal sealed record ImagePrimitive(Bitmap? Bitmap, Rect Box, Image Source, int Inline, Point Frame = default) : Primitive, IDrawn
+internal sealed record ImagePrimitive(Lazy<Bitmap?>? Picture, Rect Box, Image Source, int Inline, Point Frame = default) : Primitive, IDrawn
 {
+    /// <summary>Se lee la primera vez que se dibuja: al abrir un documento largo no se leen las de las páginas que no se ven.</summary>
+    public Bitmap? Bitmap => Picture?.Value;
+
     private static readonly Pen Placeholder = new(Brushes.Gray, 1, DashStyle.Dash);
 
     public override FloatingPlacement? Floating => Source.Floating;

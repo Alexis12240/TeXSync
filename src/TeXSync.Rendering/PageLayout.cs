@@ -965,7 +965,7 @@ internal sealed class PageLayout
     /// <summary>Pincel del relleno: una imagen estirada o repetida, un degradado o un color.</summary>
     private IBrush? Filling(Shape shape)
     {
-        if (shape.FillPicture is { } resource && _cache.Bitmap(_document, resource) is { } bitmap)
+        if (shape.FillPicture is { } resource && _cache.Bitmap(_document, resource).Value is { } bitmap)
         {
             return shape.FillTiled
                 ? new ImageBrush(bitmap) { Stretch = Stretch.Fill, TileMode = TileMode.Tile, DestinationRect = new RelativeRect(new Rect(bitmap.Size), RelativeUnit.Absolute) }
@@ -1342,7 +1342,7 @@ internal sealed class PageLayout
         /// y una fórmula baja por debajo (el denominador de una fracción).
         private sealed record InlineObject(int Position, int Length, Size Size, double Ascent, Func<Rect, Primitive> Draw);
 
-        public void AppendImage(Image image, int inline, Bitmap? bitmap) =>
+        public void AppendImage(Image image, int inline, Lazy<Bitmap?> bitmap) =>
             AppendObject(0, new Size(Units.Dip(image.Width), Units.Dip(image.Height)), box => new ImagePrimitive(bitmap, box, image, inline));
 
         /// <summary>
@@ -1957,7 +1957,7 @@ internal sealed class PageLayout
 internal sealed class LayoutCache
 {
     private readonly ConditionalWeakTable<Block, Entry> _blocks = [];
-    private readonly Dictionary<string, Bitmap?> _bitmaps = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Lazy<Bitmap?>> _bitmaps = new(StringComparer.Ordinal);
     private ResourceSet? _resources;
 
     private sealed record Entry(double Width, StyleSheet Styles, string? Labels, IReadOnlyList<PageLayout.Chunk> Chunks);
@@ -1971,7 +1971,7 @@ internal sealed class LayoutCache
     public void Store(Block block, double width, Document document, string? labels, IReadOnlyList<PageLayout.Chunk> chunks) =>
         _blocks.AddOrUpdate(block, new Entry(width, document.Styles, labels, chunks));
 
-    public Bitmap? Bitmap(Document document, string resourceId)
+    public Lazy<Bitmap?> Bitmap(Document document, string resourceId)
     {
         if (!ReferenceEquals(_resources, document.Resources))
         {
@@ -1981,7 +1981,8 @@ internal sealed class LayoutCache
 
         if (!_bitmaps.TryGetValue(resourceId, out var bitmap))
         {
-            bitmap = document.Resources.Find(resourceId) is { } resource ? Pictures.Decode(resource.Bytes.ToArray()) : null;
+            var resource = document.Resources.Find(resourceId);
+            bitmap = new Lazy<Bitmap?>(() => resource is null ? null : Pictures.Decode(resource.Bytes.ToArray()));
             _bitmaps[resourceId] = bitmap;
         }
 

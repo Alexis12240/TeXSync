@@ -13,6 +13,7 @@ Registra aquí las decisiones sobre fronteras entre módulos, formatos de almace
 | [0025](ADR-0025-formatos-office-y-latex.md) | Propuesta | Excel, PowerPoint y LaTeX sobre el modelo, con un módulo OOXML compartido (`Formats.OpenXml`) y raíces `Presentation` y `Workbook`. |
 | [0026](ADR-0026-portapapeles-con-formato.md) | Vigente | Copiar y pegar con formato: `Clipping` en el modelo, formato en proceso entre ventanas, formas y bloques de celdas, HTML del portapapeles en `TeXSync.Formats.Html` y RTF en `TeXSync.Formats.Rtf`. |
 | [0027](ADR-0027-referencias-y-notas.md) | Vigente | Índice, referencias, citas, notas y números de ecuación en el modelo, con la notación de campos de Word; un solo cálculo (`Fields.Update`) y paso en los dos sentidos. |
+| [0028](ADR-0028-figuras-en-pdf-con-pdfium.md) | Vigente | Figuras en PDF dibujadas con PDFium en `TeXSync.Rendering`; a Word pasan como PNG y en LaTeX sigue el original. |
 | [0001](ADR-0001-contrato-binario-ffi-v1.md) | Histórica | ABI C v1, mensajes FlatBuffers con identificador `TSV1`, concurrencia por handle y propiedad de los búferes. |
 | [0002](ADR-0002-convergencia-de-texto.md) | Histórica | Convergencia de réplicas Automerge y validación de deltas. WebRTC y SQLite quedan diferidos. |
 | [0003](ADR-0003-contenido-academico.md) | Histórica | Figuras, ecuaciones y citas ancladas al cuerpo del documento. |

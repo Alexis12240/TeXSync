@@ -6,7 +6,7 @@ namespace TeXSync.Formats.Latex;
 internal static class LatexFigures
 {
     /// <summary>Las que LaTeX incluye y TeXSync puede mostrar, en el orden en que LaTeX prueba las extensiones.</summary>
-    private static readonly (string Extension, string ContentType)[] Formats = [(".png", "image/png"), (".jpg", "image/jpeg"), (".jpeg", "image/jpeg")];
+    private static readonly (string Extension, string ContentType)[] Formats = [(".pdf", "application/pdf"), (".png", "image/png"), (".jpg", "image/jpeg"), (".jpeg", "image/jpeg")];
 
     /// <summary>La imagen <paramref name="path"/>, con o sin extensión, en la carpeta del archivo o las de <c>\graphicspath</c>.</summary>
     public static (string ContentType, ReadOnlyMemory<byte> Bytes)? Find(string? directory, IEnumerable<string> folders, string path)
@@ -40,9 +40,11 @@ internal static class LatexFigures
         return null;
     }
 
+    public static string Extension(string contentType) => Formats.FirstOrDefault(f => f.ContentType == contentType, Formats[1]).Extension;
+
     private static bool IsNetwork(string path) => path.StartsWith("//", StringComparison.Ordinal) || path.StartsWith('\\');
 
-    /// <summary>Tamaño en píxeles y puntos por pulgada de un PNG o JPEG (72 si no los dice, como LaTeX).</summary>
+    /// <summary>Tamaño en píxeles y puntos por pulgada de un PNG o JPEG (72 si no los dice, como LaTeX), o de la primera página de un PDF.</summary>
     public static (double Width, double Height, double Dpi)? PixelSize(ReadOnlySpan<byte> b)
     {
         if (b.Length > 24 && b[0] == 0x89 && b[1] == 'P')
@@ -88,7 +90,7 @@ internal static class LatexFigures
             }
         }
 
-        return null;
+        return PdfPageSize.IsPdf(b) && PdfPageSize.Read(b) is var (width, height) ? Valid(width, height, 72) : null;
     }
 
     private static (double, double, double)? Valid(double width, double height, double dpi) =>

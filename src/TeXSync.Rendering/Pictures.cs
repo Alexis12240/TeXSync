@@ -31,20 +31,35 @@ public static class Pictures
     }
 
     /// <summary>
-    /// Un SVG, como su copia en PNG con el dibujo al lado: así lo ven también los programas que no lo entienden. Las demás
-    /// imágenes, y un SVG que no se sabe dibujar, quedan como están.
+    /// Un SVG o un PDF, como su copia en PNG con el dibujo al lado: así lo ven también los programas que no lo entienden. Las
+    /// demás imágenes, y un dibujo que no se sabe leer, quedan como están.
     /// </summary>
     internal static Resource WithPixels(Resource resource) =>
-        resource.ContentType == "image/svg+xml" && ToPng(resource) is { } png ? new Resource("image/png", png).WithVector(resource) : resource;
+        IsDrawing(resource) && ToPng(resource) is { } png ? new Resource("image/png", png).WithVector(resource) : resource;
 
-    /// <summary>Un trozo para pegar con sus SVG en esa forma.</summary>
-    internal static Clipping WithPixels(Clipping clipping)
+    private static bool IsDrawing(Resource resource) => resource.ContentType is "image/svg+xml" or "application/pdf";
+
+    /// <summary>Un documento con sus SVG y PDF en esa forma, para guardarlo en Word, que no entiende el PDF.</summary>
+    public static Document WithPixels(Document document)
     {
-        var all = clipping.Resources.Ids.ToImmutableDictionary(id => id, id => clipping.Resources.Find(id)!);
+        ArgumentNullException.ThrowIfNull(document);
+        var resources = WithPixels(document.Resources, ResourceSet.Empty);
+        return ReferenceEquals(resources, document.Resources) ? document : document with { Resources = resources };
+    }
+
+    /// <summary>Un trozo para pegar con sus SVG y PDF en esa forma, salvo los que <paramref name="target"/> ya tiene.</summary>
+    internal static Clipping WithPixels(Clipping clipping, ResourceSet target)
+    {
+        var resources = WithPixels(clipping.Resources, target);
+        return ReferenceEquals(resources, clipping.Resources) ? clipping : clipping with { Resources = resources };
+    }
+
+    private static ResourceSet WithPixels(ResourceSet resources, ResourceSet known)
+    {
+        var all = resources.Ids.ToImmutableDictionary(id => id, id => resources.Find(id)!);
         var paired = all.Values.Select(r => r.Vector).ToHashSet(); // Los que ya tienen su copia.
-        var alone = all.Where(r => r.Value.ContentType == "image/svg+xml" && !paired.Contains(r.Value)).ToList();
-        return alone.Count == 0 ? clipping
-            : clipping with { Resources = new ResourceSet(all.SetItems(alone.Select(r => KeyValuePair.Create(r.Key, WithPixels(r.Value))))) };
+        var alone = all.Where(r => IsDrawing(r.Value) && !paired.Contains(r.Value) && !ReferenceEquals(known.Find(r.Key), r.Value)).ToList();
+        return alone.Count == 0 ? resources : new ResourceSet(all.SetItems(alone.Select(r => KeyValuePair.Create(r.Key, WithPixels(r.Value)))));
     }
 
     /// <summary>El tamaño al que se ve la imagen si nadie dice otro, en píxeles a 96 por pulgada.</summary>
@@ -61,7 +76,7 @@ public static class Pictures
 
     /// <summary>
     /// La imagen, o <c>null</c> si no se sabe leer. Skia lee las fotos corrientes; <see cref="TiffReader"/>,
-    /// el TIFF, y <see cref="SvgPicture"/>, el SVG. Los metarchivos los dibuja GDI+ en Windows y <see cref="MetafilePlayer"/> en los
+    /// el TIFF; <see cref="SvgPicture"/>, el SVG, y <see cref="PdfPicture"/>, la primera página de un PDF. Los metarchivos los dibuja GDI+ en Windows y <see cref="MetafilePlayer"/> en los
     /// demás sistemas. Siempre va a 96 puntos por pulgada: el tamaño que le corresponde lo da <see cref="NaturalSize"/>.
     /// </summary>
     internal static Bitmap? Decode(byte[] bytes)
@@ -71,6 +86,11 @@ public static class Pictures
             if (IsMetafile(bytes))
             {
                 return GdiPicture.Draw(bytes) ?? MetafilePlayer.Draw(bytes);
+            }
+
+            if (PdfPicture.IsPdf(bytes))
+            {
+                return PdfPicture.Draw(bytes);
             }
 
             if (TiffReader.IsTiff(bytes))

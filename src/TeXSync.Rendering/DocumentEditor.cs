@@ -472,7 +472,7 @@ internal sealed partial class DocumentEditor
     /// </summary>
     public void Paste(Clipping clipping, TablePaste table = TablePaste.Overwrite)
     {
-        clipping = Pictures.WithPixels(clipping);
+        clipping = Pictures.WithPixels(clipping, Document.Resources);
         if (clipping.Blocks is [Table] && SelectedCellBlock is { } cells)
         {
             var model = (Table)Document.BlockAt(cells.Table);

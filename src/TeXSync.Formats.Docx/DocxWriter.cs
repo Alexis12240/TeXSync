@@ -807,7 +807,7 @@ internal sealed partial class DocxWriter
         var resource = _resources.Find(resourceId)
             ?? throw new InvalidOperationException($"La imagen apunta a un recurso que no existe: {resourceId}.");
         var id = _media.RelationshipFor(resourceId, resource);
-        if (resource.Vector is not { } vector)
+        if (resource.Vector is not { ContentType: "image/svg+xml" } vector)
         {
             return new BlipLink(id);
         }
@@ -820,6 +820,13 @@ internal sealed partial class DocxWriter
     /// <summary>Imagen insertada: un fragmento de texto nuevo con su <c>w:drawing</c> generado y su relación.</summary>
     private void WriteNewImage(Image image)
     {
+        if (_resources.Find(image.ResourceId) is { ContentType: "application/pdf" })
+        {
+            // Un PDF sin copia en píxeles (dañado): Word no lo abriría como imagen, así que va su nombre.
+            _out.Write($"<{Tag("r")}><{Tag("t")}>[{Escape.Text(image.ResourceId)}]</{Tag("t")}></{Tag("r")}>");
+            return;
+        }
+
         var relationship = Relationship(image.ResourceId);
         _nextDrawingId ??= DocPrIds().DefaultIfEmpty(0).Max();
         var id = ++_nextDrawingId;

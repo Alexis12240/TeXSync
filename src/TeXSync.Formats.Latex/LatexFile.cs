@@ -79,7 +79,7 @@ public static class LatexFile
         {
             // Guardado en otra carpeta: las imágenes que cita por una ruta relativa van con él.
             figures = figures.Concat(source.Images.Where(i => !Path.IsPathRooted(i.Value) && !i.Value.Contains("..", StringComparison.Ordinal) && document.Resources.Find(i.Key) is not null)
-                .Select(i => new LatexFigure(Path.HasExtension(i.Value) ? i.Value : i.Value + (document.Resources.Find(i.Key)!.ContentType == "image/png" ? ".png" : ".jpg"), document.Resources.Find(i.Key)!.Bytes)));
+                .Select(i => new LatexFigure(Path.HasExtension(i.Value) ? i.Value : i.Value + LatexFigures.Extension(document.Resources.Find(i.Key)!.ContentType), document.Resources.Find(i.Key)!.Bytes)));
         }
 
         foreach (var figure in figures)

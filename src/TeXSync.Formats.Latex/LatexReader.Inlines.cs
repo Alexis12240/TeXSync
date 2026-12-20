@@ -755,6 +755,11 @@ internal sealed partial class LatexReader
         double? width = null;
         double? height = null;
         var scale = 1d;
+        if (figure.ContentType == "application/pdf" && SplitOptions(options).Exists(o => o.Key == "page" && o.Value.Trim() != "1"))
+        {
+            return new PreservedInline("includegraphics", "[" + path + "]"); // Otra página: aquí solo se dibuja la primera.
+        }
+
         double[]? trim = null;
         var clip = false;
         foreach (var (key, value) in SplitOptions(options))
@@ -794,6 +799,13 @@ internal sealed partial class LatexReader
             (null, { } h) => (h / ratio, h),
             _ => (natural.Width * scale, natural.Height * scale),
         };
+        if (shown.Item2 > _textHeight * 0.9)
+        {
+            // Más alta que la página: pasa con las de una columna estrecha, que aquí es la página entera. Se cortaría.
+            var fit = _textHeight * 0.9 / shown.Item2;
+            shown = (shown.Item1 * fit, shown.Item2 * fit);
+        }
+
         if (!_source.Images.ContainsKey(path))
         {
             _resources = new ResourceSet(_resources.Ids.Select(id => (id, _resources.Find(id)!)).Append((path, new Resource(figure.ContentType, figure.Bytes.ToArray())))

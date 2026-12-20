@@ -3,6 +3,7 @@ using Avalonia.Platform.Storage;
 using TeXSync.Formats.Docx;
 using TeXSync.Formats.Latex;
 using TeXSync.Model;
+using TeXSync.Rendering;
 
 namespace TeXSync.App;
 
@@ -49,7 +50,7 @@ internal static class DocumentFile
             return LatexFile.Save(document, path);
         }
 
-        DocxFile.Save(document, path);
+        DocxFile.Save(ForWord(document), path);
         return [];
     }
 
@@ -60,7 +61,10 @@ internal static class DocumentFile
             return LatexFile.Save(document, stream);
         }
 
-        DocxFile.Save(document, stream);
+        DocxFile.Save(ForWord(document), stream);
         return [];
     }
+
+    /// <summary>Word no entiende las figuras en PDF de LaTeX: lleva su copia en PNG.</summary>
+    private static Document ForWord(Document document) => Pictures.WithPixels(document);
 }
