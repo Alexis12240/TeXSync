@@ -39,9 +39,33 @@ public static partial class Editing
     }
 
     /// <summary>
+    /// Copia un bloque de celdas: una tabla con solo esas filas y columnas, con su formato. Se pega sobre las
+    /// celdas de otra tabla (<see cref="Paste"/>) o, fuera de una tabla, como tabla nueva.
+    /// </summary>
+    public static Clipping CopyCells(this Document document, CellRange range)
+    {
+        var table = (Table)document.BlockAt(range.Table);
+        var grid = Grid(table);
+        var width = range.LastColumn - range.FirstColumn + 1;
+        var rows = table.Rows.Skip(range.FirstRow).Take(range.LastRow - range.FirstRow + 1).Select(row =>
+        {
+            var cells = CellsIn(row, range).ToImmutableArray();
+            return row with { Cells = cells.IsEmpty ? [new TableCell([new Paragraph(null, [])], width)] : cells };
+        });
+        var copy = table with
+        {
+            Grid = [.. grid.Skip(range.FirstColumn).Take(width)],
+            Rows = [.. rows],
+            Indent = default,
+        };
+        return new Clipping([copy]) { Styles = document.Styles, Resources = document.Resources, Source = document.Source };
+    }
+
+    /// <summary>
     /// Pega un trozo en una posición. Un solo párrafo entra en el del cursor y toma su formato de párrafo; varios
     /// lo parten: el primero se une a la parte izquierda (o conserva su formato si estaba vacía) y el último a la
-    /// derecha (o conserva el suyo si se pega al final del párrafo).
+    /// derecha (o conserva el suyo si se pega al final del párrafo). Una tabla sola pegada dentro de una tabla (un
+    /// bloque de celdas copiado) sobrescribe las celdas desde la del cursor, como «Sobrescribir celdas» de Word.
     /// Los estilos, listas e imágenes que el documento no tiene se traen del trozo. Devuelve el cursor al final de
     /// lo pegado.
     /// </summary>
@@ -54,6 +78,11 @@ public static partial class Editing
         }
 
         document = adopted;
+        if (blocks is [Table cells] && document.CellAt(at.Paragraph) is var (tablePath, row, cell))
+        {
+            return document.OverwriteCells(tablePath, row, StartColumn(((Table)document.BlockAt(tablePath)).Rows[row], cell), cells);
+        }
+
         var path = at.Paragraph;
         var target = document.ParagraphAt(path);
         var (left, right) = Split(target, at.Offset);
@@ -103,6 +132,56 @@ public static partial class Editing
         return (document, new TextPosition(path.WithIndex(path.Index + pasted.Count - 1), offset));
     }
 
+    /// <summary>
+    /// Pone el contenido de las celdas de <paramref name="cells"/> en las de la tabla desde la fila
+    /// <paramref name="row"/> y la columna <paramref name="column"/> de su rejilla, con su sombreado y su alineación;
+    /// la tabla conserva su estructura y sus bordes. Si faltan filas se añaden al final; lo que pasa del borde derecho
+    /// no se pega. El cursor queda al final de la última celda pegada.
+    /// </summary>
+    private static (Document Document, TextPosition Caret) OverwriteCells(this Document document, BlockPath tablePath, int row, int column, Table cells)
+    {
+        var table = (Table)document.BlockAt(tablePath);
+        while (table.Rows.Length < row + cells.Rows.Length)
+        {
+            var template = table.Rows[^1];
+            var blank = template with { Origin = null, Cells = [.. template.Cells.Select(c => Blank(c) with { Origin = null, Merge = VerticalMerge.None })] };
+            table = table with { Rows = table.Rows.Add(blank) };
+        }
+
+        TextPosition? caret = null;
+        for (var i = 0; i < cells.Rows.Length; i++)
+        {
+            var target = table.Rows[row + i];
+            var written = new HashSet<int>();
+            var start = 0;
+            foreach (var source in cells.Rows[i].Cells)
+            {
+                var at = CellIndexAt(target, column + start);
+                start += Span(source);
+                if (source.Merge == VerticalMerge.Continue || at < 0 || target.Cells[at].Merge == VerticalMerge.Continue)
+                {
+                    continue;
+                }
+
+                // Una celda ancha que recibe varias se queda con el contenido de todas.
+                var old = target.Cells[at];
+                var content = written.Add(at) ? source.Blocks : old.Blocks.AddRange(source.Blocks);
+                target = target.ReplaceCell(at, old with { Blocks = content, Shading = source.Shading, VerticalAlignment = source.VerticalAlignment });
+                var last = content.Length - 1;
+                while (last > 0 && content[last] is not Paragraph)
+                {
+                    last--;
+                }
+
+                caret = new TextPosition(new BlockPath([.. tablePath.Steps, row + i, at, last]), content[last].PlainText.Length);
+            }
+
+            table = table.ReplaceRow(row + i, target);
+        }
+
+        return (document.ReplaceAt(tablePath, table), caret ?? CaretIn(tablePath, table, row, column));
+    }
+
     /// <summary>Quita los fragmentos vacíos que dejó partir el párrafo, salvo si es lo único que tiene.</summary>
     private static Paragraph Tidy(Paragraph paragraph) =>
         paragraph.Inlines.Any(i => i is not TextRun { Text.Length: 0 })
@@ -113,12 +192,14 @@ public static partial class Editing
     /// Prepara los bloques de un trozo para un documento: trae las listas e imágenes que le faltan y, si un estilo
     /// no existe en él, pasa su formato al párrafo y al texto (como «Mantener formato de origen» de Word). Los orígenes
     /// solo se conservan si el trozo viene del mismo archivo, y solo en párrafos, texto, tablas y ecuaciones. Lo que
-    /// el modelo aún no edita (marcadores, comentarios, cambios controlados, formas) lleva identificadores únicos o
-    /// bytes de otro archivo: en la copia se queda en su texto.
+    /// el modelo aún no edita (marcadores, comentarios, cambios controlados) lleva identificadores únicos o bytes de
+    /// otro archivo: en la copia se queda en su texto. Las formas y cuadros de texto se copian como formas nuevas,
+    /// con su texto sin orígenes: el formato las escribe de nuevo a partir de su elemento original.
     /// </summary>
     private static (Document Document, ImmutableArray<Block> Blocks) Adopt(Document document, Clipping clipping)
     {
         var same = clipping.Source is not null && ReferenceEquals(clipping.Source, document.Source);
+        var keep = same;
         var styles = document.Styles;
         var resources = document.Resources;
         var lists = new Dictionary<int, int>();
@@ -242,10 +323,12 @@ public static partial class Editing
                 case Image image:
                     // Siempre como imagen nueva: la copia necesita su propio identificador de dibujo.
                     return image with { ResourceId = Picture(image.ResourceId), Origin = null, Wrapper = null };
+                case PreservedInline { Shape: { } shape } preserved:
+                    return preserved with { Shape = MapShape(shape), Origin = null, Wrapper = null };
                 case PreservedInline preserved:
-                    // Lo conservado (marcadores, comentarios, notas, formas) lleva identificadores únicos o bytes de
-                    // otro archivo: la copia solo se queda con su texto. Las formas aún no viajan.
-                    return preserved.Shape is null && preserved.Text.Length > 0 ? new TextRun(preserved.Text) : null;
+                    // Lo conservado (marcadores, comentarios, notas) lleva identificadores únicos o bytes de otro
+                    // archivo: la copia solo se queda con su texto.
+                    return preserved.Text.Length > 0 ? new TextRun(preserved.Text) : null;
                 case TextRun { Wrapper: { } wrapper } when wrapper.Is(Wrapper.Deletion):
                     return null; // Texto eliminado con control de cambios: no se pega.
                 default:
@@ -253,13 +336,28 @@ public static partial class Editing
             }
         }
 
+        // Una forma pegada es nueva: su texto, sin orígenes, se escribe de nuevo; sus imágenes, con los recursos de aquí.
+        Shape MapShape(Shape shape)
+        {
+            var outer = keep;
+            keep = false;
+            shape = shape with
+            {
+                Blocks = [.. shape.Blocks.Select(MapBlock)],
+                Children = [.. shape.Children.Select(MapShape)],
+                Picture = shape.Picture is { Length: > 0 } picture ? Picture(picture) : shape.Picture,
+            };
+            keep = outer;
+            return shape;
+        }
+
         // En el mismo archivo, párrafos, texto, tablas y ecuaciones se repiten con sus propiedades originales; los
         // envoltorios, salvo los vínculos, llevan identificadores únicos (cambios, controles) y se quitan.
         T Strip<T>(T node)
             where T : Node => (T)(((Node)node) with
             {
-                Origin = same ? node.Origin : null,
-                Wrapper = same && node.Wrapper is { Kind: Wrapper.Link, Outer: null } link ? link : null,
+                Origin = keep ? node.Origin : null,
+                Wrapper = keep && node.Wrapper is { Kind: Wrapper.Link, Outer: null } link ? link : null,
             });
 
         var blocks = clipping.Blocks.Select(MapBlock).ToImmutableArray();

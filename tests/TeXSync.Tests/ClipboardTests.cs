@@ -151,5 +151,136 @@ public sealed class ClipboardTests
         Assert.Contains("Encabezado TeXSync", Load(saved).PlainText, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Shapes_and_text_boxes_are_pasted_as_new_drawings_in_the_same_file_and_in_another()
+    {
+        var source = Load(CorpusGenerator.Shapes());
+        var all = source.Copy(At(0, 0), new TextPosition(BlockPath.Top(source.Blocks.Length - 1), int.MaxValue));
+        Assert.Equal(5, Drawings(all.Blocks).Count);
+
+        // En el mismo archivo: las copias son dibujos nuevos, con su texto reescrito y sus propios identificadores.
+        var (same, _) = source.Paste(new TextPosition(BlockPath.Top(source.Blocks.Length - 1), source.Blocks[^1].PlainText.Length), all);
+        var copies = Drawings(same.Blocks).Skip(5).ToList();
+        Assert.Equal(5, copies.Count);
+        Assert.All(copies, c => Assert.Null(c.Origin));
+        Assert.All(copies.SelectMany(c => c.Shape!.Leaves()).SelectMany(l => l.Blocks), b => Assert.Null(b.Origin));
+        var saved = Save(same);
+        Assert.True(SchemaErrorList(saved).Count == 0, string.Join("\n", SchemaErrorList(saved)));
+        var reopened = Load(saved);
+        Assert.Equal(10, Drawings(reopened.Blocks).Count);
+        Assert.Equal(2, CountOf(string.Concat(Drawings(reopened.Blocks).SelectMany(d => d.Shape!.Leaves()).Select(l => string.Concat(l.Blocks.Select(b => b.PlainText)))), "Cuadro flotante"));
+        Assert.Equal(DocumentXml(saved).Split("<wp:docPr ").Length - 1, System.Text.RegularExpressions.Regex.Matches(DocumentXml(saved), "<wp:docPr id=\"(\\d+)\"").Select(m => m.Groups[1].Value).Distinct().Count());
+
+        // En otro documento: llegan igual, con su grupo y su texto.
+        var target = DocxFile.New(PageSetup.ForRegion("ES"), "es-ES");
+        var (other, _) = target.Paste(target.Start()!.Value, all);
+        saved = Save(other);
+        Assert.True(SchemaErrorList(saved).Count == 0, string.Join("\n", SchemaErrorList(saved)));
+        var shapes = Drawings(Load(saved).Blocks).Select(d => d.Shape!).ToList();
+        Assert.Equal(5, shapes.Count);
+        Assert.Contains(shapes, s => s.Children.Length == 2);
+        Assert.Contains(shapes, s => s.Geometry == ShapeGeometry.Ellipse && s.Blocks.Single().PlainText == "Elipse" && s.Floating is not null);
+    }
+
+    [Fact]
+    public void A_group_with_a_picture_pasted_into_another_document_points_to_its_own_copy_of_the_image()
+    {
+        // Un grupo de conector e imagen, guardado y vuelto a abrir: la imagen del grupo apunta a su relación.
+        var features = Load(CorpusGenerator.Features());
+        var png = features.Resources.Find(features.Resources.Ids.First())!;
+        var document = Load(CorpusGenerator.Shapes());
+        var (resources, id) = document.Resources.Add(new Resource("image/png", png.Bytes.ToArray()), "png");
+        var first = (Paragraph)document.Blocks[0];
+        document = (document with { Resources = resources }).ReplaceAt(BlockPath.Top(0), first with { Inlines = first.Inlines.Add(new Image(id, Length.FromInches(0.5), Length.FromInches(0.5))) });
+        var editor = new DocumentEditor(document);
+        var image = editor.Pages[0].Items.OfType<ImagePrimitive>().Single();
+        var connector = editor.Pages[0].Items.OfType<ShapePrimitive>().ToList()[3];
+        editor.Press(0, connector.Box.Center, extend: false);
+        editor.Press(0, image.Box.Center, extend: true);
+        editor.Group();
+        var grouped = Load(Save(editor.Document));
+
+        var all = grouped.Copy(At(0, 0), new TextPosition(BlockPath.Top(grouped.Blocks.Length - 1), int.MaxValue));
+        var target = DocxFile.New(PageSetup.ForRegion("ES"), "es-ES");
+        var (pasted, _) = target.Paste(target.Start()!.Value, all);
+        var saved = Save(pasted);
+
+        Assert.True(SchemaErrorList(saved).Count == 0, string.Join("\n", SchemaErrorList(saved)));
+        var reopened = Load(saved);
+        var picture = Drawings(reopened.Blocks).SelectMany(d => d.Shape!.Leaves()).Single(l => l.Picture is not null);
+        Assert.Equal(png.Bytes.ToArray(), reopened.Resources.Find(picture.Picture!)!.Bytes.ToArray());
+    }
+
+    [Fact]
+    public void A_block_of_cells_overwrites_the_cells_of_another_table_and_adds_the_rows_it_needs()
+    {
+        var document = new Document([new Paragraph(null, [new TextRun("Antes")]), Grid(3, 3, "a"), Grid(2, 2, "b"), new Paragraph(null, [new TextRun("fin")])]);
+        var source = BlockPath.Top(1);
+        var cells = document.CopyCells(new CellRange(source, 1, 2, 1, 2));
+        Assert.Equal("a11\ta12\na21\ta22", cells.PlainText);
+        var copied = Assert.IsType<Table>(Assert.Single(cells.Blocks));
+        Assert.Equal(2, copied.Grid.Length);
+
+        // Sobre la segunda tabla, desde su celda (1, 1): sobrescribe una celda, añade una fila y lo que sobra a la derecha no entra.
+        var (pasted, caret) = document.Paste(new TextPosition(new BlockPath([2, 1, 1, 0]), 1), cells);
+        var target = (Table)pasted.Blocks[2];
+        Assert.Equal("b00\tb01\nb10\ta11\n\ta21", target.PlainText);
+        Assert.Equal(new TextPosition(new BlockPath([2, 2, 1, 0]), 3), caret);
+        Assert.Equal(4, pasted.Blocks.Length);
+
+        // Fuera de una tabla, el bloque entra como tabla nueva.
+        var (outside, _) = document.Paste(new TextPosition(BlockPath.Top(3), 3), cells);
+        Assert.Equal("a11\ta12\na21\ta22", Assert.IsType<Table>(outside.Blocks[4]).PlainText);
+        Assert.Equal(0, SchemaErrors(Save(DocxFile.New(PageSetup.ForRegion("ES"), "es-ES") with { Blocks = outside.Blocks })));
+    }
+
+    [Fact]
+    public void The_editor_copies_clears_and_pastes_a_block_of_selected_cells()
+    {
+        var target = DocxFile.New(PageSetup.ForRegion("ES"), "es-ES");
+        var editor = new DocumentEditor(target with { Blocks = [new Paragraph(null, [new TextRun("Antes")]), Grid(3, 3, "a"), new Paragraph(null, [new TextRun("fin")])] });
+        editor.MoveToDocumentEdge(end: false, extend: false);
+        editor.MoveToLineEdge(end: true, extend: false);
+        editor.MoveHorizontal(1, extend: false); // Celda (0, 0).
+        Move(editor, 16, extend: true); // Hasta la celda (1, 1).
+        Assert.Equal((0, 1, 0, 1), (editor.SelectedCellBlock!.Value.FirstRow, editor.SelectedCellBlock.Value.LastRow, editor.SelectedCellBlock.Value.FirstColumn, editor.SelectedCellBlock.Value.LastColumn));
+
+        Assert.Equal("a00\ta01\na10\ta11", editor.SelectedText());
+        var clipping = editor.SelectedClipping()!;
+        Assert.IsType<Table>(Assert.Single(clipping.Blocks));
+
+        // Suprimir vacía las celdas y deja la tabla.
+        editor.DeleteForward();
+        var table = (Table)editor.Document.Blocks[1];
+        Assert.Equal("\t\ta02\n\t\ta12\na20\ta21\ta22", table.PlainText);
+        Assert.Null(editor.SelectedCellBlock);
+
+        // Pegado en la celda (1, 1): sobrescribe desde allí.
+        Move(editor, 7, extend: false);
+        editor.Paste(clipping);
+        Assert.Equal("\t\ta02\n\ta00\ta01\na20\ta10\ta11", ((Table)editor.Document.Blocks[1]).PlainText);
+        Assert.Equal(0, SchemaErrors(Save(editor.Document)));
+
+        editor.Undo();
+        Assert.Equal("\t\ta02\n\t\ta12\na20\ta21\ta22", ((Table)editor.Document.Blocks[1]).PlainText);
+    }
+
+    private static void Move(DocumentEditor editor, int steps, bool extend)
+    {
+        for (var i = 0; i < steps; i++)
+        {
+            editor.MoveHorizontal(1, extend);
+        }
+    }
+
+    private static Table Grid(int rows, int columns, string prefix) => new(
+        null,
+        [.. Enumerable.Repeat(Length.FromInches(1), columns)],
+        default,
+        [.. Enumerable.Range(0, rows).Select(r => new TableRow([.. Enumerable.Range(0, columns).Select(c => new TableCell([new Paragraph(null, [new TextRun($"{prefix}{r}{c}")])]))]))]);
+
+    private static List<PreservedInline> Drawings(IEnumerable<Block> blocks) =>
+        [.. blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<PreservedInline>().Where(i => i.Shape is not null)];
+
     private static int CountOf(string text, string part) => (text.Length - text.Replace(part, string.Empty, StringComparison.Ordinal).Length) / part.Length;
 }

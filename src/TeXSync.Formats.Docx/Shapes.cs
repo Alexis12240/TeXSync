@@ -210,13 +210,17 @@ internal static class Shapes
     /// </summary>
     /// <param name="text">Contenido nuevo del cuadro de texto de una forma, o <c>null</c> si no cambió.</param>
     /// <param name="relationship">Relación con la que el documento apunta a un recurso de imagen.</param>
-    public static (string Uri, string Xml) Graphic(Shape shape, Func<Shape, string?> text, Func<string, string> relationship) =>
-        !shape.Children.IsEmpty ? (Wpg.NamespaceName, Group(shape, default, default, Wpg + "wgp", text, relationship))
-        : shape.Picture is not null ? (Pic.NamespaceName, Leaf(shape, default, default, null, relationship))
-        : (Wps.NamespaceName, Leaf(shape, default, default, text(shape), relationship));
+    /// <param name="home">
+    /// La forma se leyó de la parte que se escribe: sus relaciones valen. Si no (se pegó desde otro archivo o desde un
+    /// encabezado), las imágenes se vuelven a enlazar y las demás relaciones (rellenos de imagen, vínculos) se quitan.
+    /// </param>
+    public static (string Uri, string Xml) Graphic(Shape shape, Func<Shape, string?> text, Func<string, string> relationship, Func<ShapeSource, bool> home) =>
+        !shape.Children.IsEmpty ? (Wpg.NamespaceName, Group(shape, default, default, Wpg + "wgp", text, relationship, home))
+        : shape.Picture is not null ? (Pic.NamespaceName, Leaf(shape, default, default, null, relationship, home))
+        : (Wps.NamespaceName, Leaf(shape, default, default, text(shape), relationship, home));
 
     /// <summary>Un grupo (<paramref name="name"/>: <c>wpg:wgp</c> o, dentro de otro, <c>wpg:grpSp</c>) con su caja en (x, y).</summary>
-    private static string Group(Shape shape, Length x, Length y, XName name, Func<Shape, string?> text, Func<string, string> relationship)
+    private static string Group(Shape shape, Length x, Length y, XName name, Func<Shape, string?> text, Func<string, string> relationship, Func<ShapeSource, bool> home)
     {
         if (shape.Source is ShapeSource source)
         {
@@ -225,6 +229,7 @@ internal static class Shapes
             element.Name = name;
             Place(Transform(element, Wpg + "grpSpPr", Wpg + "cNvGrpSpPr"), shape, x, y);
             var leaves = shape.Leaves();
+            Rebind(element, leaves, relationship, home(source));
             var texts = new Dictionary<int, string>();
             for (var i = 0; i < leaves.Length; i++)
             {
@@ -247,8 +252,8 @@ internal static class Shapes
         foreach (var child in shape.Children)
         {
             xml.Append(child.Children.IsEmpty
-                ? Leaf(child, child.X, child.Y, child.Picture is null ? text(child) : null, relationship)
-                : Group(child, child.X, child.Y, Wpg + "grpSp", text, relationship));
+                ? Leaf(child, child.X, child.Y, child.Picture is null ? text(child) : null, relationship, home)
+                : Group(child, child.X, child.Y, Wpg + "grpSp", text, relationship, home));
         }
 
         return xml.Append(CultureInfo.InvariantCulture, $"</wpg:{prefix}>").ToString();
@@ -258,7 +263,7 @@ internal static class Shapes
     /// El <c>wps:wsp</c> o <c>pic:pic</c> original de una forma o imagen con su caja en (<paramref name="x"/>,
     /// <paramref name="y"/>); una imagen que no viene de un archivo, uno nuevo.
     /// </summary>
-    private static string Leaf(Shape shape, Length x, Length y, string? text, Func<string, string> relationship)
+    private static string Leaf(Shape shape, Length x, Length y, string? text, Func<string, string> relationship, Func<ShapeSource, bool> home)
     {
         if (shape.Source is not ShapeSource source)
         {
@@ -270,8 +275,37 @@ internal static class Shapes
         var element = XElement.Parse(source.Xml);
         var ns = element.Name.Namespace;
         Place(Transform(element, ns + "spPr", ns == Pic ? Pic + "nvPicPr" : null), shape, x, y);
+        Rebind(element, [shape], relationship, home(source));
         var xml = element.ToString(SaveOptions.DisableFormatting);
         return text is null ? xml : ReplaceText(xml, Namespaces.None, new Dictionary<int, string> { [0] = text });
+    }
+
+    /// <summary>
+    /// Ajusta las relaciones de una forma, una imagen o un grupo (<paramref name="leaves"/>: sus formas sueltas, en
+    /// orden) a la parte donde se escribe: cada imagen apunta a su recurso y, si viene de otra parte, se quitan las
+    /// demás relaciones, que allí no existen. El contenido de los cuadros de texto se reescribe aparte.
+    /// </summary>
+    private static void Rebind(XElement element, ImmutableArray<Shape> leaves, Func<string, string> relationship, bool home)
+    {
+        XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        var outside = element.DescendantsAndSelf().Where(e => !e.Ancestors(W + "txbxContent").Any() && e.Name != W + "txbxContent").ToList();
+        if (!home)
+        {
+            foreach (var attribute in outside.SelectMany(e => e.Attributes()).Where(a => a.Name.Namespace == r).ToList())
+            {
+                attribute.Remove();
+            }
+        }
+
+        var parts = outside.Where(e => e.Name == Wps + "wsp" || e.Name == Pic + "pic").ToList();
+        for (var i = 0; i < parts.Count && i < leaves.Length; i++)
+        {
+            if (parts[i].Name == Pic + "pic" && leaves[i].Picture is { Length: > 0 } picture
+                && parts[i].Element(Pic + "blipFill")?.Element(A + "blip") is { } blip)
+            {
+                blip.SetAttributeValue(r + "embed", relationship(picture));
+            }
+        }
     }
 
     /// <summary>El <c>a:xfrm</c> de las propiedades <paramref name="properties"/> de una forma o grupo; lo crea si falta.</summary>
@@ -327,6 +361,9 @@ internal static class Shapes
         Func<string, (ImmutableArray<Block> Blocks, DocxSource? Story)> text,
         Func<string, string?> picture)
     {
+        private static ShapeSource Source(XElement element, DocxSource? story, ulong text) =>
+            new(element.ToString(SaveOptions.DisableFormatting), story, text);
+
         /// <summary>Una forma con su caja de <paramref name="width"/> por <paramref name="height"/>.</summary>
         public Shape Shape(XElement wsp, Length width, Length height)
         {
@@ -365,7 +402,7 @@ internal static class Shapes
                 PaddingBottom = Emu(body, "bIns") ?? Length.FromInches(0.05),
             };
 
-            return shape with { Source = new ShapeSource(wsp.ToString(SaveOptions.DisableFormatting), story, shape.TextFingerprint) };
+            return shape with { Source = Source(wsp, story, shape.TextFingerprint) };
         }
 
         /// <summary>
@@ -409,7 +446,7 @@ internal static class Shapes
             }
 
             var shape = new Shape(width, height, []) { Children = children.ToImmutable(), Line = null, Fill = null };
-            return shape with { Source = new ShapeSource(group.ToString(SaveOptions.DisableFormatting), null, shape.TextFingerprint) };
+            return shape with { Source = Source(group, null, shape.TextFingerprint) };
         }
 
         /// <summary>Una imagen de un grupo, con su recorte.</summary>
@@ -426,7 +463,7 @@ internal static class Shapes
                 Crop = crop == default ? null : crop,
                 Line = null,
                 Fill = null,
-                Source = new ShapeSource(pic.ToString(SaveOptions.DisableFormatting), null, 0),
+                Source = Source(pic, null, 0),
             };
 
             static double Fraction(XElement rect, string side) => (Measures.Integer((string?)rect.Attribute(side)) ?? 0) / 100_000d;

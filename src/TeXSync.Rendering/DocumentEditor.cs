@@ -353,6 +353,11 @@ internal sealed partial class DocumentEditor
             return;
         }
 
+        if (ClearCellBlock())
+        {
+            return;
+        }
+
         // Al comienzo de un elemento de lista, Retroceso quita primero el número, como en Word.
         if (!HasSelection && Caret is { Offset: 0 } caret && Document.Styles.ListOf(Document.ParagraphAt(caret.Paragraph)) is not null)
         {
@@ -368,6 +373,11 @@ internal sealed partial class DocumentEditor
         if (SelectedImage is not null)
         {
             DeleteImage();
+            return;
+        }
+
+        if (ClearCellBlock())
+        {
             return;
         }
 
@@ -448,13 +458,35 @@ internal sealed partial class DocumentEditor
     }
 
     /// <summary>Texto seleccionado (para copiar).</summary>
-    public string SelectedText() => Selection() is ({ } from, { } to) ? Document.TextBetween(from, to) : string.Empty;
+    /// <remarks>De un bloque de celdas, una línea por fila con las celdas separadas por tabuladores.</remarks>
+    public string SelectedText() =>
+        SelectedCellBlock is { } cells ? Document.CopyCells(cells).PlainText
+        : Selection() is ({ } from, { } to) ? Document.TextBetween(from, to) : string.Empty;
 
-    /// <summary>Selección con su formato, para copiarla; <c>null</c> si no hay selección.</summary>
-    public Clipping? SelectedClipping() => Selection() is ({ } from, { } to) && from != to ? Document.Copy(from, to) : null;
+    /// <summary>Selección con su formato, para copiarla; <c>null</c> si no hay selección. Un bloque de celdas va como tabla.</summary>
+    public Clipping? SelectedClipping() =>
+        SelectedCellBlock is { } cells ? Document.CopyCells(cells)
+        : Selection() is ({ } from, { } to) && from != to ? Document.Copy(from, to) : null;
 
-    /// <summary>Pega un trozo con formato en el cursor (sustituye la selección), como un paso del historial.</summary>
-    public void Paste(Clipping clipping) => Edit(null, (document, at) => document.Paste(at, clipping));
+    /// <summary>
+    /// Pega un trozo con formato en el cursor (sustituye la selección), como un paso del historial. Un bloque de celdas
+    /// pegado sobre otro empieza en su primera celda.
+    /// </summary>
+    public void Paste(Clipping clipping)
+    {
+        if (clipping.Blocks is [Table] && SelectedCellBlock is { } cells)
+        {
+            var table = (Table)Document.BlockAt(cells.Table);
+            var row = table.Rows[cells.FirstRow];
+            var cell = Enumerable.Range(0, row.Cells.Length).FirstOrDefault(i => Editing.StartColumnOf(row, i + 1) > cells.FirstColumn);
+            var first = new TextPosition(new BlockPath([.. cells.Table.Steps, cells.FirstRow, cell, 0]), 0);
+            var (document, caret) = Document.Paste(Clamp(first), clipping);
+            Commit(null, document, caret, null, null);
+            return;
+        }
+
+        Edit(null, (document, at) => document.Paste(at, clipping));
+    }
 
     public void Undo()
     {

@@ -714,7 +714,7 @@ internal sealed partial class DocxWriter
     {
         _nextDrawingId ??= DocPrIds().DefaultIfEmpty(0).Max();
         var id = ++_nextDrawingId;
-        var (uri, graphic) = Shapes.Graphic(shape, StoryText, Relationship);
+        var (uri, graphic) = Shapes.Graphic(shape, StoryText, Relationship, Home);
         var group = !shape.Children.IsEmpty;
         var name = (group ? "Grupo " : shape.Picture is not null ? "Imagen " : "Forma ") + id.Value.ToString(CultureInfo.InvariantCulture);
         var drawing = Drawings.CreateShape(Drawings.Extent.Of(shape), uri, graphic, id.Value, name);
@@ -732,18 +732,53 @@ internal sealed partial class DocxWriter
             $"<{Tag("drawing")}>{drawing}</{Tag("drawing")}></mc:Choice><mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent></{Tag("r")}>");
     }
 
-    /// <summary>Contenido nuevo del cuadro de texto de una forma; <c>null</c> si su texto no cambió desde que se importó.</summary>
+    /// <summary>Formas leídas de la parte que se escribe (las de sus dibujos y cuadros de texto), cuyas relaciones valen aquí.</summary>
+    private HashSet<ShapeSource>? _home;
+
+    /// <summary>
+    /// La forma se leyó de la parte que se escribe: sus relaciones valen aquí. Una pegada de otro archivo o de un
+    /// encabezado no está entre las de sus dibujos originales.
+    /// </summary>
+    private bool Home(ShapeSource source)
+    {
+        if (_home is null)
+        {
+            _home = new HashSet<ShapeSource>(ReferenceEqualityComparer.Instance);
+            var pending = new Stack<Shape>(_source.Fragments.Select(f => f.Snapshot).OfType<Shape>());
+            while (pending.TryPop(out var shape))
+            {
+                if (shape.Source is ShapeSource own)
+                {
+                    _home.Add(own);
+                }
+
+                foreach (var inner in shape.Children.Concat(shape.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<PreservedInline>().Select(i => i.Shape).OfType<Shape>()))
+                {
+                    pending.Push(inner);
+                }
+            }
+        }
+
+        return _home.Contains(source);
+    }
+
+    /// <summary>
+    /// Contenido nuevo del cuadro de texto de una forma; <c>null</c> si su texto no cambió desde que se importó. El
+    /// de una forma pegada (párrafos sin origen) siempre es nuevo: el original puede traer identificadores repetidos
+    /// o relaciones de otro archivo.
+    /// </summary>
     private string? StoryText(Shape shape)
     {
         var source = shape.Source as ShapeSource;
-        if (shape.Picture is not null || source?.Text == shape.TextFingerprint)
+        var pasted = shape.Blocks.Length > 0 && shape.Blocks.All(b => b.Origin is null);
+        if (shape.Picture is not null || (source?.Text == shape.TextFingerprint && !pasted))
         {
             return null;
         }
 
         // Los párrafos se escriben con la instantánea del cuadro de texto: los que no cambiaron, byte a byte.
         using var text = new StringWriter(CultureInfo.InvariantCulture);
-        var writer = new DocxWriter(source?.Story ?? _source, text) { _media = _media, _resources = _resources, _nextDrawingId = _nextDrawingId };
+        var writer = new DocxWriter(pasted ? _source : source?.Story ?? _source, text) { _media = _media, _resources = _resources, _nextDrawingId = _nextDrawingId };
         if (shape.Blocks.IsEmpty)
         {
             text.Write($"<{Tag("p")}/>");

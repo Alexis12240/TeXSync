@@ -150,6 +150,13 @@ public static partial class Editing
         return (document, new TextPosition(new BlockPath([.. place.Steps, 0, 0, 0]), 0));
     }
 
+    /// <summary>Vacía las celdas seleccionadas sin quitarlas, como Suprimir sobre celdas en Word; el cursor va a la primera.</summary>
+    public static (Document Document, TextPosition Caret) ClearCells(this Document document, CellRange range)
+    {
+        document = document.ChangeCells(range, (cell, _) => cell.Merge == VerticalMerge.Continue ? cell : Blank(cell));
+        return (document, CaretIn(range.Table, (Table)document.BlockAt(range.Table), range.FirstRow, range.FirstColumn));
+    }
+
     /// <summary>Inserta tantas filas como hay seleccionadas, encima o debajo, con el formato de la fila vecina.</summary>
     public static (Document Document, TextPosition Caret) InsertRows(this Document document, CellRange range, bool below)
     {

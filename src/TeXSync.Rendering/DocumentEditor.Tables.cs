@@ -12,6 +12,17 @@ internal sealed partial class DocumentEditor
     /// <summary>El cursor está en una tabla.</summary>
     public bool InTable => CurrentCells is not null;
 
+    /// <summary>
+    /// Bloque de celdas seleccionado: el extremo fijo y el cursor están en celdas distintas de la misma tabla. Se copia,
+    /// se vacía y se pega por celdas.
+    /// </summary>
+    public CellRange? SelectedCellBlock =>
+        Anchor is { } anchor && Caret is { } caret && SelectedImage is null && Document.CellAt(anchor.Paragraph) is var (table, _, _)
+        && Document.CellAt(caret.Paragraph) is var (other, _, _) && table == other
+        && !anchor.Paragraph.Steps.AsSpan()[..(table.Steps.Length + 2)].SequenceEqual(caret.Paragraph.Steps.AsSpan()[..(table.Steps.Length + 2)])
+            ? CurrentCells
+            : null;
+
     /// <summary>Hay más de una celda seleccionada: se pueden combinar.</summary>
     public bool CanMergeCells => CurrentCells is { } range && !range.IsSingleCell((Table)Document.BlockAt(range.Table));
 
@@ -80,12 +91,12 @@ internal sealed partial class DocumentEditor
     /// <summary>Cajas de las celdas seleccionadas en una página, si la selección abarca más de una celda.</summary>
     private IEnumerable<Rect> CellBoxes(int page)
     {
-        if (Anchor is not { } anchor || Caret is not { } caret || Document.CellAt(anchor.Paragraph) is not var (table, _, _)
-            || Document.CellAt(caret.Paragraph) is not var (other, _, _) || table != other || CurrentCells is not { } range
-            || anchor.Paragraph.Steps.AsSpan()[..(table.Steps.Length + 2)].SequenceEqual(caret.Paragraph.Steps.AsSpan()[..(table.Steps.Length + 2)]))
+        if (SelectedCellBlock is not { } range)
         {
             yield break;
         }
+
+        var table = range.Table;
 
         var model = (Table)Document.BlockAt(table);
         var depth = table.Steps.Length;
@@ -104,6 +115,19 @@ internal sealed partial class DocumentEditor
                 yield return cell.Box;
             }
         }
+    }
+
+    /// <summary>Vacía el bloque de celdas seleccionado (Suprimir o Retroceso sobre él); <c>false</c> si no hay.</summary>
+    private bool ClearCellBlock()
+    {
+        if (SelectedCellBlock is not { } range)
+        {
+            return false;
+        }
+
+        var (document, caret) = Document.ClearCells(range);
+        Commit(null, document, caret, null, null);
+        return true;
     }
 
     private void ChangeTable(Func<Document, CellRange, (Document Document, TextPosition Caret)> change)
