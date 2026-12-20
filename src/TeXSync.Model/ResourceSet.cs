@@ -13,6 +13,8 @@ public sealed class Resource
         _bytes = new Lazy<byte[]>(load, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
+    private Resource(Resource original, Resource? vector) => (ContentType, _bytes, Vector) = (original.ContentType, original._bytes, vector);
+
     public Resource(string contentType, byte[] bytes) : this(contentType, () => bytes)
     {
     }
@@ -21,6 +23,15 @@ public sealed class Resource
     public string ContentType { get; }
 
     public ReadOnlyMemory<byte> Bytes => _bytes.Value;
+
+    /// <summary>
+    /// El dibujo vectorial (SVG) del que esta imagen es una copia en píxeles, como los guarda Word: quien entiende el
+    /// dibujo lo usa y los demás ven la copia.
+    /// </summary>
+    public Resource? Vector { get; }
+
+    /// <summary>La misma imagen como copia en píxeles de <paramref name="vector"/>.</summary>
+    public Resource WithVector(Resource? vector) => new(this, vector);
 }
 
 /// <summary>Recursos de un documento por identificador. El identificador es opaco: solo lo interpreta el formato.</summary>

@@ -23,7 +23,7 @@ namespace TeXSync.App;
 /// </summary>
 public sealed partial class MainWindow : Window
 {
-    private static readonly FilePickerFileType ImageFiles = new("Imagen") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.tif", "*.tiff"] };
+    private static readonly FilePickerFileType ImageFiles = new("Imagen") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.tif", "*.tiff", "*.svg"] };
 
     private static readonly double[] Sizes = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
 
@@ -102,7 +102,7 @@ public sealed partial class MainWindow : Window
         BuildContextMenu();
 
         // Copiar y pegar con formato hacia y desde otros programas: el HTML del portapapeles.
-        Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows());
+        Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows(), Pictures.ToPng);
         Pages.ReadHtml = HtmlClipboard.Read;
         Pages.ReadRtf = RtfClipboard.Read;
         Pages.WriteRtf = clipping => RtfClipboard.Write(clipping, Pictures.ToPng);

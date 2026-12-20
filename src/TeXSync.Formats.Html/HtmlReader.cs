@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml;
 using TeXSync.Model;
 
 namespace TeXSync.Formats.Html;
@@ -455,7 +456,7 @@ internal sealed partial class HtmlReader(string html)
             return;
         }
 
-        var natural = PixelSize(bytes) ?? (200, 150);
+        var natural = (contentType == "image/svg+xml" ? SvgSize(bytes) : PixelSize(bytes)) ?? (200, 150);
         var width = Pixels(css.GetValueOrDefault("width") ?? attributes.GetValueOrDefault("width"));
         var height = Pixels(css.GetValueOrDefault("height") ?? attributes.GetValueOrDefault("height"));
         (width, height) = (width, height) switch
@@ -471,6 +472,8 @@ internal sealed partial class HtmlReader(string html)
             "image/jpeg" => "jpg",
             "image/gif" => "gif",
             "image/bmp" => "bmp",
+            "image/tiff" => "tiff",
+            "image/svg+xml" => "svg",
             _ => "png",
         });
         Ensure();
@@ -486,9 +489,14 @@ internal sealed partial class HtmlReader(string html)
             {
                 var header = source[5..comma];
                 var type = header.Split(';')[0];
-                return header.EndsWith(";base64", StringComparison.OrdinalIgnoreCase) && type.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
-                    ? (Convert.FromBase64String(source[(comma + 1)..]), type.ToLowerInvariant())
-                    : null;
+                if (!type.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+
+                // Un SVG suele ir como texto, sin base64.
+                var data = source[(comma + 1)..];
+                return (header.EndsWith(";base64", StringComparison.OrdinalIgnoreCase) ? Convert.FromBase64String(data) : Encoding.UTF8.GetBytes(Uri.UnescapeDataString(data)), type.ToLowerInvariant());
             }
 
             if (Uri.TryCreate(source, UriKind.Absolute, out var uri) && uri.IsFile && File.Exists(uri.LocalPath))
@@ -500,6 +508,8 @@ internal sealed partial class HtmlReader(string html)
                     ".jpg" or ".jpeg" => (bytes, "image/jpeg"),
                     ".gif" => (bytes, "image/gif"),
                     ".bmp" => (bytes, "image/bmp"),
+                    ".tif" or ".tiff" => (bytes, "image/tiff"),
+                    ".svg" => (bytes, "image/svg+xml"),
                     _ => null,
                 };
             }
@@ -518,6 +528,29 @@ internal sealed partial class HtmlReader(string html)
     }
 
     /// <summary>Tamaño en píxeles de un PNG, GIF o JPEG, leído de su cabecera.</summary>
+    /// <summary>Tamaño natural de un SVG: el que declara o el de su ventana.</summary>
+    private static (double Width, double Height)? SvgSize(byte[] bytes)
+    {
+        try
+        {
+            using var reader = XmlReader.Create(new MemoryStream(bytes, writable: false), new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null });
+            reader.MoveToContent();
+            var box = (reader.GetAttribute("viewBox") ?? string.Empty).Split([' ', ','], StringSplitOptions.RemoveEmptyEntries).Select(Pixels).ToList();
+            var (w, h) = box is [_, _, > 0, > 0] ? (box[2]!.Value, box[3]!.Value) : (300.0, 150.0);
+            return (Pixels(reader.GetAttribute("width")), Pixels(reader.GetAttribute("height"))) switch
+            {
+                ({ } width, { } height) => (width, height),
+                ({ } width, null) => (width, width * h / w),
+                (null, { } height) => (height * w / h, height),
+                _ => (w, h),
+            };
+        }
+        catch (XmlException)
+        {
+            return null;
+        }
+    }
+
     private static (double Width, double Height)? PixelSize(byte[] b)
     {
         if (b.Length > 24 && b[0] == 0x89 && b[1] == 'P')

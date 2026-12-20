@@ -760,12 +760,20 @@ internal sealed partial class DocxWriter
         return text.ToString();
     }
 
-    /// <summary>Relación con la que el documento apunta a un recurso de imagen; la crea si no existe.</summary>
-    private string Relationship(string resourceId)
+    /// <summary>Relaciones con las que el documento apunta a un recurso de imagen y a su dibujo en SVG; las crea si no existen.</summary>
+    private BlipLink Relationship(string resourceId)
     {
         var resource = _resources.Find(resourceId)
             ?? throw new InvalidOperationException($"La imagen apunta a un recurso que no existe: {resourceId}.");
-        return _media.RelationshipFor(resourceId, resource);
+        var id = _media.RelationshipFor(resourceId, resource);
+        if (resource.Vector is not { } vector)
+        {
+            return new BlipLink(id);
+        }
+
+        // El SVG puede ser ya una parte del paquete.
+        var part = _resources.Ids.FirstOrDefault(i => ReferenceEquals(_resources.Find(i), vector)) ?? resourceId + "#svg";
+        return new BlipLink(id, _media.RelationshipFor(part, vector));
     }
 
     /// <summary>Imagen insertada: un fragmento de texto nuevo con su <c>w:drawing</c> generado y su relación.</summary>

@@ -349,7 +349,7 @@ public sealed class DocumentView : UserControl
     public int ReplaceAll(string replacement) => _editor?.ReplaceAll(replacement) ?? 0;
 
     /// <summary>
-    /// Inserta en el cursor la imagen de un archivo (PNG, JPEG, GIF, BMP o TIFF). Devuelve <c>false</c> si no
+    /// Inserta en el cursor la imagen de un archivo (PNG, JPEG, GIF, BMP, TIFF o SVG). Devuelve <c>false</c> si no
     /// hay documento o el archivo no es una imagen legible.
     /// </summary>
     public bool InsertImage(byte[] bytes, string fileName)
@@ -361,6 +361,7 @@ public sealed class DocumentView : UserControl
             "gif" => "image/gif",
             "bmp" => "image/bmp",
             "tif" or "tiff" => "image/tiff",
+            "svg" => "image/svg+xml",
             _ => "image/png",
         };
         var inserted = _editor?.InsertImage(bytes, contentType, extension.Length == 0 ? "png" : extension) ?? false;

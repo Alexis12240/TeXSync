@@ -288,13 +288,13 @@ internal sealed partial class DocumentEditor
                 return false;
             }
 
-            var dpi = bitmap.Dpi.X > 1 ? bitmap.Dpi : new Vector(Units.DipPerInch, Units.DipPerInch);
-            size = new Size(bitmap.PixelSize.Width * Units.DipPerInch / dpi.X, bitmap.PixelSize.Height * Units.DipPerInch / dpi.Y);
+            size = Pictures.NaturalSize(bytes, bitmap);
         }
 
         var column = Pages.IsEmpty ? 6.5 * Units.DipPerInch : Pages[0].Content.Width;
         var scale = Math.Min(1, column / Math.Max(size.Width, 1));
-        var (resources, id) = Document.Resources.Add(new Resource(contentType, bytes), extension);
+        var resource = Pictures.WithPixels(new Resource(contentType, bytes));
+        var (resources, id) = Document.Resources.Add(resource, resource.Vector is null ? extension : "png");
         var image = new Image(id, Length.FromInches(size.Width * scale / Units.DipPerInch), Length.FromInches(size.Height * scale / Units.DipPerInch));
         Edit(null, (document, at) => (document with { Resources = resources }).InsertInline(at, image));
         return true;
@@ -472,6 +472,7 @@ internal sealed partial class DocumentEditor
     /// </summary>
     public void Paste(Clipping clipping, TablePaste table = TablePaste.Overwrite)
     {
+        clipping = Pictures.WithPixels(clipping);
         if (clipping.Blocks is [Table] && SelectedCellBlock is { } cells)
         {
             var model = (Table)Document.BlockAt(cells.Table);

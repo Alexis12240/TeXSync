@@ -207,7 +207,8 @@ internal sealed class NewParts
     private static string Extension(string resourceId, string contentType)
     {
         var extension = Path.GetExtension(resourceId).TrimStart('.').ToLowerInvariant();
-        if (extension is "png" or "jpg" or "jpeg" or "gif" or "bmp" or "tif" or "tiff" or "emf" or "wmf" or "svg")
+        if ((extension is "png" or "jpg" or "jpeg" or "gif" or "bmp" or "tif" or "tiff" or "emf" or "wmf" or "svg")
+            && (extension == "svg") == (contentType == "image/svg+xml"))
         {
             return extension;
         }

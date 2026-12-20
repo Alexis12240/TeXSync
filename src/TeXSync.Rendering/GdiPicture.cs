@@ -8,7 +8,7 @@ namespace TeXSync.Rendering;
 
 /// <summary>
 /// Lee con GDI+, el motor con el que los dibujan los programas de Windows, las imágenes que Skia no entiende: metarchivos
-/// (EMF, EMF+ y WMF) y TIFF. Solo en Windows; en los demás sistemas los metarchivos los dibuja <see cref="MetafilePlayer"/>.
+/// (EMF, EMF+ y WMF) y los TIFF raros que no lee <see cref="TiffReader"/>. Solo en Windows; en los demás sistemas los metarchivos los dibuja <see cref="MetafilePlayer"/>.
 /// </summary>
 internal static partial class GdiPicture
 {

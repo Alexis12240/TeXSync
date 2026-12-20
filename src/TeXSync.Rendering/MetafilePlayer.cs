@@ -109,6 +109,7 @@ internal sealed partial class MetafilePlayer
         var size = new PixelSize(Math.Max((int)Math.Round(frame.Width * scale), 1), Math.Max((int)Math.Round(frame.Height * scale), 1));
         var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
         using (var context = bitmap.CreateDrawingContext())
+        using (context.PushTextOptions(Pictures.SmoothText))
         {
             // Un WMF se estira a toda la caja: su ventana es la imagen.
             var page = wmf ? Matrix.Identity

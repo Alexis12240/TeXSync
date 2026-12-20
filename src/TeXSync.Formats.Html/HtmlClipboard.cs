@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 using TeXSync.Model;
@@ -26,12 +27,13 @@ public static class HtmlClipboard
     /// Escribe un trozo como HTML del portapapeles; con <paramref name="windowsHeader"/>, con la cabecera CF_HTML
     /// que espera Windows (desplazamientos en bytes UTF-8).
     /// </summary>
-    public static string Write(Clipping clipping, bool windowsHeader)
+    /// <param name="png">Convierte a PNG las imágenes que los navegadores no leen (TIFF, EMF, WMF) o que Word no pega (SVG).</param>
+    public static string Write(Clipping clipping, bool windowsHeader, Func<Resource, byte[]?>? png = null)
     {
         ArgumentNullException.ThrowIfNull(clipping);
         const string Start = "<html><head><meta charset=\"utf-8\"></head><body><!--StartFragment-->";
         const string End = "<!--EndFragment--></body></html>";
-        var html = Start + HtmlWriter.Write(clipping) + End;
+        var html = Start + HtmlWriter.Write(png is null ? clipping : clipping with { Resources = Readable(clipping.Resources, png) }) + End;
         if (!windowsHeader)
         {
             return html;
@@ -47,6 +49,13 @@ public static class HtmlClipboard
         var endFragment = header + Encoding.UTF8.GetByteCount(html) - Encoding.UTF8.GetByteCount(End);
         return Header(header, header + Encoding.UTF8.GetByteCount(html), startFragment, endFragment) + html;
     }
+
+    /// <summary>Las imágenes en formatos que se ven en cualquier programa; las demás, convertidas solo si hacen falta.</summary>
+    private static ResourceSet Readable(ResourceSet resources, Func<Resource, byte[]?> png) => new(resources.Ids.ToImmutableDictionary(id => id, id =>
+    {
+        var resource = resources.Find(id)!;
+        return resource.ContentType is "image/png" or "image/jpeg" or "image/gif" or "image/bmp" ? resource : new Resource("image/png", () => png(resource) ?? []);
+    }));
 
     /// <summary>
     /// El fragmento copiado: entre las marcas <c>StartFragment</c> y <c>EndFragment</c> si las hay (CF_HTML), o el

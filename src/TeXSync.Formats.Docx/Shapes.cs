@@ -76,7 +76,7 @@ internal static class Shapes
         string xml,
         IReadOnlyDictionary<string, string> theme,
         Func<string, (ImmutableArray<Block> Blocks, DocxSource? Story)> text,
-        Func<string, string?> picture)
+        Func<string, string?, string?> picture)
     {
         XElement root;
         try
@@ -214,13 +214,13 @@ internal static class Shapes
     /// La forma se leyó de la parte que se escribe: sus relaciones valen. Si no (se pegó desde otro archivo o desde un
     /// encabezado), las imágenes se vuelven a enlazar y las demás relaciones (rellenos de imagen, vínculos) se quitan.
     /// </param>
-    public static (string Uri, string Xml) Graphic(Shape shape, Func<Shape, string?> text, Func<string, string> relationship, Func<ShapeSource, bool> home) =>
+    public static (string Uri, string Xml) Graphic(Shape shape, Func<Shape, string?> text, Func<string, BlipLink> relationship, Func<ShapeSource, bool> home) =>
         !shape.Children.IsEmpty ? (Wpg.NamespaceName, Group(shape, default, default, Wpg + "wgp", text, relationship, home))
         : shape.Picture is not null ? (Pic.NamespaceName, Leaf(shape, default, default, null, relationship, home))
         : (Wps.NamespaceName, Leaf(shape, default, default, text(shape), relationship, home));
 
     /// <summary>Un grupo (<paramref name="name"/>: <c>wpg:wgp</c> o, dentro de otro, <c>wpg:grpSp</c>) con su caja en (x, y).</summary>
-    private static string Group(Shape shape, Length x, Length y, XName name, Func<Shape, string?> text, Func<string, string> relationship, Func<ShapeSource, bool> home)
+    private static string Group(Shape shape, Length x, Length y, XName name, Func<Shape, string?> text, Func<string, BlipLink> relationship, Func<ShapeSource, bool> home)
     {
         if (shape.Source is ShapeSource source)
         {
@@ -263,7 +263,7 @@ internal static class Shapes
     /// El <c>wps:wsp</c> o <c>pic:pic</c> original de una forma o imagen con su caja en (<paramref name="x"/>,
     /// <paramref name="y"/>); una imagen que no viene de un archivo, uno nuevo.
     /// </summary>
-    private static string Leaf(Shape shape, Length x, Length y, string? text, Func<string, string> relationship, Func<ShapeSource, bool> home)
+    private static string Leaf(Shape shape, Length x, Length y, string? text, Func<string, BlipLink> relationship, Func<ShapeSource, bool> home)
     {
         if (shape.Source is not ShapeSource source)
         {
@@ -284,7 +284,7 @@ internal static class Shapes
     /// Una forma que no viene de un archivo de Word (pegada desde RTF, por ejemplo): su <c>wps:wsp</c> hecho del modelo,
     /// con su contorno, relleno, línea, flechas, márgenes y alineación del texto, y su cuadro de texto si tiene.
     /// </summary>
-    private static string NewShape(Shape shape, Length x, Length y, string? text, Func<string, string> relationship)
+    private static string NewShape(Shape shape, Length x, Length y, string? text, Func<string, BlipLink> relationship)
     {
         static string Emu(Length length) => length.Emu.ToString(CultureInfo.InvariantCulture);
         var line = shape.Geometry == ShapeGeometry.Line && shape.Paths.IsEmpty;
@@ -340,12 +340,12 @@ internal static class Shapes
     }
 
     /// <summary>Relleno nuevo: imagen, degradado, color o ninguno.</summary>
-    private static string NewFill(Shape shape, Func<string, string> relationship)
+    private static string NewFill(Shape shape, Func<string, BlipLink> relationship)
     {
         if (shape.FillPicture is { Length: > 0 } picture)
         {
             var mode = shape.FillTiled ? "<a:tile tx=\"0\" ty=\"0\" sx=\"100000\" sy=\"100000\" flip=\"none\" algn=\"tl\"/>" : "<a:stretch><a:fillRect/></a:stretch>";
-            return $"<a:blipFill xmlns:r=\"{WordNames.Relationships}\"><a:blip r:embed=\"{Escape.Attribute(relationship(picture))}\"/>{mode}</a:blipFill>";
+            return $"<a:blipFill xmlns:r=\"{WordNames.Relationships}\">{relationship(picture).ToXml()}{mode}</a:blipFill>";
         }
 
         if (shape.Gradient is { Stops.Length: >= 2 } gradient)
@@ -415,7 +415,7 @@ internal static class Shapes
     /// orden) a la parte donde se escribe: cada imagen apunta a su recurso y, si viene de otra parte, se quitan las
     /// demás relaciones, que allí no existen. El contenido de los cuadros de texto se reescribe aparte.
     /// </summary>
-    private static void Rebind(XElement element, ImmutableArray<Shape> leaves, Func<string, string> relationship, bool home)
+    private static void Rebind(XElement element, ImmutableArray<Shape> leaves, Func<string, BlipLink> relationship, bool home)
     {
         XNamespace r = WordNames.Relationships;
         var outside = element.DescendantsAndSelf().Where(e => !e.Ancestors(W + "txbxContent").Any() && e.Name != W + "txbxContent").ToList();
@@ -433,13 +433,13 @@ internal static class Shapes
             if (parts[i].Name == Pic + "pic" && leaves[i].Picture is { Length: > 0 } picture
                 && parts[i].Element(Pic + "blipFill")?.Element(A + "blip") is { } blip)
             {
-                blip.SetAttributeValue(r + "embed", relationship(picture));
+                relationship(picture).Set(blip);
             }
             else if (!home && parts[i].Element(Wps + "spPr")?.Element(A + "blipFill")?.Element(A + "blip") is { } filling)
             {
                 if (leaves[i].FillPicture is { Length: > 0 } fill)
                 {
-                    filling.SetAttributeValue(r + "embed", relationship(fill));
+                    relationship(fill).Set(filling);
                 }
                 else
                 {
@@ -501,7 +501,7 @@ internal static class Shapes
     private sealed class Reader(
         IReadOnlyDictionary<string, string> theme,
         Func<string, (ImmutableArray<Block> Blocks, DocxSource? Story)> text,
-        Func<string, string?> picture)
+        Func<string, string?, string?> picture)
     {
         private static ShapeSource Source(XElement element, DocxSource? story, ulong text) =>
             new(element.ToString(SaveOptions.DisableFormatting), story, text);
@@ -524,7 +524,7 @@ internal static class Shapes
             var outline = geometry == ShapeGeometry.Line && paths.IsEmpty;
             var gradient = outline ? null : Gradient(properties?.Element(A + "gradFill"));
             var filling = outline ? null : properties?.Element(A + "blipFill");
-            var fillPicture = (string?)filling?.Element(A + "blip")?.Attribute(XName.Get("embed", WordNames.Relationships)) is { } embed ? picture(embed) : null;
+            var fillPicture = (string?)filling?.Element(A + "blip")?.Attribute(XName.Get("embed", WordNames.Relationships)) is { } embed ? picture(embed, BlipLink.VectorId(filling?.Element(A + "blip"))) : null;
             var shape = new Shape(width, height, blocks)
             {
                 Geometry = geometry,
@@ -611,7 +611,7 @@ internal static class Shapes
                 : default;
             return new Shape(width, height, [])
             {
-                Picture = (embed is null ? null : picture(embed)) ?? string.Empty,
+                Picture = (embed is null ? null : picture(embed, BlipLink.VectorId(fill?.Element(A + "blip")))) ?? string.Empty,
                 Crop = crop == default ? null : crop,
                 Rotation = Turn(pic.Element(Pic + "spPr")?.Element(A + "xfrm")),
                 Line = null,

@@ -115,26 +115,6 @@ public sealed class MetafileTests
     }
 
     [Fact]
-    public void Tiff_pictures_are_read_on_windows()
-    {
-        // Un punto verde sin comprimir: cabecera, píxel (en el 8), tres veces 8 bits (en el 12) y las etiquetas.
-        (short Tag, short Type, int Count, int Value)[] tags =
-            [(256, 3, 1, 1), (257, 3, 1, 1), (258, 3, 3, 12), (259, 3, 1, 1), (262, 3, 1, 2), (273, 4, 1, 8), (277, 3, 1, 3), (278, 3, 1, 1), (279, 4, 1, 3)];
-        byte[] tiff =
-        [
-            .. "II"u8, 42, 0, 18, 0, 0, 0, 0, 255, 0, 0, 8, 0, 8, 0, 8, 0, (byte)tags.Length, 0,
-            .. tags.SelectMany(t => (byte[])[.. BitConverter.GetBytes(t.Tag), .. BitConverter.GetBytes(t.Type), .. BitConverter.GetBytes(t.Count), .. BitConverter.GetBytes(t.Value)]),
-            0, 0, 0, 0,
-        ];
-        Headless.Run(() =>
-        {
-            using var bitmap = Pictures.Decode(tiff);
-            Assert.Equal(OperatingSystem.IsWindows() ? new PixelSize(1, 1) : null, bitmap?.PixelSize);
-            Assert.Equal(OperatingSystem.IsWindows() ? [Color.FromRgb(0, 255, 0)] : null, bitmap is null ? null : At(bitmap, (0, 0)));
-        });
-    }
-
-    [Fact]
     public void Damaged_metafiles_never_break_the_document()
     {
         var sample = Sample();

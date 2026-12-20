@@ -54,7 +54,7 @@ public sealed class ShapeTests
             "<a:ln><a:solidFill><a:schemeClr val=\"bg1\"><a:lumMod val=\"85000\"/></a:schemeClr></a:solidFill></a:ln></wps:spPr><wps:bodyPr/></wps:wsp>" +
             "</a:graphicData></a:graphic></wp:inline></w:drawing>";
 
-        var shape = Shapes.Read(Xml, theme, _ => ([], null), _ => null)!;
+        var shape = Shapes.Read(Xml, theme, _ => ([], null), (_, _) => null)!;
 
         Assert.Equal(("203864", "D9D9D9"), (shape.Fill, shape.Line));
         Assert.Null(shape.Floating);

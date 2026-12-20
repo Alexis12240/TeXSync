@@ -55,7 +55,7 @@ internal static class Drawings
             var data = container.GetFirstChild<A.Graphic>()?.GraphicData;
             if (extent?.Cx?.Value is not { } cx || extent.Cy?.Value is not { } cy || data is null
                 || data.ChildElements.Count != 1 || data.FirstChild is not Pic.Picture picture
-                || picture.BlipFill?.Blip?.Embed?.Value is not { } embed || package.Target(embed) is not { } resource)
+                || picture.BlipFill?.Blip?.Embed?.Value is not { } embed || package.Picture(embed, VectorId(picture.BlipFill.Blip)) is not { } resource)
             {
                 return null;
             }
@@ -77,6 +77,9 @@ internal static class Drawings
             return null;
         }
     }
+
+    private static string? VectorId(A.Blip blip) =>
+        blip.Descendants().FirstOrDefault(e => e.LocalName == "svgBlip")?.GetAttributes().FirstOrDefault(a => a.LocalName == "embed").Value;
 
     /// <summary>Recorte de <c>a:srcRect</c>, en milésimas de porcentaje (100000 = toda la imagen).</summary>
     private static ImageCrop? Crop(A.SourceRectangle? source)
@@ -271,13 +274,13 @@ internal static class Drawings
     /// Contenido de un <c>w:drawing</c> nuevo para una imagen insertada: <c>wp:inline</c> o, si flota,
     /// <c>wp:anchor</c> con su posición y ajuste. Declara sus propios espacios de nombres.
     /// </summary>
-    public static string Create(Image image, string relationshipId, long id, string name)
+    public static string Create(Image image, BlipLink link, long id, string name)
     {
         var namespaces = $"xmlns:wp=\"{WordDrawing}\" xmlns:a=\"{DrawingMain}\" xmlns:pic=\"{Picture}\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
         var common =
             $"<wp:docPr id=\"{id}\" name=\"Imagen {id}\"/>" +
             "<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>" +
-            $"<a:graphic><a:graphicData uri=\"{Picture}\">{PictureElement(name, relationshipId, image.Crop, default, default, image.Width, image.Height)}</a:graphicData></a:graphic>";
+            $"<a:graphic><a:graphicData uri=\"{Picture}\">{PictureElement(name, link, image.Crop, default, default, image.Width, image.Height)}</a:graphicData></a:graphic>";
 
         return Container(Extent.Of(image), "wp:", " " + namespaces, common, 251659264 + id);
     }
@@ -289,7 +292,7 @@ internal static class Drawings
     /// <c>pic:pic</c> de una imagen en (<paramref name="x"/>, <paramref name="y"/>) con su recorte (<c>a:srcRect</c>).
     /// Declara sus propios espacios de nombres.
     /// </summary>
-    public static string PictureElement(string name, string relationshipId, ImageCrop? crop, Length x, Length y, Length width, Length height, double rotation = 0)
+    public static string PictureElement(string name, BlipLink link, ImageCrop? crop, Length x, Length y, Length width, Length height, double rotation = 0)
     {
         var turn = rotation == 0 ? string.Empty : string.Create(CultureInfo.InvariantCulture, $" rot=\"{(long)Math.Round(rotation * 60_000)}\"");
         static string Emu(Length length) => length.Emu.ToString(CultureInfo.InvariantCulture);
@@ -298,7 +301,7 @@ internal static class Drawings
         return
             $"<pic:pic xmlns:pic=\"{Picture}\" xmlns:a=\"{DrawingMain}\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
             $"<pic:nvPicPr><pic:cNvPr id=\"0\" name=\"{Escape.Attribute(name)}\"/><pic:cNvPicPr/></pic:nvPicPr>" +
-            $"<pic:blipFill><a:blip r:embed=\"{Escape.Attribute(relationshipId)}\"/>{source}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
+            $"<pic:blipFill>{link.ToXml()}{source}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
             $"<pic:spPr><a:xfrm{turn}><a:off x=\"{Emu(x)}\" y=\"{Emu(y)}\"/><a:ext cx=\"{Emu(width)}\" cy=\"{Emu(height)}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>" +
             "</pic:pic>";
     }

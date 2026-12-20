@@ -1364,7 +1364,7 @@ internal sealed class DocxReader
                 var blocks = nested.ReadStoryBlocks(_source.Package);
                 return (blocks, nested._source);
             }
-        }, _package.Target);
+        }, _package.Picture);
 
     /// <summary>
     /// Consume el elemento actual completo y devuelve su texto visible. De un <c>mc:AlternateContent</c> solo

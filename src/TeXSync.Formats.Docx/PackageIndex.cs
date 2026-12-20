@@ -18,6 +18,9 @@ internal sealed class PackageIndex
     private readonly Dictionary<string, string> _defaults = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _overrides = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Recursos del documento que se está leyendo.</summary>
+    private ImmutableDictionary<string, Resource>.Builder? _resources;
+
     internal PackageIndex(string mainPart) => MainPart = mainPart;
 
     public string MainPart { get; }
@@ -46,6 +49,21 @@ internal sealed class PackageIndex
     public string? Target(string relationshipId) =>
         _relationships.TryGetValue(relationshipId, out var relationship) ? relationship.Target : null;
 
+    /// <summary>
+    /// Imagen a la que apunta <c>a:blip</c>. Si lleva al lado su dibujo en SVG (<c>asvg:svgBlip</c>), el recurso lo recuerda.
+    /// </summary>
+    public string? Picture(string relationshipId, string? vectorId)
+    {
+        var target = Target(relationshipId);
+        if (target is not null && vectorId is not null && Target(vectorId) is { } vector
+            && _resources?.GetValueOrDefault(target) is { Vector: null } picture && _resources.GetValueOrDefault(vector) is { } drawing && picture != drawing)
+        {
+            _resources[target] = picture.WithVector(drawing);
+        }
+
+        return target;
+    }
+
     /// <summary>Primera parte relacionada cuyo tipo de relación termina en <paramref name="typeSuffix"/> (p. ej. <c>/styles</c>).</summary>
     public string? PartOfType(string typeSuffix) =>
         _relationships.Values.FirstOrDefault(r => r.Type.EndsWith(typeSuffix, StringComparison.Ordinal)).Target;
@@ -53,6 +71,7 @@ internal sealed class PackageIndex
     /// <summary>Añade las imágenes de esta parte como recursos del modelo, con los bytes leídos al pedirlos.</summary>
     public void AddImages(byte[] package, ZipArchive zip, ImmutableDictionary<string, Resource>.Builder resources)
     {
+        _resources = resources;
         foreach (var (type, target) in _relationships.Values)
         {
             if (!type.EndsWith("/image", StringComparison.Ordinal) || resources.ContainsKey(target) || Entry(zip, target) is null)

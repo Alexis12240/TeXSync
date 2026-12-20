@@ -111,7 +111,7 @@ internal static class HtmlWriter
                 case TextRun run when run.Text.Length > 0:
                     WriteRun(html, run.Text, run.Format, style);
                     break;
-                case Image image when clipping.Resources.Find(image.ResourceId) is { } resource:
+                case Image image when clipping.Resources.Find(image.ResourceId) is { Bytes.IsEmpty: false } resource:
                     html.Append(Invariant($"<img width=\"{Pixels(image.Width)}\" height=\"{Pixels(image.Height)}\" src=\"data:{resource.ContentType};base64,"))
                         .Append(Convert.ToBase64String(resource.Bytes.Span)).Append("\">");
                     break;
