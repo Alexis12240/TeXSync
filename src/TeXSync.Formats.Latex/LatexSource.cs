@@ -10,13 +10,19 @@ namespace TeXSync.Formats.Latex;
 /// </summary>
 internal sealed class LatexSource
 {
-    /// <summary>Texto completo del archivo.</summary>
+    /// <summary>Texto completo del archivo, con el de los que trae en su sitio (<see cref="LatexIncludes"/>).</summary>
     public required string Text { get; init; }
 
     public required Encoding Encoding { get; init; }
 
     /// <summary>Carpeta del archivo, para resolver imágenes; <c>null</c> si no se abrió desde el disco.</summary>
     public string? Directory { get; init; }
+
+    /// <summary>Ruta del archivo; <c>null</c> si no se abrió desde el disco.</summary>
+    public string? Path { get; set; }
+
+    /// <summary>Archivos que trae con <c>\input</c>, por el número de su marca.</summary>
+    public List<LatexInclude> Includes { get; init; } = [];
 
     /// <summary>Fin de línea del archivo, para que lo nuevo use el mismo.</summary>
     public required string NewLine { get; init; }

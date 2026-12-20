@@ -252,6 +252,14 @@ internal sealed class PageLayout
                 || paragraph.Inlines.Any(i => PlacementOf(i) is { } f && Wraps(f.Wrap))))
             {
                 var before = empty ? 0 : Units.FromPoints(_document.Styles.Resolve(paragraph).SpaceBefore);
+                if (!empty && !breakPending && Reach(paragraph, page, content, y + before) is var reach && reach > content.Bottom - reserved + 0.01 && reach - y - before <= content.Height)
+                {
+                    // Un objeto que el texto rodea y no cabe hasta el margen se lleva su párrafo a la página siguiente, como en Word.
+                    Finish();
+                    Start();
+                    (page, content, before) = (sheet.Page, sheet.Content, 0);
+                }
+
                 chunks = LayoutAround(paragraph, page, content, y + before, exclusions);
             }
             else
@@ -491,6 +499,10 @@ internal sealed class PageLayout
 
             list = [.. Spaced(_document.Blocks, b, LayoutBlock(_document.Blocks[b], width))];
             start = 0;
+            if (_document.Blocks[b] is Paragraph anchor && Reach(anchor, default, default, 0) is > 0 and var reach)
+            {
+                return height + gaps + reach; // Lo que el texto rodea tampoco se separa de su título.
+            }
         }
     }
 
@@ -655,6 +667,13 @@ internal sealed class PageLayout
 
     /// <summary>Verdadero si el texto rodea el objeto o salta por encima y por debajo de él.</summary>
     private static bool Wraps(TextWrap wrap) => wrap is TextWrap.Square or TextWrap.Tight or TextWrap.Through or TextWrap.TopAndBottom;
+
+    /// <summary>Hasta dónde baja lo que aparta el texto de un párrafo que empieza en <paramref name="top"/> y se mueve con él.</summary>
+    private double Reach(Paragraph paragraph, Rect page, Rect content, double top) =>
+        paragraph.Inlines.Select((inline, i) => (Inline: inline, Index: i))
+            .Where(i => PlacementOf(i.Inline) is { VerticalFrame: not (AnchorFrame.Page or AnchorFrame.Margin) } f && Wraps(f.Wrap))
+            .Select(i => Anchor(new Floating(i.Inline, i.Index, []), page, content, top).Bounds.Bottom)
+            .DefaultIfEmpty(0).Max();
 
     /// <summary>
     /// Maqueta un párrafo rodeando los objetos de la página y los suyos propios (anclados a la altura

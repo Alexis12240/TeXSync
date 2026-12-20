@@ -188,7 +188,7 @@ internal static class OmmlToLatex
                 break;
             case "sSup":
                 Base(Arg(e, "e"), output);
-                output.Append("^").Append(Group(Arg(e, "sup")));
+                Superscript(e, output);
                 break;
             case "sSub":
                 Base(Arg(e, "e"), output);
@@ -196,7 +196,8 @@ internal static class OmmlToLatex
                 break;
             case "sSubSup":
                 Base(Arg(e, "e"), output);
-                output.Append("_").Append(Group(Arg(e, "sub"))).Append("^").Append(Group(Arg(e, "sup")));
+                output.Append("_").Append(Group(Arg(e, "sub")));
+                Superscript(e, output);
                 break;
             case "sPre":
                 output.Append("{}_").Append(Group(Arg(e, "sub"))).Append("^").Append(Group(Arg(e, "sup")));
@@ -591,6 +592,18 @@ internal static class OmmlToLatex
         };
     }
 
+    /// <summary>El índice superior; las primas van sin <c>^</c>, que ya lo llevan dentro.</summary>
+    private static void Superscript(XElement e, Latex output)
+    {
+        var text = Render(Arg(e, "sup")) ?? string.Empty;
+        var primes = text.Length - text.TrimStart('\'').Length;
+        output.Append(text[..primes]);
+        if (primes == 0 || primes < text.Length)
+        {
+            output.Append("^").Append(Wrap(text[primes..].TrimStart()));
+        }
+    }
+
     /// <summary>Base de un índice: sin llaves si es un solo símbolo.</summary>
     private static void Base(XElement? argument, Latex output)
     {
@@ -669,7 +682,8 @@ internal static class OmmlToLatex
 
         var output = new Latex();
         Sequence(argument, output);
-        return output.ToString().Trim();
+        var text = output.ToString().Trim();
+        return text.EndsWith('\\') && !text.EndsWith("\\\\", StringComparison.Ordinal) ? text + " " : text; // «\ » es un espacio que se ve.
     }
 
     /// <summary>Texto de un argumento que solo tiene texto (para reconocer nombres de función).</summary>
@@ -698,9 +712,16 @@ internal static class OmmlToLatex
     private static string Escape(string text, bool alignment)
     {
         var output = new Latex();
-        foreach (var rune in text.EnumerateRunes())
+        for (var i = 0; i < text.Length;)
         {
-            var s = rune.ToString();
+            var s = Rune.TryGetRuneAt(text, i, out var rune) ? rune.ToString() : text[i].ToString();
+            i += s.Length;
+            if (i < text.Length && text[i] == '\u0338')
+            {
+                i++; // La barra que tacha el símbolo va detrás en Unicode y delante en LaTeX.
+                output.Append("\\not");
+            }
+
             if (char.IsWhiteSpace(s, 0) && !MathSymbols.ToCommand.ContainsKey(s))
             {
                 // Un espacio que Word guardó dentro de la ecuación se ve: en LaTeX es un espacio explícito.
@@ -738,6 +759,9 @@ internal static class OmmlToLatex
                 '\\' => "\\textbackslash{}",
                 '~' => "\\textasciitilde{}",
                 '^' => "\\textasciicircum{}",
+                '\u2009' => "\\,",
+                '\u00A0' => "~",
+                '\u2003' => "\\quad{}",
                 _ => c.ToString(CultureInfo.InvariantCulture),
             });
         }

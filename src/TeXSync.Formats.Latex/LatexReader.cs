@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text;
+using System.Text.RegularExpressions;
 using TeXSync.Model;
 
 namespace TeXSync.Formats.Latex;
@@ -52,13 +53,17 @@ internal sealed partial class LatexReader
 
     private LatexReader(string text, Encoding encoding, string? directory)
     {
+        var newLine = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var includes = new List<LatexInclude>();
+        text = directory is null ? text : LatexIncludes.Expand(text, directory, newLine, Decode, includes);
         _s = text;
         _source = new LatexSource
         {
             Text = text,
             Encoding = encoding,
             Directory = directory,
-            NewLine = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n",
+            NewLine = newLine,
+            Includes = includes,
         };
     }
 
@@ -87,6 +92,7 @@ internal sealed partial class LatexReader
     {
         var (start, end) = Body();
         _source.IsFragment = start == 0;
+        ReadLocalPackages(); // Primero: lo que define el documento manda.
         ReadDefinitions();
         ReadPreamble(start);
         FindBibliography(name);
@@ -137,6 +143,17 @@ internal sealed partial class LatexReader
         var itemText = string.Empty;
         var at = story.Start;
         var end = story.End;
+
+        // El primero ocupa el sitio de \maketitle; los demás van justo detrás, sin texto propio aquí.
+        void AddTitle(int from, int to)
+        {
+            foreach (var (style, range) in TitleParts())
+            {
+                var read = ReadInlines(LatexLexer.Blank(_s, range.Start.Value, range.End.Value), range.End.Value, default, single: true);
+                Add(new Paragraph(style, [.. read.Inlines.Select(i => (Inline)i.Node)]) { Alignment = ParagraphAlignment.Center }, from, to, frames.Peek().Scope, default, read.Inlines, remote: range);
+                from = to;
+            }
+        }
 
         void Add(Block node, int from, int to, Scope? scope, RunFormat ambient = default, List<SourceInline>? inlines = null, SourceTable? table = null, Range? remote = null, bool generated = false, bool numbered = false)
         {
@@ -299,6 +316,11 @@ internal sealed partial class LatexReader
                             break; // Una fórmula es parte de un párrafo.
                         }
 
+                        if (environment == "wrapfigure" && Wrapped(next, end) is not null)
+                        {
+                            break; // Una imagen con el texto alrededor es del párrafo que la rodea.
+                        }
+
                         if ((pendingItem || _prefix is not null) && (IsList(environment) || LatexCommands.Tables.ContainsKey(environment)))
                         {
                             Empty();
@@ -328,6 +350,7 @@ internal sealed partial class LatexReader
                         else if (_theorems.GetValueOrDefault(environment) is var theorem && (LatexCommands.Transparent.TryGetValue(environment, out var arguments) || theorem is not null))
                         {
                             var given = LatexLexer.Arguments(_s, ref next, end, arguments ?? "o");
+                            _wrapSide = environment == "wrapfigure" && given.Length > 1 && given[1] is { } side ? _s[side] : _wrapSide;
                             frames.Push(OpenEnvironment(environment, at, next, frame, theorem));
                             at = next;
                             var called = given.Length > 0 && given[0] is { } own ? LatexLexer.PlainText(_s, own.Start.Value, own.End.Value) : string.Empty;
@@ -342,6 +365,10 @@ internal sealed partial class LatexReader
                             else if (environment == "abstract")
                             {
                                 Title(Word("abstractname", Words.Abstract), null, at, frame.Scope);
+                            }
+                            else if (environment == "frontmatter")
+                            {
+                                AddTitle(at, at); // Elsevier no usa \maketitle: el título va donde empieza.
                             }
                             else if (environment == "subequations")
                             {
@@ -379,6 +406,7 @@ internal sealed partial class LatexReader
                                 top.Scope!.Close = string.Empty;
                             }
 
+                            _wrapSide = closed == "wrapfigure" ? null : _wrapSide;
                             _numbered = top.Numbered;
                             if (closed == "proof" && story.Blocks.LastOrDefault() is { Node: Paragraph, IsGenerated: false } proven && top.Scope!.Contains(proven.Scope))
                             {
@@ -419,16 +447,7 @@ internal sealed partial class LatexReader
                         continue;
 
                     case "maketitle":
-                        var from = at;
-                        foreach (var (style, range) in TitleParts())
-                        {
-                            // El primero ocupa el sitio de \maketitle; los demás van justo detrás, sin texto propio aquí.
-                            var read = ReadInlines(LatexLexer.Blank(_s, range.Start.Value, range.End.Value), range.End.Value, default, single: true);
-                            Add(new Paragraph(style, [.. read.Inlines.Select(i => (Inline)i.Node)]) { Alignment = ParagraphAlignment.Center },
-                                from, next, frame.Scope, default, read.Inlines, remote: range);
-                            from = next;
-                        }
-
+                        AddTitle(at, next);
                         at = next;
                         noIndent = true;
                         continue;
@@ -729,6 +748,11 @@ internal sealed partial class LatexReader
     {
         var numbered = environment is "enumerate" or "compactenum" or "enumerate*" or "thebibliography";
         var argument = LatexLexer.Arguments(_s, ref next, end, environment == "thebibliography" ? "m" : "o")[0];
+        if (environment == "thebibliography" && BibItem().Match(_s, next) is { Success: true } first && first.Index < end)
+        {
+            next = first.Index; // Antes van definiciones de órdenes, no texto.
+        }
+
         var options = environment != "thebibliography" && argument is { } range ? _s[range] : string.Empty;
         ListItem? item = null;
         if (environment != "description")
@@ -779,6 +803,9 @@ internal sealed partial class LatexReader
             Numbered = _numbered,
         };
     }
+
+    [GeneratedRegex(@"(?<![\\%])\\bibitem(?![a-zA-Z])")]
+    private static partial Regex BibItem();
 
     private readonly Dictionary<(int List, int Level), ListLevel> _listLevels = [];
     private int _lastNumbered;

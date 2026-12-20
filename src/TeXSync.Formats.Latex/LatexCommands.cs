@@ -45,7 +45,7 @@ internal static class LatexCommands
 
     /// <summary>
     /// Órdenes que no se ven en la página, con sus argumentos: <c>*</c> asterisco, <c>o</c> opcional entre corchetes,
-    /// <c>p</c> entre paréntesis, <c>m</c> obligatorio, <c>d</c> una medida de TeX (<c>\vskip 3pt plus 1pt</c>).
+    /// <c>p</c> entre paréntesis, <c>m</c> obligatorio, <c>f</c> un nombre de archivo, <c>d</c> una medida de TeX (<c>\vskip 3pt plus 1pt</c>).
     /// </summary>
     public static readonly FrozenDictionary<string, string> Invisible = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -57,11 +57,12 @@ internal static class LatexCommands
         ["addcontentsline"] = "mmm", ["markboth"] = "mm", ["markright"] = "m", ["hypersetup"] = "m", ["captionsetup"] = "om", ["graphicspath"] = "m", ["pdfbookmark"] = "omm",
         ["appendix"] = "", ["frontmatter"] = "", ["mainmatter"] = "", ["backmatter"] = "", ["FloatBarrier"] = "", ["allowbreak"] = "", ["nopagebreak"] = "o", ["nolinebreak"] = "o",
         ["enlargethispage"] = "*m", ["linespread"] = "m", ["onehalfspacing"] = "", ["doublespacing"] = "", ["singlespacing"] = "", ["balance"] = "", ["onecolumn"] = "", ["twocolumn"] = "",
-        ["title"] = "om", ["author"] = "om", ["date"] = "m", ["usepackage"] = "om", ["makeatletter"] = "", ["makeatother"] = "",
+        ["title"] = "om", ["author"] = "om", ["affiliation"] = "om", ["affil"] = "om", ["address"] = "om", ["date"] = "m", ["usepackage"] = "om", ["makeatletter"] = "", ["makeatother"] = "",
         ["definecolor"] = "mmm", ["colorlet"] = "mm", ["geometry"] = "m", ["theoremstyle"] = "m", ["newtheorem"] = "*momo", ["DeclareMathOperator"] = "*mm", ["newlength"] = "m", ["newcounter"] = "mo",
         ["newcommand"] = "*moom", ["renewcommand"] = "*moom", ["providecommand"] = "*moom", ["DeclareRobustCommand"] = "*moom", ["newenvironment"] = "*moomm", ["renewenvironment"] = "*moomm",
         ["clearpage"] = "", ["cleardoublepage"] = "", ["newpage"] = "", ["pagebreak"] = "o", ["nobibliography"] = "m", ["boldmath"] = "", ["unboldmath"] = "",
         ["fancyhead"] = "om", ["fancyfoot"] = "om", ["fancyhf"] = "om", ["lhead"] = "om", ["chead"] = "om", ["rhead"] = "om", ["lfoot"] = "om", ["cfoot"] = "om", ["rfoot"] = "om",
+        ["newblock"] = "", ["penalty"] = "d", ["BibitemOpen"] = "", ["BibitemShut"] = "m",
         ["looseness"] = "d", ["parskip"] = "d", ["parindent"] = "d", ["baselineskip"] = "d", ["tabcolsep"] = "d", ["hbadness"] = "d", ["rowcolors"] = "mmm",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
@@ -76,7 +77,7 @@ internal static class LatexCommands
     /// <summary>Bloques que LaTeX genera o trae de otro archivo: se conservan y se ve su orden.</summary>
     public static readonly FrozenDictionary<string, string> Generated = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["tableofcontents"] = "", ["listoffigures"] = "", ["listoftables"] = "", ["starttoc"] = "m", ["bibliography"] = "m", ["printbibliography"] = "o", ["input"] = "m", ["include"] = "m",
+        ["tableofcontents"] = "", ["listoffigures"] = "", ["listoftables"] = "", ["starttoc"] = "m", ["bibliography"] = "m", ["printbibliography"] = "o", ["input"] = "f", ["include"] = "m",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Entornos con párrafos normales dentro: la firma de sus argumentos.</summary>
@@ -84,7 +85,7 @@ internal static class LatexCommands
     {
         ["center"] = "", ["flushleft"] = "", ["flushright"] = "", ["quote"] = "", ["quotation"] = "", ["verse"] = "", ["abstract"] = "", ["figure"] = "o", ["figure*"] = "o", ["table"] = "o", ["table*"] = "o",
         ["sidewaysfigure"] = "o", ["sidewaystable"] = "o", ["wrapfigure"] = "omom", ["wraptable"] = "omom", ["subfigure"] = "om", ["subtable"] = "om", ["minipage"] = "ooom", ["multicols"] = "m", ["multicols*"] = "m",
-        ["titlepage"] = "", ["sloppypar"] = "", ["samepage"] = "", ["adjustwidth"] = "mm", ["landscape"] = "", ["spacing"] = "m", ["proof"] = "o", ["acks"] = "", ["keywords"] = "", ["document"] = "",
+        ["titlepage"] = "", ["frontmatter"] = "", ["sloppypar"] = "", ["samepage"] = "", ["adjustwidth"] = "mm", ["landscape"] = "", ["spacing"] = "m", ["proof"] = "o", ["acks"] = "", ["keywords"] = "", ["document"] = "",
         ["threeparttable"] = "o", ["subequations"] = "", ["singlespace"] = "", ["onehalfspace"] = "", ["doublespace"] = "", ["tablenotes"] = "o",
         ["tiny"] = "", ["scriptsize"] = "", ["footnotesize"] = "", ["small"] = "", ["large"] = "", ["Large"] = "", ["LARGE"] = "", ["huge"] = "", ["Huge"] = "", ["em"] = "", ["it"] = "", ["bf"] = "", ["bfseries"] = "", ["itshape"] = "",
     }.ToFrozenDictionary(StringComparer.Ordinal);
@@ -114,6 +115,7 @@ internal static class LatexCommands
     public static readonly FrozenSet<string> TextArguments = new[]
     {
         "textbf", "textit", "textsl", "emph", "underline", "uline", "texttt", "textrm", "textsf", "textsc", "textnormal", "textup", "textmd", "text", "mbox", "textcolor", "href", "hyperref", "hyperlink", "hypertarget",
+        "bibinfo", "bibfield", "bibnamefont", "bibfnamefont", "citenamefont", "natexlab", // Lo que ponen BibTeX y las revistas en una bibliografía.
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>Declaraciones de formato: valen hasta el final del grupo.</summary>

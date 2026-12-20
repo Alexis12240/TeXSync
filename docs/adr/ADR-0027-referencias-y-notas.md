@@ -19,7 +19,8 @@ Un `.tex` guarda `\ref{fig}`, no el número; Word guarda el campo `REF` y, adem�
 ## Consecuencias
 
 - El texto de las notas se ve y se conserva, pero aún no se edita en la página.
-- `\input` e `\include` se conservan sin abrir, y los cambios en una bibliografía que viene de un `.bib` no se guardan en él (se avisa).
+- Los cambios en una bibliografía que viene de un `.bib` no se guardan en él (se avisa).
+- `\input` e `\include` se abren como parte del documento y cada cambio se guarda en su archivo. Con «Guardar como» queda un solo archivo. No se abren dentro de tablas o fórmulas, ni si están repetidos o no cierran lo que abren.
 - Las citas autor-año de natbib se ven con números.
 - Los campos `CITATION` de Word pasan a LaTeX como texto, y las notas al final, como notas al pie (se avisa).
 - Los estilos de numeración propios de las leyendas se normalizan al «Figura 1: » de LaTeX.

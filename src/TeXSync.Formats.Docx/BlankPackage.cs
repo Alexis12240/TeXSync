@@ -19,7 +19,11 @@ internal static class BlankPackage
 
     /// <param name="page">Tamaño y márgenes de la página.</param>
     /// <param name="language">Idioma del texto (etiqueta BCP 47, por ejemplo <c>es-MX</c>).</param>
-    public static byte[] Create(PageSetup page, string language)
+    /// <param name="look">
+    /// Estilos de un documento de otro formato que se guarda como Word: los del mismo identificador toman su aspecto, para que
+    /// se vea igual que en su formato. <c>null</c> = el aspecto de un documento nuevo de Word.
+    /// </param>
+    public static byte[] Create(PageSetup page, string language, StyleSheet? look = null)
     {
         using var output = new MemoryStream();
         using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
@@ -33,7 +37,7 @@ internal static class BlankPackage
                 $"<Relationship Id=\"rId2\" Type=\"{OfficeRelationships}/settings\" Target=\"settings.xml\"/>" +
                 "</Relationships>");
             Add(zip, "word/document.xml", Document(page));
-            Add(zip, "word/styles.xml", Styles(page, language));
+            Add(zip, "word/styles.xml", Styles(page, language, look?.Paragraphs.ContainsKey("Normal") == true ? look : null));
             Add(zip, "word/settings.xml", Settings);
         }
 
@@ -74,18 +78,31 @@ internal static class BlankPackage
             "<w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>";
     }
 
-    private static string Styles(PageSetup page, string language)
+    private static string Styles(PageSetup page, string language, StyleSheet? look)
     {
         // Las tabulaciones de Encabezado y Pie centran y alinean a la derecha dentro del ancho del texto.
         var text = page.Width - page.Margins.Left - page.Margins.Right - page.Margins.Gutter;
         var tabs = $"<w:tabs><w:tab w:val=\"center\" w:pos=\"{Twips(text * 0.5)}\"/><w:tab w:val=\"right\" w:pos=\"{Twips(text)}\"/></w:tabs>";
-        const string Body = "Calibri";
+        var normal = look?.Paragraphs["Normal"];
+        var body = normal is null ? "Calibri" : normal.FontFamily ?? OtherFont;
+        var size = normal is null ? "22" : HalfPoints(normal.FontSize);
         const string Headings = "Calibri Light";
         var lang = Escape.Attribute(language);
 
         static string Fonts(string font) => $"<w:rFonts w:ascii=\"{font}\" w:hAnsi=\"{font}\" w:eastAsia=\"{font}\" w:cs=\"{font}\"/>";
 
-        static string Paragraph(string id, string name, string pPr, string rPr, int priority, bool primary = true, string basedOn = "Normal") =>
+        string Paragraph(string id, string name, string pPr, string rPr, int priority, bool primary = true, string basedOn = "Normal")
+        {
+            if (look?.Paragraphs.GetValueOrDefault(id) is { } own)
+            {
+                (pPr, rPr) = (ParagraphLook(own), RunLook(own, body));
+            }
+            else if (look is not null && basedOn == "Normal")
+            {
+                basedOn = string.Empty; // La sangría y la justificación del cuerpo no son para un encabezado o una cita.
+            }
+
+            return
             $"<w:style w:type=\"paragraph\" w:styleId=\"{id}\"><w:name w:val=\"{name}\"/>" +
             (basedOn.Length > 0 ? $"<w:basedOn w:val=\"{basedOn}\"/>" : string.Empty) +
             "<w:next w:val=\"Normal\"/>" +
@@ -93,6 +110,7 @@ internal static class BlankPackage
             (pPr.Length > 0 ? $"<w:pPr>{pPr}</w:pPr>" : string.Empty) +
             (rPr.Length > 0 ? $"<w:rPr>{rPr}</w:rPr>" : string.Empty) +
             "</w:style>";
+        }
 
         // Entrada de un índice: el número, el título y la página a la derecha, con puntos hasta ella.
         string Contents(string id, string name, int indent, int number) => Paragraph(id, name,
@@ -100,24 +118,30 @@ internal static class BlankPackage
             string.Empty, id == "TableofFigures" ? 99 : 39, primary: false);
 
         // Título que no sale en el índice: a los integrados, Word siempre los cuenta.
-        static string Unlisted(int level) => Paragraph($"UnlistedHeading{level}", $"Título {level} sin índice", "<w:outlineLvl w:val=\"9\"/>", string.Empty, 40, primary: false, basedOn: $"Heading{level}");
+        string Unlisted(int level) => Paragraph($"UnlistedHeading{level}", $"Título {level} sin índice", "<w:outlineLvl w:val=\"9\"/>", string.Empty, 40, primary: false, basedOn: $"Heading{level}");
 
-        static string Heading(int level, string before, string color, int size) => Paragraph(
+        string Heading(int level, string before, string color, int size) => Paragraph(
             $"Heading{level}",
             $"heading {level}",
             $"<w:keepNext/><w:keepLines/><w:spacing w:before=\"{before}\" w:after=\"0\"/><w:outlineLvl w:val=\"{level - 1}\"/>",
             $"{Fonts(Headings)}<w:color w:val=\"{color}\"/><w:sz w:val=\"{size}\"/><w:szCs w:val=\"{size}\"/>",
             9);
 
+        // Títulos más hondos que los de un documento nuevo, si el de origen los tiene.
+        string Deeper(Func<int, int, string> style) =>
+            string.Concat(Enumerable.Range(4, 6).Where(level => look?.Paragraphs.ContainsKey($"Heading{level}") == true).Select(style));
+
         var styles = new StringBuilder(Declaration)
             .Append(CultureInfo.InvariantCulture, $"<w:styles xmlns:w=\"{Main}\">")
-            .Append("<w:docDefaults><w:rPrDefault><w:rPr>").Append(Fonts(Body))
-            .Append(CultureInfo.InvariantCulture, $"<w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/><w:lang w:val=\"{lang}\" w:eastAsia=\"en-US\" w:bidi=\"ar-SA\"/>")
-            .Append("</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"160\" w:line=\"259\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>")
-            .Append("<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/></w:style>")
+            .Append("<w:docDefaults><w:rPrDefault><w:rPr>").Append(Fonts(body))
+            .Append(CultureInfo.InvariantCulture, $"<w:sz w:val=\"{size}\"/><w:szCs w:val=\"{size}\"/><w:lang w:val=\"{lang}\" w:eastAsia=\"en-US\" w:bidi=\"ar-SA\"/>")
+            .Append("</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>").Append(normal is null ? "<w:spacing w:after=\"160\" w:line=\"259\" w:lineRule=\"auto\"/>" : Spacing(normal)).Append("</w:pPr></w:pPrDefault></w:docDefaults>")
+            .Append("<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/>")
+            .Append(normal is null ? string.Empty : $"<w:pPr>{ParagraphLook(normal)}</w:pPr>").Append("</w:style>")
             .Append(Heading(1, "240", "2F5496", 32))
             .Append(Heading(2, "40", "2F5496", 26))
             .Append(Heading(3, "40", "1F3763", 24))
+            .Append(Deeper((level, _) => Heading(level, "40", "1F3763", 22)))
             .Append(Paragraph("Title", "Title", "<w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:contextualSpacing/>",
                 $"{Fonts(Headings)}<w:spacing w:val=\"-10\"/><w:kern w:val=\"28\"/><w:sz w:val=\"56\"/><w:szCs w:val=\"56\"/>", 10))
             .Append(Paragraph("Subtitle", "Subtitle", string.Empty,
@@ -134,6 +158,7 @@ internal static class BlankPackage
             .Append(Unlisted(1))
             .Append(Unlisted(2))
             .Append(Unlisted(3))
+            .Append(Deeper((level, _) => Unlisted(level)))
             .Append(Contents("TOC1", "toc 1", 0, 440))
             .Append(Contents("TOC2", "toc 2", 220, 880))
             .Append(Contents("TOC3", "toc 3", 440, 1320))
@@ -160,6 +185,62 @@ internal static class BlankPackage
             .Append("</w:styles>")
             .ToString();
     }
+
+    /// <summary>Fuente con la que se ve un documento que no dice la suya, como los de LaTeX.</summary>
+    private const string OtherFont = "Times New Roman";
+
+    private static string Spacing(ParagraphStyle style)
+    {
+        var (line, rule) = style.ExactLineHeight is { } exact ? (exact * 20, "exact")
+            : style.MinimumLineHeight is { } least ? (least * 20, "atLeast")
+            : (style.LineSpacing * 240, "auto");
+        return $"<w:spacing w:before=\"{Twips(style.SpaceBefore)}\" w:after=\"{Twips(style.SpaceAfter)}\" w:line=\"{Math.Round(line).ToString(CultureInfo.InvariantCulture)}\" w:lineRule=\"{rule}\"/>";
+    }
+
+    /// <summary>Propiedades de párrafo que dan a un estilo de Word el aspecto de <paramref name="style"/>, en el orden del esquema.</summary>
+    private static string ParagraphLook(ParagraphStyle style)
+    {
+        var xml = new StringBuilder();
+        xml.Append(style.KeepWithNext ? "<w:keepNext/>" : string.Empty)
+            .Append(style.KeepLinesTogether ? "<w:keepLines/>" : string.Empty)
+            .Append(style.PageBreakBefore ? "<w:pageBreakBefore/>" : string.Empty)
+            .Append(style.WidowControl ? string.Empty : "<w:widowControl w:val=\"0\"/>");
+        if (!style.Tabs.IsEmpty)
+        {
+            xml.Append("<w:tabs>");
+            foreach (var tab in style.Tabs)
+            {
+                var kind = tab.Alignment switch { TabAlignment.Center => "center", TabAlignment.Right => "right", TabAlignment.DecimalPoint => "decimal", TabAlignment.Clear => "clear", _ => "left" };
+                var leader = tab.Leader switch { TabLeader.Dot => "dot", TabLeader.Hyphen => "hyphen", TabLeader.Underscore => "underscore", TabLeader.MiddleDot => "middleDot", _ => "none" };
+                xml.Append(CultureInfo.InvariantCulture, $"<w:tab w:val=\"{kind}\" w:leader=\"{leader}\" w:pos=\"{Twips(tab.Position)}\"/>");
+            }
+
+            xml.Append("</w:tabs>");
+        }
+
+        var first = style.FirstLineIndent < 0 ? $"w:hanging=\"{Twips(-style.FirstLineIndent)}\"" : $"w:firstLine=\"{Twips(style.FirstLineIndent)}\"";
+        var alignment = style.Alignment switch { ParagraphAlignment.Center => "center", ParagraphAlignment.Right => "right", ParagraphAlignment.Justify => "both", _ => "left" };
+        return xml.Append(Spacing(style))
+            .Append(CultureInfo.InvariantCulture, $"<w:ind w:left=\"{Twips(style.LeftIndent)}\" w:right=\"{Twips(style.RightIndent)}\" {first}/>")
+            .Append(style.ContextualSpacing ? "<w:contextualSpacing/>" : string.Empty)
+            .Append(CultureInfo.InvariantCulture, $"<w:jc w:val=\"{alignment}\"/>")
+            .Append(CultureInfo.InvariantCulture, $"<w:outlineLvl w:val=\"{(style.HeadingLevel ?? 10) - 1}\"/>")
+            .ToString();
+    }
+
+    private static string RunLook(ParagraphStyle style, string body)
+    {
+        var font = Escape.Attribute(style.FontFamily ?? body);
+        var size = HalfPoints(style.FontSize);
+        return $"<w:rFonts w:ascii=\"{font}\" w:hAnsi=\"{font}\" w:eastAsia=\"{font}\" w:cs=\"{font}\"/>" +
+            (style.Bold ? "<w:b/><w:bCs/>" : string.Empty) + (style.Italic ? "<w:i/><w:iCs/>" : string.Empty) +
+            (style.Color is { } color ? $"<w:color w:val=\"{color.TrimStart('#')}\"/>" : string.Empty) +
+            $"<w:sz w:val=\"{size}\"/><w:szCs w:val=\"{size}\"/>";
+    }
+
+    private static string HalfPoints(double points) => Math.Round(points * 2).ToString(CultureInfo.InvariantCulture);
+
+    private static string Twips(double points) => Math.Round(points * 20).ToString(CultureInfo.InvariantCulture);
 
     private static string Twips(Length length) => Math.Round(length.Emu / 635.0).ToString(CultureInfo.InvariantCulture);
 }

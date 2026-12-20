@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace TeXSync.Formats.Docx;
@@ -8,7 +10,7 @@ namespace TeXSync.Formats.Docx;
 /// que produce <see cref="OmmlToLatex"/> y el LaTeX habitual; un comando desconocido se escribe como texto,
 /// así que nunca se pierden caracteres.
 /// </summary>
-internal sealed class LatexToOmml
+internal sealed partial class LatexToOmml
 {
     private static readonly XNamespace M = OmmlToLatex.MathNamespace;
 
@@ -31,6 +33,24 @@ internal sealed class LatexToOmml
         ["boldsymbol"] = Style("sty", "bi"), ["bm"] = Style("sty", "bi"), ["mathit"] = Style("sty", "i"),
         ["mathbb"] = Style("scr", "double-struck"), ["mathcal"] = Style("scr", "script"), ["mathscr"] = Style("scr", "script"),
         ["mathfrak"] = Style("scr", "fraktur"), ["mathsf"] = Style("scr", "sans-serif"), ["mathtt"] = Style("scr", "monospace"),
+    };
+
+    /// <summary>Declaraciones de letra de TeX, que valen hasta el final del grupo, y la orden con argumento que hace lo mismo.</summary>
+    private static readonly Dictionary<string, string> Declarations = new(StringComparer.Ordinal)
+    {
+        ["rm"] = "mathrm", ["bf"] = "mathbf", ["it"] = "mathit", ["cal"] = "mathcal", ["sf"] = "mathsf", ["tt"] = "mathtt", ["frak"] = "mathfrak", ["mit"] = "mathit", ["sl"] = "mathit",
+        ["rmfamily"] = "mathrm", ["bfseries"] = "mathbf", ["itshape"] = "mathit", ["sffamily"] = "mathsf", ["ttfamily"] = "mathtt",
+    };
+
+    /// <summary>Órdenes sin equivalente en una ecuación de Word y cuántos argumentos se llevan.</summary>
+    private static readonly Dictionary<string, int> Ignored = new(StringComparer.Ordinal)
+    {
+        ["displaystyle"] = 0, ["textstyle"] = 0, ["scriptstyle"] = 0, ["scriptscriptstyle"] = 0, ["limits"] = 0, ["nolimits"] = 0, ["displaylimits"] = 0, ["nonumber"] = 0, ["notag"] = 0,
+        ["big"] = 0, ["Big"] = 0, ["bigg"] = 0, ["Bigg"] = 0, ["bigl"] = 0, ["bigr"] = 0, ["Bigl"] = 0, ["Bigr"] = 0, ["biggl"] = 0, ["biggr"] = 0, ["Biggl"] = 0, ["Biggr"] = 0,
+        ["bigm"] = 0, ["Bigm"] = 0, ["biggm"] = 0, ["Biggm"] = 0, ["mathstrut"] = 0, ["strut"] = 0, ["hline"] = 0, ["protect"] = 0, ["relax"] = 0, ["allowbreak"] = 0, ["nobreak"] = 0,
+        ["break"] = 0, ["linebreak"] = 0, ["nolinebreak"] = 0, ["newline"] = 0, ["boldmath"] = 0, ["unboldmath"] = 0, ["normalfont"] = 0, ["hfill"] = 0, ["noindent"] = 0,
+        ["tiny"] = 0, ["scriptsize"] = 0, ["footnotesize"] = 0, ["small"] = 0, ["normalsize"] = 0, ["large"] = 0, ["Large"] = 0, ["LARGE"] = 0, ["huge"] = 0, ["Huge"] = 0,
+        ["color"] = 1, ["label"] = 1, ["vspace"] = 1, ["cline"] = 1, ["vphantom"] = 1,
     };
 
     private static readonly Dictionary<string, (string Open, string Close)> Matrices = new(StringComparer.Ordinal)
@@ -169,12 +189,53 @@ internal sealed class LatexToOmml
         var outer = _context;
         _context = stop & ~Stop.Operand;
         var items = new List<XElement>();
+        var styled = 0;
+        XElement? style = null;
+        void Close()
+        {
+            if (style is not null)
+            {
+                foreach (var run in items.Skip(styled).SelectMany(i => i.DescendantsAndSelf(M + "r")).Where(r => r.Element(M + "rPr") is null))
+                {
+                    run.AddFirst(new XElement(M + "rPr", new XElement(style)));
+                }
+            }
+        }
+
         while (true)
         {
             SkipSpaces();
             if (_position >= _text.Length || Peek() == '}')
             {
                 break;
+            }
+
+            if (Peek() == '\\')
+            {
+                var start = _position;
+                var name = CommandName();
+                if (Declarations.TryGetValue(name, out var declared))
+                {
+                    Close();
+                    (styled, style) = (items.Count, Styles[declared]);
+                    continue;
+                }
+
+                if (name is "over" or "atop" or "choose" && !stop.HasFlag(Stop.Operand))
+                {
+                    // a \over b: todo lo anterior del grupo sobre todo lo que sigue.
+                    Close();
+                    style = null;
+                    var fraction = new XElement(M + "f", name == "over" ? null : new XElement(M + "fPr", Val("type", "noBar")), new XElement(M + "num", Merge(items)), new XElement(M + "den", Merge(Sequence(stop))));
+                    items = [name == "choose" ? Delimited("(", ")", new XElement(M + "e", fraction)) : fraction];
+                    break;
+                }
+
+                _position = start;
+                if (name is "over" or "atop" or "choose")
+                {
+                    break;
+                }
             }
 
             if (stop.HasFlag(Stop.Bracket) && Peek() == ']')
@@ -206,6 +267,7 @@ internal sealed class LatexToOmml
             items.AddRange(Scripts(atom));
         }
 
+        Close();
         _context = outer;
         return items;
     }
@@ -214,6 +276,7 @@ internal sealed class LatexToOmml
     private List<XElement> Scripts(List<XElement> atom)
     {
         XElement? sub = null, sup = null;
+        var primes = 0;
         while (true)
         {
             SkipSpaces();
@@ -229,19 +292,19 @@ internal sealed class LatexToOmml
             }
             else if (Peek() == '\'' && sup is null)
             {
-                var primes = 0;
-                while (Peek() == '\'')
-                {
-                    primes++;
-                    _position++;
-                }
-
-                sup = new XElement(M + "sup", Run(new string('′', primes)));
+                primes++;
+                _position++;
             }
             else
             {
                 break;
             }
+        }
+
+        if (primes > 0)
+        {
+            // f'^2 es un solo índice: la prima y el 2.
+            sup = new XElement(M + "sup", Merge([Run(new string('′', primes)), .. sup?.Elements() ?? []]));
         }
 
         if (sub is null && sup is null)
@@ -360,8 +423,39 @@ internal sealed class LatexToOmml
                 return [LeftRight()];
             case "begin":
                 return Environment();
-            case "text" or "textrm" or "mbox" or "textnormal" or "textit" or "textbf" or "textsf" or "texttt":
-                return [TextRun(RawArgument())];
+            case "text" or "textrm" or "mbox" or "hbox" or "textnormal" or "textit" or "textbf" or "textsf" or "texttt" or "textsc" or "textsl" or "textup" or "textmd" or "emph":
+                return TextArgument();
+            case "ensuremath" or "mathrel" or "mathbin" or "mathord" or "mathopen" or "mathclose" or "mathpunct" or "mathinner" or "smash" or "textcolor" or "multicolumn" or "cancel":
+                for (var skip = name == "textcolor" ? 1 : name == "multicolumn" ? 2 : 0; skip > 0; skip--)
+                {
+                    RawArgument();
+                }
+
+                return [.. Argument("e").Elements()];
+            case "mathop":
+                var operation = Argument("e");
+                return operation.Elements().All(r => r.Name == M + "r") ? [FunctionFrom(operation.Value)] : [.. operation.Elements()];
+            case "hspace" or "hskip" or "kern" or "mkern" or "mskip" or "mspace":
+                return Gap();
+            case "substack":
+                return [new XElement(M + "eqArr", SplitTopLevelRows(Slice()).Select(r => new XElement(M + "e", new LatexToOmml(r).Parse())))];
+            case "xrightarrow" or "xleftarrow":
+                SkipSpaces();
+                if (Peek() == '[')
+                {
+                    _position++;
+                    Sequence(Stop.Bracket);
+                    Expect(']');
+                }
+
+                var above = Argument("lim");
+                return [new XElement(M + "limUpp", new XElement(M + "e", Run(name == "xrightarrow" ? "→" : "←")), above)];
+            case "bmod":
+                return [TextRun(" mod ")];
+            case "pmod":
+                var modulus = Argument("e");
+                modulus.AddFirst(TextRun("mod "));
+                return [Run("\u2003"), Delimited("(", ")", modulus)];
             case "overline":
                 return [new XElement(M + "bar", new XElement(M + "barPr", Val("pos", "top")), Argument("e"))];
             case "underline":
@@ -386,15 +480,6 @@ internal sealed class LatexToOmml
                 return [new XElement(M + "borderBox", Argument("e"))];
             case "phantom":
                 return [new XElement(M + "phant", Argument("e"))];
-            case "color":
-                RawArgument();
-                return null;
-            case "textcolor":
-                RawArgument();
-                return [.. Argument("e").Elements()];
-            case "displaystyle" or "textstyle" or "scriptstyle" or "scriptscriptstyle" or "limits" or "nolimits" or "nonumber" or "notag"
-                or "left." or "big" or "Big" or "bigg" or "Bigg" or "bigl" or "bigr" or "Bigl" or "Bigr" or "biggl" or "biggr" or "Biggl" or "Biggr":
-                return null;
             case "not":
                 var negated = Atom(Stop.None) ?? [];
                 return [.. negated, Run("̸")];
@@ -407,6 +492,21 @@ internal sealed class LatexToOmml
                 }
 
                 return [FunctionFrom(RawArgument())];
+        }
+
+        if (Ignored.TryGetValue(name, out var ignored))
+        {
+            if (name is "linebreak" or "nolinebreak" && Peek() == '[')
+            {
+                _position = _text.IndexOf(']', _position) is > 0 and var close ? close + 1 : _position;
+            }
+
+            for (; ignored > 0; ignored--)
+            {
+                RawArgument();
+            }
+
+            return null;
         }
 
         if (Styles.TryGetValue(name, out var style))
@@ -725,6 +825,85 @@ internal sealed class LatexToOmml
         var content = _position >= _text.Length || Peek() == '}' ? [] : Atom(Stop.None) ?? [];
         return new XElement(M + name, Merge(content));
     }
+
+    /// <summary>El interior de un argumento entre llaves, tal como está escrito.</summary>
+    private string Slice()
+    {
+        SkipSpaces();
+        if (Peek() != '{')
+        {
+            return RawArgument();
+        }
+
+        var start = ++_position;
+        for (var depth = 1; _position < _text.Length; _position++)
+        {
+            switch (_text[_position])
+            {
+                case '\\':
+                    _position++;
+                    break;
+                case '{':
+                    depth++;
+                    break;
+                case '}' when --depth == 0:
+                    return _text[start.._position++];
+            }
+        }
+
+        _position = _text.Length;
+        return _text[start..];
+    }
+
+    /// <summary>El argumento de <c>\text</c>: texto, y entre <c>$</c> otra vez fórmula.</summary>
+    private List<XElement> TextArgument()
+    {
+        var parts = Dollar().Split(Slice());
+        var items = new List<XElement>();
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (i % 2 == 1)
+            {
+                items.AddRange(new LatexToOmml(parts[i]).Parse());
+            }
+            else if (new LatexToOmml("{" + Word().Replace(parts[i], m => m.Groups[1].Value is "textbackslash" or "textasciitilde" or "textasciicircum" ? m.Value : string.Empty) + "}").RawArgument() is { Length: > 0 } text)
+            {
+                items.Add(TextRun(text));
+            }
+        }
+
+        return items;
+    }
+
+    [GeneratedRegex(@"(?<!\\)\$")]
+    private static partial Regex Dollar();
+
+    [GeneratedRegex(@"\\([a-zA-Z]+)(?:\{\}| |)")]
+    private static partial Regex Word();
+
+    /// <summary>Un espacio medido (<c>\hspace{1em}</c>, <c>\kern-2pt</c>): en Word, el de ancho fijo más parecido.</summary>
+    private List<XElement>? Gap()
+    {
+        if (Peek() == '*')
+        {
+            _position++;
+        }
+
+        SkipSpaces();
+        var braced = Peek() == '{';
+        var measure = Measured().Match(braced ? Slice() : _text[_position..]);
+        if (!measure.Success || !double.TryParse(measure.Groups[1].Value.Replace(" ", string.Empty, StringComparison.Ordinal), NumberStyles.Float, CultureInfo.InvariantCulture, out var size))
+        {
+            return null;
+        }
+
+        _position += braced ? 0 : measure.Length;
+        var em = size * measure.Groups[2].Value switch { "em" => 1, "mu" => 1 / 18d, "ex" => 0.43, "cm" => 2.85, "mm" => 0.285, "in" => 7.2, _ => 0.1 };
+        return em < 0.1 ? null : [Run(em switch { < 0.25 => "\u2009", < 0.35 => "\u2004", < 0.75 => "\u2002", < 1.5 => "\u2003", _ => "\u2003\u2003" })];
+    }
+
+    [GeneratedRegex(@"^\s*=?\s*([+-]?\s*[0-9.]+)\s*(em|ex|mu|pt|cm|mm|in|pc|bp|sp)\s?(?:\s*(?:plus|minus)\s*[0-9.]+\s*(?:em|ex|mu|pt|cm|mm|in|fil+))*")]
+    private static partial Regex Measured();
 
     /// <summary>Texto literal de un argumento entre llaves (nombres de entorno, <c>\text{…}</c>).</summary>
     private string RawArgument()

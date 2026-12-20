@@ -108,6 +108,21 @@ internal sealed partial class LatexReader
 
                     break;
 
+                case "let":
+                    var alias = LatexLexer.Spaces(_s, at, _s.Length, out _);
+                    if (alias < _s.Length && _s[alias] == '\\')
+                    {
+                        var copy = LatexLexer.Command(_s, alias, _s.Length, out at);
+                        alias = LatexLexer.Spaces(_s, at, _s.Length, out _);
+                        alias = alias < _s.Length && _s[alias] == '=' ? LatexLexer.Spaces(_s, alias + 1, _s.Length, out _) : alias;
+                        if (alias < _s.Length && _s[alias] == '\\' && LatexLexer.Command(_s, alias, _s.Length, out at) is var same && char.IsAsciiLetter(copy[0]) && char.IsAsciiLetter(same[0]) && copy != same)
+                        {
+                            Define(copy, _macros.GetValueOrDefault(same) ?? new Macro(string.Empty, string.Empty, "\\" + same));
+                        }
+                    }
+
+                    break;
+
                 case "newtheorem":
                     var theorem = LatexLexer.Arguments(_s, ref at, _s.Length, "*momo");
                     var environment = Text(theorem[1]);
@@ -169,6 +184,12 @@ internal sealed partial class LatexReader
         // Las órdenes que el lector ya entiende siguen significando lo mismo aunque el documento las retoque.
         if (name.Length == 0 || LatexCommands.Symbols.ContainsKey(name) || LatexCommands.Accents.ContainsKey(name) || LatexCommands.EndParagraph.Contains(name)
             || LatexCommands.TextArguments.Contains(name) || LatexCommands.Declarations.Contains(name) || LatexCommands.Invisible.ContainsKey(name) || name is "begin" or "thepage")
+        {
+            return;
+        }
+
+        // \let\viejo=\eta \def\eta{\ensuremath{\viejo}}: la orden sigue siendo la de siempre.
+        if (_macros.Any(m => m.Value.Body == "\\" + name && macro.Body.Contains("\\" + m.Key, StringComparison.Ordinal)))
         {
             return;
         }
@@ -489,14 +510,32 @@ internal sealed partial class LatexReader
     private List<(string Style, Range Range)> TitleParts()
     {
         var parts = new List<(string, Range)>();
-        foreach (var (command, style) in (ReadOnlySpan<(string, string)>)[("\\title", "Title"), ("\\author", "Subtitle"), ("\\date", "Subtitle")])
+        void Include(string style, Range? part)
         {
-            if (LastArgument(command, _s.Length) is { } range && LatexLexer.Blank(_s, range.Start.Value, range.End.Value) < range.End.Value)
+            if (part is { } range && LatexLexer.Blank(_s, range.Start.Value, range.End.Value) < range.End.Value)
             {
                 parts.Add((style, range));
             }
         }
 
+        Include("Title", LastArgument("\\title", _s.Length));
+
+        // Las clases de revista dan cada autor y su centro en una orden aparte.
+        var people = new List<Range>();
+        foreach (var command in (ReadOnlySpan<string>)["\\author", "\\affiliation", "\\affil", "\\address"])
+        {
+            for (var end = _s.Length; end > 0 && LastArgument(command, end) is { } range; end = _s.LastIndexOf(command, range.Start.Value, StringComparison.Ordinal))
+            {
+                people.Add(range);
+            }
+        }
+
+        foreach (var range in people.OrderBy(r => r.Start.Value))
+        {
+            Include("Subtitle", range);
+        }
+
+        Include("Subtitle", LastArgument("\\date", _s.Length));
         return parts;
     }
 

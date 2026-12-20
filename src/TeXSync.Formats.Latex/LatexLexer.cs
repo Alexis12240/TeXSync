@@ -47,7 +47,14 @@ internal static class LatexLexer
     /// <summary>Espacios desde <paramref name="at"/>; con una línea en blanco es un cambio de párrafo.</summary>
     public static int Spaces(string s, int at, int end, out bool paragraph)
     {
-        var lines = 0;
+        // Al principio de una línea (tras un comentario), el primer fin de línea ya es una línea en blanco.
+        var before = at - 1;
+        while (before >= 0 && s[before] is ' ' or '\t')
+        {
+            before--;
+        }
+
+        var lines = before >= 0 && s[before] == '\n' ? 1 : 0;
         var i = at;
         for (; i < end && IsSpace(s[i]); i++)
         {
@@ -179,6 +186,15 @@ internal static class LatexLexer
                     }
 
                     break;
+                case 'f' when s[start] != '{': // \input archivo, hasta el primer espacio.
+                    at = start;
+                    while (at < end && !IsSpace(s[at]) && s[at] is not ('\\' or '}' or '%'))
+                    {
+                        at++;
+                    }
+
+                    found[i] = start..at;
+                    break;
                 case 'd':
                     at = Dimension(s, start, end);
                     found[i] = start..at;
@@ -233,6 +249,7 @@ internal static class LatexLexer
             if (Is(s, i, end, unit))
             {
                 i += unit.Length;
+                i += i < end && s[i] == ' ' ? 1 : 0; // El espacio que cierra la medida no se ve.
                 break;
             }
         }

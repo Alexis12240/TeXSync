@@ -844,7 +844,8 @@ internal sealed partial class LatexWriter
                     break;
                 case Image image:
                     Flush();
-                    tex.Append(Picture(image.ResourceId, image.Width, image.Height, image.Crop, available));
+                    var picture = Picture(image.ResourceId, image.Width, image.Height, image.Crop, available);
+                    tex.Append(image.Floating is { } placement && picture.Length > 0 && !heading ? Placed(picture, image, placement, available) : picture);
                     break;
                 case PreservedInline { Shape: { } shape }:
                     Flush();
@@ -913,6 +914,40 @@ internal sealed partial class LatexWriter
         return equation.Display && !heading ? "\n\\[\n" + latex + "\n\\]\n" : "$" + latex + "$";
     }
 
+    /// <summary>La imagen está en una figura del archivo: es la figura la que pasa a un lado, con su leyenda.</summary>
+    public bool InFigure { get; set; }
+
+    /// <summary>Marca delante de una imagen que cambia el lado de su figura; la sigue <c>{lado}{ancho}</c>, o <c>{}{}</c> si ya no va a un lado.</summary>
+    public const char FigureSide = '\uE002';
+
+    /// <summary>Una imagen flotante: con el texto alrededor es un <c>wrapfigure</c>; si no, va en su propio renglón.</summary>
+    private string Placed(string picture, Image image, FloatingPlacement placement, double available)
+    {
+        var width = image.Width.Points;
+        if (available < _textWidth * 0.9 || width > available * 0.85 || placement.Wrap is TextWrap.InFrontOfText or TextWrap.BehindText)
+        {
+            Warn("imagen suelta sobre el texto o dentro de una tabla: en LaTeX va en línea");
+            return picture;
+        }
+
+        var left = placement.OffsetX is { } x ? x.Points - (placement.HorizontalFrame == AnchorFrame.Page ? _page.Margins.Left.Points : 0) : 0;
+        var side = placement.OffsetX is null ? placement.AlignX : Math.Abs(left + (width / 2) - (_textWidth / 2)) < _textWidth * 0.08 ? PositionAlignment.Center
+            : left + (width / 2) < _textWidth / 2 ? PositionAlignment.Start : PositionAlignment.End;
+        if (placement.Wrap == TextWrap.TopAndBottom || side == PositionAlignment.Center)
+        {
+            var environment = side switch { PositionAlignment.Center => "center", PositionAlignment.End or PositionAlignment.Outside => "flushright", _ => "flushleft" };
+            return "\\begin{" + environment + "}\n" + picture + "\n\\end{" + environment + "}\n";
+        }
+
+        Use("wrapfig");
+        if (InFigure)
+        {
+            return FigureSide + (side is PositionAlignment.End or PositionAlignment.Outside ? "{r}{" : "{l}{") + Number(width) + "bp}" + picture;
+        }
+
+        return "\\begin{wrapfigure}{" + (side is PositionAlignment.End or PositionAlignment.Outside ? "r" : "l") + "}{" + Number(width) + "bp}\n" + picture + "\n\\end{wrapfigure}\n";
+    }
+
     private string Picture(string resourceId, Length width, Length height, ImageCrop? crop, double available)
     {
         var path = FigurePath(resourceId);
@@ -921,12 +956,7 @@ internal sealed partial class LatexWriter
             return string.Empty;
         }
 
-        if (crop is not null)
-        {
-            Warn("recorte de imagen: se exporta la imagen completa");
-        }
-
-        if (!path.EndsWith(".png", StringComparison.Ordinal) && !path.EndsWith(".jpg", StringComparison.Ordinal) && !path.EndsWith(".pdf", StringComparison.Ordinal))
+        if (Source?.Images.ContainsKey(resourceId) is not true && !path.EndsWith(".png", StringComparison.Ordinal) && !path.EndsWith(".jpg", StringComparison.Ordinal) && !path.EndsWith(".pdf", StringComparison.Ordinal))
         {
             Warn("imagen en un formato que LaTeX no admite (GIF, BMP, TIFF, EMF, WMF, SVG): se guarda pero no se incluye");
             return "\\fbox{" + Escape(path) + "}";
@@ -935,7 +965,20 @@ internal sealed partial class LatexWriter
         Use("graphicx");
         var size = width.Points > available
             ? "width=\\linewidth"
-            : "width=" + Number(width.Points) + "pt,height=" + Number(height.Points) + "pt";
+            : "width=" + Number(width.Points) + "bp,height=" + Number(height.Points) + "bp";
+        if (crop is { } cut)
+        {
+            if (_document.Resources.Find(resourceId) is { } image && LatexFigures.PixelSize(image.Bytes.Span) is { } pixels)
+            {
+                string Side(double part, double length) => Number(part * length * 72 / pixels.Dpi);
+                size = $"trim={Side(cut.Left, pixels.Width)} {Side(cut.Bottom, pixels.Height)} {Side(cut.Right, pixels.Width)} {Side(cut.Top, pixels.Height)},clip," + size;
+            }
+            else
+            {
+                Warn("recorte de imagen: se exporta la imagen completa");
+            }
+        }
+
         return "\\includegraphics[" + size + "]{" + path + "}";
     }
 
@@ -1067,6 +1110,12 @@ internal sealed partial class LatexWriter
                 case '[' or ']': tex.Append('{').Append(c).Append('}'); break; // No se confunde con un argumento opcional.
                 case '\u00A0': tex.Append('~'); break;
                 case '\u00AD': tex.Append("\\-"); break;
+                case '\u2003': tex.Append("\\quad{}"); break;
+                case '\u2002' or '\u2000': tex.Append("\\enspace{}"); break;
+                case '\u2009' or '\u202F' or '\u2006': tex.Append("\\,"); break;
+                case '\u2004' or '\u2005' or '\u205F': tex.Append("\\hspace{0.28em}"); break;
+                case '\u200A': tex.Append("\\hspace{0.08em}"); break;
+                case '\u200B' or '\u2060' or '\uFEFF': break;
                 case '\u2011': tex.Append("\\mbox{-}"); break;
                 case '-' when i + 1 < text.Length && text[i + 1] == '-': tex.Append("-{}"); break; // Sin ligadura «–».
                 case '\r': break;

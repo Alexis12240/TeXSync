@@ -146,7 +146,7 @@ public sealed class LatexExportTests
         var export = LatexFile.Export(document, "fig");
 
         Assert.Equal(
-            "\\includegraphics[width=100pt,height=50pt]{fig/imagen1.png}\\includegraphics[width=\\linewidth]{fig/imagen1.png}\\fbox{fig/imagen2.emf}",
+            "\\includegraphics[width=100bp,height=50bp]{fig/imagen1.png}\\includegraphics[width=\\linewidth]{fig/imagen1.png}\\fbox{fig/imagen2.emf}",
             Body(export));
         Assert.Equal(["fig/imagen1.png", "fig/imagen2.emf"], export.Figures.Select(f => f.Path));
         Assert.Single(export.Warnings);

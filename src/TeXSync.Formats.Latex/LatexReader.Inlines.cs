@@ -109,6 +109,11 @@ internal sealed partial class LatexReader
             switch (c)
             {
                 case '%':
+                    if (blankFrom >= 0 && !single && OnlyComments(at, end))
+                    {
+                        goto done; // El párrafo acaba antes del comentario: ese espacio no es suyo.
+                    }
+
                     Flush();
                     at = LatexLexer.Comment(_s, at, end);
                     continue;
@@ -202,6 +207,16 @@ internal sealed partial class LatexReader
                     continue;
                 }
 
+                if (environment == "wrapfigure" && Wrapped(next, end) is { } wrapped)
+                {
+                    Flush();
+                    var rest = LatexLexer.Spaces(_s, wrapped.End, end, out var blank); // El fin de línea tras el entorno no es un espacio.
+                    rest = blank ? wrapped.End : rest;
+                    Keep(wrapped.Image, at, rest);
+                    at = rest;
+                    continue;
+                }
+
                 if (!single)
                 {
                     break;
@@ -217,7 +232,7 @@ internal sealed partial class LatexReader
 
             if (LatexCommands.TextArguments.Contains(name))
             {
-                var arguments = LatexLexer.Arguments(_s, ref next, end, name switch { "textcolor" or "href" => "om", "hyperref" => "o", "hyperlink" or "hypertarget" => "m", _ => string.Empty });
+                var arguments = LatexLexer.Arguments(_s, ref next, end, name switch { "textcolor" or "href" => "om", "hyperref" => "o", "hyperlink" or "hypertarget" or "bibinfo" or "bibfield" => "m", _ => string.Empty });
                 var brace = LatexLexer.Blank(_s, next, end);
                 if (brace < end && _s[brace] == '{' && LatexLexer.CloseBrace(_s, brace, end) > 0)
                 {
@@ -332,11 +347,12 @@ internal sealed partial class LatexReader
 
             case "includegraphics":
                 var graphics = LatexLexer.Arguments(_s, ref next, end, "*om");
-                return Picture(graphics[1] is { } options ? _s[options] : string.Empty, graphics[2] is { } file ? _s[file].Trim() : string.Empty);
+                var picture = Picture(graphics[1] is { } options ? _s[options] : string.Empty, graphics[2] is { } file ? _s[file].Trim() : string.Empty);
+                return picture is Image image && _wrapSide is { } wrap ? image with { Floating = Beside(wrap) } : picture;
 
             case "url" or "path" or "nolinkurl":
                 var url = LatexLexer.Arguments(_s, ref next, end, "m")[0] is { } written ? _s[written].Trim() : string.Empty;
-                return new PreservedInline("url", url)
+                return new PreservedInline("url", url.Replace("\\#", "#", StringComparison.Ordinal).Replace("\\%", "%", StringComparison.Ordinal))
                 {
                     Format = new RunFormat(Font: LatexWriter.MonospaceFont),
                     Wrapper = name == "url" ? new Wrapper(Wrapper.Link) { Target = url.Replace("\\", string.Empty, StringComparison.Ordinal) } : null,
@@ -370,7 +386,7 @@ internal sealed partial class LatexReader
                 var raised = Plain(LatexLexer.Arguments(_s, ref next, end, "m")[0]);
                 return new PreservedInline(name, name == "textsuperscript" ? Superscript(raised) : raised);
 
-            case "and":
+            case "and" or "And" or "AND":
                 next = AfterCommand(next, end);
                 return new PreservedInline(name, "\u2003");
         }
@@ -391,8 +407,20 @@ internal sealed partial class LatexReader
         if (_macros.TryGetValue(name, out var macro))
         {
             var values = LatexLexer.Arguments(_s, ref next, end, macro.Signature);
-            next = values.Length == 0 ? AfterCommand(next, end) : next;
+            var spaced = macro.Body.EndsWith("\\xspace", StringComparison.Ordinal) && !LatexLexer.Is(_s, next, end, "{}"); // \xspace devuelve el espacio que TeX se come.
+            next = values.Length == 0 && !spaced ? AfterCommand(next, end) : next;
             var expanded = Expand(_s[at..next], 0);
+            if (WholeFormula(expanded) is { } formula)
+            {
+                return new Equation(formula, false);
+            }
+
+            expanded = Neutral(expanded, math: false);
+            if (MixedFormula(expanded) is { } mixed)
+            {
+                return new Equation(mixed, false);
+            }
+
             return new PreservedInline(name, LatexLexer.PlainText(expanded, 0, expanded.Length));
         }
 
@@ -563,42 +591,6 @@ internal sealed partial class LatexReader
     }
 
     /// <summary>
-    /// Una fórmula para el modelo: con las macros del usuario expandidas, que fuera de este archivo no existen, y sin
-    /// comentarios, etiquetas ni <c>\nonumber</c>.
-    /// </summary>
-    private string Formula(int at, int end)
-    {
-        var latex = new StringBuilder(end - at);
-        while (at < end)
-        {
-            if (_s[at] == '%')
-            {
-                at = LatexLexer.Comment(_s, at, end);
-                continue;
-            }
-
-            if (_s[at] != '\\')
-            {
-                latex.Append(_s[at++]);
-                continue;
-            }
-
-            var from = at;
-            var name = LatexLexer.Command(_s, at, end, out at);
-            if (name is "label" or "tag")
-            {
-                LatexLexer.Arguments(_s, ref at, end, name == "tag" ? "*m" : "m");
-            }
-            else if (name is not ("nonumber" or "notag"))
-            {
-                latex.Append(_s, from, at - from);
-            }
-        }
-
-        return Expand(latex.ToString(), 0).Trim();
-    }
-
-    /// <summary>
     /// Caracteres que aún se pueden recorrer expandiendo macros en todo el documento. Las que se llaman a sí mismas crecen
     /// sin fin; al agotarlo, las siguientes se quedan sin expandir.
     /// </summary>
@@ -682,6 +674,76 @@ internal sealed partial class LatexReader
 
     // ---------------------------------------------------------------- Imágenes
 
+    /// <summary>La imagen de un <c>wrapfigure</c> que no tiene nada más; <c>null</c> si lleva leyenda o texto.</summary>
+    /// <param name="at">Tras <c>\begin{wrapfigure}</c>.</param>
+    private (Image Image, int End)? Wrapped(int at, int end)
+    {
+        var arguments = LatexLexer.Arguments(_s, ref at, end, "omom");
+        var (content, close) = EnvironmentEnd("wrapfigure", at, end);
+        if (content < 0 || arguments[1] is not { } side)
+        {
+            return null;
+        }
+
+        Image? image = null;
+        while ((at = LatexLexer.Blank(_s, at, content)) < content)
+        {
+            if (_s[at] != '\\')
+            {
+                return null;
+            }
+
+            var name = LatexLexer.Command(_s, at, content, out at);
+            if (name == "includegraphics" && image is null && Command(name, at, ref at, content) is Image found)
+            {
+                image = found;
+            }
+            else if (name is "centering" or "vspace")
+            {
+                LatexLexer.Arguments(_s, ref at, content, name == "vspace" ? "*m" : string.Empty);
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        return image is null ? null : (image with { Floating = Beside(_s[side]) }, close);
+    }
+
+    /// <summary>Lado del <c>wrapfigure</c> que se está leyendo, si lleva leyenda.</summary>
+    private string? _wrapSide;
+
+    private static FloatingPlacement Beside(string side) =>
+        new(AnchorFrame.Column, null, side.Trim().ToLowerInvariant() is "l" or "i" ? PositionAlignment.Start : PositionAlignment.End,
+            AnchorFrame.Paragraph, Length.Zero, PositionAlignment.None, TextWrap.Square);
+
+    /// <summary>¿No queda más que comentarios hasta el final o hasta la línea en blanco?</summary>
+    private bool OnlyComments(int at, int end)
+    {
+        while (at < end)
+        {
+            if (_s[at] == '%')
+            {
+                at = LatexLexer.Comment(_s, at, end);
+                continue;
+            }
+
+            if (!LatexLexer.IsSpace(_s[at]))
+            {
+                return false;
+            }
+
+            at = LatexLexer.Spaces(_s, at, end, out var paragraph);
+            if (paragraph)
+            {
+                return true;
+            }
+        }
+
+        return true;
+    }
+
     private Inline Picture(string options, string path)
     {
         if (FindFigure(path) is not { } figure || LatexFigures.PixelSize(figure.Bytes.Span) is not { } pixels)
@@ -693,6 +755,8 @@ internal sealed partial class LatexReader
         double? width = null;
         double? height = null;
         var scale = 1d;
+        double[]? trim = null;
+        var clip = false;
         foreach (var (key, value) in SplitOptions(options))
         {
             switch (key)
@@ -706,7 +770,20 @@ internal sealed partial class LatexReader
                 case "scale" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var factor) && factor > 0:
                     scale = factor;
                     break;
+                case "trim" when value.Trim('{', '}', ' ').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is { Length: 4 } sides:
+                    trim = [.. sides.Select(side => Measure(char.IsAsciiLetter(side[^1]) ? side : side + "bp") ?? 0)]; // Izquierda, abajo, derecha y arriba.
+                    break;
+                case "clip":
+                    clip = value.Trim() is not "false";
+                    break;
             }
+        }
+
+        ImageCrop? crop = null;
+        if (clip && trim is [var left, var bottom, var right, var top] && left + right < natural.Width && bottom + top < natural.Height && trim.Any(side => side != 0))
+        {
+            crop = new ImageCrop(left / natural.Width, top / natural.Height, right / natural.Width, bottom / natural.Height);
+            natural = (natural.Width - left - right, natural.Height - bottom - top);
         }
 
         var ratio = natural.Height / natural.Width;
@@ -724,7 +801,7 @@ internal sealed partial class LatexReader
             _source.Images[path] = path;
         }
 
-        return new Image(path, Length.FromPoints(Math.Max(1, shown.Item1)), Length.FromPoints(Math.Max(1, shown.Item2)));
+        return new Image(path, Length.FromPoints(Math.Max(1, shown.Item1)), Length.FromPoints(Math.Max(1, shown.Item2)), Crop: crop);
     }
 
     /// <summary>Medida de LaTeX en puntos: <c>5cm</c>, <c>0.8\textwidth</c>; <c>null</c> si no se entiende.</summary>

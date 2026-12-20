@@ -11,7 +11,17 @@ public sealed record LatexFigure(string Path, ReadOnlyMemory<byte> Bytes);
 /// Resultado de exportar a LaTeX: el texto del <c>.tex</c>, las imágenes que usa y los avisos sobre lo que no tiene
 /// equivalente en LaTeX (contenido conservado de Word, imágenes en formatos que LaTeX no admite...).
 /// </summary>
-public sealed record LatexExport(string Tex, ImmutableArray<LatexFigure> Figures, ImmutableArray<string> Warnings);
+public sealed record LatexExport(string Tex, ImmutableArray<LatexFigure> Figures, ImmutableArray<string> Warnings)
+{
+    /// <summary>El archivo principal, si el documento se guarda repartido en los mismos archivos de los que vino.</summary>
+    public string Main { get; init; } = Tex;
+
+    /// <summary>Los demás archivos del documento y su texto.</summary>
+    internal List<(LatexInclude Include, string Text)> Parts { get; init; } = [];
+
+    /// <summary>Rutas de los archivos traídos con <c>\input</c> que cambian.</summary>
+    public IEnumerable<string> ChangedParts => Parts.Where(p => p.Text != p.Include.Saved).Select(p => p.Include.Path);
+}
 
 /// <summary>
 /// Entrada y salida de LaTeX (<c>.tex</c>). Un documento abierto de un <c>.tex</c> se guarda copiando el original y
@@ -19,20 +29,38 @@ public sealed record LatexExport(string Tex, ImmutableArray<LatexFigure> Figures
 /// </summary>
 public static class LatexFile
 {
-    public static Document Load(string path) => LatexReader.Import(File.ReadAllBytes(path), Path.GetDirectoryName(Path.GetFullPath(path)), Path.GetFileNameWithoutExtension(path));
+    public static Document Load(string path)
+    {
+        var document = Load(File.ReadAllBytes(path), Path.GetDirectoryName(Path.GetFullPath(path)), Path.GetFileNameWithoutExtension(path));
+        ((LatexSource)document.Source!).Path = Path.GetFullPath(path);
+        return document;
+    }
 
-    /// <summary>Interpreta un <c>.tex</c> en memoria; sin <paramref name="directory"/> no se cargan sus imágenes.</summary>
-    public static Document Load(byte[] content, string? directory = null)
+    /// <summary>Interpreta un <c>.tex</c> en memoria; sin <paramref name="directory"/> no se cargan sus imágenes ni otros archivos.</summary>
+    /// <param name="name">Nombre del archivo sin extensión: el de su bibliografía ya compuesta (<c>.bbl</c>).</param>
+    public static Document Load(byte[] content, string? directory = null, string? name = null)
     {
         ArgumentNullException.ThrowIfNull(content);
-        return LatexReader.Import(content, directory);
+        return LatexReader.Import(content, directory, name);
     }
 
     /// <summary>Traduce el documento a LaTeX. Las imágenes se nombran dentro de <paramref name="figureFolder"/>.</summary>
     public static LatexExport Export(Document document, string figureFolder = "figuras")
     {
         ArgumentNullException.ThrowIfNull(document);
-        return document.Source is LatexSource source ? LatexSourceWriter.Write(document, source, figureFolder) : new LatexWriter(document, figureFolder).Write();
+        if (document.Source is not LatexSource source)
+        {
+            return new LatexWriter(document, figureFolder).Write();
+        }
+
+        var export = LatexSourceWriter.Write(document, source, figureFolder);
+        if (source.Includes.Count == 0)
+        {
+            return export;
+        }
+
+        var (main, parts) = LatexIncludes.Split(export.Tex, source.Includes);
+        return new LatexExport(LatexIncludes.Join(export.Tex), export.Figures, export.Warnings) { Main = main, Parts = parts };
     }
 
     /// <summary>
@@ -61,10 +89,38 @@ public static class LatexFile
             File.WriteAllBytes(target, figure.Bytes.ToArray());
         }
 
-        var temporary = path + ".tmp"; // Se mueve al final, para no dejar un archivo a medias.
-        File.WriteAllText(temporary, export.Tex, EncodingOf(source, export.Tex));
-        File.Move(temporary, path, overwrite: true);
+        // Con otro nombre o en otra carpeta se guarda todo en un archivo: los que trae el original siguen siendo suyos.
+        var same = source?.Path is { } own && string.Equals(own, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
+        var encoding = EncodingOf(source, export.Tex);
+        if (same)
+        {
+            static bool IsLatin(Encoding encoding) => encoding.CodePage == Encoding.Latin1.CodePage;
+
+            // Los archivos en Latin-1 comparten la codificación que dice el principal: cambian todos o ninguno.
+            var widened = IsLatin(source!.Encoding) && export.Parts.Where(p => IsLatin(p.Include.Encoding)).Select(p => p.Text).Append(export.Main).Any(t => t.Any(c => c > '\u00FF'));
+            encoding = widened ? new UTF8Encoding(false) : source.Encoding;
+            foreach (var (include, text) in export.Parts.Where(p => p.Text != p.Include.Saved || (widened && IsLatin(p.Include.Encoding))))
+            {
+                Replace(include.Path, text, widened && IsLatin(include.Encoding) ? encoding : EncodingOf(include.Encoding, text));
+                include.Saved = text;
+            }
+        }
+
+        Replace(path, same ? export.Main : export.Tex, encoding);
+        if (source?.Directory is { } from && !string.Equals(Path.GetFullPath(from), directory, StringComparison.OrdinalIgnoreCase))
+        {
+            LatexCompanions.Copy(export.Tex, from, source.Path, path);
+        }
+
         return export.Warnings;
+    }
+
+    /// <summary>Escribe un archivo aparte y lo mueve al final, para no dejarlo a medias.</summary>
+    private static void Replace(string path, string text, Encoding encoding)
+    {
+        var temporary = path + ".tmp";
+        File.WriteAllText(temporary, text, encoding);
+        File.Move(temporary, path, overwrite: true);
     }
 
     /// <summary>Guarda solo el <c>.tex</c>, donde no hay una carpeta para sus imágenes. Devuelve los avisos.</summary>
@@ -78,6 +134,8 @@ public static class LatexFile
     }
 
     /// <summary>La codificación del archivo original, o UTF-8 si es nuevo o su texto ya no cabe en Latin-1.</summary>
-    private static Encoding EncodingOf(LatexSource? source, string tex) =>
-        source is null || (source.Encoding.CodePage == Encoding.Latin1.CodePage && tex.Any(c => c > '\u00FF')) ? new UTF8Encoding(false) : source.Encoding;
+    private static Encoding EncodingOf(LatexSource? source, string tex) => EncodingOf(source?.Encoding, tex);
+
+    private static Encoding EncodingOf(Encoding? encoding, string tex) =>
+        encoding is null || (encoding.CodePage == Encoding.Latin1.CodePage && tex.Any(c => c > '\u00FF')) ? new UTF8Encoding(false) : encoding;
 }

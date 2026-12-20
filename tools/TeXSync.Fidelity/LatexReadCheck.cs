@@ -21,6 +21,9 @@ internal static class LatexReadCheck
     /// <summary>Carpeta del archivo que se comprueba, donde están sus imágenes.</summary>
     private static string? _directory;
 
+    /// <summary>Su nombre sin extensión, el de su bibliografía compuesta.</summary>
+    private static string? _name;
+
     /// <summary>Copias editadas que compilan.</summary>
     private static int _compiled;
 
@@ -39,12 +42,15 @@ internal static class LatexReadCheck
             var document = LatexFile.Load(file);
             clock.Stop();
             _directory = Path.GetDirectoryName(Path.GetFullPath(file));
+            _name = Path.GetFileNameWithoutExtension(file);
             var original = LatexFile.Export(document).Tex;
             var failures = new List<string>();
 
             // Con otra matriz de bloques, los mismos nodos obligan a rearmar el archivo en vez de devolverlo.
-            var same = LatexFile.Export(document with { Blocks = [.. document.Blocks] }).Tex;
-            var isIdentical = same == original;
+            var rebuilt = LatexFile.Export(document with { Blocks = [.. document.Blocks] });
+            var same = rebuilt.Tex;
+            var isIdentical = same == original && !rebuilt.ChangedParts.Any() && (bytes.AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(rebuilt.Main)) || bytes.AsSpan().SequenceEqual(Encoding.Latin1.GetBytes(rebuilt.Main))
+                || bytes.AsSpan(Math.Min(3, bytes.Length)).SequenceEqual(Encoding.UTF8.GetBytes(rebuilt.Main)));
             if (!isIdentical)
             {
                 var at = same.Zip(original).TakeWhile(p => p.First == p.Second).Count();
@@ -172,7 +178,7 @@ internal static class LatexReadCheck
     /// <summary>El archivo escrito debe leerse como el modelo editado; los párrafos vacíos no existen en LaTeX.</summary>
     private static string? Compare(Document expected, string tex)
     {
-        var actual = Texts(LatexFile.Load(Encoding.UTF8.GetBytes(tex), _directory));
+        var actual = Texts(LatexFile.Load(Encoding.UTF8.GetBytes(tex), _directory, _name));
         var wanted = Texts(Fields.Update(expected).Document);
         for (var i = 0; i < Math.Max(actual.Count, wanted.Count); i++)
         {

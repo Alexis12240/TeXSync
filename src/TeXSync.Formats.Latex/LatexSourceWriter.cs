@@ -86,9 +86,19 @@ internal sealed partial class LatexSourceWriter
             tex.Append(preamble).Append(BeginDocument);
         }
 
-        tex.Append(body).Append(Slice(_source.Body.End, _s.Length));
+        body = SidedFigure().Replace(body, m => m.Groups["side"].Value == "{}{}"
+            ? "\\begin{figure}" + m.Groups["before"].Value + m.Groups["after"].Value + "\\end{figure}"
+            : "\\begin{wrapfigure}" + m.Groups["side"].Value + m.Groups["before"].Value + m.Groups["after"].Value + "\\end{wrapfigure}");
+        tex.Append(LostSide().Replace(body, string.Empty)).Append(Slice(_source.Body.End, _s.Length));
         return new LatexExport(Encodable(tex.ToString()), _writer.Figures, _writer.Warnings);
     }
+
+    /// <summary>Una figura con una marca de lado: el entorno entero cambia entre <c>figure</c> y <c>wrapfigure</c>.</summary>
+    [GeneratedRegex(@"\\begin\{(?:figure\}(?:\[[^\]]*\])?|wrapfigure\}(?:\[[^\]]*\])?\{[^{}]*\}(?:\[[^\]]*\])?\{[^{}]*\})(?<before>(?:(?!\\(?:begin|end)\{(?:wrap)?figure)[^\uE002])*)\uE002(?<side>\{\w?\}\{\w*\.?\w*\})(?<after>(?:(?!\\(?:begin|end)\{(?:wrap)?figure)[^\uE002])*)\\end\{(?:wrap)?figure\}")]
+    private static partial Regex SidedFigure();
+
+    [GeneratedRegex(@"\uE002\{\w?\}\{[^}]*\}")]
+    private static partial Regex LostSide();
 
     /// <summary>
     /// Parte del preámbulo que escribe TeXSync, entre dos comentarios, para sustituirla y no repetirla al volver a guardar.
@@ -200,6 +210,33 @@ internal sealed partial class LatexSourceWriter
         SourceBlock? previous = null;
         var any = false;
         HashSet<SourceBlock>? present = null;
+        List<Range> Left(SourceBlock? gone)
+        {
+            var left = new List<Range>();
+            for (; gone is not null && !(present ??= [.. blocks.Select(b => _source.Find<SourceBlock>(b)).OfType<SourceBlock>()]).Contains(gone); gone = gone.Previous)
+            {
+                left.InsertRange(0, gone.Extras.Where(e => Lasting().IsMatch(_s[e])));
+            }
+
+            return left;
+        }
+
+        // Un título o una leyenda que cambia de sitio se lleva su etiqueta; si se quedara atrás, citaría otra cosa.
+        var labels = new Dictionary<SourceBlock, string>();
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            if (_source.Find<SourceBlock>(blocks[i]) is { IsGenerated: false, Remote: null, Scope: { IsSingle: true } title } titled && ReferenceEquals(titled.Story, story)
+                && !labels.ContainsKey(titled))
+            {
+                var after = story.Blocks.Skip(titled.Index + 1).FirstOrDefault(b => !b.IsGenerated);
+                var follower = blocks.Skip(i + 1).Select(b => (Block: b, Source: _source.Find<SourceBlock>(b))).FirstOrDefault(b => b.Source?.IsGenerated != true);
+                if (follower.Block is null ? after is not null : follower.Source is null || !ReferenceEquals(follower.Source, after))
+                {
+                    labels[titled] = LabelsAfter(titled.End + title.Close.Length);
+                }
+            }
+        }
+
         string? inside = null; // Campo del índice que se está pasando.
 
         foreach (var block in blocks)
@@ -258,16 +295,22 @@ internal sealed partial class LatexSourceWriter
 
                     // Lo que iba con un párrafo borrado y vale para los que siguen se queda.
                     var extras = new List<Range>(lead.Extras);
-                    for (var gone = lead.Previous; gone is not null && !(present ??= [.. blocks.Select(b => _source.Find<SourceBlock>(b)).OfType<SourceBlock>()]).Contains(gone); gone = gone.Previous)
-                    {
-                        extras.InsertRange(0, gone.Extras.Where(e => Lasting().IsMatch(_s[e])));
-                    }
+                    extras.InsertRange(0, Left(lead.Previous));
 
-                    Move(text, scope, lead.Scope, lead.ItemText, extras, any, inCell);
+                    Move(text, scope, lead.Scope, lead.ItemText, extras, any, inCell, (lead.Previous?.End ?? story.Start)..lead.Start);
                 }
 
-                Append(text, BlockContent(block, own!, lead));
-                (scope, previous, any) = (own!.Scope, own, true);
+                _writer.InFigure = InFigure(own!.Scope);
+                Append(text, BlockContent(block, own, lead));
+                _writer.InFigure = false;
+                (scope, previous, any) = (own.Scope, own, true);
+                if (labels.GetValueOrDefault(own) is { Length: > 0 } kept)
+                {
+                    Close(text, scope, own.Scope!.Outer);
+                    scope = own.Scope.Outer;
+                    text.Append(kept);
+                }
+
                 continue;
             }
 
@@ -317,6 +360,12 @@ internal sealed partial class LatexSourceWriter
             return any ? Slice(story.Start, story.End).TrimEnd() + (inCell ? string.Empty : _line) + text + (inCell ? string.Empty : _line) : Slice(story.Start, story.End);
         }
 
+        foreach (var extra in any ? Left(last) : [])
+        {
+            NewLine(text);
+            text.Append(_s[extra]).Append(_line);
+        }
+
         if (any && ReferenceEquals(scope, last.Scope))
         {
             return text.Append(Slice(last.End, story.End)).ToString();
@@ -336,8 +385,18 @@ internal sealed partial class LatexSourceWriter
     }
 
     /// <summary>Órdenes que cambian lo que viene después, no el párrafo que tienen delante.</summary>
-    [GeneratedRegex(@"^\\(?:appendix|(?:front|main|back)matter|(?:set|addto|new)counter|(?:re)?new(?:command|environment)|providecommand|newtheorem|DeclareMathOperator|DeclareRobustCommand|def|let|pagestyle|pagenumbering|bibliographystyle|graphicspath|definecolor|selectlanguage)(?![a-zA-Z])")]
+    [GeneratedRegex(@"^%[\uE000\uE001]|^\\(?:appendix|(?:front|main|back)matter|(?:set|addto|new)counter|(?:re)?new(?:command|environment)|providecommand|newtheorem|DeclareMathOperator|DeclareRobustCommand|def|let|pagestyle|pagenumbering|bibliographystyle|graphicspath|definecolor|selectlanguage)(?![a-zA-Z])")]
     private static partial Regex Lasting();
+
+    private static bool InFigure(Scope? scope)
+    {
+        while (scope is { IsFloat: false })
+        {
+            scope = scope.Outer;
+        }
+
+        return scope?.Name is "figure" or "wrapfigure";
+    }
 
     private static bool InFloat(Scope? scope)
     {
@@ -413,7 +472,8 @@ internal sealed partial class LatexSourceWriter
     /// Pasa de un ámbito a otro: cierra y abre los que no comparten, con <c>\item</c> o la línea en blanco que separa dos
     /// párrafos.
     /// </summary>
-    private void Move(StringBuilder text, Scope? from, Scope? to, string? item, IReadOnlyList<Range> extras, bool any, bool inCell)
+    /// <param name="gap">Trozo del archivo donde estaban las órdenes y se abrían los ámbitos: cada orden vuelve al suyo.</param>
+    private void Move(StringBuilder text, Scope? from, Scope? to, string? item, IReadOnlyList<Range> extras, bool any, bool inCell, Range gap = default)
     {
         var common = Scope.Common(from, to);
         Close(text, from, common);
@@ -430,10 +490,16 @@ internal sealed partial class LatexSourceWriter
             }
         }
 
-        foreach (var extra in extras.Where(e => !IsOrphan(_s[e])))
+        var waiting = new Queue<Range>(extras.Where(e => !_placed.Contains(e.Start.Value) && !IsOrphan(_s[e])));
+        void Extras(int before)
         {
-            text.Append(_s[extra]).Append(_line);
+            while (waiting.TryPeek(out var extra) && extra.Start.Value < before)
+            {
+                text.Append(_s[waiting.Dequeue()]).Append(_line);
+            }
         }
+
+        Extras(gap.Start.Value);
 
         var opened = new Stack<Scope>();
         for (var scope = to; !ReferenceEquals(scope, common); scope = scope!.Outer)
@@ -442,8 +508,15 @@ internal sealed partial class LatexSourceWriter
         }
 
         Scope? outer = null;
+        var at = gap.Start.Value;
         foreach (var scope in opened)
         {
+            if (waiting.Count > 0 && scope.Open.Length > 0 && _s.IndexOf(scope.Open, at, gap.End.Value - at, StringComparison.Ordinal) is >= 0 and var opening)
+            {
+                Extras(opening);
+                at = opening + scope.Open.Length;
+            }
+
             if (outer?.List is not null && scope.List is not null)
             {
                 text.Append("\\item[] "); // Nivel intermedio sin elemento propio.
@@ -453,8 +526,28 @@ internal sealed partial class LatexSourceWriter
             outer = scope;
         }
 
+        Extras(int.MaxValue);
         text.Append(item);
     }
+
+    /// <summary>Las etiquetas que hay justo después de una posición del archivo, que ya no se repetirán en su sitio.</summary>
+    private string LabelsAfter(int at)
+    {
+        var labels = new StringBuilder();
+        while (LatexLexer.Spaces(_s, at, _source.Body.End, out _) is var start && LatexLexer.Is(_s, start, _source.Body.End, "\\label{") && LatexLexer.CloseBrace(_s, start + 6, _source.Body.End) is > 0 and var close)
+        {
+            at = close + 1;
+            if (_placed.Add(start) && !IsOrphan(_s[start..at]))
+            {
+                labels.Append(_s, start, at - start);
+            }
+        }
+
+        return labels.ToString();
+    }
+
+    /// <summary>Comienzo de las etiquetas ya escritas tras su título.</summary>
+    private readonly HashSet<int> _placed = [];
 
     /// <summary>¿Es la etiqueta de algo que se borró? Si se quedara, marcaría lo que tiene delante.</summary>
     private bool IsOrphan(string extra)
@@ -678,7 +771,7 @@ internal sealed partial class LatexSourceWriter
 
         if (inline is not TextRun run)
         {
-            return own is not null && (inline.IsUnchanged || inline is PreservedInline) ? Slice(own.Start, own.End) : _writer.InlineText(inline, target.Style, target.Heading, target.Available);
+            return own is not null && (inline.IsUnchanged || inline is PreservedInline || SameNote(inline, own.Node)) ? Slice(own.Start, own.End) : _writer.InlineText(inline, target.Style, target.Heading, target.Available);
         }
 
         var format = run.Format;
@@ -701,22 +794,30 @@ internal sealed partial class LatexSourceWriter
         (!outside.Bold || wanted.Bold) && (!outside.Italic || wanted.Italic) && (!outside.Underline || wanted.Underline)
         && (outside.Font is null || wanted.Font is not null) && (outside.Size is null || wanted.Size is not null) && (outside.Color is null || wanted.Color is not null);
 
+    /// <summary>¿Es la misma nota, aunque los números de sus referencias sean ya otros?</summary>
+    private static bool SameNote(Inline inline, Node original) =>
+        inline is Note a && original is Note b && a.Mark == b.Mark && a.AtEnd == b.AtEnd && a.Blocks.Length == b.Blocks.Length
+        && a.Blocks.Zip(b.Blocks).All(pair => pair is (Paragraph p, Paragraph q) && p.Inlines.Length == q.Inlines.Length
+            && p.Inlines.Zip(q.Inlines).All(i => i.First.IsUnchanged || i.First.Field is not null || (i.First is PreservedInline x && i.Second is PreservedInline y && x.Kind == y.Kind)));
+
     private string InlineContent(Inline inline, SourceInline own, Target target)
     {
         // Un campo muestra un valor calculado: en el archivo solo está la orden.
-        if (inline.IsUnchanged || inline.Field is not null || inline is PreservedInline || own.Start == own.End)
+        if (inline.IsUnchanged || inline.Field is not null || inline is PreservedInline || own.Start == own.End || SameNote(inline, own.Node))
         {
             return Slice(own.Start, own.End);
         }
 
         switch (inline)
         {
+            case Image { Floating: null } image when _writer.InFigure && own.Node is Image { Floating: not null }:
+                return LatexWriter.FigureSide + "{}{}" + New(_writer.InlineText(image, target.Style, target.Heading, target.Available));
             case TextRun run when own.Node is TextRun original:
                 return Patch(original.Text, run.Text, own.Start, own.End, target);
             case Equation equation when own.Formula is { } formula && equation.Display == ((Equation)own.Node).Display:
                 _writer.UseMath(equation.Latex);
                 return _s[own.Start..formula.Start.Value] + New(Formula(equation.Latex, own)) + _s[formula.End.Value..own.End];
-            case Image image when own.Node is Image { ResourceId: var resource } && resource == image.ResourceId && image.Floating is null && image.Crop is null:
+            case Image image when own.Node is Image { Floating: null } before && before.ResourceId == image.ResourceId && image.Floating is null && image.Crop == before.Crop:
                 return Resize(_s[own.Start..own.End], image);
             default:
                 return New(_writer.InlineText(inline, target.Style, target.Heading, target.Available));

@@ -8,8 +8,8 @@ namespace TeXSync.Formats.Docx;
 /// </summary>
 internal static class MathSymbols
 {
-    /// <summary>Comando sin barra → carácter. Los sinónimos (<c>le</c>/<c>leq</c>) apuntan al mismo carácter.</summary>
-    public static readonly FrozenDictionary<string, string> ToChar = new Dictionary<string, string>
+    /// <summary>Los símbolos en orden: el primer comando de cada carácter es el que se escribe.</summary>
+    private static readonly Dictionary<string, string> Ordered = new(StringComparer.Ordinal)
     {
         // Griego.
         ["alpha"] = "α", ["beta"] = "β", ["gamma"] = "γ", ["delta"] = "δ", ["epsilon"] = "ϵ", ["varepsilon"] = "ε",
@@ -32,7 +32,12 @@ internal static class MathSymbols
         ["prec"] = "≺", ["succ"] = "≻", ["preceq"] = "⪯", ["succeq"] = "⪰", ["asymp"] = "≍", ["doteq"] = "≐",
         ["subset"] = "⊂", ["supset"] = "⊃", ["subseteq"] = "⊆", ["supseteq"] = "⊇", ["in"] = "∈", ["notin"] = "∉",
         ["ni"] = "∋", ["perp"] = "⊥", ["parallel"] = "∥", ["mid"] = "∣", ["vdash"] = "⊢", ["dashv"] = "⊣",
-        ["models"] = "⊨",
+        ["models"] = "⊨", ["lesssim"] = "≲", ["gtrsim"] = "≳", ["lessgtr"] = "≶", ["gtrless"] = "≷", ["leqslant"] = "⩽", ["geqslant"] = "⩾", ["lessapprox"] = "⪅", ["gtrapprox"] = "⪆",
+        ["nsubseteq"] = "⊈", ["nsupseteq"] = "⊉", ["subsetneq"] = "⊊", ["supsetneq"] = "⊋", ["sqsubseteq"] = "⊑", ["sqsupseteq"] = "⊒", ["sqsubset"] = "⊏", ["sqsupset"] = "⊐",
+        ["nmid"] = "∤", ["nparallel"] = "∦", ["nleq"] = "≰", ["ngeq"] = "≱", ["nless"] = "≮", ["ngtr"] = "≯", ["vDash"] = "⊨", ["Vdash"] = "⊩", ["bowtie"] = "⋈", ["smile"] = "⌣", ["frown"] = "⌢",
+        ["triangleq"] = "≜", ["coloneqq"] = "≔", ["eqqcolon"] = "≕", ["approxeq"] = "≊", ["backsim"] = "∽", ["trianglelefteq"] = "⊴", ["trianglerighteq"] = "⊵",
+        ["amalg"] = "⨿", ["wr"] = "≀", ["diamond"] = "⋄", ["bigcirc"] = "◯", ["triangleleft"] = "◁", ["triangleright"] = "▷", ["ltimes"] = "⋉", ["rtimes"] = "⋊", ["boxtimes"] = "⊠", ["boxplus"] = "⊞",
+        ["smallsetminus"] = "∖", ["owns"] = "∋", ["dag"] = "†", ["ddag"] = "‡",
 
         // Flechas.
         ["to"] = "→", ["rightarrow"] = "→", ["leftarrow"] = "←", ["gets"] = "←", ["leftrightarrow"] = "↔",
@@ -41,7 +46,9 @@ internal static class MathSymbols
         ["impliedby"] = "⟸", ["iff"] = "⟺", ["Longrightarrow"] = "⟹", ["Longleftarrow"] = "⟸", ["Longleftrightarrow"] = "⟺",
         ["uparrow"] = "↑", ["downarrow"] = "↓", ["updownarrow"] = "↕", ["Uparrow"] = "⇑", ["Downarrow"] = "⇓",
         ["nearrow"] = "↗", ["searrow"] = "↘", ["nwarrow"] = "↖", ["swarrow"] = "↙", ["hookrightarrow"] = "↪",
-        ["hookleftarrow"] = "↩", ["rightleftharpoons"] = "⇌", ["leftharpoonup"] = "↼", ["rightharpoonup"] = "⇀",
+        ["hookleftarrow"] = "↩", ["rightleftharpoons"] = "⇌", ["leftharpoonup"] = "↼", ["rightharpoonup"] = "⇀", ["leftharpoondown"] = "↽", ["rightharpoondown"] = "⇁",
+        ["Updownarrow"] = "⇕", ["longmapsto"] = "⟼", ["rightsquigarrow"] = "⇝", ["leadsto"] = "⇝", ["twoheadrightarrow"] = "↠", ["rightarrowtail"] = "↣",
+        ["leftrightarrows"] = "⇆", ["rightleftarrows"] = "⇄", ["rightrightarrows"] = "⇉", ["leftleftarrows"] = "⇇", ["circlearrowleft"] = "↺", ["circlearrowright"] = "↻", ["nrightarrow"] = "↛", ["nleftarrow"] = "↚",
 
         // Varios.
         ["infty"] = "∞", ["partial"] = "∂", ["nabla"] = "∇", ["forall"] = "∀", ["exists"] = "∃", ["nexists"] = "∄",
@@ -52,11 +59,19 @@ internal static class MathSymbols
         ["langle"] = "⟨", ["rangle"] = "⟩", ["lfloor"] = "⌊", ["rfloor"] = "⌋", ["lceil"] = "⌈", ["rceil"] = "⌉",
         ["Vert"] = "‖", ["vert"] = "|", ["clubsuit"] = "♣", ["diamondsuit"] = "♢", ["heartsuit"] = "♡",
         ["spadesuit"] = "♠", ["flat"] = "♭", ["natural"] = "♮", ["sharp"] = "♯", ["S"] = "§", ["P"] = "¶",
+        ["Box"] = "□", ["Diamond"] = "◇", ["lozenge"] = "◊", ["blacksquare"] = "■", ["bigstar"] = "★", ["blacktriangle"] = "▲", ["complement"] = "∁", ["eth"] = "ð", ["hslash"] = "ℏ",
+        ["imath"] = "ı", ["jmath"] = "ȷ", ["beth"] = "ℶ", ["gimel"] = "ℷ", ["daleth"] = "ℸ", ["digamma"] = "ϝ", ["varkappa"] = "ϰ", ["measuredangle"] = "∡", ["sphericalangle"] = "∢",
+        ["surd"] = "√", ["bot"] = "⊥", ["maltese"] = "✠", ["mho"] = "℧", ["dotsc"] = "…", ["dotsb"] = "⋯", ["dotsm"] = "⋯", ["dotsi"] = "⋯", ["dotso"] = "…",
+        ["lq"] = "‘", ["rq"] = "’", ["pounds"] = "£", ["AA"] = "Å",
 
         // Espacios.
         ["quad"] = " ", ["qquad"] = "  ", [","] = " ", [":"] = " ", [";"] = " ",
         ["!"] = "​", [" "] = " ",
-    }.ToFrozenDictionary(StringComparer.Ordinal);
+        ["thinspace"] = "\u2009", ["enspace"] = "\u2002", ["enskip"] = "\u2002", ["space"] = "\u00A0", ["nobreakspace"] = "\u00A0", ["medspace"] = "\u205F", ["thickspace"] = "\u2004", ["vartriangle"] = "△",
+    };
+
+    /// <summary>Comando sin barra → carácter. Los sinónimos (<c>le</c>/<c>leq</c>) apuntan al mismo carácter.</summary>
+    public static readonly FrozenDictionary<string, string> ToChar = Ordered.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Carácter → comando preferido (el primero de cada sinónimo y los caracteres que Word usa de más).</summary>
     public static readonly FrozenDictionary<string, string> ToCommand = BuildReverse();
@@ -106,7 +121,7 @@ internal static class MathSymbols
     private static FrozenDictionary<string, string> BuildReverse()
     {
         var reverse = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (command, character) in ToChar)
+        foreach (var (command, character) in Ordered)
         {
             reverse.TryAdd(character, command);
         }

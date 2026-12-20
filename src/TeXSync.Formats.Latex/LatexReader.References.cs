@@ -269,7 +269,14 @@ internal sealed partial class LatexReader
 
             case "footnote" or "thanks" or "footnotemark" or "endnote":
                 var note = LatexLexer.Arguments(_s, ref next, end, name == "footnotemark" ? "o" : "om");
-                var content = name == "footnotemark" ? NoteText(next) : note[1];
+                var content = name == "footnotemark" ? NoteText(next, note[0]) : note[1];
+                if (name == "footnotemark" && content is null && note[0] is { } repeated)
+                {
+                    // La llamada a una nota que ya está en otro sitio.
+                    var mark = _s[repeated].Trim();
+                    return [Text(name, _marks > 0 && int.TryParse(mark, out var n) && n > 0 ? Mark(n - 1) : Superscript(mark))];
+                }
+
                 return
                 [
                     new Note([new Paragraph("FootnoteText", content is { } range ? Nested(range) : [])], AtEnd: name == "endnote")
@@ -321,7 +328,7 @@ internal sealed partial class LatexReader
         [.. ReadInlines(LatexLexer.Blank(_s, range.Start.Value, range.End.Value), range.End.Value, default, single: true).Inlines.Select(i => (Inline)i.Node)];
 
     /// <summary>Texto que <c>\footnotetext</c> da a la llamada que está antes de él.</summary>
-    private Range? NoteText(int at)
+    private Range? NoteText(int at, Range? number)
     {
         const string command = "\\footnotetext";
         at = _s.IndexOf(command, at, StringComparison.Ordinal);
@@ -331,7 +338,8 @@ internal sealed partial class LatexReader
         }
 
         at += command.Length;
-        return LatexLexer.Arguments(_s, ref at, _s.Length, "om")[1];
+        var text = LatexLexer.Arguments(_s, ref at, _s.Length, "om");
+        return number is null || (text[0] is { } own && _s[own].Trim() == _s[number.Value].Trim()) ? text[1] : NoteText(at, number);
     }
 
     // ---------------------------------------------------------------- Números de las ecuaciones
@@ -340,8 +348,8 @@ internal sealed partial class LatexReader
     private ImmutableArray<EquationNumber?> EquationNumbers(string? environment, int at, int end)
     {
         var numbered = environment is not null && !environment.EndsWith('*') && environment is not ("displaymath" or "math");
-        var text = _s[at..end];
-        if (!numbered && !text.Contains("\\tag", StringComparison.Ordinal))
+        var text = Expand(_s[at..end], 0); // \newcommand\numberthis{\addtocounter{equation}{1}\tag{\theequation}}
+        if (!numbered && !text.Contains("\\tag", StringComparison.Ordinal) && !text.Contains("eqno", StringComparison.Ordinal))
         {
             return [];
         }
@@ -370,6 +378,15 @@ internal sealed partial class LatexReader
                     break;
                 case "tag":
                     tag = LatexLexer.Arguments(row, ref i, row.Length, "*m")[1] is { } mark ? LatexLexer.PlainText(row, mark.Start.Value, mark.End.Value) : null;
+                    if (tag?.Length == 0 && row.Contains("\\theequation", StringComparison.Ordinal))
+                    {
+                        (tag, numbered) = (null, true); // El número que tocaba.
+                    }
+
+                    break;
+                case "eqno" or "leqno":
+                    tag = LatexLexer.PlainText(row, i, row.Length).Trim('(', ')', ' ');
+                    i = row.Length;
                     break;
                 case "nonumber" or "notag":
                     numbered = false;

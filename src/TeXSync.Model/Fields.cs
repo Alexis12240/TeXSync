@@ -165,6 +165,26 @@ public static class Fields
             return numbers == equation.Numbers ? equation : equation with { Numbers = numbers };
         }
 
+        if (inline is Note note)
+        {
+            var blocks = note.Blocks;
+            for (var b = 0; b < blocks.Length; b++)
+            {
+                for (var i = 0; blocks[b] is Paragraph paragraph && i < paragraph.Inlines.Length; i++)
+                {
+                    // Solo las referencias: los números de una nota no cuentan con los del texto.
+                    var own = paragraph.Inlines[i];
+                    if (own.Field is { } field && FieldCode.Parse(field) is { Name: "REF" or "PAGEREF" }
+                        && Update(own, i > 0 ? paragraph.Inlines[i - 1] : null, index, pageOf) is var updated && !ReferenceEquals(updated, own))
+                    {
+                        blocks = blocks.SetItem(b, paragraph with { Inlines = paragraph.Inlines.SetItem(i, updated) });
+                    }
+                }
+            }
+
+            return blocks == note.Blocks ? note : note with { Blocks = blocks };
+        }
+
         if (inline is not TextRun run || run.Field is null || FieldCode.Parse(run.Field) is not { } code)
         {
             return inline;
