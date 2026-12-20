@@ -104,6 +104,7 @@ public sealed partial class MainWindow : Window
         Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows());
         Pages.ReadHtml = HtmlClipboard.Read;
         Pages.ReadRtf = RtfClipboard.Read;
+        Pages.WriteRtf = RtfClipboard.Write;
         foreach (var theme in AppTheme.All)
         {
             ThemeButtons.Children.Add(ThemeButton(theme));

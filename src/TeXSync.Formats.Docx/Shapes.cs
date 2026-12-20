@@ -269,7 +269,7 @@ internal static class Shapes
         {
             return shape.Picture is { Length: > 0 } picture
                 ? Drawings.PictureElement(Path.GetFileName(picture), relationship(picture), shape.Crop, x, y, shape.Width, shape.Height)
-                : throw new NotSupportedException("Solo se pueden agrupar o desagrupar formas que vienen de un archivo de Word.");
+                : NewShape(shape, x, y, text);
         }
 
         var element = XElement.Parse(source.Xml);
@@ -278,6 +278,64 @@ internal static class Shapes
         Rebind(element, [shape], relationship, home(source));
         var xml = element.ToString(SaveOptions.DisableFormatting);
         return text is null ? xml : ReplaceText(xml, Namespaces.None, new Dictionary<int, string> { [0] = text });
+    }
+
+    /// <summary>
+    /// Una forma que no viene de un archivo de Word (pegada desde RTF, por ejemplo): su <c>wps:wsp</c> hecho del modelo,
+    /// con su contorno, relleno, línea, flechas, márgenes y alineación del texto, y su cuadro de texto si tiene.
+    /// </summary>
+    private static string NewShape(Shape shape, Length x, Length y, string? text)
+    {
+        static string Emu(Length length) => length.Emu.ToString(CultureInfo.InvariantCulture);
+        var line = shape.Geometry == ShapeGeometry.Line;
+        var preset = shape.Geometry switch
+        {
+            ShapeGeometry.RoundedRectangle => "roundRect",
+            ShapeGeometry.Ellipse => "ellipse",
+            ShapeGeometry.Triangle => "triangle",
+            ShapeGeometry.RightTriangle => "rtTriangle",
+            ShapeGeometry.Diamond => "diamond",
+            ShapeGeometry.RightArrow => "rightArrow",
+            ShapeGeometry.LeftArrow => "leftArrow",
+            ShapeGeometry.UpArrow => "upArrow",
+            ShapeGeometry.DownArrow => "downArrow",
+            ShapeGeometry.Line => "line",
+            _ => "rect",
+        };
+        var boxed = !shape.Blocks.IsEmpty || text is not null;
+        var flip = (shape.FlipHorizontal ? " flipH=\"1\"" : string.Empty) + (shape.FlipVertical ? " flipV=\"1\"" : string.Empty);
+        var xml = new StringBuilder()
+            .Append(CultureInfo.InvariantCulture, $"<wps:wsp xmlns:wps=\"{Wps.NamespaceName}\" xmlns:a=\"{A.NamespaceName}\"><wps:cNvSpPr{(boxed && !line ? " txBox=\"1\"" : string.Empty)}/>")
+            .Append(CultureInfo.InvariantCulture, $"<wps:spPr><a:xfrm{flip}><a:off x=\"{Emu(x)}\" y=\"{Emu(y)}\"/><a:ext cx=\"{Emu(shape.Width)}\" cy=\"{Emu(shape.Height)}\"/></a:xfrm>")
+            .Append(CultureInfo.InvariantCulture, $"<a:prstGeom prst=\"{preset}\"><a:avLst/></a:prstGeom>")
+            .Append(shape.Fill is { Length: 6 } fill && !line ? $"<a:solidFill><a:srgbClr val=\"{fill}\"/></a:solidFill>" : "<a:noFill/>");
+        if (shape.Line is { Length: 6 } color)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"<a:ln w=\"{(long)Math.Round(shape.LineWidth * 12700)}\"><a:solidFill><a:srgbClr val=\"{color}\"/></a:solidFill>")
+                .Append(shape.HeadArrow ? "<a:headEnd type=\"triangle\"/>" : string.Empty)
+                .Append(shape.TailArrow ? "<a:tailEnd type=\"triangle\"/>" : string.Empty)
+                .Append("</a:ln>");
+        }
+        else
+        {
+            xml.Append("<a:ln><a:noFill/></a:ln>");
+        }
+
+        xml.Append("</wps:spPr>");
+        if (boxed && !line)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"<wps:txbx><w:txbxContent xmlns:w=\"{W.NamespaceName}\"></w:txbxContent></wps:txbx>");
+        }
+
+        var anchor = shape.TextAnchor switch
+        {
+            ShapeTextAnchor.Center => "ctr",
+            ShapeTextAnchor.Bottom => "b",
+            _ => "t",
+        };
+        xml.Append(CultureInfo.InvariantCulture, $"<wps:bodyPr rot=\"0\" vert=\"horz\" wrap=\"square\" lIns=\"{Emu(shape.PaddingLeft)}\" tIns=\"{Emu(shape.PaddingTop)}\" rIns=\"{Emu(shape.PaddingRight)}\" bIns=\"{Emu(shape.PaddingBottom)}\" anchor=\"{anchor}\" anchorCtr=\"0\"><a:noAutofit/></wps:bodyPr></wps:wsp>");
+        var result = xml.ToString();
+        return boxed && !line && text is not null ? ReplaceText(result, Namespaces.None, new Dictionary<int, string> { [0] = text }) : result;
     }
 
     /// <summary>

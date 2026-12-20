@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
@@ -7,8 +8,8 @@ namespace TeXSync.Formats.Rtf;
 
 /// <summary>
 /// Lector de RTF de una sola pasada, sin árbol: grupos, palabras de control y texto. Entiende lo que Word, WordPad y
-/// Outlook ponen en el portapapeles (párrafos, estilos de título, listas, formato de letra, tablas e imágenes PNG o
-/// JPEG) y se salta el resto (encabezados, notas, campos, objetos, formas).
+/// Outlook ponen en el portapapeles (párrafos, estilos de título, listas, formato de letra, tablas, imágenes y
+/// formas) y se salta el resto (encabezados, notas, campos, objetos).
 /// </summary>
 internal sealed class RtfReader(string rtf)
 {
@@ -32,12 +33,30 @@ internal sealed class RtfReader(string rtf)
 
         /// <summary>Numeración de WordPad (<c>\pn</c>): dice si es de viñetas o de números.</summary>
         Numbering,
+
+        /// <summary>Propiedades de una forma (<c>\shpinst</c>): su caja y sus pares <c>\sp</c>.</summary>
+        ShapeProperties,
+
+        /// <summary>Nombre de una propiedad de forma (<c>\sn</c>).</summary>
+        ShapeName,
+
+        /// <summary>Valor de una propiedad de forma (<c>\sv</c>).</summary>
+        ShapeValue,
+    }
+
+    /// <summary>Lo que termina al cerrarse el grupo que lo abrió (no los de dentro): una forma o el texto de una forma.</summary>
+    private enum Root
+    {
+        None,
+        Shape,
+        ShapeText,
     }
 
     /// <summary>Lo que cambia con cada grupo: el destino y el formato de letra.</summary>
     private sealed class State
     {
         public Destination Destination;
+        public Root Root;
         public bool Bold;
         public bool Italic;
         public bool Underline;
@@ -49,7 +68,12 @@ internal sealed class RtfReader(string rtf)
         /// <summary>Caracteres que sustituyen a un <c>\u</c> para quien no lo entiende (<c>\uc</c>).</summary>
         public int Fallback = 1;
 
-        public State Clone() => (State)MemberwiseClone();
+        public State Clone()
+        {
+            var clone = (State)MemberwiseClone();
+            clone.Root = Root.None;
+            return clone;
+        }
     }
 
     /// <summary>Celda de la definición de la fila (<c>\cellx</c> y lo que la precede).</summary>
@@ -60,6 +84,17 @@ internal sealed class RtfReader(string rtf)
         public VerticalMerge Merge;
         public string? Shading;
         public CellAlignment Alignment;
+    }
+
+    /// <summary>Una tabla en construcción: la definición de su fila en curso, sus celdas y sus filas.</summary>
+    private sealed class TableLevel
+    {
+        public readonly List<CellDefinition> Row = [];
+        public CellDefinition Cell = new();
+        public bool Borders;
+        public readonly List<ImmutableArray<Block>> RowCells = [];
+        public readonly List<(List<CellDefinition> Definitions, List<ImmutableArray<Block>> Cells)> Rows = [];
+        public List<Block> CellBlocks = [];
     }
 
     private readonly string _rtf = rtf;
@@ -109,6 +144,9 @@ internal sealed class RtfReader(string rtf)
     private int _override;
     private int _level;
     private bool _inTable;
+
+    /// <summary>Nivel de anidamiento de la tabla del párrafo (<c>\itap</c>): 1 = la de fuera.</summary>
+    private int _itap = 1;
     private bool? _pnNumbered;
 
     // Imagen en curso.
@@ -122,15 +160,10 @@ internal sealed class RtfReader(string rtf)
     private int _scaleX = 100;
     private int _scaleY = 100;
 
-    // Tablas.
-    private readonly List<CellDefinition> _row = [];
-    private CellDefinition _cell = new();
-    private bool _borders;
-    private readonly List<ImmutableArray<Block>> _rowCells = [];
-    private readonly List<(List<CellDefinition> Definitions, List<ImmutableArray<Block>> Cells)> _tableRows = [];
-    private List<Block> _cellBlocks = [];
+    /// <summary>Tablas abiertas, de la de fuera a la más anidada.</summary>
+    private readonly List<TableLevel> _tables = [];
 
-    private readonly List<Block> _body = [];
+    private List<Block> _body = [];
     private ImmutableArray<Inline>.Builder _inlines = ImmutableArray.CreateBuilder<Inline>();
     private ResourceSet _resources = ResourceSet.Empty;
 
@@ -162,6 +195,19 @@ internal sealed class RtfReader(string rtf)
                     {
                         EndPicture();
                     }
+                    else if (closed.Destination == Destination.ShapeValue && _state.Destination != Destination.ShapeValue)
+                    {
+                        _shape?.Properties[_shapeName.ToString().Trim()] = _shapeValue.ToString().Trim();
+                    }
+
+                    if (closed.Root == Root.ShapeText)
+                    {
+                        EndShapeText();
+                    }
+                    else if (closed.Root == Root.Shape)
+                    {
+                        EndShape();
+                    }
 
                     break;
                 case '\\':
@@ -190,7 +236,7 @@ internal sealed class RtfReader(string rtf)
 
         Flush();
         EndParagraph(final: true);
-        EndTable();
+        Close(0);
         var styles = StyleSheet.Empty with { Paragraphs = StyleSheet.Headings, Lists = _definitions };
         return new Clipping([.. _body]) { Styles = styles, Resources = _resources };
     }
@@ -318,10 +364,32 @@ internal sealed class RtfReader(string rtf)
         var ignorable = _ignorable;
         _ignorable = false;
         var value = parameter ?? 1;
+        if (word is "shp" or "shpgrp" && (_state.Destination == Destination.Text || (_state.Destination == Destination.ShapeProperties && _shape is { Group: true })))
+        {
+            // Una forma o un grupo, en el texto o dentro de otro grupo. Su texto (\shptxt) se lee aparte.
+            _state.Destination = Destination.ShapeProperties;
+            _state.Root = Root.Shape;
+            _shape = new ShapeReading { Parent = _shape, Group = word == "shpgrp" };
+            return;
+        }
+
+        if (word == "shptxt" && _shape is { Outer: null } && _state.Destination == Destination.ShapeProperties)
+        {
+            _state.Destination = Destination.Text;
+            _state.Root = Root.ShapeText;
+            BeginShapeText();
+            return;
+        }
+
         if (Destinations(word) is { } destination)
         {
             _state.Destination = _state.Destination == Destination.Skip ? Destination.Skip : destination;
             Begin(destination);
+            return;
+        }
+
+        if (word == "shpinst" && _state.Destination == Destination.ShapeProperties)
+        {
             return;
         }
 
@@ -399,6 +467,11 @@ internal sealed class RtfReader(string rtf)
                 }
 
                 return;
+            case Destination.ShapeProperties when _shape is not null:
+                ShapeWord(_shape, word, value);
+                return;
+            case Destination.ShapeName or Destination.ShapeValue:
+                return;
             case Destination.Numbering:
                 if (word == "pnlvlblt")
                 {
@@ -431,13 +504,15 @@ internal sealed class RtfReader(string rtf)
         "listoverridetable" => Destination.ListOverrides,
         "listtext" or "pntext" => Destination.Marker,
         "pn" => Destination.Numbering,
-        "shppict" or "fldrslt" or "result" => Destination.Text,
+        "sn" => Destination.ShapeName,
+        "sv" => Destination.ShapeValue,
+        "shppict" or "fldrslt" or "result" or "nesttableprops" => Destination.Text,
         "info" or "header" or "headerl" or "headerr" or "headerf" or "footer" or "footerl" or "footerr" or "footerf"
-            or "footnote" or "annotation" or "fldinst" or "nonshppict" or "shp" or "do" or "object" or "objdata"
+            or "footnote" or "annotation" or "fldinst" or "nonshppict" or "shprslt" or "do" or "object" or "objdata"
             or "themedata" or "colorschememapping" or "latentstyles" or "datastore" or "xmlnstbl" or "rsidtbl"
             or "generator" or "pgdsctbl" or "revtbl" or "filetbl" or "xe" or "tc" or "txe" or "bkmkstart" or "bkmkend"
             or "atnid" or "atnauthor" or "atrfstart" or "atrfend" or "mmathPr" or "userprops" or "docvar" or "template"
-            or "listpicture" or "nesttableprops" => Destination.Skip,
+            or "listpicture" or "nonesttables" => Destination.Skip,
         _ => null,
     };
 
@@ -452,6 +527,12 @@ internal sealed class RtfReader(string rtf)
                 break;
             case Destination.Marker:
                 _marker.Clear();
+                break;
+            case Destination.ShapeName:
+                _shapeName.Clear();
+                break;
+            case Destination.ShapeValue:
+                _shapeValue.Clear();
                 break;
             case Destination.Numbering:
                 _pnNumbered = null;
@@ -505,14 +586,10 @@ internal sealed class RtfReader(string rtf)
             case "uc":
                 _state.Fallback = Math.Max(value, 0);
                 return true;
-            case "cell":
+            case "cell" or "nestcell":
                 EndCell();
                 return true;
-            case "nestcell":
-                // Las tablas anidadas quedan como párrafos de la celda de fuera.
-                EndParagraph(final: false);
-                return true;
-            case "row":
+            case "row" or "nestrow":
                 EndRow();
                 return true;
             default:
@@ -527,7 +604,7 @@ internal sealed class RtfReader(string rtf)
         {
             case "pard":
                 (_alignment, _left, _right, _first, _before, _after, _lineSpacing, _lineMultiple) = (null, null, null, null, null, null, null, false);
-                (_style, _override, _level, _inTable, _pnNumbered) = (0, 0, 0, false, null);
+                (_style, _override, _level, _inTable, _itap, _pnNumbered) = (0, 0, 0, false, 1, null);
                 return true;
             case "ql":
                 _alignment = ParagraphAlignment.Left;
@@ -574,35 +651,38 @@ internal sealed class RtfReader(string rtf)
             case "intbl":
                 _inTable = true;
                 return true;
+            case "itap":
+                (_itap, _inTable) = (Math.Max(value, 0), value > 0);
+                return true;
             case "trowd":
-                _row.Clear();
-                _cell = new CellDefinition();
+                Defining.Row.Clear();
+                Defining.Cell = new CellDefinition();
                 return true;
             case "cellx":
-                _cell.Right = value;
-                _row.Add(_cell);
-                _cell = new CellDefinition();
+                Defining.Cell.Right = value;
+                Defining.Row.Add(Defining.Cell);
+                Defining.Cell = new CellDefinition();
                 return true;
             case "clmrg":
-                _cell.MergeLeft = true;
+                Defining.Cell.MergeLeft = true;
                 return true;
             case "clvmgf":
-                _cell.Merge = VerticalMerge.Restart;
+                Defining.Cell.Merge = VerticalMerge.Restart;
                 return true;
             case "clvmrg":
-                _cell.Merge = VerticalMerge.Continue;
+                Defining.Cell.Merge = VerticalMerge.Continue;
                 return true;
             case "clcbpat":
-                _cell.Shading = _colors.ElementAtOrDefault(value);
+                Defining.Cell.Shading = _colors.ElementAtOrDefault(value);
                 return true;
             case "clvertalc":
-                _cell.Alignment = CellAlignment.Center;
+                Defining.Cell.Alignment = CellAlignment.Center;
                 return true;
             case "clvertalb":
-                _cell.Alignment = CellAlignment.Bottom;
+                Defining.Cell.Alignment = CellAlignment.Bottom;
                 return true;
             case "clbrdrt" or "clbrdrb" or "clbrdrl" or "clbrdrr" or "trbrdrt" or "trbrdrb" or "trbrdrl" or "trbrdrr" or "trbrdrh" or "trbrdrv":
-                _borders = true;
+                Defining.Borders = true;
                 return true;
             default:
                 return false;
@@ -661,6 +741,12 @@ internal sealed class RtfReader(string rtf)
             case "jpegblip":
                 _pictureType = "image/jpeg";
                 break;
+            case "emfblip":
+                _pictureType = "image/x-emf";
+                break;
+            case "wmetafile":
+                _pictureType = "image/x-wmf";
+                break;
             case "picw":
                 _pictureWidth = value;
                 break;
@@ -699,6 +785,12 @@ internal sealed class RtfReader(string rtf)
                 break;
             case Destination.Marker:
                 _marker.Append(c);
+                break;
+            case Destination.ShapeName:
+                _shapeName.Append(c);
+                break;
+            case Destination.ShapeValue:
+                _shapeValue.Append(c);
                 break;
             case Destination.Fonts or Destination.Styles:
                 if (c == ';')
@@ -841,13 +933,64 @@ internal sealed class RtfReader(string rtf)
         }
 
         // El tamaño en que se muestra va en twips (\picwgoal), con su escala; si falta, el de la imagen a 96 ppp.
-        var width = _goalWidth > 0 ? Length.FromPoints(_goalWidth / 20.0 * _scaleX / 100) : Length.FromInches(Math.Max(_pictureWidth, 1) / 96.0);
-        var height = _goalHeight > 0 ? Length.FromPoints(_goalHeight / 20.0 * _scaleY / 100) : Length.FromInches(Math.Max(_pictureHeight, 1) / 96.0);
-        (_resources, var id) = _resources.Add(new Resource(_pictureType, bytes), _pictureType == "image/png" ? "png" : "jpg");
-        _inlines.Add(new Image(id, width, height));
+        // El de un metarchivo está en centésimas de milímetro.
+        var unit = _pictureType is "image/x-emf" or "image/x-wmf" ? 2540.0 : 96.0;
+        var width = Length.FromPoints((_goalWidth > 0 ? _goalWidth / 20.0 : Math.Max(_pictureWidth, 1) / unit * 72) * _scaleX / 100);
+        var height = Length.FromPoints((_goalHeight > 0 ? _goalHeight / 20.0 : Math.Max(_pictureHeight, 1) / unit * 72) * _scaleY / 100);
+        if (_pictureType == "image/x-wmf")
+        {
+            bytes = Placeable(bytes, _goalWidth > 0 ? _goalWidth : _pictureWidth * 1440 / 2540, _goalHeight > 0 ? _goalHeight : _pictureHeight * 1440 / 2540);
+        }
+
+        (_resources, var id) = _resources.Add(new Resource(_pictureType, bytes), _pictureType switch
+        {
+            "image/png" => "png",
+            "image/x-emf" => "emf",
+            "image/x-wmf" => "wmf",
+            _ => "jpg",
+        });
+        var image = new Image(id, width, height);
+        if (_shape is { Outer: null } shape)
+        {
+            // La imagen de un marco (pib): una imagen flotante. Los rellenos de imagen no se traen.
+            if (_shapeName.ToString().Trim() == "pib")
+            {
+                shape.Picture = image;
+            }
+        }
+        else
+        {
+            _inlines.Add(image);
+        }
+
         _hex.Clear();
         _binary.Clear();
         _pictureType = null;
+    }
+
+    /// <summary>
+    /// Un WMF del RTF no lleva la cabecera «colocable» con su tamaño, que necesitan los archivos .wmf: se le añade con
+    /// la caja en twips (1440 por pulgada) y su suma de comprobación.
+    /// </summary>
+    private static byte[] Placeable(byte[] wmf, int width, int height)
+    {
+        if (wmf.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xD7, 0xCD, 0xC6, 0x9A]))
+        {
+            return wmf;
+        }
+
+        var result = new byte[22 + wmf.Length];
+        wmf.CopyTo(result, 22);
+        ReadOnlySpan<ushort> header = [0xCDD7, 0x9AC6, 0, 0, 0, (ushort)Math.Clamp(width, 1, short.MaxValue), (ushort)Math.Clamp(height, 1, short.MaxValue), 1440, 0, 0];
+        ushort sum = 0;
+        for (var i = 0; i < header.Length; i++)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(result.AsSpan(i * 2), header[i]);
+            sum ^= header[i];
+        }
+
+        BinaryPrimitives.WriteUInt16LittleEndian(result.AsSpan(20), sum);
+        return result;
     }
 
     /// <summary>Cierra el párrafo en curso: en la celda abierta si va en una tabla, o en el cuerpo.</summary>
@@ -879,14 +1022,40 @@ internal sealed class RtfReader(string rtf)
         _inlines = ImmutableArray.CreateBuilder<Inline>();
         _marker.Clear();
 
-        if (_inTable)
+        var depth = Depth;
+        Close(depth);
+        (depth == 0 ? _body : Level(depth).CellBlocks).Add(paragraph);
+    }
+
+    /// <summary>Nivel de tabla del párrafo en curso; 0 fuera de las tablas.</summary>
+    private int Depth => _inTable ? Math.Max(_itap, 1) : 0;
+
+    /// <summary>Tabla cuya fila se define ahora (<c>\trowd</c>, <c>\cellx</c>): la del párrafo, o la de fuera entre párrafos.</summary>
+    private TableLevel Defining => Level(Math.Max(Depth, 1));
+
+    /// <summary>La tabla del nivel <paramref name="depth"/>; abre las que falten.</summary>
+    private TableLevel Level(int depth)
+    {
+        while (_tables.Count < depth)
         {
-            _cellBlocks.Add(paragraph);
-            return;
+            _tables.Add(new TableLevel());
         }
 
-        EndTable();
-        _body.Add(paragraph);
+        return _tables[depth - 1];
+    }
+
+    /// <summary>Cierra las tablas más anidadas que <paramref name="depth"/>: cada una entra en la celda que la contiene.</summary>
+    private void Close(int depth)
+    {
+        while (_tables.Count > depth)
+        {
+            var level = _tables[^1];
+            _tables.RemoveAt(_tables.Count - 1);
+            if (Build(level) is { } table)
+            {
+                (_tables.Count == 0 ? _body : _tables[^1].CellBlocks).Add(table);
+            }
+        }
     }
 
     /// <summary>Elemento de lista del párrafo: por su <c>\ls</c>, por la numeración de WordPad o por su número escrito.</summary>
@@ -920,55 +1089,65 @@ internal sealed class RtfReader(string rtf)
         return new ListItem(id, _level);
     }
 
+    /// <summary>Fin de una celda (<c>\cell</c> o, en una tabla anidada, <c>\nestcell</c>).</summary>
     private void EndCell()
     {
-        // El último párrafo de una celda termina con \cell, no con \par.
-        if (_inlines.Count > 0 || _cellBlocks.Count == 0)
+        _inTable = true;
+        var depth = Depth;
+        Close(depth);
+        var level = Level(depth);
+
+        // El último párrafo de una celda termina con \cell, no con \par; una celda acaba siempre en un párrafo.
+        if (_inlines.Count > 0 || level.CellBlocks.Count == 0 || level.CellBlocks[^1] is Table)
         {
-            _inTable = true;
             EndParagraph(final: false);
         }
 
-        _rowCells.Add([.. _cellBlocks]);
-        _cellBlocks = [];
+        level.RowCells.Add([.. level.CellBlocks]);
+        level.CellBlocks = [];
     }
 
+    /// <summary>Fin de una fila (<c>\row</c> o <c>\nestrow</c>), con la definición de fila en curso.</summary>
     private void EndRow()
     {
-        if (_rowCells.Count == 0)
+        var depth = Math.Max(Depth, 1);
+        Close(depth);
+        var level = Level(depth);
+        if (level.RowCells.Count == 0)
         {
             return;
         }
 
-        _tableRows.Add(([.. _row], [.. _rowCells]));
-        _rowCells.Clear();
+        level.Rows.Add(([.. level.Row], [.. level.RowCells]));
+        level.RowCells.Clear();
     }
 
     /// <summary>
-    /// Cierra la tabla en curso: la rejilla sale de los bordes derechos de las celdas de todas las filas, y cada celda
-    /// ocupa las columnas que caen dentro de la suya.
+    /// La tabla de un nivel: la rejilla sale de los bordes derechos de las celdas de todas las filas, y cada celda
+    /// ocupa las columnas que caen dentro de la suya. <c>null</c> si no tiene filas.
     /// </summary>
-    private void EndTable()
+    private static Table? Build(TableLevel level)
     {
-        if (_rowCells.Count > 0)
+        if (level.RowCells.Count > 0)
         {
-            EndRow();
+            level.Rows.Add(([.. level.Row], [.. level.RowCells]));
+            level.RowCells.Clear();
         }
 
-        if (_tableRows.Count == 0)
+        if (level.Rows.Count == 0)
         {
-            return;
+            return null;
         }
 
-        var edges = _tableRows.SelectMany(r => r.Definitions.Select(d => d.Right)).Where(r => r > 0).Distinct().Order().ToList();
+        var edges = level.Rows.SelectMany(r => r.Definitions.Select(d => d.Right)).Where(r => r > 0).Distinct().Order().ToList();
         if (edges.Count == 0)
         {
-            edges = [.. Enumerable.Range(1, _tableRows.Max(r => r.Cells.Count)).Select(i => i * 2160)];
+            edges = [.. Enumerable.Range(1, level.Rows.Max(r => r.Cells.Count)).Select(i => i * 2160)];
         }
 
         var grid = edges.Select((edge, i) => Length.FromPoints(Math.Max(edge - (i == 0 ? 0 : edges[i - 1]), 20) / 20.0)).ToImmutableArray();
         var rows = ImmutableArray.CreateBuilder<TableRow>();
-        foreach (var (definitions, contents) in _tableRows)
+        foreach (var (definitions, contents) in level.Rows)
         {
             var cells = new List<TableCell>();
             var column = 0;
@@ -1001,9 +1180,273 @@ internal sealed class RtfReader(string rtf)
         }
 
         var line = new Border(BorderStyle.Solid);
-        var borders = _borders ? new BorderSet(line, line, line, line, line, line) : default;
-        _body.Add(new Table(null, grid, borders, rows.ToImmutable()));
-        _tableRows.Clear();
-        _borders = false;
+        var borders = level.Borders ? new BorderSet(line, line, line, line, line, line) : default;
+        return new Table(null, grid, borders, rows.ToImmutable());
+    }
+
+    /// <summary>Forma en lectura (<c>\shp</c>): su caja en twips, sus marcos, su ajuste y sus propiedades.</summary>
+    private sealed class ShapeReading
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+        public AnchorFrame Horizontal = AnchorFrame.Column;
+        public AnchorFrame Vertical = AnchorFrame.Paragraph;
+        public int Wrap = 3;
+        public bool Behind;
+        public ImmutableArray<Block> Blocks = [];
+        public Image? Picture;
+
+        /// <summary>El grupo, o la forma en cuyo texto va; <c>null</c> en el texto del documento.</summary>
+        public ShapeReading? Parent;
+
+        /// <summary>Es un grupo (<c>\shpgrp</c>): sus formas van en <see cref="Children"/>.</summary>
+        public bool Group;
+        public readonly List<Shape> Children = [];
+        public readonly Dictionary<string, string> Properties = [];
+
+        public string? Property(string name) => Properties.GetValueOrDefault(name);
+
+        public int? Number(string name) =>
+            int.TryParse(Property(name), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? number : null;
+
+        public bool Flag(string name, bool fallback) => Number(name) is { } number ? number != 0 : fallback;
+
+        /// <summary>Va directamente en un grupo, no en el texto de otra forma.</summary>
+        public bool Grouped => Parent is { Group: true };
+
+        /// <summary>
+        /// Su caja en puntos. La de una forma de un grupo va en las coordenadas del grupo (<c>relLeft</c>... dentro de
+        /// <c>groupLeft</c>...), que aquí se llevan a su tamaño real.
+        /// </summary>
+        public (double X, double Y, double Width, double Height) Box()
+        {
+            if (!Grouped)
+            {
+                return (Left / 20.0, Top / 20.0, Math.Max(Right - Left, 0) / 20.0, Math.Max(Bottom - Top, 0) / 20.0);
+            }
+
+            var (_, _, width, height) = Parent!.Box();
+            double At(string name) => Number(name) ?? 0;
+            var (left, top) = (Parent.Number("groupLeft") ?? 0, Parent.Number("groupTop") ?? 0);
+            var scaleX = width / Math.Max((Parent.Number("groupRight") ?? 21600) - (double)left, 1);
+            var scaleY = height / Math.Max((Parent.Number("groupBottom") ?? 21600) - (double)top, 1);
+            return ((At("relLeft") - left) * scaleX, (At("relTop") - top) * scaleY,
+                Math.Max(At("relRight") - At("relLeft"), 0) * scaleX, Math.Max(At("relBottom") - At("relTop"), 0) * scaleY);
+        }
+
+        /// <summary>Lo que había fuera del texto de la forma: cuerpo, tablas, párrafo en curso y sus propiedades.</summary>
+        public (List<Block> Body, List<TableLevel> Tables, ImmutableArray<Inline>.Builder Inlines,
+            (ParagraphAlignment?, double?, double?, double?, double?, double?, int?, bool) Format,
+            (int, int, int, bool, int, bool?) List)? Outer;
+    }
+
+    private ShapeReading? _shape;
+    private readonly StringBuilder _shapeName = new();
+    private readonly StringBuilder _shapeValue = new();
+    private int _shapes;
+
+    private static void ShapeWord(ShapeReading shape, string word, int value)
+    {
+        switch (word)
+        {
+            case "shpleft":
+                shape.Left = value;
+                break;
+            case "shptop":
+                shape.Top = value;
+                break;
+            case "shpright":
+                shape.Right = value;
+                break;
+            case "shpbottom":
+                shape.Bottom = value;
+                break;
+            case "shpbxpage":
+                shape.Horizontal = AnchorFrame.Page;
+                break;
+            case "shpbxmargin":
+                shape.Horizontal = AnchorFrame.Margin;
+                break;
+            case "shpbxcolumn":
+                shape.Horizontal = AnchorFrame.Column;
+                break;
+            case "shpbypage":
+                shape.Vertical = AnchorFrame.Page;
+                break;
+            case "shpbymargin":
+                shape.Vertical = AnchorFrame.Margin;
+                break;
+            case "shpbypara":
+                shape.Vertical = AnchorFrame.Paragraph;
+                break;
+            case "shpwr":
+                shape.Wrap = value;
+                break;
+            case "shpfblwtxt":
+                shape.Behind = value != 0;
+                break;
+        }
+    }
+
+    /// <summary>El texto de una forma se lee como un documento aparte: se guarda lo de fuera hasta que termina.</summary>
+    private void BeginShapeText()
+    {
+        _shape!.Outer = (_body, _tables.ToList(), _inlines, (_alignment, _left, _right, _first, _before, _after, _lineSpacing, _lineMultiple),
+            (_style, _override, _level, _inTable, _itap, _pnNumbered));
+        _body = [];
+        _tables.Clear();
+        _inlines = ImmutableArray.CreateBuilder<Inline>();
+    }
+
+    private void EndShapeText()
+    {
+        if (_shape?.Outer is not { } outer)
+        {
+            return;
+        }
+
+        var (body, tables, inlines, format, list) = outer;
+
+        EndParagraph(final: true);
+        Close(0);
+        _shape.Blocks = [.. _body];
+        _shape.Outer = null;
+        (_body, _inlines) = (body, inlines);
+        _tables.Clear();
+        _tables.AddRange(tables);
+        (_alignment, _left, _right, _first, _before, _after, _lineSpacing, _lineMultiple) = format;
+        (_style, _override, _level, _inTable, _itap, _pnNumbered) = list;
+    }
+
+    /// <summary>
+    /// Termina una forma: una imagen flotante si es un marco de imagen, o una forma (cuadro de texto, rectángulo,
+    /// elipse, flecha, línea...) con su relleno, su línea y su texto, flotando donde dice su caja.
+    /// </summary>
+    private void EndShape()
+    {
+        if (_shape is not { } shape)
+        {
+            return;
+        }
+
+        _shape = shape.Parent;
+        var (left, top, w, h) = shape.Box();
+        var (x, y, width, height) = (Length.FromPoints(left), Length.FromPoints(top), Length.FromPoints(w), Length.FromPoints(h));
+        if (shape.Grouped)
+        {
+            var child = shape.Picture is { } own ? new Shape(width, height, []) { Picture = own.ResourceId, Line = null } : Drawn(shape, width, height);
+            if (child is not null)
+            {
+                shape.Parent!.Children.Add(child with { X = x, Y = y });
+            }
+
+            return;
+        }
+
+        var placement = Placement(shape, x, y);
+        if (shape.Picture is { } picture)
+        {
+            _inlines.Add(picture with { Width = width.Emu > 0 ? width : picture.Width, Height = height.Emu > 0 ? height : picture.Height, Floating = placement });
+        }
+        else if (Drawn(shape, width, height) is { } drawn)
+        {
+            _inlines.Add(new PreservedInline("r:drawing", string.Empty) { Shape = drawn with { Floating = placement } });
+        }
+    }
+
+    /// <summary>Dónde flota una forma: sus marcos, su desplazamiento o alineación en cada uno y su ajuste del texto.</summary>
+    private FloatingPlacement Placement(ShapeReading shape, Length x, Length y)
+    {
+        var behind = shape.Behind || shape.Flag("fBehindDocument", false);
+        var wrap = shape.Wrap switch
+        {
+            1 => TextWrap.TopAndBottom,
+            2 => TextWrap.Square,
+            4 => TextWrap.Tight,
+            5 => TextWrap.Through,
+            _ => behind ? TextWrap.BehindText : TextWrap.InFrontOfText,
+        };
+        var horizontal = shape.Number("posrelh") switch
+        {
+            0 => AnchorFrame.Margin,
+            1 => AnchorFrame.Page,
+            2 => AnchorFrame.Column,
+            3 => AnchorFrame.Character,
+            _ => shape.Horizontal,
+        };
+        var vertical = shape.Number("posrelv") switch
+        {
+            0 => AnchorFrame.Margin,
+            1 => AnchorFrame.Page,
+            2 => AnchorFrame.Paragraph,
+            3 => AnchorFrame.Line,
+            _ => shape.Vertical,
+        };
+        static PositionAlignment Aligned(int? value) => value switch
+        {
+            1 => PositionAlignment.Start,
+            2 => PositionAlignment.Center,
+            3 => PositionAlignment.End,
+            4 => PositionAlignment.Inside,
+            5 => PositionAlignment.Outside,
+            _ => PositionAlignment.None,
+        };
+        var (alignX, alignY) = (Aligned(shape.Number("posh")), Aligned(shape.Number("posv")));
+        return new FloatingPlacement(horizontal, alignX == PositionAlignment.None ? x : null, alignX, vertical, alignY == PositionAlignment.None ? y : null, alignY, wrap)
+        {
+            Order = 251659264 + ++_shapes,
+        };
+    }
+
+    /// <summary>La forma leída, sin colocar: un grupo con las suyas (<c>null</c> si quedó vacío) o una forma suelta.</summary>
+    private static Shape? Drawn(ShapeReading shape, Length width, Length height)
+    {
+        if (shape.Group)
+        {
+            return shape.Children.Count == 0 ? null : new Shape(width, height, []) { Children = [.. shape.Children], Line = null };
+        }
+
+        int? Number(string name) => shape.Number(name);
+        bool Flag(string name, bool fallback) => shape.Flag(name, fallback);
+        var geometry = Number("shapeType") switch
+        {
+            2 => ShapeGeometry.RoundedRectangle,
+            3 => ShapeGeometry.Ellipse,
+            4 => ShapeGeometry.Diamond,
+            5 => ShapeGeometry.Triangle,
+            6 => ShapeGeometry.RightTriangle,
+            13 => ShapeGeometry.RightArrow,
+            66 => ShapeGeometry.LeftArrow,
+            67 => ShapeGeometry.DownArrow,
+            68 => ShapeGeometry.UpArrow,
+            20 or 32 => ShapeGeometry.Line,
+            _ => ShapeGeometry.Rectangle,
+        };
+        var line = geometry == ShapeGeometry.Line;
+        string Color(string name, string fallback) => Number(name) is { } bgr ? $"{bgr & 0xFF:X2}{(bgr >> 8) & 0xFF:X2}{(bgr >> 16) & 0xFF:X2}" : fallback;
+        Length Inset(string name, double inches) => Number(name) is { } emu ? new Length(emu) : Length.FromInches(inches);
+        return new Shape(width, height, shape.Blocks)
+        {
+            Geometry = geometry,
+            Fill = line || !Flag("fFilled", true) ? null : Color("fillColor", "FFFFFF"),
+            Line = Flag("fLine", true) ? Color("lineColor", "000000") : null,
+            LineWidth = Number("lineWidth") is { } emu ? emu / 12700.0 : 0.75,
+            HeadArrow = Number("lineStartArrowhead") is > 0,
+            TailArrow = Number("lineEndArrowhead") is > 0,
+            FlipHorizontal = Flag("fFlipH", false),
+            FlipVertical = Flag("fFlipV", false),
+            TextAnchor = Number("anchorText") switch
+            {
+                1 or 4 => ShapeTextAnchor.Center,
+                2 or 5 => ShapeTextAnchor.Bottom,
+                _ => ShapeTextAnchor.Top,
+            },
+            PaddingLeft = Inset("dxTextLeft", 0.1),
+            PaddingTop = Inset("dyTextTop", 0.05),
+            PaddingRight = Inset("dxTextRight", 0.1),
+            PaddingBottom = Inset("dyTextBottom", 0.05),
+        };
     }
 }

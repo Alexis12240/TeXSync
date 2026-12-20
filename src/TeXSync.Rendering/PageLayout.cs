@@ -1708,9 +1708,10 @@ internal sealed class LayoutCache
 
         try
         {
-            return new Bitmap(new MemoryStream(resource.Bytes.ToArray(), writable: false));
+            var bytes = resource.Bytes.ToArray();
+            return Metafile.Is(bytes) ? Metafile.Draw(bytes) : new Bitmap(new MemoryStream(bytes, writable: false));
         }
-#pragma warning disable CA1031 // Cualquier imagen ilegible (EMF, WMF, dañada) se muestra como un marco vacío.
+#pragma warning disable CA1031 // Cualquier imagen ilegible (SVG, dañada) se muestra como un marco vacío.
         catch (Exception)
 #pragma warning restore CA1031
         {

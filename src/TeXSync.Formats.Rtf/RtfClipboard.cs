@@ -11,7 +11,7 @@ public static class RtfClipboard
 {
     /// <summary>
     /// Lee el RTF del portapapeles como un trozo con formato: párrafos, títulos, listas, negrita, cursiva, subrayado,
-    /// fuente, tamaño, color, alineación, sangrías, espaciado, tablas e imágenes PNG o JPEG. <c>null</c> si no es RTF o
+    /// fuente, tamaño, color, alineación, sangrías, espaciado, tablas, imágenes y formas. <c>null</c> si no es RTF o
     /// no tiene contenido.
     /// </summary>
     public static Clipping? Read(byte[] rtf)
@@ -27,5 +27,15 @@ public static class RtfClipboard
 
         var clipping = new RtfReader(text).Read();
         return clipping.Blocks.IsEmpty ? null : clipping;
+    }
+
+    /// <summary>
+    /// Escribe un trozo como RTF de 7 bits, para pegarlo con formato en los programas que no leen HTML: títulos, listas,
+    /// formato de letra y de párrafo resueltos, tablas (también anidadas), imágenes PNG, JPEG, EMF y WMF, y formas.
+    /// </summary>
+    public static string Write(Clipping clipping)
+    {
+        ArgumentNullException.ThrowIfNull(clipping);
+        return new RtfWriter(clipping).Write();
     }
 }

@@ -448,7 +448,7 @@ internal sealed record LinePrimitive(Point From, Point To, Border Border) : Prim
 
 /// <summary>
 /// Imagen en su tamaño y posición. <see cref="Bitmap"/> es <c>null</c> si Avalonia no sabe decodificarla
-/// (EMF, WMF, SVG...): se dibuja un marco en su lugar. <see cref="Inline"/> es su índice dentro del párrafo
+/// (SVG, o un metarchivo fuera de Windows): se dibuja un marco en su lugar. <see cref="Inline"/> es su índice dentro del párrafo
 /// y, si es flotante, <see cref="Frame"/> es el origen del marco desde el que se mide su posición.
 /// </summary>
 internal sealed record ImagePrimitive(Bitmap? Bitmap, Rect Box, Image Source, int Inline, Point Frame = default) : Primitive, IDrawn

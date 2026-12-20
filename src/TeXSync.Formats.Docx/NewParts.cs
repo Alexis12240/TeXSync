@@ -219,6 +219,8 @@ internal sealed class NewParts
             "image/bmp" => "bmp",
             "image/tiff" => "tiff",
             "image/svg+xml" => "svg",
+            "image/x-emf" or "image/emf" => "emf",
+            "image/x-wmf" or "image/wmf" => "wmf",
             _ => "png",
         };
     }
