@@ -1,0 +1,297 @@
+using System.Collections.Immutable;
+
+namespace TeXSync.Model;
+
+/// <summary>Copiar y pegar con formato: trozos de documento (<see cref="Clipping"/>) que van y vienen del portapapeles.</summary>
+public static partial class Editing
+{
+    /// <summary>
+    /// Copia lo que hay entre dos posiciones del mismo contenedor, con su formato: el primer y el último párrafo
+    /// recortados, los bloques de en medio enteros (tablas incluidas). Los saltos de sección no se copian.
+    /// </summary>
+    public static Clipping Copy(this Document document, TextPosition from, TextPosition to)
+    {
+        if (from > to)
+        {
+            (from, to) = (to, from);
+        }
+
+        var blocks = ImmutableArray.CreateBuilder<Block>();
+        if (from.Paragraph.SameContainer(to.Paragraph))
+        {
+            var container = document.ContainerOf(from.Paragraph);
+            for (var i = from.Paragraph.Index; i <= to.Paragraph.Index; i++)
+            {
+                if (container[i] is Paragraph paragraph)
+                {
+                    var start = i == from.Paragraph.Index ? from.Offset : 0;
+                    var end = i == to.Paragraph.Index ? to.Offset : int.MaxValue;
+                    blocks.Add(DeleteRange(DeleteRange(paragraph, end, int.MaxValue), 0, start) with { Section = null });
+                }
+                else
+                {
+                    blocks.Add(container[i]);
+                }
+            }
+        }
+
+        return new Clipping(blocks.ToImmutable()) { Styles = document.Styles, Resources = document.Resources, Source = document.Source };
+    }
+
+    /// <summary>
+    /// Pega un trozo en una posición. Un solo párrafo entra en el del cursor y toma su formato de párrafo; varios
+    /// lo parten: el primero se une a la parte izquierda (o conserva su formato si estaba vacía) y el último a la
+    /// derecha (o conserva el suyo si se pega al final del párrafo).
+    /// Los estilos, listas e imágenes que el documento no tiene se traen del trozo. Devuelve el cursor al final de
+    /// lo pegado.
+    /// </summary>
+    public static (Document Document, TextPosition Caret) Paste(this Document document, TextPosition at, Clipping clipping)
+    {
+        var (adopted, blocks) = Adopt(document, clipping);
+        if (blocks.IsEmpty)
+        {
+            return (document, at);
+        }
+
+        document = adopted;
+        var path = at.Paragraph;
+        var target = document.ParagraphAt(path);
+        var (left, right) = Split(target, at.Offset);
+        if (blocks is [Paragraph only])
+        {
+            var joined = Tidy(target with { Inlines = [.. left.Inlines, .. only.Inlines, .. right.Inlines] });
+            return (document.ReplaceAt(path, joined), at with { Offset = at.Offset + only.PlainText.Length });
+        }
+
+        var pasted = new List<Block>();
+        if (blocks[0] is Paragraph first)
+        {
+            // Al principio de un párrafo, el primero pegado conserva su estilo, como en Word.
+            var empty = left.Inlines.All(i => i is TextRun { Text.Length: 0 });
+            pasted.Add(Tidy((empty ? first : left) with { Inlines = [.. left.Inlines, .. first.Inlines] }));
+        }
+        else
+        {
+            pasted.Add(left);
+            pasted.Add(blocks[0]);
+        }
+
+        for (var i = 1; i < blocks.Length - 1; i++)
+        {
+            pasted.Add(blocks[i]);
+        }
+
+        var offset = 0;
+        if (blocks.Length > 1 && blocks[^1] is Paragraph last)
+        {
+            // Se une a la parte derecha y toma su formato de párrafo; al final de un párrafo, conserva el suyo.
+            var end = right.Inlines.All(i => i is TextRun { Text.Length: 0 });
+            pasted.Add(Tidy((end ? last with { Section = right.Section } : right) with { Inlines = [.. last.Inlines, .. right.Inlines] }));
+            offset = last.PlainText.Length;
+        }
+        else
+        {
+            if (blocks.Length > 1)
+            {
+                pasted.Add(blocks[^1]);
+            }
+
+            pasted.Add(right);
+        }
+
+        document = document.UpdateContainer(path, container => container.RemoveAt(path.Index).InsertRange(path.Index, pasted));
+        return (document, new TextPosition(path.WithIndex(path.Index + pasted.Count - 1), offset));
+    }
+
+    /// <summary>Quita los fragmentos vacíos que dejó partir el párrafo, salvo si es lo único que tiene.</summary>
+    private static Paragraph Tidy(Paragraph paragraph) =>
+        paragraph.Inlines.Any(i => i is not TextRun { Text.Length: 0 })
+            ? paragraph with { Inlines = [.. paragraph.Inlines.Where(i => i is not TextRun { Text.Length: 0 })] }
+            : paragraph.Inlines.Length > 1 ? paragraph with { Inlines = [paragraph.Inlines[0]] } : paragraph;
+
+    /// <summary>
+    /// Prepara los bloques de un trozo para un documento: trae las listas e imágenes que le faltan y, si un estilo
+    /// no existe en él, pasa su formato al párrafo y al texto (como «Mantener formato de origen» de Word). Los orígenes
+    /// solo se conservan si el trozo viene del mismo archivo, y solo en párrafos, texto, tablas y ecuaciones. Lo que
+    /// el modelo aún no edita (marcadores, comentarios, cambios controlados, formas) lleva identificadores únicos o
+    /// bytes de otro archivo: en la copia se queda en su texto.
+    /// </summary>
+    private static (Document Document, ImmutableArray<Block> Blocks) Adopt(Document document, Clipping clipping)
+    {
+        var same = clipping.Source is not null && ReferenceEquals(clipping.Source, document.Source);
+        var styles = document.Styles;
+        var resources = document.Resources;
+        var lists = new Dictionary<int, int>();
+        var sequences = new Dictionary<int, int>();
+        var images = new Dictionary<string, string>();
+
+        int List(int id)
+        {
+            if (lists.TryGetValue(id, out var mapped))
+            {
+                return mapped;
+            }
+
+            if (clipping.Styles.Lists.GetValueOrDefault(id) is not { } definition
+                || ReferenceEquals(styles.Lists.GetValueOrDefault(id), definition))
+            {
+                return lists[id] = id;
+            }
+
+            var created = styles.Lists.IsEmpty ? 1 : Math.Max(styles.Lists.Keys.Max(), 0) + 1;
+            if (!sequences.TryGetValue(definition.Sequence, out var sequence))
+            {
+                sequences[definition.Sequence] = sequence = -created;
+            }
+
+            styles = styles with { Lists = styles.Lists.SetItem(created, definition with { Sequence = sequence }) };
+            return lists[id] = created;
+        }
+
+        string Picture(string id)
+        {
+            if (images.TryGetValue(id, out var mapped))
+            {
+                return mapped;
+            }
+
+            if (clipping.Resources.Find(id) is not { } resource || ReferenceEquals(resources.Find(id), resource))
+            {
+                return images[id] = id;
+            }
+
+            var dot = id.LastIndexOf('.');
+            var extension = dot >= 0 ? id[(dot + 1)..] : resource.ContentType.Split('/')[^1];
+            (resources, var added) = resources.Add(resource, extension);
+            return images[id] = added;
+        }
+
+        Block MapBlock(Block block) => block switch
+        {
+            Paragraph paragraph => MapParagraph(paragraph),
+            Table table => MapTable(table),
+            PreservedBlock preserved => new Paragraph(null, [new TextRun(preserved.Text)]),
+            _ => block,
+        };
+
+        Table MapTable(Table table)
+        {
+            if (table.StyleId is { } id && !styles.TableBorders.ContainsKey(id))
+            {
+                table = table with { StyleId = null, Borders = clipping.Styles.BordersOf(table) };
+            }
+
+            table = table with
+            {
+                Rows = [.. table.Rows.Select(row => Strip(row with
+                {
+                    Cells = [.. row.Cells.Select(cell => Strip(cell with { Blocks = [.. cell.Blocks.Select(MapBlock)] }))],
+                }))],
+            };
+            return Strip(table);
+        }
+
+        Paragraph MapParagraph(Paragraph paragraph)
+        {
+            var fold = paragraph.StyleId is { } id && !styles.Paragraphs.ContainsKey(id) && clipping.Styles.Paragraphs.TryGetValue(id, out var style)
+                ? style
+                : null;
+            if (fold is not null)
+            {
+                paragraph = Fold(paragraph, fold);
+            }
+
+            var inlines = ImmutableArray.CreateBuilder<Inline>();
+            var format = default(RunFormat);
+            foreach (var inline in paragraph.Inlines)
+            {
+                if (MapInline(inline) is not { } mapped)
+                {
+                    continue;
+                }
+
+                if (inline is PreservedInline && mapped is TextRun text)
+                {
+                    // Un elemento conservado que queda en su texto toma el formato del texto de antes.
+                    mapped = text with { Format = format };
+                }
+                else if (mapped is TextRun run)
+                {
+                    format = run.Format;
+                    if (fold is not null)
+                    {
+                        mapped = run with { Format = Fold(run.Format, fold) };
+                    }
+                }
+
+                inlines.Add(mapped);
+            }
+
+            paragraph = paragraph with
+            {
+                Inlines = inlines.ToImmutable(),
+                List = paragraph.List is { List: > 0 } item ? item with { List = List(item.List) } : paragraph.List,
+            };
+            return Strip(paragraph);
+        }
+
+        Inline? MapInline(Inline inline)
+        {
+            switch (inline)
+            {
+                case Image image:
+                    // Siempre como imagen nueva: la copia necesita su propio identificador de dibujo.
+                    return image with { ResourceId = Picture(image.ResourceId), Origin = null, Wrapper = null };
+                case PreservedInline preserved:
+                    // Lo conservado (marcadores, comentarios, notas, formas) lleva identificadores únicos o bytes de
+                    // otro archivo: la copia solo se queda con su texto. Las formas aún no viajan.
+                    return preserved.Shape is null && preserved.Text.Length > 0 ? new TextRun(preserved.Text) : null;
+                case TextRun { Wrapper: { } wrapper } when wrapper.Is(Wrapper.Deletion):
+                    return null; // Texto eliminado con control de cambios: no se pega.
+                default:
+                    return Strip(inline);
+            }
+        }
+
+        // En el mismo archivo, párrafos, texto, tablas y ecuaciones se repiten con sus propiedades originales; los
+        // envoltorios, salvo los vínculos, llevan identificadores únicos (cambios, controles) y se quitan.
+        T Strip<T>(T node)
+            where T : Node => (T)(((Node)node) with
+            {
+                Origin = same ? node.Origin : null,
+                Wrapper = same && node.Wrapper is { Kind: Wrapper.Link, Outer: null } link ? link : null,
+            });
+
+        var blocks = clipping.Blocks.Select(MapBlock).ToImmutableArray();
+        return (document with { Styles = styles, Resources = resources }, blocks);
+    }
+
+    /// <summary>Pasa el formato de párrafo de un estilo que el documento no tiene al formato directo del párrafo.</summary>
+    private static Paragraph Fold(Paragraph paragraph, ParagraphStyle style)
+    {
+        var format = paragraph.Format;
+        var spaced = format.LineSpacing is not null || format.ExactLineHeight is not null || format.MinimumLineHeight is not null;
+        format = format with
+        {
+            SpaceBefore = format.SpaceBefore ?? style.SpaceBefore,
+            SpaceAfter = format.SpaceAfter ?? style.SpaceAfter,
+            LineSpacing = spaced ? format.LineSpacing : style.ExactLineHeight is null && style.MinimumLineHeight is null ? style.LineSpacing : null,
+            ExactLineHeight = spaced ? format.ExactLineHeight : style.ExactLineHeight,
+            MinimumLineHeight = spaced ? format.MinimumLineHeight : style.MinimumLineHeight,
+            LeftIndent = format.LeftIndent ?? style.LeftIndent,
+            RightIndent = format.RightIndent ?? style.RightIndent,
+            FirstLineIndent = format.FirstLineIndent ?? style.FirstLineIndent,
+        };
+        return paragraph with { StyleId = null, Alignment = paragraph.Alignment ?? style.Alignment, Format = format, List = paragraph.List ?? style.List };
+    }
+
+    /// <summary>Pasa el formato de letra de un estilo que el documento no tiene al formato directo del texto.</summary>
+    private static RunFormat Fold(RunFormat format, ParagraphStyle style) => format with
+    {
+        Bold = format.Bold || style.Bold,
+        Italic = format.Italic || style.Italic,
+        Font = format.Font ?? style.FontFamily,
+        Size = format.Size ?? style.FontSize,
+        Color = format.Color ?? style.Color,
+    };
+}

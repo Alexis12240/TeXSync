@@ -964,7 +964,10 @@ internal sealed partial class DocxWriter
     {
         if (fragment is null || copy)
         {
-            _out.Write($"<{Tag(localName)}>");
+            // Una copia no repite los atributos (identificadores únicos), pero sí los espacios de nombres que declare:
+            // su contenido copiado byte a byte puede usarlos (una ecuación m:oMath declara m en su w:p).
+            var namespaces = fragment is null ? string.Empty : string.Concat(NamespaceDeclaration().Matches(_source.Slice(fragment.Open).ToString()).Select(m => m.Value));
+            _out.Write($"<{Tag(localName)}{namespaces}>");
             return false;
         }
 
@@ -980,6 +983,9 @@ internal sealed partial class DocxWriter
         _out.Write(open);
         return false;
     }
+
+    [GeneratedRegex("\\s+xmlns(?::[\\w.-]+)?=(?:\"[^\"]*\"|'[^']*')")]
+    private static partial Regex NamespaceDeclaration();
 
     /// <param name="fresh">Cierre nuevo: el elemento era autocerrado o se escribe como copia.</param>
     private void WriteClose(Fragment? fragment, bool fresh, string localName)

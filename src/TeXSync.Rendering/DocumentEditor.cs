@@ -450,6 +450,12 @@ internal sealed partial class DocumentEditor
     /// <summary>Texto seleccionado (para copiar).</summary>
     public string SelectedText() => Selection() is ({ } from, { } to) ? Document.TextBetween(from, to) : string.Empty;
 
+    /// <summary>Selección con su formato, para copiarla; <c>null</c> si no hay selección.</summary>
+    public Clipping? SelectedClipping() => Selection() is ({ } from, { } to) && from != to ? Document.Copy(from, to) : null;
+
+    /// <summary>Pega un trozo con formato en el cursor (sustituye la selección), como un paso del historial.</summary>
+    public void Paste(Clipping clipping) => Edit(null, (document, at) => document.Paste(at, clipping));
+
     public void Undo()
     {
         if (_undo.Count == 0)
@@ -589,8 +595,94 @@ internal sealed partial class DocumentEditor
         }
     }
 
-    /// <summary>Clic en una página: selecciona una imagen o coloca el cursor (con Mayús, extiende la selección).</summary>
-    public ImageHandle? Press(int page, Point point, bool extend)
+    /// <summary>
+    /// Clic en una página: selecciona una imagen o coloca el cursor (con Mayús, extiende la selección). Con
+    /// <paramref name="clicks"/> = 2 selecciona la palabra y con 3 el párrafo, como en Word; al arrastrar después, la
+    /// selección crece de palabra en palabra o de párrafo en párrafo.
+    /// </summary>
+    public ImageHandle? Press(int page, Point point, bool extend, int clicks = 1)
+    {
+        _unit = null;
+        if (clicks > 1 && !extend && SelectedImage is null && HitImage(page, point).Image is null
+            && (_story is null || PressStory(page, point)) && CharAt(page, point) is { } hit)
+        {
+            _drag = null;
+            var unit = UnitAt(hit, clicks >= 3);
+            _unit = (unit, clicks >= 3);
+            SetCaret(unit.From, extend: false);
+            SetCaret(unit.To, extend: true);
+            return null;
+        }
+
+        return PressOnce(page, point, extend);
+    }
+
+    /// <summary>Palabra o párrafo que se seleccionó con doble o triple clic, para extender por unidades al arrastrar.</summary>
+    private ((TextPosition From, TextPosition To) Range, bool Paragraph)? _unit;
+
+    /// <summary>
+    /// Palabra (con los espacios que la siguen, como en Word) o párrafo entero que contiene una posición. Fuera de
+    /// una palabra, la racha de espacios o de signos en la que cae.
+    /// </summary>
+    private (TextPosition From, TextPosition To) UnitAt(TextPosition at, bool paragraph)
+    {
+        var text = Document.BlockAt(at.Paragraph).PlainText;
+        if (paragraph)
+        {
+            return (at with { Offset = 0 }, at with { Offset = text.Length });
+        }
+
+        if (text.Length == 0)
+        {
+            return (at, at);
+        }
+
+        // El carácter bajo el clic: el siguiente al cursor o, al final del párrafo, el anterior.
+        var i = Math.Clamp(at.Offset < text.Length ? at.Offset : at.Offset - 1, 0, text.Length - 1);
+        var kind = CharKind(text[i]);
+        var (start, end) = (i, i + 1);
+        while (start > 0 && CharKind(text[start - 1]) == kind)
+        {
+            start--;
+        }
+
+        while (end < text.Length && CharKind(text[end]) == kind)
+        {
+            end++;
+        }
+
+        if (kind == 0)
+        {
+            while (end < text.Length && text[end] == ' ')
+            {
+                end++;
+            }
+        }
+
+        return (at with { Offset = start }, at with { Offset = end });
+    }
+
+    /// <summary>Clase de carácter para las palabras: 0 letra o número, 1 espacio, 2 signo, 3 objeto o control.</summary>
+    private static int CharKind(char c) =>
+        char.IsLetterOrDigit(c) || c is '\'' or '\u2019' or '_' ? 0 : c is ' ' or '\t' or '\u00A0' ? 1 : char.IsControl(c) || c == '\uFFFC' ? 3 : 2;
+
+    /// <summary>
+    /// Clic derecho, antes del menú contextual: sobre la selección o la imagen seleccionada no cambia nada, para
+    /// actuar sobre ellas; fuera, es un clic normal (mueve el cursor o selecciona la imagen), como en Word.
+    /// </summary>
+    public void PressSecondary(int page, Point point)
+    {
+        if (page < 0 || page >= Pages.Length || SelectionBoxes(page).Any(b => b.Contains(point))
+            || (SelectedImageBox(page) is { } image && image.Inflate(2).Contains(point)))
+        {
+            return;
+        }
+
+        Press(page, point, extend: false);
+        Release();
+    }
+
+    private ImageHandle? PressOnce(int page, Point point, bool extend)
     {
         // Editando un encabezado o pie, un clic en el cuerpo no hace nada y uno en otro encabezado o pie pasa a él.
         if (_story is not null && !PressStory(page, point))
@@ -640,7 +732,27 @@ internal sealed partial class DocumentEditor
             return;
         }
 
-        if (HitText(page, point) is { } position && Caret is { } caret && position != caret)
+        if (HitText(page, point) is not { } position || Caret is not { } caret)
+        {
+            return;
+        }
+
+        // Tras un doble o triple clic, la selección abarca palabras o párrafos enteros desde la primera.
+        if (_unit is ({ } first, var paragraph) && position.Paragraph.SameContainer(first.From.Paragraph))
+        {
+            var under = UnitAt(CharAt(page, point) ?? position, paragraph);
+            var (anchor, end) = position < first.From ? (first.To, under.From) : (first.From, under.To > first.To ? under.To : first.To);
+            if (anchor != Anchor || end != caret)
+            {
+                Anchor = anchor;
+                Caret = Clamp(end);
+                SelectionChanged?.Invoke(this, EventArgs.Empty);
+            }
+
+            return;
+        }
+
+        if (position != caret)
         {
             SetCaret(position, extend: true);
         }
@@ -656,6 +768,7 @@ internal sealed partial class DocumentEditor
         }
 
         _drag = null;
+        _unit = null;
     }
 
     /// <summary>Asa de la imagen seleccionada bajo un punto, para mostrar el cursor del ratón adecuado.</summary>
@@ -1292,7 +1405,27 @@ internal sealed partial class DocumentEditor
         return (hit, ImageHandle.Body);
     }
 
-    private TextPosition? HitText(int page, Point point)
+    private TextPosition? HitText(int page, Point point) =>
+        HitLine(page, point) is { } line ? new TextPosition(new BlockPath(line.Path), line.OffsetAt(point.X)) : null;
+
+    /// <summary>Carácter bajo un punto (su desplazamiento), no el hueco más cercano entre dos como <see cref="HitText"/>.</summary>
+    private TextPosition? CharAt(int page, Point point)
+    {
+        if (HitLine(page, point) is not { } line)
+        {
+            return null;
+        }
+
+        var offset = line.OffsetAt(point.X);
+        if (offset > line.First && line.XOf(offset) > point.X)
+        {
+            offset--;
+        }
+
+        return new TextPosition(new BlockPath(line.Path), offset);
+    }
+
+    private TextPrimitive? HitLine(int page, Point point)
     {
         if (page < 0 || page >= Pages.Length)
         {
@@ -1301,11 +1434,10 @@ internal sealed partial class DocumentEditor
 
         // Dentro de una forma con texto, sus líneas; fuera, las del cuerpo (no las de las formas).
         var inside = TextShapeAt(page, point)?.Lines().ToHashSet();
-        var best = Lines().Where(l => l.Page == page && (inside?.Contains(l.Line) ?? Document.StoryOf(new BlockPath(l.Line.Path)).IsEmpty))
+        return Lines().Where(l => l.Page == page && (inside?.Contains(l.Line) ?? Document.StoryOf(new BlockPath(l.Line.Path)).IsEmpty))
             .OrderBy(l => (1000 * VerticalDistance(l.Line.Bounds, point.Y)) + HorizontalDistance(l.Line.Box, point.X))
             .Select(l => l.Line)
             .FirstOrDefault();
-        return best is null ? null : new TextPosition(new BlockPath(best.Path), best.OffsetAt(point.X));
     }
 
     private static double VerticalDistance(Rect box, double y) => y < box.Top ? box.Top - y : y > box.Bottom ? y - box.Bottom : 0;

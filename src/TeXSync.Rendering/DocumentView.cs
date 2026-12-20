@@ -389,13 +389,44 @@ public sealed class DocumentView : UserControl
     /// <summary>Verdadero si hay texto seleccionado (para copiar o cortar).</summary>
     public bool HasSelection => _editor?.HasSelection ?? false;
 
-    /// <summary>Copia el texto seleccionado al portapapeles del sistema.</summary>
+    /// <summary>Formato propio del portapapeles: el trozo con todo su formato, entre las ventanas de este proceso.</summary>
+    private static readonly DataFormat<Clipping> ClippingFormat = DataFormat.CreateInProcessFormat<Clipping>("TeXSync.Clipping");
+
+    /// <summary>HTML del portapapeles del sistema (CF_HTML en Windows): con formato hacia y desde Word o la web.</summary>
+    private static readonly DataFormat<byte[]> HtmlFormat = DataFormat.CreateBytesPlatformFormat(
+        OperatingSystem.IsWindows() ? "HTML Format" : OperatingSystem.IsMacOS() ? "public.html" : "text/html");
+
+    /// <summary>
+    /// Convierte un trozo copiado en el HTML del portapapeles del sistema (lo da la app; la vista no conoce formatos).
+    /// <c>null</c>: al copiar solo van el texto y el formato propio.
+    /// </summary>
+    public Func<Clipping, string>? WriteHtml { get; set; }
+
+    /// <summary>Lee el HTML del portapapeles del sistema como un trozo con formato; <c>null</c> si no se entiende.</summary>
+    public Func<string, Clipping?>? ReadHtml { get; set; }
+
+    /// <summary>
+    /// Copia la selección al portapapeles: como texto, con todo su formato para pegarla en TeXSync y, si la app sabe
+    /// escribirlo, como HTML para pegarla con formato en otros programas.
+    /// </summary>
     public async Task CopyAsync()
     {
-        if (_editor is { HasSelection: true } editor && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+        if (_editor?.SelectedClipping() is not { } clipping || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
         {
-            await clipboard.SetTextAsync(editor.SelectedText());
+            return;
         }
+
+        var item = new DataTransferItem();
+        item.Set(DataFormat.Text, _editor.SelectedText());
+        item.Set(ClippingFormat, clipping);
+        if (WriteHtml is { } write)
+        {
+            item.Set(HtmlFormat, System.Text.Encoding.UTF8.GetBytes(write(clipping)));
+        }
+
+        var data = new DataTransfer();
+        data.Add(item);
+        await clipboard.SetDataAsync(data);
     }
 
     /// <summary>Copia el texto seleccionado y lo quita del documento.</summary>
@@ -409,15 +440,46 @@ public sealed class DocumentView : UserControl
         }
     }
 
-    /// <summary>Pega el texto del portapapeles en el cursor (sustituye la selección).</summary>
-    public async Task PasteAsync()
+    /// <summary>
+    /// Pega en el cursor (sustituye la selección): con formato lo copiado en TeXSync o el HTML de otro programa; si no
+    /// hay, o con <paramref name="textOnly"/> (Pegar solo texto), el texto con el formato del cursor.
+    /// </summary>
+    public async Task PasteAsync(bool textOnly = false)
     {
-        if (_editor is { } editor && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard
-            && await clipboard.TryGetTextAsync() is { Length: > 0 } text)
+        if (_editor is not { } editor || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        if (!textOnly && await ClippingAsync(clipboard) is { Blocks.IsEmpty: false } clipping)
+        {
+            editor.Paste(clipping);
+            RevealCaret();
+        }
+        else if (await clipboard.TryGetTextAsync() is { Length: > 0 } text)
         {
             editor.Type(text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n'));
             RevealCaret();
         }
+    }
+
+    /// <summary>Trozo con formato del portapapeles: el propio de TeXSync o, si no, el que la app lea de su HTML.</summary>
+    private async Task<Clipping?> ClippingAsync(IClipboard clipboard)
+    {
+        if (await clipboard.TryGetInProcessDataAsync() is { } own && own.Contains(ClippingFormat))
+        {
+            return await own.TryGetValueAsync(ClippingFormat);
+        }
+
+        if (ReadHtml is not { } read)
+        {
+            return null;
+        }
+
+        using var data = await clipboard.TryGetDataAsync();
+        return data is not null && data.Contains(HtmlFormat) && await data.TryGetValueAsync(HtmlFormat) is { Length: > 0 } bytes
+            ? read(System.Text.Encoding.UTF8.GetString(bytes))
+            : null;
     }
 
     /// <summary>Activa o desactiva un formato en la selección.</summary>
@@ -639,6 +701,14 @@ public sealed class DocumentView : UserControl
 
         Focus();
         var properties = e.GetCurrentPoint(this).Properties;
+        if (properties.IsRightButtonPressed)
+        {
+            // El menú contextual (ContextFlyout, de la app) se abre al soltar, sobre la selección que quede.
+            _editor.PressSecondary(view.Slot.Index, point);
+            RestartBlink();
+            return;
+        }
+
         if (!properties.IsLeftButtonPressed)
         {
             return;
@@ -668,7 +738,7 @@ public sealed class DocumentView : UserControl
             return;
         }
 
-        _editor.Press(view.Slot.Index, point, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+        _editor.Press(view.Slot.Index, point, e.KeyModifiers.HasFlag(KeyModifiers.Shift), e.ClickCount);
         _pressed = true;
         e.Pointer.Capture(this);
         RestartBlink();

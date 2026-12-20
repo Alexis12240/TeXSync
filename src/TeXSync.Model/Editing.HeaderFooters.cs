@@ -7,10 +7,11 @@ public static partial class Editing
 {
     /// <summary>
     /// Documento cuyo cuerpo es el encabezado o pie: con los mismos estilos y recursos, las ediciones del cuerpo
-    /// valen para él. <see cref="WithStory"/> devuelve el resultado a su sitio.
+    /// valen para él. Su <see cref="Document.Source"/> es la de su parte: lo copiado de él solo conserva sus orígenes
+    /// al pegarse en él. <see cref="WithStory"/> devuelve el resultado a su sitio.
     /// </summary>
     public static Document StoryDocument(this Document document, HeaderFooter story) =>
-        document with { Blocks = story.Blocks, Page = null, Headers = HeaderSet.Empty };
+        document with { Blocks = story.Blocks, Page = null, Headers = HeaderSet.Empty, Source = story.Source };
 
     /// <summary>
     /// Sustituye un encabezado o pie (por identidad) en todas las secciones que lo usan por el cuerpo de
