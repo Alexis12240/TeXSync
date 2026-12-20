@@ -11,6 +11,7 @@ using TeXSync.Formats.Docx;
 using TeXSync.Formats.Html;
 using TeXSync.Formats.Rtf;
 using TeXSync.Model;
+using TeXSync.Rendering;
 
 namespace TeXSync.App;
 
@@ -104,7 +105,7 @@ public sealed partial class MainWindow : Window
         Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows());
         Pages.ReadHtml = HtmlClipboard.Read;
         Pages.ReadRtf = RtfClipboard.Read;
-        Pages.WriteRtf = RtfClipboard.Write;
+        Pages.WriteRtf = clipping => RtfClipboard.Write(clipping, Pictures.ToPng);
         foreach (var theme in AppTheme.All)
         {
             ThemeButtons.Children.Add(ThemeButton(theme));

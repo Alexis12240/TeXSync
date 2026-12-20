@@ -754,7 +754,7 @@ internal sealed class PageLayout
         if (!shape.Blocks.IsEmpty)
         {
             // En una elipse el texto va en el rectángulo inscrito, como en Word.
-            var (ix, iy) = shape.Geometry == ShapeGeometry.Ellipse ? (frame.Width * 0.1464, frame.Height * 0.1464) : (0, 0);
+            var (ix, iy) = shape.Geometry == ShapeGeometry.Ellipse && shape.Paths.IsEmpty ? (frame.Width * 0.1464, frame.Height * 0.1464) : (0, 0);
             var padding = new Thickness(Units.Dip(shape.PaddingLeft) + ix, Units.Dip(shape.PaddingTop) + iy, Units.Dip(shape.PaddingRight) + ix, Units.Dip(shape.PaddingBottom) + iy);
             var blocks = shape.TextColor is { } color ? Colored(shape.Blocks, color) : shape.Blocks;
             var (text, height) = Compose(blocks, Math.Max(frame.Width - padding.Left - padding.Right, 1), [inline, child]);
@@ -772,13 +772,47 @@ internal sealed class PageLayout
         return new ShapePrimitive(items.ToImmutable(), frame)
         {
             Geometry = shape.Geometry,
-            Fill = Units.Brush(shape.Fill),
+            Paths = shape.Paths,
+            Angle = shape.Rotation,
+            Fill = Filling(shape),
             Outline = Units.Brush(shape.Line) is { } line ? new Pen(line, Math.Max(Units.FromPoints(shape.LineWidth), 0.75)) : null,
             HeadArrow = shape.HeadArrow,
             TailArrow = shape.TailArrow,
             FlipHorizontal = shape.FlipHorizontal,
             FlipVertical = shape.FlipVertical,
         };
+    }
+
+    /// <summary>Pincel del relleno: una imagen estirada o repetida, un degradado o un color.</summary>
+    private IBrush? Filling(Shape shape)
+    {
+        if (shape.FillPicture is { } resource && _cache.Bitmap(_document, resource) is { } bitmap)
+        {
+            return shape.FillTiled
+                ? new ImageBrush(bitmap) { Stretch = Stretch.Fill, TileMode = TileMode.Tile, DestinationRect = new RelativeRect(new Rect(bitmap.Size), RelativeUnit.Absolute) }
+                : new ImageBrush(bitmap) { Stretch = Stretch.Fill };
+        }
+
+        if (shape.Gradient is not { } gradient)
+        {
+            return Units.Brush(shape.Fill);
+        }
+
+        var stops = gradient.Stops.Where(s => Units.Brush(s.Color) is not null).Select(s => new ImmutableGradientStop(s.Offset, ((ISolidColorBrush)Units.Brush(s.Color)!).Color)).ToList();
+        if (gradient.Radial)
+        {
+            // El círculo llega a las esquinas de la caja.
+            var radius = new RelativeScalar(Math.Sqrt(0.5), RelativeUnit.Relative);
+            return new ImmutableRadialGradientBrush(stops, center: RelativePoint.Center, gradientOrigin: RelativePoint.Center, radiusX: radius, radiusY: radius);
+        }
+
+        // La línea del degradado pasa por el centro y mide lo que la caja proyectada en su dirección.
+        var (w, h) = (Math.Max(Units.Dip(shape.Width), 1), Math.Max(Units.Dip(shape.Height), 1));
+        var angle = gradient.Angle * Math.PI / 180;
+        var (dx, dy) = (Math.Cos(angle), Math.Sin(angle));
+        var half = (Math.Abs(w * dx) + Math.Abs(h * dy)) / 2;
+        RelativePoint At(double sign) => new(0.5 + (sign * half * dx / w), 0.5 + (sign * half * dy / h), RelativeUnit.Relative);
+        return new ImmutableLinearGradientBrush(stops, startPoint: At(-1), endPoint: At(1));
     }
 
     /// <summary>Párrafos con el color del texto de la forma en el texto que no dice el suyo.</summary>
@@ -1692,30 +1726,10 @@ internal sealed class LayoutCache
 
         if (!_bitmaps.TryGetValue(resourceId, out var bitmap))
         {
-            bitmap = Decode(document.Resources.Find(resourceId));
+            bitmap = document.Resources.Find(resourceId) is { } resource ? Pictures.Decode(resource.Bytes.ToArray()) : null;
             _bitmaps[resourceId] = bitmap;
         }
 
         return bitmap;
-    }
-
-    private static Bitmap? Decode(Resource? resource)
-    {
-        if (resource is null)
-        {
-            return null;
-        }
-
-        try
-        {
-            var bytes = resource.Bytes.ToArray();
-            return Metafile.Is(bytes) ? Metafile.Draw(bytes) : new Bitmap(new MemoryStream(bytes, writable: false));
-        }
-#pragma warning disable CA1031 // Cualquier imagen ilegible (SVG, dañada) se muestra como un marco vacío.
-        catch (Exception)
-#pragma warning restore CA1031
-        {
-            return null;
-        }
     }
 }

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
-    <!-- Las llamadas a GDI+ de Metafile.cs (LibraryImport). -->
+    <!-- Las llamadas a GDI+ de GdiPicture.cs (LibraryImport). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>

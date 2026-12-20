@@ -10,7 +10,8 @@ namespace TeXSync.Formats.Rtf;
 /// en cada párrafo y fragmento, porque el que recibe no conoce los estilos del documento. Lleva listas de Word con su
 /// número escrito, tablas (también anidadas), imágenes PNG, JPEG, EMF y WMF, y formas.
 /// </summary>
-internal sealed class RtfWriter(Clipping clipping)
+/// <param name="png">Convierte a PNG una imagen que RTF no tiene (GIF, BMP, TIFF); <c>null</c> si no se puede.</param>
+internal sealed class RtfWriter(Clipping clipping, Func<Resource, byte[]?>? png)
 {
     private readonly StyleSheet _styles = clipping.Styles;
     private readonly List<string> _fonts = ["Calibri"];
@@ -135,7 +136,11 @@ internal sealed class RtfWriter(Clipping clipping)
                 case TextRun run when run.Text.Length > 0:
                     AppendRun(rtf, run.Text, run.Format, style);
                     break;
-                case Image image when Picture(image.ResourceId, image.Width, image.Height) is { } picture:
+                case Image { Floating: not null } image when Picture(image.ResourceId, image.Width, image.Height, image.Crop) is { } fallback:
+                    // Flota como en el documento; quien no entiende marcos la lee en línea de \shprslt.
+                    WriteShape(rtf, new Shape(image.Width, image.Height, []) { Picture = image.ResourceId, Crop = image.Crop, Floating = image.Floating, Line = null }, null, fallback);
+                    break;
+                case Image image when Picture(image.ResourceId, image.Width, image.Height, image.Crop) is { } picture:
                     rtf.Append(@"{\*\shppict").Append(picture).Append('}');
                     break;
                 case Equation equation:
@@ -153,8 +158,11 @@ internal sealed class RtfWriter(Clipping clipping)
         rtf.Append(end).Append("\r\n");
     }
 
-    /// <summary>La imagen como <c>\pict</c>, o <c>null</c> si RTF no tiene su formato (GIF, SVG...).</summary>
-    private string? Picture(string resourceId, Length width, Length height)
+    /// <summary>
+    /// La imagen como <c>\pict</c>, con su recorte; en PNG si RTF no tiene su formato, o <c>null</c> si tampoco se puede
+    /// convertir.
+    /// </summary>
+    private string? Picture(string resourceId, Length width, Length height, ImageCrop? crop)
     {
         if (clipping.Resources.Find(resourceId) is not { } resource)
         {
@@ -180,10 +188,21 @@ internal sealed class RtfWriter(Clipping clipping)
                 bytes = bytes.StartsWith((ReadOnlySpan<byte>)[0xD7, 0xCD, 0xC6, 0x9A]) ? bytes[22..] : bytes;
                 break;
             default:
-                return null;
+                if (png?.Invoke(resource) is not { } converted)
+                {
+                    return null;
+                }
+
+                kind = "pngblip";
+                bytes = converted;
+                break;
         }
 
-        return Invariant($@"{{\pict\{kind}\picwgoal{Twips(width.Points)}\pichgoal{Twips(height.Points)} {Convert.ToHexString(bytes)}}}");
+        // El tamaño que se escribe es el de la imagen entera; el recorte, lo que se le quita a cada lado.
+        var part = crop ?? default;
+        var (w, h) = (width.Points / Math.Max(1 - part.Left - part.Right, 0.001), height.Points / Math.Max(1 - part.Top - part.Bottom, 0.001));
+        var cropped = crop is null ? string.Empty : Invariant($@"\piccropl{Twips(w * part.Left)}\piccropt{Twips(h * part.Top)}\piccropr{Twips(w * part.Right)}\piccropb{Twips(h * part.Bottom)}");
+        return Invariant($@"{{\pict\{kind}\picwgoal{Twips(w)}\pichgoal{Twips(h)}{cropped} {Convert.ToHexString(bytes)}}}");
     }
 
     /// <summary>
@@ -191,21 +210,33 @@ internal sealed class RtfWriter(Clipping clipping)
     /// no entienden formas leen en su lugar el texto de <c>\shprslt</c>.
     /// </summary>
     /// <param name="group">El grupo que la contiene; <c>null</c> si flota en el texto.</param>
-    private void WriteShape(StringBuilder rtf, Shape shape, Shape? group)
+    /// <param name="fallback">Lo que va en <c>\shprslt</c> en vez de su texto.</param>
+    private void WriteShape(StringBuilder rtf, Shape shape, Shape? group, string? fallback = null)
     {
         var grouped = group is not null;
         void Property(string name, object value) => rtf.Append(Invariant($@"{{\sp{{\sn {name}}}{{\sv {value}}}}}"));
         rtf.Append(shape.Children.IsEmpty ? @"{\shp{\*\shpinst" : @"{\shpgrp{\*\shpinst");
+
+        // Cerca de 90° o 270° la caja se guarda tumbada (ancho y alto cambiados alrededor del centro), como Word.
+        var (width, height) = (shape.Width.Points, shape.Height.Points);
+        var lying = ((shape.Rotation % 180) + 180) % 180 is >= 45 and < 135;
+        var (dx, dy) = lying ? ((width - height) / 2, (height - width) / 2) : (0, 0);
+        (width, height) = lying ? (height, width) : (width, height);
         if (!grouped)
         {
-            WritePlacement(rtf, shape, Property);
+            WritePlacement(rtf, shape, dx, dy, width, height, Property);
         }
         else
         {
-            Property("relLeft", Twips(shape.X.Points));
-            Property("relTop", Twips(shape.Y.Points));
-            Property("relRight", Twips(shape.X.Points + shape.Width.Points));
-            Property("relBottom", Twips(shape.Y.Points + shape.Height.Points));
+            Property("relLeft", Twips(shape.X.Points + dx));
+            Property("relTop", Twips(shape.Y.Points + dy));
+            Property("relRight", Twips(shape.X.Points + dx + width));
+            Property("relBottom", Twips(shape.Y.Points + dy + height));
+        }
+
+        if (shape.Rotation != 0)
+        {
+            Property("rotation", RtfShapes.Fixed(shape.Rotation));
         }
 
         if (!shape.Children.IsEmpty)
@@ -222,7 +253,16 @@ internal sealed class RtfWriter(Clipping clipping)
         else if (shape.Picture is { } resource)
         {
             Property("shapeType", 75);
-            if (Picture(resource, shape.Width, shape.Height) is { } picture)
+            if (shape.Crop is { } crop)
+            {
+                Property("cropFromLeft", RtfShapes.Fixed(crop.Left));
+                Property("cropFromTop", RtfShapes.Fixed(crop.Top));
+                Property("cropFromRight", RtfShapes.Fixed(crop.Right));
+                Property("cropFromBottom", RtfShapes.Fixed(crop.Bottom));
+            }
+
+            Property("fLine", 0);
+            if (Picture(resource, shape.Width, shape.Height, null) is { } picture)
             {
                 Property("pib", picture);
             }
@@ -236,18 +276,18 @@ internal sealed class RtfWriter(Clipping clipping)
         if (!grouped)
         {
             var text = string.Join('\n', shape.Leaves().SelectMany(l => l.Blocks).Select(b => b.PlainText).Where(t => t.Length > 0));
-            rtf.Append(@"{\shprslt ").Append(Escape(text)).Append('}');
+            rtf.Append(@"{\shprslt ").Append(fallback ?? Escape(text)).Append('}');
         }
 
         rtf.Append('}');
     }
 
     /// <summary>La caja de una forma flotante y sus marcos; una en línea, en el punto del texto donde va.</summary>
-    private static void WritePlacement(StringBuilder rtf, Shape shape, Action<string, object> property)
+    private static void WritePlacement(StringBuilder rtf, Shape shape, double dx, double dy, double width, double height, Action<string, object> property)
     {
         var floating = shape.Floating ?? new FloatingPlacement(AnchorFrame.Column, default(Length), PositionAlignment.None, AnchorFrame.Paragraph, default(Length), PositionAlignment.None, TextWrap.TopAndBottom);
-        var (left, top) = (Twips((floating.OffsetX ?? default).Points), Twips((floating.OffsetY ?? default).Points));
-        rtf.Append(Invariant($@"\shpleft{left}\shptop{top}\shpright{left + Twips(shape.Width.Points)}\shpbottom{top + Twips(shape.Height.Points)}\shpfhdr0"));
+        var (left, top) = (Twips((floating.OffsetX ?? default).Points + dx), Twips((floating.OffsetY ?? default).Points + dy));
+        rtf.Append(Invariant($@"\shpleft{left}\shptop{top}\shpright{left + Twips(width)}\shpbottom{top + Twips(height)}\shpfhdr0"));
         rtf.Append(floating.HorizontalFrame switch
         {
             AnchorFrame.Page => @"\shpbxpage",
@@ -285,13 +325,7 @@ internal sealed class RtfWriter(Clipping clipping)
     /// <summary>Contorno, relleno, línea, flechas, márgenes y texto de una forma suelta.</summary>
     private void WriteLeaf(StringBuilder rtf, Shape shape, Action<string, object> property)
     {
-        static long Bgr(string color)
-        {
-            var value = Convert.FromHexString(color);
-            return value[0] | (value[1] << 8) | (value[2] << 16);
-        }
-
-        property("shapeType", shape.Geometry switch
+        property("shapeType", !shape.Paths.IsEmpty ? 0 : shape.Geometry switch
         {
             ShapeGeometry.RoundedRectangle => 2,
             ShapeGeometry.Ellipse => 3,
@@ -307,15 +341,30 @@ internal sealed class RtfWriter(Clipping clipping)
         });
         property("fFlipH", shape.FlipHorizontal ? 1 : 0);
         property("fFlipV", shape.FlipVertical ? 1 : 0);
-        if (shape.Fill is { Length: 6 } fill)
+        RtfShapes.WritePaths(shape.Paths, property);
+        var filled = true;
+        if (shape.FillPicture is { } texture && Picture(texture, shape.Width, shape.Height, null) is { } blip)
         {
-            property("fillColor", Bgr(fill));
+            property("fillType", shape.FillTiled ? 2 : 3);
+            property("fillBlip", blip);
+        }
+        else if (shape.Gradient is { Stops.Length: >= 2 } gradient)
+        {
+            RtfShapes.WriteGradient(gradient, property);
+        }
+        else if (shape.Fill is { Length: 6 } fill)
+        {
+            property("fillColor", RtfShapes.Bgr(fill));
+        }
+        else
+        {
+            filled = false;
         }
 
-        property("fFilled", shape.Fill is { Length: 6 } ? 1 : 0);
+        property("fFilled", filled ? 1 : 0);
         if (shape.Line is { Length: 6 } line)
         {
-            property("lineColor", Bgr(line));
+            property("lineColor", RtfShapes.Bgr(line));
             property("lineWidth", (long)Math.Round(shape.LineWidth * 12700));
         }
 

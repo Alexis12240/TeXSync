@@ -160,6 +160,9 @@ internal sealed class RtfReader(string rtf)
     private int _scaleX = 100;
     private int _scaleY = 100;
 
+    /// <summary>Recorte de la imagen, en twips de su tamaño original.</summary>
+    private (int Left, int Top, int Right, int Bottom) _crop;
+
     /// <summary>Tablas abiertas, de la de fuera a la más anidada.</summary>
     private readonly List<TableLevel> _tables = [];
 
@@ -522,6 +525,7 @@ internal sealed class RtfReader(string rtf)
         {
             case Destination.Picture:
                 (_pictureType, _pictureWidth, _pictureHeight, _goalWidth, _goalHeight, _scaleX, _scaleY) = (null, 0, 0, 0, 0, 100, 100);
+                _crop = default;
                 _hex.Clear();
                 _binary.Clear();
                 break;
@@ -765,6 +769,18 @@ internal sealed class RtfReader(string rtf)
             case "picscaley":
                 _scaleY = value;
                 break;
+            case "piccropl":
+                _crop.Left = value;
+                break;
+            case "piccropt":
+                _crop.Top = value;
+                break;
+            case "piccropr":
+                _crop.Right = value;
+                break;
+            case "piccropb":
+                _crop.Bottom = value;
+                break;
         }
     }
 
@@ -935,8 +951,12 @@ internal sealed class RtfReader(string rtf)
         // El tamaño en que se muestra va en twips (\picwgoal), con su escala; si falta, el de la imagen a 96 ppp.
         // El de un metarchivo está en centésimas de milímetro.
         var unit = _pictureType is "image/x-emf" or "image/x-wmf" ? 2540.0 : 96.0;
-        var width = Length.FromPoints((_goalWidth > 0 ? _goalWidth / 20.0 : Math.Max(_pictureWidth, 1) / unit * 72) * _scaleX / 100);
-        var height = Length.FromPoints((_goalHeight > 0 ? _goalHeight / 20.0 : Math.Max(_pictureHeight, 1) / unit * 72) * _scaleY / 100);
+        var fullWidth = _goalWidth > 0 ? _goalWidth / 20.0 : Math.Max(_pictureWidth, 1) / unit * 72;
+        var fullHeight = _goalHeight > 0 ? _goalHeight / 20.0 : Math.Max(_pictureHeight, 1) / unit * 72;
+        var crop = new ImageCrop(_crop.Left / 20.0 / fullWidth, _crop.Top / 20.0 / fullHeight, _crop.Right / 20.0 / fullWidth, _crop.Bottom / 20.0 / fullHeight);
+        crop = crop.Left + crop.Right < 1 && crop.Top + crop.Bottom < 1 ? crop : default;
+        var width = Length.FromPoints(fullWidth * (1 - crop.Left - crop.Right) * _scaleX / 100);
+        var height = Length.FromPoints(fullHeight * (1 - crop.Top - crop.Bottom) * _scaleY / 100);
         if (_pictureType == "image/x-wmf")
         {
             bytes = Placeable(bytes, _goalWidth > 0 ? _goalWidth : _pictureWidth * 1440 / 2540, _goalHeight > 0 ? _goalHeight : _pictureHeight * 1440 / 2540);
@@ -949,13 +969,18 @@ internal sealed class RtfReader(string rtf)
             "image/x-wmf" => "wmf",
             _ => "jpg",
         });
-        var image = new Image(id, width, height);
+        var image = new Image(id, width, height, null, crop == default ? null : crop);
         if (_shape is { Outer: null } shape)
         {
-            // La imagen de un marco (pib): una imagen flotante. Los rellenos de imagen no se traen.
-            if (_shapeName.ToString().Trim() == "pib")
+            // La imagen de un marco (pib) o la que rellena una forma (fillBlip).
+            switch (_shapeName.ToString().Trim())
             {
-                shape.Picture = image;
+                case "pib":
+                    shape.Picture = image;
+                    break;
+                case "fillBlip":
+                    shape.FillPicture = id;
+                    break;
             }
         }
         else
@@ -1198,6 +1223,9 @@ internal sealed class RtfReader(string rtf)
         public ImmutableArray<Block> Blocks = [];
         public Image? Picture;
 
+        /// <summary>Recurso con la imagen que la rellena.</summary>
+        public string? FillPicture;
+
         /// <summary>El grupo, o la forma en cuyo texto va; <c>null</c> en el texto del documento.</summary>
         public ShapeReading? Parent;
 
@@ -1216,11 +1244,27 @@ internal sealed class RtfReader(string rtf)
         /// <summary>Va directamente en un grupo, no en el texto de otra forma.</summary>
         public bool Grouped => Parent is { Group: true };
 
+        /// <summary>Un número con 16 bits de fracción: ángulos, posiciones y recortes.</summary>
+        public double Fixed(string name) => (Number(name) ?? 0) / 65536.0;
+
+        /// <summary>Giro en grados en el sentido del reloj, en [0, 360).</summary>
+        public double Rotation => ((Fixed("rotation") % 360) + 360) % 360;
+
         /// <summary>
-        /// Su caja en puntos. La de una forma de un grupo va en las coordenadas del grupo (<c>relLeft</c>... dentro de
-        /// <c>groupLeft</c>...), que aquí se llevan a su tamaño real.
+        /// Su caja en puntos, sin girar. La de una forma girada cerca de 90° o 270° se guarda tumbada: con el ancho y el
+        /// alto cambiados alrededor de su centro.
         /// </summary>
         public (double X, double Y, double Width, double Height) Box()
+        {
+            var (x, y, width, height) = Stored();
+            return Rotation % 180 is >= 45 and < 135 ? (x + ((width - height) / 2), y + ((height - width) / 2), height, width) : (x, y, width, height);
+        }
+
+        /// <summary>
+        /// Su caja en puntos, como está guardada. La de una forma de un grupo va en las coordenadas del grupo (<c>relLeft</c>... dentro de
+        /// <c>groupLeft</c>...), que aquí se llevan a su tamaño real.
+        /// </summary>
+        private (double X, double Y, double Width, double Height) Stored()
         {
             if (!Grouped)
             {
@@ -1336,7 +1380,7 @@ internal sealed class RtfReader(string rtf)
         var (x, y, width, height) = (Length.FromPoints(left), Length.FromPoints(top), Length.FromPoints(w), Length.FromPoints(h));
         if (shape.Grouped)
         {
-            var child = shape.Picture is { } own ? new Shape(width, height, []) { Picture = own.ResourceId, Line = null } : Drawn(shape, width, height);
+            var child = shape.Picture is { } own ? new Shape(width, height, []) { Picture = own.ResourceId, Crop = Cropped(shape), Line = null, Rotation = shape.Rotation } : Drawn(shape, width, height);
             if (child is not null)
             {
                 shape.Parent!.Children.Add(child with { X = x, Y = y });
@@ -1348,12 +1392,23 @@ internal sealed class RtfReader(string rtf)
         var placement = Placement(shape, x, y);
         if (shape.Picture is { } picture)
         {
-            _inlines.Add(picture with { Width = width.Emu > 0 ? width : picture.Width, Height = height.Emu > 0 ? height : picture.Height, Floating = placement });
+            width = width.Emu > 0 ? width : picture.Width;
+            height = height.Emu > 0 ? height : picture.Height;
+            _inlines.Add(shape.Rotation == 0
+                ? picture with { Width = width, Height = height, Crop = Cropped(shape), Floating = placement }
+                : new PreservedInline("r:drawing", string.Empty) { Shape = new Shape(width, height, []) { Picture = picture.ResourceId, Crop = Cropped(shape), Line = null, Rotation = shape.Rotation, Floating = placement } });
         }
         else if (Drawn(shape, width, height) is { } drawn)
         {
             _inlines.Add(new PreservedInline("r:drawing", string.Empty) { Shape = drawn with { Floating = placement } });
         }
+    }
+
+    /// <summary>Recorte de la imagen de un marco; <c>null</c> si se ve entera.</summary>
+    private static ImageCrop? Cropped(ShapeReading shape)
+    {
+        var crop = new ImageCrop(shape.Fixed("cropFromLeft"), shape.Fixed("cropFromTop"), shape.Fixed("cropFromRight"), shape.Fixed("cropFromBottom"));
+        return crop == default ? null : crop;
     }
 
     /// <summary>Dónde flota una forma: sus marcos, su desplazamiento o alineación en cada uno y su ajuste del texto.</summary>
@@ -1405,7 +1460,7 @@ internal sealed class RtfReader(string rtf)
     {
         if (shape.Group)
         {
-            return shape.Children.Count == 0 ? null : new Shape(width, height, []) { Children = [.. shape.Children], Line = null };
+            return shape.Children.Count == 0 ? null : new Shape(width, height, []) { Children = [.. shape.Children], Line = null, Rotation = shape.Rotation };
         }
 
         int? Number(string name) => shape.Number(name);
@@ -1424,13 +1479,22 @@ internal sealed class RtfReader(string rtf)
             20 or 32 => ShapeGeometry.Line,
             _ => ShapeGeometry.Rectangle,
         };
-        var line = geometry == ShapeGeometry.Line;
-        string Color(string name, string fallback) => Number(name) is { } bgr ? $"{bgr & 0xFF:X2}{(bgr >> 8) & 0xFF:X2}{(bgr >> 16) & 0xFF:X2}" : fallback;
+        var paths = RtfShapes.Paths(shape.Property);
+        var line = geometry == ShapeGeometry.Line && paths.IsEmpty;
+        string Color(string name, string fallback) => Number(name) is { } bgr ? RtfShapes.Color(bgr) : fallback;
+        var filled = !line && Flag("fFilled", true);
+        var picture = filled && Number("fillType") is 2 or 3 ? shape.FillPicture : null;
+        var gradient = filled ? RtfShapes.Gradient(shape.Property) : null;
         Length Inset(string name, double inches) => Number(name) is { } emu ? new Length(emu) : Length.FromInches(inches);
         return new Shape(width, height, shape.Blocks)
         {
             Geometry = geometry,
-            Fill = line || !Flag("fFilled", true) ? null : Color("fillColor", "FFFFFF"),
+            Paths = paths,
+            Rotation = shape.Rotation,
+            Fill = !filled || picture is not null ? null : gradient?.Stops[0].Color ?? Color("fillColor", "FFFFFF"),
+            Gradient = gradient,
+            FillPicture = picture,
+            FillTiled = picture is not null && Number("fillType") == 2,
             Line = Flag("fLine", true) ? Color("lineColor", "000000") : null,
             LineWidth = Number("lineWidth") is { } emu ? emu / 12700.0 : 0.75,
             HeadArrow = Number("lineStartArrowhead") is > 0,

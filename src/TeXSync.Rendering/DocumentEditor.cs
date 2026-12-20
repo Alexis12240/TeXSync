@@ -281,17 +281,15 @@ internal sealed partial class DocumentEditor
         }
 
         Size size;
-        try
+        using (var bitmap = Pictures.Decode(bytes))
         {
-            using var bitmap = new Avalonia.Media.Imaging.Bitmap(new MemoryStream(bytes, writable: false));
+            if (bitmap is null)
+            {
+                return false;
+            }
+
             var dpi = bitmap.Dpi.X > 1 ? bitmap.Dpi : new Vector(Units.DipPerInch, Units.DipPerInch);
             size = new Size(bitmap.PixelSize.Width * Units.DipPerInch / dpi.X, bitmap.PixelSize.Height * Units.DipPerInch / dpi.Y);
-        }
-#pragma warning disable CA1031 // Cualquier archivo que no se pueda decodificar no es una imagen insertable.
-        catch (Exception)
-#pragma warning restore CA1031
-        {
-            return false;
         }
 
         var column = Pages.IsEmpty ? 6.5 * Units.DipPerInch : Pages[0].Content.Width;
@@ -900,8 +898,13 @@ internal sealed partial class DocumentEditor
             ? ItemsOf(page).OfType<IDrawn>().Where(i => _alsoSelected.Exists(s => s.Inline == i.Inline && i.Path.AsSpan().SequenceEqual(s.Paragraph.Steps.AsSpan()))).Select(i => i.Box)
             : [];
 
-    /// <summary>Caja de la imagen seleccionada en una página, si está en ella.</summary>
-    public Rect? SelectedImageBox(int page)
+    /// <summary>Caja de la imagen seleccionada en una página, si está en ella (sin el giro que tenga).</summary>
+    public Rect? SelectedImageBox(int page) => SelectedDrawing(page)?.Box;
+
+    /// <summary>Giro de la forma seleccionada en una página, en grados; las asas giran con ella.</summary>
+    public double SelectedImageAngle(int page) => (SelectedDrawing(page) as ShapePrimitive)?.Angle ?? 0;
+
+    private IDrawn? SelectedDrawing(int page)
     {
         if (SelectedImage is not { } selected || page >= Pages.Length)
         {
@@ -909,8 +912,17 @@ internal sealed partial class DocumentEditor
         }
 
         return ItemsOf(page).OfType<IDrawn>()
-            .FirstOrDefault(i => i.Inline == selected.Inline && i.Path.AsSpan().SequenceEqual(selected.Paragraph.Steps.AsSpan()))?.Box;
+            .FirstOrDefault(i => i.Inline == selected.Inline && i.Path.AsSpan().SequenceEqual(selected.Paragraph.Steps.AsSpan()));
     }
+
+    /// <summary>Lo que se dibuja de un elemento de la página: la forma en cuyo texto está el cursor, sin girar.</summary>
+    public Primitive Shown(Primitive item) => item is ShapePrimitive shape && IsWriting(shape) ? shape.Upright() : item;
+
+    /// <summary>El cursor está en el texto de la forma.</summary>
+    private bool IsWriting(ShapePrimitive shape) =>
+        Caret is { } caret && SelectedImage is null && caret.Paragraph.Steps.Length > shape.Path.Length
+        && caret.Paragraph.Steps.AsSpan().StartsWith(shape.Path.AsSpan()) && caret.Paragraph.Steps[shape.Path.Length] == shape.Inline
+        && shape.Lines().Any(l => l.Path.AsSpan().SequenceEqual(caret.Paragraph.Steps.AsSpan()));
 
     public static IEnumerable<(ImageHandle Handle, Rect Box)> Handles(Rect image)
     {
@@ -1253,6 +1265,20 @@ internal sealed partial class DocumentEditor
         var floating = group.Floating!;
         var pieces = group.Children.Select((child, k) =>
         {
+            if (group.Rotation != 0)
+            {
+                // Cada pieza se queda como se veía: gira alrededor del centro del grupo y sobre sí misma.
+                var angle = group.Rotation * Math.PI / 180;
+                var (cx, cy) = (child.X.Emu + (child.Width.Emu / 2.0) - (group.Width.Emu / 2.0), child.Y.Emu + (child.Height.Emu / 2.0) - (group.Height.Emu / 2.0));
+                var (tx, ty) = ((cx * Math.Cos(angle)) - (cy * Math.Sin(angle)), (cx * Math.Sin(angle)) + (cy * Math.Cos(angle)));
+                child = child with
+                {
+                    X = new Length(child.X.Emu + (long)Math.Round(tx - cx)),
+                    Y = new Length(child.Y.Emu + (long)Math.Round(ty - cy)),
+                    Rotation = (child.Rotation + group.Rotation) % 360,
+                };
+            }
+
             var placement = floating with
             {
                 OffsetX = ToLength(placed.Box.X - placed.Frame.X) + child.X,
@@ -1263,7 +1289,7 @@ internal sealed partial class DocumentEditor
             };
 
             // Una imagen vuelve a ser una imagen del documento, que se edita como las demás.
-            return child is { Picture.Length: > 0, Children.IsEmpty: true }
+            return child is { Picture.Length: > 0, Children.IsEmpty: true, Rotation: 0 }
                 ? (Inline)new Image(child.Picture, child.Width, child.Height, placement, child.Crop)
                 : new PreservedInline("r:drawing", string.Empty) { Shape = child with { X = default, Y = default, Floating = placement } };
         }).ToList();
@@ -1363,6 +1389,13 @@ internal sealed partial class DocumentEditor
         }
         else
         {
+            // El tirón, en la dirección de los lados de una forma girada.
+            if (image is ShapePrimitive { Angle: not 0 } turned)
+            {
+                var angle = -turned.Angle * Math.PI / 180;
+                delta = new Vector((delta.X * Math.Cos(angle)) - (delta.Y * Math.Sin(angle)), (delta.X * Math.Sin(angle)) + (delta.Y * Math.Cos(angle)));
+            }
+
             // La esquina opuesta queda fija. Las de una imagen mantienen la proporción, como en Word; las de una
             // forma la cambian libremente (una línea puede no tener alto o ancho).
             var sx = handle is ImageHandle.TopLeft or ImageHandle.BottomLeft ? -1 : 1;
@@ -1380,6 +1413,13 @@ internal sealed partial class DocumentEditor
             }
 
             target = new Rect(sx < 0 ? box.Right - w : box.X, sy < 0 ? box.Bottom - h : box.Y, w, h);
+            if (image is ShapePrimitive { Angle: not 0 } pivot)
+            {
+                // Al girar alrededor de otro centro, la esquina opuesta se movería: se corrige el centro.
+                var shift = target.Center - box.Center;
+                var turn = pivot.Angle * Math.PI / 180;
+                target = target.Translate(new Vector((shift.X * Math.Cos(turn)) - (shift.Y * Math.Sin(turn)), (shift.X * Math.Sin(turn)) + (shift.Y * Math.Cos(turn))) - shift);
+            }
         }
 
         var edited = Sizing(source, ToLength(target.Width), ToLength(target.Height));
@@ -1441,14 +1481,13 @@ internal sealed partial class DocumentEditor
         }
 
         // Primero las asas de la imagen ya seleccionada, que sobresalen de ella.
-        if (SelectedImageBox(page) is { } selected)
+        if (SelectedDrawing(page) is { } selected)
         {
-            foreach (var (handle, box) in Handles(selected))
+            foreach (var (handle, box) in Handles(selected.Box))
             {
-                if (box.Inflate(2).Contains(point))
+                if (box.Inflate(2).Contains(Unturned(selected, point)))
                 {
-                    var image = ItemsOf(page).OfType<IDrawn>().First(i => i.Box == selected);
-                    return (image, handle);
+                    return (selected, handle);
                 }
             }
         }
@@ -1463,23 +1502,25 @@ internal sealed partial class DocumentEditor
         var items = ItemsOf(page);
         var onText = items.OfType<TextPrimitive>().Any(l => l.Bounds.Contains(point));
         // Una línea apenas tiene alto o ancho: se toma también un poco alrededor.
-        var hit = items.OfType<IDrawn>().LastOrDefault(i => i.Box.Inflate(2).Contains(point) && !(onText && i.Floating is { Wrap: TextWrap.BehindText }));
+        var hit = items.OfType<IDrawn>().LastOrDefault(i => i.Box.Inflate(2).Contains(Unturned(i, point)) && !(onText && i.Floating is { Wrap: TextWrap.BehindText }));
         return (hit, ImageHandle.Body);
     }
 
+    private static Point Unturned(IDrawn drawn, Point point) => drawn is ShapePrimitive shape ? shape.Unturned(point) : point;
+
     private TextPosition? HitText(int page, Point point) =>
-        HitLine(page, point) is { } line ? new TextPosition(new BlockPath(line.Path), line.OffsetAt(point.X)) : null;
+        HitLine(page, point) is var (line, x) ? new TextPosition(new BlockPath(line.Path), line.OffsetAt(x)) : null;
 
     /// <summary>Carácter bajo un punto (su desplazamiento), no el hueco más cercano entre dos como <see cref="HitText"/>.</summary>
     private TextPosition? CharAt(int page, Point point)
     {
-        if (HitLine(page, point) is not { } line)
+        if (HitLine(page, point) is not var (line, x))
         {
             return null;
         }
 
-        var offset = line.OffsetAt(point.X);
-        if (offset > line.First && line.XOf(offset) > point.X)
+        var offset = line.OffsetAt(x);
+        if (offset > line.First && line.XOf(offset) > x)
         {
             offset--;
         }
@@ -1487,7 +1528,8 @@ internal sealed partial class DocumentEditor
         return new TextPosition(new BlockPath(line.Path), offset);
     }
 
-    private TextPrimitive? HitLine(int page, Point point)
+    /// <summary>Línea más cercana a un punto y su coordenada horizontal en ella (sin el giro de la forma, si va en una).</summary>
+    private (TextPrimitive Line, double X)? HitLine(int page, Point point)
     {
         if (page < 0 || page >= Pages.Length)
         {
@@ -1495,11 +1537,18 @@ internal sealed partial class DocumentEditor
         }
 
         // Dentro de una forma con texto, sus líneas; fuera, las del cuerpo (no las de las formas).
-        var inside = TextShapeAt(page, point)?.Lines().ToHashSet();
-        return Lines().Where(l => l.Page == page && (inside?.Contains(l.Line) ?? Document.StoryOf(new BlockPath(l.Line.Path)).IsEmpty))
+        var shape = TextShapeAt(page, point);
+        var inside = shape?.Lines().ToHashSet();
+        if (shape is not null && !IsWriting(shape))
+        {
+            point = shape.ToText(point);
+        }
+
+        var found = Lines().Where(l => l.Page == page && (inside?.Contains(l.Line) ?? Document.StoryOf(new BlockPath(l.Line.Path)).IsEmpty))
             .OrderBy(l => (1000 * VerticalDistance(l.Line.Bounds, point.Y)) + HorizontalDistance(l.Line.Box, point.X))
             .Select(l => l.Line)
             .FirstOrDefault();
+        return found is null ? null : (found, point.X);
     }
 
     private static double VerticalDistance(Rect box, double y) => y < box.Top ? box.Top - y : y > box.Bottom ? y - box.Bottom : 0;
@@ -1541,7 +1590,7 @@ internal sealed partial class DocumentEditor
     /// </summary>
     private ShapePrimitive? TextShapeAt(int page, Point point) =>
         ItemsOf(page).OfType<ShapePrimitive>()
-            .LastOrDefault(s => s.Box.Deflate(BorderGrip).Contains(point) && s.Lines().Any());
+            .LastOrDefault(s => s.Box.Deflate(BorderGrip).Contains(IsWriting(s) ? point : s.Unturned(point)) && s.Lines().Any());
 
     /// <summary>Ancho del borde de una forma con texto por el que se agarra para moverla.</summary>
     private const double BorderGrip = 5;

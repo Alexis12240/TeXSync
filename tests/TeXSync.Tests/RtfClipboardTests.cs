@@ -298,7 +298,7 @@ public sealed class RtfClipboardTests
         {
             Headless.Run(() =>
             {
-                using var bitmap = Assert.IsType<Avalonia.Media.Imaging.Bitmap>(TeXSync.Rendering.Metafile.Draw(resource.Bytes.ToArray()));
+                using var bitmap = Assert.IsType<Avalonia.Media.Imaging.Bitmap>(TeXSync.Rendering.GdiPicture.Draw(resource.Bytes.ToArray()));
                 var pixel = new byte[4];
                 CopyCenter(bitmap, pixel);
                 Assert.Equal([0, 0, 0, 255], pixel);

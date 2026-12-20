@@ -973,7 +973,7 @@ internal sealed class PageView : Control
         {
             foreach (var item in page.Decorations)
             {
-                item.Draw(context);
+                (_owner.Editor?.Shown(item) ?? item).Draw(context);
             }
         }
 
@@ -981,7 +981,7 @@ internal sealed class PageView : Control
         {
             foreach (var item in page.Items)
             {
-                item.Draw(context);
+                (_owner.Editor?.Shown(item) ?? item).Draw(context);
             }
         }
 
@@ -1007,10 +1007,15 @@ internal sealed class PageView : Control
 
         if (current.SelectedImageBox(Slot.Index) is { } image)
         {
-            context.DrawRectangle(null, ImageOutline, image);
-            foreach (var (_, handle) in DocumentEditor.Handles(image))
+            var turn = Matrix.CreateTranslation(-image.Center.X, -image.Center.Y) * Matrix.CreateRotation(current.SelectedImageAngle(Slot.Index) * Math.PI / 180)
+                * Matrix.CreateTranslation(image.Center.X, image.Center.Y);
+            using (context.PushTransform(turn))
             {
-                context.DrawRectangle(Brushes.White, ImageOutline, handle);
+                context.DrawRectangle(null, ImageOutline, image);
+                foreach (var (_, handle) in DocumentEditor.Handles(image))
+                {
+                    context.DrawRectangle(Brushes.White, ImageOutline, handle);
+                }
             }
         }
         else if (_owner.Preedit.Length > 0 && current.CaretBox() is (var preeditPage, var at) && preeditPage == Slot.Index)

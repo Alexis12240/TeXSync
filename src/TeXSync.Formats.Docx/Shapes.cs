@@ -268,8 +268,8 @@ internal static class Shapes
         if (shape.Source is not ShapeSource source)
         {
             return shape.Picture is { Length: > 0 } picture
-                ? Drawings.PictureElement(Path.GetFileName(picture), relationship(picture), shape.Crop, x, y, shape.Width, shape.Height)
-                : NewShape(shape, x, y, text);
+                ? Drawings.PictureElement(Path.GetFileName(picture), relationship(picture), shape.Crop, x, y, shape.Width, shape.Height, shape.Rotation)
+                : NewShape(shape, x, y, text, relationship);
         }
 
         var element = XElement.Parse(source.Xml);
@@ -284,10 +284,10 @@ internal static class Shapes
     /// Una forma que no viene de un archivo de Word (pegada desde RTF, por ejemplo): su <c>wps:wsp</c> hecho del modelo,
     /// con su contorno, relleno, línea, flechas, márgenes y alineación del texto, y su cuadro de texto si tiene.
     /// </summary>
-    private static string NewShape(Shape shape, Length x, Length y, string? text)
+    private static string NewShape(Shape shape, Length x, Length y, string? text, Func<string, string> relationship)
     {
         static string Emu(Length length) => length.Emu.ToString(CultureInfo.InvariantCulture);
-        var line = shape.Geometry == ShapeGeometry.Line;
+        var line = shape.Geometry == ShapeGeometry.Line && shape.Paths.IsEmpty;
         var preset = shape.Geometry switch
         {
             ShapeGeometry.RoundedRectangle => "roundRect",
@@ -303,12 +303,13 @@ internal static class Shapes
             _ => "rect",
         };
         var boxed = !shape.Blocks.IsEmpty || text is not null;
-        var flip = (shape.FlipHorizontal ? " flipH=\"1\"" : string.Empty) + (shape.FlipVertical ? " flipV=\"1\"" : string.Empty);
+        var turn = shape.Rotation == 0 ? string.Empty : string.Create(CultureInfo.InvariantCulture, $" rot=\"{(long)Math.Round(shape.Rotation * 60_000)}\"");
+        var flip = turn + (shape.FlipHorizontal ? " flipH=\"1\"" : string.Empty) + (shape.FlipVertical ? " flipV=\"1\"" : string.Empty);
         var xml = new StringBuilder()
             .Append(CultureInfo.InvariantCulture, $"<wps:wsp xmlns:wps=\"{Wps.NamespaceName}\" xmlns:a=\"{A.NamespaceName}\"><wps:cNvSpPr{(boxed && !line ? " txBox=\"1\"" : string.Empty)}/>")
             .Append(CultureInfo.InvariantCulture, $"<wps:spPr><a:xfrm{flip}><a:off x=\"{Emu(x)}\" y=\"{Emu(y)}\"/><a:ext cx=\"{Emu(shape.Width)}\" cy=\"{Emu(shape.Height)}\"/></a:xfrm>")
-            .Append(CultureInfo.InvariantCulture, $"<a:prstGeom prst=\"{preset}\"><a:avLst/></a:prstGeom>")
-            .Append(shape.Fill is { Length: 6 } fill && !line ? $"<a:solidFill><a:srgbClr val=\"{fill}\"/></a:solidFill>" : "<a:noFill/>");
+            .Append(shape.Paths.IsEmpty ? $"<a:prstGeom prst=\"{preset}\"><a:avLst/></a:prstGeom>" : CustomGeometry(shape.Paths))
+            .Append(line ? "<a:noFill/>" : NewFill(shape, relationship));
         if (shape.Line is { Length: 6 } color)
         {
             xml.Append(CultureInfo.InvariantCulture, $"<a:ln w=\"{(long)Math.Round(shape.LineWidth * 12700)}\"><a:solidFill><a:srgbClr val=\"{color}\"/></a:solidFill>")
@@ -338,6 +339,77 @@ internal static class Shapes
         return boxed && !line && text is not null ? ReplaceText(result, Namespaces.None, new Dictionary<int, string> { [0] = text }) : result;
     }
 
+    /// <summary>Relleno nuevo: imagen, degradado, color o ninguno.</summary>
+    private static string NewFill(Shape shape, Func<string, string> relationship)
+    {
+        if (shape.FillPicture is { Length: > 0 } picture)
+        {
+            var mode = shape.FillTiled ? "<a:tile tx=\"0\" ty=\"0\" sx=\"100000\" sy=\"100000\" flip=\"none\" algn=\"tl\"/>" : "<a:stretch><a:fillRect/></a:stretch>";
+            return $"<a:blipFill xmlns:r=\"{WordNames.Relationships}\"><a:blip r:embed=\"{Escape.Attribute(relationship(picture))}\"/>{mode}</a:blipFill>";
+        }
+
+        if (shape.Gradient is { Stops.Length: >= 2 } gradient)
+        {
+            var xml = new StringBuilder("<a:gradFill rotWithShape=\"1\"><a:gsLst>");
+            foreach (var stop in gradient.Stops)
+            {
+                xml.Append(CultureInfo.InvariantCulture, $"<a:gs pos=\"{(long)Math.Round(Math.Clamp(stop.Offset, 0, 1) * 100_000)}\"><a:srgbClr val=\"{stop.Color}\"/></a:gs>");
+            }
+
+            return xml.Append("</a:gsLst>")
+                .Append(gradient.Radial
+                    ? "<a:path path=\"circle\"><a:fillToRect l=\"50000\" t=\"50000\" r=\"50000\" b=\"50000\"/></a:path>"
+                    : string.Create(CultureInfo.InvariantCulture, $"<a:lin ang=\"{(long)Math.Round(Degrees(gradient.Angle) * 60_000)}\" scaled=\"0\"/>"))
+                .Append("</a:gradFill>").ToString();
+        }
+
+        return shape.Fill is { Length: 6 } fill ? $"<a:solidFill><a:srgbClr val=\"{fill}\"/></a:solidFill>" : "<a:noFill/>";
+    }
+
+    /// <summary>Un ángulo en [0, 360).</summary>
+    private static double Degrees(double angle) => ((angle % 360) + 360) % 360;
+
+    /// <summary>Contorno libre como <c>a:custGeom</c>, en un sistema de coordenadas de 100000 × 100000.</summary>
+    private static string CustomGeometry(ImmutableArray<ShapePath> paths)
+    {
+        var xml = new StringBuilder("<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"0\" t=\"0\" r=\"r\" b=\"b\"/><a:pathLst>");
+        void Point(double x, double y) => xml.Append(CultureInfo.InvariantCulture, $"<a:pt x=\"{(long)Math.Round(x * 100_000)}\" y=\"{(long)Math.Round(y * 100_000)}\"/>");
+        foreach (var path in paths)
+        {
+            xml.Append("<a:path w=\"100000\" h=\"100000\"").Append(path.Filled ? string.Empty : " fill=\"none\"").Append(path.Stroked ? ">" : " stroke=\"0\">");
+            foreach (var step in path.Steps)
+            {
+                switch (step.Command)
+                {
+                    case PathCommand.Move:
+                        xml.Append("<a:moveTo>");
+                        Point(step.X, step.Y);
+                        xml.Append("</a:moveTo>");
+                        break;
+                    case PathCommand.Line:
+                        xml.Append("<a:lnTo>");
+                        Point(step.X, step.Y);
+                        xml.Append("</a:lnTo>");
+                        break;
+                    case PathCommand.Curve:
+                        xml.Append("<a:cubicBezTo>");
+                        Point(step.X1, step.Y1);
+                        Point(step.X2, step.Y2);
+                        Point(step.X, step.Y);
+                        xml.Append("</a:cubicBezTo>");
+                        break;
+                    default:
+                        xml.Append("<a:close/>");
+                        break;
+                }
+            }
+
+            xml.Append("</a:path>");
+        }
+
+        return xml.Append("</a:pathLst></a:custGeom>").ToString();
+    }
+
     /// <summary>
     /// Ajusta las relaciones de una forma, una imagen o un grupo (<paramref name="leaves"/>: sus formas sueltas, en
     /// orden) a la parte donde se escribe: cada imagen apunta a su recurso y, si viene de otra parte, se quitan las
@@ -345,7 +417,7 @@ internal static class Shapes
     /// </summary>
     private static void Rebind(XElement element, ImmutableArray<Shape> leaves, Func<string, string> relationship, bool home)
     {
-        XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        XNamespace r = WordNames.Relationships;
         var outside = element.DescendantsAndSelf().Where(e => !e.Ancestors(W + "txbxContent").Any() && e.Name != W + "txbxContent").ToList();
         if (!home)
         {
@@ -362,6 +434,17 @@ internal static class Shapes
                 && parts[i].Element(Pic + "blipFill")?.Element(A + "blip") is { } blip)
             {
                 blip.SetAttributeValue(r + "embed", relationship(picture));
+            }
+            else if (!home && parts[i].Element(Wps + "spPr")?.Element(A + "blipFill")?.Element(A + "blip") is { } filling)
+            {
+                if (leaves[i].FillPicture is { Length: > 0 } fill)
+                {
+                    filling.SetAttributeValue(r + "embed", relationship(fill));
+                }
+                else
+                {
+                    filling.Parent!.ReplaceWith(new XElement(A + "noFill"));
+                }
             }
         }
     }
@@ -398,6 +481,7 @@ internal static class Shapes
     /// <summary>Pone la caja de <paramref name="shape"/> en (x, y) en su <c>a:xfrm</c>; un grupo conserva su <c>a:chOff</c> y <c>a:chExt</c>.</summary>
     private static void Place(XElement transform, Shape shape, Length x, Length y)
     {
+        transform.SetAttributeValue("rot", shape.Rotation == 0 ? null : ((long)Math.Round(shape.Rotation * 60_000)).ToString(CultureInfo.InvariantCulture));
         transform.Elements(A + "off").Remove();
         transform.Elements(A + "ext").Remove();
         transform.AddFirst(
@@ -436,10 +520,20 @@ internal static class Shapes
             var lineIndex = Measures.Integer((string?)lineReference?.Attribute("idx")) ?? 0;
 
             var (blocks, story) = content is null ? ([], null) : text(content.ToString(SaveOptions.DisableFormatting));
+            var paths = ShapeGeometries.Custom(properties?.Element(A + "custGeom"), width, height);
+            var outline = geometry == ShapeGeometry.Line && paths.IsEmpty;
+            var gradient = outline ? null : Gradient(properties?.Element(A + "gradFill"));
+            var filling = outline ? null : properties?.Element(A + "blipFill");
+            var fillPicture = (string?)filling?.Element(A + "blip")?.Attribute(XName.Get("embed", WordNames.Relationships)) is { } embed ? picture(embed) : null;
             var shape = new Shape(width, height, blocks)
             {
                 Geometry = geometry,
-                Fill = geometry == ShapeGeometry.Line ? null : Fill(properties, style),
+                Paths = paths,
+                Rotation = Turn(transform),
+                Fill = outline || fillPicture is not null ? null : Fill(properties, style),
+                Gradient = gradient,
+                FillPicture = fillPicture,
+                FillTiled = fillPicture is not null && filling?.Element(A + "tile") is not null,
                 Line = LineColor(line, lineReference),
                 LineWidth = (Measures.Integer((string?)line?.Attribute("w")) is { } w ? new Length(w)
                     : lineIndex is >= 1 and <= 3 ? new Length(ThemeLineWidths[lineIndex - 1]) : Length.FromPoints(0.75)).Points,
@@ -503,7 +597,7 @@ internal static class Shapes
                 }
             }
 
-            var shape = new Shape(width, height, []) { Children = children.ToImmutable(), Line = null, Fill = null };
+            var shape = new Shape(width, height, []) { Children = children.ToImmutable(), Line = null, Fill = null, Rotation = Turn(transform) };
             return shape with { Source = Source(group, null, shape.TextFingerprint) };
         }
 
@@ -519,12 +613,29 @@ internal static class Shapes
             {
                 Picture = (embed is null ? null : picture(embed)) ?? string.Empty,
                 Crop = crop == default ? null : crop,
+                Rotation = Turn(pic.Element(Pic + "spPr")?.Element(A + "xfrm")),
                 Line = null,
                 Fill = null,
                 Source = Source(pic, null, 0),
             };
 
             static double Fraction(XElement rect, string side) => (Measures.Integer((string?)rect.Attribute(side)) ?? 0) / 100_000d;
+        }
+
+        /// <summary>Giro de un <c>a:xfrm</c>, en grados.</summary>
+        private static double Turn(XElement? transform) => Degrees((Measures.Integer((string?)transform?.Attribute("rot")) ?? 0) / 60_000.0);
+
+        /// <summary>Un <c>a:gradFill</c>: sus colores en orden y su dirección, o del centro hacia fuera (<c>a:path</c>).</summary>
+        private ShapeGradient? Gradient(XElement? fill)
+        {
+            var stops = (fill?.Element(A + "gsLst")?.Elements(A + "gs") ?? [])
+                .Select(gs => (Offset: (Measures.Integer((string?)gs.Attribute("pos")) ?? 0) / 100_000.0, Color: Color(gs.Elements().FirstOrDefault())))
+                .Where(s => s.Color is not null)
+                .OrderBy(s => s.Offset)
+                .Select(s => new GradientStop(s.Offset, s.Color!))
+                .ToImmutableArray();
+            return stops.Length < 2 ? null
+                : new ShapeGradient(stops, (Measures.Integer((string?)fill!.Element(A + "lin")?.Attribute("ang")) ?? 0) / 60_000.0, fill.Element(A + "path") is not null);
         }
 
         private static Length Round(double emu) => new((long)Math.Round(emu));

@@ -7,14 +7,11 @@ using Avalonia.Platform;
 namespace TeXSync.Rendering;
 
 /// <summary>
-/// Convierte un metarchivo de Windows (EMF, EMF+ o WMF) en un mapa de bits con GDI+, el mismo motor con el que los
-/// dibujan los programas de Windows. Skia no los entiende, y en los demás sistemas se ve un marco en su lugar.
+/// Lee con GDI+, el motor con el que los dibujan los programas de Windows, las imágenes que Skia no entiende: metarchivos
+/// (EMF, EMF+ y WMF) y TIFF. Solo en Windows; en los demás sistemas los metarchivos los dibuja <see cref="MetafilePlayer"/>.
 /// </summary>
-internal static partial class Metafile
+internal static partial class GdiPicture
 {
-    /// <summary>Lado mayor del mapa de bits: nítido al ampliar e imprimir, sin gastar memoria de más.</summary>
-    private const int Side = 2000;
-
     private const int Argb32Premultiplied = 0x000E200B;
 
     /// <summary>GDI+ se inicia una vez y dura lo que el proceso.</summary>
@@ -23,10 +20,6 @@ internal static partial class Metafile
         var input = new StartupInput { Version = 1 };
         return GdiplusStartup(out _, in input, 0) == 0;
     });
-
-    public static bool Is(ReadOnlySpan<byte> bytes) =>
-        bytes.StartsWith((ReadOnlySpan<byte>)[0xD7, 0xCD, 0xC6, 0x9A])
-        || (bytes.Length > 44 && bytes.StartsWith((ReadOnlySpan<byte>)[1, 0, 0, 0]) && bytes[40..44].SequenceEqual(" EMF"u8));
 
     /// <summary>El dibujo con fondo transparente, o <c>null</c> si está dañado o no se puede dibujar aquí.</summary>
     public static Bitmap? Draw(byte[] bytes) => OperatingSystem.IsWindows() && Started.Value ? DrawWithGdi(bytes) : null;
@@ -49,7 +42,8 @@ internal static partial class Metafile
                 return null;
             }
 
-            var scale = (double)Side / Math.Max(w, h);
+            // Un dibujo se hace al tamaño que se quiera; una foto, al suyo.
+            var scale = Pictures.IsMetafile(bytes) ? (double)Pictures.Side / Math.Max(w, h) : 1;
             var (width, height) = (Math.Max((int)Math.Round(w * scale), 1), Math.Max((int)Math.Round(h * scale), 1));
             var stride = width * 4;
             unsafe

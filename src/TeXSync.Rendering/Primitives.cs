@@ -167,6 +167,12 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
 {
     public ShapeGeometry Geometry { get; init; }
 
+    /// <summary>Contorno libre, en fracciones de la caja; vacío si es el de <see cref="Geometry"/>.</summary>
+    public ImmutableArray<ShapePath> Paths { get; init; } = [];
+
+    /// <summary>Giro alrededor del centro de la caja, en grados en el sentido del reloj.</summary>
+    public double Angle { get; init; }
+
     public IBrush? Fill { get; init; }
 
     public IPen? Outline { get; init; }
@@ -190,7 +196,30 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
 
     public override FloatingPlacement? Floating => Placement;
 
-    public override Rect Bounds => Box;
+    /// <summary>Lo que ocupa en la página, con su giro: lo que el texto rodea.</summary>
+    public override Rect Bounds => Angle == 0 ? Box : Box.TransformToAABB(Turn(Angle));
+
+    private Matrix Turn(double angle)
+    {
+        var center = Box.Center;
+        return Matrix.CreateTranslation(-center.X, -center.Y) * Matrix.CreateRotation(angle * Math.PI / 180) * Matrix.CreateTranslation(center.X, center.Y);
+    }
+
+    /// <summary>Un punto de la página en las coordenadas de la forma sin girar.</summary>
+    public Point Unturned(Point point) => Angle == 0 ? point : point.Transform(Turn(-Angle));
+
+    /// <summary>
+    /// La forma y las de su grupo sin girar: así se ve mientras se escribe en su texto, como en Word, y así el
+    /// cursor y la selección caen sobre las letras.
+    /// </summary>
+    public ShapePrimitive Upright() => this with { Angle = 0, Items = [.. Items.Select(i => i is ShapePrimitive shape ? shape.Upright() : i)] };
+
+    /// <summary>Un punto de la página en las coordenadas del texto que hay debajo, deshaciendo el giro de la forma y los de su grupo.</summary>
+    public Point ToText(Point point)
+    {
+        var local = Unturned(point);
+        return Items.OfType<ShapePrimitive>().LastOrDefault(s => s.Box.Contains(s.Unturned(local)) && s.Lines().Any())?.ToText(local) ?? local;
+    }
 
     public override Primitive Offset(Vector by) => this with { Items = [.. Items.Select(i => i.Offset(by))], Box = Box.Translate(by), Frame = Frame + by };
 
@@ -217,16 +246,28 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
 
     public override void Draw(DrawingContext context)
     {
-        if (Geometry == ShapeGeometry.Line)
+        using (context.PushTransform(Angle == 0 ? Matrix.Identity : Turn(Angle)))
+        {
+            DrawUpright(context);
+        }
+    }
+
+    private void DrawUpright(DrawingContext context)
+    {
+        if (Geometry == ShapeGeometry.Line && Paths.IsEmpty)
         {
             DrawLine(context);
             return;
         }
 
-        var outline = Contour();
-        if (Fill is not null || Outline is not null)
+        // Los trazados de un contorno libre se rellenan y se trazan por separado.
+        (Geometry Outline, bool Filled, bool Stroked)[] contours = Paths.IsEmpty ? [(Contour(), true, true)] : [.. Paths.Select(p => (Trace(p), p.Filled, p.Stroked))];
+        foreach (var contour in contours)
         {
-            context.DrawGeometry(Fill, null, outline);
+            if (Fill is not null && contour.Filled)
+            {
+                context.DrawGeometry(Fill, null, contour.Outline);
+            }
         }
 
         using (context.PushClip(Box))
@@ -237,10 +278,68 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
             }
         }
 
-        if (Outline is not null)
+        foreach (var contour in contours)
         {
-            context.DrawGeometry(null, Outline, outline);
+            if (Outline is not null && contour.Stroked)
+            {
+                context.DrawGeometry(null, Outline, contour.Outline);
+            }
         }
+    }
+
+    private StreamGeometry Trace(ShapePath path)
+    {
+        var geometry = new StreamGeometry();
+        using var figure = geometry.Open();
+        var open = false;
+        var start = new PathStep(PathCommand.Move);
+        foreach (var step in path.Steps)
+        {
+            if (step.Command == PathCommand.Close)
+            {
+                if (open)
+                {
+                    figure.EndFigure(isClosed: true);
+                    open = false;
+                }
+
+                continue;
+            }
+
+            if (step.Command == PathCommand.Move)
+            {
+                if (open)
+                {
+                    figure.EndFigure(isClosed: false);
+                    open = false;
+                }
+
+                start = step;
+                continue;
+            }
+
+            if (!open)
+            {
+                figure.BeginFigure(At(start.X, start.Y), path.Filled);
+                open = true;
+            }
+
+            if (step.Command == PathCommand.Curve)
+            {
+                figure.CubicBezierTo(At(step.X1, step.Y1), At(step.X2, step.Y2), At(step.X, step.Y));
+            }
+            else
+            {
+                figure.LineTo(At(step.X, step.Y));
+            }
+        }
+
+        if (open)
+        {
+            figure.EndFigure(isClosed: false);
+        }
+
+        return geometry;
     }
 
     /// <summary>Punto de la caja a partir de fracciones de su ancho y alto, con los volteos aplicados.</summary>
@@ -448,7 +547,7 @@ internal sealed record LinePrimitive(Point From, Point To, Border Border) : Prim
 
 /// <summary>
 /// Imagen en su tamaño y posición. <see cref="Bitmap"/> es <c>null</c> si Avalonia no sabe decodificarla
-/// (SVG, o un metarchivo fuera de Windows): se dibuja un marco en su lugar. <see cref="Inline"/> es su índice dentro del párrafo
+/// (SVG, dañada): se dibuja un marco en su lugar. <see cref="Inline"/> es su índice dentro del párrafo
 /// y, si es flotante, <see cref="Frame"/> es el origen del marco desde el que se mide su posición.
 /// </summary>
 internal sealed record ImagePrimitive(Bitmap? Bitmap, Rect Box, Image Source, int Inline, Point Frame = default) : Primitive, IDrawn

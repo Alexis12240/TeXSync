@@ -289,8 +289,9 @@ internal static class Drawings
     /// <c>pic:pic</c> de una imagen en (<paramref name="x"/>, <paramref name="y"/>) con su recorte (<c>a:srcRect</c>).
     /// Declara sus propios espacios de nombres.
     /// </summary>
-    public static string PictureElement(string name, string relationshipId, ImageCrop? crop, Length x, Length y, Length width, Length height)
+    public static string PictureElement(string name, string relationshipId, ImageCrop? crop, Length x, Length y, Length width, Length height, double rotation = 0)
     {
+        var turn = rotation == 0 ? string.Empty : string.Create(CultureInfo.InvariantCulture, $" rot=\"{(long)Math.Round(rotation * 60_000)}\"");
         static string Emu(Length length) => length.Emu.ToString(CultureInfo.InvariantCulture);
         static string Part(double fraction) => ((long)Math.Round(fraction * 100_000)).ToString(CultureInfo.InvariantCulture);
         var source = crop is { } c ? $"<a:srcRect l=\"{Part(c.Left)}\" t=\"{Part(c.Top)}\" r=\"{Part(c.Right)}\" b=\"{Part(c.Bottom)}\"/>" : string.Empty;
@@ -298,7 +299,7 @@ internal static class Drawings
             $"<pic:pic xmlns:pic=\"{Picture}\" xmlns:a=\"{DrawingMain}\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
             $"<pic:nvPicPr><pic:cNvPr id=\"0\" name=\"{Escape.Attribute(name)}\"/><pic:cNvPicPr/></pic:nvPicPr>" +
             $"<pic:blipFill><a:blip r:embed=\"{Escape.Attribute(relationshipId)}\"/>{source}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
-            $"<pic:spPr><a:xfrm><a:off x=\"{Emu(x)}\" y=\"{Emu(y)}\"/><a:ext cx=\"{Emu(width)}\" cy=\"{Emu(height)}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>" +
+            $"<pic:spPr><a:xfrm{turn}><a:off x=\"{Emu(x)}\" y=\"{Emu(y)}\"/><a:ext cx=\"{Emu(width)}\" cy=\"{Emu(height)}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>" +
             "</pic:pic>";
     }
 

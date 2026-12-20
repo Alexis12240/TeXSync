@@ -39,6 +39,12 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
 {
     public ShapeGeometry Geometry { get; init; }
 
+    /// <summary>Contorno libre (<c>a:custGeom</c>), que sustituye a <see cref="Geometry"/>; vacío si es una predefinida.</summary>
+    public ImmutableArray<ShapePath> Paths { get; init; } = [];
+
+    /// <summary>Giro alrededor del centro de su caja, en grados en el sentido del reloj. La caja es la de sin girar.</summary>
+    public double Rotation { get; init; }
+
     /// <summary>Colocación si flota; <c>null</c> si va en línea con el texto o dentro de un grupo.</summary>
     public FloatingPlacement? Floating { get; init; }
 
@@ -63,8 +69,17 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
     /// <summary>Recorte de la imagen de <see cref="Picture"/>; <c>null</c> si se muestra entera.</summary>
     public ImageCrop? Crop { get; init; }
 
-    /// <summary>Color de relleno; <c>null</c> = sin relleno.</summary>
+    /// <summary>Color de relleno; <c>null</c> = sin relleno. Con <see cref="Gradient"/>, su primer color.</summary>
     public string? Fill { get; init; }
+
+    /// <summary>Relleno degradado; <c>null</c> si es de un color.</summary>
+    public ShapeGradient? Gradient { get; init; }
+
+    /// <summary>Recurso con la imagen que rellena la forma; <c>null</c> si no es un relleno de imagen.</summary>
+    public string? FillPicture { get; init; }
+
+    /// <summary>La imagen de <see cref="FillPicture"/> se repite a su tamaño en vez de estirarse a toda la caja.</summary>
+    public bool FillTiled { get; init; }
 
     /// <summary>Color del contorno; <c>null</c> = sin contorno.</summary>
     public string? Line { get; init; }

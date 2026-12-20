@@ -33,9 +33,10 @@ public static class RtfClipboard
     /// Escribe un trozo como RTF de 7 bits, para pegarlo con formato en los programas que no leen HTML: títulos, listas,
     /// formato de letra y de párrafo resueltos, tablas (también anidadas), imágenes PNG, JPEG, EMF y WMF, y formas.
     /// </summary>
-    public static string Write(Clipping clipping)
+    /// <param name="png">Convierte a PNG las imágenes que RTF no tiene (GIF, BMP, TIFF); <c>null</c> si no puede con una. Sin él, no van.</param>
+    public static string Write(Clipping clipping, Func<Resource, byte[]?>? png = null)
     {
         ArgumentNullException.ThrowIfNull(clipping);
-        return new RtfWriter(clipping).Write();
+        return new RtfWriter(clipping, png).Write();
     }
 }

@@ -375,6 +375,7 @@ public static partial class Editing
                 Blocks = [.. shape.Blocks.Select(MapBlock)],
                 Children = [.. shape.Children.Select(MapShape)],
                 Picture = shape.Picture is { Length: > 0 } picture ? Picture(picture) : shape.Picture,
+                FillPicture = shape.FillPicture is { Length: > 0 } fill ? Picture(fill) : null,
             };
             keep = outer;
             return shape;

@@ -101,7 +101,7 @@ internal static class Vml
             return;
         }
 
-        var (tag, geometry) = shape.Geometry switch
+        var (tag, geometry) = !shape.Paths.IsEmpty ? ("v:shape", $" coordsize=\"21600,21600\" path=\"{Path(shape.Paths)}\"") : shape.Geometry switch
         {
             ShapeGeometry.Rectangle => ("v:rect", string.Empty),
             ShapeGeometry.RoundedRectangle => ("v:roundrect", " arcsize=\"10923f\""),
@@ -115,7 +115,7 @@ internal static class Vml
             _ => string.Empty,
         };
         xml.Append(CultureInfo.InvariantCulture, $"<{tag} style=\"{style}{anchor}\"{geometry}")
-            .Append(shape.Fill is { } fill && shape.Geometry != ShapeGeometry.Line ? $" fillcolor=\"#{fill}\"" : " filled=\"f\"")
+            .Append(shape.Fill is { } fill && (shape.Geometry != ShapeGeometry.Line || !shape.Paths.IsEmpty) ? $" fillcolor=\"#{fill}\"" : " filled=\"f\"")
             .Append(shape.Line is { } line
                 ? string.Create(CultureInfo.InvariantCulture, $" strokecolor=\"#{line}\" strokeweight=\"{shape.LineWidth:0.##}pt\"")
                 : " stroked=\"f\"")
@@ -146,13 +146,38 @@ internal static class Vml
     private static IEnumerable<XElement> Parts(XElement group) =>
         group.Elements().Where(e => e.Name == Wps + "wsp" || e.Name == Pic + "pic" || (e.Name == Wpg + "grpSp" && Parts(e).Any()));
 
+    /// <summary>Volteos y giro.</summary>
     private static string Flip(Shape shape) => (shape.FlipHorizontal, shape.FlipVertical) switch
     {
         (true, true) => "flip:x y;",
         (true, false) => "flip:x;",
         (false, true) => "flip:y;",
         _ => string.Empty,
-    };
+    } + (shape.Rotation == 0 ? string.Empty : string.Create(CultureInfo.InvariantCulture, $"rotation:{shape.Rotation:0.####};"));
+
+    /// <summary>Contorno libre en el sistema de coordenadas de 21600 × 21600 de VML.</summary>
+    private static string Path(IEnumerable<ShapePath> paths)
+    {
+        var path = new StringBuilder();
+        static string At(double x, double y) => string.Create(CultureInfo.InvariantCulture, $"{Math.Round(x * 21600)},{Math.Round(y * 21600)}");
+        foreach (var part in paths)
+        {
+            foreach (var step in part.Steps)
+            {
+                path.Append(step.Command switch
+                {
+                    PathCommand.Move => "m" + At(step.X, step.Y),
+                    PathCommand.Line => "l" + At(step.X, step.Y),
+                    PathCommand.Curve => $"c{At(step.X1, step.Y1)},{At(step.X2, step.Y2)},{At(step.X, step.Y)}",
+                    _ => "x",
+                });
+            }
+
+            path.Append(part.Filled ? string.Empty : "nf").Append(part.Stroked ? string.Empty : "ns").Append('e');
+        }
+
+        return path.ToString();
+    }
 
     /// <summary>Contorno en el sistema de coordenadas de 21600 × 21600 de VML.</summary>
     private static string Path(ShapeGeometry geometry) => geometry switch
