@@ -96,6 +96,13 @@ internal static class MathSymbols
         ["⟦"] = "\\llbracket", ["⟧"] = "\\rrbracket", [""] = ".",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
+    /// <summary>Otros nombres de los delimitadores (los de amsmath y los de las llaves), que solo se leen.</summary>
+    public static readonly FrozenDictionary<string, string> DelimiterNames = new Dictionary<string, string>
+    {
+        ["lVert"] = "‖", ["rVert"] = "‖", ["lvert"] = "|", ["rvert"] = "|", ["vert"] = "|", ["Vert"] = "‖", ["lbrace"] = "{", ["rbrace"] = "}",
+        ["lbrack"] = "[", ["rbrack"] = "]", ["lgroup"] = "(", ["rgroup"] = ")", ["ulcorner"] = "⌜", ["urcorner"] = "⌝", ["llcorner"] = "⌞", ["lrcorner"] = "⌟",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
     private static FrozenDictionary<string, string> BuildReverse()
     {
         var reverse = new Dictionary<string, string>(StringComparer.Ordinal);

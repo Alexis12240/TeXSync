@@ -10,6 +10,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Función | Estado | Nota |
 | --- | --- | --- |
 | Abrir y guardar `.docx` sin perder nada | ✅ | Lo que no se edita se conserva byte a byte. |
+| Abrir y guardar `.tex`, y pasar de Word a LaTeX y al revés | 🟡 | Al guardar solo cambia lo editado. Al pasar a Word, notas, citas y vínculos quedan como texto. |
 | Documento nuevo en blanco (Archivo › Nuevo) | ✅ | Ctrl+N; Carta o A4 según la región, con los estilos de Word. Se abre al iniciar sin archivo. |
 | Páginas, márgenes, secciones, orientación y tamaño | ✅ | |
 | Estilos, listas, tabulaciones, sangrías e interlineado | ✅ | |

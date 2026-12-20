@@ -79,6 +79,11 @@ public sealed class EquationTests
     [InlineData("\\underbrace{a+b}_{\\text{suma}}", "\\underbrace{a+b}_{\\text{suma}}")]
     [InlineData("\\binom{n}{k}", "\\left( \\genfrac{}{}{0pt}{}{n}{k} \\right)")]
     [InlineData("\\alpha\\beta\\gamma", "\\alpha\\beta\\gamma")]
+    [InlineData("\\left\\lVert x \\right\\rVert \\le 1", "\\|x\\|\\le1")]
+    [InlineData("\\lvert x\\rvert", "|x|")]
+    [InlineData("\\left\\lbrace x \\right\\rbrace", "\\{x\\}")]
+    [InlineData("\\operatorname*{arg\\,min}_{u} f", "\\underset u{\\mathrm{arg\\,min}}{f}")]
+    [InlineData("\\operatorname{arg\\,min} f", "\\mathrm{arg\\,min}{f}")]
     [InlineData("\\foo{x}", "\\backslash foox")]
     public void Edited_equations_are_written_as_valid_omml_and_read_back(string latex, string expected)
     {

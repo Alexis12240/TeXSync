@@ -142,6 +142,26 @@ public sealed class RenderingTests
     }
 
     [Fact]
+    public void Display_equations_inside_a_justified_paragraph_take_their_own_line()
+    {
+        var document = new Document([
+            new Paragraph(null, [new TextRun("Sea x. Entonces"), new Equation("a = b", Display: true), new TextRun("de donde sale."), new Equation("c = d", Display: true)])
+            {
+                Alignment = ParagraphAlignment.Justify,
+                Format = new ParagraphFormat { FirstLineIndent = 20 },
+            },
+        ]);
+
+        var lines = Assert.Single(PageLayout.Paginate(document)).Items.OfType<TextPrimitive>().ToList();
+
+        Assert.Equal(4, lines.Count); // Texto, ecuación, texto y ecuación: sin línea vacía al final.
+        Assert.True(lines[0].Bounds.Width < lines[0].BoxWidth / 2); // La línea de antes no se estira.
+        Assert.Equal((0, 15), (lines[0].First, lines[0].Last));
+        Assert.Equal((15, 29), (lines[2].First, lines[2].Last)); // Los cortes no cuentan como texto del documento.
+        Assert.Equal(20, lines[2].OffsetAt(lines[2].XOf(20)));
+    }
+
+    [Fact]
     public void Formulas_ratex_rejects_are_shown_as_their_latex()
     {
         var page = Assert.Single(PageLayout.Paginate(new Document([new Paragraph(null, [new Equation("\\frac{a")])])));

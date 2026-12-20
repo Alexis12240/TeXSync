@@ -153,7 +153,7 @@
                   ToolTip.Tip="Volver al 100 %" />
         </StackPanel>
         <TextBlock x:Name="Status" FontSize="12" Foreground="{DynamicResource HeaderTextBrush}" VerticalAlignment="Center"
-                   Text="Abre un documento de Word para verlo y editarlo." />
+                   Text="Abre un documento de Word o LaTeX para verlo y editarlo." />
       </DockPanel>
     </Border>
 
@@ -170,7 +170,7 @@
                     <TextBlock Classes="label" Text="Nuevo" />
                   </StackPanel>
                 </Button>
-                <Button x:Name="OpenButton" Classes="ribbon large" ToolTip.Tip="Abrir un documento de Word (Ctrl+O)">
+                <Button x:Name="OpenButton" Classes="ribbon large" ToolTip.Tip="Abrir un documento de Word o LaTeX (Ctrl+O)">
                   <StackPanel Spacing="2">
                     <TextBlock Classes="bigIcon" Text="&#xe2c8;" />
                     <TextBlock Classes="label" Text="Abrir" />

@@ -2,7 +2,10 @@ using TeXSync.Model;
 
 namespace TeXSync.Formats.Docx;
 
-/// <summary>Entrada y salida de Word (.docx). Todo lo que no se edita se conserva byte a byte.</summary>
+/// <summary>
+/// Entrada y salida de Word (.docx). Todo lo que no se edita se conserva byte a byte; un documento de otro formato se
+/// guarda como uno nuevo.
+/// </summary>
 public static class DocxFile
 {
     public static Document Load(string path) => DocxReader.Import(File.ReadAllBytes(path));

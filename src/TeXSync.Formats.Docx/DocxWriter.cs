@@ -50,7 +50,9 @@ internal sealed partial class DocxWriter
     {
         if (document.Source is not DocxSource source)
         {
-            throw new NotSupportedException("Crear un .docx desde cero llega con las vistas bidireccionales; este documento no viene de un .docx.");
+            // De otro formato: su contenido pasa a un documento nuevo de Word.
+            document = DocxFile.New(document.Page ?? PageSetup.Default, document.Styles.DefaultParagraph.Language ?? "es-ES").Receive(document);
+            source = (DocxSource)document.Source!;
         }
 
         if (IsUntouched(document, source) && !Stories.AnyChanged(document))

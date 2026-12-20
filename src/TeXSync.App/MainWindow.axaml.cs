@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -22,7 +23,6 @@ namespace TeXSync.App;
 /// </summary>
 public sealed partial class MainWindow : Window
 {
-    private static readonly FilePickerFileType WordFiles = new("Documento de Word") { Patterns = ["*.docx"] };
     private static readonly FilePickerFileType ImageFiles = new("Imagen") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.tif", "*.tiff"] };
 
     private static readonly double[] Sizes = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
@@ -333,6 +333,12 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        OpenWindow().Show(document, null, title);
+    }
+
+    /// <summary>Otra ventana un poco desplazada, para que se vea encima de esta.</summary>
+    private MainWindow OpenWindow()
+    {
         var window = new MainWindow
         {
             WindowStartupLocation = WindowStartupLocation.Manual,
@@ -340,17 +346,17 @@ public sealed partial class MainWindow : Window
             Width = Width,
             Height = Height,
         };
-        window.Show(document, null, title);
         window.Show();
         window.Activate();
+        return window;
     }
 
     private async void OnOpen(object? sender, RoutedEventArgs e)
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Abrir documento de Word",
-            FileTypeFilter = [WordFiles],
+            Title = "Abrir documento",
+            FileTypeFilter = DocumentFile.OpenTypes,
         });
         if (files.Count == 0)
         {
@@ -361,15 +367,15 @@ public sealed partial class MainWindow : Window
         {
             if (files[0].TryGetLocalPath() is { } path)
             {
-                Show(DocxFile.Load(path), path);
+                Show(DocumentFile.Load(path), path);
             }
             else
             {
                 await using var stream = await files[0].OpenReadAsync();
-                Show(DocxFile.Load(stream), null, files[0].Name);
+                Show(DocumentFile.Load(stream, files[0].Name), null, files[0].Name);
             }
         }
-        catch (Exception exception) when (exception is InvalidDataException or System.Xml.XmlException or IOException)
+        catch (Exception exception) when (exception is InvalidDataException or System.Xml.XmlException or IOException or UnauthorizedAccessException)
         {
             Status.Text = $"No se pudo abrir: {exception.Message}";
         }
@@ -380,9 +386,9 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            Show(DocxFile.Load(path), path);
+            Show(DocumentFile.Load(path), path);
         }
-        catch (Exception exception) when (exception is InvalidDataException or System.Xml.XmlException or IOException)
+        catch (Exception exception) when (exception is InvalidDataException or System.Xml.XmlException or IOException or UnauthorizedAccessException)
         {
             Status.Text = $"No se pudo abrir: {exception.Message}";
         }
@@ -404,8 +410,7 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            DocxFile.Save(document, _path);
-            MarkSaved(document);
+            MarkSaved(document, DocumentFile.Save(document, _path));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -421,41 +426,78 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        var format = DocumentFile.FormatOf(_name);
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Guardar como",
-            DefaultExtension = "docx",
-            SuggestedFileName = _name,
-            FileTypeChoices = [WordFiles],
+            DefaultExtension = format[1..],
+            SuggestedFileName = Path.GetFileNameWithoutExtension(_name),
+            FileTypeChoices = DocumentFile.SaveTypes(format),
         });
         if (file is null)
         {
             return;
         }
 
-        if (file.TryGetLocalPath() is { } path)
+        try
         {
-            _path = path;
-            _name = Path.GetFileName(path);
-            Save();
-            return;
-        }
+            var path = file.TryGetLocalPath();
+            if (path is not null && DocumentFile.FormatOf(path) != format)
+            {
+                Convert(document, path);
+                return;
+            }
 
-        await using var stream = await file.OpenWriteAsync();
-        DocxFile.Save(document, stream);
-        _name = file.Name;
-        MarkSaved(document);
+            if (path is not null)
+            {
+                var warnings = DocumentFile.Save(document, path);
+                (_path, _name) = (path, Path.GetFileName(path));
+                MarkSaved(document, warnings);
+                return;
+            }
+
+            await using var stream = await file.OpenWriteAsync();
+            var notes = DocumentFile.Save(document, stream, file.Name);
+            if (DocumentFile.FormatOf(file.Name) == format)
+            {
+                _name = file.Name;
+                MarkSaved(document, notes);
+            }
+            else
+            {
+                Status.Text = SavedText(file.Name, notes);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Status.Text = $"No se pudo guardar: {exception.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Guarda una copia en otro formato y la abre tal como quedó. Va en otra ventana, porque el original puede tener cosas
+    /// que el otro formato no tiene; si el documento aún no tenía archivo, en esta.
+    /// </summary>
+    private void Convert(Document document, string path)
+    {
+        var warnings = DocumentFile.Save(document, path);
+        var window = _path is null ? this : OpenWindow();
+        window.Show(DocumentFile.Load(path), path);
+        window.Status.Text = SavedText(window._name, warnings);
     }
 
     private void CountWords() => _words = Pages.Document?.Blocks.Sum(b =>
         b.PlainText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length) ?? 0;
 
-    private void MarkSaved(Document document)
+    private void MarkSaved(Document document, ImmutableArray<string> warnings)
     {
         _saved = document;
         ShowStatus();
-        Status.Text = $"Guardado: {_name}";
+        Status.Text = SavedText(_name, warnings);
     }
+
+    private static string SavedText(string name, ImmutableArray<string> warnings) =>
+        warnings.IsEmpty ? $"Guardado: {name}" : $"Guardado: {name}   ·   Avisos: {string.Join("; ", warnings)}";
 
     private async void OnInsertImage(object? sender, RoutedEventArgs e)
     {

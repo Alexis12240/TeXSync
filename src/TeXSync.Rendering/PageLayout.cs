@@ -1133,6 +1133,12 @@ internal sealed class PageLayout
         private readonly List<int> _pageBreaks = [];
         private readonly List<ValueSpan<TextRunProperties>> _spans = [];
         private readonly List<InlineObject> _objects = [];
+
+        /// <summary>Saltos de línea del texto acumulado que no están en el documento: los que aíslan una ecuación de bloque.</summary>
+        private readonly List<int> _breaks = [];
+
+        /// <summary>Lo último añadido es una ecuación de bloque: lo que siga empieza en otra línea.</summary>
+        private bool _afterDisplay;
         private readonly double _size = Units.FromPoints(style.FontSize);
         private readonly IBrush _foreground = Units.Brush(style.Color) ?? Brushes.Black;
         private readonly FontFamily _family = new(style.FontFamily ?? DefaultFont);
@@ -1174,9 +1180,24 @@ internal sealed class PageLayout
                 return;
             }
 
+            if (_text.Length > 0 && _text[^1] != '\n')
+            {
+                Break();
+            }
+
             var air = _size * 0.3;
-            var line = new Size(Math.Max(size.Width, _body - _first - 1), size.Height + (2 * air));
+            var indent = _text.Length == 0 ? _first : 0;
+            var line = new Size(Math.Max(size.Width, _body - indent - 1), size.Height + (2 * air));
             AppendObject(0, line, box => new EquationPrimitive(formula, box, _size, Math.Max((box.Width - size.Width) / 2, 0), air, inline), ascent + air);
+            _afterDisplay = true;
+        }
+
+        /// <summary>Corta la línea: así la de antes de una ecuación de bloque no se estira al justificar.</summary>
+        private void Break()
+        {
+            _breaks.Add(_text.Length);
+            _text.Append('\n');
+            _afterDisplay = false;
         }
 
         /// <summary>Número o viñeta de lista ya maquetado; va delante de la primera línea, fuera del texto.</summary>
@@ -1223,6 +1244,11 @@ internal sealed class PageLayout
         /// <summary>Añade un objeto que ocupa <paramref name="length"/> caracteres del párrafo y se dibuja con <paramref name="draw"/>.</summary>
         public void AppendObject(int length, Size size, Func<Rect, Primitive> draw, double? ascent = null)
         {
+            if (_afterDisplay)
+            {
+                Break();
+            }
+
             _objects.Add(new InlineObject(_text.Length, length, size, ascent ?? size.Height, draw));
             _text.Append(ObjectMark);
         }
@@ -1234,6 +1260,12 @@ internal sealed class PageLayout
                 return;
             }
 
+            if (_afterDisplay && text[0] is not ('\n' or '\f' or '\v'))
+            {
+                Break();
+            }
+
+            _afterDisplay = false;
             var bold = style.Bold || format.Bold;
             var italic = style.Italic || format.Italic || kind == "preserved";
             var (brush, decorations) = kind switch
@@ -1274,7 +1306,7 @@ internal sealed class PageLayout
         public void Flush(List<Chunk> chunks)
         {
             var text = _text.ToString();
-            ImmutableArray<(int Position, int Length)> objects = [.. _objects.Select(o => (o.Position, o.Length))];
+            ImmutableArray<(int Position, int Length)> objects = [.. _objects.Select(o => (o.Position, o.Length)).Concat(_breaks.Select(b => (b, 0))).OrderBy(o => o.Item1)];
             if (Band is null && Hyphenation is null && _first == 0 && _label is null)
             {
                 foreach (var line in Layout(text, 0, _body, _left).TextLines)

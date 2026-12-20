@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text;
 using TeXSync.Model;
 
 namespace TeXSync.Formats.Latex;
@@ -60,12 +61,23 @@ public static class LatexFile
             File.WriteAllBytes(target, figure.Bytes.ToArray());
         }
 
-        var utf8 = new System.Text.UTF8Encoding(false);
-        var encoding = source?.Encoding ?? utf8;
-        encoding = encoding.CodePage == System.Text.Encoding.Latin1.CodePage && export.Tex.Any(c => c > '\u00FF') ? utf8 : encoding;
         var temporary = path + ".tmp"; // Se mueve al final, para no dejar un archivo a medias.
-        File.WriteAllText(temporary, export.Tex, encoding);
+        File.WriteAllText(temporary, export.Tex, EncodingOf(source, export.Tex));
         File.Move(temporary, path, overwrite: true);
         return export.Warnings;
     }
+
+    /// <summary>Guarda solo el <c>.tex</c>, donde no hay una carpeta para sus imágenes. Devuelve los avisos.</summary>
+    public static ImmutableArray<string> Save(Document document, Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        var export = Export(document);
+        using var writer = new StreamWriter(output, EncodingOf(document.Source as LatexSource, export.Tex), leaveOpen: true);
+        writer.Write(export.Tex);
+        return export.Figures.IsEmpty ? export.Warnings : export.Warnings.Add($"{export.Figures.Length} imágenes no se guardaron: aquí solo cabe el .tex");
+    }
+
+    /// <summary>La codificación del archivo original, o UTF-8 si es nuevo o su texto ya no cabe en Latin-1.</summary>
+    private static Encoding EncodingOf(LatexSource? source, string tex) =>
+        source is null || (source.Encoding.CodePage == Encoding.Latin1.CodePage && tex.Any(c => c > '\u00FF')) ? new UTF8Encoding(false) : source.Encoding;
 }

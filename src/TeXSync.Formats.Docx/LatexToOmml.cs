@@ -377,11 +377,12 @@ internal sealed class LatexToOmml
                 return [.. negated, Run("̸")];
             case "backslash":
                 return [Run("\\")];
-            case "lbrace":
-                return [Run("{")];
-            case "rbrace":
-                return [Run("}")];
             case "operatorname":
+                if (Peek() == '*')
+                {
+                    _position++; // Con límites debajo: aquí siempre van debajo.
+                }
+
                 return [FunctionFrom(RawArgument())];
         }
 
@@ -410,6 +411,11 @@ internal sealed class LatexToOmml
         if (MathSymbols.Functions.Contains(name))
         {
             return [FunctionFrom(name)];
+        }
+
+        if (MathSymbols.DelimiterNames.TryGetValue(name, out var delimiter))
+        {
+            return [Run(delimiter)];
         }
 
         if (MathSymbols.ToChar.TryGetValue(name, out var character))
@@ -575,7 +581,7 @@ internal sealed class LatexToOmml
             var name = CommandName();
             var latex = "\\" + name;
             return MathSymbols.Delimiters.FirstOrDefault(d => d.Value == latex).Key
-                ?? (MathSymbols.ToChar.TryGetValue(name, out var c) ? c : string.Empty);
+                ?? MathSymbols.DelimiterNames.GetValueOrDefault(name) ?? MathSymbols.ToChar.GetValueOrDefault(name, string.Empty);
         }
 
         if (_position >= _text.Length)
@@ -713,7 +719,8 @@ internal sealed class LatexToOmml
             var c = _text[_position];
             if (c == '\\' && _position + 1 < _text.Length && !char.IsLetter(_text[_position + 1]))
             {
-                builder.Append(_text[++_position]);
+                // Los espacios finos (\, \: \;) son espacio; \! no ocupa; lo demás es el carácter escapado.
+                builder.Append(_text[++_position] switch { ',' => "\u2009", ':' or ';' => " ", '!' => string.Empty, var escaped => escaped.ToString() });
                 continue;
             }
 

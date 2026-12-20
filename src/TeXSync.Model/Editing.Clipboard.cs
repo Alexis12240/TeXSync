@@ -162,6 +162,35 @@ public static partial class Editing
     }
 
     /// <summary>
+    /// Pasa todo el contenido de un documento de otro formato a uno en blanco de este: cuerpo, encabezados y pies, con las
+    /// reglas de <see cref="Paste"/> (los estilos que ya existen aquí toman su aspecto de aquí; lo que solo entiende el
+    /// otro formato se queda en su texto). La página es la del documento en blanco.
+    /// </summary>
+    public static Document Receive(this Document blank, Document content)
+    {
+        Clipping From(ImmutableArray<Block> blocks) => new(blocks) { Styles = content.Styles, Resources = content.Resources, Source = content.Source };
+
+        var (document, body) = Adopt(blank, From(content.Blocks));
+        var headers = HeaderSet.Empty with { TitlePage = content.Headers.TitlePage };
+        foreach (var slot in Enum.GetValues<HeaderSlot>())
+        {
+            if (content.Headers[slot] is { } story)
+            {
+                (document, var blocks) = Adopt(document, From(story.Blocks));
+                headers = headers.With(slot, new HeaderFooter(blocks));
+            }
+        }
+
+        return document with
+        {
+            Blocks = body is [.., Paragraph] ? body : body.Add(new Paragraph(null, [])), // Tras una tabla final hace falta un párrafo.
+            Headers = headers,
+            EvenAndOddHeaders = content.EvenAndOddHeaders,
+            Hyphenation = content.Hyphenation,
+        };
+    }
+
+    /// <summary>
     /// Pone el contenido de las celdas de <paramref name="cells"/> en las de la tabla desde la fila
     /// <paramref name="row"/> y la columna <paramref name="column"/> de su rejilla, con su sombreado y su alineación;
     /// la tabla conserva su estructura y sus bordes. Si faltan filas se añaden al final; lo que pasa del borde derecho
