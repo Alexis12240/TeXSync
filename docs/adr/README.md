@@ -11,6 +11,7 @@ Registra aquí las decisiones sobre fronteras entre módulos, formatos de almace
 | [0023](ADR-0023-secciones-encabezados-y-pies.md) | Vigente | Secciones en la marca de párrafo, encabezados y pies de solo lectura y campos de página calculados al maquetar. |
 | [0024](ADR-0024-ecuaciones-latex-y-ratex.md) | Vigente | Ecuaciones guardadas en LaTeX, traducidas de y hacia OMML en Word y dibujadas con RaTeX en `TeXSync.Rendering`. |
 | [0025](ADR-0025-formatos-office-y-latex.md) | Propuesta | Excel, PowerPoint y LaTeX sobre el modelo, con un módulo OOXML compartido (`Formats.OpenXml`) y raíces `Presentation` y `Workbook`. |
+| [0026](ADR-0026-portapapeles-con-formato.md) | Vigente | Copiar y pegar con formato: `Clipping` en el modelo, formato en proceso entre ventanas y HTML del portapapeles en `TeXSync.Formats.Html`. |
 | [0001](ADR-0001-contrato-binario-ffi-v1.md) | Histórica | ABI C v1, mensajes FlatBuffers con identificador `TSV1`, concurrencia por handle y propiedad de los búferes. |
 | [0002](ADR-0002-convergencia-de-texto.md) | Histórica | Convergencia de réplicas Automerge y validación de deltas. WebRTC y SQLite quedan diferidos. |
 | [0003](ADR-0003-contenido-academico.md) | Histórica | Figuras, ecuaciones y citas ancladas al cuerpo del documento. |

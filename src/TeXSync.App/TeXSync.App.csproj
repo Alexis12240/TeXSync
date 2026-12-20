@@ -30,6 +30,7 @@
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <ProjectReference Include="..\TeXSync.Model\TeXSync.Model.csproj" />
     <ProjectReference Include="..\TeXSync.Formats.Docx\TeXSync.Formats.Docx.csproj" />
+    <ProjectReference Include="..\TeXSync.Formats.Html\TeXSync.Formats.Html.csproj" />
     <ProjectReference Include="..\TeXSync.Rendering\TeXSync.Rendering.csproj" />
   </ItemGroup>
 </Project>

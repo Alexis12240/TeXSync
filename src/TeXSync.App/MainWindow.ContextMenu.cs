@@ -1,0 +1,91 @@
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+
+namespace TeXSync.App;
+
+/// <summary>
+/// Menú contextual del documento (clic derecho o tecla Menú), como en Word: portapapeles, Fuente y Párrafo y, con
+/// el cursor en una tabla, sus opciones de filas, columnas y celdas. Se rehace al abrirse, según dónde está el cursor.
+/// </summary>
+public sealed partial class MainWindow
+{
+    private void BuildContextMenu()
+    {
+        var menu = new MenuFlyout { Placement = PlacementMode.Pointer };
+        menu.Opening += (_, _) => FillContextMenu(menu);
+        Pages.ContextFlyout = menu;
+    }
+
+    private void FillContextMenu(MenuFlyout menu)
+    {
+        menu.Items.Clear();
+        var selected = Pages.HasSelection;
+        var items = new List<object>
+        {
+            Wire(Item("", "Cortar", null, selected ? () => _ = Pages.CutAsync() : null)),
+            Wire(Item("", "Copiar", null, selected ? () => _ = Pages.CopyAsync() : null)),
+            Wire(Item("", "Pegar", null, () => _ = Pages.PasteAsync())),
+            Wire(Item("", "Pegar solo texto", null, () => _ = Pages.PasteAsync(textOnly: true))),
+            new Separator(),
+            Item("", "Fuente...", null, null), // El cuadro Fuente aún no existe.
+            Wire(Item("", "Párrafo...", null, OpenParagraphDialog)),
+        };
+
+        if (Pages.InTable)
+        {
+            var insert = Item("", "Insertar", null, () => { });
+            foreach (var option in new[]
+            {
+                Item("", "Insertar filas arriba", null, () => Pages.InsertRows(below: false)),
+                Item("", "Insertar filas debajo", null, () => Pages.InsertRows(below: true)),
+                Item("", "Insertar columnas a la izquierda", null, () => Pages.InsertColumns(right: false)),
+                Item("", "Insertar columnas a la derecha", null, () => Pages.InsertColumns(right: true)),
+            })
+            {
+                insert.Items.Add(Wire(option));
+            }
+
+            var delete = Item("", "Eliminar", null, () => { });
+            foreach (var option in new[]
+            {
+                Item("", "Eliminar filas", null, Pages.DeleteRows),
+                Item("", "Eliminar columnas", null, Pages.DeleteColumns),
+                Item("", "Eliminar tabla", null, Pages.DeleteTable),
+            })
+            {
+                delete.Items.Add(Wire(option));
+            }
+
+            items.Add(new Separator());
+            items.Add(insert);
+            items.Add(delete);
+            items.Add(Wire(Item("", "Combinar celdas", null, Pages.CanMergeCells ? Pages.MergeCells : null)));
+            items.Add(Wire(Item("", "Dividir celdas...", null, ShowSplitCells)));
+            items.Add(Wire(Item("", "Seleccionar tabla", null, Pages.SelectTable)));
+        }
+
+        foreach (var item in items)
+        {
+            menu.Items.Add(item);
+        }
+    }
+
+    /// <summary>Hace que una opción del menú contextual ejecute su orden (guardada en <see cref="MenuItem.Tag"/>).</summary>
+    private MenuItem Wire(MenuItem item)
+    {
+        if (item.Tag is Action action)
+        {
+            item.Click += (_, _) => Act(action);
+        }
+
+        return item;
+    }
+
+    /// <summary>Dividir celdas desde el menú contextual: el mismo formulario que en Disposición, junto al puntero.</summary>
+    private void ShowSplitCells()
+    {
+        var flyout = new Flyout { Placement = PlacementMode.Pointer };
+        flyout.Content = SplitForm(flyout);
+        flyout.ShowAt(Pages, showAtPointer: true);
+    }
+}

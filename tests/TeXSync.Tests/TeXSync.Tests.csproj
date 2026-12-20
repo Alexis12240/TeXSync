@@ -15,6 +15,7 @@
     <PackageReference Include="Avalonia.Skia" />
     <ProjectReference Include="..\..\src\TeXSync.Model\TeXSync.Model.csproj" />
     <ProjectReference Include="..\..\src\TeXSync.Formats.Docx\TeXSync.Formats.Docx.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.Formats.Html\TeXSync.Formats.Html.csproj" />
     <ProjectReference Include="..\..\src\TeXSync.Rendering\TeXSync.Rendering.csproj" />
     <ProjectReference Include="..\..\tools\TeXSync.Fidelity\TeXSync.Fidelity.csproj" />
   </ItemGroup>

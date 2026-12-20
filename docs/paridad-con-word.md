@@ -29,11 +29,11 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Función | Estado | Nota |
 | --- | --- | --- |
 | Escribir, borrar, seleccionar, deshacer y rehacer | ✅ | |
-| Cortar, copiar y pegar texto | ✅ | Solo texto; el formato no viaja por el portapapeles. |
-| Pegar con formato, desde Word o desde la web (RTF/HTML) | ⬜ | Muy notorio al pasar de Word. |
+| Cortar, copiar y pegar con formato | ✅ | Dentro de TeXSync viajan estilos, listas, tablas, imágenes y ecuaciones (también entre ventanas); Pegar solo texto en el menú contextual. Aún no viajan las formas y cuadros de texto, ni varias celdas de una tabla seleccionadas como bloque. |
+| Pegar con formato desde Word o la web, y copiar hacia ellos | 🟡 | Por HTML, con un lector propio: párrafos, títulos, listas (también las de Word), negrita, cursiva, subrayado, fuente, tamaño, color, tablas con celdas combinadas e imágenes incrustadas o locales. Falta RTF (lo que solo ofrece RTF se pega como texto) y las imágenes enlazadas de la red. |
 | Arrastrar texto seleccionado | ⬜ | |
-| Menú contextual (clic derecho) | ⬜ | Cortar, copiar, pegar, fuente, párrafo y opciones de tabla. |
-| Doble clic para seleccionar una palabra y triple clic para un párrafo | ⬜ | |
+| Menú contextual (clic derecho) | ✅ | Cortar, copiar, pegar, pegar solo texto, Párrafo y, en una tabla, insertar, eliminar, combinar, dividir y seleccionar. Sobre la selección no la pierde. «Fuente...» espera al cuadro Fuente. |
+| Doble clic para seleccionar una palabra y triple clic para un párrafo | ✅ | Arrastrar después crece de palabra en palabra o de párrafo en párrafo. |
 | Buscar y reemplazar | ✅ | Cuerpo, tablas y formas (en un encabezado, mientras se edita). Faltan comodines. |
 | Ortografía (subrayado rojo y sugerencias) | ⬜ | Necesita diccionarios libres (Hunspell, LibreOffice). |
 | Autocorrección (mayúscula inicial, comillas, «-» → «—», listas automáticas) | ⬜ | |
@@ -90,7 +90,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 ## Orden propuesto
 
 1. ~~Documento nuevo en blanco~~ (hecho).
-2. Menú contextual, pegar con formato y selección con doble y triple clic: es lo primero que se echa de menos.
+2. ~~Menú contextual, pegar con formato y selección con doble y triple clic~~ (hecho; falta pegar RTF).
 3. Ortografía y autocorrección.
 4. Color de fuente, resaltado, tachado, subíndice, superíndice, copiar formato y borrar formato.
 5. Exportar a PDF e imprimir.

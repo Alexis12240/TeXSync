@@ -1,5 +1,6 @@
 using System.Reflection;
 using TeXSync.Formats.Docx;
+using TeXSync.Formats.Html;
 using TeXSync.Model;
 using TeXSync.Rendering;
 
@@ -23,6 +24,12 @@ public sealed class ArchitectureTests
         Assert.All(references, name => Assert.True(
             name == "TeXSync.Model" || IsOpenXml(name),
             $"TeXSync.Formats.Docx no puede depender de {name}."));
+    }
+
+    [Fact]
+    public void Html_format_depends_only_on_the_model()
+    {
+        Assert.Equal(["TeXSync.Model"], References(typeof(HtmlClipboard).Assembly));
     }
 
     [Fact]
