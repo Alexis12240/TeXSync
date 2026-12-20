@@ -41,7 +41,8 @@ El modelo (`Document`) es un documento de flujo. Una hoja es una cuadrícula dis
 - PowerPoint y Word comparten una sola traducción de ecuaciones y una sola lectura de DrawingML y del tema.
 - La exportación a LaTeX (`Formats.Latex`, solo escritura) puede empezar ya: no depende de los puntos 1 y 4.
 - El banco de fidelidad se amplía a `.xlsx`, `.pptx` y `.tex`, con la misma condición: ningún cambio baja el número de archivos sin pérdidas ni añade errores de esquema.
-- Hay que medir el tamaño del ejecutable AOT al añadir cada formato: las clases tipadas del SDK que se usen entran en el binario.
+- Hay que medir el tamaño del ejecutable AOT al añadir cada formato: las clases tipadas del SDK que se usen entran en el binario. Según la [medición](../compatibilidad-general.md#tamaño-con-native-aot), los fragmentos de los tres formatos suman unos 3,7 MB sobre un ejecutable base. Interpretar partes raíz enteras (`Worksheet`, `SlideLayout`) o recorrer el DOM suma unos 17 MB, así que en tiempo de ejecución **solo se interpretan fragmentos**.
+- El orden de los hijos y la validación de lo regenerado se resuelven con el SDK de forma general (`AddChild`, `Validate(OpenXmlElement)`), no con listas por formato ([compatibilidad-general.md](../compatibilidad-general.md)).
 - La herencia de PowerPoint (patrón → maqueta → diapositiva), las ecuaciones con imagen de reserva en `mc:AlternateContent` y las fórmulas sin calcular son los riesgos principales. Se empieza en solo lectura.
 - Quedan para decisiones aparte:
   - Calcular fórmulas en la app.

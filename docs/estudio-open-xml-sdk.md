@@ -2,6 +2,7 @@
 
 - **Fecha:** 2026-12-20
 - **Alcance:** solo investigación y diseño, sin cambios de código. Propone la [ADR-0025](adr/ADR-0025-formatos-office-y-latex.md) (Propuesta).
+- **Continuación:** [compatibilidad-general.md](compatibilidad-general.md) tiene mediciones (rendimiento y tamaño AOT), los mecanismos generales de compatibilidad y el orden de trabajo revisado.
 - **Pregunta:** ¿cómo aprovechar el [Open XML SDK](https://github.com/dotnet/Open-XML-SDK) (paquete `DocumentFormat.OpenXml`) para que TeXSync abra y guarde `.docx`, `.xlsx` y `.pptx`, y traduzca su contenido a LaTeX y de vuelta sin añadir complejidad?
 
 ## 1. Resumen
