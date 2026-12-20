@@ -1,6 +1,7 @@
 using System.Reflection;
 using TeXSync.Formats.Docx;
 using TeXSync.Formats.Html;
+using TeXSync.Formats.Latex;
 using TeXSync.Formats.Rtf;
 using TeXSync.Model;
 using TeXSync.Rendering;
@@ -37,6 +38,12 @@ public sealed class ArchitectureTests
     public void Rtf_format_depends_only_on_the_model()
     {
         Assert.Equal(["TeXSync.Model"], References(typeof(RtfClipboard).Assembly));
+    }
+
+    [Fact]
+    public void Latex_format_depends_only_on_the_model()
+    {
+        Assert.Equal(["TeXSync.Model"], References(typeof(LatexFile).Assembly));
     }
 
     [Fact]

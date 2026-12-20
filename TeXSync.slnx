@@ -3,6 +3,7 @@
     <Project Path="src/TeXSync.App/TeXSync.App.csproj" />
     <Project Path="src/TeXSync.Formats.Docx/TeXSync.Formats.Docx.csproj" />
     <Project Path="src/TeXSync.Formats.Html/TeXSync.Formats.Html.csproj" />
+    <Project Path="src/TeXSync.Formats.Latex/TeXSync.Formats.Latex.csproj" />
     <Project Path="src/TeXSync.Formats.Rtf/TeXSync.Formats.Rtf.csproj" />
     <Project Path="src/TeXSync.Model/TeXSync.Model.csproj" />
     <Project Path="src/TeXSync.Rendering/TeXSync.Rendering.csproj" />

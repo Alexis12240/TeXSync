@@ -6,10 +6,12 @@ using TeXSync.Fidelity;
 //   generate <carpeta> [--pages N]   crea el corpus reproducible (features, controls, sections, equations y long-N)
 //   check <archivo|carpeta>... [--out informe.md] [--no-schema]
 //                                    abre, guarda y compara cada .docx e imprime un informe
+//   latex <archivo|carpeta>... [--out carpeta] [--compile lualatex]
+//                                    exporta cada .docx a LaTeX y, con --compile, comprueba que compile
 
 if (args.Length == 0)
 {
-    Console.WriteLine("Uso: generate <carpeta> [--pages N] | check <archivo|carpeta>... [--out informe.md] [--no-schema]");
+    Console.WriteLine("Uso: generate <carpeta> [--pages N] | check <archivo|carpeta>... [--out informe.md] [--no-schema] | latex <archivo|carpeta>... [--out carpeta] [--compile motor]");
     return 2;
 }
 
@@ -49,6 +51,18 @@ switch (args[0])
         }
 
         return reports.All(r => r.Passed || r.Rejected) ? 0 : 1;
+    }
+
+    case "latex":
+    {
+        var output = Option(args, "--out") ?? Path.Combine(Path.GetTempPath(), "texsync-latex");
+        var files = args.Skip(1).TakeWhile(a => !a.StartsWith("--", StringComparison.Ordinal))
+            .SelectMany(path => Directory.Exists(path)
+                ? Directory.EnumerateFiles(path, "*.docx", SearchOption.AllDirectories).Order()
+                : (IEnumerable<string>)[path])
+            .ToList();
+        Console.WriteLine(LatexCheck.Run(files, output, Option(args, "--compile")));
+        return 0;
     }
 
     default:

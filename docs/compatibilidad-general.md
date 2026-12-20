@@ -194,7 +194,7 @@ El paso nuevo **0** da beneficio inmediato en Word, no cambia fronteras y prepar
    3. Lector común de `mc:AlternateContent` (M3).
 1. **Sustitución de fuentes** (M6) y lectura de fuentes incrustadas en `Rendering`.
 2. **Ampliar el banco** (M7): cobertura por documento, tiempo y memoria, y corpus de POI para `.xlsx` y `.pptx` (solo validar).
-3. **Exportar a LaTeX** desde el modelo.
+3. **Exportar a LaTeX** desde el modelo. ✅ Hecho en `TeXSync.Formats.Latex`. `TeXSync.Fidelity latex corpus/ --compile lualatex` exporta y compila el corpus: 121 de 121 documentos compilan, con 26 avisos en total.
 4. **Leer LaTeX** con el tokenizador de superficie y las tablas de firmas.
 5. En adelante, como el estudio: PowerPoint con M3, M4 y M5 ya hechos, luego Beamer y luego Excel.
 

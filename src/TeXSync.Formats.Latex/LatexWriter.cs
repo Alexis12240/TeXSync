@@ -1,0 +1,926 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using TeXSync.Model;
+
+namespace TeXSync.Formats.Latex;
+
+/// <summary>
+/// Traduce el modelo a un <c>.tex</c> legible: títulos a secciones, listas a <c>itemize</c>/<c>enumerate</c>, tablas a
+/// <c>longtable</c>/<c>tabular</c>, imágenes a <c>\includegraphics</c> y ecuaciones tal cual, porque el modelo ya las
+/// guarda en LaTeX (ADR-0024). El preámbulo solo carga los paquetes que el cuerpo usa. Lo que no tiene equivalente
+/// se escribe como texto con un comentario y queda en los avisos.
+/// </summary>
+internal sealed partial class LatexWriter
+{
+    private static readonly string[] SectionCommands = ["section", "subsection", "subsubsection", "paragraph", "subparagraph"];
+
+    /// <summary>Etiquetas por defecto de <c>enumerate</c> en cada nivel: solo se escribe la etiqueta si es otra.</summary>
+    private static readonly string[] DefaultLabels = [@"\arabic*.", @"(\alph*)", @"\roman*.", @"\Alph*."];
+
+    /// <summary>Separación de columna de LaTeX (<c>\tabcolsep</c>) a cada lado de una celda, en puntos.</summary>
+    private const double CellPadding = 6;
+
+    /// <summary>Marca interna de tabulación en encabezados y pies, para repartir el texto en izquierda, centro y derecha.</summary>
+    private const string TabMark = "\u0001";
+
+    private readonly Document _document;
+    private readonly StyleSheet _styles;
+    private readonly string _figureFolder;
+    private readonly PageSetup _page;
+    private readonly double _textWidth;
+    private readonly List<(string Name, SortedSet<string> Options)> _packages = [];
+    private readonly List<LatexFigure> _figures = [];
+    private readonly Dictionary<string, string?> _figurePaths = new(StringComparer.Ordinal);
+    private readonly SortedDictionary<string, int> _warnings = new(StringComparer.Ordinal);
+    private readonly Dictionary<(int Sequence, int Level), int> _counters = [];
+
+    public LatexWriter(Document document, string figureFolder)
+    {
+        _document = document;
+        _styles = document.Styles;
+        _figureFolder = figureFolder.TrimEnd('/', '\\');
+        _page = document.Blocks.OfType<Paragraph>().Select(p => p.Section?.Page).FirstOrDefault(p => p is not null) ?? document.Page ?? PageSetup.Default;
+        _textWidth = Math.Max(72, (_page.Width - _page.Margins.Left - _page.Margins.Right).Points);
+    }
+
+    public LatexExport Write()
+    {
+        var body = new StringBuilder();
+        WriteBlocks(body, _document.Blocks, inTable: false, _textWidth);
+        var pageStyle = PageStyle();
+
+        var tex = new StringBuilder();
+        WritePreamble(tex);
+        tex.Append(pageStyle).Append('\n');
+        tex.Append("\\begin{document}\n\n").Append(body.ToString().TrimEnd()).Append("\n\n\\end{document}\n");
+        var warnings = _warnings.Select(w => w.Value > 1 ? Invariant($"{w.Key} (×{w.Value})") : w.Key).ToImmutableArray();
+        return new LatexExport(tex.ToString(), [.. _figures], warnings);
+    }
+
+    // ---------------------------------------------------------------- Preámbulo
+
+    private void WritePreamble(StringBuilder tex)
+    {
+        var normal = _styles.Resolve("Normal");
+        var size = normal.FontSize switch { <= 10.5 => 10, <= 11.5 => 11, _ => 12 };
+        tex.Append("% Generado por TeXSync. Compila con LuaLaTeX o XeLaTeX; pdfLaTeX también sirve con texto latino.\n");
+        tex.Append(Invariant($"\\documentclass[{size}pt]{{article}}\n"));
+        tex.Append("\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n  \\usepackage{lmodern}\n\\else\n  \\usepackage{fontspec}\n\\fi\n");
+        // El idioma solo afecta a la división en sílabas y a las palabras fijas: si la instalación de TeX no lo trae,
+        // el documento compila igual sin él.
+        if (Babel(normal.Language ?? _styles.DefaultParagraph.Language) is { } babel)
+        {
+            tex.Append("\\IfFileExists{").Append(babel.File).Append(".ldf}{\\usepackage[").Append(babel.Options).Append("]{babel}}{}\n");
+        }
+
+        tex.Append("\\usepackage[").Append(Geometry()).Append("]{geometry}\n");
+        foreach (var (name, options) in _packages)
+        {
+            if (name == "xcolor" && options.Contains("table"))
+            {
+                // El sombreado de celdas necesita colortbl; sin él, las celdas salen sin color pero el documento compila.
+                tex.Append("\\IfFileExists{colortbl.sty}{\\usepackage[table]{xcolor}}{\\usepackage{xcolor}\\providecommand{\\cellcolor}[2][]{}}\n");
+                continue;
+            }
+
+            tex.Append("\\usepackage");
+            if (options.Count > 0)
+            {
+                tex.Append('[').Append(string.Join(',', options)).Append(']');
+            }
+
+            tex.Append('{').Append(name).Append("}\n");
+        }
+
+        // Word no sangra la primera línea y separa los párrafos con espacio; LaTeX hace lo contrario.
+        if (normal.FirstLineIndent == 0)
+        {
+            tex.Append("\\setlength{\\parindent}{0pt}\n");
+            tex.Append(Invariant($"\\setlength{{\\parskip}}{{{Number(Math.Max(0, normal.SpaceAfter))}pt}}\n"));
+        }
+    }
+
+    /// <summary>
+    /// Opciones de <c>babel</c> para el idioma del documento y el archivo <c>.ldf</c> que las define; <c>null</c> para
+    /// inglés (el idioma por defecto de LaTeX) o un idioma sin mapa.
+    /// </summary>
+    private static (string Options, string File)? Babel(string? language) => language?.Split('-', '_')[0].ToLowerInvariant() switch
+    {
+        "es" => ("spanish,es-noshorthands", "spanish"),
+        "fr" => ("french", "french"),
+        "de" => ("ngerman", "ngerman"),
+        "it" => ("italian", "italian"),
+        "pt" => (language.Contains("BR", StringComparison.OrdinalIgnoreCase) ? "brazilian" : "portuguese", "portuges"),
+        _ => null,
+    };
+
+    private string Geometry()
+    {
+        var margins = _page.Margins;
+        var options = new List<string>
+        {
+            "paperwidth=" + Millimeters(_page.Width),
+            "paperheight=" + Millimeters(_page.Height),
+            "top=" + Millimeters(margins.Top),
+            "bottom=" + Millimeters(margins.Bottom),
+            "left=" + Millimeters(margins.Left),
+            "right=" + Millimeters(margins.Right),
+        };
+
+        // En Word la distancia del encabezado y del pie se mide desde el borde de la hoja.
+        var headSep = (margins.Top - margins.Header).Points - 12;
+        if (margins.Header.Emu > 0 && headSep > 0)
+        {
+            options.Add("headheight=12pt");
+            options.Add("headsep=" + Number(headSep) + "pt");
+        }
+
+        var footSkip = (margins.Bottom - margins.Footer).Points;
+        if (margins.Footer.Emu > 0 && footSkip > 0)
+        {
+            options.Add("footskip=" + Number(footSkip) + "pt");
+        }
+
+        return string.Join(',', options);
+    }
+
+    /// <summary>
+    /// Encabezados y pies con <c>fancyhdr</c>. Sin ninguno, la página va vacía como en Word (LaTeX numeraría las
+    /// páginas por defecto).
+    /// </summary>
+    private string PageStyle()
+    {
+        var headers = _document.Headers;
+        var parts = new List<string>();
+        foreach (var (slot, command) in (ReadOnlySpan<(HeaderFooter?, string)>)[(headers.Header, "fancyhead"), (headers.Footer, "fancyfoot")])
+        {
+            if (slot is null)
+            {
+                continue;
+            }
+
+            var positions = new Dictionary<char, List<string>> { ['L'] = [], ['C'] = [], ['R'] = [] };
+            foreach (var block in slot.Blocks)
+            {
+                if (block is not Paragraph paragraph)
+                {
+                    Warn("tabla u objeto en un encabezado o pie: se omite");
+                    continue;
+                }
+
+                var style = _styles.Resolve(paragraph);
+                var text = Inlines(paragraph.Inlines, style, heading: false, _textWidth, tab: TabMark).Trim();
+                if (text.Length == 0)
+                {
+                    continue;
+                }
+
+                // Los estilos Encabezado y Pie de Word tienen una tabulación centrada y otra a la derecha.
+                var pieces = text.Split(TabMark);
+                if (pieces.Length is 2 or 3)
+                {
+                    positions['L'].Add(pieces[0]);
+                    positions[pieces.Length == 3 ? 'C' : 'R'].Add(pieces[1]);
+                    if (pieces.Length == 3)
+                    {
+                        positions['R'].Add(pieces[2]);
+                    }
+
+                    continue;
+                }
+
+                var at = (paragraph.Alignment ?? style.Alignment) switch
+                {
+                    ParagraphAlignment.Center => 'C',
+                    ParagraphAlignment.Right => 'R',
+                    _ => 'L',
+                };
+                positions[at].Add(text.Replace(TabMark, "\\quad{}", StringComparison.Ordinal));
+            }
+
+            foreach (var (at, texts) in positions)
+            {
+                var content = string.Join("\\\\ ", texts.Where(t => t.Trim().Length > 0));
+                if (content.Length > 0)
+                {
+                    parts.Add(Invariant($"\\{command}[{at}]{{{content}}}"));
+                }
+            }
+        }
+
+        if (parts.Count == 0)
+        {
+            return "\\pagestyle{empty}\n";
+        }
+
+        // Se carga después del cuerpo: el preámbulo ya está escrito, así que se añade el paquete aquí.
+        return "\\usepackage{fancyhdr}\n\\pagestyle{fancy}\n\\fancyhf{}\n\\renewcommand{\\headrulewidth}{0pt}\n" + string.Join('\n', parts) + "\n";
+    }
+
+    // ---------------------------------------------------------------- Bloques
+
+    private void WriteBlocks(StringBuilder tex, IReadOnlyList<Block> blocks, bool inTable, double available)
+    {
+        var open = new List<bool>(); // Entornos de lista abiertos, por nivel: numerado o de viñetas.
+        void Close(int depth)
+        {
+            while (open.Count > depth)
+            {
+                tex.Append(open[^1] ? "\\end{enumerate}\n" : "\\end{itemize}\n");
+                open.RemoveAt(open.Count - 1);
+            }
+
+            if (depth == 0)
+            {
+                tex.Append(open.Count == 0 && tex.Length > 0 && tex[^1] == '\n' && (tex.Length < 2 || tex[^2] != '\n') ? "\n" : string.Empty);
+            }
+        }
+
+        foreach (var block in blocks)
+        {
+            if (block is Paragraph listed && _styles.ListOf(listed) is { } item && _styles.Resolve(listed).HeadingLevel is null)
+            {
+                var definition = _styles.Lists.GetValueOrDefault(item.List);
+                if (item.Level > 3)
+                {
+                    Warn("lista con más de cuatro niveles: los niveles hondos se escriben en el cuarto");
+                }
+
+                var level = Math.Min(item.Level, 3);
+                var numbered = definition?.IsNumbered(item.Level) ?? false;
+                if (open.Count > level + 1)
+                {
+                    Close(level + 1);
+                }
+
+                if (open.Count == level + 1 && open[^1] != numbered)
+                {
+                    Close(level);
+                }
+
+                while (open.Count <= level)
+                {
+                    var depth = open.Count;
+                    var opensItem = depth < level;
+                    var isNumbered = depth == level ? numbered : definition?.IsNumbered(depth) ?? false;
+                    tex.Append(isNumbered ? "\\begin{enumerate}" + EnumerateOptions(definition, item.List, depth) + "\n" : "\\begin{itemize}\n");
+                    open.Add(isNumbered);
+                    if (opensItem)
+                    {
+                        tex.Append("\\item[] "); // Nivel intermedio sin elemento propio: LaTeX lo exige para anidar.
+                    }
+                }
+
+                Count(definition, item.List, level);
+                tex.Append("\\item{} ").Append(Inlines(listed.Inlines, _styles.Resolve(listed), heading: false, available - 24).Trim()).Append('\n');
+                continue;
+            }
+
+            if (open.Count > 0)
+            {
+                Close(0);
+            }
+
+            switch (block)
+            {
+                case Paragraph paragraph:
+                    WriteParagraph(tex, paragraph, inTable, available);
+                    break;
+                case Table table:
+                    WriteTable(tex, table, inTable, available);
+                    break;
+                default:
+                    var kind = block is PreservedBlock preserved ? preserved.Kind : block.GetType().Name;
+                    var hasText = block.PlainText.Trim().Length > 0;
+                    if (hasText)
+                    {
+                        Warn($"bloque sin equivalente en LaTeX ({kind}): se escribe su texto");
+                    }
+
+                    // En una celda o un cuadro no se comenta: el comentario se comería la llave que cierra el argumento.
+                    if (!inTable)
+                    {
+                        tex.Append("% TeXSync: bloque sin equivalente en LaTeX (").Append(kind.Replace('\n', ' ')).Append(")\n");
+                    }
+
+                    if (hasText)
+                    {
+                        tex.Append(Text(block.PlainText, tab: "\\quad{}", heading: false)).Append("\n\n");
+                    }
+
+                    break;
+            }
+        }
+
+        if (open.Count > 0)
+        {
+            Close(0);
+        }
+    }
+
+    /// <summary>Opciones de <c>enumerate</c> (enumitem): la etiqueta si no es la de LaTeX y el número inicial.</summary>
+    private string EnumerateOptions(ListDefinition? definition, int list, int depth)
+    {
+        var options = new List<string>();
+        if (definition is not null && Label(definition, depth) is { } label && label != DefaultLabels[depth])
+        {
+            options.Add("label={" + label + "}");
+        }
+
+        var sequence = definition?.Sequence ?? list;
+        var start = _counters.TryGetValue((sequence, depth), out var done) ? done + 1 : definition?.Level(depth)?.Start ?? 1;
+        if (start != 1)
+        {
+            options.Add(Invariant($"start={start}"));
+        }
+
+        if (options.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        Use("enumitem");
+        return "[" + string.Join(',', options) + "]";
+    }
+
+    /// <summary>Etiqueta de enumitem a partir del patrón de Word (<c>%1.</c>, <c>%1.%2</c>, <c>(%2)</c>).</summary>
+    private static string? Label(ListDefinition definition, int depth)
+    {
+        if (definition.Level(depth) is not { } level)
+        {
+            return null;
+        }
+
+        var label = new StringBuilder();
+        for (var i = 0; i < level.Text.Length; i++)
+        {
+            if (level.Text[i] == '%' && i + 1 < level.Text.Length && level.Text[i + 1] is >= '1' and <= '9')
+            {
+                var referenced = level.Text[++i] - '1';
+                if (referenced == depth)
+                {
+                    label.Append(Counter(level.Format, null));
+                }
+                else if (referenced < depth && referenced < 4 && definition.Level(referenced) is { } parent)
+                {
+                    label.Append(Counter(level.Legal ? NumberFormat.Arabic : parent.Format, "enum" + new string('i', referenced + 1).Replace("iiii", "iv", StringComparison.Ordinal)));
+                }
+
+                continue;
+            }
+
+            label.Append(Escape(level.Text[i].ToString()));
+        }
+
+        return label.ToString();
+    }
+
+    private static string Counter(NumberFormat format, string? counter)
+    {
+        var command = format switch
+        {
+            NumberFormat.LowerLetter => "alph",
+            NumberFormat.UpperLetter => "Alph",
+            NumberFormat.LowerRoman => "roman",
+            NumberFormat.UpperRoman => "Roman",
+            _ => "arabic",
+        };
+        return counter is null ? "\\" + command + "*" : "\\" + command + "{" + counter + "}";
+    }
+
+    /// <summary>Lleva la cuenta de cada lista como Word: una lista que se retoma sigue donde se quedó.</summary>
+    private void Count(ListDefinition? definition, int list, int level)
+    {
+        var sequence = definition?.Sequence ?? list;
+        _counters[(sequence, level)] = _counters.GetValueOrDefault((sequence, level)) + 1;
+        foreach (var deeper in _counters.Keys.Where(k => k.Sequence == sequence && k.Level > level).ToList())
+        {
+            _counters.Remove(deeper);
+        }
+    }
+
+    private void WriteParagraph(StringBuilder tex, Paragraph paragraph, bool inTable, double available)
+    {
+        var style = _styles.Resolve(paragraph);
+        if (!inTable && (paragraph.Format.PageBreakBefore ?? style.PageBreakBefore))
+        {
+            tex.Append("\\clearpage\n");
+        }
+
+        var heading = style.HeadingLevel is >= 1 and <= 5 && !inTable ? style.HeadingLevel : null;
+        var title = !inTable && style.Id is "Title" or "Subtitle";
+        var content = Inlines(paragraph.Inlines, style, heading is not null || title, available).Trim();
+        if (content.Length > 0)
+        {
+            if (heading is { } level)
+            {
+                var numbered = _styles.ListOf(paragraph) is { } item && (_styles.Lists.GetValueOrDefault(item.List)?.IsNumbered(item.Level) ?? false);
+                tex.Append('\\').Append(SectionCommands[level - 1]).Append(numbered ? "{" : "*{").Append(content).Append("}\n\n");
+            }
+            else if (title)
+            {
+                tex.Append("\\begin{center}\n{").Append(style.Id == "Title" ? "\\LARGE " : "\\Large ").Append(content).Append("\\par}\n\\end{center}\n\n");
+            }
+            else
+            {
+                var environment = (paragraph.Alignment ?? style.Alignment) switch
+                {
+                    ParagraphAlignment.Center => "center",
+                    ParagraphAlignment.Right => "flushright",
+                    _ => null,
+                };
+                tex.Append(environment is null ? string.Empty : "\\begin{" + environment + "}\n").Append(content)
+                    .Append(environment is null ? "\n\n" : "\n\\end{" + environment + "}\n\n");
+            }
+        }
+
+        if (!inTable && paragraph.Section is { Start: not SectionStart.Continuous } section)
+        {
+            tex.Append(section.Start == SectionStart.NextPage ? "\\clearpage\n\n" : "\\cleardoublepage\n\n");
+        }
+    }
+
+    // ---------------------------------------------------------------- Tablas
+
+    private void WriteTable(StringBuilder tex, Table table, bool inTable, double available)
+    {
+        var columns = Math.Max(table.Grid.Length, table.Rows.Select(r => r.Cells.Sum(c => Math.Max(1, c.GridSpan))).DefaultIfEmpty(0).Max());
+        if (columns == 0)
+        {
+            return;
+        }
+
+        var widths = table.Grid.Length == columns && table.Grid.All(w => w.Emu > 0)
+            ? table.Grid.Select(w => w.Points).ToArray()
+            : Enumerable.Repeat(available / columns, columns).ToArray();
+        if (widths.Sum() > available)
+        {
+            var factor = available / widths.Sum();
+            widths = [.. widths.Select(w => w * factor)];
+        }
+
+        var styleBorders = table.StyleId is { } id ? _styles.TableBorders.GetValueOrDefault(id) : default;
+        var borders = table.Borders.Or(styleBorders);
+        static bool Visible(Border? border) => border is { IsVisible: true };
+
+        string Spec(int start, int span)
+        {
+            var width = Math.Max(10, widths.Skip(start).Take(span).Sum() - (2 * CellPadding));
+            return (start == 0 && Visible(borders.Left) ? "|" : string.Empty) + "p{" + Number(width) + "pt}"
+                + (start + span == columns ? Visible(borders.Right) ? "|" : string.Empty : Visible(borders.InsideVertical) ? "|" : string.Empty);
+        }
+
+        var environment = inTable ? "tabular" : "longtable";
+        var spec = string.Concat(Enumerable.Range(0, columns).Select(c => Spec(c, 1)));
+        if (inTable)
+        {
+            tex.Append("\\begin{tabular}{").Append(spec).Append("}\n");
+        }
+        else
+        {
+            Use("longtable");
+            var position = table.Alignment switch { ParagraphAlignment.Center => "c", ParagraphAlignment.Right => "r", _ => "l" };
+            tex.Append("\\begin{longtable}[").Append(position).Append("]{").Append(spec).Append("}\n");
+        }
+
+        if (Visible(borders.Top))
+        {
+            tex.Append("\\hline\n");
+        }
+
+        for (var r = 0; r < table.Rows.Length; r++)
+        {
+            var cells = new List<string>();
+            var column = 0;
+            foreach (var cell in table.Rows[r].Cells)
+            {
+                var span = Math.Min(Math.Max(1, cell.GridSpan), columns - column);
+                if (span <= 0)
+                {
+                    Warn("fila con más celdas que columnas: se omiten las sobrantes");
+                    break;
+                }
+
+                var content = cell.Merge == VerticalMerge.Continue ? string.Empty : CellContent(cell, widths.Skip(column).Take(span).Sum() - (2 * CellPadding));
+                if (cell.Shading is { } shading && cell.Merge != VerticalMerge.Continue && IsColor(shading))
+                {
+                    Use("xcolor", "table");
+                    content = "\\cellcolor[HTML]{" + shading.ToUpperInvariant() + "}" + content;
+                }
+
+                cells.Add(span > 1 || (column == 0 && cell.Shading is not null)
+                    ? Invariant($"\\multicolumn{{{span}}}{{{Spec(column, span)}}}{{{content}}}")
+                    : content);
+                column += span;
+            }
+
+            tex.Append(string.Join(" & ", cells)).Append(" \\\\\n");
+            if (r < table.Rows.Length - 1)
+            {
+                if (Visible(borders.InsideHorizontal))
+                {
+                    tex.Append(RuleBelow(table.Rows[r + 1], columns));
+                }
+            }
+            else if (Visible(borders.Bottom))
+            {
+                tex.Append("\\hline\n");
+            }
+        }
+
+        tex.Append("\\end{").Append(environment).Append("}\n\n");
+    }
+
+    /// <summary>
+    /// Línea bajo una fila: <c>\hline</c>, o <c>\cline</c> por tramos si la fila siguiente continúa una combinación
+    /// vertical (la línea no debe cruzar la celda combinada).
+    /// </summary>
+    private static string RuleBelow(TableRow next, int columns)
+    {
+        var continues = new bool[columns];
+        var at = 0;
+        foreach (var cell in next.Cells)
+        {
+            var span = Math.Max(1, cell.GridSpan);
+            for (var c = at; c < Math.Min(columns, at + span); c++)
+            {
+                continues[c] = cell.Merge == VerticalMerge.Continue;
+            }
+
+            at += span;
+        }
+
+        if (!continues.Contains(true))
+        {
+            return "\\hline\n";
+        }
+
+        var rules = new StringBuilder();
+        for (var c = 0; c < columns; c++)
+        {
+            if (continues[c])
+            {
+                continue;
+            }
+
+            var end = c;
+            while (end + 1 < columns && !continues[end + 1])
+            {
+                end++;
+            }
+
+            rules.Append(Invariant($"\\cline{{{c + 1}-{end + 1}}}"));
+            c = end;
+        }
+
+        return rules.Append('\n').ToString();
+    }
+
+    private string CellContent(TableCell cell, double width)
+    {
+        var inner = new StringBuilder();
+        WriteBlocks(inner, cell.Blocks, inTable: true, Math.Max(10, width));
+        var paragraphs = inner.ToString().Trim().Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        // \endgraf es \par con otro nombre: \multicolumn no admite \par en su argumento.
+        return string.Join("\\endgraf\n", paragraphs);
+    }
+
+    // ---------------------------------------------------------------- Texto en línea
+
+    /// <summary>
+    /// Elementos en línea de un párrafo. En títulos (<paramref name="heading"/>) no se aplica el formato del estilo,
+    /// porque la sección de LaTeX ya tiene el suyo, y los saltos de línea pasan a espacios.
+    /// </summary>
+    private string Inlines(IReadOnlyList<Inline> inlines, ParagraphStyle style, bool heading, double available, string tab = "\\quad{}")
+    {
+        var tex = new StringBuilder();
+        var basis = heading ? default : new RunFormat(style.Bold, style.Italic, Color: style.Color);
+        var group = new StringBuilder();
+        RunFormat? groupFormat = null;
+        void Flush()
+        {
+            if (groupFormat is { } format && group.Length > 0)
+            {
+                tex.Append(Styled(group.ToString(), format, style.FontSize));
+            }
+
+            group.Clear();
+            groupFormat = null;
+        }
+
+        foreach (var inline in inlines)
+        {
+            if (inline.Wrapper?.Is(Wrapper.Deletion) == true)
+            {
+                continue; // Se exporta el texto final, con los cambios controlados aceptados.
+            }
+
+            switch (inline)
+            {
+                case TextRun run when FieldValue(run) is { } field:
+                    Flush();
+                    tex.Append(field);
+                    break;
+                case TextRun run:
+                    var format = new RunFormat(
+                        run.Format.Bold || basis.Bold,
+                        run.Format.Italic || basis.Italic,
+                        run.Format.Underline,
+                        Size: run.Format.Size,
+                        Color: heading ? run.Format.Color : run.Format.Color ?? basis.Color);
+                    var pieces = run.Text.Split('\f');
+                    for (var i = 0; i < pieces.Length; i++)
+                    {
+                        if (i > 0)
+                        {
+                            Flush();
+                            tex.Append(heading ? " " : "\n\\newpage\n");
+                        }
+
+                        if (pieces[i].Length == 0)
+                        {
+                            continue;
+                        }
+
+                        if (groupFormat != format)
+                        {
+                            Flush();
+                            groupFormat = format;
+                        }
+
+                        group.Append(Text(pieces[i], tab, heading));
+                    }
+
+                    break;
+                case Equation equation when equation.Latex.Trim().Length > 0:
+                    Flush();
+                    tex.Append(Formula(equation, heading));
+                    break;
+                case Image image:
+                    Flush();
+                    tex.Append(Picture(image.ResourceId, image.Width, image.Height, image.Crop, available));
+                    break;
+                case PreservedInline { Shape: { } shape }:
+                    Flush();
+                    if (!heading)
+                    {
+                        tex.Append(ShapeContent(shape, available));
+                    }
+
+                    break;
+                case PreservedInline preserved:
+                    Flush();
+                    if (preserved.Text.Length > 0)
+                    {
+                        Warn($"elemento sin equivalente en LaTeX ({preserved.Kind}): se escribe su texto");
+                        tex.Append(Text(preserved.Text, tab, heading));
+                    }
+
+                    break;
+            }
+        }
+
+        Flush();
+        return EmptyLines(tex.ToString());
+    }
+
+    /// <summary>Campos de página: su valor se calcula al compilar, como en Word al imprimir.</summary>
+    private string? FieldValue(TextRun run)
+    {
+        var instruction = run.Field?.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.ToUpperInvariant();
+        switch (instruction)
+        {
+            case "PAGE":
+                return "\\thepage{}";
+            case "NUMPAGES":
+                Use("lastpage");
+                return "\\pageref{LastPage}";
+            default:
+                return null;
+        }
+    }
+
+    private string Styled(string text, RunFormat format, double baseSize)
+    {
+        if (format.Size is { } size && Math.Abs(size - baseSize) > 0.25)
+        {
+            text = Invariant($"{{\\fontsize{{{Number(size)}}}{{{Number(size * 1.2)}}}\\selectfont {text}}}");
+        }
+
+        if (format.Color is { } color && IsColor(color) && !color.Equals("000000", StringComparison.Ordinal))
+        {
+            Use("xcolor");
+            text = "\\textcolor[HTML]{" + color.ToUpperInvariant() + "}{" + text + "}";
+        }
+
+        if (format.Underline)
+        {
+            text = "\\underline{" + text + "}";
+        }
+
+        if (format.Italic)
+        {
+            text = "\\textit{" + text + "}";
+        }
+
+        if (format.Bold)
+        {
+            text = "\\textbf{" + text + "}";
+        }
+
+        return text;
+    }
+
+    private string Formula(Equation equation, bool heading)
+    {
+        Use("amsmath");
+        Use("amssymb");
+        var latex = equation.Latex.Trim();
+        if (latex.Contains("\\ce{", StringComparison.Ordinal) || latex.Contains("\\pu{", StringComparison.Ordinal))
+        {
+            Use("mhchem", "version=4");
+        }
+
+        return equation.Display && !heading ? "\n\\[\n" + latex + "\n\\]\n" : "$" + latex + "$";
+    }
+
+    private string Picture(string resourceId, Length width, Length height, ImageCrop? crop, double available)
+    {
+        var path = FigurePath(resourceId);
+        if (path is null)
+        {
+            return string.Empty;
+        }
+
+        if (crop is not null)
+        {
+            Warn("recorte de imagen: se exporta la imagen completa");
+        }
+
+        if (!path.EndsWith(".png", StringComparison.Ordinal) && !path.EndsWith(".jpg", StringComparison.Ordinal) && !path.EndsWith(".pdf", StringComparison.Ordinal))
+        {
+            Warn("imagen en un formato que LaTeX no admite (GIF, BMP, TIFF, EMF, WMF, SVG): se guarda pero no se incluye");
+            return "\\fbox{" + Escape(path) + "}";
+        }
+
+        Use("graphicx");
+        var size = width.Points > available
+            ? "width=\\linewidth"
+            : "width=" + Number(width.Points) + "pt,height=" + Number(height.Points) + "pt";
+        return "\\includegraphics[" + size + "]{" + path + "}";
+    }
+
+    /// <summary>Ruta de la imagen dentro de la carpeta de figuras; la primera vez la añade a la exportación.</summary>
+    private string? FigurePath(string resourceId)
+    {
+        if (_figurePaths.TryGetValue(resourceId, out var known))
+        {
+            return known;
+        }
+
+        string? path = null;
+        if (_document.Resources.Find(resourceId) is { } resource)
+        {
+            var extension = resource.ContentType.ToLowerInvariant() switch
+            {
+                "image/png" => "png",
+                "image/jpeg" or "image/jpg" => "jpg",
+                "application/pdf" => "pdf",
+                "image/gif" => "gif",
+                "image/bmp" => "bmp",
+                "image/tiff" => "tif",
+                "image/x-emf" or "image/emf" => "emf",
+                "image/x-wmf" or "image/wmf" => "wmf",
+                "image/svg+xml" => "svg",
+                _ => "bin",
+            };
+            path = Invariant($"{_figureFolder}/imagen{_figures.Count + 1}.{extension}");
+            _figures.Add(new LatexFigure(path, resource.Bytes));
+        }
+        else
+        {
+            Warn("imagen sin datos en el documento: se omite");
+        }
+
+        _figurePaths[resourceId] = path;
+        return path;
+    }
+
+    /// <summary>Cuadro de texto, forma con imagen o grupo: su texto en un recuadro del mismo ancho.</summary>
+    private string ShapeContent(Shape shape, double available)
+    {
+        var tex = new StringBuilder();
+        if (shape.Picture is { } picture)
+        {
+            tex.Append(Picture(picture, shape.Width, shape.Height, shape.Crop, available));
+        }
+
+        if (shape.Blocks.Any(b => b.PlainText.Trim().Length > 0))
+        {
+            var width = Math.Max(36, Math.Min(shape.Width.Points, available) - 12);
+            var inner = new StringBuilder();
+            WriteBlocks(inner, shape.Blocks, inTable: true, width);
+            tex.Append("\\fbox{\\begin{minipage}{").Append(Number(width)).Append("pt}\n").Append(inner.ToString().Trim()).Append("\n\\end{minipage}}");
+        }
+
+        foreach (var child in shape.Children)
+        {
+            tex.Append(ShapeContent(child, available));
+        }
+
+        if (tex.Length == 0)
+        {
+            Warn("forma de dibujo sin texto ni imagen: se omite");
+        }
+
+        return tex.ToString();
+    }
+
+    // ---------------------------------------------------------------- Utilidades
+
+    /// <summary>Texto con los caracteres especiales de LaTeX escapados, tabulaciones y saltos de línea.</summary>
+    private static string Text(string text, string tab, bool heading)
+    {
+        var tex = new StringBuilder();
+        var lines = text.Split('\n', '\v');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (i > 0)
+            {
+                tex.Append(heading ? " " : "\\newline{}");
+            }
+
+            tex.Append(Escape(lines[i]).Replace("\t", tab, StringComparison.Ordinal));
+        }
+
+        return tex.ToString();
+    }
+
+    /// <summary>
+    /// Un <c>\newline</c> al principio de una línea vacía detiene LaTeX («There's no line here to end»): delante se
+    /// pone una caja vacía, que es lo que hace Word con un salto en una línea vacía.
+    /// </summary>
+    private static string EmptyLines(string tex) =>
+        LineStartBreak().Replace(tex, m => m.Groups[1].Value + "\\mbox{}\\newline{}");
+
+    [GeneratedRegex(@"(^\s*|\\newline\{\}\s*|\\newpage\s*|\\\]\s*)\\newline\{\}")]
+    private static partial Regex LineStartBreak();
+
+    /// <summary>Escapa los caracteres que LaTeX interpreta.</summary>
+    internal static string Escape(string text)
+    {
+        var tex = new StringBuilder(text.Length + 8);
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            switch (c)
+            {
+                case '\\': tex.Append("\\textbackslash{}"); break;
+                case '{' or '}' or '$' or '&' or '#' or '%' or '_': tex.Append('\\').Append(c); break;
+                case '^': tex.Append("\\textasciicircum{}"); break;
+                case '~': tex.Append("\\textasciitilde{}"); break;
+                case '<': tex.Append("\\textless{}"); break;
+                case '>': tex.Append("\\textgreater{}"); break;
+                case '|': tex.Append("\\textbar{}"); break;
+                case '"': tex.Append("\\textquotedbl{}"); break;
+                case '[' or ']': tex.Append('{').Append(c).Append('}'); break; // No se confunde con un argumento opcional.
+                case '\u00A0': tex.Append('~'); break;
+                case '\u00AD': tex.Append("\\-"); break;
+                case '\u2011': tex.Append("\\mbox{-}"); break;
+                case '-' when i + 1 < text.Length && text[i + 1] == '-': tex.Append("-{}"); break; // Sin ligadura «–».
+                case '\r': break;
+                case < ' ' when c != '\t': break; // La tabulación la sustituye quien llama.
+                default: tex.Append(c); break;
+            }
+        }
+
+        return tex.ToString();
+    }
+
+    private void Use(string package, string? option = null)
+    {
+        var index = _packages.FindIndex(p => p.Name == package);
+        if (index < 0)
+        {
+            _packages.Add((package, new SortedSet<string>(StringComparer.Ordinal)));
+            index = _packages.Count - 1;
+        }
+
+        if (option is not null)
+        {
+            _packages[index].Options.Add(option);
+        }
+    }
+
+    private void Warn(string message) => _warnings[message] = _warnings.GetValueOrDefault(message) + 1;
+
+    private static bool IsColor(string value) => value.Length == 6 && value.All(char.IsAsciiHexDigit);
+
+    private static string Millimeters(Length length) => Number(length.Points * 25.4 / 72) + "mm";
+
+    private static string Number(double value) => Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+}
