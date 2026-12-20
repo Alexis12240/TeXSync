@@ -189,7 +189,7 @@ El analizador de LaTeX matemático de `LatexToOmml.cs` y la lista de comandos de
 El paso nuevo **0** da beneficio inmediato en Word, no cambia fronteras y prepara Excel y PowerPoint:
 
 0. **Infraestructura general en `Formats.Docx`** (sin cambio de comportamiento medible en el banco):
-   1. `SchemaOrder` (M1), que sustituye las tablas de `WordNames`, las listas de `settings.xml` y `StyleOrder`.
+   1. `SchemaOrder` (M1), que sustituye las tablas de `WordNames`, las listas de `settings.xml` y `StyleOrder`. ✅ Hecho: `SchemaOrder.Set<T>` y `Ranks<T>` usan `AddChild` del SDK con caché; banco 121 de 121 sin pérdidas.
    2. Validación de fragmentos regenerados (M2) y reescritura de `DocxRepair` sobre fragmentos tipados en lugar de regex.
    3. Lector común de `mc:AlternateContent` (M3).
 1. **Sustitución de fuentes** (M6) y lectura de fuentes incrustadas en `Rendering`.

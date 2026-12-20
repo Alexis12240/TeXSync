@@ -4,7 +4,9 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using DocumentFormat.OpenXml;
 using TeXSync.Model;
+using W = DocumentFormat.OpenXml.Wordprocessing;
 
 namespace TeXSync.Formats.Docx;
 
@@ -143,25 +145,6 @@ internal sealed partial class DocxWriter
     private const string SettingsRelationship = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings";
     private const string SettingsContentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml";
 
-    /// <summary>Ajustes de <c>settings.xml</c> que van antes de los de división con guiones, en el orden del esquema.</summary>
-    private static readonly HashSet<string> BeforeHyphenation =
-    [
-        "writeProtection", "view", "zoom", "removePersonalInformation", "removeDateAndTime", "doNotDisplayPageBoundaries",
-        "displayBackgroundShape", "printPostScriptOverText", "printFractionalCharacterWidth", "printFormsData", "embedTrueTypeFonts",
-        "embedSystemFonts", "saveSubsetFonts", "saveFormsData", "mirrorMargins", "alignBordersAndEdges", "bordersDoNotSurroundHeader",
-        "bordersDoNotSurroundFooter", "gutterAtTop", "hideSpellingErrors", "hideGrammaticalErrors", "activeWritingStyle", "proofState",
-        "formsDesign", "attachedTemplate", "linkStyles", "stylePaneFormatFilter", "stylePaneSortMethod", "documentType", "mailMerge",
-        "revisionView", "trackRevisions", "doNotTrackMoves", "doNotTrackFormatting", "documentProtection", "autoFormatOverride",
-        "styleLockTheme", "styleLockQFSet", "defaultTabStop",
-    ];
-
-    /// <summary>Ajustes que van antes de <c>w:evenAndOddHeaders</c>, en el orden del esquema.</summary>
-    private static readonly HashSet<string> BeforeEvenAndOdd =
-    [
-        .. BeforeHyphenation, "autoHyphenation", "consecutiveHyphenLimit", "hyphenationZone", "doNotHyphenateCaps",
-        "showEnvelope", "summaryLength", "clickAndTypeStyle", "defaultTableStyle",
-    ];
-
     /// <summary>
     /// <c>settings.xml</c> con la división con guiones y Pares e impares diferentes del documento: se quitan <c>w:autoHyphenation</c>,
     /// <c>w:consecutiveHyphenLimit</c>, <c>w:hyphenationZone</c> y <c>w:doNotHyphenateCaps</c> y se escriben los
@@ -195,29 +178,12 @@ internal sealed partial class DocxWriter
             added.Add(new XElement(w + "doNotHyphenateCaps"));
         }
 
-        if (root.Elements().LastOrDefault(e => e.Name.Namespace == w && BeforeHyphenation.Contains(e.Name.LocalName)) is { } previous)
+        foreach (var element in added)
         {
-            previous.AddAfterSelf(added);
-        }
-        else
-        {
-            root.AddFirst(added);
+            SchemaOrder.Set<W.Settings>(root, element.Name, element);
         }
 
-        // Pares e impares diferentes va tras los ajustes de división y de estilo de tabla predeterminado.
-        root.Elements(w + "evenAndOddHeaders").Remove();
-        if (edited.EvenAndOddHeaders)
-        {
-            var even = new XElement(w + "evenAndOddHeaders");
-            if (root.Elements().LastOrDefault(e => e.Name.Namespace == w && BeforeEvenAndOdd.Contains(e.Name.LocalName)) is { } before)
-            {
-                before.AddAfterSelf(even);
-            }
-            else
-            {
-                root.AddFirst(even);
-            }
-        }
+        SchemaOrder.Set<W.Settings>(root, w + "evenAndOddHeaders", edited.EvenAndOddHeaders ? new XElement(w + "evenAndOddHeaders") : null);
 
         return document.Declaration + document.ToString(SaveOptions.DisableFormatting);
     }
@@ -357,7 +323,7 @@ internal sealed partial class DocxWriter
         var current = sectPr.Element(Ns + "type")?.Attribute(Ns + "val")?.Value ?? "nextPage";
         if (current != name)
         {
-            Set(sectPr, "type", start == SectionStart.NextPage ? null : new XElement(Ns + "type", new XAttribute(Ns + "val", name)), WordNames.SectionPropertyOrder);
+            Set<W.SectionProperties>(sectPr, "type", start == SectionStart.NextPage ? null : new XElement(Ns + "type", new XAttribute(Ns + "val", name)));
         }
     }
 
@@ -405,11 +371,11 @@ internal sealed partial class DocxWriter
                 e.Element(Ns + "sectPr")?.Remove();
                 if (section is not null)
                 {
-                    Set(e, "sectPr", SectionElement(paragraph.Section!.Origin!.Key), WordNames.ParagraphPropertyOrder);
+                    Set<W.ParagraphProperties>(e, "sectPr", SectionElement(paragraph.Section!.Origin!.Key));
                 }
                 else if (created is not null)
                 {
-                    Set(e, "sectPr", created, WordNames.ParagraphPropertyOrder);
+                    Set<W.ParagraphProperties>(e, "sectPr", created);
                 }
             }
 
@@ -878,8 +844,8 @@ internal sealed partial class DocxWriter
         {
             var empty = new TableSnapshot(null, [], default);
             var tblPr = ApplyTable(new XElement(Ns + "tblPr"), empty, table);
-            Set(tblPr, "tblW", new XElement(Ns + "tblW", new XAttribute(Ns + "w", "0"), new XAttribute(Ns + "type", "auto")), WordNames.TablePropertyOrder);
-            Set(tblPr, "tblLook", new XElement(Ns + "tblLook", new XAttribute(Ns + "val", "04A0")), WordNames.TablePropertyOrder);
+            Set<W.TableProperties>(tblPr, "tblW", new XElement(Ns + "tblW", new XAttribute(Ns + "w", "0"), new XAttribute(Ns + "type", "auto")));
+            Set<W.TableProperties>(tblPr, "tblLook", new XElement(Ns + "tblLook", new XAttribute(Ns + "val", "04A0")));
             _out.Write(Serialize(tblPr));
             _out.Write(Serialize(ApplyGrid(new XElement(Ns + "tblGrid"), table)));
         }
@@ -1039,7 +1005,7 @@ internal sealed partial class DocxWriter
     {
         if (before.StyleId != after.StyleId)
         {
-            Set(properties, "pStyle", after.StyleId is { } style ? Val("pStyle", style) : null, WordNames.ParagraphPropertyOrder);
+            Set<W.ParagraphProperties>(properties, "pStyle", after.StyleId is { } style ? Val("pStyle", style) : null);
         }
 
         if (before.Alignment != after.Alignment)
@@ -1052,14 +1018,14 @@ internal sealed partial class DocxWriter
                 ParagraphAlignment.Justify => "both",
                 _ => null,
             };
-            Set(properties, "jc", value is null ? null : Val("jc", value), WordNames.ParagraphPropertyOrder);
+            Set<W.ParagraphProperties>(properties, "jc", value is null ? null : Val("jc", value));
         }
 
         if (before.List != after.List)
         {
-            Set(properties, "numPr", after.List is { } item
+            Set<W.ParagraphProperties>(properties, "numPr", after.List is { } item
                 ? new XElement(Ns + "numPr", Val("ilvl", item.Level.ToString(System.Globalization.CultureInfo.InvariantCulture)), Val("numId", item.List.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-                : null, WordNames.ParagraphPropertyOrder);
+                : null);
         }
 
         Toggle(properties, "keepNext", before.Format.KeepWithNext, after.Format.KeepWithNext);
@@ -1078,12 +1044,12 @@ internal sealed partial class DocxWriter
     {
         if (before != after)
         {
-            Set(properties, name, after switch
+            Set<W.ParagraphProperties>(properties, name, after switch
             {
                 true => new XElement(Ns + name),
                 false => Val(name, "0"),
                 null => null,
-            }, WordNames.ParagraphPropertyOrder);
+            });
         }
     }
 
@@ -1166,7 +1132,7 @@ internal sealed partial class DocxWriter
         }
 
         var created = new XElement(Ns + localName);
-        Set(properties, localName, created, WordNames.ParagraphPropertyOrder);
+        Set<W.ParagraphProperties>(properties, localName, created);
         return created;
     }
 
@@ -1194,38 +1160,38 @@ internal sealed partial class DocxWriter
     {
         if (before.Bold != after.Bold)
         {
-            Set(properties, "b", after.Bold ? new XElement(Ns + "b") : null, WordNames.RunPropertyOrder);
+            Set<W.RunProperties>(properties, "b", after.Bold ? new XElement(Ns + "b") : null);
         }
 
         if (before.Italic != after.Italic)
         {
-            Set(properties, "i", after.Italic ? new XElement(Ns + "i") : null, WordNames.RunPropertyOrder);
+            Set<W.RunProperties>(properties, "i", after.Italic ? new XElement(Ns + "i") : null);
         }
 
         if (before.Underline != after.Underline)
         {
-            Set(properties, "u", after.Underline ? Val("u", "single") : null, WordNames.RunPropertyOrder);
+            Set<W.RunProperties>(properties, "u", after.Underline ? Val("u", "single") : null);
         }
 
         if (before.Font != after.Font)
         {
             // Se sustituye entero: un tipo de letra del tema que quedara mandaría sobre el elegido.
-            Set(properties, "rFonts", after.Font is { } font
+            Set<W.RunProperties>(properties, "rFonts", after.Font is { } font
                 ? new XElement(Ns + "rFonts", new XAttribute(Ns + "ascii", font), new XAttribute(Ns + "hAnsi", font), new XAttribute(Ns + "eastAsia", font), new XAttribute(Ns + "cs", font))
-                : null, WordNames.RunPropertyOrder);
+                : null);
         }
 
         if (before.Size != after.Size)
         {
             var halfPoints = after.Size is { } size ? Math.Round(size * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
-            Set(properties, "sz", halfPoints is null ? null : Val("sz", halfPoints), WordNames.RunPropertyOrder);
-            Set(properties, "szCs", halfPoints is null ? null : Val("szCs", halfPoints), WordNames.RunPropertyOrder);
+            Set<W.RunProperties>(properties, "sz", halfPoints is null ? null : Val("sz", halfPoints));
+            Set<W.RunProperties>(properties, "szCs", halfPoints is null ? null : Val("szCs", halfPoints));
         }
 
         if (before.Color != after.Color)
         {
             // Un color elegido sustituye también al del tema.
-            Set(properties, "color", after.Color is { } color ? Val("color", color) : null, WordNames.RunPropertyOrder);
+            Set<W.RunProperties>(properties, "color", after.Color is { } color ? Val("color", color) : null);
         }
 
         return properties;
@@ -1235,10 +1201,10 @@ internal sealed partial class DocxWriter
     {
         if (before.StyleId != after.StyleId)
         {
-            Set(properties, "tblStyle", after.StyleId is { } style ? Val("tblStyle", style) : null, WordNames.TablePropertyOrder);
+            Set<W.TableProperties>(properties, "tblStyle", after.StyleId is { } style ? Val("tblStyle", style) : null);
         }
 
-        ApplyBorders(properties, "tblBorders", before.Borders, after.Borders, WordNames.TablePropertyOrder);
+        ApplyBorders<W.TableProperties, W.TableBorders>(properties, "tblBorders", before.Borders, after.Borders);
         return properties;
     }
 
@@ -1262,29 +1228,29 @@ internal sealed partial class DocxWriter
     {
         if (width is { } w)
         {
-            Set(properties, "tcW", new XElement(Ns + "tcW", new XAttribute(Ns + "w", Measures.ToTwips(w)), new XAttribute(Ns + "type", "dxa")), WordNames.CellPropertyOrder);
+            Set<W.TableCellProperties>(properties, "tcW", new XElement(Ns + "tcW", new XAttribute(Ns + "w", Measures.ToTwips(w)), new XAttribute(Ns + "type", "dxa")));
         }
 
         if (before.VerticalAlignment != after.VerticalAlignment)
         {
-            Set(properties, "vAlign", after.VerticalAlignment switch
+            Set<W.TableCellProperties>(properties, "vAlign", after.VerticalAlignment switch
             {
                 CellAlignment.Center => Val("vAlign", "center"),
                 CellAlignment.Bottom => Val("vAlign", "bottom"),
                 _ => null,
-            }, WordNames.CellPropertyOrder);
+            });
         }
 
         if (before.Shading != after.Shading)
         {
-            Set(properties, "shd", after.Shading is { } fill
+            Set<W.TableCellProperties>(properties, "shd", after.Shading is { } fill
                 ? new XElement(Ns + "shd", new XAttribute(Ns + "val", "clear"), new XAttribute(Ns + "color", "auto"), new XAttribute(Ns + "fill", fill))
-                : null, WordNames.CellPropertyOrder);
+                : null);
         }
 
         if (before.GridSpan != after.GridSpan)
         {
-            Set(properties, "gridSpan", after.GridSpan > 1 ? Val("gridSpan", after.GridSpan.ToString(System.Globalization.CultureInfo.InvariantCulture)) : null, WordNames.CellPropertyOrder);
+            Set<W.TableCellProperties>(properties, "gridSpan", after.GridSpan > 1 ? Val("gridSpan", after.GridSpan.ToString(System.Globalization.CultureInfo.InvariantCulture)) : null);
         }
 
         if (before.Merge != after.Merge)
@@ -1295,10 +1261,10 @@ internal sealed partial class DocxWriter
                 VerticalMerge.Continue => new XElement(Ns + "vMerge"),
                 _ => null,
             };
-            Set(properties, "vMerge", merge, WordNames.CellPropertyOrder);
+            Set<W.TableCellProperties>(properties, "vMerge", merge);
         }
 
-        ApplyBorders(properties, "tcBorders", before.Borders, after.Borders, WordNames.CellPropertyOrder);
+        ApplyBorders<W.TableCellProperties, W.TableCellBorders>(properties, "tcBorders", before.Borders, after.Borders);
         return properties;
     }
 
@@ -1308,7 +1274,7 @@ internal sealed partial class DocxWriter
         if (size is null && (created || before.Width != after.Width || before.Height != after.Height || before.Orientation != after.Orientation))
         {
             size = new XElement(Ns + "pgSz");
-            Set(sectPr, "pgSz", size, WordNames.SectionPropertyOrder);
+            Set<W.SectionProperties>(sectPr, "pgSz", size);
             before = before with { Width = Length.FromPoints(-1), Height = Length.FromPoints(-1) };
         }
 
@@ -1327,7 +1293,7 @@ internal sealed partial class DocxWriter
         if (margins is null && (created || b != a))
         {
             margins = new XElement(Ns + "pgMar");
-            Set(sectPr, "pgMar", margins, WordNames.SectionPropertyOrder);
+            Set<W.SectionProperties>(sectPr, "pgMar", margins);
             var unset = Length.FromPoints(-1e6);
             b = new PageMargins(unset, unset, unset, unset, unset, unset, unset); // pgMar exige los siete atributos.
         }
@@ -1345,7 +1311,7 @@ internal sealed partial class DocxWriter
 
         if (before.LineNumbers != after.LineNumbers)
         {
-            Set(sectPr, "lnNumType", after.LineNumbers is { } n ? LineNumberElement(n) : null, WordNames.SectionPropertyOrder);
+            Set<W.SectionProperties>(sectPr, "lnNumType", after.LineNumbers is { } n ? LineNumberElement(n) : null);
         }
 
         return sectPr;
@@ -1381,7 +1347,9 @@ internal sealed partial class DocxWriter
     }
 
     /// <summary>Cambia solo los lados de un conjunto de bordes que difieren entre <paramref name="before"/> y <paramref name="after"/>.</summary>
-    private static void ApplyBorders(XElement properties, string name, BorderSet before, BorderSet after, string[] order)
+    private static void ApplyBorders<TProperties, TBorders>(XElement properties, string name, BorderSet before, BorderSet after)
+        where TProperties : OpenXmlCompositeElement, new()
+        where TBorders : OpenXmlCompositeElement, new()
     {
         if (before == after)
         {
@@ -1392,22 +1360,23 @@ internal sealed partial class DocxWriter
         if (borders is null)
         {
             borders = new XElement(Ns + name);
-            Set(properties, name, borders, order);
+            Set<TProperties>(properties, name, borders);
         }
 
-        Side(borders, ["top"], before.Top, after.Top);
-        Side(borders, ["left", "start"], before.Left, after.Left);
-        Side(borders, ["bottom"], before.Bottom, after.Bottom);
-        Side(borders, ["right", "end"], before.Right, after.Right);
-        Side(borders, ["insideH"], before.InsideHorizontal, after.InsideHorizontal);
-        Side(borders, ["insideV"], before.InsideVertical, after.InsideVertical);
+        Side<TBorders>(borders, ["top"], before.Top, after.Top);
+        Side<TBorders>(borders, ["left", "start"], before.Left, after.Left);
+        Side<TBorders>(borders, ["bottom"], before.Bottom, after.Bottom);
+        Side<TBorders>(borders, ["right", "end"], before.Right, after.Right);
+        Side<TBorders>(borders, ["insideH"], before.InsideHorizontal, after.InsideHorizontal);
+        Side<TBorders>(borders, ["insideV"], before.InsideVertical, after.InsideVertical);
         if (!borders.HasElements)
         {
             borders.Remove();
         }
     }
 
-    private static void Side(XElement borders, string[] names, Border? before, Border? after)
+    private static void Side<TBorders>(XElement borders, string[] names, Border? before, Border? after)
+        where TBorders : OpenXmlCompositeElement, new()
     {
         if (before == after)
         {
@@ -1419,36 +1388,19 @@ internal sealed partial class DocxWriter
         existing?.Remove();
         if (after is { } border)
         {
-            Set(borders, localName, new XElement(Ns + localName,
+            Set<TBorders>(borders, localName, new XElement(Ns + localName,
                 new XAttribute(Ns + "val", Measures.BorderValue(border.Style)),
                 new XAttribute(Ns + "sz", ((int)Math.Round(border.WidthPoints * 8)).ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 new XAttribute(Ns + "space", "0"),
-                new XAttribute(Ns + "color", border.Color ?? "auto")), WordNames.BorderOrder);
+                new XAttribute(Ns + "color", border.Color ?? "auto")));
         }
     }
 
     private static XElement Val(string localName, string value) => new(Ns + localName, new XAttribute(Ns + "val", value));
 
-    /// <summary>Quita el hijo <paramref name="localName"/> y, si hay valor, lo inserta en el orden del esquema.</summary>
-    private static void Set(XElement parent, string localName, XElement? value, string[] order)
-    {
-        parent.Element(Ns + localName)?.Remove();
-        if (value is null)
-        {
-            return;
-        }
-
-        var index = Array.IndexOf(order, localName);
-        var next = parent.Elements().FirstOrDefault(e => e.Name.Namespace == Ns && Array.IndexOf(order, e.Name.LocalName) > index);
-        if (next is null)
-        {
-            parent.Add(value);
-        }
-        else
-        {
-            next.AddBeforeSelf(value);
-        }
-    }
+    /// <summary>Quita el hijo <paramref name="localName"/> y, si hay valor, lo inserta en el orden del esquema de <typeparamref name="T"/>.</summary>
+    private static void Set<T>(XElement parent, string localName, XElement? value)
+        where T : OpenXmlCompositeElement, new() => SchemaOrder.Set<T>(parent, Ns + localName, value);
 
     /// <summary>
     /// Edita un fragmento de propiedades. Se interpreta dentro de un contenedor con los espacios de nombres

@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using W = DocumentFormat.OpenXml.Wordprocessing;
 
 namespace TeXSync.Formats.Docx;
 
@@ -13,14 +15,6 @@ namespace TeXSync.Formats.Docx;
 internal static class DocxRepair
 {
     private const string VmlNamespace = "urn:schemas-microsoft-com:vml";
-
-    /// <summary>Orden de los hijos de <c>w:style</c> según el esquema.</summary>
-    private static readonly string[] StyleOrder =
-    [
-        "name", "aliases", "basedOn", "next", "link", "autoRedefine", "hidden", "uiPriority", "semiHidden",
-        "unhideWhenUsed", "qFormat", "locked", "personal", "personalCompose", "personalReply", "rsid",
-        "pPr", "rPr", "tblPr", "trPr", "tcPr", "tblStylePr",
-    ];
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
@@ -161,16 +155,16 @@ internal static class DocxRepair
             return style;
         }
 
-        var ranks = new List<int>(children.Count);
-        foreach (var (name, _) in children)
+        if (children.Any(c => !c.Name.StartsWith(p, StringComparison.Ordinal)))
         {
-            var rank = name.StartsWith(p, StringComparison.Ordinal) ? Array.IndexOf(StyleOrder, name[p.Length..]) : -1;
-            if (rank < 0)
-            {
-                return style;
-            }
+            return style;
+        }
 
-            ranks.Add(rank);
+        XNamespace ns = WordNames.Main;
+        var ranks = SchemaOrder.Ranks<W.Style>([.. children.Select(c => ns + c.Name[p.Length..])]);
+        if (ranks.Contains(-1))
+        {
+            return style;
         }
 
         if (ranks.SequenceEqual(ranks.Order()))

@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
 using TeXSync.Model;
+using W = DocumentFormat.OpenXml.Wordprocessing;
 
 namespace TeXSync.Formats.Docx;
 
@@ -62,7 +63,7 @@ internal sealed partial class DocxWriter
         var titlePage = sectPr.Element(Ns + "titlePg") is { } on && on.Attribute(Ns + "val")?.Value is not ("0" or "false" or "off");
         if (titlePage != headers.TitlePage)
         {
-            Set(sectPr, "titlePg", headers.TitlePage ? new XElement(Ns + "titlePg") : null, WordNames.SectionPropertyOrder);
+            Set<W.SectionProperties>(sectPr, "titlePg", headers.TitlePage ? new XElement(Ns + "titlePg") : null);
         }
     }
 
