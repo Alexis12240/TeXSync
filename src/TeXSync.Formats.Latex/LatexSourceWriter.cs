@@ -199,10 +199,28 @@ internal sealed partial class LatexSourceWriter
         Scope? scope = null;
         SourceBlock? previous = null;
         var any = false;
+        HashSet<SourceBlock>? present = null;
+        string? inside = null; // Campo del índice que se está pasando.
 
         foreach (var block in blocks)
         {
             var own = _source.Find<SourceBlock>(block);
+            if (own is { IsGenerated: true })
+            {
+                if (block.Field == FieldCode.Bibliography && !block.IsUnchanged)
+                {
+                    _writer.Warn("la bibliografía se edita en su archivo .bib: los cambios en ella no se guardan");
+                }
+
+                continue;
+            }
+
+            if (own is null && block.Field is { } field && FieldCode.Parse(field) is { Name: FieldCode.Contents } && inside == field)
+            {
+                continue; // Una entrada del índice: la escribe LaTeX.
+            }
+
+            inside = block.Field;
             var known = own is not null && ReferenceEquals(own.Story, story) && SameShape(block, own.Node);
             var first = known && _written.Add(own!);
             if (block is Paragraph counted)
@@ -233,15 +251,22 @@ internal sealed partial class LatexSourceWriter
                 }
                 else
                 {
-                    if (!any && story.Blocks[0] is { Scope: null, ItemText: null } start)
+                    if (!any && story.Blocks.Find(b => !b.IsGenerated) is { Scope: null, ItemText: null } start)
                     {
                         text.Append(Slice(story.Start, start.Start));
                     }
 
-                    Move(text, scope, lead.Scope, lead.ItemText, lead.Extras, any, inCell);
+                    // Lo que iba con un párrafo borrado y vale para los que siguen se queda.
+                    var extras = new List<Range>(lead.Extras);
+                    for (var gone = lead.Previous; gone is not null && !(present ??= [.. blocks.Select(b => _source.Find<SourceBlock>(b)).OfType<SourceBlock>()]).Contains(gone); gone = gone.Previous)
+                    {
+                        extras.InsertRange(0, gone.Extras.Where(e => Lasting().IsMatch(_s[e])));
+                    }
+
+                    Move(text, scope, lead.Scope, lead.ItemText, extras, any, inCell);
                 }
 
-                text.Append(BlockContent(block, own!, lead));
+                Append(text, BlockContent(block, own!, lead));
                 (scope, previous, any) = (own!.Scope, own, true);
                 continue;
             }
@@ -286,7 +311,7 @@ internal sealed partial class LatexSourceWriter
             (scope, previous, any) = (outer, null, true);
         }
 
-        var last = story.Blocks.Count > 0 ? story.Blocks[^1] : null;
+        var last = story.Blocks.FindLast(b => !b.IsGenerated);
         if (last is null)
         {
             return any ? Slice(story.Start, story.End).TrimEnd() + (inCell ? string.Empty : _line) + text + (inCell ? string.Empty : _line) : Slice(story.Start, story.End);
@@ -309,6 +334,10 @@ internal sealed partial class LatexSourceWriter
 
         return text.ToString();
     }
+
+    /// <summary>Órdenes que cambian lo que viene después, no el párrafo que tienen delante.</summary>
+    [GeneratedRegex(@"^\\(?:appendix|(?:front|main|back)matter|(?:set|addto|new)counter|(?:re)?new(?:command|environment)|providecommand|newtheorem|DeclareMathOperator|DeclareRobustCommand|def|let|pagestyle|pagenumbering|bibliographystyle|graphicspath|definecolor|selectlanguage)(?![a-zA-Z])")]
+    private static partial Regex Lasting();
 
     private static bool InFloat(Scope? scope)
     {
@@ -338,7 +367,7 @@ internal sealed partial class LatexSourceWriter
 
         return block switch
         {
-            { IsUnchanged: true } => Slice(own.Start, own.End),
+            { IsUnchanged: true } or { Field: not null } => Slice(own.Start, own.End),
             Paragraph paragraph => Content(paragraph.Inlines, own.Inlines, own.Ambient, own.Start, own.End, Generated(paragraph, own.Scope is { IsSingle: true })),
             Table table => TableContent(table, own),
             _ => Slice(own.Start, own.End),
@@ -401,7 +430,7 @@ internal sealed partial class LatexSourceWriter
             }
         }
 
-        foreach (var extra in extras)
+        foreach (var extra in extras.Where(e => !IsOrphan(_s[e])))
         {
             text.Append(_s[extra]).Append(_line);
         }
@@ -426,6 +455,23 @@ internal sealed partial class LatexSourceWriter
 
         text.Append(item);
     }
+
+    /// <summary>¿Es la etiqueta de algo que se borró? Si se quedara, marcaría lo que tiene delante.</summary>
+    private bool IsOrphan(string extra)
+    {
+        if (!extra.StartsWith("\\label", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        _marked ??= _document.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<Bookmark>().Select(b => b.Name).ToHashSet(StringComparer.Ordinal);
+        _wasMarked ??= _source.Original!.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<Bookmark>().Select(b => b.Name).ToHashSet(StringComparer.Ordinal);
+        var at = "\\label".Length;
+        return LatexLexer.Arguments(extra, ref at, extra.Length, "om")[1] is { } key && extra[key].Trim() is var name && _wasMarked.Contains(name) && !_marked.Contains(name);
+    }
+
+    private HashSet<string>? _marked;
+    private HashSet<string>? _wasMarked;
 
     /// <summary>Lo que abre un elemento nuevo en la lista que contiene a <paramref name="scope"/>.</summary>
     private static string NewItem(Scope? scope)
@@ -625,9 +671,14 @@ internal sealed partial class LatexSourceWriter
     /// <summary>Un elemento nuevo o con otro formato, escrito con las órdenes que le faltan al ámbito donde va.</summary>
     private string Styled(Inline inline, RunFormat outside, SourceInline? own, Target target)
     {
+        if (own is not null && own.Start == own.End)
+        {
+            return string.Empty;
+        }
+
         if (inline is not TextRun run)
         {
-            return own is not null && inline.IsUnchanged ? Slice(own.Start, own.End) : _writer.InlineText(inline, target.Style, target.Heading, target.Available);
+            return own is not null && (inline.IsUnchanged || inline is PreservedInline) ? Slice(own.Start, own.End) : _writer.InlineText(inline, target.Style, target.Heading, target.Available);
         }
 
         var format = run.Format;
@@ -639,7 +690,9 @@ internal sealed partial class LatexSourceWriter
             format.Font == outside.Font ? null : format.Font,
             format.Size == outside.Size ? null : format.Size,
             format.Color == outside.Color ? null : format.Color);
-        var text = _writer.InlineText(run with { Format = missing }, target.Style, target.Heading, target.Available);
+        var text = own is not null && run.Field is not null
+            ? _writer.Styled(Slice(own.Start, own.End), missing, target.Style.FontSize)
+            : _writer.InlineText(run with { Format = missing }, target.Style, target.Heading, target.Available);
         return reset ? "{\\normalfont" + (outside.Size is not null ? "\\normalsize" : string.Empty) + (outside.Color is not null ? "\\normalcolor" : string.Empty) + " " + text + "}" : text;
     }
 
@@ -650,7 +703,8 @@ internal sealed partial class LatexSourceWriter
 
     private string InlineContent(Inline inline, SourceInline own, Target target)
     {
-        if (inline.IsUnchanged)
+        // Un campo muestra un valor calculado: en el archivo solo está la orden.
+        if (inline.IsUnchanged || inline.Field is not null || inline is PreservedInline || own.Start == own.End)
         {
             return Slice(own.Start, own.End);
         }
@@ -736,13 +790,13 @@ internal sealed partial class LatexSourceWriter
             }
         }
 
-        var tags = FormulaRows(_s[own.Formula!.Value]).ConvertAll(row => string.Concat(FormulaTag().Matches(row).Select(m => m.Value)));
+        var tags = Equation.RowsOf(_s[own.Formula!.Value]).ConvertAll(row => string.Concat(FormulaTag().Matches(row).Select(m => m.Value)));
         if (tags.TrueForAll(t => t.Length == 0))
         {
             return latex;
         }
 
-        var rows = FormulaRows(latex);
+        var rows = Equation.RowsOf(latex);
         for (var i = 0; i < tags.Count; i++)
         {
             rows[Math.Min(i, rows.Count - 1)] += tags[i];
@@ -751,42 +805,8 @@ internal sealed partial class LatexSourceWriter
         return string.Join("\\\\", rows);
     }
 
-    [GeneratedRegex(@"\\label\s*\{[^{}]*\}|\\(?:nonumber|notag)(?![a-zA-Z])")]
+    [GeneratedRegex(@"\\(?:label|tag\*?)\s*\{[^{}]*\}|\\(?:nonumber|notag)(?![a-zA-Z])")]
     private static partial Regex FormulaTag();
-
-    /// <summary>Renglones de una fórmula: los separa <c>\\</c> fuera de llaves y entornos.</summary>
-    private static List<string> FormulaRows(string latex)
-    {
-        var rows = new List<string>();
-        var (start, depth) = (0, 0);
-        for (var at = 0; at < latex.Length;)
-        {
-            if (latex[at] != '\\')
-            {
-                depth += latex[at] switch { '{' => 1, '}' => -1, _ => 0 };
-                at++;
-                continue;
-            }
-
-            var from = at;
-            switch (LatexLexer.Command(latex, at, latex.Length, out at))
-            {
-                case "begin":
-                    depth++;
-                    break;
-                case "end":
-                    depth--;
-                    break;
-                case "\\" when depth == 0:
-                    rows.Add(latex[start..from]);
-                    start = at;
-                    break;
-            }
-        }
-
-        rows.Add(latex[start..]);
-        return rows;
-    }
 
     /// <summary><c>\includegraphics</c> con otro tamaño; las demás opciones (giro, recorte) y la ruta no cambian.</summary>
     private static string Resize(string command, Image image)

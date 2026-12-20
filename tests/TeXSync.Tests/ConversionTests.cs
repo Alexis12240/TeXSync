@@ -37,10 +37,11 @@ public sealed class ConversionTests
         }
 
         var document = Load(package);
-        Assert.Equal(tex.PlainText.Trim(), document.PlainText.Trim());
+        // En Word, cada número de la bibliografía lleva sus corchetes.
+        Assert.Equal(tex.PlainText.Trim().Replace("[1, 2]", "[1], [2]", StringComparison.Ordinal), document.PlainText.Trim());
         Assert.Equal(tex.Blocks.OfType<Table>().Count(), document.Blocks.OfType<Table>().Count());
         Assert.Equal(Equations(tex), Equations(document));
-        Assert.Equal(tex.Blocks.OfType<Paragraph>().Count(p => p.StyleId == "Heading1"), document.Blocks.OfType<Paragraph>().Count(p => p.StyleId == "Heading1"));
+        Assert.Equal(tex.Blocks.OfType<Paragraph>().Count(p => p.StyleId == "Heading1"), document.Blocks.OfType<Paragraph>().Count(p => p.StyleId is "Heading1" or "UnlistedHeading1"));
         var page = tex.Page ?? PageSetup.Default;
         Assert.Equal(page.Width.Points, document.Page!.Width.Points, 0.1);
         Assert.Equal(page.Margins.Left.Points, document.Page.Margins.Left.Points, 0.1);

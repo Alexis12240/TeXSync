@@ -1,6 +1,8 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
+using TeXSync.Model;
 
 namespace TeXSync.Formats.Docx;
 
@@ -51,6 +53,107 @@ internal static class OmmlToLatex
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Quita de una ecuación de bloque sus números (lo que sigue a <c>#</c> en cada renglón de una matriz de ecuación) y
+    /// los devuelve, uno por renglón; vacío si no tiene ninguno.
+    /// </summary>
+    public static ImmutableArray<EquationNumber?> TakeNumbers(XElement math)
+    {
+        if (math.Name != M + "oMathPara")
+        {
+            return [];
+        }
+
+        var numbers = ImmutableArray.CreateBuilder<EquationNumber?>();
+        foreach (var line in math.Elements(M + "oMath").ToList())
+        {
+            var content = line.Elements().Where(e => e.Name.Namespace == M).ToList();
+            if (content is not [var array] || array.Name != M + "eqArr")
+            {
+                numbers.Add(null);
+                continue;
+            }
+
+            var rows = array.Elements(M + "e").ToList();
+            var taken = rows.Select(TakeNumber).ToList();
+            if (rows.Count == 1 && taken[0] is not null)
+            {
+                array.ReplaceWith(rows[0].Elements());
+            }
+
+            numbers.AddRange(rows.Count > 1 && taken.TrueForAll(n => n is null) ? [null] : taken);
+        }
+
+        return numbers.Any(n => n is not null) ? numbers.ToImmutable() : [];
+    }
+
+    private static EquationNumber? TakeNumber(XElement row)
+    {
+        if (row.Elements(M + "r").FirstOrDefault(r => r.Elements(M + "t").Any(t => t.Value.Contains('#'))) is not { } hash)
+        {
+            return null;
+        }
+
+        var split = hash.Elements(M + "t").First(t => t.Value.Contains('#'));
+        var at = split.Value.IndexOf('#');
+        var text = new StringBuilder(split.Value[(at + 1)..]);
+        var instruction = new StringBuilder();
+        var marks = new List<(string Id, string Name, int Start, int End)>();
+        var inInstruction = false;
+        foreach (var node in hash.ElementsAfterSelf().ToList())
+        {
+            foreach (var e in node.DescendantsAndSelf())
+            {
+                if (e.Name == M + "t" && !inInstruction)
+                {
+                    text.Append(e.Value);
+                }
+                else if (e.Name == W + "fldChar")
+                {
+                    inInstruction = e.Attribute(W + "fldCharType")?.Value == "begin";
+                }
+                else if (e.Name == W + "instrText")
+                {
+                    instruction.Append(e.Value);
+                }
+                else if (e.Name == W + "bookmarkStart" && e.Attribute(W + "name")?.Value is { } name)
+                {
+                    marks.Add((e.Attribute(W + "id")?.Value ?? string.Empty, name, text.Length, -1));
+                }
+                else if (e.Name == W + "bookmarkEnd" && marks.FindLastIndex(m => m.Id == e.Attribute(W + "id")?.Value) is >= 0 and var open)
+                {
+                    marks[open] = marks[open] with { End = text.Length };
+                }
+            }
+
+            node.Remove();
+        }
+
+        if (at == 0)
+        {
+            hash.Remove();
+        }
+        else
+        {
+            split.Value = split.Value[..at];
+        }
+
+        static string Bare(string text) => text.Trim().TrimStart('(').TrimEnd(')');
+        var visible = text.ToString();
+        var number = Bare(visible);
+        var field = FieldCode.Parse(instruction.ToString())!;
+        var automatic = instruction.ToString().Contains("SEQ", StringComparison.OrdinalIgnoreCase);
+        var part = automatic && number.Length > 1 && number[^1] is >= 'a' and <= 'z' && char.IsDigit(number[^2]) ? number[^1] - 'a' + 1 : 0;
+        string? Mark(string marked) => marks.Find(m => Bare(visible[m.Start..(m.End < 0 ? visible.Length : m.End)]) == marked).Name;
+        return new EquationNumber(number, Mark(number))
+        {
+            Automatic = automatic,
+            Within = field.Value('s') is { } level && int.TryParse(level, NumberStyles.Integer, CultureInfo.InvariantCulture, out var within) ? Math.Clamp(within, 0, 9) : 0,
+            Part = part,
+            Group = part > 0 ? Mark(number[..^1]) : null,
+        };
     }
 
     /// <summary>Escribe los hijos de un argumento (<c>m:e</c>, <c>m:num</c>...) o de <c>m:oMath</c>.</summary>

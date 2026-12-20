@@ -61,7 +61,7 @@ public sealed class LatexExportTests
             Text("Texto.")));
 
         Assert.Equal(
-            "\\begin{center}\n{\\LARGE Informe\\par}\n\\end{center}\n\n\\section*{\\textbf{Introducción}}\n\n\\subsection*{Detalle}\n\nTexto.",
+            "\\begin{center}\n{\\LARGE Informe\\par}\n\\end{center}\n\n\\section{\\textbf{Introducción}}\n\n\\subsection{Detalle}\n\nTexto.",
             Body(export));
     }
 

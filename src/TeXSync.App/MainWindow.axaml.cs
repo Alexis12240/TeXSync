@@ -526,8 +526,8 @@ public sealed partial class MainWindow : Window
     {
         _path = path;
         _name = name ?? Path.GetFileName(path) ?? "Documento";
-        _saved = document;
         Pages.Document = document;
+        _saved = Pages.Document; // Con sus números de página ya puestos.
         CountWords();
         SaveButton.IsEnabled = true;
         SaveAsButton.IsEnabled = true;

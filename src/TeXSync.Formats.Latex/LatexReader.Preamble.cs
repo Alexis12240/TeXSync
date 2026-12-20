@@ -14,8 +14,8 @@ internal sealed partial class LatexReader
     private readonly Dictionary<string, string> _formulaMacros = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _formulaMacroEnds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _colors = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, int> _references = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _theorems = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _references = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Theorem> _theorems = new(StringComparer.Ordinal);
     private readonly List<string> _figureFolders = [];
     private int _fontSize = 10;
     private int _numberedLevels = 3;
@@ -51,6 +51,7 @@ internal sealed partial class LatexReader
     /// <summary>Recorre el archivo en busca de lo que se define en él, en el preámbulo o en el cuerpo.</summary>
     private void ReadDefinitions()
     {
+        var theoremStyle = "plain";
         for (var at = 0; at < _s.Length;)
         {
             if (_s[at] == '%')
@@ -108,7 +109,34 @@ internal sealed partial class LatexReader
                     break;
 
                 case "newtheorem":
-                    _theorems.Add(Text(LatexLexer.Arguments(_s, ref at, _s.Length, "*momo")[1]));
+                    var theorem = LatexLexer.Arguments(_s, ref at, _s.Length, "*momo");
+                    var environment = Text(theorem[1]);
+                    var shared = _theorems.GetValueOrDefault(Text(theorem[2])); // Numerado con otro: \newtheorem{lema}[teorema]{Lema}.
+                    var title = theorem[3] is { } called ? LatexLexer.PlainText(_s, called.Start.Value, called.End.Value) : environment;
+                    _theorems[environment] = new Theorem(title, theorem[0] is not null ? null : shared?.Counter ?? environment, shared?.Within ?? Text(theorem[4]), theoremStyle == "plain");
+                    break;
+
+                case "theoremstyle":
+                    theoremStyle = Text(LatexLexer.Arguments(_s, ref at, _s.Length, "m")[0]);
+                    break;
+
+                case "numberwithin" or "counterwithin":
+                    var within = LatexLexer.Arguments(_s, ref at, _s.Length, "*mm");
+                    _equationWithin = Text(within[1]) == "equation" ? Text(within[2]) : _equationWithin;
+                    break;
+
+                case "setcounter":
+                    var counter = LatexLexer.Arguments(_s, ref at, _s.Length, "mm");
+                    if (int.TryParse(Text(counter[1]), NumberStyles.Integer, CultureInfo.InvariantCulture, out var level))
+                    {
+                        (_numberedLevels, _contentsDepth) = Text(counter[0]) switch
+                        {
+                            "secnumdepth" => (level, _contentsDepth),
+                            "tocdepth" => (_numberedLevels, level),
+                            _ => (_numberedLevels, _contentsDepth),
+                        };
+                    }
+
                     break;
 
                 case "definecolor":
@@ -129,7 +157,7 @@ internal sealed partial class LatexReader
                     break;
 
                 case "bibitem":
-                    _references.TryAdd(Text(LatexLexer.Arguments(_s, ref at, _s.Length, "om")[1]), _references.Count + 1);
+                    _references.Add(Text(LatexLexer.Arguments(_s, ref at, _s.Length, "om")[1]));
                     break;
             }
         }
@@ -235,6 +263,10 @@ internal sealed partial class LatexReader
                     if (documentClass is "book" or "report" or "memoir" or "scrbook" or "scrreprt" or "extbook" or "extreport")
                     {
                         _source.HeadingCommands = LatexCommands.BookHeadings;
+                        _equationWithin = _equationWithin.Length == 0 ? "chapter" : _equationWithin;
+                        // secnumdepth y tocdepth cuentan el capítulo como 0, que aquí es el nivel 1.
+                        _numberedLevels += _s.Contains("{secnumdepth}", StringComparison.Ordinal) ? 1 : 0;
+                        _contentsDepth += _s.Contains("{tocdepth}", StringComparison.Ordinal) ? 1 : 0;
                     }
 
                     (_textWidth, _textHeight) = _fontSize switch { 10 => (345, 550), 11 => (360, 541), _ => (390, 548) };
@@ -404,6 +436,40 @@ internal sealed partial class LatexReader
         styles["Subtitle"] = centered with { Id = "Subtitle", Name = "Subtitle", FontSize = LatexCommands.FontSize("large", _fontSize)!.Value, SpaceAfter = 10, Priority = 21 };
         styles["Caption"] = centered with { Id = "Caption", Name = "caption", SpaceBefore = 8, SpaceAfter = 8, Priority = 35 };
 
+        // El índice: cada nivel más adentro, la página a la derecha y puntos hasta ella salvo en el primero.
+        double[] numberWidths = [18, 26, 34, 42, 50];
+        for (var level = 1; level <= numberWidths.Length; level++)
+        {
+            var indent = numberWidths.Take(level - 1).Sum();
+            styles[$"TOC{level}"] = normal with
+            {
+                Id = $"TOC{level}",
+                Name = $"toc {level}",
+                Bold = level == 1,
+                Alignment = ParagraphAlignment.Left,
+                LeftIndent = indent,
+                FirstLineIndent = 0,
+                SpaceBefore = level == 1 ? 10 : 0,
+                SpaceAfter = 0,
+                Tabs = [new TabStop(indent + numberWidths[level - 1], TabAlignment.Left), new TabStop(_textWidth, TabAlignment.Right, level == 1 ? TabLeader.None : TabLeader.Dot)],
+                Priority = 39,
+            };
+        }
+
+        styles["TableofFigures"] = normal with
+        {
+            Id = "TableofFigures",
+            Name = "table of figures",
+            Alignment = ParagraphAlignment.Left,
+            LeftIndent = 15,
+            FirstLineIndent = 0,
+            SpaceAfter = 0,
+            Tabs = [new TabStop(38, TabAlignment.Left), new TabStop(_textWidth, TabAlignment.Right, TabLeader.Dot)],
+            Priority = 99,
+        };
+        styles[Fields.ContentsHeading] = styles["Heading1"] with { Id = Fields.ContentsHeading, Name = "TOC Heading", HeadingLevel = null, Priority = 39 };
+        styles["FootnoteText"] = normal with { Id = "FootnoteText", Name = "footnote text", FontSize = LatexCommands.FontSize("footnotesize", _fontSize)!.Value, FirstLineIndent = 0, SpaceAfter = 0, Priority = 99 };
+
         var numbers = Enumerable.Range(0, 9).Select(level => new ListLevel(NumberFormat.Arabic, string.Join('.', Enumerable.Range(1, level + 1).Select(i => "%" + i.ToString(CultureInfo.InvariantCulture))))
         {
             LeftIndent = 0,
@@ -412,6 +478,8 @@ internal sealed partial class LatexReader
             Legal = true,
         });
         _lists[HeadingList] = new ListDefinition(HeadingList, [.. numbers]);
+        _lists[AppendixList] = new ListDefinition(AppendixList, [.. numbers.Select((n, level) => n with { Format = level == 0 ? NumberFormat.UpperLetter : n.Format, Legal = false })]);
+        _lists[PartList] = new ListDefinition(PartList, [new ListLevel(NumberFormat.UpperRoman, "%1") { LeftIndent = 0, FirstLineIndent = 0, Suffix = ListSuffix.Space }]);
         return new StyleSheet(styles.ToImmutable(), ImmutableDictionary<string, BorderSet>.Empty, normal) { Lists = _lists.ToImmutableDictionary() };
     }
 

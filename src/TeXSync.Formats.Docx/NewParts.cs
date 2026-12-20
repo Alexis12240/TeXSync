@@ -15,6 +15,7 @@ namespace TeXSync.Formats.Docx;
 internal sealed class NewParts
 {
     private const string ImageRelationship = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
+    private const string LinkRelationship = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink";
     private const string RelationshipsNamespace = "http://schemas.openxmlformats.org/package/2006/relationships";
 
     private static readonly XmlReaderSettings Settings = new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
@@ -36,7 +37,33 @@ internal sealed class NewParts
     /// <summary>Parte de relaciones de la parte principal (<c>word/_rels/document.xml.rels</c>).</summary>
     public string RelationshipsPart { get; }
 
-    public bool IsEmpty => _added.Count == 0 && _parts.Count == 0;
+    public bool IsEmpty => _added.Count == 0 && _parts.Count == 0 && _links.Count == 0;
+
+    /// <summary>Vínculos nuevos: su dirección y su relación.</summary>
+    private readonly Dictionary<string, string> _links = new(StringComparer.Ordinal);
+
+    /// <summary>Relación externa hacia una dirección.</summary>
+    public string LinkFor(string address)
+    {
+        if (!_links.TryGetValue(address, out var id))
+        {
+            _links[address] = id = NewId();
+        }
+
+        return id;
+    }
+
+    private string NewId()
+    {
+        string id;
+        var n = 1;
+        while (!_ids.Add(id = $"rIdTs{n}"))
+        {
+            n++;
+        }
+
+        return id;
+    }
 
     /// <summary>
     /// Añade una parte nueva junto a la principal (por ejemplo <c>numbering.xml</c>), con su relación y su tipo
@@ -53,13 +80,7 @@ internal sealed class NewParts
             part = $"{folder}{stem}{n}{extension}";
         }
 
-        string id;
-        var i = 1;
-        while (!_ids.Add(id = $"rIdTs{i}"))
-        {
-            i++;
-        }
-
+        var id = NewId();
         _entries.Add(part);
         _parts.Add((id, relationshipType, part, contentType, content));
         return (id, part);
@@ -115,12 +136,7 @@ internal sealed class NewParts
             n++;
         }
 
-        n = 1;
-        while (!_ids.Add(id = $"rIdTs{n}"))
-        {
-            n++;
-        }
-
+        id = NewId();
         _entries.Add(part);
         _byTarget[resourceId] = id;
         _added.Add((id, part, resource));
@@ -158,6 +174,11 @@ internal sealed class NewParts
             added.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"{id}\" Type=\"{type}\" Target=\"{Escape.Attribute(Target(part))}\"/>");
         }
 
+        foreach (var (address, id) in _links)
+        {
+            added.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"{id}\" Type=\"{LinkRelationship}\" Target=\"{Escape.Attribute(Address(address))}\" TargetMode=\"External\"/>");
+        }
+
         if (original is null)
         {
             return $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<Relationships xmlns=\"{RelationshipsNamespace}\">{added}</Relationships>";
@@ -166,6 +187,12 @@ internal sealed class NewParts
         var close = original.LastIndexOf("</", StringComparison.Ordinal);
         return close < 0 ? original : original.Insert(close, added.ToString());
     }
+
+    /// <summary>La dirección como URI válida: Word no abre un paquete con una que no lo sea.</summary>
+    private static string Address(string address) =>
+        Uri.TryCreate(address, UriKind.RelativeOrAbsolute, out var uri) && Uri.IsWellFormedUriString(address, UriKind.RelativeOrAbsolute) ? uri.OriginalString
+            : Uri.EscapeDataString(address).Replace("%3A", ":", StringComparison.Ordinal).Replace("%2F", "/", StringComparison.Ordinal).Replace("%25", "%", StringComparison.Ordinal)
+                .Replace("%3F", "?", StringComparison.Ordinal).Replace("%3D", "=", StringComparison.Ordinal).Replace("%26", "&", StringComparison.Ordinal).Replace("%40", "@", StringComparison.Ordinal);
 
     /// <summary>Tipos de contenido con un <c>Default</c> para cada extensión nueva que no lo tuviera.</summary>
     public string ContentTypes(string original)

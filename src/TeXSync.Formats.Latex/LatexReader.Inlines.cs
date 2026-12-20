@@ -150,7 +150,7 @@ internal sealed partial class LatexReader
                         continue;
                     }
 
-                    AddFormula(at, at + (display ? 2 : 1), closing, closing + (display ? 2 : 1), display, null);
+                    AddFormula(at, at + (display ? 2 : 1), closing, closing + (display ? 2 : 1), display, null, null);
                     at = closing + (display ? 2 : 1);
                     continue;
             }
@@ -173,7 +173,7 @@ internal sealed partial class LatexReader
                     continue;
                 }
 
-                AddFormula(at, next, stop, stop + 2, name == "[", null);
+                AddFormula(at, next, stop, stop + 2, name == "[", null, null);
                 at = stop + 2;
                 continue;
             }
@@ -197,7 +197,7 @@ internal sealed partial class LatexReader
                         continue;
                     }
 
-                    AddFormula(at, next, range.Content, range.End, environment != "math", wrapper);
+                    AddFormula(at, next, range.Content, range.End, environment != "math", wrapper, environment);
                     at = range.End;
                     continue;
                 }
@@ -217,7 +217,7 @@ internal sealed partial class LatexReader
 
             if (LatexCommands.TextArguments.Contains(name))
             {
-                var arguments = LatexLexer.Arguments(_s, ref next, end, name switch { "textcolor" => "om", "href" => "om", _ => string.Empty });
+                var arguments = LatexLexer.Arguments(_s, ref next, end, name switch { "textcolor" or "href" => "om", "hyperref" => "o", "hyperlink" or "hypertarget" => "m", _ => string.Empty });
                 var brace = LatexLexer.Blank(_s, next, end);
                 if (brace < end && _s[brace] == '{' && LatexLexer.CloseBrace(_s, brace, end) > 0)
                 {
@@ -225,9 +225,14 @@ internal sealed partial class LatexReader
                         ? Format() with { Color = Color(arguments[0], arguments[1]) ?? Format().Color }
                         : Style(name, Format());
                     Wrapper? link = null;
-                    if (name == "href")
+                    if (name is "href" or "hyperref" or "hyperlink")
                     {
-                        link = _source.Register(new Wrapper(Wrapper.Link), name);
+                        var address = arguments[^1] is { } to ? LatexLexer.PlainText(_s, to.Start.Value, to.End.Value) : string.Empty;
+                        link = _source.Register(new Wrapper(Wrapper.Link) { Target = (name == "href" ? string.Empty : "#") + address }, name);
+                    }
+                    else if (name == "hypertarget")
+                    {
+                        _labels.Add(new PendingLabel(arguments[0] is { } place ? _s[place].Trim() : string.Empty, Here: true));
                     }
 
                     var scope = new Scope(Inner(), name) { Open = _s[at..(brace + 1)], Close = "}", Format = format, Wrapper = link };
@@ -258,6 +263,23 @@ internal sealed partial class LatexReader
             }
 
             next = Math.Max(next, at + 1);
+            if (Fielded(name, ref next, end, Format(), out var owner) is { Count: > 0 } fielded)
+            {
+                for (var i = 0; i < fielded.Count; i++)
+                {
+                    Keep(fielded[i], i <= owner ? at : next, i < owner ? at : next);
+                }
+
+                at = next;
+                continue;
+            }
+
+            if (name == "label")
+            {
+                var argument = next;
+                _labels.Add(new PendingLabel(LatexLexer.Arguments(_s, ref argument, end, "om")[1] is { } key ? _s[key].Trim() : string.Empty, Here: false));
+            }
+
             var node = Command(name, at, ref next, end);
             Keep(node, at, next);
             at = next;
@@ -285,7 +307,7 @@ internal sealed partial class LatexReader
 
         return new InlineContent(items, contentEnd, at, trailing, alignment);
 
-        void AddFormula(int from, int content, int contentStop, int to, bool display, string? wrapper)
+        void AddFormula(int from, int content, int contentStop, int to, bool display, string? wrapper, string? environment)
         {
             var latex = Formula(content, contentStop);
             if (wrapper is not null)
@@ -293,7 +315,7 @@ internal sealed partial class LatexReader
                 latex = wrapper == "array" ? "\\begin{array}{rcl}" + latex + "\\end{array}" : "\\begin{" + wrapper + "}" + latex + "\\end{" + wrapper + "}";
             }
 
-            Keep(new Equation(latex, display), from, to, content..contentStop, wrapper);
+            Keep(new Equation(latex, display) { Numbers = display ? EquationNumbers(environment, content, contentStop) : [] }, from, to, content..contentStop, wrapper);
         }
     }
 
@@ -308,16 +330,17 @@ internal sealed partial class LatexReader
                 next = AfterCommand(next, end);
                 return new TextRun("1") { Field = "PAGE" };
 
-            case "pageref" when LatexLexer.Is(_s, next, end, "{LastPage}"):
-                next += "{LastPage}".Length;
-                return new TextRun("1") { Field = "NUMPAGES" };
-
             case "includegraphics":
                 var graphics = LatexLexer.Arguments(_s, ref next, end, "*om");
                 return Picture(graphics[1] is { } options ? _s[options] : string.Empty, graphics[2] is { } file ? _s[file].Trim() : string.Empty);
 
             case "url" or "path" or "nolinkurl":
-                return new PreservedInline("url", LatexLexer.Arguments(_s, ref next, end, "m")[0] is { } url ? _s[url] : string.Empty);
+                var url = LatexLexer.Arguments(_s, ref next, end, "m")[0] is { } written ? _s[written].Trim() : string.Empty;
+                return new PreservedInline("url", url)
+                {
+                    Format = new RunFormat(Font: LatexWriter.MonospaceFont),
+                    Wrapper = name == "url" ? new Wrapper(Wrapper.Link) { Target = url.Replace("\\", string.Empty, StringComparison.Ordinal) } : null,
+                };
 
             case "verb" or "lstinline":
                 if (next < end && _s[next] == '*')
@@ -340,12 +363,8 @@ internal sealed partial class LatexReader
                 next = close < 0 ? next : close + 1;
                 return new PreservedInline("verb", literal);
 
-            case "footnote" or "footnotetext" or "marginpar" or "todo":
+            case "marginpar" or "todo":
                 return new PreservedInline(name, " [" + Plain(LatexLexer.Arguments(_s, ref next, end, "om")[1]) + "]");
-
-            case "footnotemark":
-                LatexLexer.Arguments(_s, ref next, end, "o");
-                return new PreservedInline(name, "*");
 
             case "textsuperscript" or "textsubscript":
                 var raised = Plain(LatexLexer.Arguments(_s, ref next, end, "m")[0]);
@@ -354,17 +373,6 @@ internal sealed partial class LatexReader
             case "and":
                 next = AfterCommand(next, end);
                 return new PreservedInline(name, "\u2003");
-
-            case "ref" or "eqref" or "pageref" or "autoref" or "cref" or "Cref" or "nameref" or "vref":
-                var target = LatexLexer.Arguments(_s, ref next, end, "*m")[1] is { } key ? _s[key].Trim() : string.Empty;
-                return new PreservedInline("ref", name == "eqref" ? "(" + target + ")" : target);
-        }
-
-        if (name.Contains("cite", StringComparison.OrdinalIgnoreCase) && !LatexCommands.Invisible.ContainsKey(name))
-        {
-            var cite = LatexLexer.Arguments(_s, ref next, end, "*oom");
-            var keys = cite[3] is { } list ? _s[list].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : [];
-            return new PreservedInline("cite", "[" + string.Join(", ", keys.Select(k => _references.TryGetValue(k, out var n) ? n.ToString(CultureInfo.InvariantCulture) : k)) + "]");
         }
 
         if (LatexCommands.Invisible.TryGetValue(name, out var signature))
@@ -577,9 +585,9 @@ internal sealed partial class LatexReader
 
             var from = at;
             var name = LatexLexer.Command(_s, at, end, out at);
-            if (name is "label")
+            if (name is "label" or "tag")
             {
-                LatexLexer.Arguments(_s, ref at, end, "m");
+                LatexLexer.Arguments(_s, ref at, end, name == "tag" ? "*m" : "m");
             }
             else if (name is not ("nonumber" or "notag"))
             {

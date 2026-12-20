@@ -54,9 +54,9 @@ internal sealed partial class DocumentEditor
 
     public DocumentEditor(Document document)
     {
-        Whole = Document = document;
-        Pages = PageLayout.Paginate(document, _cache);
-        Caret = document.Start();
+        (Document, Pages, _) = Paginate(document);
+        Whole = Document;
+        Caret = Document.Start();
     }
 
     /// <summary>
@@ -1039,14 +1039,18 @@ internal sealed partial class DocumentEditor
     {
         var changed = !ReferenceEquals(state.Document, Whole);
         var switched = !ReferenceEquals(state.Story, _story);
+        if (changed)
+        {
+            (var updated, Pages, var map) = Paginate(state.Document);
+            TextPosition? Moved(TextPosition? position) => position is { } at ? map(at) : null;
+            state = state.Story is null
+                ? state with { Document = updated, Caret = Moved(state.Caret), Anchor = Moved(state.Anchor), Image = state.Image is { } image ? image with { Paragraph = map(new TextPosition(image.Paragraph, 0)).Paragraph } : null }
+                : state with { Document = updated };
+        }
+
         Whole = state.Document;
         _story = state.Story;
         Document = _story is { } story ? Whole.StoryDocument(story) : Whole;
-        if (changed)
-        {
-            Pages = PageLayout.Paginate(Whole, _cache);
-        }
-
         if (changed || switched)
         {
             _lines = null;
@@ -1062,6 +1066,41 @@ internal sealed partial class DocumentEditor
         }
 
         SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Maqueta el documento. Si sus campos van al día (<see cref="Document.LiveFields"/>), los calcula antes y, ya con las
+    /// páginas, pone los números de página; devuelve también cómo pasar a él una posición del documento dado.
+    /// </summary>
+    private (Document Document, ImmutableArray<LaidOutPage> Pages, Func<TextPosition, TextPosition> Map) Paginate(Document document)
+    {
+        if (!document.LiveFields)
+        {
+            return (document, PageLayout.Paginate(document, _cache), p => p);
+        }
+
+        var (counted, first) = Fields.Update(document);
+        var pages = PageLayout.Paginate(counted, _cache);
+        var (numbered, second) = Fields.Update(counted, PageOf(pages));
+        return (numbered, ReferenceEquals(numbered, counted) ? pages : PageLayout.Paginate(numbered, _cache), p => second(first(p)));
+    }
+
+    /// <summary>Página donde empieza cada bloque del cuerpo.</summary>
+    private static Func<int, int?> PageOf(ImmutableArray<LaidOutPage> pages)
+    {
+        var first = new Dictionary<int, int>();
+        for (var page = 0; page < pages.Length; page++)
+        {
+            foreach (var item in pages[page].Items)
+            {
+                if (item.Path.Length > 0)
+                {
+                    first.TryAdd(item.Path[0], page + 1);
+                }
+            }
+        }
+
+        return block => first.TryGetValue(block, out var page) ? page : null;
     }
 
     private void SetCaret(TextPosition position, bool extend)

@@ -123,13 +123,13 @@ internal sealed partial class DocxWriter
         /// Escribe cada encabezado o pie pendiente; los identificadores de dibujo siguen desde <paramref name="drawingIds"/>
         /// para no repetir los del cuerpo. Devuelve las partes existentes reescritas y las partes de cada uno.
         /// </summary>
-        public List<(string Part, string Xml, NewParts Media)> Write(Document document, long drawingIds)
+        public List<(string Part, string Xml, NewParts Media)> Write(Document document, long drawingIds, Shared shared)
         {
             var written = new List<(string Part, string Xml, NewParts Media)>();
             foreach (var (story, source, media, created) in _changed)
             {
                 using var text = new StringWriter(new StringBuilder(source.Xml.Length + 256), CultureInfo.InvariantCulture);
-                var writer = new DocxWriter(source, text) { _media = media, _resources = document.Resources };
+                var writer = new DocxWriter(source, text) { _media = media, _resources = document.Resources, _shared = shared };
                 writer._nextDrawingId = Math.Max(drawingIds, writer.DocPrIds().DefaultIfEmpty(0).Max());
                 writer.WriteStory(story);
                 drawingIds = writer._nextDrawingId.Value;

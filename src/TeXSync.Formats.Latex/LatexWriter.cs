@@ -77,6 +77,7 @@ internal sealed partial class LatexWriter
 
     public LatexExport Write()
     {
+        Survey();
         var body = new StringBuilder();
         WriteBlocks(body, _document.Blocks, inTable: false, _textWidth);
         var pageStyle = PageStyle();
@@ -84,7 +85,7 @@ internal sealed partial class LatexWriter
         var tex = new StringBuilder();
         WritePreamble(tex);
         tex.Append(pageStyle).Append('\n');
-        tex.Append("\\begin{document}\n\n").Append(body.ToString().TrimEnd()).Append("\n\n\\end{document}\n");
+        tex.Append("\\begin{document}\n").AppendJoin('\n', _opening).Append(_opening.Count > 0 ? "\n\n" : "\n").Append(body.ToString().TrimEnd()).Append("\n\n\\end{document}\n");
         return new LatexExport(tex.ToString(), Figures, Warnings);
     }
 
@@ -190,7 +191,8 @@ internal sealed partial class LatexWriter
         }
 
         tex.Append("\\usepackage[").Append(Geometry()).Append("]{geometry}\n");
-        foreach (var (name, options) in _packages)
+        // hyperref redefine órdenes de los demás: va el último.
+        foreach (var (name, options) in _packages.OrderBy(p => p.Name == "hyperref"))
         {
             if (name == "xcolor" && options.Contains("table"))
             {
@@ -213,6 +215,11 @@ internal sealed partial class LatexWriter
         {
             tex.Append("\\setlength{\\parindent}{0pt}\n");
             tex.Append(Invariant($"\\setlength{{\\parskip}}{{{Number(Math.Max(0, normal.SpaceAfter))}pt}}\n"));
+        }
+
+        foreach (var definition in _definitions)
+        {
+            tex.Append(definition).Append('\n');
         }
     }
 
@@ -352,8 +359,23 @@ internal sealed partial class LatexWriter
             }
         }
 
-        foreach (var block in blocks)
+        for (var at = 0; at < blocks.Count; at++)
         {
+            var block = blocks[at];
+            if (Source is null && !inTable && IsContents(block))
+            {
+                Close(0);
+                WriteContents(tex, blocks, ref at);
+                continue;
+            }
+
+            if (_bibliography.Count > 0 && block is Paragraph before && !_bibliography.ContainsKey(before) && at + 1 < blocks.Count && blocks[at + 1] is Paragraph reference && _bibliography.ContainsKey(reference))
+            {
+                Close(0);
+                WriteBibliography(tex, blocks, ref at);
+                continue;
+            }
+
             if (block is Paragraph listed && _styles.ListOf(listed) is { } item && _styles.Resolve(listed).HeadingLevel is null)
             {
                 var definition = _styles.Lists.GetValueOrDefault(item.List);
@@ -388,7 +410,8 @@ internal sealed partial class LatexWriter
                 }
 
                 Count(definition, item.List, level);
-                tex.Append("\\item{} ").Append(Inlines(listed.Inlines, _styles.Resolve(listed), heading: false, available - 24).Trim()).Append('\n');
+                var labels = numbered ? Labels(listed.Inlines) : string.Empty;
+                tex.Append("\\item{} ").Append(labels).Append(Inlines(labels.Length > 0 ? WithoutMarks(listed.Inlines) : listed.Inlines, _styles.Resolve(listed), heading: false, available - 24).Trim()).Append('\n');
                 continue;
             }
 
@@ -401,6 +424,8 @@ internal sealed partial class LatexWriter
             {
                 case Paragraph paragraph:
                     WriteParagraph(tex, paragraph, inTable, available);
+                    break;
+                case Table table when !inTable && Source is null && WriteNumberedTable(tex, table):
                     break;
                 case Table table:
                     WriteTable(tex, table, inTable, available);
@@ -526,17 +551,18 @@ internal sealed partial class LatexWriter
             tex.Append("\\clearpage\n");
         }
 
-        var heading = style.HeadingLevel is >= 1 and <= 5 && !inTable ? style.HeadingLevel : null;
         var title = !inTable && style.Id is "Title" or "Subtitle";
-        var content = Inlines(paragraph.Inlines, style, heading is not null || title, available).Trim();
-        if (content.Length > 0)
+        var generated = !inTable && Source is null && (WriteCaption(tex, paragraph, style, available) || WriteNumberedEquation(tex, paragraph.Inlines));
+        if (!inTable && HeadingOf(paragraph) is { } level)
         {
-            if (heading is { } level)
+            if (paragraph.Inlines.Any(i => i.PlainText.Trim().Length > 0 || i is not (TextRun or Bookmark or PreservedInline { Shape: null })))
             {
-                var numbered = _styles.ListOf(paragraph) is { } item && (_styles.Lists.GetValueOrDefault(item.List)?.IsNumbered(item.Level) ?? false);
-                tex.Append('\\').Append((Source?.HeadingCommands ?? SectionCommands)[level - 1]).Append(numbered ? "{" : "*{").Append(content).Append("}\n\n");
+                WriteHeading(tex, paragraph, style, level, available);
             }
-            else if (title)
+        }
+        else if (!generated && Inlines(paragraph.Inlines, style, title, available).Trim() is { Length: > 0 } content)
+        {
+            if (title)
             {
                 tex.Append("\\begin{center}\n{").Append(style.Id == "Title" ? "\\LARGE " : "\\Large ").Append(content).Append("\\par}\n\\end{center}\n\n");
             }
@@ -730,18 +756,55 @@ internal sealed partial class LatexWriter
             groupFormat = null;
         }
 
-        foreach (var inline in inlines)
+        for (var at = 0; at < inlines.Count; at++)
         {
+            var inline = inlines[at];
             if (inline.Wrapper?.Is(Wrapper.Deletion) == true)
             {
                 continue; // Se exporta el texto final, con los cambios controlados aceptados.
             }
 
+            if (LinkTarget(inline) is { } target)
+            {
+                // Lo que comparte vínculo va en una sola orden.
+                var end = at + 1;
+                while (end < inlines.Count && LinkTarget(inlines[end]) == target)
+                {
+                    end++;
+                }
+
+                var linked = inlines.Skip(at).Take(end - at).Select(i => i with { Wrapper = null, Field = FieldCode.Parse(i.Field)?.Name == "HYPERLINK" ? null : i.Field }).ToList();
+                var content = WriteInlines(linked, style, heading, available, tab);
+                Flush();
+                tex.Append(heading || content.Trim().Length == 0 ? content : Link(target, content, string.Concat(linked.Select(i => i.PlainText))));
+                at = end - 1;
+                continue;
+            }
+
             switch (inline)
             {
-                case TextRun run when FieldValue(run) is { } field:
+                case TextRun { Field: not null } run when Field(run, string.Concat(inlines.Skip(at).TakeWhile(i => i.Field == run.Field && i is TextRun).Select(i => i.PlainText)), tab, heading) is { } field:
                     Flush();
-                    tex.Append(field);
+                    tex.Append(Styled(field, run.Format with { Font = null, Size = null, Color = null }, style.FontSize));
+
+                    // Los demás fragmentos del mismo resultado ya están.
+                    while (at + 1 < inlines.Count && inlines[at + 1] is TextRun next && next.Field == run.Field)
+                    {
+                        at++;
+                    }
+
+                    break;
+                case Bookmark bookmark:
+                    Flush();
+                    tex.Append(heading ? string.Empty : Anchor(bookmark));
+                    break;
+                case Note note:
+                    Flush();
+                    tex.Append(Footnote(note, heading));
+                    break;
+                case Equation { Display: true, Numbers.IsEmpty: false } numbered when !heading:
+                    Flush();
+                    tex.Append(Numbered(numbered));
                     break;
                 case TextRun run:
                     var format = new RunFormat(
@@ -807,27 +870,11 @@ internal sealed partial class LatexWriter
         return EmptyLines(tex.ToString());
     }
 
-    /// <summary>Campos de página: su valor se calcula al compilar, como en Word al imprimir.</summary>
-    private string? FieldValue(TextRun run)
-    {
-        var instruction = run.Field?.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.ToUpperInvariant();
-        switch (instruction)
-        {
-            case "PAGE":
-                return "\\thepage{}";
-            case "NUMPAGES":
-                Use("lastpage");
-                return "\\pageref{LastPage}";
-            default:
-                return null;
-        }
-    }
-
-    private string Styled(string text, RunFormat format, double baseSize)
+    public string Styled(string text, RunFormat format, double baseSize)
     {
         if (format.Size is { } size && Math.Abs(size - baseSize) > 0.25)
         {
-            text = Invariant($"{{\\fontsize{{{Number(size)}}}{{{Number(size * 1.2)}}}\\selectfont {text}}}");
+            text = Invariant($"{{\\fontsize{{{Number(size)}}}{{{Number(size * 1.2)}}}\\selectfont{(text is [' ', ..] ? "{}" : " ")}{text}}}");
         }
 
         if (format.Font is { } font)

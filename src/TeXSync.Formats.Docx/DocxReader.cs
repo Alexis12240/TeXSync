@@ -45,6 +45,12 @@ internal sealed class DocxReader
     /// <summary>Marcas de campo complejo por clave de fragmento: <c>w:fldChar</c> y texto de <c>w:instrText</c>.</summary>
     private readonly Dictionary<int, (string? Char, string? Instruction)> _fieldMarks = [];
 
+    /// <summary>Contenido de una nota al pie o al final por su identificador; <c>null</c> al leer otra historia.</summary>
+    private Func<bool, string, ImmutableArray<Block>?>? _notes;
+
+    /// <summary>Nombre de cada marcador abierto por su identificador.</summary>
+    private readonly Dictionary<string, string> _marks = [];
+
     private DocxReader(string xml, PackageIndex package, Func<string, HeaderFooter?>? stories)
     {
         _xml = xml;
@@ -85,7 +91,15 @@ internal sealed class DocxReader
             return story;
         }
 
-        var reader = new DocxReader(xml, index, Story);
+        // Las notas se leen al encontrar la primera llamada.
+        var notes = new Dictionary<string, ImmutableArray<Block>>?[2];
+        ImmutableArray<Block>? Note(bool atEnd, string id)
+        {
+            notes[atEnd ? 1 : 0] ??= index.PartOfType(atEnd ? "/endnotes" : "/footnotes") is { } part ? ReadNotes(package, zip, part, resources, index.Theme) : [];
+            return notes[atEnd ? 1 : 0]!.TryGetValue(id, out var blocks) ? blocks : null;
+        }
+
+        var reader = new DocxReader(xml, index, Story) { _notes = Note };
         Document document;
         using (reader._reader)
         {
@@ -101,6 +115,7 @@ internal sealed class DocxReader
             source.EvenAndOddHeaders = settings.EvenAndOddHeaders;
         }
 
+        document = document with { Blocks = reader.MarkContents(document.Blocks, styles) };
         return document with
         {
             Styles = settings.DefaultTabStop is { } tab ? styles with { DefaultTabStop = tab } : styles,
@@ -135,6 +150,134 @@ internal sealed class DocxReader
             // Un encabezado ilegible no impide abrir el documento: se queda sin mostrar y se guarda intacto.
             return null;
         }
+    }
+
+    /// <summary>Lee las notas de <c>footnotes.xml</c> o <c>endnotes.xml</c> por identificador, sin la marca que abre cada una.</summary>
+    private static Dictionary<string, ImmutableArray<Block>> ReadNotes(byte[] package, ZipArchive zip, string part, ImmutableDictionary<string, Resource>.Builder resources, ImmutableDictionary<string, string> theme)
+    {
+        var notes = new Dictionary<string, ImmutableArray<Block>>(StringComparer.Ordinal);
+        if (PackageIndex.Entry(zip, part) is not { } entry)
+        {
+            return notes;
+        }
+
+        var index = PackageIndex.ForPart(zip, part);
+        index.Theme = theme;
+        index.AddImages(package, zip, resources);
+        var reader = new DocxReader(PackageIndex.ReadText(zip, entry), index, null);
+        try
+        {
+            using var xml = reader._reader;
+            xml.MoveToContent();
+            reader._source = reader.NewSource(package, false, xml.Prefix, reader.RootNamespaces(), ..0, part);
+            xml.Read();
+            while (!xml.EOF)
+            {
+                if (xml.NodeType != XmlNodeType.Element || xml.IsEmptyElement || !(reader.IsWord("footnote") || reader.IsWord("endnote")))
+                {
+                    xml.Read();
+                    continue;
+                }
+
+                var id = reader.WordAttribute("id");
+                var depth = xml.Depth;
+                xml.Read();
+                var previous = reader.Position();
+                var blocks = reader.ReadBlocks(depth, ref previous, body: false);
+                if (id is not null)
+                {
+                    notes[id] = WithoutMark(blocks);
+                }
+            }
+        }
+        catch (XmlException)
+        {
+            // Las notas que no se pudieron leer se quedan como elementos conservados.
+        }
+
+        return notes;
+    }
+
+    /// <summary>La nota sin su marca (que se calcula) ni el espacio que la sigue.</summary>
+    private static ImmutableArray<Block> WithoutMark(ImmutableArray<Block> blocks)
+    {
+        if (blocks is not [Paragraph first, ..])
+        {
+            return blocks;
+        }
+
+        var at = first.Inlines.ToList().FindIndex(i => i is PreservedInline { Kind: "r:footnoteRef" or "r:endnoteRef" });
+        if (at < 0)
+        {
+            return blocks;
+        }
+
+        var inlines = first.Inlines.RemoveAt(at);
+        if (at < inlines.Length && inlines[at] is TextRun { Text: [' ' or '\t', ..] } next)
+        {
+            inlines = next.Text.Length == 1 ? inlines.RemoveAt(at) : inlines.SetItem(at, next with { Text = next.Text[1..] });
+        }
+
+        return blocks.SetItem(0, first with { Inlines = inlines });
+    }
+
+    /// <summary>
+    /// Marca los párrafos que son el resultado de un índice o una bibliografía (un campo que se abre en uno y se cierra en
+    /// otro) con su instrucción, y el título que los antecede.
+    /// </summary>
+    private ImmutableArray<Block> MarkContents(ImmutableArray<Block> blocks, StyleSheet styles)
+    {
+        if (_fieldMarks.Count == 0)
+        {
+            return blocks;
+        }
+
+        var open = new Stack<(StringBuilder Instruction, int Start, bool Result)>();
+        var marked = blocks.ToBuilder();
+        for (var b = 0; b < blocks.Length; b++)
+        {
+            if (blocks[b] is not Paragraph paragraph)
+            {
+                continue;
+            }
+
+            for (var i = 0; i < paragraph.Inlines.Length; i++)
+            {
+                if (paragraph.Inlines[i].Origin is not { } origin || !_fieldMarks.TryGetValue(origin.Key, out var mark))
+                {
+                    continue;
+                }
+
+                if (mark.Char == "begin")
+                {
+                    open.Push((new StringBuilder(), b, false));
+                }
+
+                if (mark.Instruction is not null && open.TryPeek(out var current) && !current.Result)
+                {
+                    current.Instruction.Append(mark.Instruction);
+                }
+
+                if (mark.Char == "separate" && open.TryPop(out var field))
+                {
+                    open.Push((field.Instruction, field.Start, true));
+                }
+                else if (mark.Char == "end" && open.TryPop(out var closed)
+                    && closed.Instruction.ToString().Trim() is var instruction && FieldCode.Parse(instruction) is { Name: FieldCode.Contents or FieldCode.Bibliography })
+                {
+                    // Si tras el cierre el párrafo sigue, no es del campo.
+                    var last = paragraph.Inlines.Skip(i + 1).Any(x => x.PlainText.Length > 0 || x is Image or Equation) && b > closed.Start ? b - 1 : b;
+                    var first = closed.Start > 0 && blocks[closed.Start - 1] is Paragraph { StyleId: { } style } && styles.Resolve(style).Name is { } name
+                        && name.Equals("TOC Heading", StringComparison.OrdinalIgnoreCase) ? closed.Start - 1 : closed.Start;
+                    for (var k = first; k <= last; k++)
+                    {
+                        marked[k] = marked[k] with { Field = instruction };
+                    }
+                }
+            }
+        }
+
+        return marked.ToImmutable();
     }
 
     /// <summary>
@@ -486,6 +629,19 @@ internal sealed class DocxReader
         {
             inlines.Add(ReadRun(previousEnd, start, wrapper));
         }
+        else if (IsWord("bookmarkStart") || IsWord("bookmarkEnd"))
+        {
+            var (end, id) = (IsWord("bookmarkEnd"), WordAttribute("id") ?? string.Empty);
+            var mark = end ? _marks.GetValueOrDefault(id) : WordAttribute("name");
+            ConsumeElement();
+            if (mark is not null && !end)
+            {
+                _marks[id] = mark;
+            }
+
+            Inline marker = mark is null ? new PreservedInline(end ? "bookmarkEnd" : "bookmarkStart", string.Empty) : new Bookmark(mark, end);
+            inlines.Add(Register(marker with { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, Position())));
+        }
         else if (WrapperKind() is { } kind)
         {
             var name = _reader.LocalName;
@@ -511,8 +667,8 @@ internal sealed class DocxReader
             var scope = Namespaces.Capture(_reader);
             var text = ConsumeElement();
             var fragment = Fragment.Atomic(previousEnd, start, Position());
-            Inline equation = ReadEquation(start..Position(), scope) is { } latex
-                ? new Equation(latex, display)
+            Inline equation = ReadEquation(start..Position(), scope) is var (latex, numbers)
+                ? new Equation(latex, display) { Numbers = numbers }
                 : new PreservedInline(display ? "oMathPara" : "oMath", text);
             inlines.Add(Register(equation with { Wrapper = wrapper }, fragment));
         }
@@ -524,12 +680,14 @@ internal sealed class DocxReader
         }
     }
 
-    /// <summary>LaTeX de la ecuación de <paramref name="range"/>, o <c>null</c> si no se puede traducir.</summary>
-    private string? ReadEquation(Range range, Namespaces scope)
+    /// <summary>LaTeX y números de la ecuación de <paramref name="range"/>, o <c>null</c> si no se puede traducir.</summary>
+    private (string Latex, ImmutableArray<EquationNumber?> Numbers)? ReadEquation(Range range, Namespaces scope)
     {
         try
         {
-            return OmmlToLatex.Convert(XElement.Parse(scope.Inject(_source.Slice(range)), LoadOptions.PreserveWhitespace));
+            var math = XElement.Parse(scope.Inject(_source.Slice(range)), LoadOptions.PreserveWhitespace);
+            var numbers = OmmlToLatex.TakeNumbers(math);
+            return OmmlToLatex.Convert(math) is { } latex ? (latex, numbers) : null;
         }
         catch (XmlException)
         {
@@ -570,6 +728,9 @@ internal sealed class DocxReader
         where T : Node
     {
         var isControl = _reader.LocalName == "sdt";
+        var target = kind != Wrapper.Link ? null
+            : _reader.GetAttribute("id", WordNames.Relationships) is { } link && _package.Link(link) is { } address ? address + (WordAttribute("anchor") is { } fragment ? "#" + fragment : string.Empty)
+            : WordAttribute("anchor") is { } anchor ? "#" + anchor : null;
         if (_reader.IsEmptyElement)
         {
             _reader.Read();
@@ -579,7 +740,7 @@ internal sealed class DocxReader
 
         // La clave se reserva antes de leer el contenido: sus elementos ya apuntan al envoltorio.
         var key = _source.Add(Fragment.Atomic(previousEnd, start, start));
-        var wrapper = new Wrapper(kind, outer);
+        var wrapper = new Wrapper(kind, outer) { Target = target };
         wrapper = wrapper with { Origin = new Origin(key, wrapper.Fingerprint) };
         var first = items.Count;
         var depth = _reader.Depth;
@@ -688,6 +849,7 @@ internal sealed class DocxReader
         Namespaces? shapeScope = null;
         string? fieldChar = null;
         StringBuilder? instruction = null;
+        (bool AtEnd, string Id, bool Custom)? note = null;
 
         while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
         {
@@ -721,6 +883,11 @@ internal sealed class DocxReader
             }
             else
             {
+                if ((IsWord("footnoteReference") || IsWord("endnoteReference")) && WordAttribute("id") is { } noteId)
+                {
+                    note = (IsWord("endnoteReference"), noteId, WordAttribute("customMarkFollows") is { } custom && IsOn(custom));
+                }
+
                 fieldChar = IsWord("fldChar") ? _reader.GetAttribute("fldCharType", WordNames.Main) : fieldChar;
                 var isDrawing = IsWord("drawing");
                 var isShape = isDrawing || (_reader.LocalName == "AlternateContent" && _reader.NamespaceURI == MarkupCompatibility);
@@ -741,6 +908,21 @@ internal sealed class DocxReader
         if (otherKinds is null)
         {
             return Register(new TextRun(text.ToString(), format) { Wrapper = wrapper }, fragment);
+        }
+
+        if (note is var (atEnd, called, marked) && otherKinds.Count == 1 && (marked || text.Length == 0) && _notes?.Invoke(atEnd, called) is { } contents)
+        {
+            var custom = marked && text.Length > 0 ? text.ToString() : null;
+            if (custom is not null && contents is [Paragraph { Inlines: [TextRun opening, ..] } first, ..] && opening.Text.StartsWith(custom, StringComparison.Ordinal))
+            {
+                // La marca puesta a mano también abre la nota: se escribe sola.
+                var inlines = first.Inlines.SetItem(0, opening with { Text = opening.Text[custom.Length..] });
+                inlines = inlines[0].PlainText.Trim().Length == 0 ? inlines.RemoveAt(0) : inlines;
+                inlines = inlines is [TextRun { Text: [' ', ..] } space, ..] ? inlines.SetItem(0, space with { Text = space.Text.TrimStart() }) : inlines;
+                contents = contents.SetItem(0, first with { Inlines = inlines });
+            }
+
+            return Register(new Note(contents, atEnd) { Wrapper = wrapper, Mark = custom }, fragment);
         }
 
         // Una imagen es un fragmento con un único w:drawing de imagen y sin texto visible.

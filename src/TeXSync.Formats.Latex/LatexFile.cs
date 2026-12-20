@@ -19,7 +19,7 @@ public sealed record LatexExport(string Tex, ImmutableArray<LatexFigure> Figures
 /// </summary>
 public static class LatexFile
 {
-    public static Document Load(string path) => LatexReader.Import(File.ReadAllBytes(path), Path.GetDirectoryName(Path.GetFullPath(path)));
+    public static Document Load(string path) => LatexReader.Import(File.ReadAllBytes(path), Path.GetDirectoryName(Path.GetFullPath(path)), Path.GetFileNameWithoutExtension(path));
 
     /// <summary>Interpreta un <c>.tex</c> en memoria; sin <paramref name="directory"/> no se cargan sus imágenes.</summary>
     public static Document Load(byte[] content, string? directory = null)

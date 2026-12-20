@@ -149,6 +149,12 @@ internal sealed class RtfWriter(Clipping clipping, Func<Resource, byte[]?>? png)
                 case PreservedInline preserved when preserved.Text.Length > 0:
                     AppendRun(rtf, preserved.Text, default, style);
                     break;
+                case Note note:
+                    var mark = note.Mark is { } own ? Escape(own) : @"\chftn";
+                    rtf.Append(@"{\super ").Append(mark).Append('}').Append(note.AtEnd ? @"{\footnote\ftnalt " : @"{\footnote ").Append(@"\pard\plain {\super ").Append(mark).Append("} ");
+                    AppendRun(rtf, string.Join('\n', note.Blocks.Select(b => b.PlainText)), default, _styles.Resolve("FootnoteText"));
+                    rtf.Append('}');
+                    break;
                 case PreservedInline { Shape: { } shape }:
                     WriteShape(rtf, shape, null);
                     break;

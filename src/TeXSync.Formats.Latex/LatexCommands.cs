@@ -57,7 +57,7 @@ internal static class LatexCommands
         ["addcontentsline"] = "mmm", ["markboth"] = "mm", ["markright"] = "m", ["hypersetup"] = "m", ["captionsetup"] = "om", ["graphicspath"] = "m", ["pdfbookmark"] = "omm",
         ["appendix"] = "", ["frontmatter"] = "", ["mainmatter"] = "", ["backmatter"] = "", ["FloatBarrier"] = "", ["allowbreak"] = "", ["nopagebreak"] = "o", ["nolinebreak"] = "o",
         ["enlargethispage"] = "*m", ["linespread"] = "m", ["onehalfspacing"] = "", ["doublespacing"] = "", ["singlespacing"] = "", ["balance"] = "", ["onecolumn"] = "", ["twocolumn"] = "",
-        ["title"] = "om", ["author"] = "om", ["date"] = "m", ["thanks"] = "m", ["usepackage"] = "om", ["makeatletter"] = "", ["makeatother"] = "", ["hypertarget"] = "mm",
+        ["title"] = "om", ["author"] = "om", ["date"] = "m", ["usepackage"] = "om", ["makeatletter"] = "", ["makeatother"] = "",
         ["definecolor"] = "mmm", ["colorlet"] = "mm", ["geometry"] = "m", ["theoremstyle"] = "m", ["newtheorem"] = "*momo", ["DeclareMathOperator"] = "*mm", ["newlength"] = "m", ["newcounter"] = "mo",
         ["newcommand"] = "*moom", ["renewcommand"] = "*moom", ["providecommand"] = "*moom", ["DeclareRobustCommand"] = "*moom", ["newenvironment"] = "*moomm", ["renewenvironment"] = "*moomm",
         ["clearpage"] = "", ["cleardoublepage"] = "", ["newpage"] = "", ["pagebreak"] = "o", ["nobibliography"] = "m", ["boldmath"] = "", ["unboldmath"] = "",
@@ -68,7 +68,7 @@ internal static class LatexCommands
     /// <summary>Órdenes que empiezan algo fuera del párrafo: si aparecen dentro de uno, lo terminan.</summary>
     public static readonly FrozenSet<string> EndParagraph = new[]
     {
-        "par", "endgraf", "item", "bibitem", "end", "maketitle", "caption", "captionof", "newpage", "clearpage", "cleardoublepage", "tableofcontents", "listoffigures", "listoftables",
+        "par", "endgraf", "item", "bibitem", "end", "maketitle", "caption", "captionof", "newpage", "clearpage", "cleardoublepage", "tableofcontents", "listoffigures", "listoftables", "starttoc",
         "bibliography", "printbibliography", "input", "include", "appendix", "smallskip", "medskip", "bigskip", "vfill", "part", "chapter", "section", "subsection",
         "subsubsection", "paragraph", "subparagraph", "hrule",
     }.ToFrozenSet(StringComparer.Ordinal);
@@ -76,7 +76,7 @@ internal static class LatexCommands
     /// <summary>Bloques que LaTeX genera o trae de otro archivo: se conservan y se ve su orden.</summary>
     public static readonly FrozenDictionary<string, string> Generated = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["tableofcontents"] = "", ["listoffigures"] = "", ["listoftables"] = "", ["bibliography"] = "m", ["printbibliography"] = "o", ["input"] = "m", ["include"] = "m",
+        ["tableofcontents"] = "", ["listoffigures"] = "", ["listoftables"] = "", ["starttoc"] = "m", ["bibliography"] = "m", ["printbibliography"] = "o", ["input"] = "m", ["include"] = "m",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Entornos con párrafos normales dentro: la firma de sus argumentos.</summary>
@@ -85,7 +85,7 @@ internal static class LatexCommands
         ["center"] = "", ["flushleft"] = "", ["flushright"] = "", ["quote"] = "", ["quotation"] = "", ["verse"] = "", ["abstract"] = "", ["figure"] = "o", ["figure*"] = "o", ["table"] = "o", ["table*"] = "o",
         ["sidewaysfigure"] = "o", ["sidewaystable"] = "o", ["wrapfigure"] = "omom", ["wraptable"] = "omom", ["subfigure"] = "om", ["subtable"] = "om", ["minipage"] = "ooom", ["multicols"] = "m", ["multicols*"] = "m",
         ["titlepage"] = "", ["sloppypar"] = "", ["samepage"] = "", ["adjustwidth"] = "mm", ["landscape"] = "", ["spacing"] = "m", ["proof"] = "o", ["acks"] = "", ["keywords"] = "", ["document"] = "",
-        ["threeparttable"] = "o", ["singlespace"] = "", ["onehalfspace"] = "", ["doublespace"] = "", ["tablenotes"] = "o",
+        ["threeparttable"] = "o", ["subequations"] = "", ["singlespace"] = "", ["onehalfspace"] = "", ["doublespace"] = "", ["tablenotes"] = "o",
         ["tiny"] = "", ["scriptsize"] = "", ["footnotesize"] = "", ["small"] = "", ["large"] = "", ["Large"] = "", ["LARGE"] = "", ["huge"] = "", ["Huge"] = "", ["em"] = "", ["it"] = "", ["bf"] = "", ["bfseries"] = "", ["itshape"] = "",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
@@ -113,7 +113,7 @@ internal static class LatexCommands
     /// <summary>Órdenes con un argumento de texto que se edita y, si acaso, cambia su formato.</summary>
     public static readonly FrozenSet<string> TextArguments = new[]
     {
-        "textbf", "textit", "textsl", "emph", "underline", "uline", "texttt", "textrm", "textsf", "textsc", "textnormal", "textup", "textmd", "text", "mbox", "textcolor", "href",
+        "textbf", "textit", "textsl", "emph", "underline", "uline", "texttt", "textrm", "textsf", "textsc", "textnormal", "textup", "textmd", "text", "mbox", "textcolor", "href", "hyperref", "hyperlink", "hypertarget",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>Declaraciones de formato: valen hasta el final del grupo.</summary>

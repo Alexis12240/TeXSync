@@ -42,7 +42,8 @@ public sealed class DocxRoundTripTests
         Assert.EndsWith("Escapes: <a & b> \"c\".", paragraphs[2].PlainText, StringComparison.Ordinal);
 
         Assert.Contains(paragraphs[3].Inlines, i => i is TextRun { Text: "un enlace", Wrapper.Kind: Wrapper.Link });
-        Assert.Contains(paragraphs[3].Inlines, i => i is PreservedInline { Kind: "bookmarkStart" });
+        Assert.Contains(paragraphs[3].Inlines, i => i is Bookmark { Name: "marcador", IsEnd: false });
+        Assert.Contains(paragraphs[3].Inlines, i => i is TextRun { Text: "un enlace", Wrapper.Target: "https://example.org/texsync" });
         Assert.Contains(paragraphs[4].Inlines, i => i is TextRun { Text: " Texto insertado.", Wrapper.Kind: Wrapper.Insertion });
         Assert.Contains(paragraphs[4].Inlines, i => i is TextRun { Text: " Texto borrado.", Wrapper.Kind: Wrapper.Deletion });
         Assert.Contains(document.Blocks, b => b is Table);

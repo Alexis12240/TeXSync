@@ -190,7 +190,7 @@ internal static partial class StyleReader
 
             if (Measures.Integer(paragraph.GetFirstChild<W.OutlineLevel>()?.Val?.InnerText) is { } level)
             {
-                props = props with { Outline = level is >= 0 and < 9 ? (int)level + 1 : null };
+                props = props with { Outline = level is >= 0 and < 9 ? (int)level + 1 : null, Unlisted = level is >= 0 and < 9 ? null : props.Outline ?? props.Unlisted };
             }
         }
 
@@ -380,14 +380,15 @@ internal static partial class StyleReader
         bool BreakBefore = false,
         bool NoNumbers = false,
         bool NoHyphens = false,
-        string? Language = null)
+        string? Language = null,
+        int? Unlisted = null)
     {
         public static Props Empty { get; } = new(null, null, false, false, null, null, ParagraphAlignment.Left, 0, 0, null, null);
 
         public ParagraphStyle ToStyle(string? id, string? name)
         {
             var heading = Outline;
-            if (heading is null && name is not null && HeadingName().Match(name) is { Success: true } match)
+            if (heading is null && Unlisted is null && name is not null && HeadingName().Match(name) is { Success: true } match)
             {
                 heading = match.Groups[1].Value[0] - '0';
             }
@@ -397,6 +398,7 @@ internal static partial class StyleReader
             var multiple = Line is { } l && exact is null && minimum is null ? l / 240.0 : 1;
             return new ParagraphStyle(id, name, Font, Size ?? 10, Bold, Italic, Color, heading, Alignment, Before, After, multiple, exact)
             {
+                UnlistedLevel = Unlisted,
                 LeftIndent = Left,
                 RightIndent = Right,
                 FirstLineIndent = First,

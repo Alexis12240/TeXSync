@@ -94,6 +94,14 @@ internal static class BlankPackage
             (rPr.Length > 0 ? $"<w:rPr>{rPr}</w:rPr>" : string.Empty) +
             "</w:style>";
 
+        // Entrada de un índice: el número, el título y la página a la derecha, con puntos hasta ella.
+        string Contents(string id, string name, int indent, int number) => Paragraph(id, name,
+            $"<w:tabs><w:tab w:val=\"left\" w:pos=\"{number}\"/><w:tab w:val=\"right\" w:leader=\"dot\" w:pos=\"{Twips(text)}\"/></w:tabs><w:spacing w:after=\"100\"/>" + (indent > 0 ? $"<w:ind w:left=\"{indent}\"/>" : string.Empty),
+            string.Empty, id == "TableofFigures" ? 99 : 39, primary: false);
+
+        // Título que no sale en el índice: a los integrados, Word siempre los cuenta.
+        static string Unlisted(int level) => Paragraph($"UnlistedHeading{level}", $"Título {level} sin índice", "<w:outlineLvl w:val=\"9\"/>", string.Empty, 40, primary: false, basedOn: $"Heading{level}");
+
         static string Heading(int level, string before, string color, int size) => Paragraph(
             $"Heading{level}",
             $"heading {level}",
@@ -122,6 +130,17 @@ internal static class BlankPackage
                 "<w:i/><w:iCs/><w:color w:val=\"44546A\"/><w:sz w:val=\"18\"/><w:szCs w:val=\"18\"/>", 35))
             .Append(Paragraph("Header", "header", $"{tabs}<w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/>", string.Empty, 99, primary: false))
             .Append(Paragraph("Footer", "footer", $"{tabs}<w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/>", string.Empty, 99, primary: false))
+            .Append(Paragraph("TOCHeading", "TOC Heading", "<w:outlineLvl w:val=\"9\"/>", string.Empty, 39, basedOn: "Heading1"))
+            .Append(Unlisted(1))
+            .Append(Unlisted(2))
+            .Append(Unlisted(3))
+            .Append(Contents("TOC1", "toc 1", 0, 440))
+            .Append(Contents("TOC2", "toc 2", 220, 880))
+            .Append(Contents("TOC3", "toc 3", 440, 1320))
+            .Append(Contents("TOC4", "toc 4", 660, 1760))
+            .Append(Contents("TOC5", "toc 5", 880, 2200))
+            .Append(Contents("TableofFigures", "table of figures", 0, 440))
+            .Append(Paragraph("FootnoteText", "footnote text", "<w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/>", "<w:sz w:val=\"20\"/><w:szCs w:val=\"20\"/>", 99, primary: false))
             .Append("<w:style w:type=\"character\" w:default=\"1\" w:styleId=\"DefaultParagraphFont\"><w:name w:val=\"Default Paragraph Font\"/>")
             .Append("<w:uiPriority w:val=\"1\"/><w:semiHidden/><w:unhideWhenUsed/></w:style>")
             .Append("<w:style w:type=\"table\" w:default=\"1\" w:styleId=\"TableNormal\"><w:name w:val=\"Normal Table\"/><w:uiPriority w:val=\"99\"/>")

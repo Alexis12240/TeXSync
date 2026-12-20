@@ -10,7 +10,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Función | Estado | Nota |
 | --- | --- | --- |
 | Abrir y guardar `.docx` sin perder nada | ✅ | Lo que no se edita se conserva byte a byte. |
-| Abrir y guardar `.tex`, y pasar de Word a LaTeX y al revés | 🟡 | Al guardar solo cambia lo editado. Al pasar a Word, notas, citas y vínculos quedan como texto. |
+| Abrir y guardar `.tex`, y pasar de Word a LaTeX y al revés | 🟡 | Al guardar solo cambia lo editado. Índices, referencias, citas, notas, vínculos y números de ecuación pasan en los dos sentidos. Falta editar lo que viene de otro archivo (`\input`, `.bib`). |
 | Documento nuevo en blanco (Archivo › Nuevo) | ✅ | Ctrl+N; Carta o A4 según la región, con los estilos de Word. Se abre al iniciar sin archivo. |
 | Páginas, márgenes, secciones, orientación y tamaño | ✅ | |
 | Estilos, listas, tabulaciones, sangrías e interlineado | ✅ | |
@@ -19,7 +19,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Tablas (vista) | ✅ | Estilos, bordes, sombreado, celdas combinadas y alineación vertical. |
 | Encabezados y pies | ✅ | Se ven con números de página y se editan en la página (ver Insertar). |
 | Columnas de texto | ⬜ | Se ven en una sola columna. |
-| Notas al pie y notas finales | ⬜ | Se conservan pero no se ven. |
+| Notas al pie y notas finales | 🟡 | Se ven numeradas, con su texto al pie o al final. Falta editar ese texto y elegir el formato del número. |
 | Comentarios | ⬜ | Se conservan pero no se ven. |
 | Control de cambios | 🟡 | Se ven; falta aceptar, rechazar y registrar los cambios nuevos. |
 | Exportar a PDF e imprimir | ⬜ | |

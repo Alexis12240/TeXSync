@@ -15,6 +15,7 @@ internal sealed class PackageIndex
     private static readonly XmlReaderSettings Settings = new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
 
     private readonly Dictionary<string, (string Type, string Target)> _relationships = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _links = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _defaults = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _overrides = new(StringComparer.OrdinalIgnoreCase);
 
@@ -48,6 +49,9 @@ internal sealed class PackageIndex
     /// <summary>Parte a la que apunta una relación interna de esta parte.</summary>
     public string? Target(string relationshipId) =>
         _relationships.TryGetValue(relationshipId, out var relationship) ? relationship.Target : null;
+
+    /// <summary>Dirección a la que apunta una relación externa (un vínculo).</summary>
+    public string? Link(string relationshipId) => _links.GetValueOrDefault(relationshipId);
 
     /// <summary>
     /// Imagen a la que apunta <c>a:blip</c>. Si lleva al lado su dibujo en SVG (<c>asvg:svgBlip</c>), el recurso lo recuerda.
@@ -129,9 +133,18 @@ internal sealed class PackageIndex
         using var reader = XmlReader.Create(entry.Open(), Settings);
         while (reader.Read())
         {
-            if (reader.NodeType != XmlNodeType.Element || reader.LocalName != "Relationship"
-                || reader.GetAttribute("TargetMode") is "External")
+            if (reader.NodeType != XmlNodeType.Element || reader.LocalName != "Relationship")
             {
+                continue;
+            }
+
+            if (reader.GetAttribute("TargetMode") is "External")
+            {
+                if (reader.GetAttribute("Id") is { } external && reader.GetAttribute("Target") is { } address)
+                {
+                    _links[external] = address;
+                }
+
                 continue;
             }
 

@@ -51,7 +51,7 @@ internal static class LatexReadCheck
                 failures.Add($"rearmar: «{Around(original, at)}» → «{Around(same, at)}»");
             }
 
-            var paragraphs = Enumerable.Range(0, document.Blocks.Length).Where(i => document.Blocks[i] is Paragraph p && p.Inlines.Any(IsWord)).ToList();
+            var paragraphs = Enumerable.Range(0, document.Blocks.Length).Where(i => document.Blocks[i] is Paragraph { Field: null } p && p.Inlines.Any(IsWord)).ToList();
             var sampled = paragraphs.Where((_, i) => i % Math.Max(1, paragraphs.Count / Samples) == 0).ToList();
             var corrected = Try("corregir", sampled, failures, document, i => Correct(document, i, original));
             var deleted = Try("borrar", sampled, failures, document, i => Reread(document, document with { Blocks = document.Blocks.RemoveAt(i) }));
@@ -173,7 +173,7 @@ internal static class LatexReadCheck
     private static string? Compare(Document expected, string tex)
     {
         var actual = Texts(LatexFile.Load(Encoding.UTF8.GetBytes(tex), _directory));
-        var wanted = Texts(expected);
+        var wanted = Texts(Fields.Update(expected).Document);
         for (var i = 0; i < Math.Max(actual.Count, wanted.Count); i++)
         {
             var (a, w) = (i < actual.Count ? actual[i] : "(nada)", i < wanted.Count ? wanted[i] : "(nada)");
@@ -190,8 +190,8 @@ internal static class LatexReadCheck
     private static List<string> Texts(Document document) =>
         [.. document.Blocks.Select(b => string.Join(' ', Text(b).Split([' ', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries))).Where(t => t.Length > 0)];
 
-    /// <summary>Texto de un bloque sin las citas, cuyo número depende de la bibliografía.</summary>
-    private static string Text(Block block) => block is Paragraph paragraph ? string.Concat(paragraph.Inlines.Where(i => i is not PreservedInline { Kind: "cite" }).Select(i => i.PlainText)) : block.PlainText;
+    /// <summary>Texto de un bloque sin lo que LaTeX pone solo: citas, referencias a algo que se borró y títulos de entornos.</summary>
+    private static string Text(Block block) => block is Paragraph paragraph ? string.Concat(paragraph.Inlines.Where(i => i is not PreservedInline { Kind: PreservedInline.Citation or "title" } && i.Field?.StartsWith("REF", StringComparison.Ordinal) != true).Select(i => i.PlainText)) : block.PlainText;
 
     private static Document Split(Document document, int index)
     {

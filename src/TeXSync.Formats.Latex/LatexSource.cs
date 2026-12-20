@@ -149,7 +149,26 @@ internal sealed class SourceBlock : SourceItem
 
     public required int Index { get; init; }
 
-    public SourceBlock? Previous => Index > 0 ? Story.Blocks[Index - 1] : null;
+    /// <summary>El anterior que está escrito en el archivo.</summary>
+    public SourceBlock? Previous
+    {
+        get
+        {
+            var index = Index - 1;
+            while (index >= 0 && Story.Blocks[index].IsGenerated)
+            {
+                index--;
+            }
+
+            return index >= 0 ? Story.Blocks[index] : null;
+        }
+    }
+
+    /// <summary>
+    /// Se ve pero no está en el archivo: el título que pone un entorno o una entrada que viene del <c>.bib</c>. Al guardar no
+    /// escribe nada.
+    /// </summary>
+    public bool IsGenerated { get; init; }
 
     /// <summary>Lo que abre el elemento de lista que empieza en este párrafo (<c>\item</c>, <c>\bibitem{clave}</c>); <c>null</c> si no empieza ninguno.</summary>
     public string? ItemText { get; init; }

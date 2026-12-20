@@ -17,11 +17,18 @@ internal sealed partial class LatexReader
     /// <summary>Lista con la numeración de los títulos (<c>1</c>, <c>1.1</c>, <c>1.1.1</c>).</summary>
     private const int HeadingList = 1;
 
+    /// <summary>La de los títulos tras <c>\appendix</c> (<c>A</c>, <c>A.1</c>).</summary>
+    private const int AppendixList = 2;
+
+    /// <summary>La de las partes (<c>I</c>, <c>II</c>).</summary>
+    private const int PartList = 3;
+
     private readonly string _s;
     private readonly LatexSource _source;
     private readonly Dictionary<int, ListDefinition> _lists = [];
     private ResourceSet _resources = ResourceSet.Empty;
     private int _depth;
+    private int _headingList = HeadingList;
 
     /// <summary>Lo que está abierto al leer bloques: un entorno o un grupo, con el formato y la alineación que hay dentro.</summary>
     private sealed class Frame
@@ -35,6 +42,12 @@ internal sealed partial class LatexReader
         public ParagraphAlignment? Alignment { get; set; }
 
         public ParagraphFormat Indent { get; init; } = ParagraphFormat.None;
+
+        /// <summary>Lo último numerado al abrirlo, que vuelve a serlo al cerrarlo.</summary>
+        public SourceBlock? Numbered { get; init; }
+
+        /// <summary>Etiquetas de las subfiguras de un flotante, que esperan su leyenda.</summary>
+        public List<string> Parts { get; } = [];
     }
 
     private LatexReader(string text, Encoding encoding, string? directory)
@@ -49,10 +62,11 @@ internal sealed partial class LatexReader
         };
     }
 
-    public static Document Import(byte[] bytes, string? directory)
+    /// <param name="name">Nombre del archivo sin extensión, para encontrar su <c>.bbl</c>.</param>
+    public static Document Import(byte[] bytes, string? directory, string? name = null)
     {
         var (text, encoding) = Decode(bytes);
-        return new LatexReader(text, encoding, directory).Read();
+        return new LatexReader(text, encoding, directory).Read(name);
     }
 
     /// <summary>UTF-8 (con o sin marca) o, si no es válido, Latin-1, que usan muchos <c>.tex</c> antiguos.</summary>
@@ -69,12 +83,13 @@ internal sealed partial class LatexReader
         }
     }
 
-    private Document Read()
+    private Document Read(string? name)
     {
         var (start, end) = Body();
         _source.IsFragment = start == 0;
         ReadDefinitions();
         ReadPreamble(start);
+        FindBibliography(name);
 
         _source.Body = new Story { Start = start, End = end };
         ReadStory(_source.Body, new Frame { Name = string.Empty, Scope = null });
@@ -86,6 +101,7 @@ internal sealed partial class LatexReader
             Styles = Styles(),
             Resources = _resources,
         };
+        document = Resolve(document);
         _source.Original = document;
         return document;
     }
@@ -122,7 +138,7 @@ internal sealed partial class LatexReader
         var at = story.Start;
         var end = story.End;
 
-        void Add(Block node, int from, int to, Scope? scope, RunFormat ambient = default, List<SourceInline>? inlines = null, SourceTable? table = null, Range? remote = null)
+        void Add(Block node, int from, int to, Scope? scope, RunFormat ambient = default, List<SourceInline>? inlines = null, SourceTable? table = null, Range? remote = null, bool generated = false, bool numbered = false)
         {
             var block = new SourceBlock
             {
@@ -138,9 +154,16 @@ internal sealed partial class LatexReader
                 Extras = extras.Count == 0 ? [] : [.. extras],
                 Remote = remote,
                 Table = table,
+                IsGenerated = generated,
             };
             block.Node = _source.Register(node, block);
             story.Blocks.Add(block);
+            if (generated)
+            {
+                return;
+            }
+
+            Complete(block, numbered || (pendingItem && node is Paragraph { List: { } item } && _listLevels.GetValueOrDefault((item.List, item.Level))?.Format is not (null or NumberFormat.Bullet)));
             extras.Clear();
             pageBreak = noIndent = pendingItem = false;
         }
@@ -175,6 +198,15 @@ internal sealed partial class LatexReader
             Add(Style(new Paragraph(null, []), frames.Peek(), null), position, position, frames.Peek().Scope, frames.Peek().Format);
         }
 
+        // Lo que muestra un entorno sin que esté escrito: «Resumen», «Referencias».
+        void Title(string text, string? style, int position, Scope? scope) =>
+            Add(new Paragraph(style, [new PreservedInline("title", text) { Format = new RunFormat(Bold: style is null) }])
+            {
+                Alignment = style is null ? ParagraphAlignment.Center : null,
+                Format = style is null ? new ParagraphFormat(FirstLineIndent: 0) { KeepWithNext = true } : ParagraphFormat.None,
+                Unlisted = true,
+            }, position, position, scope, generated: true);
+
         void Single(string style, int level, int from, int open, int close, Frame frame)
         {
             var name = LatexLexer.Command(_s, from, end, out _);
@@ -187,12 +219,13 @@ internal sealed partial class LatexReader
             {
                 paragraph = paragraph with
                 {
-                    List = !starred && level <= _numberedLevels ? new ListItem(HeadingList, level - 1) : null,
+                    List = starred ? null : name == "part" ? new ListItem(PartList, 0) : level <= _numberedLevels ? new ListItem(_headingList, level - 1) : null,
+                    Unlisted = starred,
                     Format = pageBreak ? new ParagraphFormat { PageBreakBefore = true } : ParagraphFormat.None,
                 };
             }
 
-            Add(paragraph, inner, Math.Max(inner, read.End), scope, default, read.Inlines);
+            Add(paragraph, inner, Math.Max(inner, read.End), scope, default, read.Inlines, numbered: paragraph.List is not null);
             noIndent = level > 0;
         }
 
@@ -266,7 +299,7 @@ internal sealed partial class LatexReader
                             break; // Una fórmula es parte de un párrafo.
                         }
 
-                        if (pendingItem && (IsList(environment) || LatexCommands.Tables.ContainsKey(environment)))
+                        if ((pendingItem || _prefix is not null) && (IsList(environment) || LatexCommands.Tables.ContainsKey(environment)))
                         {
                             Empty();
                         }
@@ -275,6 +308,11 @@ internal sealed partial class LatexReader
                         {
                             frames.Push(OpenList(environment, at, ref next, end, frame));
                             at = next;
+                            if (environment == "thebibliography")
+                            {
+                                Title(BibliographyTitle, "Heading1", at, frame.Scope);
+                            }
+
                             continue;
                         }
 
@@ -287,11 +325,29 @@ internal sealed partial class LatexReader
                                 continue;
                             }
                         }
-                        else if (LatexCommands.Transparent.TryGetValue(environment, out var arguments) || _theorems.Contains(environment))
+                        else if (_theorems.GetValueOrDefault(environment) is var theorem && (LatexCommands.Transparent.TryGetValue(environment, out var arguments) || theorem is not null))
                         {
-                            LatexLexer.Arguments(_s, ref next, end, arguments ?? "o");
-                            frames.Push(OpenEnvironment(environment, at, next, frame));
+                            var given = LatexLexer.Arguments(_s, ref next, end, arguments ?? "o");
+                            frames.Push(OpenEnvironment(environment, at, next, frame, theorem));
                             at = next;
+                            var called = given.Length > 0 && given[0] is { } own ? LatexLexer.PlainText(_s, own.Start.Value, own.End.Value) : string.Empty;
+                            if (theorem is not null)
+                            {
+                                _prefix = TheoremPrefix(theorem, called);
+                            }
+                            else if (environment == "proof")
+                            {
+                                _prefix = [new PreservedInline("proof", (called.Length > 0 ? called : Words.Proof) + ". ") { Format = new RunFormat(Italic: true) }];
+                            }
+                            else if (environment == "abstract")
+                            {
+                                Title(Word("abstractname", Words.Abstract), null, at, frame.Scope);
+                            }
+                            else if (environment == "subequations")
+                            {
+                                _subEquation = 1;
+                            }
+
                             continue;
                         }
 
@@ -317,11 +373,21 @@ internal sealed partial class LatexReader
 
                         if (frames.SkipLast(1).Any(f => f.Name == closed)) // El marco raíz no lo cierra nadie.
                         {
-                            while (frames.Pop() is var top && top.Name != closed)
+                            var top = frames.Pop();
+                            for (; top.Name != closed; top = frames.Pop())
                             {
                                 top.Scope!.Close = string.Empty;
                             }
+
+                            _numbered = top.Numbered;
+                            if (closed == "proof" && story.Blocks.LastOrDefault() is { Node: Paragraph, IsGenerated: false } proven && top.Scope!.Contains(proven.Scope))
+                            {
+                                Insert(proven, proven.Inlines.Count, proven.End, new PreservedInline("proof", "\u2003□"));
+                            }
                         }
+
+                        _prefix = null;
+                        _subEquation = closed == "subequations" ? 0 : _subEquation;
 
                         at = next;
                         continue;
@@ -336,7 +402,10 @@ internal sealed partial class LatexReader
                         var opening = at;
                         if (name == "bibitem")
                         {
-                            LatexLexer.Arguments(_s, ref next, end, "om");
+                            if (LatexLexer.Arguments(_s, ref next, end, "om")[1] is { } entry)
+                            {
+                                _labels.Add(new PendingLabel(_s[entry].Trim(), Here: true));
+                            }
                         }
                         else if (LatexLexer.Spaces(_s, next, end, out _) is var label && label < end && _s[label] == '[')
                         {
@@ -365,11 +434,30 @@ internal sealed partial class LatexReader
                         continue;
 
                     case "caption" or "captionof":
-                        LatexLexer.Arguments(_s, ref next, end, name == "caption" ? "*o" : "*mo");
+                        var options = LatexLexer.Arguments(_s, ref next, end, name == "caption" ? "*o" : "*mo");
                         next = LatexLexer.Blank(_s, next, end);
                         if (next < end && _s[next] == '{' && LatexLexer.CloseBrace(_s, next, end) is > 0 and var caption)
                         {
+                            var floating = frames.FirstOrDefault(f => f.Scope is { IsFloat: true });
+                            var letter = floating is not null && frames.TakeWhile(f => f != floating).Any(f => f.Name is "subfigure" or "subtable") ? ((char)('a' + (floating.Parts.Count % 26))).ToString() : null;
+                            _prefix = options[0] is not null ? null : CaptionPrefix(name == "captionof" && options[1] is { } type ? _s[type] : floating?.Name ?? "figure", letter);
                             Single("Caption", 0, at, next, caption, frame);
+                            if (letter is not null)
+                            {
+                                // Su etiqueta se cita «1a», con el número que aún no tiene la figura.
+                                var after = LatexLexer.Blank(_s, caption + 1, end);
+                                var part = LatexLexer.Command(_s, after, end, out after) == "label" && LatexLexer.Arguments(_s, ref after, end, "m")[0] is { } written ? _s[written].Trim() : string.Empty;
+                                floating!.Parts.Add(part);
+                                _subLabels[part] = (letter, null);
+                            }
+                            else if (floating is not null)
+                            {
+                                foreach (var part in floating.Parts)
+                                {
+                                    _subLabels[part] = (_subLabels[part].Letter, story.Blocks[^1]);
+                                }
+                            }
+
                             at = caption + 1;
                             continue;
                         }
@@ -400,6 +488,32 @@ internal sealed partial class LatexReader
                     case "noindent":
                         noIndent = true;
                         break;
+
+                    case "appendix":
+                        _headingList = AppendixList;
+                        break;
+
+                    case "label":
+                        var argument = next;
+                        var key = LatexLexer.Arguments(_s, ref argument, end, "om")[1] is { } marked ? _s[marked].Trim() : string.Empty;
+                        if (_subEquation == 1)
+                        {
+                            _subEquationLabel = key;
+                        }
+                        else if (pendingItem || _prefix is not null)
+                        {
+                            _labels.Add(new PendingLabel(key, Here: false));
+                        }
+                        else if ((_numbered ?? story.Blocks.LastOrDefault(b => !b.IsGenerated)) is { } target)
+                        {
+                            Attach(key, target);
+                        }
+
+                        break;
+
+                    case "addcontentsline" when story.Blocks.LastOrDefault() is { Node: Paragraph { Unlisted: true } unlisted, IsGenerated: false } last:
+                        last.Node = unlisted with { Unlisted = false };
+                        break;
                 }
 
                 if (name == "item")
@@ -425,8 +539,24 @@ internal sealed partial class LatexReader
 
                 if (LatexCommands.Generated.TryGetValue(name, out var signature))
                 {
-                    LatexLexer.Arguments(_s, ref next, end, signature);
-                    Add(new PreservedBlock(name, _s[at..next]), at, next, frame.Scope);
+                    var file = LatexLexer.Arguments(_s, ref next, end, signature) is [{ } argument, ..] ? _s[argument] : string.Empty;
+                    if (Contents(name, file) is var (title, field))
+                    {
+                        Add(new Paragraph(Fields.ContentsHeading, title.Length > 0 ? [new PreservedInline("title", title)] : []) { Field = field }, at, next, frame.Scope);
+                    }
+                    else if (name is "bibliography" or "printbibliography" && _bibliography.Count > 0)
+                    {
+                        // El título ocupa el sitio de la orden; las entradas vienen de otro archivo.
+                        for (var i = 0; i < _bibliography.Count; i++)
+                        {
+                            Add(_bibliography[i] with { Field = FieldCode.Bibliography }, i == 0 ? at : next, next, frame.Scope, generated: i > 0);
+                        }
+                    }
+                    else
+                    {
+                        Add(new PreservedBlock(name, _s[at..next]), at, next, frame.Scope);
+                    }
+
                     at = next;
                     continue;
                 }
@@ -548,7 +678,18 @@ internal sealed partial class LatexReader
         return false;
     }
 
-    private Frame OpenEnvironment(string name, int at, int next, Frame outer)
+    /// <summary>Título y campo del índice que pide una orden; <c>null</c> si no pide ninguno.</summary>
+    /// <param name="file">Extensión del índice que pide <c>\starttoc</c>, que lo pone sin título.</param>
+    private (string Title, string Field)? Contents(string name, string file) => name switch
+    {
+        "starttoc" when (file == "lof" ? "listoffigures" : file == "lot" ? "listoftables" : "tableofcontents") is var titled => (string.Empty, Contents(titled, string.Empty)!.Value.Field),
+        "tableofcontents" => (Word("contentsname", Words.Contents), $"TOC \\o \"1-{_contentsDepth.ToString(System.Globalization.CultureInfo.InvariantCulture)}\" \\h \\z \\u"),
+        "listoffigures" => (Word("listfigurename", Words.Figures), $"TOC \\h \\z \\c \"{Sequence(FigureName)}\""),
+        "listoftables" => (Word("listtablename", TableName == "Tabla" ? "Índice de tablas" : Words.Tables), $"TOC \\h \\z \\c \"{Sequence(TableName)}\""),
+        _ => null,
+    };
+
+    private Frame OpenEnvironment(string name, int at, int next, Frame outer, Theorem? theorem)
     {
         ParagraphAlignment? own = name switch
         {
@@ -557,7 +698,7 @@ internal sealed partial class LatexReader
             "flushright" => ParagraphAlignment.Right,
             _ => null,
         };
-        var format = Declare(name, outer.Format, ref next, next);
+        var format = theorem is { Italic: true } ? outer.Format with { Italic = true } : Declare(name, outer.Format, ref next, next);
         var indent = name switch
         {
             "quote" or "quotation" or "verse" or "abstract" => outer.Indent with { LeftIndent = (outer.Indent.LeftIndent ?? 0) + 25, RightIndent = (outer.Indent.RightIndent ?? 0) + 25 },
@@ -578,6 +719,7 @@ internal sealed partial class LatexReader
             Format = format,
             Alignment = own ?? outer.Alignment,
             Indent = indent,
+            Numbered = _numbered,
         };
     }
 
@@ -603,7 +745,7 @@ internal sealed partial class LatexReader
             var id = parent?.List?.List is { } same && (!_listLevels.TryGetValue((same, level), out var used) || used == definition) ? same : 0;
             if (id == 0)
             {
-                id = _lists.Count == 0 ? HeadingList + 1 : _lists.Keys.Max() + 1;
+                id = _lists.Count == 0 ? PartList + 1 : _lists.Keys.Max() + 1;
                 var sequence = options.Contains("resume", StringComparison.Ordinal) && _lastNumbered > 0 ? _lists[_lastNumbered].Sequence : id;
                 _lists[id] = ListDefinition.Default(numbered, sequence);
             }
@@ -634,6 +776,7 @@ internal sealed partial class LatexReader
             Format = outer.Format,
             Alignment = outer.Alignment,
             Indent = ParagraphFormat.None with { LeftIndent = left },
+            Numbered = _numbered,
         };
     }
 

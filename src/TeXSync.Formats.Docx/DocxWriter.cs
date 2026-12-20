@@ -66,10 +66,13 @@ internal sealed partial class DocxWriter
         var media = NewParts.Read(input, source.DocumentPartName, entries);
         var stories = Stories.Prepare(document, source, input, media, entries);
         var xml = new StringWriter(new StringBuilder(source.Xml.Length + 1024), CultureInfo.InvariantCulture);
-        var body = new DocxWriter(source, xml) { _media = media, _resources = document.Resources, _storyIds = stories.Ids };
+        var shared = new Shared(source, input);
+        var body = new DocxWriter(source, xml) { _media = media, _resources = document.Resources, _storyIds = stories.Ids, _shared = shared };
         body.WriteDocument(document);
         var main = DocxRepair.Text(source.DocumentPartName, xml.ToString());
-        var written = stories.Write(document, body._nextDrawingId ?? body.DocPrIds().DefaultIfEmpty(0).Max());
+        var drawings = body._nextDrawingId ?? body.DocPrIds().DefaultIfEmpty(0).Max();
+        var written = WriteNotes(document, source, input, media, entries, shared, ref drawings);
+        written.AddRange(stories.Write(document, drawings, shared));
         var lists = NumberingWriter.Added(document, source);
         var numbering = PackageIndex.Read(input).PartOfType("/numbering") is { } part && PackageIndex.Entry(input, part) is not null ? part : null;
         var settingsChanged = document.Hyphenation != source.Hyphenation || document.EvenAndOddHeaders != source.EvenAndOddHeaders;
@@ -224,6 +227,7 @@ internal sealed partial class DocxWriter
     {
         Write(_source.Head);
         FindSectionTemplates(document);
+        FindContents(document.Blocks);
         WriteGrouped(document.Blocks, 0, document.Blocks.Length, null, WriteBlock);
         WriteTail(document);
     }
@@ -340,7 +344,9 @@ internal sealed partial class DocxWriter
         switch (block)
         {
             case Paragraph paragraph:
+                OpenContents(paragraph);
                 WriteParagraph(paragraph);
+                CloseContents(paragraph);
                 break;
             case Table table:
                 WriteTable(table);
@@ -410,7 +416,10 @@ internal sealed partial class DocxWriter
             }
         }
 
+        WriteNoteMark();
+        WriteFieldStart(paragraph);
         WriteGrouped(paragraph.Inlines, 0, paragraph.Inlines.Length, null, WriteInline);
+        WriteFieldEnd(paragraph);
         WriteClose(fragment, copy || selfClosing, "p");
     }
 
@@ -462,8 +471,15 @@ internal sealed partial class DocxWriter
     {
         if (wrapper.Origin is not { } origin)
         {
-            // Un envoltorio nuevo (sin atributos que copiar) aún no se crea: se escribe solo su contenido.
+            // Un vínculo nuevo se crea; de los demás envoltorios nuevos solo se escribe su contenido.
+            var open = LinkOpen(wrapper);
+            _out.Write(open);
             WriteGrouped(items, from, to, wrapper, write);
+            if (open is not null)
+            {
+                _out.Write($"</{Tag("hyperlink")}>");
+            }
+
             return;
         }
 
@@ -560,12 +576,18 @@ internal sealed partial class DocxWriter
             case PreservedInline { Shape: { } shape, Origin: null }:
                 WriteNewShape(shape);
                 break;
-            case PreservedInline preserved:
-                WriteCopy(preserved, "elemento conservado");
+            case PreservedInline or Note { Origin: not null }:
+                WriteCopy(inline, "elemento conservado");
                 break;
             case Equation equation:
                 // Ecuación nueva o editada: OMML generado desde su LaTeX (ADR-0024).
-                _out.Write(LatexToOmml.Convert(equation.Latex, equation.Display));
+                WriteEquation(equation);
+                break;
+            case Bookmark bookmark:
+                WriteBookmark(bookmark);
+                break;
+            case Note note:
+                WriteNote(note);
                 break;
             default:
                 throw new NotSupportedException($"Tipo en línea desconocido: {inline.GetType().Name}.");
@@ -576,11 +598,29 @@ internal sealed partial class DocxWriter
     {
         var (fragment, copy) = Claim(run);
 
-        // Un campo nuevo (Insertar › Número de página) va en un w:fldSimple con su resultado.
+        // Un campo nuevo va en un w:fldSimple con su resultado. Si tiene formato, desplegado: al actualizarlo, Word le da
+        // el de sus marcas, que un w:fldSimple no tiene.
         var field = fragment is null ? run.Field : null;
+        if (field is not null && run.Format != default)
+        {
+            void Mark(string content)
+            {
+                _out.Write($"<{Tag("r")}>");
+                WriteIfNotEmpty(ApplyFormat(new XElement(Ns + "rPr"), default, run.Format));
+                _out.Write($"{content}</{Tag("r")}>");
+            }
+
+            Mark($"<{Tag("fldChar")} {Tag("fldCharType")}=\"begin\"/>");
+            Mark($"<{Tag("instrText")} xml:space=\"preserve\"> {Escape.Text(Instruction(field))} </{Tag("instrText")}>");
+            Mark($"<{Tag("fldChar")} {Tag("fldCharType")}=\"separate\"/>");
+            WriteRun(run with { Field = null });
+            Mark($"<{Tag("fldChar")} {Tag("fldCharType")}=\"end\"/>");
+            return;
+        }
+
         if (field is not null)
         {
-            _out.Write($"<{Tag("fldSimple")} {Tag("instr")}=\"{Escape.Attribute(" " + field + " ")}\">");
+            _out.Write($"<{Tag("fldSimple")} {Tag("instr")}=\"{Escape.Attribute(" " + Instruction(field) + " ")}\">");
         }
 
         WriteOpenTag(fragment, copy, "r");
@@ -746,7 +786,7 @@ internal sealed partial class DocxWriter
 
         // Los párrafos se escriben con la instantánea del cuadro de texto: los que no cambiaron, byte a byte.
         using var text = new StringWriter(CultureInfo.InvariantCulture);
-        var writer = new DocxWriter(pasted ? _source : source?.Story ?? _source, text) { _media = _media, _resources = _resources, _nextDrawingId = _nextDrawingId };
+        var writer = new DocxWriter(pasted ? _source : source?.Story ?? _source, text) { _media = _media, _resources = _resources, _nextDrawingId = _nextDrawingId, _nextId = NextId(), _shared = _shared };
         if (shape.Blocks.IsEmpty)
         {
             text.Write($"<{Tag("p")}/>");
@@ -757,6 +797,7 @@ internal sealed partial class DocxWriter
         }
 
         _nextDrawingId = writer._nextDrawingId;
+        _nextId = writer._nextId;
         return text.ToString();
     }
 

@@ -40,6 +40,12 @@ public sealed record ParagraphStyle(
     /// <summary>Orden en la galería (<c>w:uiPriority</c>); menor va antes.</summary>
     public int Priority { get; init; } = 99;
 
+    /// <summary>
+    /// Nivel del título que imita sin serlo: se ve igual, pero no sale en el índice (<c>\section*</c>, o un estilo de Word
+    /// basado en un título con esquema de texto independiente). <c>null</c> en los demás.
+    /// </summary>
+    public int? UnlistedLevel { get; init; }
+
     /// <summary>Sangría izquierda.</summary>
     public double LeftIndent { get; init; }
 

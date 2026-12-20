@@ -168,15 +168,16 @@ public static partial class Editing
     /// </summary>
     public static Document Receive(this Document blank, Document content)
     {
+        content = Fields.WithContentsMarks(content);
         Clipping From(ImmutableArray<Block> blocks) => new(blocks) { Styles = content.Styles, Resources = content.Resources, Source = content.Source };
 
-        var (document, body) = Adopt(blank, From(content.Blocks));
+        var (document, body) = Adopt(blank, From(content.Blocks), whole: true);
         var headers = HeaderSet.Empty with { TitlePage = content.Headers.TitlePage };
         foreach (var slot in Enum.GetValues<HeaderSlot>())
         {
             if (content.Headers[slot] is { } story)
             {
-                (document, var blocks) = Adopt(document, From(story.Blocks));
+                (document, var blocks) = Adopt(document, From(story.Blocks), whole: true);
                 headers = headers.With(slot, new HeaderFooter(blocks));
             }
         }
@@ -254,7 +255,11 @@ public static partial class Editing
     /// otro archivo: en la copia se queda en su texto. Las formas y cuadros de texto se copian como formas nuevas,
     /// con su texto sin orígenes: el formato las escribe de nuevo a partir de su elemento original.
     /// </summary>
-    private static (Document Document, ImmutableArray<Block> Blocks) Adopt(Document document, Clipping clipping)
+    /// <param name="whole">
+    /// Es un documento completo: se quedan sus marcadores y los bloques generados (índice, bibliografía). En un trozo
+    /// pegado los marcadores repetirían nombre.
+    /// </param>
+    private static (Document Document, ImmutableArray<Block> Blocks) Adopt(Document document, Clipping clipping, bool whole = false)
     {
         var same = clipping.Source is not null && ReferenceEquals(clipping.Source, document.Source);
         var keep = same;
@@ -311,7 +316,7 @@ public static partial class Editing
             Table table => MapTable(table),
             PreservedBlock preserved => new Paragraph(null, [new TextRun(preserved.Text)]),
             _ => block,
-        };
+        } with { Field = whole ? block.Field : null };
 
         Table MapTable(Table table)
         {
@@ -332,6 +337,12 @@ public static partial class Editing
 
         Paragraph MapParagraph(Paragraph paragraph)
         {
+            if (paragraph.Unlisted && clipping.Styles.Resolve(paragraph.StyleId).HeadingLevel is { } level
+                && styles.Paragraphs.Values.FirstOrDefault(s => s.UnlistedLevel == level && s.Id != Fields.ContentsHeading) is { } unlisted)
+            {
+                paragraph = paragraph with { StyleId = unlisted.Id };
+            }
+
             var fold = paragraph.StyleId is { } id && !styles.Paragraphs.ContainsKey(id) && clipping.Styles.Paragraphs.TryGetValue(id, out var style)
                 ? style
                 : null;
@@ -342,9 +353,20 @@ public static partial class Editing
 
             var inlines = ImmutableArray.CreateBuilder<Inline>();
             var format = default(RunFormat);
+            var cited = false;
             foreach (var inline in paragraph.Inlines)
             {
-                if (MapInline(inline) is not { } mapped)
+                if (inline is PreservedInline { Kind: PreservedInline.Citation } bracket)
+                {
+                    // «[1, 2]»: el número de un párrafo ya trae sus corchetes, así que se cita «[1], [2]», como Word.
+                    cited = bracket.Text == "[" || (cited && bracket.Text != "]");
+                    if (bracket.Text is "[" or "]")
+                    {
+                        continue;
+                    }
+                }
+
+                if (MapInline(cited && inline is TextRun { Field: not null } number ? number with { Text = $"[{number.Text}]" } : inline) is not { } mapped)
                 {
                     continue;
                 }
@@ -352,7 +374,7 @@ public static partial class Editing
                 if (inline is PreservedInline && mapped is TextRun text)
                 {
                     // Un elemento conservado que queda en su texto toma el formato del texto de antes.
-                    mapped = text with { Format = format };
+                    mapped = text with { Format = ((PreservedInline)inline).Format is var own && own != default ? own : format };
                 }
                 else if (mapped is TextRun run)
                 {
@@ -386,12 +408,26 @@ public static partial class Editing
                 case PreservedInline preserved:
                     // Lo conservado (marcadores, comentarios, notas) lleva identificadores únicos o bytes de otro
                     // archivo: la copia solo se queda con su texto.
-                    return preserved.Text.Length > 0 ? new TextRun(preserved.Text) : null;
+                    return preserved.Text.Length > 0 ? new TextRun(preserved.Text) { Wrapper = LinkOf(preserved) } : null;
+                case Bookmark bookmark:
+                    return whole ? new Bookmark(bookmark.Name, bookmark.IsEnd) : null;
+                case Note note:
+                    return note with { Blocks = [.. note.Blocks.Select(MapNote)], Origin = null, Wrapper = null };
                 case TextRun { Wrapper: { } wrapper } when wrapper.Is(Wrapper.Deletion):
                     return null; // Texto eliminado con control de cambios: no se pega.
                 default:
                     return Strip(inline);
             }
+        }
+
+        // Una nota copiada es otra nota: su contenido se escribe de nuevo.
+        Block MapNote(Block block)
+        {
+            var outer = keep;
+            keep = false;
+            block = MapBlock(block);
+            keep = outer;
+            return block;
         }
 
         // Una forma pegada es nueva: su texto, sin orígenes, se escribe de nuevo; sus imágenes, con los recursos de aquí.
@@ -416,8 +452,22 @@ public static partial class Editing
             where T : Node => (T)(((Node)node) with
             {
                 Origin = keep ? node.Origin : null,
-                Wrapper = keep && node.Wrapper is { Kind: Wrapper.Link, Outer: null } link ? link : null,
+                Wrapper = keep && node.Wrapper is { Kind: Wrapper.Link, Outer: null } link ? link : LinkOf(node),
             });
+
+        // El vínculo de otro archivo se crea de nuevo hacia el mismo sitio; uno a un marcador solo vale si este también viene.
+        Wrapper? LinkOf(Node node)
+        {
+            for (var wrapper = node is Inline ? node.Wrapper : null; wrapper is not null; wrapper = wrapper.Outer)
+            {
+                if (wrapper is { Kind: Wrapper.Link, Target: { } target } && (whole || !target.StartsWith('#')))
+                {
+                    return new Wrapper(Wrapper.Link) { Target = target };
+                }
+            }
+
+            return null;
+        }
 
         var blocks = clipping.Blocks.Select(MapBlock).ToImmutableArray();
         return (document with { Styles = styles, Resources = resources }, blocks);

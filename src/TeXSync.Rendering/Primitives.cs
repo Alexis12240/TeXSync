@@ -466,11 +466,56 @@ internal sealed record FillPrimitive(Rect Box, IBrush Brush) : Primitive
 /// </summary>
 internal sealed record EquationPrimitive(Formula Formula, Rect Box, double FontSize, double Indent, double Top, int Inline) : Primitive
 {
+    /// <summary>Números al margen derecho, con la altura de su centro desde el borde superior de la fórmula.</summary>
+    public ImmutableArray<(TextLayout Layout, double Center)> Numbers { get; init; } = [];
+
     public override Rect Bounds => Box;
 
     public override Primitive Offset(Vector by) => this with { Box = Box.Translate(by) };
 
-    public override void Draw(DrawingContext context) => Formula.Draw(context, new Point(Box.X + Indent, Box.Y + Top), FontSize);
+    public override void Draw(DrawingContext context)
+    {
+        Formula.Draw(context, new Point(Box.X + Indent, Box.Y + Top), FontSize);
+        foreach (var (layout, center) in Numbers)
+        {
+            layout.Draw(context, new Point(Box.Right - layout.WidthIncludingTrailingWhitespace, Box.Y + Top + center - (layout.Height / 2)));
+        }
+    }
+}
+
+/// <summary>Llamada a una nota dentro del texto: su número en superíndice.</summary>
+internal sealed record NoteCallPrimitive(Rect Box, TextLayout Layout, Note Note) : Primitive
+{
+    public override Rect Bounds => Box;
+
+    public override Primitive Offset(Vector by) => this with { Box = Box.Translate(by) };
+
+    public override void Draw(DrawingContext context) => Layout.Draw(context, Box.TopLeft);
+}
+
+/// <summary>
+/// Texto de las notas de una página, bajo su raya de separación. Como el de una forma, el editor no ve sus líneas: no son
+/// párrafos del cuerpo.
+/// </summary>
+/// <param name="Separated">Empieza con la raya.</param>
+internal sealed record NotesPrimitive(ImmutableArray<Primitive> Items, Rect Box, bool Separated) : Primitive
+{
+    public override Rect Bounds => Box;
+
+    public override Primitive Offset(Vector by) => this with { Items = [.. Items.Select(i => i.Offset(by))], Box = Box.Translate(by) };
+
+    public override void Draw(DrawingContext context)
+    {
+        if (Separated)
+        {
+            context.FillRectangle(Brushes.Black, new Rect(Box.X, Box.Y + 5, Math.Min(Box.Width, 2 * Units.DipPerInch), 0.7));
+        }
+
+        foreach (var item in Items)
+        {
+            item.Draw(context);
+        }
+    }
 }
 
 /// <summary>

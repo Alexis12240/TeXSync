@@ -73,6 +73,29 @@ internal sealed class LatexToOmml
         return root.ToString(SaveOptions.DisableFormatting);
     }
 
+    /// <summary>
+    /// Ecuación de bloque con un número por renglón (XML de lo que va entre los paréntesis, o <c>null</c>): la matriz de
+    /// ecuación de ancho completo que crea Word al escribir <c>E=mc^2#(1)</c>.
+    /// </summary>
+    public static string Convert(string latex, IReadOnlyList<string?> numbers)
+    {
+        var content = new LatexToOmml(latex).Parse();
+        var array = content is [var only] && only.Name == M + "eqArr" && only.Elements(M + "e").Count() == numbers.Count && numbers.Count > 1
+            ? only
+            : new XElement(M + "eqArr", new XElement(M + "e", content));
+        array.AddFirst(new XElement(M + "eqArrPr", Val("maxDist", "1")));
+        foreach (var (row, number) in array.Elements(M + "e").Zip(numbers).ToList())
+        {
+            if (number is not null)
+            {
+                row.Add(Run("#"), XElement.Parse($"<m:d xmlns:m=\"{OmmlToLatex.MathNamespace}\"><m:e>{number}</m:e></m:d>", LoadOptions.PreserveWhitespace));
+            }
+        }
+
+        var root = new XElement(M + "oMathPara", new XAttribute(XNamespace.Xmlns + "m", OmmlToLatex.MathNamespace), new XElement(M + "oMath", array));
+        return root.ToString(SaveOptions.DisableFormatting);
+    }
+
     /// <summary>Un <c>gathered</c> de primer nivel son varias líneas: una <c>m:oMath</c> por línea, como en Word.</summary>
     private static List<string> DisplayLines(string latex)
     {

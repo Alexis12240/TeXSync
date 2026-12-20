@@ -199,7 +199,8 @@ El paso nuevo **0** da beneficio inmediato en Word, no cambia fronteras y prepar
    - **Banco:** `TeXSync.Fidelity latex-read <carpeta> --compile lualatex` rearma cada archivo, corrige, borra, parte y pone en negrita una muestra de párrafos repartidos por el documento, y vuelve a leer el resultado. Con los 121 `.tex` exportados del corpus y 3 muestras escritas a mano (`tests/latex/`), 124 de 124 se rearman idénticos y pasan todas las ediciones. Compilan 122 copias editadas. Las otras dos no compilan tampoco sin editar: a una le falta `multirow.sty` en el TinyTeX de la prueba y la otra es un trozo sin preámbulo.
    - **Robustez:** los 907 `.tex` de TinyTeX, que son casi todos código de paquetes y no documentos, se abren sin caídas y se rearman idénticos. Algunas ediciones sí fallan en ellos, porque redefinen la sintaxis de TeX sobre la marcha.
    - **En la app:** Abrir y Guardar como admiten `.docx` y `.tex`. Guardar en el otro formato convierte una copia a través del modelo (`Document.Receive`) y la abre en otra ventana.
-   - **Falta:** medir con artículos reales (§ 4). Al pasar un `.tex` a Word, las notas, citas, referencias y vínculos quedan como texto. Las notas al pie, las citas y las referencias se ven y se conservan, pero aún no se editan.
+   - **Índice, referencias, citas, notas, vínculos y números de ecuación:** ✅ se ven como en el PDF, se actualizan al editar y pasan en los dos sentidos como campos y notas de Word o como órdenes de LaTeX ([ADR-0027](adr/ADR-0027-referencias-y-notas.md)).
+   - **Falta:** medir con artículos reales (§ 4) y lo que la ADR-0027 deja fuera.
 5. En adelante, como el estudio: PowerPoint con M3, M4 y M5 ya hechos, luego Beamer y luego Excel.
 
 ## 8. Notas

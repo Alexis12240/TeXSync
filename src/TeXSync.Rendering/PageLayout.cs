@@ -71,6 +71,15 @@ internal sealed class PageLayout
     /// <summary>Número o viñeta de cada párrafo de lista del cuerpo (también en tablas), por identidad.</summary>
     private readonly Dictionary<Paragraph, (string Text, ListLevel Level)> _labels = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>Número o marca de cada nota, por identidad.</summary>
+    private readonly Dictionary<Note, string> _notes = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Primer párrafo del texto de cada nota: lleva delante su número.</summary>
+    private readonly Dictionary<Paragraph, string> _openings = new(ReferenceEqualityComparer.Instance);
+
+    private int _footnotes;
+    private int _endnotes;
+
     private PageLayout(Document document, LayoutCache cache)
     {
         _document = document;
@@ -78,6 +87,43 @@ internal sealed class PageLayout
         if (!document.Styles.Lists.IsEmpty)
         {
             Count(document.Blocks, new ListCounter(document.Styles));
+        }
+
+        CountNotes(document.Blocks);
+    }
+
+    /// <summary>Numera las notas en el orden del documento: las del pie con cifras y las del final con romanos, como Word.</summary>
+    private void CountNotes(ImmutableArray<Block> blocks)
+    {
+        foreach (var block in blocks)
+        {
+            if (block is Table table)
+            {
+                foreach (var row in table.Rows)
+                {
+                    foreach (var cell in row.Cells)
+                    {
+                        CountNotes(cell.Blocks);
+                    }
+                }
+            }
+            else if (block is Paragraph paragraph)
+            {
+                foreach (var inline in paragraph.Inlines)
+                {
+                    if (inline is Note note)
+                    {
+                        var mark = note.Mark ?? (note.AtEnd
+                            ? ListCounter.Format(NumberFormat.LowerRoman, ++_endnotes)
+                            : (++_footnotes).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                        _notes[note] = mark;
+                        if (note.Blocks.FirstOrDefault() is Paragraph opening)
+                        {
+                            _openings[opening] = mark;
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -100,16 +146,19 @@ internal sealed class PageLayout
         }
     }
 
-    /// <summary>Números de lista que salen en un bloque: si cambian, el bloque se vuelve a maquetar.</summary>
+    /// <summary>Números de lista y de nota que salen en un bloque: si cambian, el bloque se vuelve a maquetar.</summary>
     private string? LabelsOf(Block block)
     {
-        if (_labels.Count == 0)
+        if (_labels.Count == 0 && _notes.Count == 0)
         {
             return null;
         }
 
         return block switch
         {
+            Paragraph paragraph when _notes.Count > 0 && (_openings.ContainsKey(paragraph) || paragraph.Inlines.Any(i => i is Note)) =>
+                string.Join('\u0002', paragraph.Inlines.OfType<Note>().Select(n => _notes.GetValueOrDefault(n))
+                    .Prepend(_openings.GetValueOrDefault(paragraph)).Prepend(_labels.TryGetValue(paragraph, out var own) ? own.Text : null)),
             Paragraph paragraph => _labels.TryGetValue(paragraph, out var label) ? label.Text : null,
             Table table => string.Join('\u0001', table.Rows.SelectMany(r => r.Cells).SelectMany(c => c.Blocks).Select(LabelsOf)),
             _ => null,
@@ -163,6 +212,12 @@ internal sealed class PageLayout
         // Objetos flotantes de la página actual que apartan el texto.
         var exclusions = new List<(Rect Box, TextWrap Wrap)>();
 
+        // Notas del pie de la página: sus líneas y el alto que se les guarda. Lo que no quepa sigue en la página siguiente.
+        var notes = new List<Chunk>();
+        var reserved = 0d;
+        var endnotes = new List<Note>();
+        double NotesTop() => sheet.Content.Bottom - reserved;
+
         void Start()
         {
             sheet = NewSheet(sections[section], sheets.Count + 1, firstOfSection);
@@ -171,10 +226,16 @@ internal sealed class PageLayout
             empty = true;
             breakPending = false;
             RestartNumbers(LineNumberRestart.NewPage);
+            reserved = notes.Count > 0 ? Math.Min(NotesHeight(notes), sheet.Content.Height * 0.8) : 0;
         }
 
         void Finish()
         {
+            if (notes.Count > 0)
+            {
+                notes = PlaceNotes(items, notes, sheet.Content, NotesTop());
+            }
+
             sheets.Add((sheet, Layered(items)));
             items.Clear();
             exclusions.Clear();
@@ -221,10 +282,19 @@ internal sealed class PageLayout
                     need = group;
                 }
 
-                if (!empty && (breakPending || y + need > sheet.Content.Bottom + 0.01))
+                // Las notas a las que llama van en la misma página y le quitan sitio.
+                var called = _notes.Count > 0 ? NotesOf(chunk, content.Width, endnotes) : [];
+                var total = called.Count > 0 ? NotesHeight([.. notes, .. called]) : reserved;
+                if (!empty && (breakPending || y + need > sheet.Content.Bottom - Math.Max(total, reserved) + 0.01))
                 {
                     Finish();
                     Start();
+                }
+
+                if (called.Count > 0)
+                {
+                    notes.AddRange(called);
+                    reserved = Math.Max(reserved, Math.Min(NotesHeight(notes), Math.Max(sheet.Content.Bottom - y - chunk.Height, 0)));
                 }
 
                 var offset = new Vector(sheet.Content.X, y);
@@ -282,13 +352,92 @@ internal sealed class PageLayout
             }
         }
 
+        // Las notas al final siguen al texto, y las del pie que no cupieron piden más páginas.
+        for (var i = 0; i < endnotes.Count; i++)
+        {
+            foreach (var chunk in LayoutNote(endnotes[i], sheet.Content.Width))
+            {
+                var space = i == 0 && ReferenceEquals(chunk, LayoutNote(endnotes[i], sheet.Content.Width)[0]) ? NoteSeparator : 0;
+                if (!empty && y + space + chunk.Height > NotesTop() + 0.01)
+                {
+                    Finish();
+                    Start();
+                }
+
+                items.Add(new NotesPrimitive([.. chunk.Items.Select(p => p.Offset(new Vector(sheet.Content.X, y + space)))], new Rect(sheet.Content.X, y, sheet.Content.Width, space + chunk.Height), space > 0));
+                y += space + chunk.Height;
+                empty = false;
+            }
+        }
+
         Finish();
-        var total = sheets.Count;
+        while (notes.Count > 0)
+        {
+            Start();
+            Finish();
+        }
+
+        var count = sheets.Count;
         return [.. sheets.Select((s, i) =>
         {
-            var (header, footer) = Decorate(s.Sheet, i + 1, total);
+            var (header, footer) = Decorate(s.Sheet, i + 1, count);
             return new LaidOutPage(s.Sheet.Page.Size, s.Sheet.Content, s.Items.InsertRange(0, PageBorder(s.Sheet))) { Header = header, Footer = footer, Section = s.Sheet.Section };
         })];
+    }
+
+    /// <summary>Alto de la raya que separa las notas del texto, con su aire.</summary>
+    private const double NoteSeparator = 12;
+
+    private static double NotesHeight(IEnumerable<Chunk> notes) => NoteSeparator + notes.Sum(n => n.Height);
+
+    /// <summary>Líneas de las notas al pie a las que llama un trozo; las del final se apuntan en <paramref name="endnotes"/>.</summary>
+    private List<Chunk> NotesOf(Chunk chunk, double width, List<Note> endnotes)
+    {
+        var lines = new List<Chunk>();
+        foreach (var item in chunk.Items)
+        {
+            if (item is NoteCallPrimitive { Note.AtEnd: true } end)
+            {
+                endnotes.Add(end.Note);
+            }
+            else if (item is NoteCallPrimitive call)
+            {
+                lines.AddRange(LayoutNote(call.Note, width));
+            }
+        }
+
+        return lines;
+    }
+
+    private List<Chunk> LayoutNote(Note note, double width)
+    {
+        var lines = new List<Chunk>();
+        for (var b = 0; b < note.Blocks.Length; b++)
+        {
+            lines.AddRange(Spaced(note.Blocks, b, LayoutBlock(note.Blocks[b], width)));
+        }
+
+        return lines;
+    }
+
+    /// <summary>Pone al pie las líneas de notas que caben bajo <paramref name="top"/> y devuelve las demás.</summary>
+    private static List<Chunk> PlaceNotes(ImmutableArray<Primitive>.Builder items, List<Chunk> notes, Rect content, double top)
+    {
+        var placed = ImmutableArray.CreateBuilder<Primitive>();
+        var y = top + NoteSeparator;
+        var n = 0;
+        for (; n < notes.Count && (y + notes[n].Height <= content.Bottom + 0.01 || (n == 0 && top <= content.Top + (content.Height * 0.5))); n++)
+        {
+            placed.AddRange(notes[n].Items.Select(i => i.Offset(new Vector(content.X, y))));
+            y += notes[n].Height;
+        }
+
+        if (n > 0)
+        {
+            items.Add(new NotesPrimitive(placed.ToImmutable(), new Rect(content.X, top, content.Width, y - top), Separated: true));
+        }
+
+        return notes[n..];
     }
 
     /// <summary>Distancia automática de los números de línea al texto (0,25 in, como Word).</summary>
@@ -655,13 +804,21 @@ internal sealed class PageLayout
             text.SetLabel(label.Text, label.Level);
         }
 
+        if (_openings.TryGetValue(paragraph, out var opening))
+        {
+            text.AppendMark(opening);
+            text.Append(" ", default, null);
+        }
+
+        var contents = FieldCode.Parse(paragraph.Field) is { Name: FieldCode.Contents };
         var floating = ImmutableArray.CreateBuilder<Floating>();
         for (var i = 0; i < paragraph.Inlines.Length; i++)
         {
             switch (paragraph.Inlines[i])
             {
                 case TextRun run:
-                    text.Append(FieldText(run, i > 0 ? paragraph.Inlines[i - 1] : null) ?? run.Text, run.Format, KindOf(run.Wrapper));
+                    text.Append(FieldText(run, i > 0 ? paragraph.Inlines[i - 1] : null) ?? run.Text, run.Format,
+                        KindOf(run.Wrapper) is var kind && contents && kind == "hyperlink" ? null : kind); // Un índice no se ve como un enlace.
                     break;
                 case PreservedInline { Shape.Floating: not null } preserved:
                     floating.Add(new Floating(preserved, i, []));
@@ -670,7 +827,7 @@ internal sealed class PageLayout
                     AppendShape(text, shape, i, preserved.Text.Length);
                     break;
                 case PreservedInline preserved:
-                    text.Append(preserved.Text, default, preserved.Kind);
+                    text.Append(preserved.Text, preserved.Format, preserved.Kind);
                     break;
                 case Image { Floating: not null } image:
                     floating.Add(new Floating(image, i, []));
@@ -680,6 +837,9 @@ internal sealed class PageLayout
                     break;
                 case Equation equation:
                     text.AppendEquation(equation, i);
+                    break;
+                case Note note:
+                    text.AppendMark(_notes.GetValueOrDefault(note) ?? note.Mark ?? "*", note);
                     break;
             }
         }
@@ -1188,8 +1348,52 @@ internal sealed class PageLayout
             var air = _size * 0.3;
             var indent = _text.Length == 0 ? _first : 0;
             var line = new Size(Math.Max(size.Width, _body - indent - 1), size.Height + (2 * air));
-            AppendObject(0, line, box => new EquationPrimitive(formula, box, _size, Math.Max((box.Width - size.Width) / 2, 0), air, inline), ascent + air);
+            var numbers = Numbers(equation, size.Height);
+            var reserve = numbers.Length > 0 ? numbers.Max(n => n.Layout.WidthIncludingTrailingWhitespace) + (_size * 0.5) : 0;
+
+            // Centrada en la línea; si choca con el número, se aparta de él.
+            AppendObject(0, line, box => new EquationPrimitive(
+                formula, box, _size, Math.Max(Math.Min((box.Width - size.Width) / 2, box.Width - size.Width - reserve), 0), air, inline) { Numbers = numbers }, ascent + air);
             _afterDisplay = true;
+        }
+
+        /// <summary>
+        /// Números de una ecuación, con la altura de su centro desde el borde superior de la fórmula: en medio de ella o,
+        /// si se numera por renglones, en medio de cada uno según lo alto que sea.
+        /// </summary>
+        private ImmutableArray<(TextLayout Layout, double Center)> Numbers(Equation equation, double height)
+        {
+            if (!equation.Numbers.Any(n => n is not null))
+            {
+                return [];
+            }
+
+            double[] rows = equation.Numbers.Length == 1 ? [1]
+                : equation.Rows() is var parts && parts.Count == equation.Numbers.Length
+                    ? [.. parts.Select(r => Formula.For(r.Replace("&", string.Empty, StringComparison.Ordinal), true) is { Error: null } row ? row.Measure(_size).Size.Height + (_size * 0.3) : _size)]
+                    : [.. equation.Numbers.Select(_ => 1d)];
+            var scale = height / rows.Sum();
+            var numbers = ImmutableArray.CreateBuilder<(TextLayout, double)>();
+            var top = 0d;
+            for (var i = 0; i < rows.Length; i++)
+            {
+                if (equation.Numbers[i] is { } number)
+                {
+                    numbers.Add((new TextLayout("(" + number.Text + ")", Typeface(_family, false, false), _size, _foreground), top + (rows[i] * scale / 2)));
+                }
+
+                top += rows[i] * scale;
+            }
+
+            return numbers.ToImmutable();
+        }
+
+        /// <summary>Número de una nota en superíndice: la llamada dentro del texto (<paramref name="note"/>) o el que va delante del suyo.</summary>
+        public void AppendMark(string mark, Note? note = null)
+        {
+            var layout = new TextLayout(mark, Typeface(_family, style.Bold, style.Italic), _size * 0.65, _foreground);
+            var size = new Size(layout.WidthIncludingTrailingWhitespace, layout.Height);
+            AppendObject(0, size, box => note is null ? new LabelPrimitive(box, layout) : new NoteCallPrimitive(box, layout, note), layout.Baseline + (_size * 0.33));
         }
 
         /// <summary>Corta la línea: así la de antes de una ecuación de bloque no se estira al justificar.</summary>
@@ -1544,7 +1748,7 @@ internal sealed class PageLayout
                         TabAlignment.DecimalPoint => segment,
                         _ => 0,
                     };
-                    var width = Math.Clamp(stop - left - x - before, 0, Math.Max(maxWidth - x, 0));
+                    var width = Math.Clamp(stop - left - x - before, 0, Math.Max(maxWidth - x - (before > 0 ? before + 0.01 : 0), 0)); // Lo alineado a la derecha no salta de línea.
                     if (Math.Abs(width - old) > 0.01)
                     {
                         _tabWidths[tab] = width;

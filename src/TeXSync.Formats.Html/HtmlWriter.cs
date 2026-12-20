@@ -109,7 +109,11 @@ internal static class HtmlWriter
             switch (inline)
             {
                 case TextRun run when run.Text.Length > 0:
+                    // Los vínculos de dentro del documento («#marcador») no llevan a ningún sitio en otro programa.
+                    var address = run.Wrapper is { Kind: Wrapper.Link, Target: { Length: > 0 } target } && target[0] != '#' ? target : null;
+                    html.Append(address is null ? string.Empty : $"<a href=\"{Text(address).Replace("\"", "&quot;", StringComparison.Ordinal)}\">");
                     WriteRun(html, run.Text, run.Format, style);
+                    html.Append(address is null ? string.Empty : "</a>");
                     break;
                 case Image image when clipping.Resources.Find(image.ResourceId) is { Bytes.IsEmpty: false } resource:
                     html.Append(Invariant($"<img width=\"{Pixels(image.Width)}\" height=\"{Pixels(image.Height)}\" src=\"data:{resource.ContentType};base64,"))

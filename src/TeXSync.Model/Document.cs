@@ -30,6 +30,12 @@ public sealed record Document(ImmutableArray<Block> Blocks, object? Source = nul
     /// <summary>División automática de palabras con guiones (ajuste del documento).</summary>
     public Hyphenation Hyphenation { get; init; } = Hyphenation.Off;
 
+    /// <summary>
+    /// La numeración, las referencias y el índice se recalculan con cada edición (<see cref="Fields.Update"/>), como al
+    /// compilar LaTeX. Si no, se muestran como se guardaron, igual que Word hasta que se actualizan.
+    /// </summary>
+    public bool LiveFields { get; init; }
+
     /// <summary>Estilos ya resueltos (herencia incluida). Solo lectura: sirven para mostrar el documento.</summary>
     public StyleSheet Styles { get; init; } = StyleSheet.Empty;
 
@@ -75,6 +81,12 @@ public abstract record Node
 public abstract record Block : Node
 {
     public abstract string PlainText { get; }
+
+    /// <summary>
+    /// Instrucción del campo que generó el bloque (<c>TOC \o "1-3"</c> en un índice, <c>BIBLIOGRAPHY</c>), o <c>null</c>.
+    /// Los bloques seguidos con la misma instrucción son el resultado de un solo campo. No forma parte de la huella.
+    /// </summary>
+    public string? Field { get; init; }
 }
 
 /// <summary>Alineación horizontal de un párrafo.</summary>
@@ -100,6 +112,9 @@ public sealed record Paragraph(string? StyleId, ImmutableArray<Inline> Inlines) 
 
     /// <summary>Sección que termina en este párrafo; <c>null</c> si no hay salto de sección.</summary>
     public Section? Section { get; init; }
+
+    /// <summary>Título que no sale en el índice (<c>\section*</c>). No forma parte de la huella.</summary>
+    public bool Unlisted { get; init; }
 
     public override string PlainText => string.Concat(Inlines.Select(i => i.PlainText));
 
@@ -137,7 +152,7 @@ public abstract record Inline : Node
     public abstract string PlainText { get; }
 
     /// <summary>
-    /// Instrucción del campo cuyo resultado muestra este elemento (<c>PAGE</c>, <c>NUMPAGES</c>...), o <c>null</c>.
+    /// Instrucción del campo cuyo resultado muestra este elemento (<c>PAGE</c>, <c>REF</c>, <c>SEQ</c>...), o <c>null</c>.
     /// Se deduce al importar y no forma parte de la huella: sirve para calcular el resultado al mostrarlo.
     /// </summary>
     public string? Field { get; init; }
@@ -157,6 +172,12 @@ public sealed record Wrapper(string Kind, Wrapper? Outer = null) : Node
     public const string Deletion = "deletion";
     public const string Field = "field";
     public const string Control = "control";
+
+    /// <summary>
+    /// A dónde lleva un vínculo: una dirección o, si empieza por <c>#</c>, un marcador (<see cref="Bookmark"/>) del
+    /// documento. Se deduce al importar y no forma parte de la huella.
+    /// </summary>
+    public string? Target { get; init; }
 
     protected override ulong ContentFingerprint => new Fnv64().Add("w").Add(Kind).Add(Outer?.Fingerprint ?? 0).Value;
 
@@ -186,6 +207,9 @@ public sealed record TextRun(string Text, RunFormat Format = default) : Inline
 /// </summary>
 public sealed record PreservedInline(string Kind, string Text) : Inline
 {
+    /// <summary>Clase de los corchetes y comas de una cita, que rodean los números de sus referencias.</summary>
+    public const string Citation = "cite";
+
     public override string PlainText => Text;
 
     /// <summary>
@@ -194,6 +218,9 @@ public sealed record PreservedInline(string Kind, string Text) : Inline
     /// que se conservan.
     /// </summary>
     public Shape? Shape { get; init; }
+
+    /// <summary>Formato con el que se ve su texto. No forma parte de la huella.</summary>
+    public RunFormat Format { get; init; }
 
     protected override ulong ContentFingerprint
     {
