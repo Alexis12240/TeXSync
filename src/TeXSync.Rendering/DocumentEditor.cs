@@ -470,22 +470,22 @@ internal sealed partial class DocumentEditor
 
     /// <summary>
     /// Pega un trozo con formato en el cursor (sustituye la selección), como un paso del historial. Un bloque de celdas
-    /// pegado sobre otro empieza en su primera celda.
+    /// pegado sobre otro empieza en su primera celda; <paramref name="table"/> dice cómo entra una tabla en otra.
     /// </summary>
-    public void Paste(Clipping clipping)
+    public void Paste(Clipping clipping, TablePaste table = TablePaste.Overwrite)
     {
         if (clipping.Blocks is [Table] && SelectedCellBlock is { } cells)
         {
-            var table = (Table)Document.BlockAt(cells.Table);
-            var row = table.Rows[cells.FirstRow];
+            var model = (Table)Document.BlockAt(cells.Table);
+            var row = model.Rows[cells.FirstRow];
             var cell = Enumerable.Range(0, row.Cells.Length).FirstOrDefault(i => Editing.StartColumnOf(row, i + 1) > cells.FirstColumn);
             var first = new TextPosition(new BlockPath([.. cells.Table.Steps, cells.FirstRow, cell, 0]), 0);
-            var (document, caret) = Document.Paste(Clamp(first), clipping);
+            var (document, caret) = Document.Paste(Clamp(first), clipping, table);
             Commit(null, document, caret, null, null);
             return;
         }
 
-        Edit(null, (document, at) => document.Paste(at, clipping));
+        Edit(null, (document, at) => document.Paste(at, clipping, table));
     }
 
     public void Undo()
@@ -575,7 +575,12 @@ internal sealed partial class DocumentEditor
         }
     }
 
-    /// <summary>Mueve el cursor a la línea de arriba o de abajo, lo más cerca posible de su posición horizontal.</summary>
+    /// <summary>
+    /// Mueve el cursor a la línea de arriba o de abajo, lo más cerca posible de su posición horizontal, como en Word:
+    /// primero dentro de su celda; desde el borde de una celda, a la fila siguiente (o anterior) de la tabla; y si no
+    /// hay, fuera de ella. Entre las líneas candidatas manda la más cercana en vertical y, de las que están a esa
+    /// altura (celdas o columnas vecinas), la más cercana en horizontal.
+    /// </summary>
     public void MoveVertical(int direction, bool extend)
     {
         if (CaretBox() is not (var page, var box))
@@ -584,27 +589,52 @@ internal sealed partial class DocumentEditor
         }
 
         var x = box.X;
-        var story = Document.StoryOf(Caret!.Value.Paragraph);
+        var caret = Caret!.Value.Paragraph;
+        var story = Document.StoryOf(caret);
         var lines = Lines().Where(l => Document.StoryOf(new BlockPath(l.Line.Path)).AsSpan().SequenceEqual(story.AsSpan())).ToList();
-        for (var p = page; p >= 0 && p < Pages.Length; p += direction)
+        var cell = Document.CellAt(caret);
+        Func<BlockPath, bool>[] tiers =
+        [
+            path => cell is not null && path.SameContainer(caret),
+            path => cell is var (table, row, _) && Inside(path, table)
+                && (direction > 0 ? path.Steps[table.Steps.Length] > row : path.Steps[table.Steps.Length] < row),
+            path => cell is not var (table, _, _) || !Inside(path, table),
+        ];
+
+        foreach (var tier in tiers)
         {
-            var height = Pages[p].Size.Height;
-            var best = lines
-                .Where(l => l.Page == p && (p != page || (direction < 0 ? l.Line.Bounds.Bottom <= box.Top + 0.5 : l.Line.Bounds.Top >= box.Bottom - 0.5)))
-                .Select(l => l.Line)
-                .OrderBy(l => (1000 * HorizontalDistance(l.Box, x)) + Gap(l.Bounds))
-                .FirstOrDefault();
-            if (best is not null)
+            for (var p = page; p >= 0 && p < Pages.Length; p += direction)
             {
+                var height = Pages[p].Size.Height;
+                var candidates = lines
+                    .Where(l => l.Page == p && (p != page || (direction < 0 ? l.Line.Bounds.Bottom <= box.Top + 0.5 : l.Line.Bounds.Top >= box.Bottom - 0.5)))
+                    .Select(l => l.Line)
+                    .Where(l => tier(new BlockPath(l.Path)))
+                    .ToList();
+                if (candidates.Count == 0)
+                {
+                    continue;
+                }
+
+                // En una tabla se elige la fila más cercana y en ella la celda de esa posición horizontal; fuera, las
+                // líneas a la altura de la más cercana.
+                var nearest = candidates.MinBy(l => Gap(l.Bounds))!;
+                var best = (Document.CellAt(new BlockPath(nearest.Path)) is var (table, row, _)
+                        ? candidates.Where(l => Inside(new BlockPath(l.Path), table) && l.Path[table.Steps.Length] == row)
+                        : candidates.Where(l => l.Bounds.Top < nearest.Bounds.Bottom && l.Bounds.Bottom > nearest.Bounds.Top))
+                    .MinBy(l => (HorizontalDistance(l.Box, x), Gap(l.Bounds)))!;
                 SetCaret(new TextPosition(new BlockPath(best.Path), best.OffsetAt(x)), extend);
                 return;
-            }
 
-            // Distancia vertical hasta la línea, en la misma página o desde el borde de la siguiente.
-            double Gap(Rect line) => p == page
-                ? (direction < 0 ? box.Top - line.Bottom : line.Top - box.Bottom)
-                : (direction < 0 ? height - line.Bottom : line.Top);
+                // Distancia vertical hasta la línea, en la misma página o desde el borde de la siguiente.
+                double Gap(Rect line) => p == page
+                    ? (direction < 0 ? box.Top - line.Bottom : line.Top - box.Bottom)
+                    : (direction < 0 ? height - line.Bottom : line.Top);
+            }
         }
+
+        static bool Inside(BlockPath path, BlockPath table) =>
+            path.Steps.Length > table.Steps.Length + 2 && path.Steps.AsSpan()[..table.Steps.Length].SequenceEqual(table.Steps.AsSpan());
     }
 
     /// <summary>Inicio o final de la línea del cursor.</summary>

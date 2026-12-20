@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using TeXSync.Model;
 
 namespace TeXSync.App;
 
@@ -33,6 +34,19 @@ public sealed partial class MainWindow
 
         if (Pages.InTable)
         {
+            // Las opciones de pegado de tabla de Word, para celdas copiadas (sin ellas, pegan como siempre).
+            var paste = Item("", "Opciones de pegado de tabla", null, () => { });
+            foreach (var option in new[]
+            {
+                Item("", "Sobrescribir celdas", null, () => _ = Pages.PasteAsync(table: TablePaste.Overwrite)),
+                Item("", "Anidar tabla", null, () => _ = Pages.PasteAsync(table: TablePaste.Nest)),
+                Item("", "Insertar como filas nuevas", null, () => _ = Pages.PasteAsync(table: TablePaste.InsertRows)),
+            })
+            {
+                paste.Items.Add(Wire(option));
+            }
+
+            items.Insert(4, paste);
             var insert = Item("", "Insertar", null, () => { });
             foreach (var option in new[]
             {

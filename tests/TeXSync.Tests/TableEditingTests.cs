@@ -175,4 +175,33 @@ public sealed class TableEditingTests
         editor.DeleteTable();
         Assert.DoesNotContain(editor.Document.Blocks, b => b is Table);
     }
+
+    [Fact]
+    public void Up_and_down_arrows_go_through_the_cells_of_a_table_like_in_Word()
+    {
+        // Una tabla de 2 × 2 con una celda de tres líneas, entre dos párrafos.
+        var cell = (string text) => new TableCell([new Paragraph(null, [new TextRun(text)])]);
+        var table = new Table(null, [Length.FromInches(3), Length.FromInches(3)], default,
+        [
+            new TableRow([cell("a"), cell("b\nb2\nb3")]),
+            new TableRow([cell("c"), cell("d")]),
+        ]);
+        var editor = new DocumentEditor(Text("Antes") with { Blocks = [new Paragraph(null, [new TextRun("Antes")]), table, new Paragraph(null, [new TextRun("fin")])] });
+        editor.MoveToDocumentEdge(end: false, extend: false);
+
+        string Where() => editor.Document.BlockAt(editor.Caret!.Value.Paragraph).PlainText;
+
+        editor.MoveVertical(1, extend: false);
+        Assert.Equal("a", Where()); // Entra en la primera celda, no se salta la tabla.
+        editor.MoveVertical(1, extend: false);
+        Assert.Equal("c", Where()); // A la fila siguiente, no a la segunda línea de la celda vecina.
+        editor.MoveVertical(1, extend: false);
+        Assert.Equal("fin", Where()); // Desde la última fila sale de la tabla.
+        editor.MoveVertical(-1, extend: false);
+        Assert.Equal("c", Where());
+        editor.MoveVertical(-1, extend: false);
+        Assert.Equal("a", Where());
+        editor.MoveVertical(-1, extend: false);
+        Assert.Equal("Antes", Where());
+    }
 }

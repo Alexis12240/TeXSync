@@ -235,6 +235,26 @@ public sealed class ClipboardTests
     }
 
     [Fact]
+    public void A_block_of_cells_can_also_be_nested_or_inserted_as_new_rows()
+    {
+        var document = new Document([Grid(2, 2, "a"), Grid(2, 2, "b"), new Paragraph(null, [new TextRun("fin")])]);
+        var cells = document.CopyCells(new CellRange(BlockPath.Top(0), 0, 0, 0, 1));
+        var at = new TextPosition(new BlockPath([1, 1, 1, 0]), 3);
+
+        // Anidar: la tabla entra entera en la celda, tras su texto.
+        var (nested, _) = document.Paste(at, cells, TablePaste.Nest);
+        var host = ((Table)nested.Blocks[1]).Rows[1].Cells[1];
+        Assert.Equal("b11", host.Blocks[0].PlainText);
+        Assert.Equal("a00\ta01", Assert.IsType<Table>(host.Blocks[1]).PlainText);
+        Assert.Equal(0, SchemaErrors(Save(DocxFile.New(PageSetup.ForRegion("ES"), "es-ES") with { Blocks = nested.Blocks })));
+
+        // Como filas nuevas: encima de la del cursor, desde la primera columna.
+        var (inserted, caret) = document.Paste(at, cells, TablePaste.InsertRows);
+        Assert.Equal("b00\tb01\na00\ta01\nb10\tb11", ((Table)inserted.Blocks[1]).PlainText);
+        Assert.Equal(new TextPosition(new BlockPath([1, 1, 1, 0]), 3), caret);
+    }
+
+    [Fact]
     public void The_editor_copies_clears_and_pastes_a_block_of_selected_cells()
     {
         var target = DocxFile.New(PageSetup.ForRegion("ES"), "es-ES");

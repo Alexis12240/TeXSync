@@ -2,6 +2,19 @@ using System.Collections.Immutable;
 
 namespace TeXSync.Model;
 
+/// <summary>Cómo entra una tabla pegada dentro de otra: las opciones de pegado de tabla de Word.</summary>
+public enum TablePaste
+{
+    /// <summary>Pone su contenido en las celdas desde la del cursor (Sobrescribir celdas).</summary>
+    Overwrite,
+
+    /// <summary>Entra entera dentro de la celda del cursor (Anidar tabla).</summary>
+    Nest,
+
+    /// <summary>Sus filas se insertan encima de la del cursor (Insertar como filas nuevas).</summary>
+    InsertRows,
+}
+
 /// <summary>Copiar y pegar con formato: trozos de documento (<see cref="Clipping"/>) que van y vienen del portapapeles.</summary>
 public static partial class Editing
 {
@@ -65,11 +78,12 @@ public static partial class Editing
     /// Pega un trozo en una posición. Un solo párrafo entra en el del cursor y toma su formato de párrafo; varios
     /// lo parten: el primero se une a la parte izquierda (o conserva su formato si estaba vacía) y el último a la
     /// derecha (o conserva el suyo si se pega al final del párrafo). Una tabla sola pegada dentro de una tabla (un
-    /// bloque de celdas copiado) sobrescribe las celdas desde la del cursor, como «Sobrescribir celdas» de Word.
+    /// bloque de celdas copiado) entra según <paramref name="table"/>: por defecto sobrescribe las celdas desde la del
+    /// cursor, como «Sobrescribir celdas» de Word.
     /// Los estilos, listas e imágenes que el documento no tiene se traen del trozo. Devuelve el cursor al final de
     /// lo pegado.
     /// </summary>
-    public static (Document Document, TextPosition Caret) Paste(this Document document, TextPosition at, Clipping clipping)
+    public static (Document Document, TextPosition Caret) Paste(this Document document, TextPosition at, Clipping clipping, TablePaste table = TablePaste.Overwrite)
     {
         var (adopted, blocks) = Adopt(document, clipping);
         if (blocks.IsEmpty)
@@ -78,9 +92,24 @@ public static partial class Editing
         }
 
         document = adopted;
-        if (blocks is [Table cells] && document.CellAt(at.Paragraph) is var (tablePath, row, cell))
+        if (table != TablePaste.Nest && blocks is [Table cells] && document.CellAt(at.Paragraph) is var (tablePath, row, cell))
         {
-            return document.OverwriteCells(tablePath, row, StartColumn(((Table)document.BlockAt(tablePath)).Rows[row], cell), cells);
+            var into = (Table)document.BlockAt(tablePath);
+            if (table == TablePaste.Overwrite)
+            {
+                return document.OverwriteCells(tablePath, row, StartColumn(into.Rows[row], cell), cells);
+            }
+
+            // Filas vacías como la del cursor encima de ella (dentro de una combinación vertical, la continúan), que se
+            // llenan desde la primera columna.
+            var template = into.Rows[row];
+            var blank = template with
+            {
+                Origin = null,
+                Cells = [.. template.Cells.Select(c => Blank(c) with { Origin = null, Merge = c.Merge == VerticalMerge.Continue ? VerticalMerge.Continue : VerticalMerge.None })],
+            };
+            document = document.ReplaceAt(tablePath, into with { Rows = into.Rows.InsertRange(row, Enumerable.Repeat(blank, cells.Rows.Length)) });
+            return document.OverwriteCells(tablePath, row, 0, cells);
         }
 
         var path = at.Paragraph;

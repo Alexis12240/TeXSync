@@ -412,6 +412,9 @@ public sealed class DocumentView : UserControl
     /// <summary>Lee el RTF del portapapeles del sistema como un trozo con formato; <c>null</c> si no se entiende.</summary>
     public Func<byte[], Clipping?>? ReadRtf { get; set; }
 
+    /// <summary>Convierte un trozo copiado en RTF para los programas que no leen HTML; <c>null</c>: no se copia como RTF.</summary>
+    public Func<Clipping, string>? WriteRtf { get; set; }
+
     /// <summary>
     /// Copia la selección al portapapeles: como texto, con todo su formato para pegarla en TeXSync y, si la app sabe
     /// escribirlo, como HTML para pegarla con formato en otros programas.
@@ -429,6 +432,11 @@ public sealed class DocumentView : UserControl
         if (WriteHtml is { } write)
         {
             item.Set(HtmlFormat, System.Text.Encoding.UTF8.GetBytes(write(clipping)));
+        }
+
+        if (WriteRtf is { } rtf)
+        {
+            item.Set(RtfFormat, System.Text.Encoding.ASCII.GetBytes(rtf(clipping)));
         }
 
         var data = new DataTransfer();
@@ -449,9 +457,10 @@ public sealed class DocumentView : UserControl
 
     /// <summary>
     /// Pega en el cursor (sustituye la selección): con formato lo copiado en TeXSync o el HTML o RTF de otro programa; si no
-    /// hay, o con <paramref name="textOnly"/> (Pegar solo texto), el texto con el formato del cursor.
+    /// hay, o con <paramref name="textOnly"/> (Pegar solo texto), el texto con el formato del cursor. Una tabla pegada
+    /// en otra entra según <paramref name="table"/> (las opciones de pegado de tabla de Word).
     /// </summary>
-    public async Task PasteAsync(bool textOnly = false)
+    public async Task PasteAsync(bool textOnly = false, TablePaste table = TablePaste.Overwrite)
     {
         if (_editor is not { } editor || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
         {
@@ -460,7 +469,7 @@ public sealed class DocumentView : UserControl
 
         if (!textOnly && await ClippingAsync(clipboard) is { Blocks.IsEmpty: false } clipping)
         {
-            editor.Paste(clipping);
+            editor.Paste(clipping, table);
             RevealCaret();
         }
         else if (await clipboard.TryGetTextAsync() is { Length: > 0 } text)
