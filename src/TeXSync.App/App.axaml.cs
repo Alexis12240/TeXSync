@@ -18,6 +18,10 @@ public sealed class App : Application
             {
                 window.OpenPath(path);
             }
+            else
+            {
+                window.New();
+            }
 
             desktop.MainWindow = window;
         }

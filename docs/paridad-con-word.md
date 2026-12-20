@@ -10,7 +10,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Función | Estado | Nota |
 | --- | --- | --- |
 | Abrir y guardar `.docx` sin perder nada | ✅ | Lo que no se edita se conserva byte a byte. |
-| Documento nuevo en blanco (Archivo › Nuevo) | ⬜ | Hoy solo se editan documentos que ya existen. |
+| Documento nuevo en blanco (Archivo › Nuevo) | ✅ | Ctrl+N; Carta o A4 según la región, con los estilos de Word. Se abre al iniciar sin archivo. |
 | Páginas, márgenes, secciones, orientación y tamaño | ✅ | |
 | Estilos, listas, tabulaciones, sangrías e interlineado | ✅ | |
 | Imágenes en línea y flotantes, formas, cuadros de texto y grupos | ✅ | |
@@ -89,7 +89,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 
 ## Orden propuesto
 
-1. Documento nuevo en blanco (tablas y encabezados y pies ya están).
+1. ~~Documento nuevo en blanco~~ (hecho).
 2. Menú contextual, pegar con formato y selección con doble y triple clic: es lo primero que se echa de menos.
 3. Ortografía y autocorrección.
 4. Color de fuente, resaltado, tachado, subíndice, superíndice, copiar formato y borrar formato.

@@ -164,6 +164,12 @@
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Documento" />
               <StackPanel Orientation="Horizontal">
+                <Button x:Name="NewButton" Classes="ribbon large" ToolTip.Tip="Documento nuevo en blanco (Ctrl+N)">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe89c;" />
+                    <TextBlock Classes="label" Text="Nuevo" />
+                  </StackPanel>
+                </Button>
                 <Button x:Name="OpenButton" Classes="ribbon large" ToolTip.Tip="Abrir un documento de Word (Ctrl+O)">
                   <StackPanel Spacing="2">
                     <TextBlock Classes="bigIcon" Text="&#xe2c8;" />

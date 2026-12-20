@@ -48,6 +48,20 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
         new PageMargins(Length.FromInches(1), Length.FromInches(1), Length.FromInches(1), Length.FromInches(1),
             Length.FromInches(0.5), Length.FromInches(0.5), Length.Zero));
 
+    /// <summary>Países que usan papel Carta en lugar de A4 (códigos ISO 3166 de dos letras).</summary>
+    private static readonly HashSet<string> LetterRegions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "US", "CA", "MX", "PR", "PH", "CL", "CO", "VE", "CR", "GT", "SV", "NI", "PA", "DO", "BZ",
+    };
+
+    /// <summary>
+    /// Página de un documento nuevo en una región: Carta en América del Norte y parte de Latinoamérica, A4 en el
+    /// resto; con los márgenes de Word (1 in, encabezado y pie a 0,5 in).
+    /// </summary>
+    /// <param name="region">Código ISO 3166 de dos letras (por ejemplo <c>MX</c> o <c>ES</c>).</param>
+    public static PageSetup ForRegion(string region) =>
+        LetterRegions.Contains(region) ? Default : Default.WithPaper(Length.FromPoints(595.3), Length.FromPoints(841.9)); // A4 en veinteavos de punto, como Word.
+
     /// <summary>
     /// Misma página en otra orientación: como Word, intercambia ancho y alto y gira los márgenes un cuarto
     /// de vuelta (el izquierdo pasa a ser el superior).

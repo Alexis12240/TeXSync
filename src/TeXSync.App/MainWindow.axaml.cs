@@ -29,6 +29,9 @@ public sealed partial class MainWindow : Window
     /// <summary>Archivo abierto, para guardar en él con Ctrl+S; <c>null</c> si aún no tiene uno.</summary>
     private string? _path;
 
+    /// <summary>Verdadero si el documento mostrado es uno nuevo en blanco, nunca guardado.</summary>
+    private bool _blank;
+
     /// <summary>Palabras del documento; se cuentan al cambiar el texto, no al mover el cursor.</summary>
     private int _words;
 
@@ -41,6 +44,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        NewButton.Click += (_, _) => New();
         OpenButton.Click += OnOpen;
         SaveButton.Click += (_, _) => Save();
         SaveAsButton.Click += (_, _) => SaveAs();
@@ -133,6 +137,7 @@ public sealed partial class MainWindow : Window
             ZoomLabel.Content = $"{Math.Round(Pages.Zoom * 100)} %";
         };
 
+        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.N, KeyModifiers.Control), Command = new Command(New) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.O, KeyModifiers.Control), Command = new Command(() => OnOpen(null, new RoutedEventArgs())) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.S, KeyModifiers.Control), Command = new Command(Save) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F12), Command = new Command(SaveAs) });
@@ -302,6 +307,32 @@ public sealed partial class MainWindow : Window
         return button;
     }
 
+    /// <summary>Documentos nuevos creados en esta sesión, para numerar sus nombres (Documento1, Documento2...).</summary>
+    private static int _newDocuments;
+
+    /// <summary>
+    /// Documento nuevo en blanco (Ctrl+N), con la página de la región del sistema (Carta o A4). Como en Word, se abre
+    /// en otra ventana, salvo que esta aún no tenga un documento o tenga uno nuevo sin tocar.
+    /// </summary>
+    public void New()
+    {
+        var region = System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName;
+        var language = System.Globalization.CultureInfo.CurrentCulture.Name is { Length: > 0 } name ? name : "es-ES";
+        var document = DocxFile.New(PageSetup.ForRegion(region), language);
+        var title = $"Documento{++_newDocuments}";
+        if (Pages.Document is null || (_path is null && _blank && ReferenceEquals(Pages.Document, _saved)))
+        {
+            Show(document, null, title);
+            _blank = true;
+            return;
+        }
+
+        var window = new MainWindow();
+        window.Show(document, null, title);
+        window._blank = true;
+        window.Show();
+    }
+
     private async void OnOpen(object? sender, RoutedEventArgs e)
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
@@ -410,6 +441,7 @@ public sealed partial class MainWindow : Window
     private void MarkSaved(Document document)
     {
         _saved = document;
+        _blank = false;
         ShowStatus();
         Status.Text = $"Guardado: {_name}";
     }
@@ -440,6 +472,7 @@ public sealed partial class MainWindow : Window
     private void Show(Document document, string? path, string? name = null)
     {
         _path = path;
+        _blank = false;
         _name = name ?? Path.GetFileName(path) ?? "Documento";
         _saved = document;
         Pages.Document = document;

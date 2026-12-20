@@ -21,3 +21,7 @@ Cargar el documento entero con el DOM del SDK sigue descartado: ocupa memoria pr
 - Tablas, celdas combinadas, bordes, imágenes en línea y flotantes y la página se editan sin perder bytes del resto. El banco de fidelidad sigue en 116 de 116 documentos sin pérdidas y sin errores de esquema nuevos.
 - El SDK de OpenXML pasa a ser dependencia en tiempo de ejecución de `Formats.Docx` (antes solo del banco y las pruebas). Es compatible con Native AOT.
 - El renderizador pagina por bloques y por líneas, con métricas de Avalonia; no reproduce aún el ajuste de texto alrededor de objetos flotantes, encabezados y pies de página ni secciones múltiples.
+
+## Ampliación: documentos nuevos (2026-12-19)
+
+Un documento creado desde cero no tiene instantánea y el escritor solo sabe guardar sobre una. En lugar de una segunda ruta de escritura, `DocxFile.New` sintetiza un paquete mínimo (`BlankPackage`: `[Content_Types].xml`, relaciones, `document.xml` con un párrafo vacío y la página pedida, `styles.xml` con los estilos integrados de Word más usados y `settings.xml` sin modo de compatibilidad) y lo importa como cualquier archivo. Así el documento nuevo tiene instantánea, se edita con las mismas herramientas y se guarda por la misma ruta; las partes que falten (numeración, encabezados, imágenes) las crea el escritor como en un documento abierto. El tamaño de papel lo elige la interfaz según la región (`PageSetup.ForRegion`: Carta o A4). No cambia ninguna frontera.

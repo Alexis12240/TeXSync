@@ -7,6 +7,13 @@ public static class DocxFile
 {
     public static Document Load(string path) => DocxReader.Import(File.ReadAllBytes(path));
 
+    /// <summary>
+    /// Documento nuevo en blanco con la página y el idioma dados y los estilos integrados de Word. Se guarda como
+    /// cualquier documento abierto.
+    /// </summary>
+    /// <param name="language">Idioma del texto (etiqueta BCP 47, por ejemplo <c>es-MX</c>).</param>
+    public static Document New(PageSetup page, string language) => DocxReader.Import(BlankPackage.Create(page, language));
+
     public static Document Load(Stream stream)
     {
         using var buffer = new MemoryStream();
