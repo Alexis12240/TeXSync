@@ -14,7 +14,7 @@ namespace TeXSync.Formats.Latex;
 /// </summary>
 internal sealed partial class LatexWriter
 {
-    private static readonly string[] SectionCommands = ["section", "subsection", "subsubsection", "paragraph", "subparagraph"];
+    private static readonly string[] SectionCommands = LatexCommands.Headings;
 
     /// <summary>Etiquetas por defecto de <c>enumerate</c> en cada nivel: solo se escribe la etiqueta si es otra.</summary>
     private static readonly string[] DefaultLabels = [@"\arabic*.", @"(\alph*)", @"\roman*.", @"\Alph*."];
@@ -24,6 +24,10 @@ internal sealed partial class LatexWriter
 
     /// <summary>Marca interna de tabulación en encabezados y pies, para repartir el texto en izquierda, centro y derecha.</summary>
     private const string TabMark = "\u0001";
+
+    /// <summary>Tipos de letra del modelo para <c>\texttt</c> y <c>\textsf</c>.</summary>
+    internal const string MonospaceFont = "Courier New";
+    internal const string SansFont = "Arial";
 
     private readonly Document _document;
     private readonly StyleSheet _styles;
@@ -45,6 +49,32 @@ internal sealed partial class LatexWriter
         _textWidth = Math.Max(72, (_page.Width - _page.Margins.Left - _page.Margins.Right).Points);
     }
 
+    /// <summary>
+    /// El <c>.tex</c> del que vino el documento, si vino de uno: sus imágenes se citan por su ruta y sus títulos usan las
+    /// órdenes de su clase. Los dos siguientes escriben lo que viene de él (véase <see cref="LatexSourceWriter"/>).
+    /// </summary>
+    public LatexSource? Source
+    {
+        get;
+        init
+        {
+            field = value;
+            _hasStraightQuote = value is null || value.Text.Contains("\\textquotedbl", StringComparison.Ordinal) || IsLoaded(value.Text, "fontenc") || IsLoaded(value.Text, "fontspec");
+        }
+    }
+
+    public Func<IReadOnlyList<Inline>, ParagraphStyle, bool, double, string>? SourceInlines { get; init; }
+
+    public Func<Block, string?>? SourceBlock { get; init; }
+
+    private readonly bool _hasStraightQuote = true;
+
+    public double TextWidth => _textWidth;
+
+    public ImmutableArray<LatexFigure> Figures => [.. _figures];
+
+    public ImmutableArray<string> Warnings => [.. _warnings.Select(w => w.Value > 1 ? Invariant($"{w.Key} (×{w.Value})") : w.Key)];
+
     public LatexExport Write()
     {
         var body = new StringBuilder();
@@ -55,8 +85,92 @@ internal sealed partial class LatexWriter
         WritePreamble(tex);
         tex.Append(pageStyle).Append('\n');
         tex.Append("\\begin{document}\n\n").Append(body.ToString().TrimEnd()).Append("\n\n\\end{document}\n");
-        var warnings = _warnings.Select(w => w.Value > 1 ? Invariant($"{w.Key} (×{w.Value})") : w.Key).ToImmutableArray();
-        return new LatexExport(tex.ToString(), [.. _figures], warnings);
+        return new LatexExport(tex.ToString(), Figures, Warnings);
+    }
+
+    // ---------------------------------------------------------------- Piezas sueltas para LatexSourceWriter
+
+    /// <summary>Un bloque con sus órdenes, sin nada alrededor.</summary>
+    public string BlockText(Block block, bool inTable)
+    {
+        var tex = new StringBuilder();
+        WriteBlocks(tex, [block], inTable, _textWidth);
+        return tex.ToString();
+    }
+
+    public string InlineText(Inline inline, ParagraphStyle style, bool heading, double available) => WriteInlines([inline], style, heading, available, "\\quad{}");
+
+    public string PlainText(string text, bool heading) => Text(text, "\\quad{}", heading);
+
+    /// <summary>Lista del párrafo si se escribe como elemento de lista (los títulos numerados no).</summary>
+    public ListItem? ItemOf(Paragraph paragraph) =>
+        _styles.ListOf(paragraph) is { } item && _styles.Resolve(paragraph).HeadingLevel is null ? item with { Level = Math.Min(item.Level, 3) } : null;
+
+    public void CountItem(Paragraph paragraph)
+    {
+        if (ItemOf(paragraph) is { } item)
+        {
+            Count(_styles.Lists.GetValueOrDefault(item.List), item.List, item.Level);
+        }
+    }
+
+    /// <summary>Apertura y nombre del entorno de un nivel de lista; el elemento que lo abre ya está contado.</summary>
+    public (string Open, string Name) ListEnvironment(int list, int level, Paragraph first)
+    {
+        var definition = _styles.Lists.GetValueOrDefault(list);
+        if (!(definition?.IsNumbered(level) ?? false))
+        {
+            return ("\\begin{itemize}", "itemize");
+        }
+
+        var key = (definition!.Sequence, level);
+        if (ItemOf(first)?.Level == level && _counters.TryGetValue(key, out var count))
+        {
+            _counters[key] = count - 1;
+            if (count == 1)
+            {
+                _counters.Remove(key);
+            }
+        }
+
+        var options = EnumerateOptions(definition, list, level);
+        if (ItemOf(first)?.Level == level)
+        {
+            Count(definition, list, level);
+        }
+
+        return ("\\begin{enumerate}" + options, "enumerate");
+    }
+
+    /// <summary>Lo que hay que añadir a un preámbulo para lo que se ha escrito.</summary>
+    public List<string> MissingPackages(string preamble)
+    {
+        var missing = new List<string>();
+        foreach (var (name, options) in _packages)
+        {
+            // Con xcolor ya cargado, el sombreado de celdas solo necesita colortbl.
+            var loaded = IsLoaded(preamble, name);
+            var package = loaded && name == "xcolor" && options.Contains("table") && !IsLoaded(preamble, "colortbl") && !preamble.Contains("table]{xcolor}", StringComparison.Ordinal) ? "colortbl" : name;
+            if (!loaded || package != name)
+            {
+                missing.Add("\\usepackage" + (options.Count > 0 && package == name ? "[" + string.Join(',', options) + "]" : string.Empty) + "{" + package + "}");
+            }
+        }
+
+        return missing;
+    }
+
+    internal static bool IsLoaded(string preamble, string package) =>
+        Regex.IsMatch(preamble, @"^[^%\r\n]*\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\b" + Regex.Escape(package) + @"\b[^}]*\}", RegexOptions.Multiline, TimeSpan.FromSeconds(5));
+
+    public void UseMath(string latex)
+    {
+        Use("amsmath");
+        Use("amssymb");
+        if (latex.Contains("\\ce{", StringComparison.Ordinal) || latex.Contains("\\pu{", StringComparison.Ordinal))
+        {
+            Use("mhchem", "version=4");
+        }
     }
 
     // ---------------------------------------------------------------- Preámbulo
@@ -116,7 +230,7 @@ internal sealed partial class LatexWriter
         _ => null,
     };
 
-    private string Geometry()
+    public string Geometry()
     {
         var margins = _page.Margins;
         var options = new List<string>
@@ -150,7 +264,7 @@ internal sealed partial class LatexWriter
     /// Encabezados y pies con <c>fancyhdr</c>. Sin ninguno, la página va vacía como en Word (LaTeX numeraría las
     /// páginas por defecto).
     /// </summary>
-    private string PageStyle()
+    public string PageStyle()
     {
         var headers = _document.Headers;
         var parts = new List<string>();
@@ -291,6 +405,9 @@ internal sealed partial class LatexWriter
                 case Table table:
                     WriteTable(tex, table, inTable, available);
                     break;
+                case var own when SourceBlock?.Invoke(own) is { } original:
+                    tex.Append(original).Append("\n\n");
+                    break;
                 default:
                     var kind = block is PreservedBlock preserved ? preserved.Kind : block.GetType().Name;
                     var hasText = block.PlainText.Trim().Length > 0;
@@ -417,7 +534,7 @@ internal sealed partial class LatexWriter
             if (heading is { } level)
             {
                 var numbered = _styles.ListOf(paragraph) is { } item && (_styles.Lists.GetValueOrDefault(item.List)?.IsNumbered(item.Level) ?? false);
-                tex.Append('\\').Append(SectionCommands[level - 1]).Append(numbered ? "{" : "*{").Append(content).Append("}\n\n");
+                tex.Append('\\').Append((Source?.HeadingCommands ?? SectionCommands)[level - 1]).Append(numbered ? "{" : "*{").Append(content).Append("}\n\n");
             }
             else if (title)
             {
@@ -593,7 +710,10 @@ internal sealed partial class LatexWriter
     /// Elementos en línea de un párrafo. En títulos (<paramref name="heading"/>) no se aplica el formato del estilo,
     /// porque la sección de LaTeX ya tiene el suyo, y los saltos de línea pasan a espacios.
     /// </summary>
-    private string Inlines(IReadOnlyList<Inline> inlines, ParagraphStyle style, bool heading, double available, string tab = "\\quad{}")
+    private string Inlines(IReadOnlyList<Inline> inlines, ParagraphStyle style, bool heading, double available, string tab = "\\quad{}") =>
+        SourceInlines is { } source && tab != TabMark ? source(inlines, style, heading, available) : WriteInlines(inlines, style, heading, available, tab);
+
+    private string WriteInlines(IReadOnlyList<Inline> inlines, ParagraphStyle style, bool heading, double available, string tab)
     {
         var tex = new StringBuilder();
         var basis = heading ? default : new RunFormat(style.Bold, style.Italic, Color: style.Color);
@@ -628,6 +748,7 @@ internal sealed partial class LatexWriter
                         run.Format.Bold || basis.Bold,
                         run.Format.Italic || basis.Italic,
                         run.Format.Underline,
+                        Font: run.Format.Font == MonospaceFont || (Source is not null && run.Format.Font == SansFont) ? run.Format.Font : null,
                         Size: run.Format.Size,
                         Color: heading ? run.Format.Color : run.Format.Color ?? basis.Color);
                     var pieces = run.Text.Split('\f');
@@ -709,6 +830,11 @@ internal sealed partial class LatexWriter
             text = Invariant($"{{\\fontsize{{{Number(size)}}}{{{Number(size * 1.2)}}}\\selectfont {text}}}");
         }
 
+        if (format.Font is { } font)
+        {
+            text = (font == MonospaceFont ? "\\texttt{" : "\\textsf{") + text + "}";
+        }
+
         if (format.Color is { } color && IsColor(color) && !color.Equals("000000", StringComparison.Ordinal))
         {
             Use("xcolor");
@@ -735,14 +861,8 @@ internal sealed partial class LatexWriter
 
     private string Formula(Equation equation, bool heading)
     {
-        Use("amsmath");
-        Use("amssymb");
         var latex = equation.Latex.Trim();
-        if (latex.Contains("\\ce{", StringComparison.Ordinal) || latex.Contains("\\pu{", StringComparison.Ordinal))
-        {
-            Use("mhchem", "version=4");
-        }
-
+        UseMath(latex);
         return equation.Display && !heading ? "\n\\[\n" + latex + "\n\\]\n" : "$" + latex + "$";
     }
 
@@ -780,6 +900,11 @@ internal sealed partial class LatexWriter
             return known;
         }
 
+        if (Source?.Images.GetValueOrDefault(resourceId) is { } original)
+        {
+            return original;
+        }
+
         string? path = null;
         if (_document.Resources.Find(resourceId) is { } resource)
         {
@@ -796,7 +921,13 @@ internal sealed partial class LatexWriter
                 "image/svg+xml" => "svg",
                 _ => "bin",
             };
-            path = Invariant($"{_figureFolder}/imagen{_figures.Count + 1}.{extension}");
+            var number = _figures.Count;
+            do
+            {
+                path = Invariant($"{_figureFolder}/imagen{++number}.{extension}");
+            }
+            while (Source?.Text.Contains($"{_figureFolder}/imagen{number}.", StringComparison.Ordinal) ?? false); // Una imagen guardada antes no se pisa.
+
             _figures.Add(new LatexFigure(path, resource.Bytes));
         }
         else
@@ -841,7 +972,7 @@ internal sealed partial class LatexWriter
     // ---------------------------------------------------------------- Utilidades
 
     /// <summary>Texto con los caracteres especiales de LaTeX escapados, tabulaciones y saltos de línea.</summary>
-    private static string Text(string text, string tab, bool heading)
+    private string Text(string text, string tab, bool heading)
     {
         var tex = new StringBuilder();
         var lines = text.Split('\n', '\v');
@@ -855,7 +986,8 @@ internal sealed partial class LatexWriter
             tex.Append(Escape(lines[i]).Replace("\t", tab, StringComparison.Ordinal));
         }
 
-        return tex.ToString();
+        // El preámbulo de un .tex ajeno puede no tener la codificación T1 que exige \textquotedbl.
+        return _hasStraightQuote ? tex.ToString() : tex.Replace("\\textquotedbl{}", "''").ToString();
     }
 
     /// <summary>
@@ -914,13 +1046,13 @@ internal sealed partial class LatexWriter
         }
     }
 
-    private void Warn(string message) => _warnings[message] = _warnings.GetValueOrDefault(message) + 1;
+    public void Warn(string message) => _warnings[message] = _warnings.GetValueOrDefault(message) + 1;
 
     private static bool IsColor(string value) => value.Length == 6 && value.All(char.IsAsciiHexDigit);
 
     private static string Millimeters(Length length) => Number(length.Points * 25.4 / 72) + "mm";
 
-    private static string Number(double value) => Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
+    internal static string Number(double value) => Math.Round(value, 2).ToString("0.##", CultureInfo.InvariantCulture);
 
     private static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 }

@@ -1,0 +1,889 @@
+using System.Collections.Immutable;
+using System.Text;
+using System.Text.RegularExpressions;
+using TeXSync.Model;
+
+namespace TeXSync.Formats.Latex;
+
+/// <summary>
+/// Guarda un documento que vino de un <c>.tex</c>: copia el original y cambia solo lo editado. De un texto corregido se
+/// reescriben las letras que cambiaron; de una lista con un elemento nuevo, ese elemento. Lo que no existía se escribe
+/// con <see cref="LatexWriter"/>, dentro de los ámbitos (entornos, negritas...) que haya en ese punto.
+/// </summary>
+internal sealed partial class LatexSourceWriter
+{
+    private const string BeginDocument = "\\begin{document}";
+
+    private readonly Document _document;
+    private readonly LatexSource _source;
+    private readonly LatexWriter _writer;
+    private readonly string _s;
+    private readonly string _line;
+    private readonly HashSet<SourceItem> _written = new(ReferenceEqualityComparer.Instance);
+    private readonly List<(int Start, int End, string Text)> _patches = [];
+    private bool _titleWritten;
+
+    private LatexSourceWriter(Document document, LatexSource source, string figureFolder)
+    {
+        _document = document;
+        _source = source;
+        _s = source.Text;
+        _line = source.NewLine;
+        _writer = new LatexWriter(document, figureFolder)
+        {
+            Source = source,
+            SourceInlines = (inlines, style, heading, available) => Content(inlines, null, default, 0, 0, new Target(style, heading, available)),
+            SourceBlock = block => block is PreservedBlock { IsUnchanged: true } && _source.Find<SourceBlock>(block) is { } own ? Slice(own.Start, own.End) : null,
+        };
+    }
+
+    /// <summary>Dónde va el texto generado: su estilo, si es un título y el ancho disponible.</summary>
+    private readonly record struct Target(ParagraphStyle Style, bool Heading, double Available);
+
+    public static LatexExport Write(Document document, LatexSource source, string figureFolder)
+    {
+        var original = source.Original!;
+        var samePage = document.Page == original.Page;
+        var sameHeaders = document.Headers == original.Headers;
+        return document.Blocks == original.Blocks && samePage && sameHeaders
+            ? new LatexExport(source.Text, [], [])
+            : new LatexSourceWriter(document, source, figureFolder).Write(samePage, sameHeaders);
+    }
+
+    private LatexExport Write(bool samePage, bool sameHeaders)
+    {
+        PatchTitle();
+        var body = Story(_document.Blocks, _source.Body, inCell: false);
+        var tex = new StringBuilder();
+        if (_source.IsFragment)
+        {
+            if (_writer.MissingPackages(string.Empty) is { Count: > 0 } needed)
+            {
+                _writer.Warn("el archivo principal necesita: " + string.Join(' ', needed));
+            }
+        }
+        else
+        {
+            var begin = _source.Body.Start - BeginDocument.Length;
+            var preamble = Slice(0, begin);
+            if (!sameHeaders)
+            {
+                preamble = Section(preamble, "encabezado y pie", _ => _writer.PageStyle());
+            }
+
+            if (!samePage)
+            {
+                preamble = Section(preamble, "página", rest => LatexWriter.IsLoaded(rest, "geometry")
+                    ? "\\geometry{" + _writer.Geometry() + "}\n"
+                    : "\\usepackage[" + _writer.Geometry() + "]{geometry}\n");
+            }
+
+            foreach (var package in _writer.MissingPackages(preamble))
+            {
+                preamble = EndLine(preamble) + package + _line;
+            }
+
+            tex.Append(preamble).Append(BeginDocument);
+        }
+
+        tex.Append(body).Append(Slice(_source.Body.End, _s.Length));
+        return new LatexExport(Encodable(tex.ToString()), _writer.Figures, _writer.Warnings);
+    }
+
+    /// <summary>
+    /// Parte del preámbulo que escribe TeXSync, entre dos comentarios, para sustituirla y no repetirla al volver a guardar.
+    /// </summary>
+    /// <param name="content">Lo que va en esa parte, según el resto del preámbulo.</param>
+    private string Section(string preamble, string name, Func<string, string> content)
+    {
+        var (begin, end) = ($"% TeXSync: {name}", $"% TeXSync: fin de {name}");
+        var start = preamble.IndexOf(begin + _line, StringComparison.Ordinal);
+        if (start >= 0 && preamble.IndexOf(end, start, StringComparison.Ordinal) is > 0 and var stop)
+        {
+            var rest = preamble.Remove(start, stop + end.Length - start);
+            return rest.Insert(start, begin + _line + New(content(rest)) + end);
+        }
+
+        return EndLine(preamble) + begin + _line + New(content(preamble)) + end + _line;
+    }
+
+    private string EndLine(string text) => text.Length == 0 || text[^1] == '\n' ? text : text + _line;
+
+    /// <summary>En un archivo Latin-1 no caben otros caracteres: si hacen falta, pasa a UTF-8 y lo dice en <c>inputenc</c>.</summary>
+    private string Encodable(string tex) =>
+        _source.Encoding.CodePage != Encoding.Latin1.CodePage || tex.All(c => c <= '\u00FF') ? tex : InputEncoding().Replace(tex, "[utf8]{inputenc}");
+
+    [GeneratedRegex(@"\[\w+\]\{inputenc\}")]
+    private static partial Regex InputEncoding();
+
+    /// <summary>Texto del original entre dos posiciones, con los cambios del título ya aplicados.</summary>
+    private string Slice(int start, int end)
+    {
+        if (!_patches.Exists(p => p.Start < end && p.End > start))
+        {
+            return _s[start..Math.Max(start, end)];
+        }
+
+        var text = new StringBuilder();
+        foreach (var (from, to, replacement) in _patches.Where(p => p.Start >= start && p.End <= end).OrderBy(p => p.Start))
+        {
+            text.Append(_s, start, from - start).Append(replacement);
+            start = to;
+        }
+
+        return text.Append(_s, start, end - start).ToString();
+    }
+
+    /// <summary>Texto generado, con el fin de línea del archivo.</summary>
+    private string New(string text) => _line == "\n" ? text : text.Replace("\n", _line, StringComparison.Ordinal);
+
+    // ---------------------------------------------------------------- Bloques
+
+    /// <summary>
+    /// Título, autor y fecha se editan donde están definidos. Se calculan antes que el resto porque esa definición puede ir
+    /// en el cuerpo, en un trozo que se copia.
+    /// </summary>
+    private void PatchTitle()
+    {
+        var remotes = _source.Body.Blocks.Where(b => b.Remote is not null).ToList();
+        if (remotes.Count == 0)
+        {
+            return;
+        }
+
+        var present = new Dictionary<SourceBlock, List<Paragraph>>(ReferenceEqualityComparer.Instance);
+        foreach (var paragraph in _document.Blocks.OfType<Paragraph>())
+        {
+            if (_source.Find<SourceBlock>(paragraph) is { Remote: not null } own && SameShape(paragraph, own.Node))
+            {
+                if (!present.TryGetValue(own, out var parts))
+                {
+                    present[own] = parts = [];
+                }
+
+                parts.Add(paragraph); // Partido en dos sigue siendo un solo título, de dos líneas.
+            }
+        }
+
+        if (present.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var own in remotes)
+        {
+            var (start, end) = (own.Remote!.Value.Start.Value, own.Remote.Value.End.Value);
+            if (_patches.Exists(p => p.Start == start))
+            {
+                continue;
+            }
+
+            if (!present.TryGetValue(own, out var parts))
+            {
+                _patches.Add((start, end, string.Empty));
+            }
+            else if (parts.Count > 1 || !parts[0].IsUnchanged)
+            {
+                var first = LatexLexer.Blank(_s, start, end);
+                var last = own.Inlines.Count > 0 ? Math.Max(own.Inlines[^1].End, first) : first;
+                _patches.Add((start, end, _s[start..first] + string.Join("\\\\ ", parts.Select((p, i) => Content(p.Inlines, i == 0 ? own.Inlines : null, default, first, last, Generated(p, single: true)))) + _s[last..end]));
+            }
+        }
+    }
+
+    private Target Generated(Paragraph paragraph, bool single) => new(_document.Styles.Resolve(paragraph), single, _writer.TextWidth);
+
+    private string Story(IReadOnlyList<Block> blocks, Story story, bool inCell)
+    {
+        var text = new StringBuilder();
+        Scope? scope = null;
+        SourceBlock? previous = null;
+        var any = false;
+
+        foreach (var block in blocks)
+        {
+            var own = _source.Find<SourceBlock>(block);
+            var known = own is not null && ReferenceEquals(own.Story, story) && SameShape(block, own.Node);
+            var first = known && _written.Add(own!);
+            if (block is Paragraph counted)
+            {
+                _writer.CountItem(counted);
+            }
+
+            if (first)
+            {
+                // Un bloque del archivo en su forma original: se copia con la separación que tenía, si sigue valiendo.
+                var lead = own!;
+                while (lead.Remote is not null && !_titleWritten && lead.Start == lead.End && lead.Previous is { Remote: not null } before)
+                {
+                    lead = before;
+                }
+
+                var gap = lead.Previous is { } prior ? Slice(prior.End, lead.Start) : Slice(story.Start, lead.Start);
+                var fits = any ? lead.Previous is not null && ReferenceEquals(scope, lead.Previous.Scope) : lead.Previous is null;
+                // Tras borrar o insertar, dos párrafos que separaba otra cosa necesitan su línea en blanco.
+                if (fits && any && !ReferenceEquals(previous, lead.Previous) && string.IsNullOrWhiteSpace(gap) && gap.Count(c => c == '\n') < 2 && lead.Remote is null)
+                {
+                    fits = false;
+                }
+
+                if (fits)
+                {
+                    text.Append(gap);
+                }
+                else
+                {
+                    if (!any && story.Blocks[0] is { Scope: null, ItemText: null } start)
+                    {
+                        text.Append(Slice(story.Start, start.Start));
+                    }
+
+                    Move(text, scope, lead.Scope, lead.ItemText, lead.Extras, any, inCell);
+                }
+
+                text.Append(BlockContent(block, own!, lead));
+                (scope, previous, any) = (own!.Scope, own, true);
+                continue;
+            }
+
+            if (known && own!.Remote is not null)
+            {
+                continue; // La otra parte de un título partido: ya está en su definición.
+            }
+
+            if (known && own!.Scope is not { IsSingle: true } && block is Paragraph half)
+            {
+                // Un párrafo partido en dos: el segundo sigue en el mismo entorno y, en una lista, es otro elemento.
+                Move(text, scope, own.Scope, own.ItemText is null ? null : NewItem(own.Scope), [], any, inCell);
+                text.Append(Content(half.Inlines, null, own.Ambient, 0, 0, Generated(half, single: false)));
+                (scope, previous, any) = (own.Scope, null, true);
+                continue;
+            }
+
+            if (block is Paragraph item && _writer.ItemOf(item) is { } member)
+            {
+                var list = ListScope(scope, member, item);
+                Move(text, scope, list, NewItem(list), [], any, inCell);
+                text.Append(Content(item.Inlines, null, default, 0, 0, Generated(item, single: false)));
+                (scope, previous, any) = (list, null, true);
+                continue;
+            }
+
+            var generated = New(_writer.BlockText(block, inCell || InFloat(scope))).Trim();
+            if (generated.Length == 0)
+            {
+                continue; // LaTeX no tiene párrafos vacíos.
+            }
+
+            var outer = scope;
+            while (outer is { IsSingle: true } or { List: not null } or { IsFloat: true } or { Alignment: not null } or { Name: "{" or "description" or "thebibliography" })
+            {
+                outer = outer.Outer;
+            }
+
+            Move(text, scope, outer, item: null, [], any, inCell);
+            text.Append(generated);
+            (scope, previous, any) = (outer, null, true);
+        }
+
+        var last = story.Blocks.Count > 0 ? story.Blocks[^1] : null;
+        if (last is null)
+        {
+            return any ? Slice(story.Start, story.End).TrimEnd() + (inCell ? string.Empty : _line) + text + (inCell ? string.Empty : _line) : Slice(story.Start, story.End);
+        }
+
+        if (any && ReferenceEquals(scope, last.Scope))
+        {
+            return text.Append(Slice(last.End, story.End)).ToString();
+        }
+
+        Close(text, scope, null);
+        if (last.Scope is null)
+        {
+            text.Append(Slice(last.End, story.End));
+        }
+        else if (!inCell)
+        {
+            NewLine(text);
+        }
+
+        return text.ToString();
+    }
+
+    private static bool InFloat(Scope? scope)
+    {
+        while (scope is { IsFloat: false })
+        {
+            scope = scope.Outer;
+        }
+
+        return scope is not null;
+    }
+
+    private static bool SameShape(Block block, Node original) => (block, original) switch
+    {
+        (Paragraph a, Paragraph b) => a.StyleId == b.StyleId && a.Alignment == b.Alignment && a.Format == b.Format && a.List == b.List && a.Section == b.Section,
+        (Table, Table) => true,
+        _ => block.IsUnchanged,
+    };
+
+    private string BlockContent(Block block, SourceBlock own, SourceBlock lead)
+    {
+        if (own.Remote is not null)
+        {
+            var command = _titleWritten ? string.Empty : _s[lead.Start..lead.End];
+            _titleWritten = true;
+            return command;
+        }
+
+        return block switch
+        {
+            { IsUnchanged: true } => Slice(own.Start, own.End),
+            Paragraph paragraph => Content(paragraph.Inlines, own.Inlines, own.Ambient, own.Start, own.End, Generated(paragraph, own.Scope is { IsSingle: true })),
+            Table table => TableContent(table, own),
+            _ => Slice(own.Start, own.End),
+        };
+    }
+
+    /// <summary>El entorno de lista donde va un elemento nuevo: el abierto, si es el de su lista y nivel, o uno nuevo.</summary>
+    private Scope ListScope(Scope? scope, ListItem item, Paragraph paragraph)
+    {
+        Scope? parent = null;
+        for (var at = scope; at is not null; at = at.Outer)
+        {
+            if (at.List == item)
+            {
+                return at;
+            }
+
+            if (parent is null && at.List is { } list && list.List == item.List && list.Level < item.Level)
+            {
+                parent = at;
+            }
+        }
+
+        if (parent is null)
+        {
+            parent = scope;
+            while (parent is { IsSingle: true } or { List: not null } or { IsFloat: true } or { Alignment: not null } or { Name: "{" or "description" or "thebibliography" })
+            {
+                parent = parent.Outer;
+            }
+        }
+
+        for (var level = parent?.List?.List == item.List ? parent.List!.Value.Level + 1 : 0; level <= item.Level; level++)
+        {
+            var (open, close) = _writer.ListEnvironment(item.List, level, paragraph);
+            parent = new Scope(parent, close) { Open = open, Close = "\\end{" + close + "}", IsEnvironment = true, List = new ListItem(item.List, level) };
+        }
+
+        return parent!;
+    }
+
+    /// <summary>
+    /// Pasa de un ámbito a otro: cierra y abre los que no comparten, con <c>\item</c> o la línea en blanco que separa dos
+    /// párrafos.
+    /// </summary>
+    private void Move(StringBuilder text, Scope? from, Scope? to, string? item, IReadOnlyList<Range> extras, bool any, bool inCell)
+    {
+        var common = Scope.Common(from, to);
+        Close(text, from, common);
+        if (inCell && common is null && to is null)
+        {
+            text.Append(any ? "\\endgraf" + _line : string.Empty); // En una celda no siempre cabe una línea en blanco.
+        }
+        else if (any || !inCell)
+        {
+            NewLine(text);
+            if (item is null && any && !EndsBlank(text))
+            {
+                text.Append(_line);
+            }
+        }
+
+        foreach (var extra in extras)
+        {
+            text.Append(_s[extra]).Append(_line);
+        }
+
+        var opened = new Stack<Scope>();
+        for (var scope = to; !ReferenceEquals(scope, common); scope = scope!.Outer)
+        {
+            opened.Push(scope!);
+        }
+
+        Scope? outer = null;
+        foreach (var scope in opened)
+        {
+            if (outer?.List is not null && scope.List is not null)
+            {
+                text.Append("\\item[] "); // Nivel intermedio sin elemento propio.
+            }
+
+            text.Append(scope.Open).Append(scope.IsEnvironment ? _line : string.Empty);
+            outer = scope;
+        }
+
+        text.Append(item);
+    }
+
+    /// <summary>Lo que abre un elemento nuevo en la lista que contiene a <paramref name="scope"/>.</summary>
+    private static string NewItem(Scope? scope)
+    {
+        while (scope is { IsEnvironment: false })
+        {
+            scope = scope.Outer;
+        }
+
+        return scope?.ItemText ?? "\\item ";
+    }
+
+    private void Close(StringBuilder text, Scope? from, Scope? to)
+    {
+        for (; !ReferenceEquals(from, to); from = from!.Outer)
+        {
+            if (from!.IsEnvironment)
+            {
+                NewLine(text);
+            }
+
+            text.Append(from.Close);
+        }
+    }
+
+    private void NewLine(StringBuilder text)
+    {
+        if (text.Length == 0 || text[^1] != '\n')
+        {
+            text.Append(_line);
+        }
+    }
+
+    private static bool EndsBlank(StringBuilder text)
+    {
+        var lines = 0;
+        for (var i = text.Length - 1; i >= 0 && LatexLexer.IsSpace(text[i]); i--)
+        {
+            lines += text[i] == '\n' ? 1 : 0;
+        }
+
+        return lines > 1;
+    }
+
+    // ---------------------------------------------------------------- Texto
+
+    /// <summary>
+    /// Contenido de un párrafo. Con <paramref name="siblings"/> (los elementos del párrafo original) se copian también las
+    /// separaciones entre ellos, donde están las órdenes de formato y los comentarios.
+    /// </summary>
+    private string Content(IReadOnlyList<Inline> inlines, List<SourceInline>? siblings, RunFormat ambient, int start, int end, Target target)
+    {
+        var text = new StringBuilder();
+        Scope? scope = null;
+        var any = false;
+        var used = new HashSet<SourceInline>(ReferenceEqualityComparer.Instance);
+        foreach (var inline in inlines)
+        {
+            var own = _source.Find<SourceInline>(inline);
+            var known = own is not null && own.Ambient == ambient && Equals(inline.Wrapper, own.Node.Wrapper) && (inline is not TextRun run || run.Format == ((TextRun)own.Node).Format);
+            if (known)
+            {
+                var place = siblings is not null && ReferenceEquals(own!.Siblings, siblings) && used.Add(own);
+                if (place && (any ? own!.Index > 0 && ReferenceEquals(scope, siblings![own.Index - 1].Scope) : own!.Index == 0))
+                {
+                    // Como estaba: la unión con lo anterior ya era la del archivo.
+                    Append(text, Slice(own.Index == 0 ? start : siblings![own.Index - 1].End, own.Start));
+                    Append(text, InlineContent(inline, own, target));
+                }
+                else
+                {
+                    MoveInline(text, scope, own!.Scope);
+                    Join(text, InlineContent(inline, own, target));
+                }
+
+                (scope, any) = (own.Scope, true);
+                continue;
+            }
+
+            // Formato nuevo: se queda en el ámbito más interior que no le pone nada de más y añade lo que le falta.
+            var wanted = inline is TextRun { Format: var format } ? format : (scope?.Format ?? ambient);
+            var next = scope;
+            while (next is not null && !(Equals(WrapperOf(next), inline.Wrapper) && IsWithin(next.Format, wanted)))
+            {
+                next = next.Outer;
+            }
+
+            if (next is null && inline.Wrapper is { } wrapper)
+            {
+                next = _source.Find<Scope>(wrapper);
+            }
+
+            MoveInline(text, scope, next);
+            (scope, any) = (next, true);
+            Join(text, New(Styled(inline, next?.Format ?? ambient, own, target)));
+        }
+
+        if (siblings is { Count: > 0 } && any && ReferenceEquals(scope, siblings[^1].Scope))
+        {
+            Append(text, Slice(siblings[^1].End, end));
+        }
+        else
+        {
+            MoveInline(text, scope, null);
+        }
+
+        return text.ToString();
+    }
+
+    private static Wrapper? WrapperOf(Scope? scope)
+    {
+        while (scope is { Wrapper: null })
+        {
+            scope = scope.Outer;
+        }
+
+        return scope?.Wrapper;
+    }
+
+    private static void MoveInline(StringBuilder text, Scope? from, Scope? to)
+    {
+        var common = Scope.Common(from, to);
+        for (; !ReferenceEquals(from, common); from = from!.Outer)
+        {
+            text.Append(from!.Close);
+        }
+
+        var opened = new Stack<Scope>();
+        for (; !ReferenceEquals(to, common); to = to!.Outer)
+        {
+            opened.Push(to!);
+        }
+
+        foreach (var scope in opened)
+        {
+            Append(text, scope.Open);
+        }
+    }
+
+    /// <summary>Añade texto sin que una orden que quedó al final se lleve sus primeras letras (<c>\LaTeX</c> + <c>es</c>).</summary>
+    private static void Append(StringBuilder text, string next)
+    {
+        if (next.Length > 0 && char.IsAsciiLetter(next[0]) && EndsInCommand(text, text.Length))
+        {
+            text.Append("{}");
+        }
+
+        text.Append(next);
+    }
+
+    /// <summary>
+    /// Como <see cref="Append"/>, para dos textos que no estaban juntos en el archivo: TeX se come los espacios que siguen a
+    /// una orden (<c>\bfseries</c> + <c> y</c>), y aquí el espacio sí cuenta.
+    /// </summary>
+    private static void Join(StringBuilder text, string next)
+    {
+        if (next.Length > 0 && LatexLexer.IsSpace(next[0]))
+        {
+            var end = text.Length;
+            while (end > 0 && LatexLexer.IsSpace(text[end - 1]))
+            {
+                end--;
+            }
+
+            if (EndsInCommand(text, end))
+            {
+                text.Append("{}");
+            }
+        }
+
+        Append(text, next);
+    }
+
+    /// <summary>¿Acaba en <c>\letras</c> lo que hay antes de <paramref name="end"/>?</summary>
+    private static bool EndsInCommand(StringBuilder text, int end)
+    {
+        var i = end - 1;
+        while (i >= 0 && char.IsAsciiLetter(text[i]))
+        {
+            i--;
+        }
+
+        if (i < 0 || i == end - 1 || text[i] != '\\')
+        {
+            return false;
+        }
+
+        var slashes = 0; // «\\nombre» es un salto de línea y texto, no una orden.
+        for (; i >= 0 && text[i] == '\\'; i--)
+        {
+            slashes++;
+        }
+
+        return slashes % 2 == 1;
+    }
+
+    /// <summary>Un elemento nuevo o con otro formato, escrito con las órdenes que le faltan al ámbito donde va.</summary>
+    private string Styled(Inline inline, RunFormat outside, SourceInline? own, Target target)
+    {
+        if (inline is not TextRun run)
+        {
+            return own is not null && inline.IsUnchanged ? Slice(own.Start, own.End) : _writer.InlineText(inline, target.Style, target.Heading, target.Available);
+        }
+
+        var format = run.Format;
+        var reset = !IsWithin(outside, format);
+        var missing = reset ? format : new RunFormat(
+            format.Bold && !outside.Bold,
+            format.Italic && !outside.Italic,
+            format.Underline && !outside.Underline,
+            format.Font == outside.Font ? null : format.Font,
+            format.Size == outside.Size ? null : format.Size,
+            format.Color == outside.Color ? null : format.Color);
+        var text = _writer.InlineText(run with { Format = missing }, target.Style, target.Heading, target.Available);
+        return reset ? "{\\normalfont" + (outside.Size is not null ? "\\normalsize" : string.Empty) + (outside.Color is not null ? "\\normalcolor" : string.Empty) + " " + text + "}" : text;
+    }
+
+    /// <summary>¿Se llega a <paramref name="wanted"/> solo añadiendo formato a <paramref name="outside"/>?</summary>
+    private static bool IsWithin(RunFormat outside, RunFormat wanted) =>
+        (!outside.Bold || wanted.Bold) && (!outside.Italic || wanted.Italic) && (!outside.Underline || wanted.Underline)
+        && (outside.Font is null || wanted.Font is not null) && (outside.Size is null || wanted.Size is not null) && (outside.Color is null || wanted.Color is not null);
+
+    private string InlineContent(Inline inline, SourceInline own, Target target)
+    {
+        if (inline.IsUnchanged)
+        {
+            return Slice(own.Start, own.End);
+        }
+
+        switch (inline)
+        {
+            case TextRun run when own.Node is TextRun original:
+                return Patch(original.Text, run.Text, own.Start, own.End, target);
+            case Equation equation when own.Formula is { } formula && equation.Display == ((Equation)own.Node).Display:
+                _writer.UseMath(equation.Latex);
+                return _s[own.Start..formula.Start.Value] + New(Formula(equation.Latex, own)) + _s[formula.End.Value..own.End];
+            case Image image when own.Node is Image { ResourceId: var resource } && resource == image.ResourceId && image.Floating is null && image.Crop is null:
+                return Resize(_s[own.Start..own.End], image);
+            default:
+                return New(_writer.InlineText(inline, target.Style, target.Heading, target.Available));
+        }
+    }
+
+    /// <summary>
+    /// Cambia en el original solo las letras que difieren entre los dos textos: los saltos de línea, acentos y ligaduras
+    /// de lo demás quedan como estaban escritos.
+    /// </summary>
+    private string Patch(string before, string after, int start, int end, Target target)
+    {
+        // starts[i]: posición en el archivo del carácter i, o −1 si está en medio de algo indivisible (\ldots, \TeX).
+        var starts = new List<int>(before.Length + 1);
+        for (var at = start; at < end && LatexLexer.TextAtom(_s, at, end, out var next, out var atom); at = next)
+        {
+            for (var i = 0; i < atom.Length; i++)
+            {
+                starts.Add(i == 0 ? at : -1);
+            }
+        }
+
+        if (starts.Count != before.Length)
+        {
+            return New(_writer.InlineText(new TextRun(after), target.Style, target.Heading, target.Available));
+        }
+
+        starts.Add(end);
+        var limit = Math.Min(before.Length, after.Length);
+        var prefix = 0;
+        while (prefix < limit && before[prefix] == after[prefix])
+        {
+            prefix++;
+        }
+
+        while (starts[prefix] < 0)
+        {
+            prefix--;
+        }
+
+        var suffix = 0;
+        while (suffix < limit - prefix && before[^(suffix + 1)] == after[^(suffix + 1)])
+        {
+            suffix++;
+        }
+
+        while (starts[before.Length - suffix] < 0)
+        {
+            suffix--;
+        }
+
+        var text = new StringBuilder(_s, start, starts[prefix] - start, end - start + 16);
+        Join(text, New(_writer.PlainText(after[prefix..^suffix], target.Heading)));
+        Join(text, _s[starts[before.Length - suffix]..end]);
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// La fórmula editada, sin el <c>aligned</c> que el entorno del archivo ya da y con las etiquetas (<c>\label</c>,
+    /// <c>\nonumber</c>) de cada renglón de la original.
+    /// </summary>
+    private string Formula(string latex, SourceInline own)
+    {
+        if (own.FormulaWrapper is { } wrapper)
+        {
+            var open = wrapper == "array" ? "\\begin{array}{rcl}" : "\\begin{" + wrapper + "}";
+            var close = "\\end{" + wrapper + "}";
+            if (latex.StartsWith(open, StringComparison.Ordinal) && latex.EndsWith(close, StringComparison.Ordinal))
+            {
+                latex = latex[open.Length..^close.Length];
+            }
+        }
+
+        var tags = FormulaRows(_s[own.Formula!.Value]).ConvertAll(row => string.Concat(FormulaTag().Matches(row).Select(m => m.Value)));
+        if (tags.TrueForAll(t => t.Length == 0))
+        {
+            return latex;
+        }
+
+        var rows = FormulaRows(latex);
+        for (var i = 0; i < tags.Count; i++)
+        {
+            rows[Math.Min(i, rows.Count - 1)] += tags[i];
+        }
+
+        return string.Join("\\\\", rows);
+    }
+
+    [GeneratedRegex(@"\\label\s*\{[^{}]*\}|\\(?:nonumber|notag)(?![a-zA-Z])")]
+    private static partial Regex FormulaTag();
+
+    /// <summary>Renglones de una fórmula: los separa <c>\\</c> fuera de llaves y entornos.</summary>
+    private static List<string> FormulaRows(string latex)
+    {
+        var rows = new List<string>();
+        var (start, depth) = (0, 0);
+        for (var at = 0; at < latex.Length;)
+        {
+            if (latex[at] != '\\')
+            {
+                depth += latex[at] switch { '{' => 1, '}' => -1, _ => 0 };
+                at++;
+                continue;
+            }
+
+            var from = at;
+            switch (LatexLexer.Command(latex, at, latex.Length, out at))
+            {
+                case "begin":
+                    depth++;
+                    break;
+                case "end":
+                    depth--;
+                    break;
+                case "\\" when depth == 0:
+                    rows.Add(latex[start..from]);
+                    start = at;
+                    break;
+            }
+        }
+
+        rows.Add(latex[start..]);
+        return rows;
+    }
+
+    /// <summary><c>\includegraphics</c> con otro tamaño; las demás opciones (giro, recorte) y la ruta no cambian.</summary>
+    private static string Resize(string command, Image image)
+    {
+        var at = LatexLexer.Command(command, 0, command.Length, out var next).Length + 1;
+        var arguments = LatexLexer.Arguments(command, ref next, command.Length, "*om");
+        var options = LatexReader.SplitOptions(arguments[1] is { } range ? command[range] : string.Empty)
+            .Where(o => o.Key is not ("width" or "height" or "totalheight" or "scale" or "keepaspectratio"))
+            .Select(o => o.Value.Length == 0 ? o.Key : o.Key + "=" + (o.Value.Contains(',', StringComparison.Ordinal) ? "{" + o.Value + "}" : o.Value))
+            .Prepend("height=" + LatexWriter.Number(image.Height.Points) + "bp").Prepend("width=" + LatexWriter.Number(image.Width.Points) + "bp");
+        return command[..at] + (arguments[0] is null ? string.Empty : "*") + "[" + string.Join(',', options) + "]{" + (arguments[2] is { } path ? command[path] : string.Empty) + "}";
+    }
+
+    // ---------------------------------------------------------------- Tablas
+
+    /// <summary>
+    /// Tabla editada: cambia el contenido de sus celdas y añade o quita filas sobre el original. Si cambian sus columnas,
+    /// combinaciones o bordes, se escribe de nuevo.
+    /// </summary>
+    private string TableContent(Table table, SourceBlock own)
+    {
+        var original = (Table)own.Node;
+        var source = own.Table!;
+        var columns = original.Grid.Length;
+        var patched = table.StyleId == original.StyleId && table.Grid.SequenceEqual(original.Grid) && table.Borders == original.Borders && table.Alignment == original.Alignment
+            && table.Rows.All(row => _source.Find<SourceRow>(row) is { } known && source.Rows.IndexOf(known) is >= 0 and var i ? SameCells(row, original.Rows[i], known) : IsPlain(row, columns));
+        if (!patched || table.Rows.IsEmpty)
+        {
+            return New(_writer.BlockText(table, inTable: InFloat(own.Scope) || !_s.AsSpan(own.Start).StartsWith("\\begin{longtable}"))).Trim();
+        }
+
+        var text = new StringBuilder(Slice(own.Start, source.Start));
+        var used = new HashSet<SourceRow>(ReferenceEqualityComparer.Instance);
+        var ruled = original.Borders.InsideHorizontal is not null;
+        var terminated = true;
+        SourceRow? last = null;
+        for (var r = 0; r < table.Rows.Length; r++)
+        {
+            var row = table.Rows[r];
+            if (!terminated)
+            {
+                text.Append(" \\\\");
+            }
+
+            if (_source.Find<SourceRow>(row) is { } known && used.Add(known))
+            {
+                // Si una fila nueva va antes de la primera, se queda con sus líneas de arriba.
+                var from = r > 0 && ReferenceEquals(known, source.Rows[0]) ? known.Content : known.Start;
+                if (from == known.Content && from != known.Start)
+                {
+                    text.Append(_line).Append(ruled ? "\\hline" + _line : string.Empty);
+                }
+
+                for (var c = 0; c < known.Cells.Count && c < row.Cells.Length; c++)
+                {
+                    var story = known.Cells[c];
+                    if (!row.Cells[c].IsUnchanged)
+                    {
+                        text.Append(Slice(from, story.Start)).Append(Story(row.Cells[c].Blocks, story, inCell: true));
+                        from = story.End;
+                    }
+                }
+
+                text.Append(Slice(from, known.End));
+                (terminated, last) = (known.IsTerminated, known);
+                continue;
+            }
+
+            if (r == 0)
+            {
+                text.Append(Slice(source.Rows[0].Start, source.Rows[0].Content));
+            }
+            else
+            {
+                text.Append(_line).Append(ruled ? "\\hline" + _line : string.Empty);
+            }
+
+            text.Append(string.Join(" & ", row.Cells.Select(cell => string.Join("\\endgraf ", cell.Blocks.OfType<Paragraph>()
+                .Select(p => Content(p.Inlines, null, own.Ambient, 0, 0, Generated(p, single: false)))))));
+            text.Append(" \\\\");
+            (terminated, last) = (true, null);
+        }
+
+        // La última fila del archivo puede no llevar «\\»: si ya no es la última, la que lo es lo necesita o no según el caso.
+        if (!terminated && !ReferenceEquals(last, source.Rows[^1]))
+        {
+            text.Append(" \\\\");
+        }
+
+        return text.Append(Slice(source.Rows[^1].End, own.End)).ToString();
+    }
+
+    private static bool SameCells(TableRow row, TableRow original, SourceRow source) =>
+        row.Cells.Length == original.Cells.Length && row.Cells.Zip(original.Cells).Select((pair, i) => (pair.First, pair.Second, Written: i < source.Cells.Count)).All(c =>
+            c.First.GridSpan == c.Second.GridSpan && c.First.Merge == c.Second.Merge && c.First.Borders == c.Second.Borders && c.First.Shading == c.Second.Shading
+            && c.First.VerticalAlignment == c.Second.VerticalAlignment && (c.Written || c.First.PlainText.Length == 0));
+
+    private static bool IsPlain(TableRow row, int columns) =>
+        row.Cells.Length == columns && row.Cells.All(c => c is { GridSpan: 1, Merge: VerticalMerge.None, Shading: null } && c.Blocks.All(b => b is Paragraph));
+}

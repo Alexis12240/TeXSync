@@ -58,7 +58,7 @@ internal static class LatexCheck
     }
 
     /// <summary>Compila en la carpeta del documento; devuelve el primer error de LaTeX o <c>null</c> si compila.</summary>
-    private static string? Compile(string engine, string folder, string name)
+    internal static string? Compile(string engine, string folder, string name)
     {
         var start = new ProcessStartInfo(engine, ["-interaction=nonstopmode", "-halt-on-error", name + ".tex"])
         {

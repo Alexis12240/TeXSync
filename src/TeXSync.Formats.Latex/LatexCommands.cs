@@ -1,0 +1,151 @@
+using System.Collections.Frozen;
+
+namespace TeXSync.Formats.Latex;
+
+/// <summary>Lo que el lector sabe de las órdenes de LaTeX, como datos: admitir una orden es añadir una entrada.</summary>
+internal static class LatexCommands
+{
+    public static readonly string[] Headings = ["section", "subsection", "subsubsection", "paragraph", "subparagraph"];
+
+    public static readonly string[] BookHeadings = ["chapter", "section", "subsection", "subsubsection", "paragraph"];
+
+    /// <summary>Órdenes que valen un texto fijo.</summary>
+    public static readonly FrozenDictionary<string, string> Symbols = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["%"] = "%", ["&"] = "&", ["#"] = "#", ["$"] = "$", ["_"] = "_", ["{"] = "{", ["}"] = "}", [" "] = " ", ["\n"] = " ", ["\r"] = " ", ["\t"] = " ",
+        [","] = "\u2009", ["-"] = "\u00AD", ["/"] = "", ["@"] = "", ["!"] = "", [";"] = "\u2005", [":"] = "\u2005",
+        ["textbackslash"] = "\\", ["textasciicircum"] = "^", ["textasciitilde"] = "~", ["textless"] = "<", ["textgreater"] = ">",
+        ["textbar"] = "|", ["textquotedbl"] = "\"", ["textquotesingle"] = "'", ["textunderscore"] = "_", ["textdollar"] = "$",
+        ["textbraceleft"] = "{", ["textbraceright"] = "}", ["lbrack"] = "[", ["rbrack"] = "]", ["slash"] = "/",
+        ["textendash"] = "–", ["textemdash"] = "—", ["textquoteleft"] = "‘", ["textquoteright"] = "’",
+        ["textquotedblleft"] = "“", ["textquotedblright"] = "”", ["guillemotleft"] = "«", ["guillemotright"] = "»",
+        ["guillemetleft"] = "«", ["guillemetright"] = "»", ["lq"] = "‘", ["rq"] = "’",
+        ["ldots"] = "…", ["dots"] = "…", ["textellipsis"] = "…", ["quad"] = "\u2003", ["qquad"] = "\u2003\u2003", ["enspace"] = "\u2002",
+        ["thinspace"] = "\u2009", ["nobreakspace"] = "\u00A0", ["space"] = " ", ["textvisiblespace"] = "␣",
+        ["ss"] = "ß", ["SS"] = "ẞ", ["ae"] = "æ", ["AE"] = "Æ", ["oe"] = "œ", ["OE"] = "Œ", ["aa"] = "å", ["AA"] = "Å", ["o"] = "ø", ["O"] = "Ø",
+        ["l"] = "ł", ["L"] = "Ł", ["i"] = "ı", ["j"] = "ȷ", ["dh"] = "ð", ["DH"] = "Ð", ["th"] = "þ", ["TH"] = "Þ", ["dj"] = "đ", ["DJ"] = "Đ",
+        ["ng"] = "ŋ", ["NG"] = "Ŋ", ["S"] = "§", ["P"] = "¶", ["textsection"] = "§", ["textparagraph"] = "¶", ["dag"] = "†", ["ddag"] = "‡",
+        ["textdagger"] = "†", ["textdaggerdbl"] = "‡", ["copyright"] = "©", ["textcopyright"] = "©", ["textregistered"] = "®",
+        ["texttrademark"] = "™", ["pounds"] = "£", ["textsterling"] = "£", ["euro"] = "€", ["texteuro"] = "€", ["textcent"] = "¢", ["textyen"] = "¥",
+        ["textdegree"] = "°", ["textbullet"] = "•", ["textperiodcentered"] = "·", ["textexclamdown"] = "¡", ["textquestiondown"] = "¿",
+        ["textordfeminine"] = "ª", ["textordmasculine"] = "º", ["textpm"] = "±", ["texttimes"] = "×", ["textdiv"] = "÷", ["textmu"] = "µ",
+        ["textonehalf"] = "½", ["textonequarter"] = "¼", ["textthreequarters"] = "¾", ["textperthousand"] = "‰", ["textasteriskcentered"] = "*",
+        ["textrightarrow"] = "→", ["textleftarrow"] = "←", ["textuparrow"] = "↑", ["textdownarrow"] = "↓",
+        ["TeX"] = "TeX", ["LaTeX"] = "LaTeX", ["LaTeXe"] = "LaTeX2ε", ["LuaLaTeX"] = "LuaLaTeX", ["XeLaTeX"] = "XeLaTeX", ["BibTeX"] = "BibTeX", ["pdfLaTeX"] = "pdfLaTeX",
+        ["newline"] = "\n", ["linebreak"] = "\n",
+        ["leavevmode"] = "", ["relax"] = "", ["unskip"] = "", ["ignorespaces"] = "", ["protect"] = "", ["xspace"] = "", ["sloppy"] = "", ["strut"] = "",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>Acentos: la marca Unicode que se combina con la letra del argumento.</summary>
+    public static readonly FrozenDictionary<string, char> Accents = new Dictionary<string, char>(StringComparer.Ordinal)
+    {
+        ["'"] = '\u0301', ["`"] = '\u0300', ["^"] = '\u0302', ["~"] = '\u0303', ["\""] = '\u0308', ["="] = '\u0304', ["."] = '\u0307',
+        ["u"] = '\u0306', ["v"] = '\u030C', ["H"] = '\u030B', ["c"] = '\u0327', ["k"] = '\u0328', ["r"] = '\u030A', ["d"] = '\u0323', ["b"] = '\u0331',
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Órdenes que no se ven en la página, con sus argumentos: <c>*</c> asterisco, <c>o</c> opcional entre corchetes,
+    /// <c>p</c> entre paréntesis, <c>m</c> obligatorio, <c>d</c> una medida de TeX (<c>\vskip 3pt plus 1pt</c>).
+    /// </summary>
+    public static readonly FrozenDictionary<string, string> Invisible = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["label"] = "om", ["index"] = "om", ["glossary"] = "m", ["nocite"] = "m", ["vspace"] = "*m", ["hspace"] = "*m", ["phantom"] = "m", ["hphantom"] = "m", ["vphantom"] = "m",
+        ["vskip"] = "d", ["hskip"] = "d", ["kern"] = "d", ["hfill"] = "", ["hfil"] = "", ["vfill"] = "", ["vfil"] = "", ["dotfill"] = "", ["hrulefill"] = "",
+        ["smallskip"] = "", ["medskip"] = "", ["bigskip"] = "", ["noindent"] = "", ["indent"] = "", ["centering"] = "", ["raggedright"] = "", ["raggedleft"] = "",
+        ["setlength"] = "mm", ["addtolength"] = "mm", ["setcounter"] = "mm", ["addtocounter"] = "mm", ["stepcounter"] = "m", ["refstepcounter"] = "m",
+        ["pagestyle"] = "m", ["thispagestyle"] = "m", ["pagenumbering"] = "m", ["bibliographystyle"] = "m", ["selectlanguage"] = "m",
+        ["addcontentsline"] = "mmm", ["markboth"] = "mm", ["markright"] = "m", ["hypersetup"] = "m", ["captionsetup"] = "om", ["graphicspath"] = "m", ["pdfbookmark"] = "omm",
+        ["appendix"] = "", ["frontmatter"] = "", ["mainmatter"] = "", ["backmatter"] = "", ["FloatBarrier"] = "", ["allowbreak"] = "", ["nopagebreak"] = "o", ["nolinebreak"] = "o",
+        ["enlargethispage"] = "*m", ["linespread"] = "m", ["onehalfspacing"] = "", ["doublespacing"] = "", ["singlespacing"] = "", ["balance"] = "", ["onecolumn"] = "", ["twocolumn"] = "",
+        ["title"] = "om", ["author"] = "om", ["date"] = "m", ["thanks"] = "m", ["usepackage"] = "om", ["makeatletter"] = "", ["makeatother"] = "", ["hypertarget"] = "mm",
+        ["definecolor"] = "mmm", ["colorlet"] = "mm", ["geometry"] = "m", ["theoremstyle"] = "m", ["newtheorem"] = "*momo", ["DeclareMathOperator"] = "*mm", ["newlength"] = "m", ["newcounter"] = "mo",
+        ["newcommand"] = "*moom", ["renewcommand"] = "*moom", ["providecommand"] = "*moom", ["DeclareRobustCommand"] = "*moom", ["newenvironment"] = "*moomm", ["renewenvironment"] = "*moomm",
+        ["clearpage"] = "", ["cleardoublepage"] = "", ["newpage"] = "", ["pagebreak"] = "o", ["nobibliography"] = "m", ["boldmath"] = "", ["unboldmath"] = "",
+        ["fancyhead"] = "om", ["fancyfoot"] = "om", ["fancyhf"] = "om", ["lhead"] = "om", ["chead"] = "om", ["rhead"] = "om", ["lfoot"] = "om", ["cfoot"] = "om", ["rfoot"] = "om",
+        ["looseness"] = "d", ["parskip"] = "d", ["parindent"] = "d", ["baselineskip"] = "d", ["tabcolsep"] = "d", ["hbadness"] = "d", ["rowcolors"] = "mmm",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>Órdenes que empiezan algo fuera del párrafo: si aparecen dentro de uno, lo terminan.</summary>
+    public static readonly FrozenSet<string> EndParagraph = new[]
+    {
+        "par", "endgraf", "item", "bibitem", "end", "maketitle", "caption", "captionof", "newpage", "clearpage", "cleardoublepage", "tableofcontents", "listoffigures", "listoftables",
+        "bibliography", "printbibliography", "input", "include", "appendix", "smallskip", "medskip", "bigskip", "vfill", "part", "chapter", "section", "subsection",
+        "subsubsection", "paragraph", "subparagraph", "hrule",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Bloques que LaTeX genera o trae de otro archivo: se conservan y se ve su orden.</summary>
+    public static readonly FrozenDictionary<string, string> Generated = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["tableofcontents"] = "", ["listoffigures"] = "", ["listoftables"] = "", ["bibliography"] = "m", ["printbibliography"] = "o", ["input"] = "m", ["include"] = "m",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>Entornos con párrafos normales dentro: la firma de sus argumentos.</summary>
+    public static readonly FrozenDictionary<string, string> Transparent = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["center"] = "", ["flushleft"] = "", ["flushright"] = "", ["quote"] = "", ["quotation"] = "", ["verse"] = "", ["abstract"] = "", ["figure"] = "o", ["figure*"] = "o", ["table"] = "o", ["table*"] = "o",
+        ["sidewaysfigure"] = "o", ["sidewaystable"] = "o", ["wrapfigure"] = "omom", ["wraptable"] = "omom", ["subfigure"] = "om", ["subtable"] = "om", ["minipage"] = "ooom", ["multicols"] = "m", ["multicols*"] = "m",
+        ["titlepage"] = "", ["sloppypar"] = "", ["samepage"] = "", ["adjustwidth"] = "mm", ["landscape"] = "", ["spacing"] = "m", ["proof"] = "o", ["acks"] = "", ["keywords"] = "", ["document"] = "",
+        ["threeparttable"] = "o", ["singlespace"] = "", ["onehalfspace"] = "", ["doublespace"] = "", ["tablenotes"] = "o",
+        ["tiny"] = "", ["scriptsize"] = "", ["footnotesize"] = "", ["small"] = "", ["large"] = "", ["Large"] = "", ["LARGE"] = "", ["huge"] = "", ["Huge"] = "", ["em"] = "", ["it"] = "", ["bf"] = "", ["bfseries"] = "", ["itshape"] = "",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    public static readonly FrozenSet<string> Floats =
+        new[] { "figure", "figure*", "table", "table*", "sidewaysfigure", "sidewaystable", "wrapfigure", "wraptable" }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Entornos de fórmulas de bloque y, si alinean, el que hace lo mismo dentro de una fórmula.</summary>
+    public static readonly FrozenDictionary<string, string?> Formulas = new Dictionary<string, string?>(StringComparer.Ordinal)
+    {
+        ["equation"] = null, ["equation*"] = null, ["displaymath"] = null, ["math"] = null, ["dmath"] = null, ["dmath*"] = null,
+        ["align"] = "aligned", ["align*"] = "aligned", ["flalign"] = "aligned", ["flalign*"] = "aligned", ["alignat"] = "aligned", ["alignat*"] = "aligned",
+        ["gather"] = "gathered", ["gather*"] = "gathered", ["multline"] = "gathered", ["multline*"] = "gathered", ["eqnarray"] = "array", ["eqnarray*"] = "array",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>Entornos de tabla y la firma de sus argumentos antes de las columnas.</summary>
+    public static readonly FrozenDictionary<string, string> Tables = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["tabular"] = "o", ["tabular*"] = "mo", ["tabularx"] = "mo", ["tabulary"] = "m", ["longtable"] = "o", ["supertabular"] = "o",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>Entornos de texto literal: dentro no hay órdenes.</summary>
+    public static readonly FrozenSet<string> Verbatim =
+        new[] { "verbatim", "verbatim*", "Verbatim", "lstlisting", "minted", "comment", "filecontents", "filecontents*", "alltt" }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Órdenes con un argumento de texto que se edita y, si acaso, cambia su formato.</summary>
+    public static readonly FrozenSet<string> TextArguments = new[]
+    {
+        "textbf", "textit", "textsl", "emph", "underline", "uline", "texttt", "textrm", "textsf", "textsc", "textnormal", "textup", "textmd", "text", "mbox", "textcolor", "href",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Declaraciones de formato: valen hasta el final del grupo.</summary>
+    public static readonly FrozenSet<string> Declarations = new[]
+    {
+        "bfseries", "bf", "itshape", "it", "em", "slshape", "sl", "ttfamily", "tt", "rmfamily", "rm", "sffamily", "sf", "scshape", "sc", "mdseries", "upshape", "normalfont",
+        "tiny", "scriptsize", "footnotesize", "small", "normalsize", "large", "Large", "LARGE", "huge", "Huge", "color", "fontsize", "selectfont",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Tamaños de letra de las clases estándar a 10, 11 y 12 puntos, al medio punto que usa Word.</summary>
+    public static double? FontSize(string name, int basis)
+    {
+        double[]? sizes = name switch
+        {
+            "tiny" => [5, 6, 6],
+            "scriptsize" => [7, 8, 8],
+            "footnotesize" => [8, 9, 10],
+            "small" => [9, 10, 11],
+            "large" => [12, 12, 14.5],
+            "Large" => [14.5, 14.5, 17.5],
+            "LARGE" => [17.5, 17.5, 20.5],
+            "huge" => [20.5, 20.5, 25],
+            "Huge" => [25, 25, 25],
+            _ => null,
+        };
+        return sizes?[basis <= 10 ? 0 : basis == 11 ? 1 : 2];
+    }
+
+    public static readonly FrozenDictionary<string, string> Colors = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["black"] = "000000", ["white"] = "FFFFFF", ["red"] = "FF0000", ["green"] = "00FF00", ["blue"] = "0000FF", ["cyan"] = "00FFFF", ["magenta"] = "FF00FF", ["yellow"] = "FFFF00",
+        ["gray"] = "808080", ["darkgray"] = "404040", ["lightgray"] = "BFBFBF", ["brown"] = "BF8040", ["lime"] = "BFFF00", ["olive"] = "808000", ["orange"] = "FF8000", ["pink"] = "FFBFBF",
+        ["purple"] = "BF0040", ["teal"] = "008080", ["violet"] = "800080",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+}

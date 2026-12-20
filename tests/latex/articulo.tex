@@ -1,0 +1,125 @@
+% !TEX program = pdflatex
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{hyperref}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+\newcommand{\red}[2][red]{\textcolor{#1}{#2}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\newtheorem{teorema}{Teorema}
+
+\title{Control \'optimo de un p\'endulo\thanks{Financiado por nadie.}\\ con \emph{redes} neuronales}
+\author{Ana P\'erez \and Luis G\'omez}
+\date{20 de diciembre de 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+  Presentamos un m\'etodo ---sencillo y r\'apido--- para controlar un p\'endulo.
+  Funciona en \textbf{tiempo real}.
+\end{abstract}
+
+\tableofcontents
+
+\section{Introducci\'on}\label{sec:intro}
+El p\'endulo invertido es un problema cl\'asico~\cite{khalil,lee2011}. En este
+trabajo, que contin\'ua el de la secci\'on~\ref{sec:metodo}, usamos
+``redes'' de \textit{pocas \textbf{capas}} y medimos un 35\,\% menos de error. % comentario interno
+La mejora se debe a \LaTeX{} y a nada m\'as.\footnote{Es broma.}
+
+% Un comentario suelto que hay que conservar.
+
+Sea $x\in\R^n$ con $\norm{x}\le 1$. Entonces
+\begin{equation}\label{eq:lqr}
+  u^\star = \argmin_{u\in\R^m} \int_0^\infty \norm{x(t)}^2 + \norm{u(t)}^2 \, dt .
+\end{equation}
+De la ecuaci\'on \eqref{eq:lqr} se deduce
+\begin{align}
+  \dot x &= Ax + Bu, \label{eq:a}\\
+  y &= Cx. \nonumber
+\end{align}
+
+\subsection*{Lo que sigue}
+Los objetivos son:
+\begin{itemize}
+  \item Reducir el error.
+  \item Hacerlo \emph{r\'apido}:
+    \begin{enumerate}
+      \item en la CPU;
+      \item en la GPU, con \texttt{float16}.
+    \end{enumerate}
+  \item Publicar el c\'odigo en \url{https://example.org/codigo_abierto}.
+
+    Un segundo p\'arrafo del mismo elemento.
+\end{itemize}
+
+\begin{description}
+  \item[Planta] El p\'endulo.
+  \item[Control] La red.
+\end{description}
+
+\section{M\'etodo}\label{sec:metodo}
+{\small Este p\'arrafo va en letra peque\~na y {\bf este trozo} en negrita.}
+
+\begin{teorema}[Estabilidad]
+  Si $\rho(A)<1$, el sistema es estable.
+\end{teorema}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.6\textwidth]{figuras/no-existe}
+  \caption{Esquema del \textbf{sistema}.}
+  \label{fig:esquema}
+\end{figure}
+
+\begin{table}[ht]
+  \centering
+  \caption{Resultados del experimento.}
+  \label{tab:resultados}
+  \begin{tabular}{lcr}
+    \toprule
+    M\'etodo & Error & Tiempo (ms) \\
+    \midrule
+    PID      & 0,32  & 1 \\
+    \textbf{Red} & \textbf{0,11} & 4 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{center}
+\begin{tabular}{|l|p{3cm}|c|}
+\hline
+\multicolumn{2}{|c|}{Cabecera com\'un} & C \\ \hline
+\multirow{2}{*}{A \& B} & uno & dos \\ \cline{2-3}
+ & tres & cuatro \\ \hline
+\end{tabular}
+\end{center}
+
+\begin{verbatim}
+def f(x):
+    return x % 2   # no es un comentario \textbf{ni esto}
+\end{verbatim}
+
+\newpage
+\section{Conclusiones}
+Todo \red{muy bien}, \red[blue]{casi}. V\'ease \href{https://example.org}{la p\'agina del proyecto} para m\'as detalles.
+
+\appendix
+\section{Ap\'endice}
+\noindent Texto final con \underline{subrayado}, \textsuperscript{2} y \textsc{Versalitas}.
+
+\begin{thebibliography}{9}
+  \bibitem{khalil} H.~Khalil, \emph{Nonlinear Systems}, 2002.
+  \bibitem{lee2011} T.~Lee, \emph{Geometric tracking}, 2011.
+\end{thebibliography}
+
+\end{document}

@@ -12,14 +12,26 @@ public sealed record LatexFigure(string Path, ReadOnlyMemory<byte> Bytes);
 /// </summary>
 public sealed record LatexExport(string Tex, ImmutableArray<LatexFigure> Figures, ImmutableArray<string> Warnings);
 
-/// <summary>Salida a LaTeX (<c>.tex</c>) de cualquier documento del modelo, venga del formato que venga.</summary>
+/// <summary>
+/// Entrada y salida de LaTeX (<c>.tex</c>). Un documento abierto de un <c>.tex</c> se guarda copiando el original y
+/// cambiando solo lo editado; uno de cualquier otro formato se exporta entero.
+/// </summary>
 public static class LatexFile
 {
+    public static Document Load(string path) => LatexReader.Import(File.ReadAllBytes(path), Path.GetDirectoryName(Path.GetFullPath(path)));
+
+    /// <summary>Interpreta un <c>.tex</c> en memoria; sin <paramref name="directory"/> no se cargan sus imágenes.</summary>
+    public static Document Load(byte[] content, string? directory = null)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        return LatexReader.Import(content, directory);
+    }
+
     /// <summary>Traduce el documento a LaTeX. Las imágenes se nombran dentro de <paramref name="figureFolder"/>.</summary>
     public static LatexExport Export(Document document, string figureFolder = "figuras")
     {
         ArgumentNullException.ThrowIfNull(document);
-        return new LatexWriter(document, figureFolder).Write();
+        return document.Source is LatexSource source ? LatexSourceWriter.Write(document, source, figureFolder) : new LatexWriter(document, figureFolder).Write();
     }
 
     /// <summary>
@@ -32,14 +44,28 @@ public static class LatexFile
         var folder = Path.GetFileNameWithoutExtension(path) + "-figuras";
         var export = Export(document, folder);
         var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        foreach (var figure in export.Figures)
+        var source = document.Source as LatexSource;
+        var figures = export.Figures.AsEnumerable();
+        if (source?.Directory is { } home && !string.Equals(Path.GetFullPath(home), directory, StringComparison.OrdinalIgnoreCase))
+        {
+            // Guardado en otra carpeta: las imágenes que cita por una ruta relativa van con él.
+            figures = figures.Concat(source.Images.Where(i => !Path.IsPathRooted(i.Value) && !i.Value.Contains("..", StringComparison.Ordinal) && document.Resources.Find(i.Key) is not null)
+                .Select(i => new LatexFigure(Path.HasExtension(i.Value) ? i.Value : i.Value + (document.Resources.Find(i.Key)!.ContentType == "image/png" ? ".png" : ".jpg"), document.Resources.Find(i.Key)!.Bytes)));
+        }
+
+        foreach (var figure in figures)
         {
             var target = Path.Combine(directory, figure.Path.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.WriteAllBytes(target, figure.Bytes.ToArray());
         }
 
-        File.WriteAllText(path, export.Tex, new System.Text.UTF8Encoding(false));
+        var utf8 = new System.Text.UTF8Encoding(false);
+        var encoding = source?.Encoding ?? utf8;
+        encoding = encoding.CodePage == System.Text.Encoding.Latin1.CodePage && export.Tex.Any(c => c > '\u00FF') ? utf8 : encoding;
+        var temporary = path + ".tmp"; // Se mueve al final, para no dejar un archivo a medias.
+        File.WriteAllText(temporary, export.Tex, encoding);
+        File.Move(temporary, path, overwrite: true);
         return export.Warnings;
     }
 }

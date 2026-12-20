@@ -195,7 +195,10 @@ El paso nuevo **0** da beneficio inmediato en Word, no cambia fronteras y prepar
 1. **Sustitución de fuentes** (M6) y lectura de fuentes incrustadas en `Rendering`.
 2. **Ampliar el banco** (M7): cobertura por documento, tiempo y memoria, y corpus de POI para `.xlsx` y `.pptx` (solo validar).
 3. **Exportar a LaTeX** desde el modelo. ✅ Hecho en `TeXSync.Formats.Latex`. `TeXSync.Fidelity latex corpus/ --compile lualatex` exporta y compila el corpus: 121 de 121 documentos compilan, con 26 avisos en total.
-4. **Leer LaTeX** con el tokenizador de superficie y las tablas de firmas.
+4. **Leer LaTeX** con el tokenizador de superficie y las tablas de firmas. ✅ Hecho en `TeXSync.Formats.Latex` (`LatexFile.Load`). Al guardar se copia el original y solo cambia lo editado.
+   - **Banco:** `TeXSync.Fidelity latex-read <carpeta> --compile lualatex` rearma cada archivo, corrige, borra, parte y pone en negrita una muestra de párrafos repartidos por el documento, y vuelve a leer el resultado. Con los 121 `.tex` exportados del corpus y 3 muestras escritas a mano (`tests/latex/`), 124 de 124 se rearman idénticos y pasan todas las ediciones. Compilan 122 copias editadas. Las otras dos no compilan tampoco sin editar: a una le falta `multirow.sty` en el TinyTeX de la prueba y la otra es un trozo sin preámbulo.
+   - **Robustez:** los 907 `.tex` de TinyTeX, que son casi todos código de paquetes y no documentos, se abren sin caídas y se rearman idénticos. Algunas ediciones sí fallan en ellos, porque redefinen la sintaxis de TeX sobre la marcha.
+   - **Falta:** medir con artículos reales (§ 4), abrir y guardar `.tex` desde la app y pasar un `.tex` a Word. Las notas al pie, las citas y las referencias se ven y se conservan, pero aún no se editan.
 5. En adelante, como el estudio: PowerPoint con M3, M4 y M5 ya hechos, luego Beamer y luego Excel.
 
 ## 8. Notas

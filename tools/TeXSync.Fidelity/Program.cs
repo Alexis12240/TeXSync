@@ -8,10 +8,14 @@ using TeXSync.Fidelity;
 //                                    abre, guarda y compara cada .docx e imprime un informe
 //   latex <archivo|carpeta>... [--out carpeta] [--compile lualatex]
 //                                    exporta cada .docx a LaTeX y, con --compile, comprueba que compile
+//   latex-read <archivo|carpeta>... [--compile lualatex]
+//                                    abre cada .tex, lo rearma, lo edita y lo vuelve a leer; con --compile, además compila
+//                                    una copia con muchas ediciones (nombre-editado.tex)
 
+Console.OutputEncoding = Encoding.UTF8;
 if (args.Length == 0)
 {
-    Console.WriteLine("Uso: generate <carpeta> [--pages N] | check <archivo|carpeta>... [--out informe.md] [--no-schema] | latex <archivo|carpeta>... [--out carpeta] [--compile motor]");
+    Console.WriteLine("Uso: generate <carpeta> [--pages N] | check <archivo|carpeta>... [--out informe.md] [--no-schema] | latex <archivo|carpeta>... [--out carpeta] [--compile motor] | latex-read <archivo|carpeta>... [--compile motor]");
     return 2;
 }
 
@@ -62,6 +66,17 @@ switch (args[0])
                 : (IEnumerable<string>)[path])
             .ToList();
         Console.WriteLine(LatexCheck.Run(files, output, Option(args, "--compile")));
+        return 0;
+    }
+
+    case "latex-read":
+    {
+        var files = args.Skip(1).TakeWhile(a => !a.StartsWith("--", StringComparison.Ordinal))
+            .SelectMany(path => Directory.Exists(path)
+                ? Directory.EnumerateFiles(path, "*.tex", SearchOption.AllDirectories).Order()
+                : (IEnumerable<string>)[path])
+            .ToList();
+        Console.WriteLine(LatexReadCheck.Run(files, Option(args, "--compile")));
         return 0;
     }
 

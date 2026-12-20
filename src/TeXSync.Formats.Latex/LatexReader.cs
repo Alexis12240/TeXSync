@@ -1,0 +1,728 @@
+using System.Collections.Immutable;
+using System.Text;
+using TeXSync.Model;
+
+namespace TeXSync.Formats.Latex;
+
+/// <summary>
+/// Traduce un <c>.tex</c> al modelo en una pasada. No ejecuta TeX: reconoce las construcciones de LaTeX, da a cada nodo
+/// el rango de texto de donde sale y conserva lo que no entiende como <see cref="PreservedBlock"/> o
+/// <see cref="PreservedInline"/>. Las macros del usuario se expanden solo para mostrar su resultado.
+/// </summary>
+internal sealed partial class LatexReader
+{
+    /// <summary>Tablas dentro de tablas que se leen como tales; las demás se conservan sin interpretar.</summary>
+    private const int MaxDepth = 6;
+
+    /// <summary>Lista con la numeración de los títulos (<c>1</c>, <c>1.1</c>, <c>1.1.1</c>).</summary>
+    private const int HeadingList = 1;
+
+    private readonly string _s;
+    private readonly LatexSource _source;
+    private readonly Dictionary<int, ListDefinition> _lists = [];
+    private ResourceSet _resources = ResourceSet.Empty;
+    private int _depth;
+
+    /// <summary>Lo que está abierto al leer bloques: un entorno o un grupo, con el formato y la alineación que hay dentro.</summary>
+    private sealed class Frame
+    {
+        public required string Name { get; init; }
+
+        public required Scope? Scope { get; init; }
+
+        public RunFormat Format { get; set; }
+
+        public ParagraphAlignment? Alignment { get; set; }
+
+        public ParagraphFormat Indent { get; init; } = ParagraphFormat.None;
+    }
+
+    private LatexReader(string text, Encoding encoding, string? directory)
+    {
+        _s = text;
+        _source = new LatexSource
+        {
+            Text = text,
+            Encoding = encoding,
+            Directory = directory,
+            NewLine = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n",
+        };
+    }
+
+    public static Document Import(byte[] bytes, string? directory)
+    {
+        var (text, encoding) = Decode(bytes);
+        return new LatexReader(text, encoding, directory).Read();
+    }
+
+    /// <summary>UTF-8 (con o sin marca) o, si no es válido, Latin-1, que usan muchos <c>.tex</c> antiguos.</summary>
+    private static (string Text, Encoding Encoding) Decode(byte[] bytes)
+    {
+        var bom = bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]);
+        try
+        {
+            return (new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes, bom ? 3 : 0, bytes.Length - (bom ? 3 : 0)), new UTF8Encoding(bom));
+        }
+        catch (DecoderFallbackException)
+        {
+            return (Encoding.Latin1.GetString(bytes), Encoding.Latin1);
+        }
+    }
+
+    private Document Read()
+    {
+        var (start, end) = Body();
+        _source.IsFragment = start == 0;
+        ReadDefinitions();
+        ReadPreamble(start);
+
+        _source.Body = new Story { Start = start, End = end };
+        ReadStory(_source.Body, new Frame { Name = string.Empty, Scope = null });
+
+        var document = new Document([.. _source.Body.Blocks.Select(b => (Block)b.Node)], _source)
+        {
+            Page = _page,
+            Headers = _source.IsFragment ? HeaderSet.Empty : ReadHeaders(start),
+            Styles = Styles(),
+            Resources = _resources,
+        };
+        _source.Original = document;
+        return document;
+    }
+
+    /// <summary>El cuerpo del documento; todo el texto si no hay <c>\begin{document}</c>.</summary>
+    private (int Start, int End) Body()
+    {
+        const string begin = "\\begin{document}";
+        for (var at = _s.IndexOf(begin, StringComparison.Ordinal); at >= 0; at = _s.IndexOf(begin, at + 1, StringComparison.Ordinal))
+        {
+            var line = at == 0 ? 0 : _s.LastIndexOf('\n', at - 1) + 1;
+            if (!_s.AsSpan(line, at - line).Contains('%'))
+            {
+                var end = _s.LastIndexOf("\\end{document}", StringComparison.Ordinal);
+                return (at + begin.Length, end > at ? end : _s.Length);
+            }
+        }
+
+        return (0, _s.Length);
+    }
+
+    // ---------------------------------------------------------------- Bloques
+
+    private void ReadStory(Story story, Frame root, ParagraphAlignment? alignment = null)
+    {
+        var frames = new Stack<Frame>();
+        root.Alignment ??= alignment;
+        frames.Push(root);
+        var extras = new List<Range>();
+        var pageBreak = false;
+        var noIndent = false;
+        var pendingItem = false;
+        var itemText = string.Empty;
+        var at = story.Start;
+        var end = story.End;
+
+        void Add(Block node, int from, int to, Scope? scope, RunFormat ambient = default, List<SourceInline>? inlines = null, SourceTable? table = null, Range? remote = null)
+        {
+            var block = new SourceBlock
+            {
+                Story = story,
+                Index = story.Blocks.Count,
+                Node = node,
+                Scope = scope,
+                Start = from,
+                End = to,
+                ItemText = pendingItem ? itemText : null,
+                Ambient = ambient,
+                Inlines = inlines ?? [],
+                Extras = extras.Count == 0 ? [] : [.. extras],
+                Remote = remote,
+                Table = table,
+            };
+            block.Node = _source.Register(node, block);
+            story.Blocks.Add(block);
+            extras.Clear();
+            pageBreak = noIndent = pendingItem = false;
+        }
+
+        Paragraph Style(Paragraph paragraph, Frame frame, ParagraphAlignment? own)
+        {
+            var format = frame.Indent;
+            var aligned = own ?? frame.Alignment;
+            var item = pendingItem ? frame.Scope?.List : null;
+            if (pageBreak)
+            {
+                format = format with { PageBreakBefore = true };
+            }
+
+            if (item is null && _parIndent != 0 && (noIndent || aligned is not null || frame.Scope is not null || _depth > 0))
+            {
+                format = format with { FirstLineIndent = 0 };
+            }
+
+            return paragraph with { Alignment = aligned, Format = format, List = item };
+        }
+
+        void Empty()
+        {
+            // Un \item sin texto también es un párrafo de la lista.
+            var position = Math.Min(at, end);
+            while (position > story.Start && LatexLexer.IsSpace(_s[position - 1]))
+            {
+                position--;
+            }
+
+            Add(Style(new Paragraph(null, []), frames.Peek(), null), position, position, frames.Peek().Scope, frames.Peek().Format);
+        }
+
+        void Single(string style, int level, int from, int open, int close, Frame frame)
+        {
+            var name = LatexLexer.Command(_s, from, end, out _);
+            var starred = _s[from..open].Contains('*');
+            var scope = new Scope(frame.Scope, name) { Open = _s[from..(open + 1)], Close = "}", IsSingle = true };
+            var inner = LatexLexer.Blank(_s, open + 1, close);
+            var read = ReadInlines(inner, close, default, single: true);
+            var paragraph = new Paragraph(style, [.. read.Inlines.Select(i => (Inline)i.Node)]);
+            if (level > 0)
+            {
+                paragraph = paragraph with
+                {
+                    List = !starred && level <= _numberedLevels ? new ListItem(HeadingList, level - 1) : null,
+                    Format = pageBreak ? new ParagraphFormat { PageBreakBefore = true } : ParagraphFormat.None,
+                };
+            }
+
+            Add(paragraph, inner, Math.Max(inner, read.End), scope, default, read.Inlines);
+            noIndent = level > 0;
+        }
+
+        // Un párrafo hasta la línea en blanco o la siguiente construcción de bloque.
+        void Read(bool label)
+        {
+            var frame = frames.Peek();
+            var text = ReadInlines(at, end, frame.Format, single: false, label);
+            if (text.Inlines.Count > 0)
+            {
+                var paragraph = new Paragraph(null, [.. text.Inlines.Select(i => (Inline)i.Node)]);
+                Add(Style(paragraph, frame, text.Alignment), at, text.End, frame.Scope, frame.Format, text.Inlines);
+            }
+
+            frame.Format = text.Trailing;
+            at = Math.Max(text.Next, at + (text.Next > at ? 0 : 1));
+        }
+
+        while (at < end)
+        {
+            var c = _s[at];
+            if (LatexLexer.IsSpace(c))
+            {
+                at = LatexLexer.Spaces(_s, at, end, out _);
+                continue;
+            }
+
+            if (c == '%')
+            {
+                var line = _s.IndexOf('\n', at, end - at);
+                extras.Add(at..(line < 0 ? end : line));
+                at = LatexLexer.Comment(_s, at, end);
+                continue;
+            }
+
+            var frame = frames.Peek();
+            if (c == '}')
+            {
+                if (frame.Name == "{")
+                {
+                    frames.Pop();
+                }
+
+                at++;
+                continue;
+            }
+
+            if (c == '{' && IsBlockGroup(at, end))
+            {
+                frames.Push(new Frame
+                {
+                    Name = "{",
+                    Scope = new Scope(frame.Scope, "{") { Open = "{", Close = "}", List = null, Alignment = frame.Alignment, Format = frame.Format },
+                    Format = frame.Format,
+                    Alignment = frame.Alignment,
+                    Indent = frame.Indent,
+                });
+                at++;
+                continue;
+            }
+
+            if (c == '\\')
+            {
+                var name = LatexLexer.Command(_s, at, end, out var next);
+                switch (name)
+                {
+                    case "begin":
+                        var environment = Environment(ref next, end);
+                        if (LatexCommands.Formulas.ContainsKey(environment))
+                        {
+                            break; // Una fórmula es parte de un párrafo.
+                        }
+
+                        if (pendingItem && (IsList(environment) || LatexCommands.Tables.ContainsKey(environment)))
+                        {
+                            Empty();
+                        }
+
+                        if (IsList(environment))
+                        {
+                            frames.Push(OpenList(environment, at, ref next, end, frame));
+                            at = next;
+                            continue;
+                        }
+
+                        if (LatexCommands.Tables.TryGetValue(environment, out var columns))
+                        {
+                            if (ReadTable(environment, columns, at, next, end, frame) is { } table)
+                            {
+                                Add(table.Node, at, table.End, frame.Scope, frame.Format, table: table.Source);
+                                at = table.End;
+                                continue;
+                            }
+                        }
+                        else if (LatexCommands.Transparent.TryGetValue(environment, out var arguments) || _theorems.Contains(environment))
+                        {
+                            LatexLexer.Arguments(_s, ref next, end, arguments ?? "o");
+                            frames.Push(OpenEnvironment(environment, at, next, frame));
+                            at = next;
+                            continue;
+                        }
+
+                        var close = EnvironmentEnd(environment, next, end);
+                        if (close.Content < 0)
+                        {
+                            at = next; // Sin cierre: solo se conserva la orden.
+                            continue;
+                        }
+
+                        var inside = _s[next..close.Content];
+                        Add(new PreservedBlock(environment, LatexCommands.Verbatim.Contains(environment) ? inside.Trim('\r', '\n') : LatexLexer.PlainText(inside, 0, inside.Length)),
+                            at, close.End, frame.Scope);
+                        at = close.End;
+                        continue;
+
+                    case "end":
+                        var closed = Environment(ref next, end);
+                        if (pendingItem)
+                        {
+                            Empty();
+                        }
+
+                        if (frames.SkipLast(1).Any(f => f.Name == closed)) // El marco raíz no lo cierra nadie.
+                        {
+                            while (frames.Pop() is var top && top.Name != closed)
+                            {
+                                top.Scope!.Close = string.Empty;
+                            }
+                        }
+
+                        at = next;
+                        continue;
+
+                    case "item" or "bibitem":
+                        if (pendingItem)
+                        {
+                            Empty();
+                        }
+
+                        pendingItem = true;
+                        var opening = at;
+                        if (name == "bibitem")
+                        {
+                            LatexLexer.Arguments(_s, ref next, end, "om");
+                        }
+                        else if (LatexLexer.Spaces(_s, next, end, out _) is var label && label < end && _s[label] == '[')
+                        {
+                            itemText = "\\item";
+                            at = label; // La etiqueta propia es el principio del párrafo; \item queda en la separación.
+                            break;
+                        }
+
+                        itemText = _s[opening..next] + " ";
+                        at = next;
+                        continue;
+
+                    case "maketitle":
+                        var from = at;
+                        foreach (var (style, range) in TitleParts())
+                        {
+                            // El primero ocupa el sitio de \maketitle; los demás van justo detrás, sin texto propio aquí.
+                            var read = ReadInlines(LatexLexer.Blank(_s, range.Start.Value, range.End.Value), range.End.Value, default, single: true);
+                            Add(new Paragraph(style, [.. read.Inlines.Select(i => (Inline)i.Node)]) { Alignment = ParagraphAlignment.Center },
+                                from, next, frame.Scope, default, read.Inlines, remote: range);
+                            from = next;
+                        }
+
+                        at = next;
+                        noIndent = true;
+                        continue;
+
+                    case "caption" or "captionof":
+                        LatexLexer.Arguments(_s, ref next, end, name == "caption" ? "*o" : "*mo");
+                        next = LatexLexer.Blank(_s, next, end);
+                        if (next < end && _s[next] == '{' && LatexLexer.CloseBrace(_s, next, end) is > 0 and var caption)
+                        {
+                            Single("Caption", 0, at, next, caption, frame);
+                            at = caption + 1;
+                            continue;
+                        }
+
+                        at = next;
+                        continue;
+
+                    case "par" or "endgraf" or "\\" or "newline":
+                        at = next;
+                        continue;
+
+                    case "newpage" or "clearpage" or "cleardoublepage" or "pagebreak":
+                        pageBreak = _depth == 0;
+                        break;
+
+                    case "centering":
+                        frame.Alignment = ParagraphAlignment.Center;
+                        break;
+
+                    case "raggedright":
+                        frame.Alignment = ParagraphAlignment.Left;
+                        break;
+
+                    case "raggedleft":
+                        frame.Alignment = ParagraphAlignment.Right;
+                        break;
+
+                    case "noindent":
+                        noIndent = true;
+                        break;
+                }
+
+                if (name == "item")
+                {
+                    Read(label: true);
+                    continue;
+                }
+
+                if (HeadingLevel(name) is { } heading)
+                {
+                    LatexLexer.Arguments(_s, ref next, end, "*o");
+                    next = LatexLexer.Blank(_s, next, end);
+                    if (next < end && _s[next] == '{' && LatexLexer.CloseBrace(_s, next, end) is > 0 and var close)
+                    {
+                        Single("Heading" + heading.ToString(System.Globalization.CultureInfo.InvariantCulture), heading, at, next, close, frame);
+                        at = close + 1;
+                        continue;
+                    }
+
+                    at = next;
+                    continue;
+                }
+
+                if (LatexCommands.Generated.TryGetValue(name, out var signature))
+                {
+                    LatexLexer.Arguments(_s, ref next, end, signature);
+                    Add(new PreservedBlock(name, _s[at..next]), at, next, frame.Scope);
+                    at = next;
+                    continue;
+                }
+
+                if (LatexCommands.Declarations.Contains(name))
+                {
+                    frame.Format = Declare(name, frame.Format, ref next, end);
+                    extras.Add(at..next);
+                    at = next;
+                    continue;
+                }
+
+                if (LatexCommands.Invisible.TryGetValue(name, out signature) || IsDefinition(name))
+                {
+                    if (signature is null)
+                    {
+                        next = SkipDefinition(next, end);
+                    }
+                    else
+                    {
+                        LatexLexer.Arguments(_s, ref next, end, signature);
+                    }
+
+                    if (next <= at)
+                    {
+                        next = at + 1;
+                    }
+
+                    extras.Add(at..next);
+                    at = next;
+                    continue;
+                }
+            }
+
+            Read(label: false);
+        }
+
+        if (pendingItem)
+        {
+            Empty();
+        }
+    }
+
+    private static bool IsList(string environment) =>
+        environment is "itemize" or "enumerate" or "description" or "thebibliography" or "compactitem" or "compactenum" or "itemize*" or "enumerate*";
+
+    private int? HeadingLevel(string name) => name == "part" ? 1 : Array.IndexOf(_source.HeadingCommands, name) is >= 0 and var i ? i + 1 : null;
+
+    /// <summary>Nombre del entorno tras <c>\begin</c> o <c>\end</c>.</summary>
+    private string Environment(ref int next, int end) =>
+        LatexLexer.Arguments(_s, ref next, end, "m")[0] is { } name ? _s[name].Trim() : string.Empty;
+
+    /// <summary>Dónde acaba un entorno abierto, contando los del mismo nombre anidados; negativo si no se cierra.</summary>
+    private (int Content, int End) EnvironmentEnd(string environment, int at, int end)
+    {
+        var begin = "\\begin{" + environment + "}";
+        var close = "\\end{" + environment + "}";
+        var verbatim = LatexCommands.Verbatim.Contains(environment);
+        var depth = 1;
+        while (at < end)
+        {
+            var next = _s.IndexOf('\\', at, end - at);
+            if (next < 0)
+            {
+                break;
+            }
+
+            if (LatexLexer.Is(_s, next, end, close))
+            {
+                if (--depth == 0)
+                {
+                    return (next, next + close.Length);
+                }
+
+                at = next + close.Length;
+            }
+            else if (!verbatim && LatexLexer.Is(_s, next, end, begin))
+            {
+                depth++;
+                at = next + begin.Length;
+            }
+            else
+            {
+                at = next + (verbatim ? 1 : 2);
+            }
+        }
+
+        return (-1, -1);
+    }
+
+    /// <summary>¿El grupo contiene párrafos o construcciones de bloque? Si no, es parte de un párrafo.</summary>
+    private bool IsBlockGroup(int at, int end)
+    {
+        var close = LatexLexer.CloseBrace(_s, at, end);
+        for (var i = at + 1; i < close;)
+        {
+            if (LatexLexer.IsSpace(_s[i]))
+            {
+                i = LatexLexer.Spaces(_s, i, close, out var paragraph);
+                if (paragraph && i < close)
+                {
+                    return true;
+                }
+            }
+            else if (_s[i] == '\\')
+            {
+                var name = LatexLexer.Command(_s, i, close, out i);
+                if (LatexCommands.EndParagraph.Contains(name) || (name == "begin" && !LatexCommands.Formulas.ContainsKey(Environment(ref i, close))))
+                {
+                    return true;
+                }
+            }
+            else
+            {
+                i = _s[i] == '%' ? LatexLexer.Comment(_s, i, close) : i + 1;
+            }
+        }
+
+        return false;
+    }
+
+    private Frame OpenEnvironment(string name, int at, int next, Frame outer)
+    {
+        ParagraphAlignment? own = name switch
+        {
+            "center" => ParagraphAlignment.Center,
+            "flushleft" => ParagraphAlignment.Left,
+            "flushright" => ParagraphAlignment.Right,
+            _ => null,
+        };
+        var format = Declare(name, outer.Format, ref next, next);
+        var indent = name switch
+        {
+            "quote" or "quotation" or "verse" or "abstract" => outer.Indent with { LeftIndent = (outer.Indent.LeftIndent ?? 0) + 25, RightIndent = (outer.Indent.RightIndent ?? 0) + 25 },
+            _ => outer.Indent,
+        };
+        return new Frame
+        {
+            Name = name,
+            Scope = new Scope(outer.Scope, name)
+            {
+                Open = _s[at..next],
+                Close = "\\end{" + name + "}",
+                IsEnvironment = true,
+                IsFloat = LatexCommands.Floats.Contains(name),
+                Alignment = own,
+                Format = format,
+            },
+            Format = format,
+            Alignment = own ?? outer.Alignment,
+            Indent = indent,
+        };
+    }
+
+    // ---------------------------------------------------------------- Listas
+
+    private Frame OpenList(string environment, int at, ref int next, int end, Frame outer)
+    {
+        var numbered = environment is "enumerate" or "compactenum" or "enumerate*" or "thebibliography";
+        var argument = LatexLexer.Arguments(_s, ref next, end, environment == "thebibliography" ? "m" : "o")[0];
+        var options = environment != "thebibliography" && argument is { } range ? _s[range] : string.Empty;
+        ListItem? item = null;
+        if (environment != "description")
+        {
+            var parent = outer.Scope;
+            while (parent is not null && parent.List is null)
+            {
+                parent = parent.Outer;
+            }
+
+            var level = Math.Min(8, (parent?.List?.Level + 1) ?? 0);
+            var definition = ListLevelOf(environment, numbered, options, level);
+            // Un nivel interior usa la lista del exterior salvo que esta ya tenga otra cosa en ese nivel.
+            var id = parent?.List?.List is { } same && (!_listLevels.TryGetValue((same, level), out var used) || used == definition) ? same : 0;
+            if (id == 0)
+            {
+                id = _lists.Count == 0 ? HeadingList + 1 : _lists.Keys.Max() + 1;
+                var sequence = options.Contains("resume", StringComparison.Ordinal) && _lastNumbered > 0 ? _lists[_lastNumbered].Sequence : id;
+                _lists[id] = ListDefinition.Default(numbered, sequence);
+            }
+
+            _lists[id] = _lists[id] with { Levels = _lists[id].Levels.SetItem(level, definition) };
+            _listLevels[(id, level)] = definition;
+            if (numbered)
+            {
+                _lastNumbered = id;
+            }
+
+            item = new ListItem(id, level);
+        }
+
+        var left = 25d * ((item?.Level ?? 0) + 1);
+        return new Frame
+        {
+            Name = environment,
+            Scope = new Scope(outer.Scope, environment)
+            {
+                Open = _s[at..next],
+                Close = "\\end{" + environment + "}",
+                IsEnvironment = true,
+                List = item,
+                ItemText = environment == "thebibliography" ? "\\bibitem{} " : "\\item ",
+                Format = outer.Format,
+            },
+            Format = outer.Format,
+            Alignment = outer.Alignment,
+            Indent = ParagraphFormat.None with { LeftIndent = left },
+        };
+    }
+
+    private readonly Dictionary<(int List, int Level), ListLevel> _listLevels = [];
+    private int _lastNumbered;
+
+    /// <summary>Nivel de una lista con la numeración de LaTeX o la de las opciones (<c>label=(\alph*)</c>, <c>start=3</c>, <c>[a)]</c>).</summary>
+    private static ListLevel ListLevelOf(string environment, bool numbered, string options, int level)
+    {
+        var indent = 25d * (level + 1);
+        if (!numbered)
+        {
+            string[] bullets = ["•", "–", "∗", "·"];
+            return new ListLevel(NumberFormat.Bullet, bullets[Math.Min(level, 3)]) { LeftIndent = indent, FirstLineIndent = -15 };
+        }
+
+        (NumberFormat Format, string Before, string After)[] defaults =
+            [(NumberFormat.Arabic, "", "."), (NumberFormat.LowerLetter, "(", ")"), (NumberFormat.LowerRoman, "", "."), (NumberFormat.UpperLetter, "", ".")];
+        var (format, before, after) = environment == "thebibliography" ? (NumberFormat.Arabic, "[", "]") : defaults[Math.Min(level, 3)];
+        var start = 1;
+        var label = string.Empty;
+        foreach (var option in SplitOptions(options))
+        {
+            if (option.Key == "start" && int.TryParse(option.Value, out var first))
+            {
+                start = first;
+            }
+            else if (option.Key is "label" or "label*")
+            {
+                label = option.Value;
+            }
+            else if (option.Value.Length == 0 && option.Key.IndexOfAny(['1', 'a', 'A', 'i', 'I']) is >= 0 and var at && option.Key.Length <= 4)
+            {
+                // Forma corta del paquete enumerate: [a)], [(i)].
+                format = option.Key[at] switch { 'a' => NumberFormat.LowerLetter, 'A' => NumberFormat.UpperLetter, 'i' => NumberFormat.LowerRoman, 'I' => NumberFormat.UpperRoman, _ => NumberFormat.Arabic };
+                (before, after) = (option.Key[..at], option.Key[(at + 1)..]);
+            }
+        }
+
+        foreach (var (command, value) in (ReadOnlySpan<(string, NumberFormat)>)
+            [("\\arabic*", NumberFormat.Arabic), ("\\alph*", NumberFormat.LowerLetter), ("\\Alph*", NumberFormat.UpperLetter), ("\\roman*", NumberFormat.LowerRoman), ("\\Roman*", NumberFormat.UpperRoman)])
+        {
+            if (label.IndexOf(command, StringComparison.Ordinal) is >= 0 and var at)
+            {
+                format = value;
+                var (left, right) = (label[..at], label[(at + command.Length)..]);
+                (before, after) = (LatexLexer.PlainText(left, 0, left.Length), LatexLexer.PlainText(right, 0, right.Length));
+                break;
+            }
+        }
+
+        return new ListLevel(format, $"{before}%{level + 1}{after}", start) { LeftIndent = indent, FirstLineIndent = -18 };
+    }
+
+    /// <summary>Opciones <c>clave=valor</c> separadas por comas; un valor puede ir entre llaves.</summary>
+    internal static List<(string Key, string Value)> SplitOptions(string options)
+    {
+        var result = new List<(string, string)>();
+        var start = 0;
+        for (var i = 0; i <= options.Length; i++)
+        {
+            if (i < options.Length && options[i] == '{' && LatexLexer.CloseBrace(options, i, options.Length) is > 0 and var close)
+            {
+                i = close;
+                continue;
+            }
+
+            if (i < options.Length && options[i] != ',')
+            {
+                continue;
+            }
+
+            var option = options[start..i].Trim();
+            start = i + 1;
+            if (option.Length == 0)
+            {
+                continue;
+            }
+
+            var equals = option.IndexOf('=', StringComparison.Ordinal);
+            var value = equals < 0 ? string.Empty : option[(equals + 1)..].Trim();
+            if (value is ['{', .., '}'])
+            {
+                value = value[1..^1];
+            }
+
+            result.Add((equals < 0 ? option : option[..equals].Trim(), value));
+        }
+
+        return result;
+    }
+}
