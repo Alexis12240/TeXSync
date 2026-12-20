@@ -29,8 +29,8 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Función | Estado | Nota |
 | --- | --- | --- |
 | Escribir, borrar, seleccionar, deshacer y rehacer | ✅ | |
-| Cortar, copiar y pegar con formato | ✅ | Dentro de TeXSync viajan estilos, listas, tablas, imágenes y ecuaciones (también entre ventanas); Pegar solo texto en el menú contextual. Aún no viajan las formas y cuadros de texto, ni varias celdas de una tabla seleccionadas como bloque. |
-| Pegar con formato desde Word o la web, y copiar hacia ellos | 🟡 | Por HTML, con un lector propio: párrafos, títulos, listas (también las de Word), negrita, cursiva, subrayado, fuente, tamaño, color, tablas con celdas combinadas e imágenes incrustadas o locales. Falta RTF (lo que solo ofrece RTF se pega como texto) y las imágenes enlazadas de la red. |
+| Cortar, copiar y pegar con formato | ✅ | Dentro de TeXSync viajan estilos, listas, tablas, imágenes, ecuaciones, formas, cuadros de texto y grupos (también entre ventanas y entre archivos); Pegar solo texto en el menú contextual. Varias celdas seleccionadas se copian como bloque: dentro de otra tabla sobrescriben sus celdas desde la del cursor (añadiendo filas si hacen falta) y fuera entran como tabla nueva; Suprimir las vacía sin quitarlas. |
+| Pegar con formato desde Word o la web, y copiar hacia ellos | ✅ | Por HTML y, si un programa no lo da, por RTF (WordPad, Outlook), con lectores propios: párrafos, títulos, listas (también las de Word y WordPad), negrita, cursiva, subrayado, fuente, tamaño, color, alineación, sangrías, tablas con celdas combinadas e imágenes incrustadas o locales. Hacia otros programas se copia como HTML. No se traen las imágenes enlazadas de la red ni las formas del RTF. |
 | Arrastrar texto seleccionado | ⬜ | |
 | Menú contextual (clic derecho) | ✅ | Cortar, copiar, pegar, pegar solo texto, Párrafo y, en una tabla, insertar, eliminar, combinar, dividir y seleccionar. Sobre la selección no la pierde. «Fuente...» espera al cuadro Fuente. |
 | Doble clic para seleccionar una palabra y triple clic para un párrafo | ✅ | Arrastrar después crece de palabra en palabra o de párrafo en párrafo. |
@@ -90,7 +90,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 ## Orden propuesto
 
 1. ~~Documento nuevo en blanco~~ (hecho).
-2. ~~Menú contextual, pegar con formato y selección con doble y triple clic~~ (hecho; falta pegar RTF).
+2. ~~Menú contextual, pegar con formato y selección con doble y triple clic~~ (hecho).
 3. Ortografía y autocorrección.
 4. Color de fuente, resaltado, tachado, subíndice, superíndice, copiar formato y borrar formato.
 5. Exportar a PDF e imprimir.

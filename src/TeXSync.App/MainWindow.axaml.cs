@@ -9,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using TeXSync.Formats.Docx;
 using TeXSync.Formats.Html;
+using TeXSync.Formats.Rtf;
 using TeXSync.Model;
 
 namespace TeXSync.App;
@@ -102,6 +103,7 @@ public sealed partial class MainWindow : Window
         // Copiar y pegar con formato hacia y desde otros programas: el HTML del portapapeles.
         Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows());
         Pages.ReadHtml = HtmlClipboard.Read;
+        Pages.ReadRtf = RtfClipboard.Read;
         foreach (var theme in AppTheme.All)
         {
             ThemeButtons.Children.Add(ThemeButton(theme));

@@ -405,6 +405,13 @@ public sealed class DocumentView : UserControl
     /// <summary>Lee el HTML del portapapeles del sistema como un trozo con formato; <c>null</c> si no se entiende.</summary>
     public Func<string, Clipping?>? ReadHtml { get; set; }
 
+    /// <summary>RTF del portapapeles del sistema: lo que ofrecen los programas que no dan HTML (WordPad, Outlook...).</summary>
+    private static readonly DataFormat<byte[]> RtfFormat = DataFormat.CreateBytesPlatformFormat(
+        OperatingSystem.IsWindows() ? "Rich Text Format" : OperatingSystem.IsMacOS() ? "public.rtf" : "text/rtf");
+
+    /// <summary>Lee el RTF del portapapeles del sistema como un trozo con formato; <c>null</c> si no se entiende.</summary>
+    public Func<byte[], Clipping?>? ReadRtf { get; set; }
+
     /// <summary>
     /// Copia la selección al portapapeles: como texto, con todo su formato para pegarla en TeXSync y, si la app sabe
     /// escribirlo, como HTML para pegarla con formato en otros programas.
@@ -441,7 +448,7 @@ public sealed class DocumentView : UserControl
     }
 
     /// <summary>
-    /// Pega en el cursor (sustituye la selección): con formato lo copiado en TeXSync o el HTML de otro programa; si no
+    /// Pega en el cursor (sustituye la selección): con formato lo copiado en TeXSync o el HTML o RTF de otro programa; si no
     /// hay, o con <paramref name="textOnly"/> (Pegar solo texto), el texto con el formato del cursor.
     /// </summary>
     public async Task PasteAsync(bool textOnly = false)
@@ -463,7 +470,7 @@ public sealed class DocumentView : UserControl
         }
     }
 
-    /// <summary>Trozo con formato del portapapeles: el propio de TeXSync o, si no, el que la app lea de su HTML.</summary>
+    /// <summary>Trozo con formato del portapapeles: el propio de TeXSync o, si no, el que la app lea de su HTML o su RTF.</summary>
     private async Task<Clipping?> ClippingAsync(IClipboard clipboard)
     {
         if (await clipboard.TryGetInProcessDataAsync() is { } own && own.Contains(ClippingFormat))
@@ -471,15 +478,19 @@ public sealed class DocumentView : UserControl
             return await own.TryGetValueAsync(ClippingFormat);
         }
 
-        if (ReadHtml is not { } read)
+        using var data = await clipboard.TryGetDataAsync();
+        if (data is null)
         {
             return null;
         }
 
-        using var data = await clipboard.TryGetDataAsync();
-        return data is not null && data.Contains(HtmlFormat) && await data.TryGetValueAsync(HtmlFormat) is { Length: > 0 } bytes
-            ? read(System.Text.Encoding.UTF8.GetString(bytes))
-            : null;
+        if (ReadHtml is { } html && data.Contains(HtmlFormat) && await data.TryGetValueAsync(HtmlFormat) is { Length: > 0 } page
+            && html(System.Text.Encoding.UTF8.GetString(page)) is { } fromHtml)
+        {
+            return fromHtml;
+        }
+
+        return ReadRtf is { } rtf && data.Contains(RtfFormat) && await data.TryGetValueAsync(RtfFormat) is { Length: > 0 } bytes ? rtf(bytes) : null;
     }
 
     /// <summary>Activa o desactiva un formato en la selección.</summary>

@@ -73,7 +73,7 @@ internal sealed partial class HtmlReader(string html)
             EndTable();
         }
 
-        var styles = StyleSheet.Empty with { Paragraphs = HeadingStyles(), Lists = _definitions };
+        var styles = StyleSheet.Empty with { Paragraphs = StyleSheet.Headings, Lists = _definitions };
         return new Clipping([.. _body]) { Styles = styles, Resources = _resources };
     }
 
@@ -693,30 +693,6 @@ internal sealed partial class HtmlReader(string html)
         "left" or "start" => ParagraphAlignment.Left,
         _ => null,
     };
-
-    /// <summary>Estilos de título que usa el HTML (h1 a h6, Title, Subtitle), por si el documento no los tiene.</summary>
-    private static ImmutableDictionary<string, ParagraphStyle> HeadingStyles()
-    {
-        double[] sizes = [16, 13, 12, 11, 11, 11];
-        var styles = ImmutableDictionary.CreateBuilder<string, ParagraphStyle>();
-        for (var level = 1; level <= 6; level++)
-        {
-            styles[$"Heading{level}"] = ParagraphStyle.Default with
-            {
-                Id = $"Heading{level}",
-                Name = $"heading {level}",
-                FontSize = sizes[level - 1],
-                Bold = level > 2,
-                Color = "2F5496",
-                HeadingLevel = level,
-                SpaceBefore = level == 1 ? 12 : 2,
-            };
-        }
-
-        styles["Title"] = ParagraphStyle.Default with { Id = "Title", Name = "Title", FontSize = 28 };
-        styles["Subtitle"] = ParagraphStyle.Default with { Id = "Subtitle", Name = "Subtitle", FontSize = 11, Color = "5A5A5A" };
-        return styles.ToImmutable();
-    }
 
     /// <summary>Atributos de una etiqueta, en minúsculas y ya decodificados.</summary>
     private static Dictionary<string, string> Attributes(string body)

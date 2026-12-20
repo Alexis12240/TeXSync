@@ -105,6 +105,35 @@ public sealed record StyleSheet(
     public static StyleSheet Empty { get; } = new(
         ImmutableDictionary<string, ParagraphStyle>.Empty, ImmutableDictionary<string, BorderSet>.Empty, ParagraphStyle.Default);
 
+    /// <summary>
+    /// Títulos 1 a 6, Título y Subtítulo como los de Word: los estilos de lo que llega con títulos pero sin hoja de
+    /// estilos (HTML, RTF). Al pegar, se usan los del documento si los tiene.
+    /// </summary>
+    public static ImmutableDictionary<string, ParagraphStyle> Headings { get; } = CreateHeadings();
+
+    private static ImmutableDictionary<string, ParagraphStyle> CreateHeadings()
+    {
+        double[] sizes = [16, 13, 12, 11, 11, 11];
+        var styles = ImmutableDictionary.CreateBuilder<string, ParagraphStyle>();
+        for (var level = 1; level <= 6; level++)
+        {
+            styles[$"Heading{level}"] = ParagraphStyle.Default with
+            {
+                Id = $"Heading{level}",
+                Name = $"heading {level}",
+                FontSize = sizes[level - 1],
+                Bold = level > 2,
+                Color = "2F5496",
+                HeadingLevel = level,
+                SpaceBefore = level == 1 ? 12 : 2,
+            };
+        }
+
+        styles["Title"] = ParagraphStyle.Default with { Id = "Title", Name = "Title", FontSize = 28 };
+        styles["Subtitle"] = ParagraphStyle.Default with { Id = "Subtitle", Name = "Subtitle", FontSize = 11, Color = "5A5A5A" };
+        return styles.ToImmutable();
+    }
+
     /// <summary>Estilo efectivo de un párrafo: el suyo o, si no existe, el estilo por defecto.</summary>
     public ParagraphStyle Resolve(string? styleId) =>
         styleId is not null && Paragraphs.TryGetValue(styleId, out var style) ? style : DefaultParagraph;
