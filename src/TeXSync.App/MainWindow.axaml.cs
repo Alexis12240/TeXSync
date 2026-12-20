@@ -29,9 +29,6 @@ public sealed partial class MainWindow : Window
     /// <summary>Archivo abierto, para guardar en él con Ctrl+S; <c>null</c> si aún no tiene uno.</summary>
     private string? _path;
 
-    /// <summary>Verdadero si el documento mostrado es uno nuevo en blanco, nunca guardado.</summary>
-    private bool _blank;
-
     /// <summary>Palabras del documento; se cuentan al cambiar el texto, no al mover el cursor.</summary>
     private int _words;
 
@@ -312,7 +309,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// Documento nuevo en blanco (Ctrl+N), con la página de la región del sistema (Carta o A4). Como en Word, se abre
-    /// en otra ventana, salvo que esta aún no tenga un documento o tenga uno nuevo sin tocar.
+    /// en otra ventana, un poco desplazada para que se vea encima de esta; solo ocupa esta si aún no tiene documento.
     /// </summary>
     public void New()
     {
@@ -320,17 +317,22 @@ public sealed partial class MainWindow : Window
         var language = System.Globalization.CultureInfo.CurrentCulture.Name is { Length: > 0 } name ? name : "es-ES";
         var document = DocxFile.New(PageSetup.ForRegion(region), language);
         var title = $"Documento{++_newDocuments}";
-        if (Pages.Document is null || (_path is null && _blank && ReferenceEquals(Pages.Document, _saved)))
+        if (Pages.Document is null)
         {
             Show(document, null, title);
-            _blank = true;
             return;
         }
 
-        var window = new MainWindow();
+        var window = new MainWindow
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Position = Position + new PixelPoint(32, 32),
+            Width = Width,
+            Height = Height,
+        };
         window.Show(document, null, title);
-        window._blank = true;
         window.Show();
+        window.Activate();
     }
 
     private async void OnOpen(object? sender, RoutedEventArgs e)
@@ -441,7 +443,6 @@ public sealed partial class MainWindow : Window
     private void MarkSaved(Document document)
     {
         _saved = document;
-        _blank = false;
         ShowStatus();
         Status.Text = $"Guardado: {_name}";
     }
@@ -472,7 +473,6 @@ public sealed partial class MainWindow : Window
     private void Show(Document document, string? path, string? name = null)
     {
         _path = path;
-        _blank = false;
         _name = name ?? Path.GetFileName(path) ?? "Documento";
         _saved = document;
         Pages.Document = document;
