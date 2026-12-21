@@ -74,6 +74,18 @@ public sealed class FieldCode
         return at >= 0 && at + 1 < _parts.Count ? _parts[at + 1] : null;
     }
 
+    /// <summary>Lo que sigue a cada <c>\x</c>, en orden: las claves de una cita con varias obras (<c>\m</c>).</summary>
+    public IEnumerable<string> Values(char option)
+    {
+        for (var i = 0; i + 1 < _parts.Count; i++)
+        {
+            if (_parts[i].Length == 2 && _parts[i][0] == '\\' && char.ToLowerInvariant(_parts[i][1]) == option)
+            {
+                yield return _parts[i + 1];
+            }
+        }
+    }
+
     /// <summary>Lo cita por el número de su párrafo (título o elemento de lista), no por su texto.</summary>
     public bool ByNumber => Has('r') || Has('n') || Has('w');
 }

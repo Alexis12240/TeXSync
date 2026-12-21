@@ -7,7 +7,7 @@ namespace TeXSync.Model;
 /// Calcula los campos del documento, como LaTeX al compilar: números de figuras, tablas y ecuaciones, referencias a
 /// ellos y el índice.
 /// </summary>
-public static class Fields
+public static partial class Fields
 {
     /// <summary>Estilo del título de un índice, que no es una de sus entradas.</summary>
     public const string ContentsHeading = "TOCHeading";

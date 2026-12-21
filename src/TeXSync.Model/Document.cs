@@ -39,6 +39,12 @@ public sealed record Document(ImmutableArray<Block> Blocks, object? Source = nul
     /// </summary>
     public bool LiveFields { get; init; }
 
+    /// <summary>Obras que se citan: la fuente de las citas y de la bibliografía (<see cref="Citations"/>).</summary>
+    public ImmutableArray<Work> Works { get; init; } = [];
+
+    /// <summary>Estilo de las citas y de la bibliografía, que se cambia sin tocar las citas.</summary>
+    public CitationStyle CitationStyle { get; init; }
+
     /// <summary>Estilos ya resueltos (herencia incluida). Solo lectura: sirven para mostrar el documento.</summary>
     public StyleSheet Styles { get; init; } = StyleSheet.Empty;
 

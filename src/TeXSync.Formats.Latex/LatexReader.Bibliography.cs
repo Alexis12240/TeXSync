@@ -121,6 +121,49 @@ internal sealed class BibEntry(string kind, string key)
 
     public string SortKey => string.Concat(Names(this["author"] ?? this["editor"] ?? this["title"] ?? Key).Select(n => n.Last + " " + n.First + " ")) + (this["year"] ?? this["date"]);
 
+    /// <summary>Campos que pasan a propiedades de la obra; los demás van a <see cref="Work.Extra"/>.</summary>
+    private static readonly HashSet<string> Modeled = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "author", "editor", "title", "journal", "journaltitle", "booktitle", "school", "institution", "howpublished", "year", "date",
+        "volume", "number", "issue", "pages", "edition", "publisher", "address", "location", "doi", "url", "urldate",
+    };
+
+    /// <summary>La entrada como obra del modelo.</summary>
+    public Work ToWork()
+    {
+        string? Text(string field) => this[field] is { } value ? BibFile.Plain(value) : null;
+        ImmutableArray<PersonName> People(string field) => this[field] is { } list
+            ? [.. list.Split(" and ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Select(n => n == "others" ? new PersonName("et al.") : n.StartsWith('{') && n.EndsWith('}') ? new PersonName(BibFile.Plain(n)) : PersonName.Parse(BibFile.Plain(n)))]
+            : [];
+
+        var type = BibFile.TypeOf(kind);
+        var extra = _fields.Where(f => !Modeled.Contains(f.Key)).ToImmutableDictionary(f => f.Key.ToLowerInvariant(), f => f.Value);
+        if (BibFile.TypeOf(kind) is var standard && kind != (standard switch { WorkType.Article => "article", WorkType.Book => "book", WorkType.Chapter => "incollection", WorkType.Conference => "inproceedings", WorkType.Thesis => "phdthesis", WorkType.Report => "techreport", WorkType.Web => "online", _ => "misc" }))
+        {
+            extra = extra.SetItem(BibFile.KindField, kind);
+        }
+
+        return new Work(Key, type)
+        {
+            Authors = People("author"),
+            Editors = People("editor"),
+            Title = Text("title"),
+            Container = Text("journal") ?? Text("journaltitle") ?? Text("booktitle") ?? Text("school") ?? Text("institution") ?? Text("howpublished"),
+            Year = Text("year") ?? BibFile.Year(Text("date")),
+            Volume = Text("volume"),
+            Issue = Text("number") ?? Text("issue"),
+            Pages = Text("pages")?.Replace("--", "–", StringComparison.Ordinal),
+            Edition = Text("edition"),
+            Publisher = Text("publisher"),
+            Place = Text("address") ?? Text("location"),
+            Doi = this["doi"],
+            Url = this["url"],
+            Accessed = this["urldate"],
+            Extra = extra,
+        };
+    }
+
     /// <summary>Lee las entradas de una base de datos; lo que no es una entrada (<c>@comment</c>, texto suelto) se salta.</summary>
     public static void Read(string bib, Dictionary<string, BibEntry> entries)
     {
