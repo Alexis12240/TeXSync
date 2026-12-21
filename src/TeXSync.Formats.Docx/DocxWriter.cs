@@ -1433,7 +1433,38 @@ internal sealed partial class DocxWriter
             Set<W.SectionProperties>(sectPr, "lnNumType", after.LineNumbers is { } n ? LineNumberElement(n) : null);
         }
 
+        if (!Equals(before.Columns, after.Columns))
+        {
+            Set<W.SectionProperties>(sectPr, "cols", after.Columns is { } columns ? ColumnsElement(columns) : null);
+        }
+
         return sectPr;
+    }
+
+    private static XElement ColumnsElement(TextColumns columns)
+    {
+        var element = new XElement(Ns + "cols", new XAttribute(Ns + "space", Measures.ToTwips(columns.Spacing)));
+        if (columns.Widths.IsEmpty)
+        {
+            element.SetAttributeValue(Ns + "num", columns.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        if (columns.Separator)
+        {
+            element.SetAttributeValue(Ns + "sep", "1");
+        }
+
+        if (!columns.Widths.IsEmpty)
+        {
+            element.SetAttributeValue(Ns + "num", columns.Widths.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            element.SetAttributeValue(Ns + "equalWidth", "0");
+            foreach (var (width, space) in columns.Widths)
+            {
+                element.Add(new XElement(Ns + "col", new XAttribute(Ns + "w", Measures.ToTwips(width)), new XAttribute(Ns + "space", Measures.ToTwips(space))));
+            }
+        }
+
+        return element;
     }
 
     private static XElement LineNumberElement(LineNumbering numbering)

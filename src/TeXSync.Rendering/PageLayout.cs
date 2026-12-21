@@ -168,6 +168,20 @@ internal sealed class PageLayout
     public static ImmutableArray<LaidOutPage> Paginate(Document document, LayoutCache? cache = null) =>
         new PageLayout(document, cache ?? new LayoutCache()).Run();
 
+    /// <summary>Dónde empieza una columna dentro del ancho del texto, y su ancho: iguales o los que dé la sección.</summary>
+    private static (double X, double Width) ColumnSpan(TextColumns columns, double width, int column)
+    {
+        if (!columns.Widths.IsEmpty)
+        {
+            var x = columns.Widths.Take(column).Sum(c => Units.Dip(c.Width) + Units.Dip(c.Space));
+            return (x, Units.Dip(columns.Widths[Math.Min(column, columns.Widths.Length - 1)].Width));
+        }
+
+        var gap = Units.Dip(columns.Spacing);
+        var each = Math.Max(24, (width - (gap * (columns.Count - 1))) / columns.Count);
+        return (column * (each + gap), each);
+    }
+
     /// <summary>Página, encabezados (ya heredados) y comienzo de una sección.</summary>
     private sealed record SectionLayout(PageSetup Page, HeaderSet Headers, SectionStart Start, int? Paragraph);
 
@@ -195,6 +209,43 @@ internal sealed class PageLayout
         var y = 0d;
         var empty = true;
         var breakPending = false;
+
+        // La línea anterior acabó en un salto de columna: lo que sigue va en la columna siguiente (o en otra página).
+        var columnPending = false;
+
+        // Columnas de la sección: en cuál se escribe, dónde empiezan (arriba de la página o tras una sección continua) y
+        // hasta dónde llegó el texto en cualquiera de ellas.
+        var column = 0;
+        var columnTop = 0d;
+        var lowest = 0d;
+        Rect Area()
+        {
+            var content = sheet.Content;
+            if (sections[section].Page.Columns is not { } columns)
+            {
+                return content;
+            }
+
+            var (x, width) = ColumnSpan(columns, content.Width, column);
+            return new Rect(content.X + x, content.Y, width, content.Height);
+        }
+
+        // La línea entre columnas, si la sección la pide, a lo alto de lo escrito.
+        void Separators()
+        {
+            if (sections[section].Page.Columns is { Separator: true } columns && lowest > columnTop + 0.01)
+            {
+                for (var c = 1; c < columns.Count; c++)
+                {
+                    var (left, width) = ColumnSpan(columns, sheet.Content.Width, c - 1);
+                    var (right, _) = ColumnSpan(columns, sheet.Content.Width, c);
+                    var x = sheet.Content.X + ((left + width + right) / 2);
+                    items.Add(new LinePrimitive(new Point(x, columnTop), new Point(x, lowest), new Border(BorderStyle.Solid, 0.5)));
+                }
+            }
+
+            columnTop = lowest;
+        }
 
         // El último trozo colocado iba con este: su grupo ya se comprobó al empezar.
         var kept = false;
@@ -225,12 +276,16 @@ internal sealed class PageLayout
             y = sheet.Content.Top;
             empty = true;
             breakPending = false;
+            column = 0;
+            columnTop = lowest = sheet.Content.Top;
+            columnPending = false;
             RestartNumbers(LineNumberRestart.NewPage);
             reserved = notes.Count > 0 ? Math.Min(NotesHeight(notes), sheet.Content.Height * 0.8) : 0;
         }
 
         void Finish()
         {
+            Separators();
             if (notes.Count > 0)
             {
                 notes = PlaceNotes(items, notes, sheet.Content, NotesTop());
@@ -246,7 +301,7 @@ internal sealed class PageLayout
         {
             ReadOnlySpan<int> path = [index];
             var block = _document.Blocks[index];
-            var (page, content) = (sheet.Page, sheet.Content);
+            var (page, content) = (sheet.Page, Area());
             IReadOnlyList<Chunk> chunks;
             if (block is Paragraph paragraph && (exclusions.Exists(e => e.Box.Bottom + WrapDistance > y)
                 || paragraph.Inlines.Any(i => PlacementOf(i) is { } f && Wraps(f.Wrap))))
@@ -293,10 +348,21 @@ internal sealed class PageLayout
                 // Las notas a las que llama van en la misma página y le quitan sitio.
                 var called = _notes.Count > 0 ? NotesOf(chunk, content.Width, endnotes) : [];
                 var total = called.Count > 0 ? NotesHeight([.. notes, .. called]) : reserved;
-                if (!empty && (breakPending || y + need > sheet.Content.Bottom - Math.Max(total, reserved) + 0.01))
+                if (!empty && (breakPending || columnPending || y + need > sheet.Content.Bottom - Math.Max(total, reserved) + 0.01))
                 {
-                    Finish();
-                    Start();
+                    columnPending = false;
+                    if (!breakPending && column + 1 < (sections[section].Page.Columns?.Count ?? 1))
+                    {
+                        // Sigue en la columna siguiente, desde arriba.
+                        column++;
+                        y = columnTop;
+                        empty = true;
+                    }
+                    else
+                    {
+                        Finish();
+                        Start();
+                    }
                 }
 
                 if (called.Count > 0)
@@ -305,7 +371,7 @@ internal sealed class PageLayout
                     reserved = Math.Max(reserved, Math.Min(NotesHeight(notes), Math.Max(sheet.Content.Bottom - y - chunk.Height, 0)));
                 }
 
-                var offset = new Vector(sheet.Content.X, y);
+                var offset = new Vector(Area().X, y);
                 foreach (var item in chunk.Items)
                 {
                     items.Add(item.Place(offset, path));
@@ -329,19 +395,25 @@ internal sealed class PageLayout
                 }
 
                 y += chunk.Height;
+                lowest = Math.Max(lowest, y);
                 empty = false;
                 breakPending = chunk.BreakAfter;
+                columnPending = chunk.ColumnBreakAfter;
                 kept = chunk.KeepWithNext;
             }
 
             // Fin de sección: la siguiente empieza en una página nueva (par o impar si lo pide) o sigue en esta.
             if (block is Paragraph { Section: not null } && index < _document.Blocks.Length - 1)
             {
+                Separators();
                 section++;
                 RestartNumbers(LineNumberRestart.NewSection);
                 var next = sections[section];
                 if (next.Start == SectionStart.Continuous)
                 {
+                    // La sección sigue en la misma página, debajo de lo más bajo que llegó la anterior.
+                    column = 0;
+                    y = columnTop = lowest;
                     continue;
                 }
 
@@ -773,6 +845,9 @@ internal sealed class PageLayout
     internal sealed record Chunk(
         double Height, ImmutableArray<Primitive> Items, ImmutableArray<Floating> Floating, bool IsGap = false, bool BreakAfter = false, bool KeepWithNext = false)
     {
+        /// <summary>La línea termina en un salto de columna: lo que sigue va en la columna siguiente.</summary>
+        public bool ColumnBreakAfter { get; init; }
+
         /// <summary>Nota cuyo texto es este trozo, para editarla en la página.</summary>
         public Note? Note { get; init; }
 
@@ -1323,6 +1398,8 @@ internal sealed class PageLayout
 
         private readonly StringBuilder _text = new();
         private readonly List<int> _pageBreaks = [];
+
+        private readonly List<int> _columnBreaks = [];
         private readonly List<ValueSpan<TextRunProperties>> _spans = [];
         private readonly List<InlineObject> _objects = [];
 
@@ -1574,6 +1651,10 @@ internal sealed class PageLayout
                 {
                     _pageBreaks.Add(_text.Length + i);
                 }
+                else if (text[i] == '\v')
+                {
+                    _columnBreaks.Add(_text.Length + i);
+                }
             }
 
             // Los saltos de página y de columna cortan la línea; la paginación se encarga del resto.
@@ -1685,6 +1766,7 @@ internal sealed class PageLayout
             var start = offset + line.FirstTextSourceIndex;
             var end = start + (length ?? line.Length);
             var breakAfter = _pageBreaks.Exists(b => b >= start && b < end);
+            var columnAfter = _columnBreaks.Exists(b => b >= start && b < end);
             var items = ImmutableArray.CreateBuilder<Primitive>();
             items.Add(new TextPrimitive(line, new Point(left, 0), offset, width, objects) { Indent = left, Extra = line.Length - (end - start) });
             foreach (var item in _objects)
@@ -1719,7 +1801,7 @@ internal sealed class PageLayout
             }
 
             var (height, top) = Spread(line.Height);
-            chunks.Add(new Chunk(height, top > 0 ? [.. items.Select(i => i.Offset(new Vector(0, top)))] : items.ToImmutable(), [], BreakAfter: breakAfter));
+            chunks.Add(new Chunk(height, top > 0 ? [.. items.Select(i => i.Offset(new Vector(0, top)))] : items.ToImmutable(), [], BreakAfter: breakAfter) { ColumnBreakAfter = columnAfter });
         }
 
         /// <summary>

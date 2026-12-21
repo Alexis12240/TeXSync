@@ -70,6 +70,14 @@ public sealed partial class MainWindow
         };
         HyphenationButton.Flyout = hyphenation;
 
+        ColumnsButton.Flyout = Menu(
+            Item("", "Una", null, () => Pages.SetPage(p => p with { Columns = null })),
+            Item("", "Dos", null, () => Pages.SetPage(p => p with { Columns = new TextColumns(2, TextColumns.DefaultSpacing) })),
+            Item("", "Tres", null, () => Pages.SetPage(p => p with { Columns = new TextColumns(3, TextColumns.DefaultSpacing) })),
+            Item("", "Izquierda", "Dos columnas, la de la izquierda más estrecha.", () => Pages.SetPage(p => p with { Columns = Uneven(p, narrowFirst: true) })),
+            Item("", "Derecha", "Dos columnas, la de la derecha más estrecha.", () => Pages.SetPage(p => p with { Columns = Uneven(p, narrowFirst: false) })),
+            Item(null, "Línea entre columnas", "Una línea vertical entre las columnas de la sección.", () => Pages.SetPage(p => p with { Columns = p.Columns is { } c ? c with { Separator = !c.Separator } : null })));
+
         LineNumbersButton.Flyout = Menu(
             Item(null, "Ninguno", null, () => Pages.SetPage(p => p with { LineNumbers = null })),
             Item(null, "Continuo", null, () => NumberLines(LineNumberRestart.Continuous)),
@@ -113,6 +121,18 @@ public sealed partial class MainWindow
         Pages.SetPage(p => p with { LineNumbers = (p.LineNumbers ?? new LineNumbering()) with { Restart = restart } });
 
     /// <summary>Salto de columna: con una sola columna, el texto sigue en la línea siguiente, como en Word.</summary>
+    /// <summary>Dos columnas desiguales, como las de Word: la estrecha ocupa un tercio del ancho del texto.</summary>
+    private static TextColumns Uneven(PageSetup page, bool narrowFirst)
+    {
+        var text = page.Width - page.Margins.Left - page.Margins.Right - page.Margins.Gutter - TextColumns.DefaultSpacing;
+        var narrow = text * (1d / 3);
+        var wide = text - narrow;
+        return new TextColumns(2, TextColumns.DefaultSpacing)
+        {
+            Widths = narrowFirst ? [(narrow, TextColumns.DefaultSpacing), (wide, Length.Zero)] : [(wide, TextColumns.DefaultSpacing), (narrow, Length.Zero)],
+        };
+    }
+
     private void ColumnBreak() => Pages.TypeText("\v");
 
     private static string Cm(double inches) => (inches * 2.54).ToString("0.##", CultureInfo.CurrentCulture) + " cm";

@@ -18,7 +18,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Ecuaciones | ✅ | Se escriben en LaTeX. |
 | Tablas (vista) | ✅ | Estilos, bordes, sombreado, celdas combinadas y alineación vertical. |
 | Encabezados y pies | ✅ | Se ven con números de página y se editan en la página (ver Insertar). |
-| Columnas de texto | ⬜ | Se ven en una sola columna. |
+| Columnas de texto | ✅ | Disposición › Columnas: una, dos, tres, izquierda y derecha, y línea entre columnas. El texto llena una columna y sigue en la siguiente; el salto de columna funciona. Se leen y se guardan en Word (w:cols, también de anchos distintos). Faltan equilibrar las columnas antes de un salto de sección continuo, un cuadro para medidas a mano y pasarlas a LaTeX. |
 | Notas al pie y notas finales | ✅ | Se ven numeradas, con su texto al pie o al final, y ese texto se edita en la página: un clic en él entra en la nota y uno fuera vuelve al cuerpo. En Word, una nota editada se reescribe en su sitio y las demás quedan igual byte a byte. Falta elegir el formato del número. |
 | Comentarios | ✅ | Se ven: el tramo comentado resaltado y, en el margen, un globo con las iniciales del autor; al pasar el ratón, el autor, la fecha y el texto. Un clic en el globo abre el comentario para cambiarlo o eliminarlo; Revisar › Anterior y Siguiente los recorren. En Word, uno editado se reescribe en su sitio y los demás quedan igual byte a byte. Faltan respuestas, resolverlos, un panel lateral de globos e imprimirlos. |
 | Control de cambios | 🟡 | Se ven; falta aceptar, rechazar y registrar los cambios nuevos. |

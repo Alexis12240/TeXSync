@@ -500,7 +500,7 @@
                     <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
-                <Button x:Name="ColumnsButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Columnas (todavía no disponible)">
+                <Button x:Name="ColumnsButton" Classes="ribbon large" ToolTip.Tip="Columnas: divide el texto de la sección en dos o más columnas">
                   <StackPanel>
                     <TextBlock Classes="bigIcon" Text="&#xe8ec;" />
                     <TextBlock Classes="label" Text="Columnas" />

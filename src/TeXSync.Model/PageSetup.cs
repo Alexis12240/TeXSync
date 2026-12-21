@@ -31,6 +31,26 @@ public enum LineNumberRestart
 /// <param name="Distance">Distancia del número al texto; <c>null</c> = automática (0,25 in).</param>
 public sealed record LineNumbering(int CountBy = 1, int Start = 1, LineNumberRestart Restart = LineNumberRestart.NewPage, Length? Distance = null);
 
+/// <summary>
+/// Columnas de texto de una sección, como Disposición › Columnas de Word: el texto llena una antes de pasar a la
+/// siguiente.
+/// </summary>
+/// <param name="Count">Número de columnas, de 2 en adelante.</param>
+/// <param name="Spacing">Espacio entre columnas.</param>
+/// <param name="Separator">Línea entre columnas.</param>
+public sealed record TextColumns(int Count, Length Spacing, bool Separator = false)
+{
+    /// <summary>Ancho y espacio posterior de cada columna cuando no son iguales; vacío si lo son.</summary>
+    public System.Collections.Immutable.ImmutableArray<(Length Width, Length Space)> Widths { get; init; } = [];
+
+    /// <summary>El espacio entre columnas que pone Word: 0,5 in.</summary>
+    public static Length DefaultSpacing => Length.FromInches(0.5);
+
+    public bool Equals(TextColumns? other) => other is not null && Count == other.Count && Spacing == other.Spacing && Separator == other.Separator && Widths.SequenceEqual(other.Widths);
+
+    public override int GetHashCode() => HashCode.Combine(Count, Spacing, Separator, Widths.Length);
+}
+
 /// <summary>Configuración de la página del documento (la de su última sección).</summary>
 public sealed record PageSetup(Length Width, Length Height, PageOrientation Orientation, PageMargins Margins) : Node
 {
@@ -39,6 +59,9 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
 
     /// <summary>Números de línea de la sección; <c>null</c> si no tiene.</summary>
     public LineNumbering? LineNumbers { get; init; }
+
+    /// <summary>Columnas de texto de la sección; <c>null</c> si tiene una sola.</summary>
+    public TextColumns? Columns { get; init; }
 
     /// <summary>Carta (8,5 × 11 in) con márgenes de 1 in: lo que usa Word si el archivo no dice nada.</summary>
     public static PageSetup Default { get; } = new(
@@ -112,6 +135,15 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
             if (LineNumbers is { } n)
             {
                 hash = hash.Add("lnNum").Add((ulong)n.CountBy).Add((ulong)n.Start).Add((ulong)n.Restart).Add((ulong)(n.Distance?.Emu ?? -1));
+            }
+
+            if (Columns is { } c)
+            {
+                hash = hash.Add("cols").Add((ulong)c.Count).Add((ulong)c.Spacing.Emu).Add(c.Separator ? 1UL : 0UL);
+                foreach (var (width, space) in c.Widths)
+                {
+                    hash = hash.Add((ulong)width.Emu).Add((ulong)space.Emu);
+                }
             }
 
             return hash.Value;

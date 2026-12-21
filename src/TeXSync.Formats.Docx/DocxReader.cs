@@ -1329,6 +1329,7 @@ internal sealed class DocxReader
         {
             Borders = PageBorders(sectPr.GetFirstChild<W.PageBorders>()),
             LineNumbers = LineNumbers(sectPr.GetFirstChild<W.LineNumberType>()),
+            Columns = Columns(sectPr.GetFirstChild<W.Columns>()),
         };
 
         var headers = HeaderSet.Empty;
@@ -1364,6 +1365,31 @@ internal sealed class DocxReader
             _ => SectionStart.NextPage,
         };
         return (page, headers, kind, range, scope);
+    }
+
+    /// <summary>
+    /// Columnas de texto de la sección: <c>w:num</c> iguales separadas por <c>w:space</c> (0,5 in si no lo dice) o, sin
+    /// <c>w:equalWidth</c>, una <c>w:col</c> con su ancho por columna. Una sola columna es <c>null</c>.
+    /// </summary>
+    private static TextColumns? Columns(W.Columns? element)
+    {
+        if (element is null)
+        {
+            return null;
+        }
+
+        var own = element.Elements<W.Column>().Select(c => (Width: Measures.Twips(c.Width?.InnerText), Space: Measures.Twips(c.Space?.InnerText) ?? Length.Zero)).ToList();
+        var unequal = element.EqualWidth?.InnerText is { } equal && !IsOn(equal) && own.Count > 1 && own.TrueForAll(c => c.Width is not null);
+        var count = unequal ? own.Count : (int)(Measures.Integer(element.ColumnCount?.InnerText) ?? 1);
+        if (count < 2)
+        {
+            return null;
+        }
+
+        return new TextColumns(count, Measures.Twips(element.Space?.InnerText) ?? TextColumns.DefaultSpacing, element.Separator?.InnerText is { } line && IsOn(line))
+        {
+            Widths = unequal ? [.. own.Select(c => (c.Width!.Value, c.Space))] : [],
+        };
     }
 
     /// <summary>
