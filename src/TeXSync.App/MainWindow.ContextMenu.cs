@@ -78,6 +78,33 @@ public sealed partial class MainWindow
             items.Add(Wire(Item("", "Seleccionar tabla", null, Pages.SelectTable)));
         }
 
+        // Como en Word, una palabra mal escrita pone arriba sus sugerencias, Omitir todo y Agregar al diccionario.
+        if (Pages.MisspellingAtCaret is ({ } word, var language))
+        {
+            var spelling = new List<object>();
+            var suggestions = Spelling.Suggest(word, language);
+            foreach (var suggestion in suggestions)
+            {
+                var choice = Item("", suggestion, null, () => Pages.ReplaceMisspelling(suggestion));
+                choice.FontWeight = Avalonia.Media.FontWeight.SemiBold;
+                spelling.Add(Wire(choice));
+            }
+
+            if (suggestions.Count == 0)
+            {
+                spelling.Add(Item("", "(Sin sugerencias)", null, null));
+            }
+
+            spelling.Add(Wire(Item("", "Omitir todo", null, () => Pages.IgnoreWord(word))));
+            spelling.Add(Wire(Item("", "Agregar al diccionario", null, () =>
+            {
+                Spelling.Add(word);
+                Pages.RecheckSpelling();
+            })));
+            spelling.Add(new Separator());
+            items.InsertRange(0, spelling);
+        }
+
         foreach (var item in items)
         {
             menu.Items.Add(item);

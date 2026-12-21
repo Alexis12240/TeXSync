@@ -36,7 +36,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Menú contextual (clic derecho) | ✅ | Cortar, copiar, pegar, pegar solo texto, Párrafo y, en una tabla, insertar, eliminar, combinar, dividir y seleccionar. Sobre la selección no la pierde. «Fuente...» espera al cuadro Fuente. |
 | Doble clic para seleccionar una palabra y triple clic para un párrafo | ✅ | Arrastrar después crece de palabra en palabra o de párrafo en párrafo. |
 | Buscar y reemplazar | ✅ | Cuerpo, tablas y formas (en un encabezado, mientras se edita). Faltan comodines. |
-| Ortografía (subrayado rojo y sugerencias) | ⬜ | Necesita diccionarios libres (Hunspell, LibreOffice). |
+| Ortografía (subrayado rojo y sugerencias) | ✅ | Español e inglés con los diccionarios Hunspell de LibreOffice y un lector propio ([ADR-0029](adr/ADR-0029-ortografia-con-hunspell.md)). Cada párrafo se revisa en su idioma. El menú contextual ofrece sugerencias, Omitir todo y Agregar al diccionario. Faltan el panel Revisar, la gramática, más idiomas y las palabras compuestas. |
 | Autocorrección (mayúscula inicial, comillas, «-» → «—», listas automáticas) | ✅ | Comillas tipográficas, ©, ®, ™, flechas, puntos suspensivos, raya y guion largo, mayúscula al empezar frase (respeta abreviaturas, direcciones y palabras como iPhone) y listas con «1. », «a) », «- » o «* ». Ctrl+Z justo después deshace solo la corrección. Falta la lista de reemplazos editable y un interruptor en la interfaz. |
 | Sugerencias de texto mientras se escribe | ⬜ | Word las tiene en Microsoft 365 y dependen de la nube. Opcional. |
 | Contar palabras | ✅ | En la barra de estado. |
@@ -92,7 +92,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 
 1. ~~Documento nuevo en blanco~~ (hecho).
 2. ~~Menú contextual, pegar con formato y selección con doble y triple clic~~ (hecho).
-3. Ortografía y autocorrección.
+3. ~~Ortografía y autocorrección~~ (hecho).
 4. ~~Color de fuente, resaltado, tachado, subíndice, superíndice, copiar formato y borrar formato~~ (hecho).
 5. Exportar a PDF e imprimir.
 6. Vínculos, comentarios, notas al pie y tabla de contenido.

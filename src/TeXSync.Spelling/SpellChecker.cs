@@ -1,0 +1,105 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+
+namespace TeXSync.Spelling;
+
+/// <summary>
+/// Corrector ortográfico de un idioma, con los diccionarios Hunspell de LibreOffice incluidos en el programa
+/// (español e inglés). Se cargan la primera vez que se piden y se comparten.
+/// </summary>
+public sealed class SpellChecker
+{
+    private static readonly ConcurrentDictionary<string, Lazy<SpellChecker?>> Loaded = new(StringComparer.Ordinal);
+
+    private readonly Hunspell _hunspell;
+
+    private readonly ConcurrentDictionary<string, bool> _checked = new(StringComparer.Ordinal);
+
+    /// <summary>Confusiones de sonido que los diccionarios no traen: en español, s/z/c, b/v, ll/y, g/j y la h muda.</summary>
+    private readonly IReadOnlyList<(string From, string To)> _sounds;
+
+    private SpellChecker(Hunspell hunspell, IReadOnlyList<(string From, string To)> sounds) => (_hunspell, _sounds) = (hunspell, sounds);
+
+    private static readonly (string From, string To)[] SpanishSounds =
+    [
+        ("s", "z"), ("z", "s"), ("s", "c"), ("c", "s"), ("z", "c"), ("c", "z"), ("b", "v"), ("v", "b"), ("ll", "y"), ("y", "ll"),
+        ("g", "j"), ("j", "g"), ("h", ""), ("^", "h"), ("x", "s"), ("k", "c"), ("k", "qu"),
+    ];
+
+    /// <summary>Diccionario incluido para cada idioma.</summary>
+    private static string? Dictionary(string language) => language.Split('-', '_')[0].ToLowerInvariant() switch
+    {
+        "es" => "es_MX",
+        "en" => "en_US",
+        _ => null,
+    };
+
+    /// <summary>Corrector para un idioma (<c>es-MX</c>, <c>en</c>...); <c>null</c> si no hay diccionario.</summary>
+    public static SpellChecker? For(string? language) =>
+        language is not null && Dictionary(language) is { } name
+            ? Loaded.GetOrAdd(name, n => new Lazy<SpellChecker?>(() => Load(n))).Value
+            : null;
+
+    private static SpellChecker? Load(string name)
+    {
+        var assembly = typeof(SpellChecker).Assembly;
+        using var aff = assembly.GetManifestResourceStream(name + ".aff");
+        using var dic = assembly.GetManifestResourceStream(name + ".dic");
+        if (aff is null || dic is null)
+        {
+            return null;
+        }
+
+        using var affReader = new StreamReader(aff, System.Text.Encoding.UTF8);
+        using var dicReader = new StreamReader(dic, System.Text.Encoding.UTF8);
+        return new SpellChecker(Hunspell.Load(affReader, dicReader), name.StartsWith("es", StringComparison.Ordinal) ? SpanishSounds : []);
+    }
+
+    /// <summary>¿Está bien escrita la palabra? Las que llevan cifras se dan por buenas.</summary>
+    public bool Check(string word) =>
+        word.Length == 0 || word.Any(char.IsDigit) || _checked.GetOrAdd(word, w => _hunspell.Check(w) || _hunspell.Check(w.Trim('\'', '’')));
+
+    /// <summary>Hasta <paramref name="max"/> palabras correctas parecidas, la más probable primero.</summary>
+    public IReadOnlyList<string> Suggest(string word, int max = 6)
+    {
+        var suggestions = _hunspell.Suggest(word, max, _sounds);
+
+        // Con la mayúscula de la palabra escrita: «Cassa» sugiere «Casa».
+        return char.IsUpper(word[0])
+            ? [.. suggestions.Select(s => char.ToUpper(s[0], CultureInfo.CurrentCulture) + s[1..]).Distinct()]
+            : suggestions;
+    }
+
+    /// <summary>
+    /// Palabras de un texto, como rangos: rachas de letras con los apóstrofos y guiones de dentro. Se dejan fuera
+    /// las direcciones, los correos y las rutas.
+    /// </summary>
+    public IEnumerable<(int Start, int Length)> Words(string text)
+    {
+        var extra = _hunspell.WordCharacters;
+        var i = 0;
+        while (i < text.Length)
+        {
+            if (!char.IsLetter(text[i]))
+            {
+                i++;
+                continue;
+            }
+
+            var start = i;
+            while (i < text.Length && (char.IsLetterOrDigit(text[i]) || char.GetUnicodeCategory(text[i]) is UnicodeCategory.NonSpacingMark
+                || ((text[i] is '\'' or '’' || extra.Contains(text[i], StringComparison.Ordinal)) && i + 1 < text.Length && char.IsLetter(text[i + 1]))))
+            {
+                i++;
+            }
+
+            // Una dirección, un correo o una ruta no se comprueban.
+            var touching = (start > 0 && text[start - 1] is '@' or '/' or '\\' or '.' or '_') || (i < text.Length && text[i] is '@' or '/' or '\\' or '_')
+                || (i + 1 < text.Length && text[i] == '.' && char.IsLetter(text[i + 1])) || (i + 1 < text.Length && text[i] == ':' && text[i + 1] is '\\' or '/');
+            if (!touching)
+            {
+                yield return (start, i - start);
+            }
+        }
+    }
+}

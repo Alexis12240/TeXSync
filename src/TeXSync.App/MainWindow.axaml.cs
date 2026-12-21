@@ -106,6 +106,7 @@ public sealed partial class MainWindow : Window
         Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows(), Pictures.ToPng);
         Pages.ReadHtml = HtmlClipboard.Read;
         Pages.ReadRtf = RtfClipboard.Read;
+        Pages.FindMisspellings = Spelling.Find;
         Pages.WriteRtf = clipping => RtfClipboard.Write(clipping, Pictures.ToPng);
         foreach (var theme in AppTheme.All)
         {

@@ -34,5 +34,6 @@
     <ProjectReference Include="..\TeXSync.Formats.Latex\TeXSync.Formats.Latex.csproj" />
     <ProjectReference Include="..\TeXSync.Formats.Rtf\TeXSync.Formats.Rtf.csproj" />
     <ProjectReference Include="..\TeXSync.Rendering\TeXSync.Rendering.csproj" />
+    <ProjectReference Include="..\TeXSync.Spelling\TeXSync.Spelling.csproj" />
   </ItemGroup>
 </Project>

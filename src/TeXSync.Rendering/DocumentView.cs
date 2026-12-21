@@ -165,6 +165,7 @@ public sealed class DocumentView : UserControl
             _editor = value is null ? null : new DocumentEditor(value);
             if (_editor is not null)
             {
+                _editor.FindMisspellings = _findMisspellings;
                 _editor.DocumentChanged += OnDocumentChanged;
                 _editor.SelectionChanged += OnSelectionChanged;
             }
@@ -523,6 +524,47 @@ public sealed class DocumentView : UserControl
 
     /// <summary>Borrar todo el formato de la selección o del párrafo del cursor.</summary>
     public void ClearFormatting() => _editor?.ClearFormatting();
+
+    /// <summary>
+    /// Revisión ortográfica: rangos de las palabras mal escritas de un texto en un idioma. <c>null</c> la apaga.
+    /// </summary>
+    public Func<string, string?, IEnumerable<(int Start, int Length)>>? FindMisspellings
+    {
+        get => _findMisspellings;
+        set
+        {
+            _findMisspellings = value;
+            if (_editor is not null)
+            {
+                _editor.FindMisspellings = value;
+            }
+
+            foreach (var slot in _slots)
+            {
+                slot.RaiseChanged();
+            }
+        }
+    }
+
+    private Func<string, string?, IEnumerable<(int Start, int Length)>>? _findMisspellings;
+
+    /// <summary>Palabra mal escrita bajo el cursor (el clic derecho lo lleva a ella), con su idioma.</summary>
+    public (string Word, string? Language)? MisspellingAtCaret => _editor?.MisspellingAtCaret() is { } found ? (found.Word, found.Language) : null;
+
+    /// <summary>Cambia la palabra mal escrita bajo el cursor por <paramref name="replacement"/>.</summary>
+    public void ReplaceMisspelling(string replacement)
+    {
+        if (_editor?.MisspellingAtCaret() is { } found)
+        {
+            _editor.ReplaceWord(found.From, found.To, replacement);
+        }
+    }
+
+    /// <summary>Omitir todo: la palabra deja de marcarse en este documento.</summary>
+    public void IgnoreWord(string word) => _editor?.IgnoreWord(word);
+
+    /// <summary>Vuelve a revisar todo el documento (tras añadir una palabra al diccionario).</summary>
+    public void RecheckSpelling() => _editor?.ForgetMisspellings();
 
     /// <summary>Verdadero mientras la brocha de Copiar formato está cargada.</summary>
     public bool Painting => _editor?.Painting ?? false;
@@ -960,6 +1002,26 @@ internal sealed class PageView : Control
     /// <summary>Resaltado de las coincidencias de la búsqueda: amarillo translúcido, también sobre formas con relleno.</summary>
     private static readonly IBrush MatchBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x70, 0xFF, 0xD7, 0x00));
 
+    private static readonly IPen SpellingPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(0xE0, 0x20, 0x20)), 0.8);
+
+    /// <summary>Línea ondulada bajo una palabra mal escrita, como la de Word.</summary>
+    private static StreamGeometry Wave(Rect box)
+    {
+        var geometry = new StreamGeometry();
+        using var context = geometry.Open();
+        const double step = 2;
+        var y = box.Bottom - 1;
+        context.BeginFigure(new Point(box.Left, y), false);
+        var up = true;
+        for (var x = box.Left + step; x <= box.Right + 0.01; x += step, up = !up)
+        {
+            context.LineTo(new Point(x, up ? y - 1.5 : y));
+        }
+
+        context.EndFigure(false);
+        return geometry;
+    }
+
     private static readonly IPen ImageOutline = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(0x33, 0x88, 0xFF)), 1);
 
     private readonly DocumentView _owner;
@@ -1029,6 +1091,11 @@ internal sealed class PageView : Control
         foreach (var box in current.MatchBoxes(Slot.Index))
         {
             context.FillRectangle(MatchBrush, box);
+        }
+
+        foreach (var box in current.MisspelledBoxes(Slot.Index))
+        {
+            context.DrawGeometry(null, SpellingPen, Wave(box));
         }
 
         foreach (var also in current.AlsoSelectedBoxes(Slot.Index))

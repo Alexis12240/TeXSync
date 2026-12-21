@@ -18,6 +18,13 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
+    public void Spelling_depends_on_no_other_TeXSync_module_and_no_package()
+    {
+        // Ni siquiera del modelo: comprueba palabras sueltas, y la vista le pasa el texto.
+        Assert.Empty(References(typeof(TeXSync.Spelling.SpellChecker).Assembly));
+    }
+
+    [Fact]
     public void Docx_format_depends_only_on_the_model_and_the_OpenXml_SDK()
     {
         var references = References(typeof(DocxFile).Assembly);

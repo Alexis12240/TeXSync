@@ -14,6 +14,15 @@ El código original de TeXSync se publica bajo [Apache License 2.0](LICENSE). Lo
 | bblanchon.PDFium.Win32, .Linux y .macOS | Binarios de [PDFium](https://pdfium.googlesource.com/pdfium/), para dibujar figuras en PDF | Apache-2.0 (PDFium y sus componentes: BSD-3-Clause, Apache-2.0 y otras permisivas) |
 | xunit.v3, xunit.runner.visualstudio | Pruebas | Apache-2.0 |
 
+## Diccionarios
+
+En `src/TeXSync.Spelling/Dictionaries`, sin modificar, de los [repositorios de diccionarios de LibreOffice](https://github.com/LibreOffice/dictionaries). Junto a ellos van sus avisos de licencia.
+
+| Diccionario | Uso | Licencia |
+| --- | --- | --- |
+| Español (México), `es_MX`, del proyecto RLA-ES | Ortografía en español | Triple licencia GPL 3+, LGPL 3+ o MPL 1.1+; TeXSync lo usa bajo MPL 1.1 |
+| Inglés (EE. UU.), `en_US`, de SCOWL y Hunspell | Ortografía en inglés | Licencia de SCOWL (permisiva, tipo BSD); ver `en_US_README.txt` |
+
 ## Previstos para el paso 2
 
 | Recurso | Uso | Licencia |
