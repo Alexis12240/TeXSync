@@ -19,7 +19,7 @@ public static class Pictures
     public static byte[]? ToPng(Resource resource)
     {
         ArgumentNullException.ThrowIfNull(resource);
-        using var bitmap = Decode(resource.Bytes.ToArray());
+        using var bitmap = Decode(resource.Bytes.ToArray(), resource.Page);
         if (bitmap is null)
         {
             return null;
@@ -76,10 +76,10 @@ public static class Pictures
 
     /// <summary>
     /// La imagen, o <c>null</c> si no se sabe leer. Skia lee las fotos corrientes; <see cref="TiffReader"/>,
-    /// el TIFF; <see cref="SvgPicture"/>, el SVG, y <see cref="PdfPicture"/>, la primera página de un PDF. Los metarchivos los dibuja GDI+ en Windows y <see cref="MetafilePlayer"/> en los
+    /// el TIFF; <see cref="SvgPicture"/>, el SVG, y <see cref="PdfPicture"/>, una página de un PDF (la primera si no se dice otra). Los metarchivos los dibuja GDI+ en Windows y <see cref="MetafilePlayer"/> en los
     /// demás sistemas. Siempre va a 96 puntos por pulgada: el tamaño que le corresponde lo da <see cref="NaturalSize"/>.
     /// </summary>
-    internal static Bitmap? Decode(byte[] bytes)
+    internal static Bitmap? Decode(byte[] bytes, int page = 1)
     {
         try
         {
@@ -90,7 +90,7 @@ public static class Pictures
 
             if (PdfPicture.IsPdf(bytes))
             {
-                return PdfPicture.Draw(bytes);
+                return PdfPicture.Draw(bytes, page);
             }
 
             if (TiffReader.IsTiff(bytes))

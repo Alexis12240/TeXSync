@@ -751,7 +751,9 @@ internal sealed partial class LatexReader
 
     private Inline Picture(string options, string path)
     {
-        if (FindFigure(path) is not { } figure || LatexFigures.PixelSize(figure.Bytes.Span) is not { } pixels)
+        // De un PDF de varias páginas se muestra la de page=, como LaTeX: es otra imagen, con su propio recurso.
+        var page = SplitOptions(options).Where(o => o.Key == "page").Select(o => int.TryParse(o.Value.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 1).LastOrDefault(1);
+        if (FindFigure(path) is not { } figure || LatexFigures.PixelSize(figure.Bytes.Span, figure.ContentType == "application/pdf" ? Math.Max(page, 1) : 1) is not { } pixels)
         {
             return new PreservedInline("includegraphics", "[" + path + "]");
         }
@@ -760,11 +762,6 @@ internal sealed partial class LatexReader
         double? width = null;
         double? height = null;
         var scale = 1d;
-        if (figure.ContentType == "application/pdf" && SplitOptions(options).Exists(o => o.Key == "page" && o.Value.Trim() != "1"))
-        {
-            return new PreservedInline("includegraphics", "[" + path + "]"); // Otra página: aquí solo se dibuja la primera.
-        }
-
         double[]? trim = null;
         var clip = false;
         foreach (var (key, value) in SplitOptions(options))
@@ -811,14 +808,16 @@ internal sealed partial class LatexReader
             shown = (shown.Item1 * fit, shown.Item2 * fit);
         }
 
-        if (!_source.Images.ContainsKey(path))
+        page = figure.ContentType == "application/pdf" ? Math.Max(page, 1) : 1;
+        var id = page == 1 ? path : path + "#page=" + page.ToString(CultureInfo.InvariantCulture);
+        if (!_source.Images.ContainsKey(id))
         {
-            _resources = new ResourceSet(_resources.Ids.Select(id => (id, _resources.Find(id)!)).Append((path, new Resource(figure.ContentType, figure.Bytes.ToArray())))
+            _resources = new ResourceSet(_resources.Ids.Select(i => (i, _resources.Find(i)!)).Append((id, new Resource(figure.ContentType, figure.Bytes.ToArray()) { Page = page }))
                 .DistinctBy(r => r.Item1).ToDictionary(r => r.Item1, r => r.Item2).ToImmutableDictionary());
-            _source.Images[path] = path;
+            _source.Images[id] = path;
         }
 
-        return new Image(path, Length.FromPoints(Math.Max(1, shown.Item1)), Length.FromPoints(Math.Max(1, shown.Item2)), Crop: crop);
+        return new Image(id, Length.FromPoints(Math.Max(1, shown.Item1)), Length.FromPoints(Math.Max(1, shown.Item2)), Crop: crop);
     }
 
     /// <summary>Medida de LaTeX en puntos: <c>5cm</c>, <c>0.8\textwidth</c>; <c>null</c> si no se entiende.</summary>

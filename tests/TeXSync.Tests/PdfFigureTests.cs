@@ -132,8 +132,40 @@ public sealed class PdfFigureTests
         Assert.Equal(4, drawn.Height / drawn.Width, 2);
     });
 
+    /// <summary>
+    /// Tres páginas en un árbol de dos niveles, como los de los programas de dibujo: 200×100, 100×300 pintada de rojo, y
+    /// 50×50. Las dos primeras van en un grupo propio.
+    /// </summary>
+    private static string ThreePages() =>
+        "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+        "2 0 obj\n<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 3 >>\nendobj\n" +
+        "3 0 obj\n<< /Type /Pages /Parent 2 0 R /Kids [4 0 R 5 0 R] /Count 2 >>\nendobj\n" +
+        "4 0 obj\n<< /Type /Page /Parent 3 0 R /MediaBox [0 0 200 100] >>\nendobj\n" +
+        "5 0 obj\n<< /Type /Page /Parent 3 0 R /MediaBox [0 0 100 300] /Contents 7 0 R >>\nendobj\n" +
+        "6 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 50 50] >>\nendobj\n" +
+        "7 0 obj\n<< /Length 29 >>\nstream\n1 0 0 rg 0 0 100 300 re f    \nendstream\nendobj\n" +
+        "trailer\n<< /Root 1 0 R /Size 8 >>\n%%EOF\n";
+
     [Fact]
-    public void Another_page_of_a_pdf_is_kept_without_showing_the_first() =>
+    public void Another_page_of_a_pdf_is_shown_with_its_own_size_and_drawing() =>
+        WithFigure(Bytes(ThreePages()), "\\includegraphics[page=2]{curva}\n\\includegraphics[page=3]{curva}\n\\includegraphics{curva}", (_, document) =>
+        {
+            var images = document.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<Image>().ToList();
+            Assert.Equal([(100d, 300d), (50d, 50d), (200d, 100d)], images.Select(i => (Math.Round(i.Width.Points), Math.Round(i.Height.Points))));
+            Assert.Equal([2, 3, 1], images.Select(i => document.Resources.Find(i.ResourceId)!.Page));
+
+            // Se dibuja esa página: alta y roja.
+            using var picture = Pictures.Decode(Bytes(ThreePages()), 2)!;
+            Assert.True(picture.Size.Height > picture.Size.Width);
+
+            // Y al exportar a LaTeX un documento que no viene de este archivo sigue siendo esa página.
+            var tex = LatexFile.Export(document with { Source = null }).Tex;
+            Assert.Contains("page=2,", tex, StringComparison.Ordinal);
+            Assert.Contains("page=3,", tex, StringComparison.Ordinal);
+        });
+
+    [Fact]
+    public void A_page_the_pdf_does_not_have_is_kept_as_written() =>
         WithFigure(Bytes(Simple()), "\\includegraphics[page=2]{curva}", (_, document) => Assert.Null(Figure(document)));
 
     [Fact]

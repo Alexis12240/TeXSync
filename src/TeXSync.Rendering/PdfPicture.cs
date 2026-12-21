@@ -6,7 +6,7 @@ using Avalonia.Platform;
 namespace TeXSync.Rendering;
 
 /// <summary>
-/// Dibuja la primera página de un PDF (las figuras de LaTeX) con PDFium, el motor de PDF de Chrome (ADR-0028). Su biblioteca
+/// Dibuja una página de un PDF (las figuras de LaTeX) con PDFium, el motor de PDF de Chrome (ADR-0028). Su biblioteca
 /// nativa solo se carga al ver el primer PDF.
 /// </summary>
 internal static partial class PdfPicture
@@ -20,8 +20,8 @@ internal static partial class PdfPicture
 
     public static bool IsPdf(ReadOnlySpan<byte> bytes) => bytes[..Math.Min(bytes.Length, 1024)].IndexOf("%PDF-"u8) >= 0;
 
-    /// <summary>La página con fondo transparente, como la pone LaTeX, o <c>null</c> si está dañada o cifrada.</summary>
-    public static unsafe Bitmap? Draw(byte[] bytes)
+    /// <summary>La página <paramref name="number"/> (desde 1) con fondo transparente, como la pone LaTeX, o <c>null</c> si está dañada, cifrada o no existe.</summary>
+    public static unsafe Bitmap? Draw(byte[] bytes, int number = 1)
     {
         lock (Gate)
         {
@@ -37,7 +37,7 @@ internal static partial class PdfPicture
                 try
                 {
                     document = FPDF_LoadMemDocument64(data, (nuint)bytes.Length, 0);
-                    page = document == 0 ? 0 : FPDF_LoadPage(document, 0);
+                    page = document == 0 ? 0 : FPDF_LoadPage(document, Math.Max(number, 1) - 1);
                     if (page == 0)
                     {
                         return null;

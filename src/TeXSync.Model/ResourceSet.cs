@@ -13,7 +13,7 @@ public sealed class Resource
         _bytes = new Lazy<byte[]>(load, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
-    private Resource(Resource original, Resource? vector) => (ContentType, _bytes, Vector) = (original.ContentType, original._bytes, vector);
+    private Resource(Resource original, Resource? vector) => (ContentType, _bytes, Vector, Page) = (original.ContentType, original._bytes, vector, original.Page);
 
     public Resource(string contentType, byte[] bytes) : this(contentType, () => bytes)
     {
@@ -23,6 +23,9 @@ public sealed class Resource
     public string ContentType { get; }
 
     public ReadOnlyMemory<byte> Bytes => _bytes.Value;
+
+    /// <summary>Página que se muestra de un PDF de varias (<c>\includegraphics[page=3]</c>), empezando en 1.</summary>
+    public int Page { get; init; } = 1;
 
     /// <summary>
     /// El dibujo vectorial (SVG) del que esta imagen es una copia en píxeles, como los guarda Word: quien entiende el

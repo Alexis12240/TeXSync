@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace TeXSync.Formats.Latex;
 
 /// <summary>
-/// Tamaño de la primera página de un PDF, que es el que da LaTeX a la figura. Solo sigue el árbol de páginas hasta la primera:
+/// Tamaño de una página de un PDF (la primera, o la de <c>page=</c>), que es el que da LaTeX a la figura. Solo sigue el árbol de páginas hasta ella:
 /// no interpreta su contenido, que lo dibuja <c>TeXSync.Rendering</c>.
 /// </summary>
 internal sealed partial class PdfPageSize
@@ -46,11 +46,12 @@ internal sealed partial class PdfPageSize
     public static bool IsPdf(ReadOnlySpan<byte> bytes) => bytes[..Math.Min(bytes.Length, 1024)].IndexOf("%PDF-"u8) >= 0;
 
     /// <summary>Ancho y alto en puntos de PDF (1/72 de pulgada), con el giro de la página; <c>null</c> si no se entiende.</summary>
-    public static (double Width, double Height)? Read(ReadOnlySpan<byte> bytes)
+    /// <param name="number">Página, desde 1.</param>
+    public static (double Width, double Height)? Read(ReadOnlySpan<byte> bytes, int number = 1)
     {
         try
         {
-            return new PdfPageSize(bytes.ToArray()).FirstPage();
+            return new PdfPageSize(bytes.ToArray()).PageAt(Math.Max(number, 1) - 1);
         }
         catch (Exception exception) when (exception is FormatException or OverflowException or InvalidDataException or IOException)
         {
@@ -58,7 +59,7 @@ internal sealed partial class PdfPageSize
         }
     }
 
-    private (double Width, double Height)? FirstPage()
+    private (double Width, double Height)? PageAt(int index)
     {
         // El catálogo puede estar repetido si el archivo se editó: vale el último.
         var catalog = Root().Matches(_pdf).Select(m => Object(m.Groups[1].Value)).LastOrDefault(o => o is not null) ?? _objects.Values.LastOrDefault(o => Catalog().IsMatch(o));
@@ -75,7 +76,24 @@ internal sealed partial class PdfPageSize
                 break;
             }
 
-            page = Object(kids.Groups[1].Value);
+            // Se baja por el hijo que contiene la página buscada, saltando los grupos enteros por su /Count.
+            string? next = null;
+            foreach (Match kid in KidReference().Matches(kids.Groups[1].Value))
+            {
+                var child = Object(kid.Groups[1].Value);
+                var count = child is not null && Kids().IsMatch(child) && Count().Match(child) is { Success: true } total
+                    ? int.Parse(total.Groups[1].ValueSpan, CultureInfo.InvariantCulture)
+                    : 1;
+                if (index < count)
+                {
+                    next = child;
+                    break;
+                }
+
+                index -= count;
+            }
+
+            page = next;
         }
 
         if (page is null || media is null)
@@ -169,8 +187,14 @@ internal sealed partial class PdfPageSize
     [GeneratedRegex(@"/Type\s*/Catalog\b")]
     private static partial Regex Catalog();
 
-    [GeneratedRegex(@"/Kids\s*\[\s*(\d{1,9})\s+\d+\s+R")]
+    [GeneratedRegex(@"/Kids\s*\[([^\]]*)\]")]
     private static partial Regex Kids();
+
+    [GeneratedRegex(@"(\d{1,9})\s+\d+\s+R")]
+    private static partial Regex KidReference();
+
+    [GeneratedRegex(@"/Count\s+(\d{1,9})")]
+    private static partial Regex Count();
 
     [GeneratedRegex(@"/Rotate\s+(-?\d{1,5})")]
     private static partial Regex Rotation();

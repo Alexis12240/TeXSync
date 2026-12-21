@@ -1023,6 +1023,12 @@ internal sealed partial class LatexWriter
             }
         }
 
+        // Una página de un PDF de varias, la suya: la del dibujo si la imagen es su copia en píxeles.
+        if (_document.Resources.Find(resourceId) is { } shown && (shown.Vector ?? shown) is { ContentType: "application/pdf", Page: > 1 } paged)
+        {
+            size = "page=" + paged.Page.ToString(CultureInfo.InvariantCulture) + "," + size;
+        }
+
         return "\\includegraphics[" + size + "]{" + path + "}";
     }
 

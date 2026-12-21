@@ -44,8 +44,8 @@ internal static class LatexFigures
 
     private static bool IsNetwork(string path) => path.StartsWith("//", StringComparison.Ordinal) || path.StartsWith('\\');
 
-    /// <summary>Tamaño en píxeles y puntos por pulgada de un PNG o JPEG (72 si no los dice, como LaTeX), o de la primera página de un PDF.</summary>
-    public static (double Width, double Height, double Dpi)? PixelSize(ReadOnlySpan<byte> b)
+    /// <summary>Tamaño en píxeles y puntos por pulgada de un PNG o JPEG (72 si no los dice, como LaTeX), o de una página de un PDF (la primera si no se dice otra).</summary>
+    public static (double Width, double Height, double Dpi)? PixelSize(ReadOnlySpan<byte> b, int page = 1)
     {
         if (b.Length > 24 && b[0] == 0x89 && b[1] == 'P')
         {
@@ -90,7 +90,7 @@ internal static class LatexFigures
             }
         }
 
-        return PdfPageSize.IsPdf(b) && PdfPageSize.Read(b) is var (width, height) ? Valid(width, height, 72) : null;
+        return PdfPageSize.IsPdf(b) && PdfPageSize.Read(b, page) is var (width, height) ? Valid(width, height, 72) : null;
     }
 
     private static (double, double, double)? Valid(double width, double height, double dpi) =>

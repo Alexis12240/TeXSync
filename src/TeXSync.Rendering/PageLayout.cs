@@ -2132,7 +2132,7 @@ internal sealed class LayoutCache
         if (!_bitmaps.TryGetValue(resourceId, out var bitmap))
         {
             var resource = document.Resources.Find(resourceId);
-            bitmap = new Lazy<Bitmap?>(() => resource is null ? null : Pictures.Decode(resource.Bytes.ToArray()));
+            bitmap = new Lazy<Bitmap?>(() => resource is null ? null : Pictures.Decode(resource.Bytes.ToArray(), resource.Page));
             _bitmaps[resourceId] = bitmap;
         }
 
