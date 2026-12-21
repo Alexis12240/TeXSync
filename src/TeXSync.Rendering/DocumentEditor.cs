@@ -50,7 +50,7 @@ internal sealed partial class DocumentEditor
     /// Lo que se guarda en el historial: el documento entero, el encabezado o pie que se editaba (<c>null</c> en el
     /// cuerpo) y dónde estaba el cursor.
     /// </summary>
-    private sealed record State(Document Document, HeaderFooter? Story, TextPosition? Caret, TextPosition? Anchor, ImageSelection? Image);
+    private sealed record State(Document Document, HeaderFooter? Story, TextPosition? Caret, TextPosition? Anchor, ImageSelection? Image, Note? Note = null);
 
     public DocumentEditor(Document document)
     {
@@ -290,7 +290,7 @@ internal sealed partial class DocumentEditor
     public void PageBreak()
     {
         // En un encabezado o pie no hay saltos de página ni de sección, como en Word.
-        if (_story is null)
+        if (_story is null && _note is null)
         {
             Edit(null, (document, at) => document.InsertText(at, "\f"));
         }
@@ -299,7 +299,7 @@ internal sealed partial class DocumentEditor
     /// <summary>Salto de sección en el cursor: la sección nueva empieza según <paramref name="start"/>.</summary>
     public void SectionBreak(SectionStart start)
     {
-        if (_story is null)
+        if (_story is null && _note is null)
         {
             Edit(null, (document, at) => document.InsertSectionBreak(at, start));
         }
@@ -335,7 +335,7 @@ internal sealed partial class DocumentEditor
     {
         get
         {
-            var index = (_story is null ? Caret : _bodyCaret)?.Paragraph.Steps[0] ?? 0;
+            var index = (_story is null && _note is null ? Caret : _bodyCaret)?.Paragraph.Steps[0] ?? 0;
             for (var i = index; i < Whole.Blocks.Length; i++)
             {
                 if (Whole.Blocks[i] is Paragraph { Section: { } section })
@@ -765,6 +765,11 @@ internal sealed partial class DocumentEditor
     public ImageHandle? Press(int page, Point point, bool extend, int clicks = 1)
     {
         _unit = null;
+        if (!extend)
+        {
+            SwitchNoteAt(page, point);
+        }
+
         if (clicks > 1 && !extend && SelectedImage is null && HitImage(page, point).Image is null
             && (_story is null || PressStory(page, point)) && CharAt(page, point) is { } hit)
         {
@@ -1185,6 +1190,13 @@ internal sealed partial class DocumentEditor
 
         _lastEdit = kind;
         _redo.Clear();
+        if (_note is { } note)
+        {
+            var (whole, edited) = Whole.WithNote(note, document);
+            Apply(new State(whole, null, caret, anchor, image, edited));
+            return;
+        }
+
         if (_story is { } story)
         {
             var (whole, edited) = Whole.WithStory(story, document);
@@ -1206,24 +1218,25 @@ internal sealed partial class DocumentEditor
         _redo.Clear();
     }
 
-    private State Snapshot() => new(Whole, _story, Caret, Anchor, SelectedImage);
+    private State Snapshot() => new(Whole, _story, Caret, Anchor, SelectedImage, _note);
 
     private void Apply(State state)
     {
         var changed = !ReferenceEquals(state.Document, Whole);
-        var switched = !ReferenceEquals(state.Story, _story);
+        var switched = !ReferenceEquals(state.Story, _story) || !ReferenceEquals(state.Note, _note);
         if (changed)
         {
             (var updated, Pages, var map) = Paginate(state.Document);
             TextPosition? Moved(TextPosition? position) => position is { } at ? map(at) : null;
-            state = state.Story is null
+            state = state.Story is null && state.Note is null
                 ? state with { Document = updated, Caret = Moved(state.Caret), Anchor = Moved(state.Anchor), Image = state.Image is { } image ? image with { Paragraph = map(new TextPosition(image.Paragraph, 0)).Paragraph } : null }
-                : state with { Document = updated };
+                : state with { Document = updated, Note = state.Note is { } kept ? SameNote(state.Document, updated, kept) : null };
         }
 
         Whole = state.Document;
         _story = state.Story;
-        Document = _story is { } story ? Whole.StoryDocument(story) : Whole;
+        _note = state.Note;
+        Document = _note is { } edited ? Whole.NoteDocument(edited) : _story is { } story ? Whole.StoryDocument(story) : Whole;
         if (changed || switched)
         {
             _lines = null;

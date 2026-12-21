@@ -603,6 +603,16 @@ public sealed class DocumentView : UserControl
     /// <summary>Abre una dirección de un vínculo (Ctrl+clic): la app decide cómo, y cuáles.</summary>
     public Action<string>? OpenAddress { get; set; }
 
+    /// <summary>Inserta una nota al pie (o al final) en el cursor y pasa a escribir su texto.</summary>
+    public void InsertNote(bool atEnd)
+    {
+        _editor?.InsertNote(atEnd);
+        RevealCaret();
+    }
+
+    /// <summary>Se está editando el texto de una nota.</summary>
+    public bool InNote => _editor?.InNote ?? false;
+
     /// <summary>Verdadero mientras la brocha de Copiar formato está cargada.</summary>
     public bool Painting => _editor?.Painting ?? false;
 

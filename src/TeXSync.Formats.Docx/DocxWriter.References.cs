@@ -52,6 +52,9 @@ internal sealed partial class DocxWriter
         /// <summary>Notas nuevas, al pie y al final.</summary>
         public List<(long Id, Note Note)>[] Notes { get; } = [[], []];
 
+        /// <summary>Notas del archivo cuyo texto se editó: se reescriben en su sitio, con su identificador.</summary>
+        public List<(string Id, Note Note)>[] Edited { get; } = [[], []];
+
         /// <summary>Partes de notas que ya tiene el paquete.</summary>
         public (string Part, string Xml)?[] Parts { get; } = new (string, string)?[2];
 
@@ -332,6 +335,24 @@ internal sealed partial class DocxWriter
         _out.Write($"</{Tag("r")}>");
     }
 
+    /// <summary>
+    /// La llamada de una nota del archivo cuyo texto cambió: se copia tal cual, con su identificador, y el texto se
+    /// reescribe después en su sitio de la parte de notas.
+    /// </summary>
+    private void WriteEditedNote(Note note, Origin origin)
+    {
+        var fragment = FragmentOf(origin);
+        var call = _source.Slice(fragment.Whole).ToString();
+        Write(fragment.Whole);
+        if (NoteId().Match(call) is { Success: true } id)
+        {
+            _shared.Edited[note.AtEnd ? 1 : 0].Add((id.Groups[1].Value, note));
+        }
+    }
+
+    [GeneratedRegex("(?:footnote|endnote)Reference\\b[^>]*?\\bid=\"(-?\\d+)\"", RegexOptions.CultureInvariant)]
+    private static partial Regex NoteId();
+
     private string Raised() => $"<{Tag("rPr")}><{Tag("vertAlign")} {Tag("val")}=\"superscript\"/></{Tag("rPr")}>";
 
     /// <summary>Escribe las notas nuevas: en la parte de notas que ya hay o en una nueva. Devuelve las partes reescritas.</summary>
@@ -341,7 +362,8 @@ internal sealed partial class DocxWriter
         for (var kind = 0; kind < 2; kind++)
         {
             var notes = shared.Notes[kind];
-            if (notes.Count == 0)
+            var edited = shared.Edited[kind];
+            if (notes.Count == 0 && edited.Count == 0)
             {
                 continue;
             }
@@ -351,13 +373,19 @@ internal sealed partial class DocxWriter
             var part = existing?.Part ?? main.AddPart($"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{name}s", name + "s.xml",
                 $"application/vnd.openxmlformats-officedocument.wordprocessingml.{name}s+xml", []).Part;
             var media = NewParts.Read(input, part, entries);
+            var current = existing?.Xml;
+            foreach (var (id, note) in edited)
+            {
+                current = current is null ? null : Rewrite(current, id, note, ref drawingIds);
+            }
+
             using var text = new StringWriter(CultureInfo.InvariantCulture);
             // Las notas no tienen origen aquí: se escriben con una instantánea vacía, de prefijo w.
             var writer = new DocxWriter(DocxReader.NewStorySource(source.Package, part, footer: false), text) { _media = media, _resources = document.Resources, _shared = shared, _nextDrawingId = drawingIds, _nextId = 0 };
             foreach (var (id, note) in notes)
             {
                 text.Write(string.Create(CultureInfo.InvariantCulture, $"<w:{name} xmlns:w=\"{WordNames.Main}\" w:id=\"{id}\">"));
-                writer._noteMark = note.Mark is { } mark ? $"<w:r>{writer.Raised()}<w:t>{Escape.Text(mark)}</w:t></w:r>" : $"<w:r>{writer.Raised()}<w:{name}Ref/></w:r>";
+                writer._noteMark = writer.NoteMark(note, name);
                 var blocks = note.Blocks.IsEmpty || note.Blocks[0] is not Paragraph ? note.Blocks.Insert(0, new Paragraph("FootnoteText", [])) : note.Blocks;
                 writer.WriteGrouped(blocks, 0, blocks.Length, null, writer.WriteBlock);
                 text.Write($"</w:{name}>");
@@ -365,9 +393,9 @@ internal sealed partial class DocxWriter
 
             drawingIds = writer._nextDrawingId ?? drawingIds;
             string xml;
-            if (existing is { } original)
+            if (current is not null)
             {
-                xml = original.Xml;
+                xml = current;
                 xml = xml.Insert(xml.LastIndexOf("</", StringComparison.Ordinal), text.ToString());
             }
             else
@@ -381,10 +409,34 @@ internal sealed partial class DocxWriter
             }
 
             written.Add((part, xml, media));
+
+            // Una nota editada se escribe con la instantánea de su parte: lo que no cambió de su texto sale igual.
+            string Rewrite(string notesXml, string id, Note note, ref long ids)
+            {
+                using var one = new StringWriter(CultureInfo.InvariantCulture);
+                var own = new DocxWriter((DocxSource)note.Source!, one) { _media = media, _resources = document.Resources, _shared = shared, _nextDrawingId = ids };
+                one.Write($"<w:{name} xmlns:w=\"{WordNames.Main}\" w:id=\"{id}\">");
+                if (note.Blocks.FirstOrDefault() is not { IsUnchanged: true })
+                {
+                    // Si el primer párrafo se copia entero, ya lleva su número.
+                    own._noteMark = own.NoteMark(note, name);
+                }
+
+                var blocks = note.Blocks.IsEmpty || note.Blocks[0] is not Paragraph ? note.Blocks.Insert(0, new Paragraph("FootnoteText", [])) : note.Blocks;
+                own.WriteGrouped(blocks, 0, blocks.Length, null, own.WriteBlock);
+                one.Write($"</w:{name}>");
+                ids = own._nextDrawingId ?? ids;
+                var old = Regex.Match(notesXml, $"<(?<p>\\w+:|){name}\\b[^>]*?\\bid=\"{Regex.Escape(id)}\"[^>]*>.*?</\\k<p>{name}>", RegexOptions.Singleline | RegexOptions.CultureInvariant);
+                return old.Success ? notesXml.Remove(old.Index, old.Length).Insert(old.Index, one.ToString()) : notesXml;
+            }
         }
 
         return written;
     }
+
+    /// <summary>Número de la nota al principio de su texto: el campo de Word o la marca puesta a mano.</summary>
+    private string NoteMark(Note note, string name) =>
+        note.Mark is { } mark ? $"<w:r>{Raised()}<w:t>{Escape.Text(mark)}</w:t></w:r>" : $"<w:r>{Raised()}<w:{name}Ref/></w:r>";
 
     /// <summary>Marca que falta por escribir al principio de la nota: va en su primer párrafo.</summary>
     private string? _noteMark;

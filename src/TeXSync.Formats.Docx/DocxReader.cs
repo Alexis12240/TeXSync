@@ -46,7 +46,7 @@ internal sealed class DocxReader
     private readonly Dictionary<int, (string? Char, string? Instruction)> _fieldMarks = [];
 
     /// <summary>Contenido de una nota al pie o al final por su identificador; <c>null</c> al leer otra historia.</summary>
-    private Func<bool, string, ImmutableArray<Block>?>? _notes;
+    private Func<bool, string, (ImmutableArray<Block> Blocks, DocxSource? Source)?>? _notes;
 
     /// <summary>Nombre de cada marcador abierto por su identificador.</summary>
     private readonly Dictionary<string, string> _marks = [];
@@ -92,11 +92,11 @@ internal sealed class DocxReader
         }
 
         // Las notas se leen al encontrar la primera llamada.
-        var notes = new Dictionary<string, ImmutableArray<Block>>?[2];
-        ImmutableArray<Block>? Note(bool atEnd, string id)
+        var notes = new (Dictionary<string, ImmutableArray<Block>> Blocks, DocxSource? Source)?[2];
+        (ImmutableArray<Block> Blocks, DocxSource? Source)? Note(bool atEnd, string id)
         {
-            notes[atEnd ? 1 : 0] ??= index.PartOfType(atEnd ? "/endnotes" : "/footnotes") is { } part ? ReadNotes(package, zip, part, resources, index.Theme) : [];
-            return notes[atEnd ? 1 : 0]!.TryGetValue(id, out var blocks) ? blocks : null;
+            var read = notes[atEnd ? 1 : 0] ??= index.PartOfType(atEnd ? "/endnotes" : "/footnotes") is { } part ? ReadNotes(package, zip, part, resources, index.Theme) : ([], null);
+            return read.Blocks.TryGetValue(id, out var blocks) ? (blocks, read.Source) : null;
         }
 
         var reader = new DocxReader(xml, index, Story) { _notes = Note };
@@ -153,12 +153,12 @@ internal sealed class DocxReader
     }
 
     /// <summary>Lee las notas de <c>footnotes.xml</c> o <c>endnotes.xml</c> por identificador, sin la marca que abre cada una.</summary>
-    private static Dictionary<string, ImmutableArray<Block>> ReadNotes(byte[] package, ZipArchive zip, string part, ImmutableDictionary<string, Resource>.Builder resources, ImmutableDictionary<string, string> theme)
+    private static (Dictionary<string, ImmutableArray<Block>> Blocks, DocxSource? Source) ReadNotes(byte[] package, ZipArchive zip, string part, ImmutableDictionary<string, Resource>.Builder resources, ImmutableDictionary<string, string> theme)
     {
         var notes = new Dictionary<string, ImmutableArray<Block>>(StringComparer.Ordinal);
         if (PackageIndex.Entry(zip, part) is not { } entry)
         {
-            return notes;
+            return (notes, null);
         }
 
         var index = PackageIndex.ForPart(zip, part);
@@ -195,7 +195,7 @@ internal sealed class DocxReader
             // Las notas que no se pudieron leer se quedan como elementos conservados.
         }
 
-        return notes;
+        return (notes, reader._source);
     }
 
     /// <summary>La nota sin su marca (que se calcula) ni el espacio que la sigue.</summary>
@@ -910,7 +910,7 @@ internal sealed class DocxReader
             return Register(new TextRun(text.ToString(), format) { Wrapper = wrapper }, fragment);
         }
 
-        if (note is var (atEnd, called, marked) && otherKinds.Count == 1 && (marked || text.Length == 0) && _notes?.Invoke(atEnd, called) is { } contents)
+        if (note is var (atEnd, called, marked) && otherKinds.Count == 1 && (marked || text.Length == 0) && _notes?.Invoke(atEnd, called) is (var contents, var noteSource))
         {
             var custom = marked && text.Length > 0 ? text.ToString() : null;
             if (custom is not null && contents is [Paragraph { Inlines: [TextRun opening, ..] } first, ..] && opening.Text.StartsWith(custom, StringComparison.Ordinal))
@@ -922,7 +922,7 @@ internal sealed class DocxReader
                 contents = contents.SetItem(0, first with { Inlines = inlines });
             }
 
-            return Register(new Note(contents, atEnd) { Wrapper = wrapper, Mark = custom }, fragment);
+            return Register(new Note(contents, atEnd) { Wrapper = wrapper, Mark = custom, Source = noteSource }, fragment);
         }
 
         // Una imagen es un fragmento con un único w:drawing de imagen y sin texto visible.

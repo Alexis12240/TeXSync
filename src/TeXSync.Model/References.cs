@@ -27,6 +27,12 @@ public sealed record Note(ImmutableArray<Block> Blocks, bool AtEnd = false) : In
     /// <summary>Marca puesta a mano en lugar del número (<c>*</c>); <c>null</c> si se numera.</summary>
     public string? Mark { get; init; }
 
+    /// <summary>
+    /// Instantánea opaca de la parte de notas de la que vino, como <see cref="Document.Source"/>: el formato reescribe
+    /// sin cambios lo que no se editó de su texto. <c>null</c> si se creó en TeXSync. No forma parte de la huella.
+    /// </summary>
+    public object? Source { get; init; }
+
     protected override ulong ContentFingerprint
     {
         get

@@ -363,16 +363,18 @@ internal sealed class PageLayout
         // Las notas al final siguen al texto, y las del pie que no cupieron piden más páginas.
         for (var i = 0; i < endnotes.Count; i++)
         {
-            foreach (var chunk in LayoutNote(endnotes[i], sheet.Content.Width))
+            var lines = LayoutNote(endnotes[i], sheet.Content.Width);
+            for (var j = 0; j < lines.Count; j++)
             {
-                var space = i == 0 && ReferenceEquals(chunk, LayoutNote(endnotes[i], sheet.Content.Width)[0]) ? NoteSeparator : 0;
+                var chunk = lines[j];
+                var space = i == 0 && j == 0 ? NoteSeparator : 0;
                 if (!empty && y + space + chunk.Height > NotesTop() + 0.01)
                 {
                     Finish();
                     Start();
                 }
 
-                items.Add(new NotesPrimitive([.. chunk.Items.Select(p => p.Offset(new Vector(sheet.Content.X, y + space)))], new Rect(sheet.Content.X, y, sheet.Content.Width, space + chunk.Height), space > 0));
+                items.Add(new NotesPrimitive([.. chunk.Items.Select(p => p.Offset(new Vector(sheet.Content.X, y + space)))], new Rect(sheet.Content.X, y, sheet.Content.Width, space + chunk.Height), space > 0) { Owners = [(endnotes[i], 0, chunk.Items.Length)] });
                 y += space + chunk.Height;
                 empty = false;
             }
@@ -422,7 +424,9 @@ internal sealed class PageLayout
         var lines = new List<Chunk>();
         for (var b = 0; b < note.Blocks.Length; b++)
         {
-            lines.AddRange(Spaced(note.Blocks, b, LayoutBlock(note.Blocks[b], width)));
+            // Con el índice del bloque en la nota, como lleva el del cuerpo el suyo: así se edita en la página.
+            var index = b;
+            lines.AddRange(Spaced(note.Blocks, b, LayoutBlock(note.Blocks[b], width)).Select(c => c with { Note = note, Items = [.. c.Items.Select(i => i.Place(default, [index]))] }));
         }
 
         return lines;
@@ -432,17 +436,23 @@ internal sealed class PageLayout
     private static List<Chunk> PlaceNotes(ImmutableArray<Primitive>.Builder items, List<Chunk> notes, Rect content, double top)
     {
         var placed = ImmutableArray.CreateBuilder<Primitive>();
+        var owners = ImmutableArray.CreateBuilder<(Note, int, int)>();
         var y = top + NoteSeparator;
         var n = 0;
         for (; n < notes.Count && (y + notes[n].Height <= content.Bottom + 0.01 || (n == 0 && top <= content.Top + (content.Height * 0.5))); n++)
         {
+            if (notes[n].Note is { } note)
+            {
+                owners.Add((note, placed.Count, notes[n].Items.Length));
+            }
+
             placed.AddRange(notes[n].Items.Select(i => i.Offset(new Vector(content.X, y))));
             y += notes[n].Height;
         }
 
         if (n > 0)
         {
-            items.Add(new NotesPrimitive(placed.ToImmutable(), new Rect(content.X, top, content.Width, y - top), Separated: true));
+            items.Add(new NotesPrimitive(placed.ToImmutable(), new Rect(content.X, top, content.Width, y - top), Separated: true) { Owners = owners.ToImmutable() });
         }
 
         return notes[n..];
@@ -763,6 +773,9 @@ internal sealed class PageLayout
     internal sealed record Chunk(
         double Height, ImmutableArray<Primitive> Items, ImmutableArray<Floating> Floating, bool IsGap = false, bool BreakAfter = false, bool KeepWithNext = false)
     {
+        /// <summary>Nota cuyo texto es este trozo, para editarla en la página.</summary>
+        public Note? Note { get; init; }
+
         public static Chunk Gap(double height) => new(height, [], [], IsGap: true);
     }
 

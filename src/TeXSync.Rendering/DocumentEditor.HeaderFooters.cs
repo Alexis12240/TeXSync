@@ -165,6 +165,11 @@ internal sealed partial class DocumentEditor
     /// <summary>Elementos editables de una página: los del cuerpo o los del encabezado o pie en edición.</summary>
     private ImmutableArray<Primitive> ItemsOf(int page)
     {
+        if (_note is { } note)
+        {
+            return page < Pages.Length ? [.. Pages[page].Items.OfType<NotesPrimitive>().SelectMany(n => n.ItemsOf(note))] : [];
+        }
+
         if (_story is null)
         {
             return Pages[page].Items;

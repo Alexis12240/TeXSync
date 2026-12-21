@@ -19,7 +19,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Tablas (vista) | ✅ | Estilos, bordes, sombreado, celdas combinadas y alineación vertical. |
 | Encabezados y pies | ✅ | Se ven con números de página y se editan en la página (ver Insertar). |
 | Columnas de texto | ⬜ | Se ven en una sola columna. |
-| Notas al pie y notas finales | 🟡 | Se ven numeradas, con su texto al pie o al final. Falta editar ese texto y elegir el formato del número. |
+| Notas al pie y notas finales | ✅ | Se ven numeradas, con su texto al pie o al final, y ese texto se edita en la página: un clic en él entra en la nota y uno fuera vuelve al cuerpo. En Word, una nota editada se reescribe en su sitio y las demás quedan igual byte a byte. Falta elegir el formato del número. |
 | Comentarios | ⬜ | Se conservan pero no se ven. |
 | Control de cambios | 🟡 | Se ven; falta aceptar, rechazar y registrar los cambios nuevos. |
 | Exportar a PDF e imprimir | ✅ | Archivo › Exportar PDF e Imprimir (Ctrl+P), con las mismas páginas que se ven ([ADR-0030](adr/ADR-0030-exportar-a-pdf-e-imprimir.md)). El texto del PDF se puede buscar y copiar. Faltan un diálogo de impresión propio (impresora, copias, páginas), marcadores y enlaces en el PDF. |
@@ -70,7 +70,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Vínculo, marcador y referencia cruzada | 🟡 | Vínculo (Ctrl+K) a una página, un correo o un marcador: crearlo, cambiarlo, quitarlo y seguirlo con Ctrl+clic. En Word lleva el estilo Hyperlink. Faltan crear marcadores y referencias cruzadas, y vínculos en el PDF exportado. |
 | Símbolo | ⬜ | |
 | Comentario | ⬜ | |
-| Nota al pie | ⬜ | |
+| Nota al pie | ✅ | Referencias › Nota al pie (Ctrl+Alt+F) y Nota al final (Ctrl+Alt+D): la llamada va en el cursor y se escribe su texto. |
 | Tabla de contenido | ⬜ | |
 | Fecha y hora, letra capital, WordArt, SmartArt y gráficos | ⬜ | |
 

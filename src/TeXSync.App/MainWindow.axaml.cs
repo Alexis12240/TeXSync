@@ -97,6 +97,7 @@ public sealed partial class MainWindow : Window
         BuildFontControls();
         BuildPdfControls();
         BuildLinkControls();
+        BuildReferenceControls();
         BuildParagraphControls();
         BuildPictureControls();
         BuildSearchControls();
@@ -538,7 +539,7 @@ public sealed partial class MainWindow : Window
         SaveButton.IsEnabled = true;
         SaveAsButton.IsEnabled = true;
         ExportPdfButton.IsEnabled = PrintButton.IsEnabled = true;
-        LinkButton.IsEnabled = true;
+        LinkButton.IsEnabled = FootnoteButton.IsEnabled = EndnoteButton.IsEnabled = true;
         ImageButton.IsEnabled = true;
         TableButton.IsEnabled = true;
         HeaderButton.IsEnabled = FooterButton.IsEnabled = PageNumberButton.IsEnabled = true;

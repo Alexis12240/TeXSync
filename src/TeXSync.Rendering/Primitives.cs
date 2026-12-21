@@ -502,6 +502,13 @@ internal sealed record NotesPrimitive(ImmutableArray<Primitive> Items, Rect Box,
 {
     public override Rect Bounds => Box;
 
+    /// <summary>De qué nota es cada tramo de <see cref="Items"/>: la nota, su primer elemento y cuántos son.</summary>
+    public ImmutableArray<(Note Note, int Start, int Count)> Owners { get; init; } = [];
+
+    /// <summary>Elementos del texto de una nota (por identidad) en esta página.</summary>
+    public IEnumerable<Primitive> ItemsOf(Note note) =>
+        Owners.Where(o => ReferenceEquals(o.Note, note)).SelectMany(o => Items.Skip(o.Start).Take(o.Count));
+
     public override Primitive Offset(Vector by) => this with { Items = [.. Items.Select(i => i.Offset(by))], Box = Box.Translate(by) };
 
     public override void Draw(DrawingContext context)

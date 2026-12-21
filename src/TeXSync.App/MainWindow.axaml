@@ -561,6 +561,30 @@
         </Border>
       </TabItem>
 
+      <TabItem Header="Referencias">
+        <Border Classes="panel">
+          <StackPanel Orientation="Horizontal">
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Notas al pie" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="FootnoteButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Insertar nota al pie (Ctrl+Alt+F): la llamada va en el cursor y su texto, al pie de la página. Clic en el texto de una nota para editarlo">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe26c;" />
+                    <TextBlock Classes="label" Text="Nota al pie" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="EndnoteButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Insertar nota al final (Ctrl+Alt+D): su texto va al final del documento">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe8d2;" />
+                    <TextBlock Classes="label" Text="Nota al final" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </TabItem>
+
       <TabItem Header="Vista">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">

@@ -581,6 +581,9 @@ internal sealed partial class DocxWriter
             case PreservedInline { Shape: { } shape, Origin: null }:
                 WriteNewShape(shape);
                 break;
+            case Note { Origin: { } origin, Source: DocxSource } note when _written.Add(origin.Key):
+                WriteEditedNote(note, origin);
+                break;
             case PreservedInline or Note { Origin: not null }:
                 WriteCopy(inline, "elemento conservado");
                 break;
