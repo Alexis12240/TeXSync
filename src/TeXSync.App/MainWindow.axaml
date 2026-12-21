@@ -644,6 +644,12 @@
                   <TextBlock Classes="label" Text="Marcas de formato" />
                 </StackPanel>
               </ToggleButton>
+              <ToggleButton x:Name="RulerButton" Classes="ribbon large" ToolTip.Tip="Regla: márgenes, sangrías y tabulaciones del párrafo. Arrastra las marcas para cambiarlas; un clic pone una tabulación del tipo del cuadro de la izquierda, y arrastrarla fuera la quita">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="bigIcon" Text="&#xe41c;" />
+                  <TextBlock Classes="label" Text="Regla" />
+                </StackPanel>
+              </ToggleButton>
             </DockPanel>
             <Rectangle Classes="separator" />
             <DockPanel Classes="group">

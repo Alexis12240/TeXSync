@@ -31,6 +31,7 @@ public sealed class DocumentView : UserControl
 
     private readonly ItemsControl _pages;
     private readonly ScrollViewer _scroll;
+    private readonly Ruler _ruler;
     private readonly ObservableCollection<PageSlot> _slots = [];
     private ScaleTransform _scale = new(1, 1);
     private readonly DispatcherTimer _blink;
@@ -57,7 +58,11 @@ public sealed class DocumentView : UserControl
         };
         Background = new SolidColorBrush(Color.FromRgb(0xE8, 0xE8, 0xEC));
         _scroll = new ScrollViewer { Content = _pages, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Content = _scroll;
+        _ruler = new Ruler(this) { IsVisible = false };
+        DockPanel.SetDock(_ruler, Dock.Top);
+        Content = new DockPanel { Children = { _ruler, _scroll } };
+        _scroll.ScrollChanged += (_, _) => _ruler.InvalidateVisual();
+        LayoutUpdated += (_, _) => _ruler.InvalidateVisual();
         Focusable = true;
         Cursor = new Cursor(StandardCursorType.Ibeam);
 
@@ -134,6 +139,7 @@ public sealed class DocumentView : UserControl
 
         _scroll.UpdateLayout();
         _scroll.Offset = new Vector(((offset.X + anchor.X) * ratio) - anchor.X, ((offset.Y + anchor.Y) * ratio) - anchor.Y);
+        _ruler.InvalidateVisual();
         ZoomChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -616,6 +622,39 @@ public sealed class DocumentView : UserControl
 
     private bool _showMarks;
 
+    /// <summary>Muestra la regla horizontal sobre las páginas.</summary>
+    public bool ShowRuler
+    {
+        get => _ruler.IsVisible;
+        set => _ruler.IsVisible = value;
+    }
+
+    /// <summary>Tipo de tabulación que pone un clic en la regla.</summary>
+    public TabAlignment RulerTab
+    {
+        get => _ruler.Kind;
+        set
+        {
+            _ruler.Kind = value;
+            _ruler.InvalidateVisual();
+        }
+    }
+
+    /// <summary>Centro horizontal de las hojas en coordenadas de esta vista (todas van centradas), o <c>null</c> sin páginas; si no se ve ninguna, el centro de la ventana.</summary>
+    internal double? PageCenter()
+    {
+        foreach (var container in _pages.GetRealizedContainers())
+        {
+            if (container is ContentPresenter { Child: Avalonia.Controls.Border { Child: LayoutTransformControl { Child: PageView view } } }
+                && view.TranslatePoint(new Point(view.Bounds.Width / 2, 0), this) is { } center)
+            {
+                return center.X;
+            }
+        }
+
+        return _slots.Count > 0 ? Bounds.Width / 2 : null;
+    }
+
     /// <summary>Abre un comentario al hacer clic en su marca del margen: la app lo muestra para leerlo o cambiarlo.</summary>
     public Action<Comment>? OpenComment { get; set; }
 
@@ -1029,12 +1068,14 @@ public sealed class DocumentView : UserControl
 
     private void OnDocumentChanged(object? sender, EventArgs e)
     {
+        _ruler.InvalidateVisual();
         SyncPages();
         DocumentChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnSelectionChanged(object? sender, EventArgs e)
     {
+        _ruler.InvalidateVisual();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
         _input.CaretMoved();
         RestartBlink();

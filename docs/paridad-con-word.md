@@ -56,7 +56,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Viñetas y numeración | ✅ | Falta elegir el símbolo y el formato de número. |
 | Sombreado y bordes de párrafo | ⬜ | |
 | Galería de estilos | ✅ | Falta crear y modificar estilos. |
-| Regla con sangrías y tabulaciones | ⬜ | |
+| Regla con sangrías y tabulaciones | ✅ | Vista › Regla. Muestra márgenes, escala en centímetros desde el margen, sangrías (primera línea, francesa, izquierda y derecha) y tabulaciones del párrafo; todo se arrastra, también los márgenes de la página. Un clic pone una tabulación del tipo elegido en el cuadro de la izquierda (izquierda, centro, derecha, decimal) y arrastrarla fuera la quita; las del estilo se anulan como en Word. En columnas va de borde a borde de la columna. Las tabulaciones propias del párrafo ya se guardan en Word. Faltan la regla vertical, los bordes de celda de tabla en la regla y el doble clic para abrir el cuadro Párrafo. |
 | Mostrar marcas de formato (¶) | ✅ | Vista › Marcas de formato (Ctrl+Mayús+8): punto en los espacios, flecha en las tabulaciones, ↵ en los saltos de línea y ¶ al final de cada párrafo. No se imprimen. |
 
 ## Insertar

@@ -1124,8 +1124,33 @@ internal sealed partial class DocxWriter
         Toggle(properties, "suppressAutoHyphens", before.Format.SuppressHyphenation, after.Format.SuppressHyphenation);
         ApplySpacing(properties, before.Format, after.Format);
         ApplyIndent(properties, before.Format, after.Format);
+        if (!before.Format.Tabs.SequenceEqual(after.Format.Tabs))
+        {
+            Set<W.ParagraphProperties>(properties, "tabs", after.Format.Tabs.IsEmpty ? null : new XElement(Ns + "tabs", after.Format.Tabs.Select(TabElement)));
+        }
+
         return properties;
     }
+
+    /// <summary>Una tabulación propia del párrafo (<c>w:tab</c>); las que anulan las del estilo llevan <c>clear</c>.</summary>
+    private static XElement TabElement(TabStop tab) => new(
+        Ns + "tab",
+        new XAttribute(Ns + "val", tab.Alignment switch
+        {
+            TabAlignment.Center => "center",
+            TabAlignment.Right => "right",
+            TabAlignment.DecimalPoint => "decimal",
+            TabAlignment.Clear => "clear",
+            _ => "left",
+        }),
+        tab.Leader == TabLeader.None ? null : new XAttribute(Ns + "leader", tab.Leader switch
+        {
+            TabLeader.Dot => "dot",
+            TabLeader.Hyphen => "hyphen",
+            TabLeader.Underscore => "underscore",
+            _ => "middleDot",
+        }),
+        new XAttribute(Ns + "pos", Twips(tab.Position)!));
 
     /// <summary>Propiedad de sí o no del párrafo: presente si está activa, con <c>w:val="0"</c> si se desactiva y ausente si se hereda.</summary>
     private static void Toggle(XElement properties, string name, bool? before, bool? after)
