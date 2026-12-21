@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Controls;
@@ -761,6 +762,35 @@ public sealed class DocumentView : UserControl
 
     /// <summary>Se está editando el texto de una nota.</summary>
     public bool InNote => _editor?.InNote ?? false;
+
+    /// <summary>Las fuentes que se pueden citar en el documento.</summary>
+    public ImmutableArray<Work> Works => _editor?.Whole.Works ?? [];
+
+    /// <summary>El estilo de las citas del documento.</summary>
+    public CitationStyle CitationStyle => _editor?.Whole.CitationStyle ?? CitationStyle.Apa;
+
+    /// <summary>El documento ya tiene una bibliografía que se compone sola.</summary>
+    public bool HasBibliography => _editor?.Whole.HasBibliography() ?? false;
+
+    /// <summary>Inserta una cita en el cursor.</summary>
+    public void InsertCitation(CitationRequest request)
+    {
+        _editor?.InsertCitation(request);
+        RevealCaret();
+    }
+
+    /// <summary>Inserta la bibliografía en el cursor.</summary>
+    public void InsertBibliography(string title = "Referencias")
+    {
+        _editor?.InsertBibliography(title);
+        RevealCaret();
+    }
+
+    /// <summary>Cambia las fuentes del documento; las citas y la bibliografía se recomponen.</summary>
+    public void SetWorks(ImmutableArray<Work> works) => _editor?.SetWorks(works);
+
+    /// <summary>Cambia el estilo de las citas; todas se recomponen.</summary>
+    public void SetCitationStyle(CitationStyle style) => _editor?.SetCitationStyle(style);
 
     /// <summary>Inserta una tabla de contenido en el cursor.</summary>
     public void InsertContents()

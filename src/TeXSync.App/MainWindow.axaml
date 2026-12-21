@@ -599,6 +599,34 @@
                 </Button>
               </StackPanel>
             </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Citas y bibliografía" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="CitationButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Insertar cita (Ctrl+Alt+C): elige una o varias fuentes, con sus páginas. Se escribe en el estilo del documento y cambia con él">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe244;" />
+                    <TextBlock Classes="label" Text="Insertar cita" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="SourcesButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Administrar fuentes: escribirlas, importarlas de BibTeX, RIS (Zotero, Mendeley, EndNote, Scopus) o CSL-JSON, o traerlas por su DOI">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe02f;" />
+                    <TextBlock Classes="label" Text="Fuentes" />
+                  </StackPanel>
+                </Button>
+                <StackPanel VerticalAlignment="Center" Spacing="4" Margin="4,0">
+                  <TextBlock Classes="label" Text="Estilo" HorizontalAlignment="Left" />
+                  <ComboBox x:Name="CitationStyleBox" Width="170" IsEnabled="False" ToolTip.Tip="Estilo de las citas y la bibliografía: al cambiarlo se reescriben todas" />
+                </StackPanel>
+                <Button x:Name="BibliographyButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Bibliografía: la lista de las fuentes citadas, en el cursor, que se ordena y se pone al día sola">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe0ee;" />
+                    <TextBlock Classes="label" Text="Bibliografía" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
           </StackPanel>
         </Border>
       </TabItem>

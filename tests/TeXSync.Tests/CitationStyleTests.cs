@@ -60,7 +60,7 @@ public sealed class CitationStyleTests
         Assert.Equal("Pérez, A. M., Gómez, B., & Ruiz, C. (2010). Un estudio de las citas. *Revista de Pruebas*, *12*(3), 45–67. https://doi.org/10.1000/xyz", Entry(CitationStyle.Apa, Article));
         Assert.Equal("Li, D. (2019). *Otro libro* (2.ª ed.). Editorial Abierta.", Entry(CitationStyle.Apa, Book));
         Assert.Equal("2. Pérez AM, Gómez B, Ruiz C. Un estudio de las citas. Revista de Pruebas. 2010;12(3):45-67. doi:10.1000/xyz", Entry(CitationStyle.Vancouver, Article, 2));
-        Assert.Equal("[1]\tA. M. Pérez, B. Gómez, and C. Ruiz, “Un estudio de las citas,” *Revista de Pruebas*, vol. 12, no. 3, pp. 45–67, 2010, doi: 10.1000/xyz.", Entry(CitationStyle.Ieee, Article));
+        Assert.Equal("[1]\tA. M. Pérez, B. Gómez y C. Ruiz, “Un estudio de las citas,” *Revista de Pruebas*, vol. 12, no. 3, pp. 45–67, 2010, doi: 10.1000/xyz.", Entry(CitationStyle.Ieee, Article));
         Assert.Equal("Pérez, Ana María, Beatriz Gómez, y Carlos Ruiz. 2010. “Un estudio de las citas.” *Revista de Pruebas* 12 (3): 45–67. https://doi.org/10.1000/xyz.", Entry(CitationStyle.Chicago, Article));
         Assert.Equal("Pérez, A.M., Gómez, B. y Ruiz, C. (2010) ‘Un estudio de las citas’, *Revista de Pruebas*, 12(3), pp. 45–67. https://doi.org/10.1000/xyz.", Entry(CitationStyle.Harvard, Article));
         Assert.Equal("Pérez, Ana María, et al. “Un estudio de las citas.” *Revista de Pruebas*, vol. 12, no. 3, 2010, pp. 45–67. https://doi.org/10.1000/xyz.", Entry(CitationStyle.Mla, Article));

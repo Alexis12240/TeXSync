@@ -444,7 +444,7 @@ public static class Citations
         var parts = new List<string>();
         if (names.Count > 0)
         {
-            e.Add(List(names, "and", serialComma: names.Count > 2) + (w.Authors.IsEmpty && !w.Editors.IsEmpty ? ", " + (w.Editors.Length > 1 ? "Eds." : "Ed.") : string.Empty) + ", ");
+            e.Add(List(names, words.And, serialComma: names.Count > 2 && !words.Spanish) + (w.Authors.IsEmpty && !w.Editors.IsEmpty ? ", " + (w.Editors.Length > 1 ? "Eds." : "Ed.") : string.Empty) + ", ");
         }
 
         switch (w.Type)
@@ -457,7 +457,7 @@ public static class Citations
 
                 if (w.Container is not null)
                 {
-                    e.Add(w.Type is WorkType.Chapter or WorkType.Conference ? words.In + " " : string.Empty);
+                    e.Add(w.Type is WorkType.Chapter or WorkType.Conference ? words.In.ToLowerInvariant() + " " : string.Empty);
                     e.Add(w.Container, italic: true);
                 }
 
