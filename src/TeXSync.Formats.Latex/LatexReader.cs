@@ -746,7 +746,8 @@ internal sealed partial class LatexReader
 
     private Frame OpenList(string environment, int at, ref int next, int end, Frame outer)
     {
-        var numbered = environment is "enumerate" or "compactenum" or "enumerate*" or "thebibliography";
+        // Con citas de autor y año la bibliografía no lleva números.
+        var numbered = environment is "enumerate" or "compactenum" or "enumerate*" || (environment == "thebibliography" && !AuthorYear);
         var argument = LatexLexer.Arguments(_s, ref next, end, environment == "thebibliography" ? "m" : "o")[0];
         if (environment == "thebibliography" && BibItem().Match(_s, next) is { Success: true } first && first.Index < end)
         {
@@ -816,6 +817,11 @@ internal sealed partial class LatexReader
         var indent = 25d * (level + 1);
         if (!numbered)
         {
+            if (environment == "thebibliography")
+            {
+                return new ListLevel(NumberFormat.Bullet, string.Empty) { LeftIndent = 12, FirstLineIndent = -12 }; // Autor y año: sin marca, con sangría francesa (\bibhang).
+            }
+
             string[] bullets = ["•", "–", "∗", "·"];
             return new ListLevel(NumberFormat.Bullet, bullets[Math.Min(level, 3)]) { LeftIndent = indent, FirstLineIndent = -15 };
         }

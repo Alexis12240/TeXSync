@@ -96,4 +96,4 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 4. ~~Color de fuente, resaltado, tachado, subíndice, superíndice, copiar formato y borrar formato~~ (hecho).
 5. ~~Exportar a PDF e imprimir~~ (hecho).
 6. ~~Vínculos, comentarios, notas al pie y tabla de contenido~~ (hecho; faltan marcadores y referencias cruzadas nuevos).
-7. Columnas, regla, marcas de formato y control de cambios completo.
+7. ~~Columnas, regla, marcas de formato y control de cambios completo~~ (hecho; faltan los cambios de formato y de finales de párrafo, y equilibrar columnas).

@@ -294,6 +294,11 @@ internal sealed partial class LatexReader
 
         var cite = LatexLexer.Arguments(_s, ref next, end, "*oom");
         var cited = Keys(cite[3]);
+        if (AuthorYear && AuthorYearCitation(name, cite[0] is not null, cite[1], cite[2], cited) is { } said)
+        {
+            return [Text(PreservedInline.Citation, said)];
+        }
+
         nodes.Add(Text(PreservedInline.Citation, "["));
         for (var i = 0; i < cited.Length; i++)
         {
@@ -314,6 +319,59 @@ internal sealed partial class LatexReader
         nodes.Add(Text(PreservedInline.Citation, "]"));
         return nodes;
     }
+
+    /// <summary>
+    /// Una cita de natbib en autor y año, como la pone LaTeX: <c>\citet</c> «Pérez et al. (2010)», <c>\citep</c>
+    /// «(Pérez et al., 2010)», <c>\citealt</c>, <c>\citealp</c>, <c>\citeauthor</c>, <c>\citeyear</c> y
+    /// <c>\citeyearpar</c>; con asterisco, la lista entera de autores, y con mayúscula, el primer autor también. <c>null</c>
+    /// si es otra orden o falta la etiqueta de alguna clave: se cita con números.
+    /// </summary>
+    private string? AuthorYearCitation(string name, bool star, Range? first, Range? second, string[] keys)
+    {
+        var kind = name.ToLowerInvariant();
+        if (kind is not ("cite" or "citet" or "citep" or "citealt" or "citealp" or "citeauthor" or "citeyear" or "citeyearpar") || keys.Length == 0)
+        {
+            return null;
+        }
+
+        var entries = new List<(string Author, string Year)>();
+        foreach (var key in keys)
+        {
+            if (!_bibLabels.TryGetValue(key, out var label) || NatbibLabel().Match(label) is not { Success: true } parts)
+            {
+                return null;
+            }
+
+            var author = star && parts.Groups["long"].Value.Trim() is { Length: > 0 } whole ? whole : parts.Groups["short"].Value.Trim();
+            entries.Add((author, parts.Groups["year"].Value.Trim()));
+        }
+
+        if (char.IsUpper(name[0]))
+        {
+            entries[0] = (string.Concat(entries[0].Author[..1].ToUpper(CultureInfo.CurrentCulture), entries[0].Author.AsSpan(1)), entries[0].Year);
+        }
+
+        string? Plain(Range? range) => range is { } r && LatexLexer.PlainText(_s, r.Start.Value, r.End.Value).Trim() is { Length: > 0 } text ? text : null;
+        var (pre, post) = second is not null ? (Plain(first), Plain(second)) : (null, Plain(first));
+        var parenthesis = kind is "citep" or "citeyearpar";
+        var cited = entries.Select((e, i) => kind switch
+        {
+            "citeauthor" => e.Author,
+            "citeyear" or "citeyearpar" => e.Year,
+            "citep" or "citealp" => e.Author + ", " + e.Year,
+            "citealt" => e.Author + " " + e.Year,
+
+            // \citet: la nota va dentro del paréntesis del último año.
+            _ => e.Author + " (" + e.Year + (i == entries.Count - 1 && post is not null ? ", " + post : string.Empty) + ")",
+        });
+        var text = (pre is null ? string.Empty : pre + " ") + string.Join("; ", cited)
+            + (post is not null && kind is not ("cite" or "citet") ? ", " + post : string.Empty);
+        return parenthesis ? "(" + text + ")" : text;
+    }
+
+    /// <summary>Etiqueta de natbib: corta, año entre paréntesis y, opcional, la lista entera de autores.</summary>
+    [GeneratedRegex(@"^(?<short>[^()]*)\((?<year>[^()]*)\)(?<long>.*)$", RegexOptions.Singleline)]
+    private static partial Regex NatbibLabel();
 
     /// <summary>Lo que <c>\thefootnote</c> pone en lugar del número.</summary>
     private string? _noteMark;

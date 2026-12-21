@@ -15,6 +15,15 @@ internal sealed partial class LatexReader
     private readonly Dictionary<string, string> _formulaMacroEnds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _colors = new(StringComparer.Ordinal);
     private readonly HashSet<string> _references = new(StringComparer.Ordinal);
+
+    /// <summary>Etiqueta de cada <c>\bibitem[Etiqueta]{clave}</c>: con natbib, <c>Autor et al.(2010)Autor, Otro y Otro</c>.</summary>
+    private readonly Dictionary<string, string> _bibLabels = new(StringComparer.Ordinal);
+
+    /// <summary>Se carga natbib, y si es con números (<c>numbers</c>, <c>super</c> o <c>\setcitestyle{numbers}</c>).</summary>
+    private bool _natbib, _natbibNumbers;
+
+    /// <summary>Citas de autor y año, como las pone natbib por defecto: la bibliografía no va numerada.</summary>
+    private bool AuthorYear => _natbib && !_natbibNumbers && _bibLabels.Count > 0;
     private readonly Dictionary<string, Theorem> _theorems = new(StringComparer.Ordinal);
     private readonly List<string> _figureFolders = [];
     private int _fontSize = 10;
@@ -172,7 +181,22 @@ internal sealed partial class LatexReader
                     break;
 
                 case "bibitem":
-                    _references.Add(Text(LatexLexer.Arguments(_s, ref at, _s.Length, "om")[1]));
+                    var bibitem = LatexLexer.Arguments(_s, ref at, _s.Length, "om");
+                    _references.Add(Text(bibitem[1]));
+                    if (bibitem[0] is { } shown)
+                    {
+                        _bibLabels[Text(bibitem[1])] = LatexLexer.PlainText(_s, shown.Start.Value, shown.End.Value);
+                    }
+
+                    break;
+
+                case "setcitestyle" or "citestyle":
+                    if (LatexLexer.Arguments(_s, ref at, _s.Length, "m")[0] is { } style)
+                    {
+                        _natbibNumbers = _s[style].Contains("numbers", StringComparison.Ordinal) || _s[style].Contains("super", StringComparison.Ordinal)
+                            || (_natbibNumbers && !_s[style].Contains("authoryear", StringComparison.Ordinal));
+                    }
+
                     break;
             }
         }
@@ -305,6 +329,12 @@ internal sealed partial class LatexReader
                     if (names.Contains("fullpage"))
                     {
                         Geometry("margin=1in");
+                    }
+
+                    if (names.Contains("natbib"))
+                    {
+                        _natbib = true;
+                        _natbibNumbers = SplitOptions(packageOptions).Exists(o => o.Key is "numbers" or "super");
                     }
 
                     if (names.Contains("parskip"))
