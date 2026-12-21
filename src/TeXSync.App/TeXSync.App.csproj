@@ -32,6 +32,7 @@
     <ProjectReference Include="..\TeXSync.Formats.Docx\TeXSync.Formats.Docx.csproj" />
     <ProjectReference Include="..\TeXSync.Formats.Html\TeXSync.Formats.Html.csproj" />
     <ProjectReference Include="..\TeXSync.Formats.Latex\TeXSync.Formats.Latex.csproj" />
+    <ProjectReference Include="..\TeXSync.Formats.Bibliography\TeXSync.Formats.Bibliography.csproj" />
     <ProjectReference Include="..\TeXSync.Formats.Rtf\TeXSync.Formats.Rtf.csproj" />
     <ProjectReference Include="..\TeXSync.Rendering\TeXSync.Rendering.csproj" />
     <ProjectReference Include="..\TeXSync.Spelling\TeXSync.Spelling.csproj" />
