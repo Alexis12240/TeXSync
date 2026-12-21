@@ -37,7 +37,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Doble clic para seleccionar una palabra y triple clic para un párrafo | ✅ | Arrastrar después crece de palabra en palabra o de párrafo en párrafo. |
 | Buscar y reemplazar | ✅ | Cuerpo, tablas y formas (en un encabezado, mientras se edita). Faltan comodines. |
 | Ortografía (subrayado rojo y sugerencias) | ⬜ | Necesita diccionarios libres (Hunspell, LibreOffice). |
-| Autocorrección (mayúscula inicial, comillas, «-» → «—», listas automáticas) | ⬜ | |
+| Autocorrección (mayúscula inicial, comillas, «-» → «—», listas automáticas) | ✅ | Comillas tipográficas, ©, ®, ™, flechas, puntos suspensivos, raya y guion largo, mayúscula al empezar frase (respeta abreviaturas, direcciones y palabras como iPhone) y listas con «1. », «a) », «- » o «* ». Ctrl+Z justo después deshace solo la corrección. Falta la lista de reemplazos editable y un interruptor en la interfaz. |
 | Sugerencias de texto mientras se escribe | ⬜ | Word las tiene en Microsoft 365 y dependen de la nube. Opcional. |
 | Contar palabras | ✅ | En la barra de estado. |
 

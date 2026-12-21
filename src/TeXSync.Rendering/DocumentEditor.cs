@@ -135,19 +135,98 @@ internal sealed partial class DocumentEditor
         }
 
         var kind = text.Contains('\n', StringComparison.Ordinal) ? null : "type";
+        var typedOne = text.Length == 1 && !HasSelection;
         if (Pending is not { } format || Document.FormatAt(Caret.Value) == format)
         {
             Edit(kind, (document, at) => document.InsertText(at, text));
+        }
+        else
+        {
+            // Formato elegido sin selección: lo lleva lo que se escribe a continuación, y sigue mientras se escriba.
+            Edit(kind, (document, at) =>
+            {
+                var (inserted, end) = document.InsertText(at, text);
+                return (inserted.SetFormat(at, end, format), end);
+            });
+            _pending = Caret is { } caret ? (caret, format) : null;
+        }
+
+        if (typedOne && AutoCorrecting)
+        {
+            Correct();
+        }
+    }
+
+    /// <summary>Autocorrección al escribir (comillas, símbolos, rayas, mayúsculas y listas automáticas).</summary>
+    public bool AutoCorrecting { get; set; } = true;
+
+    /// <summary>
+    /// Aplica la autocorrección tras el carácter recién escrito, como un paso propio del historial: Ctrl+Z justo
+    /// después deshace la corrección y deja lo escrito, como en Word.
+    /// </summary>
+    private void Correct()
+    {
+        if (Caret is not { } caret || Document.BlockAt(caret.Paragraph) is not Paragraph paragraph)
+        {
             return;
         }
 
-        // Formato elegido sin selección: lo lleva lo que se escribe a continuación, y sigue mientras se escriba.
-        Edit(kind, (document, at) =>
+        var text = paragraph.PlainText;
+        if (ListMarker(text, caret.Offset) is { } numbered && Document.Styles.ListOf(paragraph) is null)
         {
-            var (inserted, end) = document.InsertText(at, text);
-            return (inserted.SetFormat(at, end, format), end);
-        });
-        _pending = Caret is { } caret ? (caret, format) : null;
+            var start = caret with { Offset = 0 };
+            var (removed, at) = Document.Delete(start, caret);
+            Commit(null, removed.ToggleList(at, at, numbered), at, null, null);
+            return;
+        }
+
+        // Una corrección puede dar pie a otra («uno--dos» lleva raya y mayúscula): todas van en un solo paso.
+        var document = Document;
+        for (var round = 0; round < 3 && AutoCorrect.After(text, caret.Offset) is { } fix && OnlyText(paragraph, fix.Start, caret.Offset); round++)
+        {
+            var (from, to) = (caret with { Offset = fix.Start }, caret with { Offset = fix.Start + fix.Length });
+            var format = document.FormatAt(caret with { Offset = fix.Start + 1 });
+            var (deleted, position) = document.Delete(from, to);
+            var (inserted, end) = deleted.InsertText(position, fix.Text);
+            document = inserted.SetFormat(position, end, format);
+            caret = caret with { Offset = caret.Offset - fix.Length + fix.Text.Length };
+            paragraph = (Paragraph)document.BlockAt(caret.Paragraph);
+            text = paragraph.PlainText;
+        }
+
+        if (!ReferenceEquals(document, Document))
+        {
+            Commit(null, document, caret, null, null);
+        }
+    }
+
+    /// <summary>
+    /// Lista automática: «1. », «1) » o «a) » al empezar un párrafo lo hacen numerado, y «- » o «* », de viñetas.
+    /// Devuelve si es numerada, o <c>null</c> si el texto no es una marca de lista.
+    /// </summary>
+    private static bool? ListMarker(string text, int caret) => caret == text.Length ? text switch
+    {
+        "1. " or "1) " or "a) " => true,
+        "- " or "* " => false,
+        _ => null,
+    } : null;
+
+    /// <summary>¿Hay solo texto editable entre dos desplazamientos del párrafo (ni campos ni objetos)?</summary>
+    private static bool OnlyText(Paragraph paragraph, int start, int end)
+    {
+        var position = 0;
+        foreach (var inline in paragraph.Inlines)
+        {
+            var length = inline.PlainText.Length;
+            if (inline is not TextRun && position < end && position + length > start)
+            {
+                return false;
+            }
+
+            position += length;
+        }
+
+        return true;
     }
 
     /// <summary>Formato elegido sin selección para el texto que se escriba en el cursor.</summary>
