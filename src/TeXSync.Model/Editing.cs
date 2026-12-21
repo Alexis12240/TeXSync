@@ -109,6 +109,10 @@ public enum FormatToggle
     Bold,
     Italic,
     Underline,
+    Strike,
+    Subscript,
+    Superscript,
+    SmallCaps,
 }
 
 /// <summary>
@@ -430,6 +434,24 @@ public static partial class Editing
     /// <summary>Aplica un tamaño de letra, en puntos, al texto entre dos posiciones del mismo contenedor.</summary>
     public static Document SetSize(this Document document, TextPosition from, TextPosition to, double points) =>
         document.Restyle(from, to, f => f with { Size = Math.Clamp(points, 1, 1638) });
+
+    /// <summary>Da color al texto entre dos posiciones; <c>null</c> vuelve al automático.</summary>
+    /// <param name="color">RGB hexadecimal (<c>C00000</c>).</param>
+    public static Document SetColor(this Document document, TextPosition from, TextPosition to, string? color) =>
+        document.Restyle(from, to, f => f with { Color = color });
+
+    /// <summary>
+    /// Borrar todo el formato, como en Word: el texto entre dos posiciones pierde su formato directo y sus párrafos
+    /// vuelven al estilo Normal, sin alineación ni sangrías propias. Las listas se conservan.
+    /// </summary>
+    public static Document ClearFormatting(this Document document, TextPosition from, TextPosition to) =>
+        document.Restyle(from, to, _ => default).ChangeParagraphs(from, to, paragraph =>
+            paragraph with { StyleId = null, Alignment = null, Format = ParagraphFormat.None });
+
+    /// <summary>Resalta el texto entre dos posiciones; <c>null</c> quita el resaltado.</summary>
+    /// <param name="highlight">RGB hexadecimal (<c>FFFF00</c>).</param>
+    public static Document SetHighlight(this Document document, TextPosition from, TextPosition to, string? highlight) =>
+        document.Restyle(from, to, f => f with { Highlight = highlight });
 
     /// <summary>Aplica un estilo a los párrafos entre dos posiciones del mismo contenedor (basta con el cursor en uno).</summary>
     public static Document SetStyle(this Document document, TextPosition from, TextPosition to, string? styleId) =>
@@ -839,17 +861,27 @@ public static partial class Editing
         return paragraph with { Inlines = inlines.ToImmutable() };
     }
 
-    private static bool Has(RunFormat format, FormatToggle toggle) => toggle switch
+    /// <summary>Verdadero si el formato tiene activado ese atributo.</summary>
+    public static bool Has(this RunFormat format, FormatToggle toggle) => toggle switch
     {
         FormatToggle.Bold => format.Bold,
         FormatToggle.Italic => format.Italic,
-        _ => format.Underline,
+        FormatToggle.Underline => format.Underline,
+        FormatToggle.Strike => format.Strike,
+        FormatToggle.Subscript => format.Script == ScriptPosition.Subscript,
+        FormatToggle.SmallCaps => format.SmallCaps,
+        _ => format.Script == ScriptPosition.Superscript,
     };
 
-    private static RunFormat Set(RunFormat format, FormatToggle toggle, bool value) => toggle switch
+    /// <summary>El formato con ese atributo activado o desactivado. Subíndice y superíndice se excluyen entre sí.</summary>
+    public static RunFormat Set(this RunFormat format, FormatToggle toggle, bool value) => toggle switch
     {
         FormatToggle.Bold => format with { Bold = value },
         FormatToggle.Italic => format with { Italic = value },
-        _ => format with { Underline = value },
+        FormatToggle.Underline => format with { Underline = value },
+        FormatToggle.Strike => format with { Strike = value },
+        FormatToggle.Subscript => format with { Script = value ? ScriptPosition.Subscript : ScriptPosition.Normal },
+        FormatToggle.SmallCaps => format with { SmallCaps = value },
+        _ => format with { Script = value ? ScriptPosition.Superscript : ScriptPosition.Normal },
     };
 }

@@ -60,6 +60,10 @@ internal sealed class RtfReader(string rtf)
         public bool Bold;
         public bool Italic;
         public bool Underline;
+        public bool Strike;
+        public bool SmallCaps;
+        public ScriptPosition Script;
+        public int Highlight;
         public bool Hidden;
         public int Font = -1;
         public double? Size;
@@ -701,6 +705,7 @@ internal sealed class RtfReader(string rtf)
         {
             case "plain":
                 (_state.Bold, _state.Italic, _state.Underline, _state.Hidden, _state.Font, _state.Size, _state.Color) = (false, false, false, false, -1, null, 0);
+                (_state.Strike, _state.Script, _state.Highlight, _state.SmallCaps) = (false, ScriptPosition.Normal, 0, false);
                 break;
             case "b":
                 _state.Bold = on;
@@ -713,6 +718,24 @@ internal sealed class RtfReader(string rtf)
                 break;
             case "ulnone":
                 _state.Underline = false;
+                break;
+            case "scaps":
+                _state.SmallCaps = on;
+                break;
+            case "strike" or "striked":
+                _state.Strike = on;
+                break;
+            case "super":
+                _state.Script = ScriptPosition.Superscript;
+                break;
+            case "sub":
+                _state.Script = ScriptPosition.Subscript;
+                break;
+            case "nosupersub":
+                _state.Script = ScriptPosition.Normal;
+                break;
+            case "highlight" or "chcbpat":
+                _state.Highlight = value;
                 break;
             case "v":
                 _state.Hidden = on;
@@ -924,7 +947,11 @@ internal sealed class RtfReader(string rtf)
             _state.Underline,
             _state.Font >= 0 && _state.Font != _defaultFont && _fonts.TryGetValue(_state.Font, out var font) && font.Name.Length > 0 ? font.Name : null,
             _state.Size,
-            _colors.ElementAtOrDefault(_state.Color) is { } color && color != "000000" ? color : null);
+            _colors.ElementAtOrDefault(_state.Color) is { } color && color != "000000" ? color : null,
+            _state.Strike,
+            _state.Highlight > 0 ? _colors.ElementAtOrDefault(_state.Highlight) : null,
+            _state.Script,
+            _state.SmallCaps);
         if (_inlines.Count > 0 && _inlines[^1] is TextRun last && last.Format == format)
         {
             _inlines[^1] = last with { Text = last.Text + text };

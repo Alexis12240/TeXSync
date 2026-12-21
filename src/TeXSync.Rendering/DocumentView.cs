@@ -512,6 +512,21 @@ public sealed class DocumentView : UserControl
     /// <summary>Aplica un tamaño de letra, en puntos, a la selección.</summary>
     public void SetSize(double points) => _editor?.SetSize(points);
 
+    /// <summary>Color de fuente de la selección; <c>null</c> = automático.</summary>
+    public void SetColor(string? color) => _editor?.SetColor(color);
+
+    /// <summary>Resalta la selección; <c>null</c> quita el resaltado.</summary>
+    public void SetHighlight(string? highlight) => _editor?.SetHighlight(highlight);
+
+    /// <summary>Botón Copiar formato: carga o descarga la brocha (con <paramref name="sticky"/>, para varias veces).</summary>
+    public void PickFormat(bool sticky = false) => _editor?.PickFormat(sticky);
+
+    /// <summary>Borrar todo el formato de la selección o del párrafo del cursor.</summary>
+    public void ClearFormatting() => _editor?.ClearFormatting();
+
+    /// <summary>Verdadero mientras la brocha de Copiar formato está cargada.</summary>
+    public bool Painting => _editor?.Painting ?? false;
+
     /// <summary>Alinea los párrafos de la selección o el del cursor.</summary>
     public void SetAlignment(ParagraphAlignment alignment) => _editor?.SetAlignment(alignment);
 
@@ -643,6 +658,8 @@ public sealed class DocumentView : UserControl
         e.Handled = true;
         switch (e.Key)
         {
+            case Key.Escape when editor.CancelPaint():
+                break;
             case Key.Escape when editor.InHeaderFooter:
                 editor.CloseHeaderFooter();
                 break;
@@ -695,6 +712,19 @@ public sealed class DocumentView : UserControl
                 break;
             case Key.U when command:
                 editor.ToggleFormat(FormatToggle.Underline);
+                break;
+            case Key.OemPlus or Key.Add when command:
+                // Como en Word: Ctrl+= subíndice y Ctrl+Mayús++ superíndice.
+                editor.ToggleFormat(shift ? FormatToggle.Superscript : FormatToggle.Subscript);
+                break;
+            case Key.Space when command:
+                editor.ClearCharacterFormat();
+                break;
+            case Key.C when command && shift:
+                editor.CopyFormat();
+                break;
+            case Key.V when command && shift:
+                editor.PasteFormat();
                 break;
             case Key.C when command:
                 await CopyAsync();

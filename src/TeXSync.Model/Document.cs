@@ -189,16 +189,59 @@ public sealed record Wrapper(string Kind, Wrapper? Outer = null) : Node
 /// <param name="Font">Tipo de letra aplicado directamente; <c>null</c> usa el del estilo.</param>
 /// <param name="Size">Tamaño en puntos aplicado directamente; <c>null</c> usa el del estilo.</param>
 /// <param name="Color">Color del texto en RGB hexadecimal (<c>1F4E79</c>); <c>null</c> = el del estilo o automático.</param>
-public readonly record struct RunFormat(bool Bold = false, bool Italic = false, bool Underline = false, string? Font = null, double? Size = null, string? Color = null);
+/// <param name="Strike">Tachado con una línea.</param>
+/// <param name="Highlight">Color de resaltado detrás del texto, en RGB hexadecimal; <c>null</c> = sin resaltar.</param>
+/// <param name="Script">Subíndice o superíndice.</param>
+/// <param name="SmallCaps">Versalitas: las minúsculas, como mayúsculas pequeñas.</param>
+public readonly record struct RunFormat(
+    bool Bold = false,
+    bool Italic = false,
+    bool Underline = false,
+    string? Font = null,
+    double? Size = null,
+    string? Color = null,
+    bool Strike = false,
+    string? Highlight = null,
+    ScriptPosition Script = ScriptPosition.Normal,
+    bool SmallCaps = false)
+{
+    /// <summary>Huella del formato. Los atributos sin valor no cuentan, para que no cambie la de lo ya existente.</summary>
+    internal Fnv64 AddTo(Fnv64 hash)
+    {
+        hash = hash.Add(Bold).Add(Italic).Add(Underline).Add(Font).Add(Size is { } size ? BitConverter.DoubleToUInt64Bits(size) : 0).Add(Color);
+        if (Strike)
+        {
+            hash = hash.Add("s");
+        }
+
+        if (Highlight is { } highlight)
+        {
+            hash = hash.Add("h").Add(highlight);
+        }
+
+        if (SmallCaps)
+        {
+            hash = hash.Add("c");
+        }
+
+        return Script == ScriptPosition.Normal ? hash : hash.Add("v").Add((ulong)Script);
+    }
+}
+
+/// <summary>Posición vertical del texto respecto a la línea.</summary>
+public enum ScriptPosition
+{
+    Normal,
+    Superscript,
+    Subscript,
+}
 
 /// <summary>Fragmento de texto editable con formato directo.</summary>
 public sealed record TextRun(string Text, RunFormat Format = default) : Inline
 {
     public override string PlainText => Text;
 
-    protected override ulong ContentFingerprint =>
-        new Fnv64().Add("r").Add(Text).Add(Format.Bold).Add(Format.Italic).Add(Format.Underline)
-            .Add(Format.Font).Add(Format.Size is { } size ? BitConverter.DoubleToUInt64Bits(size) : 0).Add(Format.Color).Value;
+    protected override ulong ContentFingerprint => Format.AddTo(new Fnv64().Add("r").Add(Text)).Value;
 }
 
 /// <summary>

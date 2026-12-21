@@ -1476,6 +1476,20 @@ internal sealed class PageLayout
             _text.Append(ObjectMark);
         }
 
+        /// <summary>Tamaño del subíndice y el superíndice respecto al del texto.</summary>
+        private const double ScriptScale = 2d / 3;
+
+        /// <summary>Tamaño de las minúsculas en versalitas respecto al del texto, como las sintetiza Word.</summary>
+        private const double SmallCapsScale = 0.8;
+
+        private static TextDecorationCollection? Decorations(RunFormat format) => (format.Underline, format.Strike) switch
+        {
+            (true, true) => [.. TextDecorations.Underline, .. TextDecorations.Strikethrough],
+            (true, false) => TextDecorations.Underline,
+            (false, true) => TextDecorations.Strikethrough,
+            _ => null,
+        };
+
         public void Append(string text, RunFormat format, string? kind)
         {
             if (text.Length == 0)
@@ -1497,12 +1511,50 @@ internal sealed class PageLayout
                 "ins" => (_foreground, TextDecorations.Underline),
                 "del" => (Deleted, TextDecorations.Strikethrough),
                 "preserved" => (Brushes.Gray, null),
-                _ => (Units.Brush(format.Color) ?? _foreground, format.Underline ? TextDecorations.Underline : null),
+                _ => (Units.Brush(format.Color) ?? _foreground, Decorations(format)),
             };
             var family = format.Font is { } font ? new FontFamily(font) : _family;
             var size = format.Size is { } points ? Units.FromPoints(points) : _size;
-            var properties = new GenericTextRunProperties(Typeface(family, bold, italic), size, decorations, brush);
-            _spans.Add(new ValueSpan<TextRunProperties>(_text.Length, text.Length, properties));
+
+            // Subíndice y superíndice: a unos dos tercios del tamaño, como en Word, y desplazados de la línea base.
+            var (scale, baseline) = format.Script switch
+            {
+                ScriptPosition.Superscript => (ScriptScale, BaselineAlignment.Superscript),
+                ScriptPosition.Subscript => (ScriptScale, BaselineAlignment.Subscript),
+                _ => (1d, BaselineAlignment.Baseline),
+            };
+            GenericTextRunProperties Properties(double factor) => new(
+                Typeface(family, bold, italic), size * scale * factor, decorations, brush, Units.Brush(format.Highlight), baseline);
+            if (format.SmallCaps)
+            {
+                // Versalitas: cada racha de minúsculas va en mayúsculas más pequeñas. Se cambia carácter a carácter,
+                // así que los desplazamientos no se mueven.
+                for (var start = 0; start < text.Length;)
+                {
+                    var lower = char.IsLower(text[start]);
+                    var end = start + 1;
+                    while (end < text.Length && char.IsLower(text[end]) == lower)
+                    {
+                        end++;
+                    }
+
+                    _spans.Add(new ValueSpan<TextRunProperties>(_text.Length + start, end - start, Properties(lower ? SmallCapsScale : 1)));
+                    start = end;
+                }
+
+                text = string.Create(text.Length, text, (chars, source) =>
+                {
+                    for (var i = 0; i < source.Length; i++)
+                    {
+                        chars[i] = char.ToUpperInvariant(source[i]);
+                    }
+                });
+            }
+            else
+            {
+                _spans.Add(new ValueSpan<TextRunProperties>(_text.Length, text.Length, Properties(1)));
+            }
+
             for (var i = 0; i < text.Length; i++)
             {
                 if (text[i] == '\f')

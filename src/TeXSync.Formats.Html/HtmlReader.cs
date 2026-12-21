@@ -242,12 +242,16 @@ internal sealed partial class HtmlReader(string html)
             "b" or "strong" or "th" => format with { Bold = true },
             "i" or "em" or "cite" or "dfn" or "var" => format with { Italic = true },
             "u" or "ins" => format with { Underline = true },
+            "s" or "strike" or "del" => format with { Strike = true },
+            "sup" => format with { Script = ScriptPosition.Superscript },
+            "sub" => format with { Script = ScriptPosition.Subscript },
+            "mark" => format with { Highlight = "FFFF00" },
             "code" or "kbd" or "samp" or "tt" or "pre" => format with { Font = "Consolas" },
             "font" => Font(format, attributes),
             _ when name.Length == 2 && name[0] == 'h' && char.IsAsciiDigit(name[1]) => format with { Bold = false, Size = null },
             _ => format,
         };
-        _frames.Add((name, Styled(format, css)));
+        _frames.Add((name, Highlighted(Styled(format, css), css, name)));
         if (name == "pre")
         {
             _pre++;
@@ -685,10 +689,51 @@ internal sealed partial class HtmlReader(string html)
 
         if ((css.GetValueOrDefault("text-decoration") ?? css.GetValueOrDefault("text-decoration-line")) is { } decoration)
         {
-            format = format with { Underline = decoration.Contains("underline", StringComparison.Ordinal) };
+            format = format with
+            {
+                Underline = decoration.Contains("underline", StringComparison.Ordinal),
+                Strike = decoration.Contains("line-through", StringComparison.Ordinal),
+            };
+        }
+
+        if (css.GetValueOrDefault("font-variant") is { } variant)
+        {
+            format = format with { SmallCaps = variant.Contains("small-caps", StringComparison.Ordinal) };
+        }
+
+        if (css.GetValueOrDefault("vertical-align") is { } align)
+        {
+            format = format with
+            {
+                Script = align switch
+                {
+                    "super" => ScriptPosition.Superscript,
+                    "sub" => ScriptPosition.Subscript,
+                    _ => format.Script,
+                },
+            };
         }
 
         return css.GetValueOrDefault("color") is { } color && Color(color) is { } rgb ? format with { Color = rgb } : format;
+    }
+
+    /// <summary>
+    /// Resaltado: el de Word (<c>mso-highlight</c>) o el fondo de un elemento en línea. El fondo de bloques y celdas
+    /// no es resaltado del texto, y el blanco es el de la página.
+    /// </summary>
+    private static RunFormat Highlighted(RunFormat format, Dictionary<string, string> css, string name)
+    {
+        var value = css.GetValueOrDefault("mso-highlight")
+            ?? (name is "span" or "font" or "mark" or "b" or "strong" or "i" or "em" or "u"
+                ? css.GetValueOrDefault("background-color") ?? css.GetValueOrDefault("background")
+                : null);
+        if (value is null)
+        {
+            return format;
+        }
+
+        var rgb = Color(value.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty);
+        return format with { Highlight = rgb is "FFFFFF" ? null : rgb ?? format.Highlight };
     }
 
     /// <summary>Color CSS como RGB hexadecimal; <c>null</c> si es el automático (negro, windowtext) o no se entiende.</summary>

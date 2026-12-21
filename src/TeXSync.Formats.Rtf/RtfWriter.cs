@@ -432,6 +432,29 @@ internal sealed class RtfWriter(Clipping clipping, Func<Resource, byte[]?>? png)
             rtf.Append(Invariant($@"\cf{Color(color)}"));
         }
 
+        if (format.Strike)
+        {
+            rtf.Append(@"\strike");
+        }
+
+        if (format.SmallCaps)
+        {
+            rtf.Append(@"\scaps");
+        }
+
+        if (format.Highlight is { Length: 6 } highlight)
+        {
+            // \highlight solo admite los colores de Word; \chcbpat, cualquiera. Se ponen los dos.
+            var index = Color(highlight);
+            rtf.Append(Invariant($@"\chcbpat{index}\highlight{index}"));
+        }
+
+        rtf.Append(format.Script switch
+        {
+            ScriptPosition.Superscript => @"\super",
+            ScriptPosition.Subscript => @"\sub",
+            _ => string.Empty,
+        });
         rtf.Append(' ').Append(Escape(text)).Append('}');
     }
 

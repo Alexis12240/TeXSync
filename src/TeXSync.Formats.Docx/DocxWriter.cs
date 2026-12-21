@@ -1252,6 +1252,37 @@ internal sealed partial class DocxWriter
             Set<W.RunProperties>(properties, "color", after.Color is { } color ? Val("color", color) : null);
         }
 
+        if (before.Strike != after.Strike)
+        {
+            Set<W.RunProperties>(properties, "strike", after.Strike ? new XElement(Ns + "strike") : null);
+            Set<W.RunProperties>(properties, "dstrike", null);
+        }
+
+        if (before.Highlight != after.Highlight)
+        {
+            // Un color con nombre de resaltado va como resaltado; cualquier otro, como sombreado del texto.
+            var name = after.Highlight is { } rgb ? Highlights.ToName(rgb) : null;
+            Set<W.RunProperties>(properties, "highlight", name is null ? null : Val("highlight", name));
+            Set<W.RunProperties>(properties, "shd", name is null && after.Highlight is { } fill
+                ? new XElement(Ns + "shd", new XAttribute(Ns + "val", "clear"), new XAttribute(Ns + "color", "auto"), new XAttribute(Ns + "fill", fill))
+                : null);
+        }
+
+        if (before.SmallCaps != after.SmallCaps)
+        {
+            Set<W.RunProperties>(properties, "smallCaps", after.SmallCaps ? new XElement(Ns + "smallCaps") : null);
+        }
+
+        if (before.Script != after.Script)
+        {
+            Set<W.RunProperties>(properties, "vertAlign", after.Script switch
+            {
+                ScriptPosition.Superscript => Val("vertAlign", "superscript"),
+                ScriptPosition.Subscript => Val("vertAlign", "subscript"),
+                _ => null,
+            });
+        }
+
         return properties;
     }
 

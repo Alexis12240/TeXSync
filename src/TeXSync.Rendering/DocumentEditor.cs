@@ -386,12 +386,7 @@ internal sealed partial class DocumentEditor
     {
         if (Selection() is not ({ } from, { } to) || from == to)
         {
-            SetPending(f => format switch
-            {
-                FormatToggle.Bold => f with { Bold = !f.Bold },
-                FormatToggle.Italic => f with { Italic = !f.Italic },
-                _ => f with { Underline = !f.Underline },
-            });
+            SetPending(f => f.Set(format, !f.Has(format)));
             return;
         }
 
@@ -403,6 +398,33 @@ internal sealed partial class DocumentEditor
 
     /// <summary>Aplica un tamaño de letra, en puntos, a la selección.</summary>
     public void SetSize(double points) => Restyle(document => (from, to) => document.SetSize(from, to, points), f => f with { Size = Math.Clamp(points, 1, 1638) });
+
+    /// <summary>Color de fuente de la selección; <c>null</c> = automático.</summary>
+    public void SetColor(string? color) => Restyle(document => (from, to) => document.SetColor(from, to, color), f => f with { Color = color });
+
+    /// <summary>Borrar todo el formato de la selección o, sin selección, del párrafo y de lo que se escriba.</summary>
+    public void ClearFormatting()
+    {
+        if (Caret is not { } caret)
+        {
+            return;
+        }
+
+        if (!HasSelection)
+        {
+            SetPending(_ => default);
+        }
+
+        var at = _pending;
+        Commit(null, Document.ClearFormatting(Anchor ?? caret, caret), Caret, Anchor, null);
+        _pending = at;
+    }
+
+    /// <summary>Ctrl+Espacio: quita el formato de letra de la selección, sin tocar el de los párrafos.</summary>
+    public void ClearCharacterFormat() => Restyle(document => (from, to) => document.SetFormat(from, to, default), _ => default);
+
+    /// <summary>Resalta la selección; <c>null</c> quita el resaltado.</summary>
+    public void SetHighlight(string? highlight) => Restyle(document => (from, to) => document.SetHighlight(from, to, highlight), f => f with { Highlight = highlight });
 
     /// <summary>Formato del texto en el cursor (el del carácter anterior), para mostrarlo en la cinta.</summary>
     public RunFormat CurrentFormat => Pending ?? (Caret is { } caret ? Document.FormatAt(caret) : default);
@@ -740,7 +762,7 @@ internal sealed partial class DocumentEditor
         }
 
         Press(page, point, extend: false);
-        Release();
+        EndDrag();
     }
 
     private ImageHandle? PressOnce(int page, Point point, bool extend)
@@ -819,8 +841,80 @@ internal sealed partial class DocumentEditor
         }
     }
 
-    /// <summary>Fin del arrastre: un cambio de imagen se guarda como un solo paso del historial.</summary>
+    /// <summary>
+    /// Fin del clic o del arrastre: un cambio de imagen se guarda como un solo paso del historial y, con la brocha
+    /// de Copiar formato cargada, el formato se aplica a lo seleccionado o, sin selección, a la palabra del clic.
+    /// </summary>
     public void Release()
+    {
+        var onImage = _drag is not null;
+        EndDrag();
+        if (_brush is not ({ } format, var sticky) || onImage || Caret is not { } caret)
+        {
+            return;
+        }
+
+        if (!sticky)
+        {
+            _brush = null;
+        }
+
+        var (from, to) = Selection() is ({ } a, { } b) && a != b ? (a, b) : UnitAt(caret, paragraph: false);
+        if (from != to)
+        {
+            Commit(null, Document.SetFormat(from, to, format), Caret, Anchor, null);
+        }
+        else
+        {
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Formato que lleva la brocha de Copiar formato; <c>Sticky</c> si sigue cargada tras aplicarla (doble clic).</summary>
+    private (RunFormat Format, bool Sticky)? _brush;
+
+    /// <summary>Formato guardado con Ctrl+Mayús+C, para pegarlo con Ctrl+Mayús+V.</summary>
+    private RunFormat? _copiedFormat;
+
+    /// <summary>Verdadero mientras la brocha de Copiar formato está cargada.</summary>
+    public bool Painting => _brush is not null;
+
+    /// <summary>
+    /// Botón Copiar formato: carga la brocha con el formato del cursor. Pulsado otra vez, la descarga. Con
+    /// <paramref name="sticky"/> (doble clic) sigue cargada hasta que se descarga o se pulsa Esc.
+    /// </summary>
+    public void PickFormat(bool sticky = false)
+    {
+        _brush = _brush is not null && !sticky ? null : (CurrentFormat, sticky);
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Descarga la brocha de Copiar formato. Devuelve si estaba cargada.</summary>
+    public bool CancelPaint()
+    {
+        if (_brush is null)
+        {
+            return false;
+        }
+
+        _brush = null;
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    /// <summary>Ctrl+Mayús+C: guarda el formato del cursor.</summary>
+    public void CopyFormat() => _copiedFormat = CurrentFormat;
+
+    /// <summary>Ctrl+Mayús+V: aplica a la selección el formato guardado con <see cref="CopyFormat"/>.</summary>
+    public void PasteFormat()
+    {
+        if (_copiedFormat is { } format)
+        {
+            Restyle(document => (from, to) => document.SetFormat(from, to, format), _ => format);
+        }
+    }
+
+    private void EndDrag()
     {
         if (_drag is { } drag && !ReferenceEquals(drag.Start.Document, Document))
         {

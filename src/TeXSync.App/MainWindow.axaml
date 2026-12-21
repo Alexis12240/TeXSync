@@ -219,6 +219,12 @@
                       <TextBlock FontSize="12" Text="Copiar" VerticalAlignment="Center" />
                     </StackPanel>
                   </Button>
+                  <ToggleButton x:Name="FormatPainterButton" Classes="ribbon" ToolTip.Tip="Copiar formato: lleva el formato del cursor a otro texto. Doble clic para aplicarlo varias veces; Esc para terminar.">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Classes="icon" FontSize="16" Text="&#xe243;" />
+                      <TextBlock FontSize="12" Text="Copiar formato" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </ToggleButton>
                 </StackPanel>
               </StackPanel>
             </DockPanel>
@@ -252,6 +258,39 @@
                   <ToggleButton x:Name="UnderlineButton" Classes="ribbon" ToolTip.Tip="Subrayado (Ctrl+U)">
                     <TextBlock Classes="icon" Text="&#xe249;" />
                   </ToggleButton>
+                  <ToggleButton x:Name="StrikeButton" Classes="ribbon" ToolTip.Tip="Tachado">
+                    <TextBlock Classes="icon" Text="&#xe257;" />
+                  </ToggleButton>
+                  <ToggleButton x:Name="SubscriptButton" Classes="ribbon" ToolTip.Tip="Subíndice (Ctrl+=)">
+                    <TextBlock Classes="icon" Text="&#xf111;" />
+                  </ToggleButton>
+                  <ToggleButton x:Name="SuperscriptButton" Classes="ribbon" ToolTip.Tip="Superíndice (Ctrl+Mayús++)">
+                    <TextBlock Classes="icon" Text="&#xf112;" />
+                  </ToggleButton>
+                  <ToggleButton x:Name="SmallCapsButton" Classes="ribbon" ToolTip.Tip="Versalitas">
+                    <TextBlock Classes="icon" Text="&#xf6f1;" />
+                  </ToggleButton>
+                  <Button x:Name="ClearFormattingButton" Classes="ribbon" ToolTip.Tip="Borrar todo el formato (Ctrl+Espacio quita solo el de la letra)">
+                    <TextBlock Classes="icon" Text="&#xe239;" />
+                  </Button>
+                  <Button x:Name="HighlightButton" Classes="ribbon" ToolTip.Tip="Color de resaltado del texto">
+                    <StackPanel>
+                      <TextBlock Classes="icon" Text="&#xe22b;" />
+                      <Rectangle x:Name="HighlightBar" Height="3" Width="16" Fill="#FFFF00" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="HighlightMenuButton" Classes="ribbon" Padding="0" ToolTip.Tip="Elegir el color de resaltado">
+                    <TextBlock Classes="icon" FontSize="14" Text="&#xe5c5;" />
+                  </Button>
+                  <Button x:Name="FontColorButton" Classes="ribbon" ToolTip.Tip="Color de fuente">
+                    <StackPanel>
+                      <TextBlock Classes="icon" Text="&#xe264;" />
+                      <Rectangle x:Name="FontColorBar" Height="3" Width="16" Fill="#C00000" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="FontColorMenuButton" Classes="ribbon" Padding="0" ToolTip.Tip="Elegir el color de fuente">
+                    <TextBlock Classes="icon" FontSize="14" Text="&#xe5c5;" />
+                  </Button>
                 </StackPanel>
               </StackPanel>
             </DockPanel>

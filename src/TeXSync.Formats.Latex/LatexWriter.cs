@@ -154,12 +154,21 @@ internal sealed partial class LatexWriter
             var package = loaded && name == "xcolor" && options.Contains("table") && !IsLoaded(preamble, "colortbl") && !preamble.Contains("table]{xcolor}", StringComparison.Ordinal) ? "colortbl" : name;
             if (!loaded || package != name)
             {
+                if (name == "ulem" && !loaded)
+                {
+                    missing.Add(UlemFallback);
+                    continue;
+                }
+
                 missing.Add("\\usepackage" + (options.Count > 0 && package == name ? "[" + string.Join(',', options) + "]" : string.Empty) + "{" + package + "}");
             }
         }
 
         return missing;
     }
+
+    /// <summary>El tachado necesita ulem; sin él, el texto sale sin tachar pero el documento compila.</summary>
+    private const string UlemFallback = "\\IfFileExists{ulem.sty}{\\usepackage[normalem]{ulem}}{\\providecommand{\\sout}{}}";
 
     internal static bool IsLoaded(string preamble, string package) =>
         Regex.IsMatch(preamble, @"^[^%\r\n]*\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\b" + Regex.Escape(package) + @"\b[^}]*\}", RegexOptions.Multiline, TimeSpan.FromSeconds(5));
@@ -198,6 +207,12 @@ internal sealed partial class LatexWriter
             {
                 // El sombreado de celdas necesita colortbl; sin él, las celdas salen sin color pero el documento compila.
                 tex.Append("\\IfFileExists{colortbl.sty}{\\usepackage[table]{xcolor}}{\\usepackage{xcolor}\\providecommand{\\cellcolor}[2][]{}}\n");
+                continue;
+            }
+
+            if (name == "ulem")
+            {
+                tex.Append(UlemFallback).Append('\n');
                 continue;
             }
 
@@ -813,7 +828,11 @@ internal sealed partial class LatexWriter
                         run.Format.Underline,
                         Font: run.Format.Font == MonospaceFont || (Source is not null && run.Format.Font == SansFont) ? run.Format.Font : null,
                         Size: run.Format.Size,
-                        Color: heading ? run.Format.Color : run.Format.Color ?? basis.Color);
+                        Color: heading ? run.Format.Color : run.Format.Color ?? basis.Color,
+                        Strike: run.Format.Strike,
+                        Highlight: heading ? null : run.Format.Highlight,
+                        Script: run.Format.Script,
+                        SmallCaps: run.Format.SmallCaps);
                     var pieces = run.Text.Split('\f');
                     for (var i = 0; i < pieces.Length; i++)
                     {
@@ -892,6 +911,31 @@ internal sealed partial class LatexWriter
         if (format.Underline)
         {
             text = "\\underline{" + text + "}";
+        }
+
+        if (format.SmallCaps)
+        {
+            text = "\\textsc{" + text + "}";
+        }
+
+        if (format.Strike)
+        {
+            // normalem: sin él, ulem convierte \emph en subrayado en todo el documento.
+            Use("ulem", "normalem");
+            text = "\\sout{" + text + "}";
+        }
+
+        text = format.Script switch
+        {
+            ScriptPosition.Superscript => "\\textsuperscript{" + text + "}",
+            ScriptPosition.Subscript => "\\textsubscript{" + text + "}",
+            _ => text,
+        };
+
+        if (format.Highlight is { } highlight && IsColor(highlight))
+        {
+            Use("xcolor");
+            text = "\\colorbox[HTML]{" + highlight.ToUpperInvariant() + "}{" + text + "}";
         }
 
         if (format.Italic)

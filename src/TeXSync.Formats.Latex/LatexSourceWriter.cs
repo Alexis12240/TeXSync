@@ -782,7 +782,11 @@ internal sealed partial class LatexSourceWriter
             format.Underline && !outside.Underline,
             format.Font == outside.Font ? null : format.Font,
             format.Size == outside.Size ? null : format.Size,
-            format.Color == outside.Color ? null : format.Color);
+            format.Color == outside.Color ? null : format.Color,
+            format.Strike && !outside.Strike,
+            format.Highlight == outside.Highlight ? null : format.Highlight,
+            format.Script == outside.Script ? ScriptPosition.Normal : format.Script,
+            format.SmallCaps && !outside.SmallCaps);
         var text = own is not null && run.Field is not null
             ? _writer.Styled(Slice(own.Start, own.End), missing, target.Style.FontSize)
             : _writer.InlineText(run with { Format = missing }, target.Style, target.Heading, target.Available);
@@ -792,7 +796,9 @@ internal sealed partial class LatexSourceWriter
     /// <summary>¿Se llega a <paramref name="wanted"/> solo añadiendo formato a <paramref name="outside"/>?</summary>
     private static bool IsWithin(RunFormat outside, RunFormat wanted) =>
         (!outside.Bold || wanted.Bold) && (!outside.Italic || wanted.Italic) && (!outside.Underline || wanted.Underline)
-        && (outside.Font is null || wanted.Font is not null) && (outside.Size is null || wanted.Size is not null) && (outside.Color is null || wanted.Color is not null);
+        && (outside.Font is null || wanted.Font is not null) && (outside.Size is null || wanted.Size is not null) && (outside.Color is null || wanted.Color is not null)
+        && (!outside.Strike || wanted.Strike) && (outside.Highlight is null || wanted.Highlight is not null)
+        && (outside.Script == ScriptPosition.Normal || wanted.Script == outside.Script) && (!outside.SmallCaps || wanted.SmallCaps);
 
     /// <summary>¿Es la misma nota, aunque los números de sus referencias sean ya otros?</summary>
     private static bool SameNote(Inline inline, Node original) =>

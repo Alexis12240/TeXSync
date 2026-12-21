@@ -46,10 +46,10 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Función | Estado | Nota |
 | --- | --- | --- |
 | Fuente, tamaño, negrita, cursiva y subrayado | ✅ | |
-| Color de fuente y resaltado | ⬜ | El modelo ya guarda el color; falta la paleta. |
-| Tachado, subíndice, superíndice y versalitas | ⬜ | |
+| Color de fuente y resaltado | ✅ | Paletas con los colores de Word; el botón aplica el último elegido. Un resaltado que no es de los de Word se guarda como sombreado del texto. En LaTeX el resaltado sale con `\colorbox`, que no parte la línea. |
+| Tachado, subíndice, superíndice y versalitas | ✅ | Ctrl+= y Ctrl+Mayús++. Falta el tachado doble (se lee y se ve como simple). En LaTeX el tachado usa ulem, y sin ulem el documento compila igual, sin tachar. |
 | Tipos de subrayado | ⬜ | |
-| Copiar formato (brocha) y borrar formato | ⬜ | |
+| Copiar formato (brocha) y borrar formato | ✅ | Clic para una vez, doble clic para varias y Esc para terminar; Ctrl+Mayús+C y Ctrl+Mayús+V. Copia el formato de letra, no el del párrafo. Borrar formato conserva las listas; Ctrl+Espacio quita solo el de la letra. |
 | Cambiar mayúsculas y minúsculas | ⬜ | |
 | Cuadro Fuente | ⬜ | |
 | Alineación, sangrías, espaciado e interlineado, cuadro Párrafo | ✅ | |
@@ -93,7 +93,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 1. ~~Documento nuevo en blanco~~ (hecho).
 2. ~~Menú contextual, pegar con formato y selección con doble y triple clic~~ (hecho).
 3. Ortografía y autocorrección.
-4. Color de fuente, resaltado, tachado, subíndice, superíndice, copiar formato y borrar formato.
+4. ~~Color de fuente, resaltado, tachado, subíndice, superíndice, copiar formato y borrar formato~~ (hecho).
 5. Exportar a PDF e imprimir.
 6. Vínculos, comentarios, notas al pie y tabla de contenido.
 7. Columnas, regla, marcas de formato y control de cambios completo.

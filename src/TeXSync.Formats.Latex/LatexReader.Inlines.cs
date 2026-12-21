@@ -232,13 +232,16 @@ internal sealed partial class LatexReader
 
             if (LatexCommands.TextArguments.Contains(name))
             {
-                var arguments = LatexLexer.Arguments(_s, ref next, end, name switch { "textcolor" or "href" => "om", "hyperref" => "o", "hyperlink" or "hypertarget" or "bibinfo" or "bibfield" => "m", _ => string.Empty });
+                var arguments = LatexLexer.Arguments(_s, ref next, end, name switch { "textcolor" or "colorbox" or "href" => "om", "hyperref" => "o", "hyperlink" or "hypertarget" or "bibinfo" or "bibfield" => "m", _ => string.Empty });
                 var brace = LatexLexer.Blank(_s, next, end);
                 if (brace < end && _s[brace] == '{' && LatexLexer.CloseBrace(_s, brace, end) > 0)
                 {
-                    var format = name == "textcolor"
-                        ? Format() with { Color = Color(arguments[0], arguments[1]) ?? Format().Color }
-                        : Style(name, Format());
+                    var format = name switch
+                    {
+                        "textcolor" => Format() with { Color = Color(arguments[0], arguments[1]) ?? Format().Color },
+                        "colorbox" => Format() with { Highlight = Color(arguments[0], arguments[1]) ?? Format().Highlight },
+                        _ => Style(name, Format()),
+                    };
                     Wrapper? link = null;
                     if (name is "href" or "hyperref" or "hyperlink")
                     {
@@ -382,10 +385,6 @@ internal sealed partial class LatexReader
             case "marginpar" or "todo":
                 return new PreservedInline(name, " [" + Plain(LatexLexer.Arguments(_s, ref next, end, "om")[1]) + "]");
 
-            case "textsuperscript" or "textsubscript":
-                var raised = Plain(LatexLexer.Arguments(_s, ref next, end, "m")[0]);
-                return new PreservedInline(name, name == "textsuperscript" ? Superscript(raised) : raised);
-
             case "and" or "And" or "AND":
                 next = AfterCommand(next, end);
                 return new PreservedInline(name, "\u2003");
@@ -475,12 +474,17 @@ internal sealed partial class LatexReader
         "textmd" => format with { Bold = false },
         "textit" or "textsl" => format with { Italic = true },
         "emph" => format with { Italic = !format.Italic },
-        "textup" => format with { Italic = false },
+        "textup" => format with { Italic = false, SmallCaps = false },
+        "textsc" => format with { SmallCaps = true },
         "underline" or "uline" => format with { Underline = true },
+        "sout" or "st" => format with { Strike = true },
+        "textsuperscript" => format with { Script = ScriptPosition.Superscript },
+        "textsubscript" => format with { Script = ScriptPosition.Subscript },
+        "hl" => format with { Highlight = "FFFF00" },
         "texttt" => format with { Font = LatexWriter.MonospaceFont },
         "textsf" => format with { Font = LatexWriter.SansFont },
         "textrm" => format with { Font = null },
-        "textnormal" => format with { Bold = false, Italic = false, Font = null },
+        "textnormal" => format with { Bold = false, Italic = false, Font = null, SmallCaps = false },
         _ => format,
     };
 
@@ -509,11 +513,12 @@ internal sealed partial class LatexReader
             "itshape" or "slshape" => format with { Italic = true },
             "it" or "sl" => new RunFormat(Italic: true, Size: format.Size, Color: format.Color),
             "em" => format with { Italic = !format.Italic },
-            "upshape" => format with { Italic = false },
+            "upshape" => format with { Italic = false, SmallCaps = false },
+            "scshape" or "sc" => format with { SmallCaps = true },
             "ttfamily" or "tt" => format with { Font = LatexWriter.MonospaceFont },
             "sffamily" or "sf" => format with { Font = LatexWriter.SansFont },
             "rmfamily" or "rm" => format with { Font = null },
-            "normalfont" => format with { Bold = false, Italic = false, Font = null },
+            "normalfont" => format with { Bold = false, Italic = false, Font = null, SmallCaps = false },
             "normalsize" => format with { Size = null },
             _ => LatexCommands.FontSize(name, _fontSize) is { } size ? format with { Size = size } : format,
         };

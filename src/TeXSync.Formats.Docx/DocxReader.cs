@@ -1488,6 +1488,8 @@ internal sealed class DocxReader
             return format;
         }
 
+        string? highlight = null, shading = null;
+
         while (_reader.Read() && !(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
         {
             if (_reader.NodeType != XmlNodeType.Element || _reader.Depth != depth + 1 || _reader.NamespaceURI != WordNames.Main)
@@ -1520,11 +1522,40 @@ internal sealed class DocxReader
                     // Con color del tema, w:val guarda el RGB ya calculado.
                     format = format with { Color = value is null || value.Equals("auto", StringComparison.OrdinalIgnoreCase) ? null : value };
                     break;
+                case "strike":
+                    format = format with { Strike = IsOn(value) };
+                    break;
+                case "smallCaps":
+                    format = format with { SmallCaps = IsOn(value) };
+                    break;
+                case "dstrike" when IsOn(value):
+                    format = format with { Strike = true };
+                    break;
+                case "vertAlign":
+                    format = format with
+                    {
+                        Script = value switch
+                        {
+                            "superscript" => ScriptPosition.Superscript,
+                            "subscript" => ScriptPosition.Subscript,
+                            _ => ScriptPosition.Normal,
+                        },
+                    };
+                    break;
+                case "highlight":
+                    highlight = Highlights.ToRgb(value);
+                    break;
+                case "shd":
+                    var fill = _reader.GetAttribute("fill", WordNames.Main);
+                    shading = fill is null || fill.Equals("auto", StringComparison.OrdinalIgnoreCase) ? null : fill;
+                    break;
             }
         }
 
         _reader.Read();
-        return format;
+
+        // El resaltado se ve por encima del sombreado; sin él, el sombreado del texto hace de resaltado.
+        return format with { Highlight = highlight ?? shading };
     }
 
     private static bool IsOn(string? value) => value is null or "1" or "true" or "on";

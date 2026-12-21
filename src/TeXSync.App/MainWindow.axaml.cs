@@ -94,6 +94,7 @@ public sealed partial class MainWindow : Window
         }
 
         BuildLayoutMenus();
+        BuildFontControls();
         BuildParagraphControls();
         BuildPictureControls();
         BuildSearchControls();
@@ -219,6 +220,7 @@ public sealed partial class MainWindow : Window
             BoldButton.IsChecked = format.Bold || style.Bold;
             ItalicButton.IsChecked = format.Italic || style.Italic;
             UnderlineButton.IsChecked = format.Underline;
+            SyncFontControls(format);
             var alignment = Pages.CurrentAlignment;
             AlignLeftButton.IsChecked = alignment is ParagraphAlignment.Left or null;
             AlignCenterButton.IsChecked = alignment == ParagraphAlignment.Center;
