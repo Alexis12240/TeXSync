@@ -31,6 +31,8 @@ public sealed partial class MainWindow
             Item("", "Fuente...", null, null), // El cuadro Fuente aún no existe.
             Wire(Item("", "Párrafo...", null, OpenParagraphDialog)),
         };
+        items.Add(new Separator());
+        items.AddRange(LinkMenuItems());
 
         if (Pages.InTable)
         {

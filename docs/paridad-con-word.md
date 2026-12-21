@@ -67,7 +67,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Tabla | ✅ | Cuadrícula para elegir el tamaño, o filas y columnas a mano. |
 | Encabezado, pie y número de página | ✅ | Doble clic para editarlos, texto, imágenes y tablas; primera página y pares e impares diferentes. Faltan las galerías de diseños y quitar un encabezado. |
 | Formas y cuadro de texto nuevos | ⬜ | Las de un archivo ya se editan, agrupan y mueven. |
-| Vínculo, marcador y referencia cruzada | ⬜ | |
+| Vínculo, marcador y referencia cruzada | 🟡 | Vínculo (Ctrl+K) a una página, un correo o un marcador: crearlo, cambiarlo, quitarlo y seguirlo con Ctrl+clic. En Word lleva el estilo Hyperlink. Faltan crear marcadores y referencias cruzadas, y vínculos en el PDF exportado. |
 | Símbolo | ⬜ | |
 | Comentario | ⬜ | |
 | Nota al pie | ⬜ | |

@@ -74,6 +74,7 @@ internal sealed partial class DocxWriter
         var written = WriteNotes(document, source, input, media, entries, shared, ref drawings);
         written.AddRange(stories.Write(document, drawings, shared));
         var lists = NumberingWriter.Added(document, source);
+        var styles = shared.LinkStyleUsed ? PackageIndex.Read(input).PartOfType("/styles") : null;
         var numbering = PackageIndex.Read(input).PartOfType("/numbering") is { } part && PackageIndex.Entry(input, part) is not null ? part : null;
         var settingsChanged = document.Hyphenation != source.Hyphenation || document.EvenAndOddHeaders != source.EvenAndOddHeaders;
         var settings = settingsChanged ? PackageIndex.Read(input).PartOfType("/settings") : null;
@@ -113,6 +114,10 @@ internal sealed partial class DocxWriter
             else if (lists.Count > 0 && entry.FullName == numbering)
             {
                 WriteText(target, NumberingWriter.Write(PackageIndex.ReadText(input, entry), lists));
+            }
+            else if (entry.FullName == styles)
+            {
+                WriteText(target, AddLinkStyle(PackageIndex.ReadText(input, entry)));
             }
             else if (entry.FullName == settings)
             {
@@ -626,13 +631,29 @@ internal sealed partial class DocxWriter
         WriteOpenTag(fragment, copy, "r");
         var before = fragment?.Snapshot as RunFormat? ?? default;
 
+        // El texto de un vínculo nuevo lleva el estilo de carácter Hyperlink, como el que crea Word. El de un vínculo
+        // quitado lo pierde.
+        var linked = run.Wrapper?.Is(Wrapper.Link) ?? false;
+        var styled = linked && NewLink(run.Wrapper);
+        _shared.LinkStyleUsed |= styled;
         if (fragment?.Properties is { } properties)
         {
-            WriteSpan(fragment.Header, run.Format == before ? [] : [(properties, EditProperties(properties, null, e => ApplyFormat(e, before, run.Format)))]);
+            var hasStyle = _source.Slice(properties).ToString().Contains("\"Hyperlink\"", StringComparison.Ordinal);
+            var unlinked = !linked && hasStyle;
+            var restyle = styled && !hasStyle;
+            WriteSpan(fragment.Header, run.Format == before && !unlinked && !restyle ? [] : [(properties, EditProperties(properties, null, e =>
+            {
+                if (unlinked)
+                {
+                    e.Elements(Ns + "rStyle").Where(s => (string?)s.Attribute(Ns + "val") == LinkStyle).Remove();
+                }
+
+                return WithLinkStyle(ApplyFormat(e, before, run.Format), restyle);
+            }))]);
         }
-        else if (run.Format != default)
+        else if (run.Format != default || styled)
         {
-            WriteIfNotEmpty(ApplyFormat(new XElement(Ns + "rPr"), default, run.Format));
+            WriteIfNotEmpty(WithLinkStyle(ApplyFormat(new XElement(Ns + "rPr"), default, run.Format), styled));
         }
 
         WriteRunText(run.Text, run.Wrapper?.Is(Wrapper.Deletion) ?? false);

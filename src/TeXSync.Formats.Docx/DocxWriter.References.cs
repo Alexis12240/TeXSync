@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using TeXSync.Model;
 
 namespace TeXSync.Formats.Docx;
@@ -22,6 +23,9 @@ internal sealed partial class DocxWriter
     /// <summary>Nombres de marcador y notas nuevas, que son únicos en todo el documento.</summary>
     private sealed class Shared
     {
+        /// <summary>Algún vínculo nuevo usa el estilo de carácter Hyperlink, que styles.xml tiene que tener.</summary>
+        public bool LinkStyleUsed { get; set; }
+
         private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
         private readonly HashSet<string> _used = new(StringComparer.OrdinalIgnoreCase);
 
@@ -115,6 +119,55 @@ internal sealed partial class DocxWriter
         string.Create(CultureInfo.InvariantCulture, $"<{Tag("bookmarkStart")} {Tag("id")}=\"{id}\" {Tag("name")}=\"{Escape.Attribute(_shared.MarkName(name))}\"/>");
 
     private string MarkEnd(long id) => string.Create(CultureInfo.InvariantCulture, $"<{Tag("bookmarkEnd")} {Tag("id")}=\"{id}\"/>");
+
+    /// <summary>Estilo de carácter de los vínculos de Word.</summary>
+    private const string LinkStyle = "Hyperlink";
+
+    /// <summary>El estilo Hyperlink tal como lo añade Word a un documento que no lo tiene.</summary>
+    private const string LinkStyleXml =
+        "<w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/><w:basedOn w:val=\"DefaultParagraphFont\"/>"
+        + "<w:uiPriority w:val=\"99\"/><w:unhideWhenUsed/><w:rPr><w:color w:val=\"0563C1\" w:themeColor=\"hyperlink\"/><w:u w:val=\"single\"/></w:rPr></w:style>";
+
+    /// <summary>Pone el estilo Hyperlink, el primero de las propiedades de carácter según el esquema.</summary>
+    private static XElement WithLinkStyle(XElement properties, bool add)
+    {
+        if (add && properties.Element(Ns + "rStyle") is null)
+        {
+            properties.AddFirst(new XElement(Ns + "rStyle", new XAttribute(Ns + "val", LinkStyle)));
+        }
+
+        return properties;
+    }
+
+    /// <summary>
+    /// <c>styles.xml</c> con el estilo Hyperlink, si no lo tenía. Sin el estilo base, el vínculo se basa en el de
+    /// párrafo por defecto igual: Word lo admite.
+    /// </summary>
+    private static string AddLinkStyle(string styles)
+    {
+        // El estilo va escrito con el prefijo w: habitual; con otro, se deja como estaba.
+        if (!styles.Contains("xmlns:w=\"" + WordNames.Main + "\"", StringComparison.Ordinal)
+            || styles.Contains("w:styleId=\"Hyperlink\"", StringComparison.Ordinal) || styles.LastIndexOf("</w:styles>", StringComparison.Ordinal) is not (>= 0 and var end))
+        {
+            return styles;
+        }
+
+        return styles.Insert(end, LinkStyleXml);
+    }
+
+    /// <summary>Verdadero si el vínculo de la cadena es nuevo: no viene del archivo.</summary>
+    private static bool NewLink(Wrapper? wrapper)
+    {
+        for (; wrapper is not null; wrapper = wrapper.Outer)
+        {
+            if (wrapper.Kind == Wrapper.Link)
+            {
+                return wrapper.Origin is null;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Apertura de un vínculo nuevo; <c>null</c> si no se sabe a dónde lleva.</summary>
     private string? LinkOpen(Wrapper wrapper)

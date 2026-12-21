@@ -419,6 +419,16 @@
             </DockPanel>
             <Rectangle Classes="separator" />
             <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Vínculos" />
+              <Button x:Name="LinkButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Vínculo (Ctrl+K): a una página web, un correo o un lugar del documento. Ctrl+clic para seguirlo">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="bigIcon" Text="&#xe157;" />
+                  <TextBlock Classes="label" Text="Vínculo" />
+                </StackPanel>
+              </Button>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Encabezado y pie de página" />
               <StackPanel Orientation="Horizontal">
               <Button x:Name="HeaderButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Encabezado: editar el de la página del cursor (lo crea si no hay)">

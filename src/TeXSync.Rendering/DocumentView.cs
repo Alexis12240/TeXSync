@@ -566,6 +566,43 @@ public sealed class DocumentView : UserControl
     /// <summary>Vuelve a revisar todo el documento (tras añadir una palabra al diccionario).</summary>
     public void RecheckSpelling() => _editor?.ForgetMisspellings();
 
+    /// <summary>Texto, dirección y si el texto se puede cambiar, para el cuadro Insertar vínculo (Ctrl+K).</summary>
+    public (string Text, string Target, bool TextEditable)? LinkDraft() => _editor?.LinkDraft();
+
+    /// <summary>Pone o cambia el vínculo de la selección o del cursor; sin ninguno, escribe el texto como vínculo.</summary>
+    public void SetLink(string? text, string target)
+    {
+        _editor?.SetLink(text, target);
+        RevealCaret();
+    }
+
+    /// <summary>Quita el vínculo de la selección o del cursor.</summary>
+    public void RemoveLink() => _editor?.RemoveLink();
+
+    /// <summary>A dónde lleva el vínculo del cursor, si está en uno.</summary>
+    public string? LinkAtCaret() => _editor?.LinkAtCaret();
+
+    /// <summary>
+    /// Sigue un vínculo: uno a un marcador lleva el cursor a él; uno a una dirección se pasa a <see cref="OpenAddress"/>.
+    /// </summary>
+    public void FollowLink(string target)
+    {
+        if (target.StartsWith('#'))
+        {
+            if (_editor?.GoToBookmark(target[1..]) == true)
+            {
+                RevealCaret();
+            }
+        }
+        else
+        {
+            OpenAddress?.Invoke(target);
+        }
+    }
+
+    /// <summary>Abre una dirección de un vínculo (Ctrl+clic): la app decide cómo, y cuáles.</summary>
+    public Action<string>? OpenAddress { get; set; }
+
     /// <summary>Verdadero mientras la brocha de Copiar formato está cargada.</summary>
     public bool Painting => _editor?.Painting ?? false;
 
@@ -831,6 +868,14 @@ public sealed class DocumentView : UserControl
             return;
         }
 
+        // Ctrl+clic en un vínculo lo sigue, como en Word.
+        if (e.ClickCount == 1 && e.KeyModifiers.HasFlag(KeyModifiers.Control) && _editor.LinkAtPoint(view.Slot.Index, point) is { } target)
+        {
+            e.Handled = true;
+            FollowLink(target);
+            return;
+        }
+
         _editor.Press(view.Slot.Index, point, e.KeyModifiers.HasFlag(KeyModifiers.Shift), e.ClickCount);
         _pressed = true;
         e.Pointer.Capture(this);
@@ -851,13 +896,23 @@ public sealed class DocumentView : UserControl
             return;
         }
 
+        var link = _editor.LinkAtPoint(view.Slot.Index, point);
         Cursor = _editor.HandleAt(view.Slot.Index, point) switch
         {
             ImageHandle.TopLeft or ImageHandle.BottomRight => new Cursor(StandardCursorType.TopLeftCorner),
             ImageHandle.TopRight or ImageHandle.BottomLeft => new Cursor(StandardCursorType.TopRightCorner),
             ImageHandle.Body => new Cursor(StandardCursorType.SizeAll),
+            _ when link is not null && e.KeyModifiers.HasFlag(KeyModifiers.Control) => new Cursor(StandardCursorType.Hand),
             _ => new Cursor(StandardCursorType.Ibeam),
         };
+
+        // Sobre un vínculo, a dónde lleva y cómo seguirlo.
+        var tip = link is null ? null : (link.StartsWith('#') ? "Lugar del documento" : link) + "\nCtrl+clic para seguir el vínculo";
+        if (!Equals(ToolTip.GetTip(this), tip))
+        {
+            ToolTip.SetTip(this, tip);
+            ToolTip.SetIsOpen(this, tip is not null);
+        }
     }
 
     private void OnRelease(object? sender, PointerReleasedEventArgs e)
