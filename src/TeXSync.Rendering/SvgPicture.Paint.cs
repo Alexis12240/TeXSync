@@ -380,38 +380,69 @@ internal sealed partial class SvgPicture
 
     // ---- Texto
 
-    /// <summary>Un trozo de texto con un solo aspecto y, si la tiene, su posición propia.</summary>
-    private sealed record Piece(string Text, SvgStyle Style, double? X, double? Y, double Dx, double Dy, double Rise);
+    /// <summary>Un trozo de texto con un solo aspecto y, si la tiene, su posición propia; en un <c>textPath</c>, el trazo que sigue.</summary>
+    private sealed record Piece(string Text, SvgStyle Style, double? X, double? Y, double Dx, double Dy, double Rise, TextLine? Line = null);
+
+    /// <summary>El trazo de un <c>textPath</c> (ya con la transformación de su figura), su largo y dónde empieza el texto.</summary>
+    private sealed record TextLine(Geometry Geometry, Matrix Transform, double Length, double Start)
+    {
+        public (Point At, double Angle)? Locate(double distance)
+        {
+            if (distance < 0 || distance > Length || !Geometry.TryGetPointAndTangentAtDistance(distance, out var point, out var tangent))
+            {
+                return null;
+            }
+
+            var direction = Transform.Transform(tangent) - Transform.Transform(default);
+            return (Transform.Transform(point), Math.Atan2(direction.Y, direction.X));
+        }
+    }
+
+    /// <summary>Dónde va un trozo: su esquina en <c>At</c>, dentro del marco <c>Frame</c> (girado si sigue un trazo).</summary>
+    private readonly record struct Glyph(Piece Piece, FormattedText Layout, Point At, Matrix Frame);
 
     private void Text(XElement element, SvgStyle style)
     {
-        foreach (var (piece, layout, at) in Arrange(element, style))
+        foreach (var placed in Arrange(element, style))
         {
-            if (!piece.Style.Visible)
+            if (!placed.Piece.Style.Visible)
             {
                 continue;
             }
 
-            // Solo el texto con borde va como contorno: los emoji y algunas fuentes de reserva no lo tienen.
-            var space = new Rect(at, new Size(layout.Width, layout.Height));
-            if (Pen(piece.Style, space) is not null && layout.BuildGeometry(at) is { } outline && outline.Bounds is { Width: > 0, Height: > 0 })
+            if (placed.Frame.IsIdentity)
             {
-                Paint(outline, piece.Style);
+                Draw(placed);
             }
-            else if (Brush(piece.Style.Fill, piece.Style.FillOpacity, space, piece.Style) is { } brush)
+            else
             {
-                layout.SetForegroundBrush(brush);
-                _context.DrawText(layout, at);
+                Within(placed.Frame, () => Draw(placed));
             }
+        }
+    }
 
-            var thick = piece.Style.FontSize / 16;
-            var below = at.Y + layout.Baseline;
-            foreach (var y in new[] { piece.Style.Underline ? below + (thick * 2) : (double?)null, piece.Style.StrikeThrough ? below - (piece.Style.FontSize * 0.3) : null })
+    private void Draw(Glyph placed)
+    {
+        var (piece, layout, at) = (placed.Piece, placed.Layout, placed.At);
+        // Solo el texto con borde va como contorno: los emoji y algunas fuentes de reserva no lo tienen.
+        var space = new Rect(at, new Size(layout.Width, layout.Height));
+        if (Pen(piece.Style, space) is not null && layout.BuildGeometry(at) is { } outline && outline.Bounds is { Width: > 0, Height: > 0 })
+        {
+            Paint(outline, piece.Style);
+        }
+        else if (Brush(piece.Style.Fill, piece.Style.FillOpacity, space, piece.Style) is { } brush)
+        {
+            layout.SetForegroundBrush(brush);
+            _context.DrawText(layout, at);
+        }
+
+        var thick = piece.Style.FontSize / 16;
+        var below = at.Y + layout.Baseline;
+        foreach (var y in new[] { piece.Style.Underline ? below + (thick * 2) : (double?)null, piece.Style.StrikeThrough ? below - (piece.Style.FontSize * 0.3) : null })
+        {
+            if (y is { } line && layout.WidthIncludingTrailingWhitespace > 0)
             {
-                if (y is { } line && layout.WidthIncludingTrailingWhitespace > 0)
-                {
-                    Paint(new RectangleGeometry(new Rect(at.X, line, layout.WidthIncludingTrailingWhitespace, thick)), piece.Style);
-                }
+                Paint(new RectangleGeometry(new Rect(at.X, line, layout.WidthIncludingTrailingWhitespace, thick)), piece.Style);
             }
         }
     }
@@ -419,10 +450,15 @@ internal sealed partial class SvgPicture
     private GeometryGroup? TextOutline(XElement element, SvgStyle style)
     {
         var group = new GeometryGroup { FillRule = FillRule.NonZero };
-        foreach (var (_, layout, at) in Arrange(element, style))
+        foreach (var placed in Arrange(element, style))
         {
-            if (layout.BuildGeometry(at) is { } outline)
+            if (placed.Layout.BuildGeometry(placed.At) is { } outline)
             {
+                if (!placed.Frame.IsIdentity)
+                {
+                    outline.Transform = new MatrixTransform(placed.Frame);
+                }
+
                 group.Children.Add(outline);
             }
         }
@@ -431,39 +467,39 @@ internal sealed partial class SvgPicture
     }
 
     /// <summary>Coloca los trozos de un <c>&lt;text&gt;</c>: cada posición propia empieza un tramo, que se alinea entero.</summary>
-    private List<(Piece Piece, FormattedText Layout, Point At)> Arrange(XElement element, SvgStyle style)
+    private List<Glyph> Arrange(XElement element, SvgStyle style)
     {
         var pieces = new List<Piece>();
-        Collect(element, style, 0, pieces);
-        var result = new List<(Piece, FormattedText, Point)>();
+        Collect(element, style, 0, pieces, null);
+        var result = new List<Glyph>();
         var (x, y) = (0.0, 0.0);
         for (var i = 0; i < pieces.Count;)
         {
+            // Un tramo acaba donde empieza una posición propia o donde se entra o se sale de un trazo.
+            var line = pieces[i].Line;
             var last = i + 1;
-            while (last < pieces.Count && pieces[last].X is null && pieces[last].Y is null)
+            while (last < pieces.Count && pieces[last].Line == line && (line is not null || (pieces[last].X is null && pieces[last].Y is null)))
             {
                 last++;
             }
 
-            (x, y) = (pieces[i].X ?? x, pieces[i].Y ?? y);
             var layouts = pieces[i..last].ConvertAll(Layout);
             var width = layouts.Zip(pieces[i..last], (l, p) => l.WidthIncludingTrailingWhitespace + p.Dx + p.Style.LetterSpacing).Sum();
-            x -= pieces[i].Style.Anchor switch { "middle" => width / 2, "end" => width, _ => 0 };
+            var shift = pieces[i].Style.Anchor switch { "middle" => width / 2, "end" => width, _ => 0 };
+            if (line is not null)
+            {
+                (x, y) = Along(line, pieces, layouts, i, line.Start - shift, result) ?? (x, y);
+                i = last;
+                continue;
+            }
+
+            (x, y) = (pieces[i].X ?? x, pieces[i].Y ?? y);
+            x -= shift;
             for (var j = i; j < last; j++)
             {
                 var (piece, layout) = (pieces[j], layouts[j - i]);
                 (x, y) = (x + piece.Dx, y + piece.Dy);
-                var size = piece.Style.FontSize;
-                var drop = piece.Style.Baseline switch
-                {
-                    "middle" => size * 0.26,
-                    "central" => size * 0.35,
-                    "hanging" => size * 0.73,
-                    "text-before-edge" or "before-edge" or "text-top" or "top" => layout.Baseline,
-                    "text-after-edge" or "after-edge" or "ideographic" or "text-bottom" or "bottom" => -size * 0.21,
-                    _ => 0,
-                };
-                result.Add((piece, layout, new Point(x, y + drop - piece.Rise - layout.Baseline)));
+                result.Add(new Glyph(piece, layout, new Point(x, y + Drop(piece, layout) - piece.Rise - layout.Baseline), Matrix.Identity));
                 x += layout.WidthIncludingTrailingWhitespace + piece.Style.LetterSpacing;
             }
 
@@ -473,7 +509,78 @@ internal sealed partial class SvgPicture
         return result;
     }
 
-    private void Collect(XElement element, SvgStyle style, double rise, List<Piece> pieces)
+    /// <summary>
+    /// Pone las letras de un tramo sobre su trazo: el centro de cada una va en su punto del trazo, girada como él.
+    /// Las que caen fuera no se dibujan. Devuelve dónde sigue el texto: al final del trazo.
+    /// </summary>
+    private static (double X, double Y)? Along(TextLine line, List<Piece> pieces, List<FormattedText> layouts, int first, double distance, List<Glyph> result)
+    {
+        var across = 0.0;
+        for (var j = 0; j < layouts.Count; j++)
+        {
+            var (piece, layout) = (pieces[first + j], layouts[j]);
+            (distance, across) = (distance + piece.Dx, across + piece.Dy);
+            var advance = layout.WidthIncludingTrailingWhitespace;
+            if (line.Locate(distance + (advance / 2)) is var (at, angle))
+            {
+                var frame = Matrix.CreateRotation(angle) * Matrix.CreateTranslation(at.X, at.Y);
+                result.Add(new Glyph(piece, layout, new Point(-advance / 2, across + Drop(piece, layout) - piece.Rise - layout.Baseline), frame));
+            }
+
+            distance += advance + piece.Style.LetterSpacing;
+        }
+
+        // Lo que sigue al trazo empieza donde él acaba, como en los navegadores.
+        return line.Locate(line.Length) is var (end, _) ? (end.X, end.Y) : null;
+    }
+
+    private static double Drop(Piece piece, FormattedText layout)
+    {
+        var size = piece.Style.FontSize;
+        return piece.Style.Baseline switch
+        {
+            "middle" => size * 0.26,
+            "central" => size * 0.35,
+            "hanging" => size * 0.73,
+            "text-before-edge" or "before-edge" or "text-top" or "top" => layout.Baseline,
+            "text-after-edge" or "after-edge" or "ideographic" or "text-bottom" or "bottom" => -size * 0.21,
+            _ => 0,
+        };
+    }
+
+    /// <summary>
+    /// El trazo de un <c>textPath</c>: la figura a la que apunta o su propio atributo <c>path</c>. Si no tiene ninguno,
+    /// su texto no se dibuja, como en los navegadores.
+    /// </summary>
+    private TextLine? Line(XElement textPath, SvgStyle style)
+    {
+        var (geometry, transform, target) = ((Geometry?)null, Matrix.Identity, (XElement?)null);
+        if ((string?)textPath.Attribute("path") is { Length: > 0 } data)
+        {
+            geometry = SvgPath.Parse(data, false).Geometry;
+        }
+        else if (Target(Link(textPath)) is { } shape && shape != textPath)
+        {
+            (geometry, transform, target) = (Shape(shape, _cascade.Compute(style, shape, _viewport)).Geometry, SvgText.Transform(Own(shape, "transform")), shape);
+        }
+
+        if (geometry is null || geometry.ContourLength is not (> 0 and var length) || double.IsInfinity(length))
+        {
+            return null;
+        }
+
+        // startOffset cuenta en las unidades de pathLength si la figura lo da; un porcentaje, sobre el largo real.
+        var offset = (string?)textPath.Attribute("startOffset");
+        var start = SvgText.Length(offset, style.FontSize, length) ?? 0;
+        if (offset?.TrimEnd().EndsWith('%') != true && SvgText.Length((string?)target?.Attribute("pathLength"), style.FontSize, 0) is > 0 and var declared)
+        {
+            start *= length / declared;
+        }
+
+        return new TextLine(geometry, transform, length, start);
+    }
+
+    private void Collect(XElement element, SvgStyle style, double rise, List<Piece> pieces, TextLine? line)
     {
         if (TooDeep)
         {
@@ -493,7 +600,7 @@ internal sealed partial class SvgPicture
         };
 
         // Letra a letra solo si cada una lleva su posición o hay espacio añadido entre ellas.
-        var single = xs.Count > 1 || ys.Count > 1 || dxs.Count > 1 || dys.Count > 1 || style.LetterSpacing != 0;
+        var single = line is not null || xs.Count > 1 || ys.Count > 1 || dxs.Count > 1 || dys.Count > 1 || style.LetterSpacing != 0;
         var index = 0;
         foreach (var node in element.Nodes())
         {
@@ -503,14 +610,26 @@ internal sealed partial class SvgPicture
                 foreach (var part in single ? Letters(text) : text.Length > 0 ? [text] : [])
                 {
                     static double? At(List<double> values, int index) => index < values.Count ? values[index] : null;
-                    pieces.Add(new Piece(part, style, At(xs, index), At(ys, index), At(dxs, index) ?? 0, At(dys, index) ?? 0, rise));
+                    pieces.Add(new Piece(part, style, At(xs, index), At(ys, index), At(dxs, index) ?? 0, At(dys, index) ?? 0, rise, line));
                     index++;
                 }
             }
             else if (node is XElement { Name.LocalName: "tspan" or "a" or "textPath" } inner && Own(inner, "display") != "none" && pieces.Count < MaxElements)
             {
                 var before = pieces.Count;
-                Collect(inner, _cascade.Compute(style, inner, _viewport), rise, pieces);
+                var inside = _cascade.Compute(style, inner, _viewport);
+                if (inner.Name.LocalName == "textPath")
+                {
+                    if (line is not null || Line(inner, inside) is not { } path)
+                    {
+                        continue;
+                    }
+
+                    Collect(inner, inside, rise, pieces, path);
+                    continue;
+                }
+
+                Collect(inner, inside, rise, pieces, line);
                 if (index == 0 && pieces.Count > before)
                 {
                     // La posición del padre vale para su primera letra, aunque esté en un hijo.

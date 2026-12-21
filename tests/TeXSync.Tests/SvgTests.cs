@@ -244,6 +244,30 @@ public sealed class SvgTests
     }
 
     [Fact]
+    public void Svg_text_follows_its_path()
+    {
+        Headless.Run(() =>
+        {
+            // Texto en una línea vertical hacia abajo: las letras giran y bajan por x=50, no van a lo ancho en y=10.
+            static int Ink(Bitmap bitmap, Func<int, (double X, double Y)> at) =>
+                Enumerable.Range(0, 100).Count(i => At(bitmap, at(i).X, at(i).Y).A > 0);
+            const string Down = "<path id='p' d='M50 0 V100'/>";
+            using var path = Draw(Down + "<text font-size='14' font-family='Arial'><textPath href='#p'>MMMMMM</textPath></text>")!;
+            Assert.True(Ink(path, i => (45, i)) + Ink(path, i => (50, i)) + Ink(path, i => (55, i)) > 20);
+            Assert.Equal(0, Ink(path, i => (30, i)) + Ink(path, i => (70, i)));
+
+            // Lo que no cabe en el trazo no se dibuja, y startOffset corre el comienzo.
+            using var late = Draw(Down + "<text font-size='14' font-family='Arial'><textPath href='#p' startOffset='80%'>MMMMMM</textPath></text>")!;
+            Assert.Equal(0, Ink(late, i => (i, 40)));
+            Assert.True(Ink(late, i => (50, i)) > 0);
+
+            // Sin trazo al que seguir, el texto no se dibuja.
+            using var lost = Draw("<text font-size='14' x='10' y='50'><textPath href='#nada'>MMM</textPath></text>")!;
+            Assert.Equal(0, Ink(lost, i => (i, 45)));
+        });
+    }
+
+    [Fact]
     public void Hostile_svg_does_not_hang_or_crash()
     {
         static string Many(int count, Func<int, string> part) => string.Concat(Enumerable.Range(0, count).Select(part));
