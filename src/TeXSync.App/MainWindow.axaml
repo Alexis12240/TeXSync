@@ -629,6 +629,46 @@
                 </Button>
               </StackPanel>
             </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Seguimiento" />
+              <ToggleButton x:Name="TrackChangesButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Control de cambios (Ctrl+Mayús+E): lo que escribas queda subrayado y lo que borres, tachado, a tu nombre, hasta que alguien lo acepte o lo rechace. Se guarda con el documento">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="bigIcon" Text="&#xe3c9;" />
+                  <TextBlock Classes="label" Text="Control de cambios" />
+                </StackPanel>
+              </ToggleButton>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Cambios" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="AcceptButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Aceptar el cambio del cursor (o los de la selección) y pasar al siguiente, o todos los cambios">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe876;" />
+                    <TextBlock Classes="label" Text="Aceptar" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="RejectButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Rechazar el cambio del cursor (o los de la selección) y pasar al siguiente, o todos los cambios">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe5cd;" />
+                    <TextBlock Classes="label" Text="Rechazar" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="PreviousChangeButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Ir al cambio anterior">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe408;" />
+                    <TextBlock Classes="label" Text="Anterior" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="NextChangeButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Ir al cambio siguiente">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe409;" />
+                    <TextBlock Classes="label" Text="Siguiente" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
           </StackPanel>
         </Border>
       </TabItem>

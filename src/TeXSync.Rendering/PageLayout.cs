@@ -1391,6 +1391,9 @@ internal sealed class PageLayout
     private sealed class TextBuilder(ParagraphStyle style, ParagraphAlignment alignment, double width, double defaultTab)
     {
         private static readonly IBrush Link = new ImmutableSolidColorBrush(Color.FromRgb(0x05, 0x63, 0xC1));
+        /// <summary>Texto insertado con control de cambios: subrayado y en color, para distinguirlo del original.</summary>
+        private static readonly IBrush Inserted = new ImmutableSolidColorBrush(Color.FromRgb(0x1D, 0x6F, 0x42));
+
         private static readonly IBrush Deleted = new ImmutableSolidColorBrush(Color.FromRgb(0xC0, 0x00, 0x00));
 
         /// <summary>Carácter que ocupa el sitio de una imagen en el texto maquetado.</summary>
@@ -1598,7 +1601,7 @@ internal sealed class PageLayout
             var (brush, decorations) = kind switch
             {
                 "hyperlink" => (Link, TextDecorations.Underline),
-                "ins" => (_foreground, TextDecorations.Underline),
+                "ins" => (Inserted, TextDecorations.Underline),
                 "del" => (Deleted, TextDecorations.Strikethrough),
                 "preserved" => (Brushes.Gray, null),
                 _ => (Units.Brush(format.Color) ?? _foreground, Decorations(format)),

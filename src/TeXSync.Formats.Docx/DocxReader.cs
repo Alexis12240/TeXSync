@@ -123,6 +123,7 @@ internal sealed class DocxReader
             source.Lists = styles.Lists;
             source.Hyphenation = settings.Hyphenation;
             source.EvenAndOddHeaders = settings.EvenAndOddHeaders;
+            source.TrackRevisions = settings.TrackRevisions;
         }
 
         document = document with { Blocks = reader.MarkContents(document.Blocks, styles) };
@@ -131,6 +132,7 @@ internal sealed class DocxReader
             Styles = settings.DefaultTabStop is { } tab ? styles with { DefaultTabStop = tab } : styles,
             Resources = new ResourceSet(resources.ToImmutable()),
             EvenAndOddHeaders = settings.EvenAndOddHeaders,
+            TrackRevisions = settings.TrackRevisions,
             Hyphenation = settings.Hyphenation,
         };
     }
@@ -344,15 +346,16 @@ internal sealed class DocxReader
     /// Ajustes de <c>settings.xml</c> que cambian el aspecto: <c>w:evenAndOddHeaders</c>, la distancia entre
     /// tabulaciones predeterminadas (<c>w:defaultTabStop</c>, en puntos) y la división con guiones.
     /// </summary>
-    private static (bool EvenAndOddHeaders, double? DefaultTabStop, Hyphenation Hyphenation) ReadSettings(ZipArchive zip, PackageIndex index)
+    private static (bool EvenAndOddHeaders, double? DefaultTabStop, Hyphenation Hyphenation, bool TrackRevisions) ReadSettings(ZipArchive zip, PackageIndex index)
     {
         var hyphenation = Hyphenation.Off;
         if (index.PartOfType("/settings") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
         {
-            return (false, null, hyphenation);
+            return (false, null, hyphenation, false);
         }
 
         var evenAndOdd = false;
+        var track = false;
         double? tab = null;
         using var reader = XmlReader.Create(entry.Open(), Settings);
         try
@@ -367,6 +370,10 @@ internal sealed class DocxReader
                 if (reader.LocalName == "evenAndOddHeaders")
                 {
                     evenAndOdd = IsOn(reader.GetAttribute("val", WordNames.Main));
+                }
+                else if (reader.LocalName == "trackRevisions")
+                {
+                    track = IsOn(reader.GetAttribute("val", WordNames.Main));
                 }
                 else if (reader.LocalName == "defaultTabStop" && Measures.Twips(reader.GetAttribute("val", WordNames.Main))?.Points is > 0 and var points)
                 {
@@ -394,7 +401,7 @@ internal sealed class DocxReader
         {
         }
 
-        return (evenAndOdd, tab, hyphenation);
+        return (evenAndOdd, tab, hyphenation, track);
     }
 
     /// <summary>Declaraciones xmlns del elemento raíz (el lector queda sobre él).</summary>
@@ -757,7 +764,8 @@ internal sealed class DocxReader
 
         // La clave se reserva antes de leer el contenido: sus elementos ya apuntan al envoltorio.
         var key = _source.Add(Fragment.Atomic(previousEnd, start, start));
-        var wrapper = new Wrapper(kind, outer) { Target = target };
+        var revision = kind is Wrapper.Insertion or Wrapper.Deletion;
+        var wrapper = new Wrapper(kind, outer) { Target = target, Author = revision ? WordAttribute("author") : null, Date = revision ? WordAttribute("date") : null };
         wrapper = wrapper with { Origin = new Origin(key, wrapper.Fingerprint) };
         var first = items.Count;
         var depth = _reader.Depth;

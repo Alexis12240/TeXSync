@@ -189,6 +189,11 @@ internal sealed partial class DocumentEditor
             var (deleted, position) = document.Delete(from, to);
             var (inserted, end) = deleted.InsertText(position, fix.Text);
             document = inserted.SetFormat(position, end, format);
+            if (Tracking)
+            {
+                document = document.MarkInserted(position, end, NewRevision(Wrapper.Insertion));
+            }
+
             caret = caret with { Offset = caret.Offset - fix.Length + fix.Text.Length };
             paragraph = (Paragraph)document.BlockAt(caret.Paragraph);
             text = paragraph.PlainText;
@@ -442,7 +447,7 @@ internal sealed partial class DocumentEditor
             return;
         }
 
-        Edit(HasSelection ? null : "delete", (document, at) => HasSelection ? (document, at) : document.Backspace(at));
+        Edit(HasSelection ? null : "delete", (document, at) => HasSelection ? (document, at) : Tracking ? TrackedBackspace(document, at) : document.Backspace(at), inserts: false);
     }
 
     public void DeleteForward()
@@ -458,7 +463,7 @@ internal sealed partial class DocumentEditor
             return;
         }
 
-        Edit(HasSelection ? null : "delete", (document, at) => HasSelection ? (document, at) : document.DeleteForward(at));
+        Edit(HasSelection ? null : "delete", (document, at) => HasSelection ? (document, at) : Tracking ? TrackedDeleteForward(document, at) : document.DeleteForward(at), inserts: false);
     }
 
     public void ToggleFormat(FormatToggle format)
@@ -1155,7 +1160,7 @@ internal sealed partial class DocumentEditor
     }
 
     /// <summary>Aplica una edición de texto en el cursor; si hay selección, la borra antes.</summary>
-    private void Edit(string? kind, Func<Document, TextPosition, (Document Document, TextPosition Caret)> edit)
+    private void Edit(string? kind, Func<Document, TextPosition, (Document Document, TextPosition Caret)> edit, bool inserts = true)
     {
         if (Caret is not { } caret)
         {
@@ -1165,10 +1170,16 @@ internal sealed partial class DocumentEditor
         var document = Document;
         if (Selection() is ({ } from, { } to) && from != to)
         {
-            (document, caret) = document.Delete(from, to);
+            (document, caret) = Tracking ? TrackedDelete(document, from, to) : document.Delete(from, to);
         }
 
+        var start = caret;
         (document, caret) = edit(document, caret);
+        if (Tracking && inserts && caret > start)
+        {
+            document = document.MarkInserted(start, caret, NewRevision(Wrapper.Insertion));
+        }
+
         Commit(kind, document, caret, null, null);
     }
 

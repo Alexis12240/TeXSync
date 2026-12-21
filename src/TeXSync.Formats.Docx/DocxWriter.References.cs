@@ -192,6 +192,24 @@ internal sealed partial class DocxWriter
             : $"<{Tag("hyperlink")} xmlns:r=\"{WordNames.Relationships}\" r:id=\"{_media.LinkFor(target)}\" {Tag("history")}=\"1\">";
     }
 
+    /// <summary>Apertura de una inserción o eliminación nueva (<c>w:ins</c>, <c>w:del</c>), con su autor y su fecha.</summary>
+    private string? RevisionOpen(Wrapper wrapper)
+    {
+        if (wrapper.Kind is not (Wrapper.Insertion or Wrapper.Deletion))
+        {
+            return null;
+        }
+
+        var open = new StringBuilder($"<{Tag(wrapper.Kind == Wrapper.Insertion ? "ins" : "del")} {Tag("id")}=\"{NextId()}\"");
+        open.Append(CultureInfo.InvariantCulture, $" {Tag("author")}=\"{Escape.Attribute(wrapper.Author ?? "TeXSync")}\"");
+        if (wrapper.Date is { } date)
+        {
+            open.Append(CultureInfo.InvariantCulture, $" {Tag("date")}=\"{Escape.Attribute(date)}\"");
+        }
+
+        return open.Append('>').ToString();
+    }
+
     // ---------------------------------------------------------------- Índice
 
     /// <summary>

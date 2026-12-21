@@ -172,6 +172,7 @@ public sealed class DocumentView : UserControl
             if (_editor is not null)
             {
                 _editor.FindMisspellings = _findMisspellings;
+                _editor.Author = _author;
                 _editor.DocumentChanged += OnDocumentChanged;
                 _editor.SelectionChanged += OnSelectionChanged;
             }
@@ -629,6 +630,56 @@ public sealed class DocumentView : UserControl
         set => _ruler.IsVisible = value;
     }
 
+    /// <summary>Quién firma los cambios nuevos del control de cambios.</summary>
+    public string? ChangeAuthor
+    {
+        get => _author;
+        set
+        {
+            _author = value;
+            if (_editor is not null)
+            {
+                _editor.Author = value;
+            }
+        }
+    }
+
+    private string? _author;
+
+    /// <summary>Control de cambios: lo escrito y lo borrado queda marcado hasta aceptarlo o rechazarlo.</summary>
+    public bool TrackChanges
+    {
+        get => _editor?.TrackChanges ?? false;
+        set
+        {
+            if (_editor is not null)
+            {
+                _editor.TrackChanges = value;
+            }
+        }
+    }
+
+    /// <summary>Número de cambios sin aceptar ni rechazar.</summary>
+    public int RevisionCount => _editor?.AllRevisions().Count ?? 0;
+
+    /// <summary>Acepta o rechaza el cambio del cursor (o los de la selección) y pasa al siguiente.</summary>
+    public void ResolveRevision(bool accept)
+    {
+        _editor?.ResolveRevision(accept);
+        RevealCaret();
+    }
+
+    /// <summary>Acepta o rechaza todos los cambios.</summary>
+    public void ResolveAllRevisions(bool accept) => _editor?.ResolveAllRevisions(accept);
+
+    /// <summary>Selecciona el cambio siguiente o el anterior; <c>false</c> si no hay más.</summary>
+    public bool GoToRevision(bool backward)
+    {
+        var found = _editor?.GoToRevision(backward) ?? false;
+        RevealCaret();
+        return found;
+    }
+
     /// <summary>Tipo de tabulación que pone un clic en la regla.</summary>
     public TabAlignment RulerTab
     {
@@ -687,6 +738,15 @@ public sealed class DocumentView : UserControl
             ? " · " + date.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)
             : string.Empty;
         return (comment.Author ?? "Comentario") + when + "\n" + comment.Text;
+    }
+
+    /// <summary>Clase, autor y fecha de un cambio, para el globo de ayuda.</summary>
+    private static string RevisionTip(Wrapper revision)
+    {
+        var when = DateTimeOffset.TryParse(revision.Date, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var date)
+            ? " · " + date.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)
+            : string.Empty;
+        return (revision.Kind == Wrapper.Insertion ? "Insertado" : "Eliminado") + (revision.Author is { Length: > 0 } author ? " por " + author : string.Empty) + when;
     }
 
     /// <summary>Abre una dirección de un vínculo (Ctrl+clic): la app decide cómo, y cuáles.</summary>
@@ -1026,7 +1086,8 @@ public sealed class DocumentView : UserControl
 
         // Sobre un vínculo, a dónde lleva y cómo seguirlo.
         var tip = link is not null ? (link.StartsWith('#') ? "Lugar del documento" : link) + "\nCtrl+clic para seguir el vínculo"
-            : _editor.CommentAt(view.Slot.Index, point) is { } comment ? CommentTip(comment) : null;
+            : _editor.CommentAt(view.Slot.Index, point) is { } comment ? CommentTip(comment)
+            : _editor.RevisionAt(view.Slot.Index, point) is { } revision ? RevisionTip(revision) : null;
         if (!Equals(ToolTip.GetTip(this), tip))
         {
             ToolTip.SetTip(this, tip);

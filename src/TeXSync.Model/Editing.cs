@@ -834,9 +834,10 @@ public static partial class Editing
 
     /// <summary>
     /// Cambia los elementos entre dos desplazamientos, partiendo los fragmentos de texto de los bordes. Un elemento con
-    /// texto que no es un fragmento cuenta si cae entero dentro; uno sin texto, si queda estrictamente dentro.
+    /// texto que no es un fragmento cuenta si cae entero dentro; uno sin texto, si queda estrictamente dentro. Si
+    /// <paramref name="change"/> devuelve <c>null</c>, el elemento se quita.
     /// </summary>
-    private static Paragraph Rewrite(Paragraph paragraph, int start, int end, Func<Inline, Inline> change)
+    private static Paragraph Rewrite(Paragraph paragraph, int start, int end, Func<Inline, Inline?> change)
     {
         var inlines = ImmutableArray.CreateBuilder<Inline>();
         var position = 0;
@@ -846,7 +847,10 @@ public static partial class Editing
             if (inline is not TextRun run)
             {
                 var inside = length > 0 ? position >= start && position + length <= end : position > start && position < end;
-                inlines.Add(inside ? change(inline) : inline);
+                if ((inside ? change(inline) : inline) is { } kept)
+                {
+                    inlines.Add(kept);
+                }
             }
             else if (position >= end || position + length <= start)
             {
@@ -860,7 +864,10 @@ public static partial class Editing
                     inlines.Add(run with { Text = run.Text[..from] });
                 }
 
-                inlines.Add(change(run with { Text = run.Text[from..to] }));
+                if (change(run with { Text = run.Text[from..to] }) is { } changed)
+                {
+                    inlines.Add(changed);
+                }
                 if (to < length)
                 {
                     inlines.Add(run with { Text = run.Text[to..] });

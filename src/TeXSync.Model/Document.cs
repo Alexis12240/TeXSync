@@ -27,6 +27,9 @@ public sealed record Document(ImmutableArray<Block> Blocks, object? Source = nul
     /// <summary>Encabezados y pies distintos en páginas pares e impares (ajuste del documento).</summary>
     public bool EvenAndOddHeaders { get; init; }
 
+    /// <summary>Control de cambios activado: lo que se escribe y se borra queda marcado como revisión (ajuste del documento).</summary>
+    public bool TrackRevisions { get; init; }
+
     /// <summary>División automática de palabras con guiones (ajuste del documento).</summary>
     public Hyphenation Hyphenation { get; init; } = Hyphenation.Off;
 
@@ -178,6 +181,12 @@ public sealed record Wrapper(string Kind, Wrapper? Outer = null) : Node
     /// documento. Se deduce al importar y no forma parte de la huella.
     /// </summary>
     public string? Target { get; init; }
+
+    /// <summary>Autor de una inserción o eliminación controlada. No forma parte de la huella.</summary>
+    public string? Author { get; init; }
+
+    /// <summary>Fecha de una inserción o eliminación controlada, ISO 8601 (<c>2026-12-21T10:30:00Z</c>). No forma parte de la huella.</summary>
+    public string? Date { get; init; }
 
     protected override ulong ContentFingerprint => new Fnv64().Add("w").Add(Kind).Add(Outer?.Fingerprint ?? 0).Value;
 

@@ -99,6 +99,7 @@ public sealed partial class MainWindow : Window
         BuildLinkControls();
         BuildReferenceControls();
         BuildCommentControls();
+        BuildRevisionControls();
         BuildParagraphControls();
         BuildPictureControls();
         BuildSearchControls();
@@ -210,6 +211,7 @@ public sealed partial class MainWindow : Window
             SyncPictureControls();
             SyncTableControls();
             SyncHeaderFooterControls();
+            SyncRevisionControls();
             if (Pages.CurrentFormat is not { } format || Pages.CurrentParagraphStyle is not { } style)
             {
                 return;

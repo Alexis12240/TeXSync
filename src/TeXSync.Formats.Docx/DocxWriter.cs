@@ -76,7 +76,7 @@ internal sealed partial class DocxWriter
         var lists = NumberingWriter.Added(document, source);
         var styles = shared.LinkStyleUsed ? PackageIndex.Read(input).PartOfType("/styles") : null;
         var numbering = PackageIndex.Read(input).PartOfType("/numbering") is { } part && PackageIndex.Entry(input, part) is not null ? part : null;
-        var settingsChanged = document.Hyphenation != source.Hyphenation || document.EvenAndOddHeaders != source.EvenAndOddHeaders;
+        var settingsChanged = document.Hyphenation != source.Hyphenation || document.EvenAndOddHeaders != source.EvenAndOddHeaders || document.TrackRevisions != source.TrackRevisions;
         var settings = settingsChanged ? PackageIndex.Read(input).PartOfType("/settings") : null;
         if (settingsChanged && (settings is null || PackageIndex.Entry(input, settings) is null))
         {
@@ -194,6 +194,7 @@ internal sealed partial class DocxWriter
         }
 
         SchemaOrder.Set<W.Settings>(root, w + "evenAndOddHeaders", edited.EvenAndOddHeaders ? new XElement(w + "evenAndOddHeaders") : null);
+        SchemaOrder.Set<W.Settings>(root, w + "trackRevisions", edited.TrackRevisions ? new XElement(w + "trackRevisions") : null);
 
         return document.Declaration + document.ToString(SaveOptions.DisableFormatting);
     }
@@ -206,7 +207,7 @@ internal sealed partial class DocxWriter
 
     private static bool IsUntouched(Document document, DocxSource source)
     {
-        if (document.Blocks.Length != source.BlockKeys.Count || !TailUntouched(document, source) || document.Hyphenation != source.Hyphenation || document.EvenAndOddHeaders != source.EvenAndOddHeaders)
+        if (document.Blocks.Length != source.BlockKeys.Count || !TailUntouched(document, source) || document.Hyphenation != source.Hyphenation || document.EvenAndOddHeaders != source.EvenAndOddHeaders || document.TrackRevisions != source.TrackRevisions)
         {
             return false;
         }
@@ -476,13 +477,15 @@ internal sealed partial class DocxWriter
     {
         if (wrapper.Origin is not { } origin)
         {
-            // Un vínculo nuevo se crea; de los demás envoltorios nuevos solo se escribe su contenido.
-            var open = LinkOpen(wrapper);
+            // Un vínculo o una revisión nuevos se crean; de los demás envoltorios nuevos solo se escribe su contenido.
+            var (open, tag) = LinkOpen(wrapper) is { } link ? (link, "hyperlink")
+                : RevisionOpen(wrapper) is { } revision ? (revision, wrapper.Kind == Wrapper.Insertion ? "ins" : "del")
+                : (null, null);
             _out.Write(open);
             WriteGrouped(items, from, to, wrapper, write);
-            if (open is not null)
+            if (tag is not null)
             {
-                _out.Write($"</{Tag("hyperlink")}>");
+                _out.Write($"</{Tag(tag)}>");
             }
 
             return;
