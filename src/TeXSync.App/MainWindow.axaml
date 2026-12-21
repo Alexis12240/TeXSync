@@ -637,6 +637,16 @@
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
             <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Mostrar" />
+              <ToggleButton x:Name="FormattingMarksButton" Classes="ribbon large" ToolTip.Tip="Marcas de formato (Ctrl+Mayús+8): un punto en cada espacio, una flecha en cada tabulación y ¶ al final de cada párrafo. No se imprimen">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="bigIcon" FontFamily="Segoe UI, Inter, sans-serif" FontWeight="Bold" Text="¶" />
+                  <TextBlock Classes="label" Text="Marcas de formato" />
+                </StackPanel>
+              </ToggleButton>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Tema" />
               <StackPanel x:Name="ThemeButtons" Orientation="Horizontal" Spacing="2" />
             </DockPanel>

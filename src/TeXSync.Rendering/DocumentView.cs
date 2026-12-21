@@ -600,6 +600,22 @@ public sealed class DocumentView : UserControl
         }
     }
 
+    /// <summary>Muestra las marcas de formato: espacios, tabulaciones y finales de párrafo (¶).</summary>
+    public bool ShowFormattingMarks
+    {
+        get => _showMarks;
+        set
+        {
+            _showMarks = value;
+            foreach (var slot in _slots)
+            {
+                slot.RaiseChanged();
+            }
+        }
+    }
+
+    private bool _showMarks;
+
     /// <summary>Abre un comentario al hacer clic en su marca del margen: la app lo muestra para leerlo o cambiarlo.</summary>
     public Action<Comment>? OpenComment { get; set; }
 
@@ -1216,6 +1232,14 @@ internal sealed class PageView : Control
             context.FillRectangle(MatchBrush, box);
         }
 
+        if (_owner.ShowFormattingMarks)
+        {
+            foreach (var (box, mark) in current.FormattingMarks(Slot.Index))
+            {
+                DrawFormattingMark(context, box, mark);
+            }
+        }
+
         foreach (var box in current.CommentBoxes(Slot.Index))
         {
             context.FillRectangle(CommentBrush, box);
@@ -1296,6 +1320,29 @@ internal sealed class PageView : Control
     }
 
     /// <summary>Texto en composición sobre el cursor: fondo blanco, subrayado y el cursor al final, como en Word.</summary>
+    /// <summary>Una marca de formato: punto, flecha, calderón o salto de línea, en un azul grisáceo que no se confunde con el texto.</summary>
+    private static void DrawFormattingMark(DrawingContext context, Rect box, DocumentEditor.FormattingMark mark)
+    {
+        if (mark == DocumentEditor.FormattingMark.Space)
+        {
+            context.FillRectangle(MarkBrush, new Rect(box.Center.X - 1, box.Center.Y - 1, 2, 2));
+            return;
+        }
+
+        var glyph = mark switch
+        {
+            DocumentEditor.FormattingMark.Tab => "\u2192",
+            DocumentEditor.FormattingMark.LineBreak => "\u21B5",
+            _ => "\u00B6",
+        };
+        var size = Math.Clamp(box.Height * 0.62, 7, 28);
+        var text = new FormattedText(glyph, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, size, MarkBrush);
+        var x = mark == DocumentEditor.FormattingMark.Tab ? box.Center.X - (text.Width / 2) : box.Left;
+        context.DrawText(text, new Point(x, box.Top + ((box.Height - text.Height) / 2)));
+    }
+
+    private static readonly IBrush MarkBrush = new ImmutableSolidColorBrush(Color.FromRgb(0x5B, 0x7F, 0xB5));
+
     /// <summary>Marca de un comentario en el margen: un globo con las iniciales de su autor.</summary>
     private static void DrawCommentMarker(DrawingContext context, Rect box, Comment comment)
     {

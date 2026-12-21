@@ -57,7 +57,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Sombreado y bordes de párrafo | ⬜ | |
 | Galería de estilos | ✅ | Falta crear y modificar estilos. |
 | Regla con sangrías y tabulaciones | ⬜ | |
-| Mostrar marcas de formato (¶) | ⬜ | |
+| Mostrar marcas de formato (¶) | ✅ | Vista › Marcas de formato (Ctrl+Mayús+8): punto en los espacios, flecha en las tabulaciones, ↵ en los saltos de línea y ¶ al final de cada párrafo. No se imprimen. |
 
 ## Insertar
 
