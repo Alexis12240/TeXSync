@@ -603,6 +603,36 @@
         </Border>
       </TabItem>
 
+      <TabItem Header="Revisar">
+        <Border Classes="panel">
+          <StackPanel Orientation="Horizontal">
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Comentarios" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="NewCommentButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Nuevo comentario (Ctrl+Alt+M) sobre la selección o la palabra del cursor. Clic en la marca del margen para leerlo, cambiarlo o eliminarlo">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe266;" />
+                    <TextBlock Classes="label" Text="Nuevo comentario" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="PreviousCommentButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Ir al comentario anterior">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe408;" />
+                    <TextBlock Classes="label" Text="Anterior" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="NextCommentButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Ir al comentario siguiente">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe409;" />
+                    <TextBlock Classes="label" Text="Siguiente" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </TabItem>
+
       <TabItem Header="Vista">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">

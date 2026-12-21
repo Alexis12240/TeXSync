@@ -600,6 +600,40 @@ public sealed class DocumentView : UserControl
         }
     }
 
+    /// <summary>Abre un comentario al hacer clic en su marca del margen: la app lo muestra para leerlo o cambiarlo.</summary>
+    public Action<Comment>? OpenComment { get; set; }
+
+    /// <summary>Inserta un comentario sobre la selección (o la palabra del cursor).</summary>
+    public Comment? AddComment(string text, string? author, string? initials) => _editor?.AddComment(text, author, initials);
+
+    /// <summary>Cambia el texto de un comentario.</summary>
+    public void ChangeComment(Comment comment, string text) => _editor?.ChangeComment(comment, text);
+
+    /// <summary>Quita un comentario; el texto comentado se queda.</summary>
+    public void RemoveComment(Comment comment) => _editor?.RemoveComment(comment);
+
+    /// <summary>El comentario cuyo tramo contiene el cursor, o <c>null</c>.</summary>
+    public Comment? CommentAtCaret => _editor?.CommentAtCaret();
+
+    /// <summary>Los comentarios del documento, en orden.</summary>
+    public IReadOnlyList<Comment> Comments => _editor?.AllComments.Select(c => c.Comment).ToList() ?? [];
+
+    /// <summary>Lleva el cursor al principio del tramo de un comentario y lo muestra.</summary>
+    public void GoToComment(Comment comment)
+    {
+        _editor?.GoToComment(comment);
+        RevealCaret();
+    }
+
+    /// <summary>Autor, fecha y texto de un comentario, para el globo de ayuda.</summary>
+    private static string CommentTip(Comment comment)
+    {
+        var when = DateTimeOffset.TryParse(comment.Date, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var date)
+            ? " · " + date.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)
+            : string.Empty;
+        return (comment.Author ?? "Comentario") + when + "\n" + comment.Text;
+    }
+
     /// <summary>Abre una dirección de un vínculo (Ctrl+clic): la app decide cómo, y cuáles.</summary>
     public Action<string>? OpenAddress { get; set; }
 
@@ -888,6 +922,14 @@ public sealed class DocumentView : UserControl
             return;
         }
 
+        // Clic en la marca de un comentario, en el margen: se abre para leerlo o cambiarlo.
+        if (e.ClickCount == 1 && _editor.CommentMarkers(view.Slot.Index).FirstOrDefault(m => m.Box.Contains(point)).Comment is { } marked && OpenComment is { } open)
+        {
+            e.Handled = true;
+            Dispatcher.UIThread.Post(() => open(marked));
+            return;
+        }
+
         // Ctrl+clic en un vínculo lo sigue, como en Word.
         if (e.ClickCount == 1 && e.KeyModifiers.HasFlag(KeyModifiers.Control) && _editor.LinkAtPoint(view.Slot.Index, point) is { } target)
         {
@@ -923,11 +965,13 @@ public sealed class DocumentView : UserControl
             ImageHandle.TopRight or ImageHandle.BottomLeft => new Cursor(StandardCursorType.TopRightCorner),
             ImageHandle.Body => new Cursor(StandardCursorType.SizeAll),
             _ when link is not null && e.KeyModifiers.HasFlag(KeyModifiers.Control) => new Cursor(StandardCursorType.Hand),
+            _ when _editor.CommentMarkers(view.Slot.Index).Any(m => m.Box.Contains(point)) => new Cursor(StandardCursorType.Hand),
             _ => new Cursor(StandardCursorType.Ibeam),
         };
 
         // Sobre un vínculo, a dónde lleva y cómo seguirlo.
-        var tip = link is null ? null : (link.StartsWith('#') ? "Lugar del documento" : link) + "\nCtrl+clic para seguir el vínculo";
+        var tip = link is not null ? (link.StartsWith('#') ? "Lugar del documento" : link) + "\nCtrl+clic para seguir el vínculo"
+            : _editor.CommentAt(view.Slot.Index, point) is { } comment ? CommentTip(comment) : null;
         if (!Equals(ToolTip.GetTip(this), tip))
         {
             ToolTip.SetTip(this, tip);
@@ -1077,6 +1121,10 @@ internal sealed class PageView : Control
     /// <summary>Resaltado de las coincidencias de la búsqueda: amarillo translúcido, también sobre formas con relleno.</summary>
     private static readonly IBrush MatchBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x70, 0xFF, 0xD7, 0x00));
 
+    private static readonly IBrush CommentBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x45, 0xF2, 0x8C, 0x28));
+
+    private static readonly IBrush CommentMarkerBrush = new ImmutableSolidColorBrush(Color.FromRgb(0xE0, 0x7A, 0x1F));
+
     private static readonly IPen SpellingPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(0xE0, 0x20, 0x20)), 0.8);
 
     /// <summary>Línea ondulada bajo una palabra mal escrita, como la de Word.</summary>
@@ -1168,6 +1216,16 @@ internal sealed class PageView : Control
             context.FillRectangle(MatchBrush, box);
         }
 
+        foreach (var box in current.CommentBoxes(Slot.Index))
+        {
+            context.FillRectangle(CommentBrush, box);
+        }
+
+        foreach (var (box, comment) in current.CommentMarkers(Slot.Index))
+        {
+            DrawCommentMarker(context, box, comment);
+        }
+
         foreach (var box in current.MisspelledBoxes(Slot.Index))
         {
             context.DrawGeometry(null, SpellingPen, Wave(box));
@@ -1238,6 +1296,16 @@ internal sealed class PageView : Control
     }
 
     /// <summary>Texto en composición sobre el cursor: fondo blanco, subrayado y el cursor al final, como en Word.</summary>
+    /// <summary>Marca de un comentario en el margen: un globo con las iniciales de su autor.</summary>
+    private static void DrawCommentMarker(DrawingContext context, Rect box, Comment comment)
+    {
+        context.DrawRectangle(CommentMarkerBrush, null, box, 4, 4);
+        context.DrawGeometry(CommentMarkerBrush, null, new PolylineGeometry([new Point(box.Left + 3, box.Bottom - 1), new Point(box.Left + 1, box.Bottom + 4), new Point(box.Left + 8, box.Bottom - 1)], true));
+        var initials = comment.Initials is { Length: > 0 } own ? own : comment.Author is { Length: > 0 } author ? author[..1] : string.Empty;
+        var label = new FormattedText(initials.Length > 2 ? initials[..2] : initials, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 9, Brushes.White);
+        context.DrawText(label, new Point(box.Center.X - (label.Width / 2), box.Center.Y - (label.Height / 2)));
+    }
+
     private static void DrawPreedit(DrawingContext context, string text, Rect caret)
     {
         var formatted = new FormattedText(

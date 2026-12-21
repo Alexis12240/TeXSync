@@ -47,3 +47,53 @@ public sealed record Note(ImmutableArray<Block> Blocks, bool AtEnd = false) : In
         }
     }
 }
+
+/// <summary>
+/// Principio o fin del tramo que comenta un <see cref="Comment"/> del mismo identificador (<c>w:commentRangeStart</c> y
+/// <c>w:commentRangeEnd</c> en Word). No se ve ni ocupa sitio.
+/// </summary>
+public sealed record CommentMark(string Id, bool IsEnd = false) : Inline
+{
+    public override string PlainText => string.Empty;
+
+    protected override ulong ContentFingerprint => new Fnv64().Add("cm").Add(Id).Add(IsEnd).Value;
+}
+
+/// <summary>
+/// Comentario de revisión: va justo después del fin de su tramo y lleva el texto, el autor y la fecha. En la página se
+/// ve el tramo resaltado y una marca en el margen; no ocupa sitio en el texto.
+/// </summary>
+/// <param name="Id">Identificador que lo une a sus <see cref="CommentMark"/>.</param>
+/// <param name="Blocks">Texto del comentario.</param>
+public sealed record Comment(string Id, ImmutableArray<Block> Blocks) : Inline
+{
+    public override string PlainText => string.Empty;
+
+    public string? Author { get; init; }
+
+    /// <summary>Iniciales del autor, para la marca del margen.</summary>
+    public string? Initials { get; init; }
+
+    /// <summary>Cuándo se escribió, tal como viene del archivo (ISO 8601), o <c>null</c>.</summary>
+    public string? Date { get; init; }
+
+    /// <summary>Instantánea opaca de la parte de comentarios de la que vino, como <see cref="Note.Source"/>. No forma parte de la huella.</summary>
+    public object? Source { get; init; }
+
+    /// <summary>El texto del comentario, un párrafo por línea.</summary>
+    public string Text => string.Join('\n', Blocks.OfType<Paragraph>().Select(p => p.PlainText));
+
+    protected override ulong ContentFingerprint
+    {
+        get
+        {
+            var hash = new Fnv64().Add("comment").Add(Id).Add(Author).Add(Initials).Add(Date);
+            foreach (var block in Blocks)
+            {
+                hash = hash.Add(block.Fingerprint);
+            }
+
+            return hash.Value;
+        }
+    }
+}

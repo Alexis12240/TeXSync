@@ -71,7 +71,7 @@ internal sealed partial class DocxWriter
         body.WriteDocument(document);
         var main = DocxRepair.Text(source.DocumentPartName, xml.ToString());
         var drawings = body._nextDrawingId ?? body.DocPrIds().DefaultIfEmpty(0).Max();
-        var written = WriteNotes(document, source, input, media, entries, shared, ref drawings);
+        var written = WriteNotes(document, source, main, input, media, entries, shared, ref drawings);
         written.AddRange(stories.Write(document, drawings, shared));
         var lists = NumberingWriter.Added(document, source);
         var styles = shared.LinkStyleUsed ? PackageIndex.Read(input).PartOfType("/styles") : null;
@@ -581,10 +581,10 @@ internal sealed partial class DocxWriter
             case PreservedInline { Shape: { } shape, Origin: null }:
                 WriteNewShape(shape);
                 break;
-            case Note { Origin: { } origin, Source: DocxSource } note when _written.Add(origin.Key):
-                WriteEditedNote(note, origin);
+            case Note { Source: DocxSource } or Comment { Source: DocxSource } when inline.Origin is { } origin && _written.Add(origin.Key):
+                WriteEditedNote(inline, origin);
                 break;
-            case PreservedInline or Note { Origin: not null }:
+            case PreservedInline or Note { Origin: not null } or Comment { Origin: not null } or CommentMark { Origin: not null }:
                 WriteCopy(inline, "elemento conservado");
                 break;
             case Equation equation:
@@ -596,6 +596,12 @@ internal sealed partial class DocxWriter
                 break;
             case Note note:
                 WriteNote(note);
+                break;
+            case CommentMark mark:
+                _out.Write(string.Create(CultureInfo.InvariantCulture, $"<{Tag(mark.IsEnd ? "commentRangeEnd" : "commentRangeStart")} {Tag("id")}=\"{CommentId(mark.Id)}\"/>"));
+                break;
+            case Comment comment:
+                WriteComment(comment);
                 break;
             default:
                 throw new NotSupportedException($"Tipo en línea desconocido: {inline.GetType().Name}.");

@@ -33,6 +33,7 @@ public sealed partial class MainWindow
         };
         items.Add(new Separator());
         items.AddRange(LinkMenuItems());
+        items.AddRange(CommentMenuItems());
 
         if (Pages.InTable)
         {

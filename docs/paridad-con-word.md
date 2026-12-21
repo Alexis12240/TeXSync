@@ -20,7 +20,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Encabezados y pies | ✅ | Se ven con números de página y se editan en la página (ver Insertar). |
 | Columnas de texto | ⬜ | Se ven en una sola columna. |
 | Notas al pie y notas finales | ✅ | Se ven numeradas, con su texto al pie o al final, y ese texto se edita en la página: un clic en él entra en la nota y uno fuera vuelve al cuerpo. En Word, una nota editada se reescribe en su sitio y las demás quedan igual byte a byte. Falta elegir el formato del número. |
-| Comentarios | ⬜ | Se conservan pero no se ven. |
+| Comentarios | ✅ | Se ven: el tramo comentado resaltado y, en el margen, un globo con las iniciales del autor; al pasar el ratón, el autor, la fecha y el texto. Un clic en el globo abre el comentario para cambiarlo o eliminarlo; Revisar › Anterior y Siguiente los recorren. En Word, uno editado se reescribe en su sitio y los demás quedan igual byte a byte. Faltan respuestas, resolverlos, un panel lateral de globos e imprimirlos. |
 | Control de cambios | 🟡 | Se ven; falta aceptar, rechazar y registrar los cambios nuevos. |
 | Exportar a PDF e imprimir | ✅ | Archivo › Exportar PDF e Imprimir (Ctrl+P), con las mismas páginas que se ven ([ADR-0030](adr/ADR-0030-exportar-a-pdf-e-imprimir.md)). El texto del PDF se puede buscar y copiar. Faltan un diálogo de impresión propio (impresora, copias, páginas), marcadores y enlaces en el PDF. |
 | Documentos recientes y autoguardado | ⬜ | |
@@ -69,7 +69,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Formas y cuadro de texto nuevos | ⬜ | Las de un archivo ya se editan, agrupan y mueven. |
 | Vínculo, marcador y referencia cruzada | 🟡 | Vínculo (Ctrl+K) a una página, un correo o un marcador: crearlo, cambiarlo, quitarlo y seguirlo con Ctrl+clic. En Word lleva el estilo Hyperlink. Faltan crear marcadores y referencias cruzadas, y vínculos en el PDF exportado. |
 | Símbolo | ⬜ | |
-| Comentario | ⬜ | |
+| Comentario | ✅ | Revisar › Nuevo comentario (Ctrl+Alt+M), sobre la selección o la palabra del cursor, con el usuario del sistema como autor. En LaTeX no se guardan. |
 | Nota al pie | ✅ | Referencias › Nota al pie (Ctrl+Alt+F) y Nota al final (Ctrl+Alt+D): la llamada va en el cursor y se escribe su texto. |
 | Tabla de contenido | ✅ | Referencias › Tabla de contenido (títulos 1 a 3, con relleno de puntos, páginas y vínculos) y Actualizar tabla. En Word es el campo TOC con su control, y solo se actualiza al pedirlo; en LaTeX va siempre al día. Faltan elegir niveles y estilo. |
 | Fecha y hora, letra capital, WordArt, SmartArt y gráficos | ⬜ | |
@@ -95,5 +95,5 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 3. ~~Ortografía y autocorrección~~ (hecho).
 4. ~~Color de fuente, resaltado, tachado, subíndice, superíndice, copiar formato y borrar formato~~ (hecho).
 5. ~~Exportar a PDF e imprimir~~ (hecho).
-6. Vínculos, comentarios, notas al pie y tabla de contenido.
+6. ~~Vínculos, comentarios, notas al pie y tabla de contenido~~ (hecho; faltan marcadores y referencias cruzadas nuevos).
 7. Columnas, regla, marcas de formato y control de cambios completo.

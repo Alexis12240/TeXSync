@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -40,25 +41,28 @@ internal sealed partial class DocxWriter
             }
 
             var index = PackageIndex.Read(input);
-            for (var kind = 0; kind < 2; kind++)
+            for (var kind = 0; kind < Kinds.Length; kind++)
             {
                 Parts[kind] = index.PartOfType("/" + Kinds[kind] + "s") is { } part && PackageIndex.Entry(input, part) is { } entry ? (entry.FullName, PackageIndex.ReadText(input, entry)) : null;
                 NextNote[kind] = Parts[kind] is { } notes
-                    ? Regex.Matches(notes.Xml, "note\\b[^>]*?:id=\"(-?\\d+)\"", RegexOptions.CultureInvariant).Select(m => long.Parse(m.Groups[1].ValueSpan, CultureInfo.InvariantCulture)).Append(0).Max() + 1
-                    : 1;
+                    ? Regex.Matches(notes.Xml, Kinds[kind] + "\\b[^>]*?:id=\"(-?\\d+)\"", RegexOptions.CultureInvariant).Select(m => long.Parse(m.Groups[1].ValueSpan, CultureInfo.InvariantCulture)).Append(NextNote[kind] - 1).Max() + 1
+                    : NextNote[kind];
             }
         }
 
         /// <summary>Notas nuevas, al pie y al final.</summary>
-        public List<(long Id, Note Note)>[] Notes { get; } = [[], []];
+        public List<(long Id, Inline Note)>[] Notes { get; } = [[], [], []];
 
         /// <summary>Notas del archivo cuyo texto se editó: se reescriben en su sitio, con su identificador.</summary>
-        public List<(string Id, Note Note)>[] Edited { get; } = [[], []];
+        public List<(string Id, Inline Note)>[] Edited { get; } = [[], [], []];
+
+        /// <summary>Identificador en el archivo de cada comentario nuevo, por el suyo en el modelo.</summary>
+        public Dictionary<string, long> NewComments { get; } = new(StringComparer.Ordinal);
 
         /// <summary>Partes de notas que ya tiene el paquete.</summary>
-        public (string Part, string Xml)?[] Parts { get; } = new (string, string)?[2];
+        public (string Part, string Xml)?[] Parts { get; } = new (string, string)?[3];
 
-        public long[] NextNote { get; } = [1, 1];
+        public long[] NextNote { get; } = [1, 1, 0];
 
         /// <summary>
         /// Nombre de Word para un marcador: empieza por letra o guion bajo, solo tiene letras, cifras y guiones bajos y no
@@ -85,7 +89,10 @@ internal sealed partial class DocxWriter
         }
     }
 
-    private static readonly string[] Kinds = ["footnote", "endnote"];
+    /// <summary>Notas al pie, al final y comentarios: van en una parte propia, cada uno con su identificador.</summary>
+    private static readonly string[] Kinds = ["footnote", "endnote", "comment"];
+
+    private const int CommentKind = 2;
 
     private long NextId()
     {
@@ -339,31 +346,58 @@ internal sealed partial class DocxWriter
     /// La llamada de una nota del archivo cuyo texto cambió: se copia tal cual, con su identificador, y el texto se
     /// reescribe después en su sitio de la parte de notas.
     /// </summary>
-    private void WriteEditedNote(Note note, Origin origin)
+    /// <summary>Llamada de un comentario nuevo; su texto va después a la parte de comentarios.</summary>
+    private void WriteComment(Comment comment)
+    {
+        var id = CommentId(comment.Id);
+        _shared.Notes[CommentKind].Add((id, comment));
+        _out.Write(string.Create(CultureInfo.InvariantCulture, $"<{Tag("r")}><{Tag("rPr")}><{Tag("rStyle")} {Tag("val")}=\"CommentReference\"/></{Tag("rPr")}><{Tag("commentReference")} {Tag("id")}=\"{id}\"/></{Tag("r")}>"));
+    }
+
+    /// <summary>Identificador en el archivo de un comentario nuevo: el mismo para sus marcas y su llamada.</summary>
+    private long CommentId(string id)
+    {
+        if (!_shared.NewComments.TryGetValue(id, out var number))
+        {
+            _shared.NewComments[id] = number = _shared.NextNote[CommentKind]++;
+        }
+
+        return number;
+    }
+
+    private void WriteEditedNote(Inline note, Origin origin)
     {
         var fragment = FragmentOf(origin);
         var call = _source.Slice(fragment.Whole).ToString();
         Write(fragment.Whole);
         if (NoteId().Match(call) is { Success: true } id)
         {
-            _shared.Edited[note.AtEnd ? 1 : 0].Add((id.Groups[1].Value, note));
+            _shared.Edited[note is Comment ? CommentKind : ((Note)note).AtEnd ? 1 : 0].Add((id.Groups[1].Value, note));
         }
     }
 
-    [GeneratedRegex("(?:footnote|endnote)Reference\\b[^>]*?\\bid=\"(-?\\d+)\"", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("(?:footnote|endnote|comment)Reference\\b[^>]*?\\bid=\"(-?\\d+)\"", RegexOptions.CultureInvariant)]
     private static partial Regex NoteId();
 
     private string Raised() => $"<{Tag("rPr")}><{Tag("vertAlign")} {Tag("val")}=\"superscript\"/></{Tag("rPr")}>";
 
-    /// <summary>Escribe las notas nuevas: en la parte de notas que ya hay o en una nueva. Devuelve las partes reescritas.</summary>
-    private static List<(string Part, string Xml, NewParts Media)> WriteNotes(Document document, DocxSource source, ZipArchive input, NewParts main, HashSet<string> entries, Shared shared, ref long drawingIds)
+    /// <summary>
+    /// Escribe las notas y los comentarios nuevos (en su parte, si ya la hay, o en una nueva) y reescribe en su sitio los
+    /// editados. Devuelve las partes reescritas.
+    /// </summary>
+    private static List<(string Part, string Xml, NewParts Media)> WriteNotes(Document document, DocxSource source, string mainXml, ZipArchive input, NewParts main, HashSet<string> entries, Shared shared, ref long drawingIds)
     {
         var written = new List<(string, string, NewParts)>();
-        for (var kind = 0; kind < 2; kind++)
+
+        // Los comentarios que se quitaron del texto salen también de su parte.
+        var removed = Regex.Matches(source.Xml, CommentCall, RegexOptions.CultureInvariant).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        removed.ExceptWith(Regex.Matches(mainXml, CommentCall, RegexOptions.CultureInvariant).Select(m => m.Groups[1].Value));
+        for (var kind = 0; kind < Kinds.Length; kind++)
         {
             var notes = shared.Notes[kind];
             var edited = shared.Edited[kind];
-            if (notes.Count == 0 && edited.Count == 0)
+            var gone = kind == CommentKind && shared.Parts[kind] is not null ? removed : [];
+            if (notes.Count == 0 && edited.Count == 0 && gone.Count == 0)
             {
                 continue;
             }
@@ -379,15 +413,20 @@ internal sealed partial class DocxWriter
                 current = current is null ? null : Rewrite(current, id, note, ref drawingIds);
             }
 
+            foreach (var id in gone)
+            {
+                var old = Element(current!, name, id);
+                current = old.Success ? current!.Remove(old.Index, old.Length) : current;
+            }
+
             using var text = new StringWriter(CultureInfo.InvariantCulture);
             // Las notas no tienen origen aquí: se escriben con una instantánea vacía, de prefijo w.
             var writer = new DocxWriter(DocxReader.NewStorySource(source.Package, part, footer: false), text) { _media = media, _resources = document.Resources, _shared = shared, _nextDrawingId = drawingIds, _nextId = 0 };
             foreach (var (id, note) in notes)
             {
-                text.Write(string.Create(CultureInfo.InvariantCulture, $"<w:{name} xmlns:w=\"{WordNames.Main}\" w:id=\"{id}\">"));
+                Open(text, id.ToString(CultureInfo.InvariantCulture), note);
                 writer._noteMark = writer.NoteMark(note, name);
-                var blocks = note.Blocks.IsEmpty || note.Blocks[0] is not Paragraph ? note.Blocks.Insert(0, new Paragraph("FootnoteText", [])) : note.Blocks;
-                writer.WriteGrouped(blocks, 0, blocks.Length, null, writer.WriteBlock);
+                writer.WriteGrouped(Blocks(note), 0, Blocks(note).Length, null, writer.WriteBlock);
                 text.Write($"</w:{name}>");
             }
 
@@ -401,42 +440,85 @@ internal sealed partial class DocxWriter
             else
             {
                 // Word separa las notas del texto con estas dos líneas, que son notas con identificador propio.
-                xml = $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<w:{name}s xmlns:w=\"{WordNames.Main}\">"
-                    + $"<w:{name} w:type=\"separator\" w:id=\"-1\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:separator/></w:r></w:p></w:{name}>"
-                    + $"<w:{name} w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:{name}>"
-                    + text + $"</w:{name}s>";
+                var separators = kind == CommentKind ? string.Empty
+                    : $"<w:{name} w:type=\"separator\" w:id=\"-1\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:separator/></w:r></w:p></w:{name}>"
+                    + $"<w:{name} w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:{name}>";
+                xml = $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<w:{name}s xmlns:w=\"{WordNames.Main}\">" + separators + text + $"</w:{name}s>";
                 main.SetContent(part, new UTF8Encoding(false).GetBytes(xml));
             }
 
             written.Add((part, xml, media));
 
             // Una nota editada se escribe con la instantánea de su parte: lo que no cambió de su texto sale igual.
-            string Rewrite(string notesXml, string id, Note note, ref long ids)
+            string Rewrite(string notesXml, string id, Inline note, ref long ids)
             {
                 using var one = new StringWriter(CultureInfo.InvariantCulture);
-                var own = new DocxWriter((DocxSource)note.Source!, one) { _media = media, _resources = document.Resources, _shared = shared, _nextDrawingId = ids };
-                one.Write($"<w:{name} xmlns:w=\"{WordNames.Main}\" w:id=\"{id}\">");
-                if (note.Blocks.FirstOrDefault() is not { IsUnchanged: true })
+                var own = new DocxWriter((DocxSource)SourceOf(note)!, one) { _media = media, _resources = document.Resources, _shared = shared, _nextDrawingId = ids };
+                Open(one, id, note);
+                if (Blocks(note).FirstOrDefault() is not { IsUnchanged: true })
                 {
                     // Si el primer párrafo se copia entero, ya lleva su número.
                     own._noteMark = own.NoteMark(note, name);
                 }
 
-                var blocks = note.Blocks.IsEmpty || note.Blocks[0] is not Paragraph ? note.Blocks.Insert(0, new Paragraph("FootnoteText", [])) : note.Blocks;
-                own.WriteGrouped(blocks, 0, blocks.Length, null, own.WriteBlock);
+                own.WriteGrouped(Blocks(note), 0, Blocks(note).Length, null, own.WriteBlock);
                 one.Write($"</w:{name}>");
                 ids = own._nextDrawingId ?? ids;
-                var old = Regex.Match(notesXml, $"<(?<p>\\w+:|){name}\\b[^>]*?\\bid=\"{Regex.Escape(id)}\"[^>]*>.*?</\\k<p>{name}>", RegexOptions.Singleline | RegexOptions.CultureInvariant);
+                var old = Element(notesXml, name, id);
                 return old.Success ? notesXml.Remove(old.Index, old.Length).Insert(old.Index, one.ToString()) : notesXml;
+            }
+
+            // La etiqueta de apertura: un comentario lleva también su autor y su fecha.
+            void Open(TextWriter output, string id, Inline note)
+            {
+                output.Write($"<w:{name} xmlns:w=\"{WordNames.Main}\" w:id=\"{id}\"");
+                if (note is Comment comment)
+                {
+                    foreach (var (attribute, value) in new[] { ("author", comment.Author), ("date", comment.Date), ("initials", comment.Initials) })
+                    {
+                        if (value is not null)
+                        {
+                            output.Write($" w:{attribute}=\"{Escape.Attribute(value)}\"");
+                        }
+                    }
+                }
+
+                output.Write('>');
             }
         }
 
         return written;
     }
 
-    /// <summary>Número de la nota al principio de su texto: el campo de Word o la marca puesta a mano.</summary>
-    private string NoteMark(Note note, string name) =>
-        note.Mark is { } mark ? $"<w:r>{Raised()}<w:t>{Escape.Text(mark)}</w:t></w:r>" : $"<w:r>{Raised()}<w:{name}Ref/></w:r>";
+    private const string CommentCall = "commentReference\\b[^>]*?\\bid=\"(-?\\d+)\"";
+
+    /// <summary>El elemento de una nota o comentario por su identificador, en el XML de su parte.</summary>
+    private static Match Element(string xml, string name, string id) =>
+        Regex.Match(xml, $"<(?<p>\\w+:|){name}\\b[^>]*?\\bid=\"{Regex.Escape(id)}\"[^>]*>.*?</\\k<p>{name}>", RegexOptions.Singleline | RegexOptions.CultureInvariant);
+
+    /// <summary>El texto de una nota o un comentario, que empieza siempre por un párrafo (donde va su marca).</summary>
+    private static ImmutableArray<Block> Blocks(Inline note)
+    {
+        var (blocks, style) = note is Comment comment ? (comment.Blocks, Editing.CommentTextStyle) : (((Note)note).Blocks, "FootnoteText");
+        return blocks.IsEmpty || blocks[0] is not Paragraph ? blocks.Insert(0, new Paragraph(style, [])) : blocks;
+    }
+
+    private static object? SourceOf(Inline note) => note is Comment comment ? comment.Source : ((Note)note).Source;
+
+    /// <summary>
+    /// Marca al principio del texto: el número de la nota (el campo de Word o la marca puesta a mano) y un espacio, o la
+    /// referencia de un comentario.
+    /// </summary>
+    private string NoteMark(Inline note, string name)
+    {
+        var space = $"<w:r><w:t xml:space=\"preserve\"> </w:t></w:r>";
+        return note switch
+        {
+            Comment => "<w:r><w:rPr><w:rStyle w:val=\"CommentReference\"/></w:rPr><w:annotationRef/></w:r>",
+            Note { Mark: { } mark } => $"<w:r>{Raised()}<w:t>{Escape.Text(mark)}</w:t></w:r>{space}",
+            _ => $"<w:r>{Raised()}<w:{name}Ref/></w:r>{space}",
+        };
+    }
 
     /// <summary>Marca que falta por escribir al principio de la nota: va en su primer párrafo.</summary>
     private string? _noteMark;
@@ -446,7 +528,6 @@ internal sealed partial class DocxWriter
         if (_noteMark is not null)
         {
             _out.Write(_noteMark);
-            _out.Write($"<{Tag("r")}><{Tag("t")} xml:space=\"preserve\"> </{Tag("t")}></{Tag("r")}>");
             _noteMark = null;
         }
     }

@@ -46,7 +46,13 @@ internal sealed class DocxReader
     private readonly Dictionary<int, (string? Char, string? Instruction)> _fieldMarks = [];
 
     /// <summary>Contenido de una nota al pie o al final por su identificador; <c>null</c> al leer otra historia.</summary>
-    private Func<bool, string, (ImmutableArray<Block> Blocks, DocxSource? Source)?>? _notes;
+    private Func<bool, string, (Annotation Content, DocxSource? Source)?>? _notes;
+
+    /// <summary>Contenido de un comentario por su identificador; <c>null</c> al leer otra historia.</summary>
+    private Func<string, (Annotation Content, DocxSource? Source)?>? _comments;
+
+    /// <summary>Texto de una nota o de un comentario, con el autor, sus iniciales y la fecha si es un comentario.</summary>
+    private sealed record Annotation(ImmutableArray<Block> Blocks, string? Author = null, string? Initials = null, string? Date = null);
 
     /// <summary>Nombre de cada marcador abierto por su identificador.</summary>
     private readonly Dictionary<string, string> _marks = [];
@@ -92,14 +98,18 @@ internal sealed class DocxReader
         }
 
         // Las notas se leen al encontrar la primera llamada.
-        var notes = new (Dictionary<string, ImmutableArray<Block>> Blocks, DocxSource? Source)?[2];
-        (ImmutableArray<Block> Blocks, DocxSource? Source)? Note(bool atEnd, string id)
+        var notes = new (Dictionary<string, Annotation> Contents, DocxSource? Source)?[3];
+        (Annotation Content, DocxSource? Source)? Read(int kind, string type, string id)
         {
-            var read = notes[atEnd ? 1 : 0] ??= index.PartOfType(atEnd ? "/endnotes" : "/footnotes") is { } part ? ReadNotes(package, zip, part, resources, index.Theme) : ([], null);
-            return read.Blocks.TryGetValue(id, out var blocks) ? (blocks, read.Source) : null;
+            var read = notes[kind] ??= index.PartOfType(type) is { } part ? ReadNotes(package, zip, part, resources, index.Theme) : ([], null);
+            return read.Contents.TryGetValue(id, out var content) ? (content, read.Source) : null;
         }
 
-        var reader = new DocxReader(xml, index, Story) { _notes = Note };
+        var reader = new DocxReader(xml, index, Story)
+        {
+            _notes = (atEnd, id) => Read(atEnd ? 1 : 0, atEnd ? "/endnotes" : "/footnotes", id),
+            _comments = id => Read(2, "/comments", id),
+        };
         Document document;
         using (reader._reader)
         {
@@ -153,9 +163,9 @@ internal sealed class DocxReader
     }
 
     /// <summary>Lee las notas de <c>footnotes.xml</c> o <c>endnotes.xml</c> por identificador, sin la marca que abre cada una.</summary>
-    private static (Dictionary<string, ImmutableArray<Block>> Blocks, DocxSource? Source) ReadNotes(byte[] package, ZipArchive zip, string part, ImmutableDictionary<string, Resource>.Builder resources, ImmutableDictionary<string, string> theme)
+    private static (Dictionary<string, Annotation> Contents, DocxSource? Source) ReadNotes(byte[] package, ZipArchive zip, string part, ImmutableDictionary<string, Resource>.Builder resources, ImmutableDictionary<string, string> theme)
     {
-        var notes = new Dictionary<string, ImmutableArray<Block>>(StringComparer.Ordinal);
+        var notes = new Dictionary<string, Annotation>(StringComparer.Ordinal);
         if (PackageIndex.Entry(zip, part) is not { } entry)
         {
             return (notes, null);
@@ -173,20 +183,21 @@ internal sealed class DocxReader
             xml.Read();
             while (!xml.EOF)
             {
-                if (xml.NodeType != XmlNodeType.Element || xml.IsEmptyElement || !(reader.IsWord("footnote") || reader.IsWord("endnote")))
+                if (xml.NodeType != XmlNodeType.Element || xml.IsEmptyElement || !(reader.IsWord("footnote") || reader.IsWord("endnote") || reader.IsWord("comment")))
                 {
                     xml.Read();
                     continue;
                 }
 
                 var id = reader.WordAttribute("id");
+                var (author, initials, date) = (reader.WordAttribute("author"), reader.WordAttribute("initials"), reader.WordAttribute("date"));
                 var depth = xml.Depth;
                 xml.Read();
                 var previous = reader.Position();
                 var blocks = reader.ReadBlocks(depth, ref previous, body: false);
                 if (id is not null)
                 {
-                    notes[id] = WithoutMark(blocks);
+                    notes[id] = new Annotation(WithoutMark(blocks), author, initials, date);
                 }
             }
         }
@@ -206,7 +217,7 @@ internal sealed class DocxReader
             return blocks;
         }
 
-        var at = first.Inlines.ToList().FindIndex(i => i is PreservedInline { Kind: "r:footnoteRef" or "r:endnoteRef" });
+        var at = first.Inlines.ToList().FindIndex(i => i is PreservedInline { Kind: "r:footnoteRef" or "r:endnoteRef" or "r:annotationRef" });
         if (at < 0)
         {
             return blocks;
@@ -642,6 +653,12 @@ internal sealed class DocxReader
             Inline marker = mark is null ? new PreservedInline(end ? "bookmarkEnd" : "bookmarkStart", string.Empty) : new Bookmark(mark, end);
             inlines.Add(Register(marker with { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, Position())));
         }
+        else if ((IsWord("commentRangeStart") || IsWord("commentRangeEnd")) && WordAttribute("id") is { } commentId)
+        {
+            var isEnd = IsWord("commentRangeEnd");
+            ConsumeElement();
+            inlines.Add(Register(new CommentMark(commentId, isEnd) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, Position())));
+        }
         else if (WrapperKind() is { } kind)
         {
             var name = _reader.LocalName;
@@ -850,6 +867,7 @@ internal sealed class DocxReader
         string? fieldChar = null;
         StringBuilder? instruction = null;
         (bool AtEnd, string Id, bool Custom)? note = null;
+        string? commented = null;
 
         while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
         {
@@ -888,6 +906,8 @@ internal sealed class DocxReader
                     note = (IsWord("endnoteReference"), noteId, WordAttribute("customMarkFollows") is { } custom && IsOn(custom));
                 }
 
+                commented = IsWord("commentReference") ? WordAttribute("id") : commented;
+
                 fieldChar = IsWord("fldChar") ? _reader.GetAttribute("fldCharType", WordNames.Main) : fieldChar;
                 var isDrawing = IsWord("drawing");
                 var isShape = isDrawing || (_reader.LocalName == "AlternateContent" && _reader.NamespaceURI == MarkupCompatibility);
@@ -910,7 +930,7 @@ internal sealed class DocxReader
             return Register(new TextRun(text.ToString(), format) { Wrapper = wrapper }, fragment);
         }
 
-        if (note is var (atEnd, called, marked) && otherKinds.Count == 1 && (marked || text.Length == 0) && _notes?.Invoke(atEnd, called) is (var contents, var noteSource))
+        if (note is var (atEnd, called, marked) && otherKinds.Count == 1 && (marked || text.Length == 0) && _notes?.Invoke(atEnd, called) is ({ Blocks: var contents }, var noteSource))
         {
             var custom = marked && text.Length > 0 ? text.ToString() : null;
             if (custom is not null && contents is [Paragraph { Inlines: [TextRun opening, ..] } first, ..] && opening.Text.StartsWith(custom, StringComparison.Ordinal))
@@ -923,6 +943,11 @@ internal sealed class DocxReader
             }
 
             return Register(new Note(contents, atEnd) { Wrapper = wrapper, Mark = custom, Source = noteSource }, fragment);
+        }
+
+        if (commented is not null && otherKinds.Count == 1 && text.Length == 0 && _comments?.Invoke(commented) is ({ } said, var commentSource))
+        {
+            return Register(new Comment(commented, said.Blocks) { Author = said.Author, Initials = said.Initials, Date = said.Date, Source = commentSource, Wrapper = wrapper }, fragment);
         }
 
         // Una imagen es un fragmento con un único w:drawing de imagen y sin texto visible.

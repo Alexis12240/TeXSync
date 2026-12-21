@@ -411,6 +411,8 @@ public static partial class Editing
                     return preserved.Text.Length > 0 ? new TextRun(preserved.Text) { Wrapper = LinkOf(preserved) } : null;
                 case Bookmark bookmark:
                     return whole ? new Bookmark(bookmark.Name, bookmark.IsEnd) : null;
+                case CommentMark or Comment:
+                    return null; // Un comentario se queda donde se escribió: la copia lleva solo el texto.
                 case Note note:
                     return note with { Blocks = [.. note.Blocks.Select(MapNote)], Origin = null, Wrapper = null };
                 case TextRun { Wrapper: { } wrapper } when wrapper.Is(Wrapper.Deletion):
