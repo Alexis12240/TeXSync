@@ -2,11 +2,13 @@ using Avalonia.Input;
 
 namespace TeXSync.App;
 
-/// <summary>Pestaña Referencias: notas al pie y al final.</summary>
+/// <summary>Pestaña Referencias: tabla de contenido y notas al pie y al final.</summary>
 public sealed partial class MainWindow
 {
     private void BuildReferenceControls()
     {
+        ContentsButton.Click += (_, _) => Act(Pages.InsertContents);
+        UpdateContentsButton.Click += (_, _) => Act(Pages.UpdateContents);
         FootnoteButton.Click += (_, _) => InsertNote(atEnd: false);
         EndnoteButton.Click += (_, _) => InsertNote(atEnd: true);
 

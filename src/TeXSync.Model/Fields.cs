@@ -20,7 +20,10 @@ public static class Fields
     /// nada cambió.
     /// </summary>
     /// <param name="pageOf">Página de un bloque del cuerpo, si ya está maquetado; si no, se quedan los números de página que hubiera.</param>
-    public static (Document Document, Func<TextPosition, TextPosition> Map) Update(Document document, Func<int, int?>? pageOf = null)
+    /// <param name="contentsOnly">
+    /// Solo los índices, como Actualizar tabla de Word: los demás campos de un documento de Word se quedan como los dejó él.
+    /// </param>
+    public static (Document Document, Func<TextPosition, TextPosition> Map) Update(Document document, Func<int, int?>? pageOf = null, bool contentsOnly = false)
     {
         ArgumentNullException.ThrowIfNull(document);
         var index = new ReferenceIndex(document, live: true);
@@ -54,7 +57,7 @@ public static class Fields
                 continue;
             }
 
-            var updated = Update(document.Blocks[b], index, pageOf);
+            var updated = contentsOnly ? document.Blocks[b] : Update(document.Blocks[b], index, pageOf);
             if (!ReferenceEquals(updated, document.Blocks[b]))
             {
                 changed = true;

@@ -71,7 +71,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Símbolo | ⬜ | |
 | Comentario | ⬜ | |
 | Nota al pie | ✅ | Referencias › Nota al pie (Ctrl+Alt+F) y Nota al final (Ctrl+Alt+D): la llamada va en el cursor y se escribe su texto. |
-| Tabla de contenido | ⬜ | |
+| Tabla de contenido | ✅ | Referencias › Tabla de contenido (títulos 1 a 3, con relleno de puntos, páginas y vínculos) y Actualizar tabla. En Word es el campo TOC con su control, y solo se actualiza al pedirlo; en LaTeX va siempre al día. Faltan elegir niveles y estilo. |
 | Fecha y hora, letra capital, WordArt, SmartArt y gráficos | ⬜ | |
 
 ## Tablas

@@ -1,0 +1,60 @@
+using TeXSync.Model;
+
+namespace TeXSync.Rendering;
+
+/// <summary>
+/// Tabla de contenido: insertarla en el cursor y actualizarla, como Referencias › Tabla de contenido y Actualizar
+/// tabla de Word. En un documento de LaTeX va siempre al día; en uno de Word se actualiza al pedirlo, y solo ella.
+/// </summary>
+internal sealed partial class DocumentEditor
+{
+    /// <summary>El documento tiene alguna tabla de contenido (o de figuras) que actualizar.</summary>
+    public bool HasContents => Whole.Blocks.Any(b => FieldCode.Parse(b.Field) is { Name: FieldCode.Contents });
+
+    /// <summary>Inserta una tabla de contenido en el cursor del cuerpo, ya calculada.</summary>
+    public void InsertContents()
+    {
+        if (_story is not null || _note is not null || Caret is not { } caret)
+        {
+            return;
+        }
+
+        var (document, after) = Document.InsertContents(HasSelection && Anchor!.Value < caret ? Anchor.Value : caret);
+        if (ReferenceEquals(document, Document))
+        {
+            return;
+        }
+
+        var (updated, map) = RefreshContents(document);
+        Commit(null, updated, map(after), null, null);
+    }
+
+    /// <summary>Vuelve a calcular las entradas y los números de página de las tablas de contenido.</summary>
+    public void UpdateContents()
+    {
+        if (_story is not null || _note is not null || !HasContents)
+        {
+            return;
+        }
+
+        var (updated, map) = RefreshContents(Whole);
+        Commit(null, updated, Caret is { } caret ? map(caret) : null, Anchor is { } anchor ? map(anchor) : null, null);
+    }
+
+    /// <summary>
+    /// Las tablas de contenido al día: las entradas, sus páginas ya maquetadas y los marcadores de los títulos a los que
+    /// llevan. En un documento con los campos al día lo hace la maquetación.
+    /// </summary>
+    private (Document Document, Func<TextPosition, TextPosition> Map) RefreshContents(Document document)
+    {
+        if (document.LiveFields)
+        {
+            return (document, p => p);
+        }
+
+        var (counted, first) = Fields.Update(document, contentsOnly: true);
+        var pages = PageLayout.Paginate(counted, _cache);
+        var (numbered, second) = Fields.Update(counted, PageOf(pages), contentsOnly: true);
+        return (Fields.WithContentsMarks(numbered), p => second(first(p)));
+    }
+}

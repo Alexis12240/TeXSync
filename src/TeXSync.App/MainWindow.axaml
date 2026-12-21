@@ -565,6 +565,24 @@
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
             <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Tabla de contenido" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="ContentsButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Tabla de contenido: la de los títulos 1 a 3, en el cursor, con sus páginas y vínculos a ellos">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe8de;" />
+                    <TextBlock Classes="label" Text="Tabla de contenido" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="UpdateContentsButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Actualizar tabla: vuelve a poner los títulos y sus páginas">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe5d5;" />
+                    <TextBlock Classes="label" Text="Actualizar tabla" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Notas al pie" />
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="FootnoteButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Insertar nota al pie (Ctrl+Alt+F): la llamada va en el cursor y su texto, al pie de la página. Clic en el texto de una nota para editarlo">

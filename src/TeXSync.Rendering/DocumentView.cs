@@ -613,6 +613,16 @@ public sealed class DocumentView : UserControl
     /// <summary>Se está editando el texto de una nota.</summary>
     public bool InNote => _editor?.InNote ?? false;
 
+    /// <summary>Inserta una tabla de contenido en el cursor.</summary>
+    public void InsertContents()
+    {
+        _editor?.InsertContents();
+        RevealCaret();
+    }
+
+    /// <summary>Actualiza las tablas de contenido: títulos y páginas.</summary>
+    public void UpdateContents() => _editor?.UpdateContents();
+
     /// <summary>Verdadero mientras la brocha de Copiar formato está cargada.</summary>
     public bool Painting => _editor?.Painting ?? false;
 
