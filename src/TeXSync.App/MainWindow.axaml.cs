@@ -95,6 +95,7 @@ public sealed partial class MainWindow : Window
 
         BuildLayoutMenus();
         BuildFontControls();
+        BuildPdfControls();
         BuildParagraphControls();
         BuildPictureControls();
         BuildSearchControls();
@@ -150,6 +151,7 @@ public sealed partial class MainWindow : Window
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.O, KeyModifiers.Control), Command = new Command(() => OnOpen(null, new RoutedEventArgs())) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.S, KeyModifiers.Control), Command = new Command(Save) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F12), Command = new Command(SaveAs) });
+        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.P, KeyModifiers.Control), Command = new Command(Print) });
         SyncRibbon();
     }
 
@@ -534,6 +536,7 @@ public sealed partial class MainWindow : Window
         CountWords();
         SaveButton.IsEnabled = true;
         SaveAsButton.IsEnabled = true;
+        ExportPdfButton.IsEnabled = PrintButton.IsEnabled = true;
         ImageButton.IsEnabled = true;
         TableButton.IsEnabled = true;
         HeaderButton.IsEnabled = FooterButton.IsEnabled = PageNumberButton.IsEnabled = true;

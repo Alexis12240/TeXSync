@@ -8,6 +8,7 @@ using TeXSync.Rendering;
 
 // Dibuja las páginas de un .docx a PNG con la misma maquetación y el mismo Skia que la app.
 //   <archivo.docx> <carpeta> [--pages 1-3] [--scale 1.5]
+//   <archivo.docx> <salida.pdf>: lo exporta a PDF como la app.
 
 if (args.Length < 2)
 {
@@ -17,6 +18,14 @@ if (args.Length < 2)
 
 AppBuilder.Configure<Application>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
     .SetupWithoutStarting();
+
+if (args[1].EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+{
+    using var source = File.OpenRead(args[0]);
+    using var output = File.Create(args[1]);
+    Console.WriteLine($"{await PdfExport.WriteAsync(DocxFile.Load(source), output, Path.GetFileNameWithoutExtension(args[0]))} páginas en {args[1]}");
+    return 0;
+}
 
 Directory.CreateDirectory(args[1]);
 using var input = File.OpenRead(args[0]);

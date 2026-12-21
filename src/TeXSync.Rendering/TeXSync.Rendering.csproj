@@ -8,6 +8,8 @@
     <!-- Dibuja solo a partir del modelo: nunca referencia un formato (AGENTS.md, ADR-0020). -->
     <ProjectReference Include="..\TeXSync.Model\TeXSync.Model.csproj" />
     <PackageReference Include="Avalonia" />
+    <!-- Exportar a PDF (ADR-0030): el lienzo PDF de Skia, el mismo motor que dibuja la interfaz. -->
+    <PackageReference Include="Avalonia.Skia" />
     <!-- Motor de fórmulas: disposición y dibujo de ecuaciones LaTeX (ADR-0024). -->
     <PackageReference Include="RaTeX" />
     <PackageReference Include="RaTeX.Avalonia" />

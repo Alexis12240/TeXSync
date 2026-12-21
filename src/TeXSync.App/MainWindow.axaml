@@ -188,6 +188,18 @@
                     <TextBlock Classes="label" Text="Guardar como" />
                   </StackPanel>
                 </Button>
+                <Button x:Name="ExportPdfButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Exportar a PDF, con las mismas páginas que se ven">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe415;" />
+                    <TextBlock Classes="label" Text="Exportar PDF" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="PrintButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Imprimir (Ctrl+P)">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe8ad;" />
+                    <TextBlock Classes="label" Text="Imprimir" />
+                  </StackPanel>
+                </Button>
               </StackPanel>
             </DockPanel>
           </StackPanel>

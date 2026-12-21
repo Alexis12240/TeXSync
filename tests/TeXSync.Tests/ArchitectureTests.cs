@@ -60,7 +60,7 @@ public sealed class ArchitectureTests
 
         Assert.Contains("TeXSync.Model", references);
         Assert.All(references, name => Assert.True(
-            name is "TeXSync.Model" or "Avalonia" or "RaTeX" or "RaTeX.Avalonia" || name.StartsWith("Avalonia.", StringComparison.Ordinal),
+            name is "TeXSync.Model" or "Avalonia" or "RaTeX" or "RaTeX.Avalonia" or "SkiaSharp" || name.StartsWith("Avalonia.", StringComparison.Ordinal),
             $"TeXSync.Rendering no puede depender de {name}: dibuja solo a partir del modelo."));
     }
 

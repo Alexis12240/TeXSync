@@ -17,7 +17,7 @@ TeXSync es un editor nativo, libre y autoalojado: LaTeX, Word (`.docx`), PowerPo
 | `TeXSync.Formats.Latex` | `Model` | LaTeX (`.tex`): abrir y guardar sin cambiar lo no editado, y exportar cualquier documento del modelo. Lector propio por rangos: no ejecuta TeX, y lo que no entiende lo conserva. [Estudio](docs/estudio-open-xml-sdk.md) |
 | `TeXSync.Formats.Rtf` | `Model` | RTF del portapapeles: pegar con formato desde los programas que no dan HTML (WordPad, Outlook...) y copiar hacia ellos. Analizador propio de una pasada. |
 | `TeXSync.Spelling` | nada (solo la BCL) | Ortografía: lector propio de diccionarios Hunspell (los de LibreOffice, incluidos en el ensamblado) y sugerencias. No conoce el modelo: la vista le pasa texto. |
-| `TeXSync.Rendering` | `Model`, Avalonia, RaTeX, PDFium | Paginar y dibujar el documento (páginas, estilos, tablas, imágenes, ecuaciones). RaTeX solo dibuja fórmulas ([ADR-0024](docs/adr/ADR-0024-ecuaciones-latex-y-ratex.md)) y PDFium, figuras en PDF ([ADR-0028](docs/adr/ADR-0028-figuras-en-pdf-con-pdfium.md)). |
+| `TeXSync.Rendering` | `Model`, Avalonia, RaTeX, PDFium | Paginar y dibujar el documento (páginas, estilos, tablas, imágenes, ecuaciones) y exportarlo a PDF con el lienzo PDF de Skia ([ADR-0030](docs/adr/ADR-0030-exportar-a-pdf-e-imprimir.md)). RaTeX solo dibuja fórmulas ([ADR-0024](docs/adr/ADR-0024-ecuaciones-latex-y-ratex.md)) y PDFium, figuras en PDF ([ADR-0028](docs/adr/ADR-0028-figuras-en-pdf-con-pdfium.md)). |
 | `TeXSync.App` | `Model`, `Formats.*`, `Rendering`, `Spelling` | Interfaz Avalonia. |
 | `tools/*`, `tests/*` | cualquiera | Desarrollo y verificación. |
 

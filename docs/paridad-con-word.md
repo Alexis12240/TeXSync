@@ -22,7 +22,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Notas al pie y notas finales | 🟡 | Se ven numeradas, con su texto al pie o al final. Falta editar ese texto y elegir el formato del número. |
 | Comentarios | ⬜ | Se conservan pero no se ven. |
 | Control de cambios | 🟡 | Se ven; falta aceptar, rechazar y registrar los cambios nuevos. |
-| Exportar a PDF e imprimir | ⬜ | |
+| Exportar a PDF e imprimir | ✅ | Archivo › Exportar PDF e Imprimir (Ctrl+P), con las mismas páginas que se ven ([ADR-0030](adr/ADR-0030-exportar-a-pdf-e-imprimir.md)). El texto del PDF se puede buscar y copiar. Faltan un diálogo de impresión propio (impresora, copias, páginas), marcadores y enlaces en el PDF. |
 | Documentos recientes y autoguardado | ⬜ | |
 
 ## Escribir y editar
@@ -94,6 +94,6 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 2. ~~Menú contextual, pegar con formato y selección con doble y triple clic~~ (hecho).
 3. ~~Ortografía y autocorrección~~ (hecho).
 4. ~~Color de fuente, resaltado, tachado, subíndice, superíndice, copiar formato y borrar formato~~ (hecho).
-5. Exportar a PDF e imprimir.
+5. ~~Exportar a PDF e imprimir~~ (hecho).
 6. Vínculos, comentarios, notas al pie y tabla de contenido.
 7. Columnas, regla, marcas de formato y control de cambios completo.
