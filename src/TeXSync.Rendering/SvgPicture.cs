@@ -9,8 +9,8 @@ namespace TeXSync.Rendering;
 
 /// <summary>
 /// Dibuja SVG sin motor web: figuras, trazados, texto, estilos, degradados, tramas, recortes, máscaras, marcas, símbolos
-/// e imágenes incrustadas, sobre un mapa de bits transparente. No ejecuta guiones ni animaciones, no trae nada de fuera
-/// del archivo y no aplica los filtros (sombras, desenfoques).
+/// e imágenes incrustadas, filtros (sombras, desenfoques, color, relieve...), sobre un mapa de bits transparente. No
+/// ejecuta guiones ni animaciones y no trae nada de fuera del archivo.
 /// </summary>
 internal sealed partial class SvgPicture
 {
@@ -39,6 +39,9 @@ internal sealed partial class SvgPicture
     /// <summary>Lo que se está dibujando ahora, para cortar las referencias circulares.</summary>
     private readonly HashSet<XElement> _active = [];
     private readonly PixelSize _pixels;
+
+    /// <summary>Tamaño del mapa de bits en que se dibuja ahora.</summary>
+    private PixelSize _surface;
 
     private DrawingContext _context = null!;
 
@@ -160,7 +163,8 @@ internal sealed partial class SvgPicture
 
     private void Onto(RenderTargetBitmap bitmap, Matrix matrix, Action draw)
     {
-        var (context, before) = (_context, _matrix);
+        var (context, before, surface) = (_context, _matrix, _surface);
+        _surface = bitmap.PixelSize;
         using (_context = bitmap.CreateDrawingContext())
         using (_context.PushTextOptions(Pictures.SmoothText))
         {
@@ -168,7 +172,7 @@ internal sealed partial class SvgPicture
             Within(matrix, draw);
         }
 
-        (_context, _matrix) = (context, before);
+        (_context, _matrix, _surface) = (context, before, surface);
     }
 
     private void Within(Matrix matrix, Action draw)
@@ -231,7 +235,7 @@ internal sealed partial class SvgPicture
         _active.Remove(element);
     }
 
-    /// <summary>Aplica la transparencia, el recorte y la máscara del elemento a todo lo que dibuja.</summary>
+    /// <summary>Aplica el filtro, la transparencia, el recorte y la máscara del elemento a todo lo que dibuja.</summary>
     private void Effects(XElement element, SvgStyle style, Action draw)
     {
         var opacity = Own(element, "opacity") is { } text ? Math.Clamp(SvgText.Number(text, 1) / (text.EndsWith('%') ? 100 : 1), 0, 1) : 1;
@@ -240,6 +244,7 @@ internal sealed partial class SvgPicture
             return;
         }
 
+        draw = Filtered(element, style, draw);
         using var image = Target(Own(element, "mask")) is { Name.LocalName: "mask" } mask && ++_layers <= MaxLayers ? Mask(mask, element, style) : null;
         if (image is not null)
         {
@@ -444,10 +449,26 @@ internal sealed partial class SvgPicture
 
     private void Image(XElement element, SvgStyle style)
     {
-        const string Marker = ";base64,";
-        if (!style.Visible || Link(element) is not { } link || !link.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        if (!style.Visible || Embedded(Link(element)) is not var (bitmap, natural))
         {
-            return; // Lo de fuera del archivo no se trae.
+            return;
+        }
+
+        var box = Box(element, style, natural.Width, natural.Height);
+        if (box.Width > 0 && box.Height > 0)
+        {
+            var all = new Rect(bitmap.Size);
+            Clipped(new RectangleGeometry(box), () => _context.DrawImage(bitmap, all, all.TransformToAABB(Fit(all, box, (string?)element.Attribute("preserveAspectRatio")))));
+        }
+    }
+
+    /// <summary>Una imagen incrustada (<c>data:</c>), con su tamaño natural; <c>null</c> si no lo es o no se lee.</summary>
+    private (Bitmap Bitmap, Size Natural)? Embedded(string? link)
+    {
+        const string Marker = ";base64,";
+        if (link is null || !link.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            return null; // Lo de fuera del archivo no se trae.
         }
 
         var comma = link.IndexOf(',', StringComparison.Ordinal);
@@ -459,22 +480,16 @@ internal sealed partial class SvgPicture
         }
         catch (FormatException)
         {
-            return;
+            return null;
         }
 
         if (Pictures.Decode(bytes) is not { } bitmap)
         {
-            return;
+            return null;
         }
 
         _owned.Add(bitmap);
-        var natural = Pictures.NaturalSize(bytes, bitmap);
-        var box = Box(element, style, natural.Width, natural.Height);
-        if (box.Width > 0 && box.Height > 0)
-        {
-            var all = new Rect(bitmap.Size);
-            Clipped(new RectangleGeometry(box), () => _context.DrawImage(bitmap, all, all.TransformToAABB(Fit(all, box, (string?)element.Attribute("preserveAspectRatio")))));
-        }
+        return (bitmap, Pictures.NaturalSize(bytes, bitmap));
     }
 
     /// <summary>El contorno de una figura; <c>null</c> si no tiene o no es una figura.</summary>

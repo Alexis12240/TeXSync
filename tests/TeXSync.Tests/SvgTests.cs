@@ -83,6 +83,20 @@ public sealed class SvgTests
     // Texto.
     [InlineData("<text x='10' y='60' font-size='60' font-family='Arial' fill='red'>■</text><text x='98' y='60' font-size='40' font-family='Arial' text-anchor='end' style='font-weight:bold'><tspan fill='blue'>I</tspan></text>", "28 45 #ff0000; 92 45 #0000ff")]
     [InlineData("<text x='0' y='80' style='font:italic bold 100px/1 Arial;font-style:normal' fill='red'>I</text>", "14 40 #ff0000; 60 40 -")]
+    // Filtros.
+    [InlineData("<filter id='f' filterUnits='userSpaceOnUse' x='0' y='0' width='100' height='100'><feOffset dx='30' dy='0'/></filter><rect width='20' height='20' fill='red' filter='url(#f)'/>", "40 10 #ff0000; 10 10 -")]
+    [InlineData("<filter id='f'><feFlood flood-color='blue'/><feComposite in2='SourceGraphic' operator='in'/></filter><rect x='10' y='10' width='20' height='20' fill='red' filter='url(#f)'/>", "20 20 #0000ff; 50 50 -")]
+    [InlineData("<filter id='f'><feColorMatrix type='saturate' values='0'/></filter><rect width='20' height='20' fill='red' filter='url(#f)'/><filter id='s' color-interpolation-filters='sRGB'><feColorMatrix type='saturate' values='0'/></filter><rect x='50' width='20' height='20' fill='red' filter='url(#s)'/>", "10 10 #7f7f7f; 60 10 #363636")]
+    [InlineData("<filter id='f'><feComponentTransfer><feFuncR type='table' tableValues='1 0'/><feFuncG type='table' tableValues='1 0'/><feFuncB type='linear' slope='0' intercept='1'/></feComponentTransfer></filter><rect width='20' height='20' fill='red' filter='url(#f)'/>", "10 10 #00ffff")]
+    [InlineData("<filter id='f' filterUnits='userSpaceOnUse' x='0' y='0' width='100' height='100'><feOffset dx='50' result='o'/><feMerge><feMergeNode in='SourceGraphic'/><feMergeNode in='o'/></feMerge></filter><rect width='20' height='20' fill='red' filter='url(#f)'/>", "10 10 #ff0000; 60 10 #ff0000; 30 10 -")]
+    [InlineData("<filter id='f' x='-1' y='-1' width='3' height='3'><feMorphology operator='dilate' radius='5'/></filter><rect x='40' y='40' width='20' height='20' filter='url(#f)'/><filter id='e'><feMorphology operator='erode' radius='5'/></filter><rect y='70' width='20' height='20' filter='url(#e)'/>", "37 50 #000000; 33 50 -; 10 80 #000000; 2 80 -")]
+    [InlineData("<filter id='f' filterUnits='userSpaceOnUse' x='0' y='0' width='100' height='100'><feDropShadow dx='40' dy='0' stdDeviation='0' flood-color='blue'/></filter><rect width='20' height='20' fill='red' filter='url(#f)'/>", "10 10 #ff0000; 50 10 #0000ff; 30 10 -")]
+    [InlineData("<filter id='f'><feFlood flood-color='#0ff'/><feBlend in2='SourceGraphic' mode='multiply'/></filter><rect width='20' height='20' fill='#ff0' filter='url(#f)'/>", "10 10 #00ff00")]
+    [InlineData("<filter id='f'><feDiffuseLighting lighting-color='white'><feDistantLight elevation='90'/></feDiffuseLighting></filter><rect x='10' y='10' width='20' height='20' filter='url(#f)'/>", "20 20 #ffffff; 50 50 -")]
+    [InlineData("<rect id='r' width='5' height='10' fill='lime'/><filter id='f' filterUnits='userSpaceOnUse' x='0' y='0' width='100' height='100'><feImage href='#r' x='0' y='0' width='10' height='10'/><feTile x='0' y='0' width='100' height='100'/></filter><rect x='50' y='50' width='5' height='5' filter='url(#f)'/>", "2 2 #00ff00; 22 42 #00ff00; 17 42 -")]
+    [InlineData("<filter id='f'/><rect width='20' height='20' filter='url(#f)'/><rect x='50' width='20' height='20' fill='red' filter='url(#nada)'/>", "10 10 -; 60 10 #ff0000")]
+    [InlineData("<rect width='20' height='20' fill='red' style='filter: grayscale(1)'/><rect x='30' width='20' height='20' fill='red' style='filter:invert(100%) opacity(.5)'/><rect x='60' width='20' height='20' fill='red' style='filter:hue-rotate(180deg) brightness(0)'/>", "10 10 #363636; 40 10 #80008080; 70 10 #000000")]
+    [InlineData("<rect x='10' y='10' width='20' height='20' fill='red' style='filter: drop-shadow(40px 0 0 blue)'/>", "20 20 #ff0000; 60 20 #0000ff; 40 20 -")]
     // Lo que no es dibujo, y lo condicional.
     [InlineData("<title>T</title><metadata><rect width='100' height='100'/></metadata><switch><foreignObject width='100' height='100'/><rect width='20' height='20' fill='red'/><rect x='50' width='20' height='20'/></switch>", "10 10 #ff0000; 60 10 -")]
     public void Svg_is_drawn(string body, string points)
@@ -190,6 +204,45 @@ public sealed class SvgTests
         });
     }
 
+    private static readonly string[] Blurs =
+    [
+        "<filter id='f' x='-1' y='-1' width='3' height='3'><feGaussianBlur stdDeviation='5'/></filter><rect x='40' y='0' width='20' height='100' filter='url(#f)'/>",
+        "<rect x='40' y='0' width='20' height='100' style='filter: blur(5px)'/>",
+    ];
+
+    [Fact]
+    public void Svg_blur_spreads_and_fades()
+    {
+        Headless.Run(() =>
+        {
+            foreach (var body in Blurs)
+            {
+                using var bitmap = Draw(body)!;
+                Assert.InRange(At(bitmap, 50, 50).A, 230, 255);
+                Assert.InRange(At(bitmap, 40, 50).A, 100, 155);
+                Assert.InRange(At(bitmap, 33, 50).A, 5, 90);
+                Assert.InRange(At(bitmap, 15, 50).A, 0, 2);
+                Assert.True(At(bitmap, 45, 50).A > At(bitmap, 38, 50).A);
+            }
+        });
+    }
+
+    [Fact]
+    public void Svg_noise_and_lighting_are_drawn()
+    {
+        Headless.Run(() =>
+        {
+            using var noise = Draw("<filter id='f' filterUnits='userSpaceOnUse' x='0' y='0' width='100' height='100'><feTurbulence baseFrequency='0.05' numOctaves='2'/></filter><rect width='100' height='100' filter='url(#f)'/>")!;
+            var colors = Enumerable.Range(0, 20).Select(i => At(noise, 2 + (i * 5), 2 + (i * 4))).ToList();
+            Assert.True(colors.Distinct().Count() > 10);
+            Assert.Contains(colors, c => c.A > 0);
+
+            using var light = Draw("<filter id='f'><feGaussianBlur stdDeviation='4'/><feSpecularLighting specularExponent='20' lighting-color='white' surfaceScale='5'><fePointLight x='50' y='50' z='200'/></feSpecularLighting><feComposite in2='SourceAlpha' operator='in'/></filter><circle cx='50' cy='50' r='40' filter='url(#f)'/>")!;
+            Assert.True(At(light, 50, 50).A > 200);
+            Assert.Equal(0, At(light, 2, 2).A);
+        });
+    }
+
     [Fact]
     public void Hostile_svg_does_not_hang_or_crash()
     {
@@ -202,6 +255,8 @@ public sealed class SvgTests
             Many(20_000, i => $"<pattern id='p{i}' width='9' height='9'><rect width='9' height='9' fill='url(#p{i + 1})'/></pattern>") + "<rect width='9' height='9' fill='url(#p0)'/>",
             Many(30, i => $"<g id='u{i}'><use href='#u{i + 1}'/><use href='#u{i + 1}'/></g>") + "<g id='u30'><rect width='1' height='1'/></g>",
             "<style>" + string.Join(' ', Enumerable.Repeat("g", 30)) + " #no g{fill:red}</style>" + Many(150, _ => "<g>") + "<rect width='9' height='9'/>" + Many(150, _ => "</g>"),
+            "<filter id='f'><feGaussianBlur stdDeviation='9'/><feTurbulence baseFrequency='.9' numOctaves='9'/><feMorphology radius='50'/></filter>" + Many(3_000, _ => "<rect width='100' height='100' filter='url(#f)'/>"),
+            "<filter id='f'>" + Many(5_000, i => $"<feOffset dx='1' result='r{i}'/>") + "</filter><rect width='100' height='100' filter='url(#f)'/>",
             "<mask id='m'><rect width='99' height='99' fill='white'/></mask>" + Many(3_000, _ => "<rect width='9' height='9' mask='url(#m)' style='mix-blend-mode:multiply'/>"),
         ];
         Headless.Run(() =>
