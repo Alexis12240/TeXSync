@@ -347,20 +347,20 @@ internal sealed partial class DocumentEditor
     }
 
     /// <summary>Página de la sección del cursor.</summary>
-    public PageSetup CurrentPage
+    public PageSetup CurrentPage => Whole.PageOf(CurrentSection);
+
+    /// <summary>Sección del cursor, o la del encabezado o pie en edición: el párrafo que la cierra; <c>null</c>, la última.</summary>
+    private int? CurrentSection
     {
         get
         {
-            var index = (_story is null && _note is null ? Caret : _bodyCaret)?.Paragraph.Steps[0] ?? 0;
-            for (var i = index; i < Whole.Blocks.Length; i++)
+            if (_story is not null)
             {
-                if (Whole.Blocks[i] is Paragraph { Section: { } section })
-                {
-                    return section.Page ?? PageSetup.Default;
-                }
+                return Pages[_storyPage].Section;
             }
 
-            return Whole.Page ?? PageSetup.Default;
+            var index = (_note is null ? Caret : _bodyCaret)?.Paragraph.Steps[0] ?? 0;
+            return Whole.SectionHeaders().First(s => s.Section is not { } last || last >= index).Section;
         }
     }
 

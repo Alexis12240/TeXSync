@@ -16,7 +16,7 @@ internal static class Headless
         using var ready = new ManualResetEventSlim();
         var thread = new Thread(() =>
         {
-            AppBuilder.Configure<Application>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            AppBuilder.Configure<TeXSync.App.App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
                 .SetupWithoutStarting();
             ready.Set();
             Dispatcher.UIThread.MainLoop(CancellationToken.None);

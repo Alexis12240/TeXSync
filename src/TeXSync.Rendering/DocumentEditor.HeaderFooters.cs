@@ -92,7 +92,8 @@ internal sealed partial class DocumentEditor
             return;
         }
 
-        var (document, created) = Whole.AddStory(Pages[page].Section, shown.Slot);
+        // Como en Word, si ninguna sección lo tiene todas están vinculadas: el nuevo es de la primera y se ve en todas.
+        var (document, created) = Whole.AddStory(Whole.SectionHeaders().First().Section, shown.Slot);
         PushUndo(Snapshot());
         _storyPage = page;
         Apply(new State(document, created, new TextPosition(BlockPath.Top(0), 0), null, null));
@@ -111,6 +112,74 @@ internal sealed partial class DocumentEditor
         _bodyCaret = null;
         Apply(new State(Whole, null, caret, null, null));
     }
+
+    /// <summary>El encabezado o pie en edición puede vincularse al de la sección anterior: no es de la primera.</summary>
+    public bool CanLinkToPrevious => _story is not null && Whole.HasPreviousSection(CurrentSection);
+
+    /// <summary>El encabezado o pie en edición es el mismo que el de la sección anterior.</summary>
+    public bool LinkedToPrevious => _story is not null && Whole.IsLinkedToPrevious(CurrentSection, StorySlot);
+
+    /// <summary>
+    /// Vincular al anterior: al desactivarlo, la sección se queda con su copia, que ya se edita aparte; al activarlo,
+    /// vuelve a mostrar lo de la anterior.
+    /// </summary>
+    public void SetLinkedToPrevious(bool linked)
+    {
+        if (!CanLinkToPrevious || LinkedToPrevious == linked)
+        {
+            return;
+        }
+
+        var (section, slot, page, footer) = (CurrentSection, StorySlot, _storyPage, InFooter);
+        var document = Whole.SetLinkedToPrevious(section, slot, linked);
+        PushUndo(Snapshot());
+        if ((document.HeadersOf(section)[slot] ?? document.InheritedStory(section, slot)) is { } story)
+        {
+            Apply(new State(document, story, linked ? document.StoryDocument(story).Start() : Caret, null, null));
+            return;
+        }
+
+        // Ninguna anterior tiene: queda vinculado a uno vacío.
+        Apply(new State(document, null, _bodyCaret, null, null));
+        EditHeaderFooter(Math.Min(page, Pages.Length - 1), footer);
+    }
+
+    /// <summary>Hay un encabezado (o pie) en la página del cursor.</summary>
+    public bool HasHeaderFooter(bool footer) => (footer ? Pages[CurrentPageIndex].Footer : Pages[CurrentPageIndex].Header).Story is not null;
+
+    /// <summary>Quita el encabezado o el pie de la página del cursor (Insertar › Encabezado › Quitar encabezado) y vuelve al cuerpo.</summary>
+    public void RemoveHeaderFooter(bool footer)
+    {
+        if (!HasHeaderFooter(footer))
+        {
+            return;
+        }
+
+        var page = Pages[CurrentPageIndex];
+        PushUndo(Snapshot());
+        var caret = _story is null ? Caret : _bodyCaret;
+        _bodyCaret = null;
+        _lastEdit = null;
+        Apply(new State(Whole.RemoveStory(page.Section, (footer ? page.Footer : page.Header).Slot), null, caret, null, null));
+    }
+
+    /// <summary>Formato de los números de página de la sección del cursor (cuadro Formato de los números de página).</summary>
+    public void SetPageNumbering(PageNumbering numbering)
+    {
+        if (CurrentPage.Numbering == numbering)
+        {
+            return;
+        }
+
+        PushUndo(Snapshot());
+        _lastEdit = null;
+        Apply(Snapshot() with { Document = Whole.SetPageNumbering(CurrentSection, numbering) });
+    }
+
+    private HeaderSlot StorySlot => (InFooter ? Pages[_storyPage].Footer : Pages[_storyPage].Header).Slot;
+
+    /// <summary>Página del cursor, o la del encabezado o pie en edición.</summary>
+    private int CurrentPageIndex => _story is null ? CaretBox()?.Page ?? 0 : _storyPage;
 
     /// <summary>Activa o desactiva Primera página diferente en la sección del encabezado o pie en edición.</summary>
     public void SetDifferentFirstPage(bool on)
@@ -146,19 +215,19 @@ internal sealed partial class DocumentEditor
     public void InsertPageNumber() => Edit(null, (document, at) => document.InsertInline(at, new Model.TextRun("1") { Field = "PAGE" }));
 
     /// <summary>
-    /// Número de página arriba o abajo de la página del cursor, centrado en un párrafo propio, como Número de página ›
-    /// Principio o Final de página.
+    /// Número de página arriba o abajo de la página del cursor, en un párrafo propio a la izquierda, centrado o a la
+    /// derecha, como Número de página › Principio o Final de página.
     /// </summary>
-    public void AddPageNumber(bool footer)
+    public void AddPageNumber(bool footer, ParagraphAlignment alignment)
     {
-        EditHeaderFooter(_story is null ? CaretBox()?.Page ?? 0 : _storyPage, footer);
+        EditHeaderFooter(CurrentPageIndex, footer);
         MoveToDocumentEdge(end: true, extend: false);
         if (Caret is { } caret && Document.ParagraphAt(caret.Paragraph).PlainText.Length > 0)
         {
             Enter();
         }
 
-        SetAlignment(ParagraphAlignment.Center);
+        SetAlignment(alignment);
         InsertPageNumber();
     }
 

@@ -93,11 +93,11 @@
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
-    <Style Selector="Button.large">
+    <Style Selector="Button.large, ToggleButton.large">
       <Setter Property="MinWidth" Value="64" />
       <Setter Property="VerticalAlignment" Value="Stretch" />
     </Style>
-    <Style Selector="Button.large TextBlock.label">
+    <Style Selector="Button.large TextBlock.label, ToggleButton.large TextBlock.label">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="TextAlignment" Value="Center" />
@@ -517,21 +517,21 @@
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Encabezado y pie de página" />
               <StackPanel Orientation="Horizontal">
-              <Button x:Name="HeaderButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Encabezado: editar el de la página del cursor (lo crea si no hay)">
+              <Button x:Name="HeaderButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Encabezado: editar o quitar el de la página del cursor">
                 <StackPanel>
                   <TextBlock Classes="bigIcon" Text="&#xe25a;" />
                   <TextBlock Classes="label" Text="Encabezado" />
                   <TextBlock Classes="chevron" />
                 </StackPanel>
               </Button>
-              <Button x:Name="FooterButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Pie de página: editar el de la página del cursor (lo crea si no hay)">
+              <Button x:Name="FooterButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Pie de página: editar o quitar el de la página del cursor">
                 <StackPanel>
                   <TextBlock Classes="bigIcon" Text="&#xe258;" />
                   <TextBlock Classes="label" Text="Pie de página" />
                   <TextBlock Classes="chevron" />
                 </StackPanel>
               </Button>
-              <Button x:Name="PageNumberButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Número de página: insertarlo arriba, abajo o en el cursor">
+              <Button x:Name="PageNumberButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Número de página: insertarlo arriba, abajo o en el cursor, y su formato">
                 <StackPanel>
                   <TextBlock Classes="bigIcon" Text="&#xe9ef;" />
                   <TextBlock Classes="label" Text="Número de página" />
@@ -944,6 +944,12 @@
                   <TextBlock Classes="label" Text="Ir al pie" />
                 </StackPanel>
               </Button>
+              <ToggleButton x:Name="LinkToPreviousButton" Classes="ribbon large" ToolTip.Tip="Vincular al anterior: este encabezado o pie es el mismo que el de la sección anterior. Desactívalo para que esta sección tenga el suyo">
+                <StackPanel>
+                  <TextBlock Classes="bigIcon" Text="&#xe157;" />
+                  <TextBlock Classes="label" Text="Vincular al anterior" />
+                </StackPanel>
+              </ToggleButton>
               </StackPanel>
             </DockPanel>
             <Rectangle Classes="separator" />

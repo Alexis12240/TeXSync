@@ -25,6 +25,9 @@
     <AvaloniaResource Include="Assets\Fonts\MaterialSymbolsOutlined.ttf" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="TeXSync.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />

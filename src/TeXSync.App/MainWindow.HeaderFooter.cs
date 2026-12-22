@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using TeXSync.Model;
 
 namespace TeXSync.App;
 
@@ -10,10 +11,8 @@ public sealed partial class MainWindow
 {
     private void BuildHeaderFooterControls()
     {
-        HeaderButton.Flyout = Menu(
-            Item("", "Editar encabezado", null, () => Pages.EditHeaderFooter(footer: false)));
-        FooterButton.Flyout = Menu(
-            Item("", "Editar pie de página", null, () => Pages.EditHeaderFooter(footer: true)));
+        HeaderButton.Flyout = StoryMenu("Editar encabezado", "Quitar encabezado", footer: false);
+        FooterButton.Flyout = StoryMenu("Editar pie de página", "Quitar pie de página", footer: true);
         PageNumberButton.Flyout = PageNumberMenu();
         StoryPageNumberButton.Flyout = PageNumberMenu();
 
@@ -21,6 +20,7 @@ public sealed partial class MainWindow
         GoToHeaderButton.Click += (_, _) => Act(() => Pages.EditHeaderFooter(footer: false));
         GoToFooterButton.Click += (_, _) => Act(() => Pages.EditHeaderFooter(footer: true));
         CloseHeaderFooterButton.Click += (_, _) => Act(Pages.CloseHeaderFooter);
+        LinkToPreviousButton.Click += (_, _) => Act(() => Pages.SetLinkedToPrevious(!Pages.LinkedToPrevious));
         FirstPageBox.IsCheckedChanged += (_, _) =>
         {
             if (!_syncing)
@@ -37,24 +37,60 @@ public sealed partial class MainWindow
         };
     }
 
-    /// <summary>Número de página: arriba o abajo, centrado, o en el cursor si ya se edita un encabezado o pie.</summary>
+    /// <summary>Menú de Encabezado o de Pie de página: editarlo o quitarlo.</summary>
+    private MenuFlyout StoryMenu(string edit, string remove, bool footer)
+    {
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        menu.Opening += (_, _) =>
+        {
+            menu.Items.Clear();
+            menu.Items.Add(Option(edit, () => Pages.EditHeaderFooter(footer)));
+            menu.Items.Add(Option(remove, () => Pages.RemoveHeaderFooter(footer), Pages.HasHeaderFooter(footer)));
+        };
+        return menu;
+    }
+
+    private MenuItem Option(string title, Action action, bool enabled = true)
+    {
+        var item = new MenuItem { Header = title, IsEnabled = enabled };
+        item.Click += (_, _) => Act(action);
+        return item;
+    }
+
+    /// <summary>
+    /// Número de página: arriba o abajo, a la izquierda, centrado o a la derecha, o en el cursor si ya se edita un
+    /// encabezado o pie; y el formato de los de la sección.
+    /// </summary>
     private MenuFlyout PageNumberMenu()
     {
         var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
         menu.Opening += (_, _) =>
         {
             menu.Items.Clear();
-            var top = new MenuItem { Header = "Principio de página" };
-            top.Click += (_, _) => Act(() => Pages.AddPageNumber(footer: false));
-            var bottom = new MenuItem { Header = "Final de página" };
-            bottom.Click += (_, _) => Act(() => Pages.AddPageNumber(footer: true));
-            var here = new MenuItem { Header = "Posición actual", IsEnabled = Pages.InHeaderFooter };
-            here.Click += (_, _) => Act(Pages.InsertPageNumber);
-            menu.Items.Add(top);
-            menu.Items.Add(bottom);
-            menu.Items.Add(here);
+            foreach (var (title, footer) in new[] { ("Principio de página", false), ("Final de página", true) })
+            {
+                var place = new MenuItem { Header = title };
+                place.Items.Add(Option("Izquierda", () => Pages.AddPageNumber(footer, ParagraphAlignment.Left)));
+                place.Items.Add(Option("Centro", () => Pages.AddPageNumber(footer, ParagraphAlignment.Center)));
+                place.Items.Add(Option("Derecha", () => Pages.AddPageNumber(footer, ParagraphAlignment.Right)));
+                menu.Items.Add(place);
+            }
+
+            menu.Items.Add(Option("Posición actual", Pages.InsertPageNumber, Pages.InHeaderFooter));
+            menu.Items.Add(new Separator());
+            var format = new MenuItem { Header = "Formato de los números de página..." };
+            format.Click += (_, _) => OpenPageNumbering();
+            menu.Items.Add(format);
         };
         return menu;
+    }
+
+    private async void OpenPageNumbering()
+    {
+        if (Pages.CurrentPage is { } page && await new PageNumberDialog(page.Numbering).ShowDialog<PageNumbering?>(this) is { } numbering)
+        {
+            Act(() => Pages.SetPageNumbering(numbering));
+        }
     }
 
     /// <summary>
@@ -75,6 +111,8 @@ public sealed partial class MainWindow
             Ribbon.SelectedIndex = 1;
         }
 
+        LinkToPreviousButton.IsEnabled = Pages.CanLinkToPrevious;
+        LinkToPreviousButton.IsChecked = Pages.LinkedToPrevious;
         FirstPageBox.IsChecked = Pages.DifferentFirstPage;
         OddEvenBox.IsChecked = Pages.DifferentOddAndEven;
         GoToHeaderButton.IsEnabled = Pages.InFooter;

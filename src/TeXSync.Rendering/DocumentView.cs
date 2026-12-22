@@ -302,10 +302,26 @@ public sealed class DocumentView : UserControl
 
     public void CloseHeaderFooter() => _editor?.CloseHeaderFooter();
 
-    /// <summary>Número de página centrado arriba o abajo de la página del cursor.</summary>
-    public void AddPageNumber(bool footer)
+    /// <summary>Hay un encabezado (o pie) que quitar en la página del cursor.</summary>
+    public bool HasHeaderFooter(bool footer) => _editor?.HasHeaderFooter(footer) ?? false;
+
+    /// <summary>Quita el encabezado o el pie de la página del cursor.</summary>
+    public void RemoveHeaderFooter(bool footer) => _editor?.RemoveHeaderFooter(footer);
+
+    /// <summary>El encabezado o pie en edición no es de la primera sección, así que puede vincularse al anterior.</summary>
+    public bool CanLinkToPrevious => _editor?.CanLinkToPrevious ?? false;
+
+    public bool LinkedToPrevious => _editor?.LinkedToPrevious ?? false;
+
+    public void SetLinkedToPrevious(bool linked) => _editor?.SetLinkedToPrevious(linked);
+
+    /// <summary>Formato de los números de página de la sección del cursor.</summary>
+    public void SetPageNumbering(PageNumbering numbering) => _editor?.SetPageNumbering(numbering);
+
+    /// <summary>Número de página arriba o abajo de la página del cursor, con la alineación dada.</summary>
+    public void AddPageNumber(bool footer, ParagraphAlignment alignment)
     {
-        _editor?.AddPageNumber(footer);
+        _editor?.AddPageNumber(footer, alignment);
         RevealCaret();
     }
 
@@ -1610,7 +1626,7 @@ internal sealed class PageView : Control
 
         if (inStory)
         {
-            DrawStoryBorders(context, page);
+            DrawStoryBorders(context, page, _owner.Editor!.Whole);
         }
 
         // La caja de la forma que se está dibujando.
@@ -1697,8 +1713,18 @@ internal sealed class PageView : Control
     /// Línea discontinua bajo el encabezado y sobre el pie, con su nombre (Encabezado, Pie de página, de primera
     /// página o de página par), como en Word al editarlos.
     /// </summary>
-    private static void DrawStoryBorders(DrawingContext context, LaidOutPage page)
+    private static void DrawStoryBorders(DrawingContext context, LaidOutPage page, Document document)
     {
+        var sections = document.SectionHeaders().Select(s => s.Section).ToList();
+        var section = sections.Count > 1 ? $" - Sección {sections.IndexOf(page.Section) + 1} -" : string.Empty;
+        FormattedText Label(string text) => new(text, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 11, Brushes.White);
+        void Tag(FormattedText label, double x, double y, bool footer)
+        {
+            var box = new Rect(x, footer ? y - label.Height - 4 : y, label.Width + 10, label.Height + 4);
+            context.FillRectangle(StoryPen.Brush!, box);
+            context.DrawText(label, new Point(box.Left + 5, box.Top + 2));
+        }
+
         static string Name(HeaderSlot slot) => slot switch
         {
             HeaderSlot.FirstHeader => "Encabezado de primera página",
@@ -1714,16 +1740,13 @@ internal sealed class PageView : Control
             var area = page.AreaOf(footer);
             var y = footer ? area.Top : area.Bottom;
             context.DrawLine(StoryPen, new Point(0, y), new Point(page.Size.Width, y));
-            var label = new FormattedText(
-                Name(footer ? page.Footer.Slot : page.Header.Slot),
-                System.Globalization.CultureInfo.CurrentCulture,
-                FlowDirection.LeftToRight,
-                Typeface.Default,
-                11,
-                Brushes.White);
-            var box = new Rect(page.Content.Left, footer ? y - label.Height - 4 : y, label.Width + 10, label.Height + 4);
-            context.FillRectangle(StoryPen.Brush!, box);
-            context.DrawText(label, new Point(box.Left + 5, box.Top + 2));
+            var slot = footer ? page.Footer.Slot : page.Header.Slot;
+            Tag(Label(Name(slot) + section), page.Content.Left, y, footer);
+            if (document.IsLinkedToPrevious(page.Section, slot))
+            {
+                var linked = Label("Igual que el anterior");
+                Tag(linked, page.Content.Right - linked.Width - 10, y, footer);
+            }
         }
     }
 
