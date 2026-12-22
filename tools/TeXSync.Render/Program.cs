@@ -9,6 +9,7 @@ using TeXSync.Rendering;
 // Dibuja las páginas de un .docx a PNG con la misma maquetación y el mismo Skia que la app.
 //   <archivo.docx> <carpeta> [--pages 1-3] [--scale 1.5]
 //   <archivo.docx> <salida.pdf>: lo exporta a PDF como la app.
+//   edit <archivo|carpeta>...: pasada de robustez; abre, edita, guarda y reabre cada .docx (EditSession).
 
 if (args.Length < 2)
 {
@@ -18,6 +19,35 @@ if (args.Length < 2)
 
 AppBuilder.Configure<Application>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
     .SetupWithoutStarting();
+
+if (args[0] == "edit")
+{
+    var files = args.Skip(1).SelectMany(path => Directory.Exists(path)
+        ? Directory.EnumerateFiles(path, "*.docx", SearchOption.AllDirectories).Order()
+        : (IEnumerable<string>)[path]).ToList();
+    var failed = 0;
+    foreach (var file in files)
+    {
+        // Lo que ni se abre (dañado, cifrado o inseguro) ya lo rechaza la comprobación de fidelidad: aquí no cuenta.
+        byte[] bytes = File.ReadAllBytes(file);
+        try
+        {
+            _ = DocxFile.Load(new MemoryStream(bytes));
+        }
+        catch (Exception exception) when (exception is InvalidDataException or IOException or System.Xml.XmlException or NotSupportedException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"🚫 {Path.GetFileName(file)}: {exception.Message}");
+            continue;
+        }
+
+        var error = TeXSync.Render.EditSession.Run(bytes);
+        failed += error is null ? 0 : 1;
+        Console.WriteLine(error is null ? $"✅ {Path.GetFileName(file)}" : $"❌ {Path.GetFileName(file)}: {error}");
+    }
+
+    Console.WriteLine($"{files.Count - failed} de {files.Count} documentos editados sin errores.");
+    return failed == 0 ? 0 : 1;
+}
 
 if (args[1].EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
 {

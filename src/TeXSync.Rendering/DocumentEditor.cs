@@ -54,6 +54,14 @@ internal sealed partial class DocumentEditor
 
     public DocumentEditor(Document document)
     {
+        // Un cuerpo sin texto editable (vacío, o solo con lo que se conserva) recibe un párrafo vacío al final para poder
+        // escribir, como en Word, que lo añade igual al guardar.
+        ArgumentNullException.ThrowIfNull(document);
+        if (document.Start() is null)
+        {
+            document = document with { Blocks = document.Blocks.Add(new Paragraph(null, [new TextRun(string.Empty)])) };
+        }
+
         (Document, Pages, _) = Paginate(document);
         Whole = Document;
         Caret = Document.Start();

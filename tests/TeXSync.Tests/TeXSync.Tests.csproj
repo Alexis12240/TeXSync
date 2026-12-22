@@ -22,6 +22,7 @@
     <ProjectReference Include="..\..\src\TeXSync.Rendering\TeXSync.Rendering.csproj" />
     <ProjectReference Include="..\..\src\TeXSync.Spelling\TeXSync.Spelling.csproj" />
     <ProjectReference Include="..\..\tools\TeXSync.Fidelity\TeXSync.Fidelity.csproj" />
+    <ProjectReference Include="..\..\tools\TeXSync.Render\TeXSync.Render.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
