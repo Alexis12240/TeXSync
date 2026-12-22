@@ -522,6 +522,22 @@ internal sealed partial class DocumentEditor
         }
     }
 
+    /// <summary>Inserta un símbolo en el cursor (sustituye la selección), como un paso del historial.</summary>
+    public void InsertSymbol(string symbol) => Edit(null, (document, at) => document.InsertText(at, symbol));
+
+    /// <summary>
+    /// Inserta la fecha y hora de <paramref name="now"/> con una imagen de formato de Word; con <paramref name="field"/>,
+    /// como campo DATE que Word pone al día al abrir.
+    /// </summary>
+    public void InsertDate(DateTime now, string picture, System.Globalization.CultureInfo culture, bool field) =>
+        Edit(null, (document, at) =>
+        {
+            var text = DateFormats.Format(now, picture, culture);
+            return field
+                ? document.InsertInline(at, new TextRun(text, document.FormatAt(at)) { Field = DateFormats.Field(picture) })
+                : document.InsertText(at, text);
+        });
+
     /// <summary>Formato del texto en el cursor (el del carácter anterior), para mostrarlo en la cinta.</summary>
     public RunFormat CurrentFormat => Pending ?? (Caret is { } caret ? Document.FormatAt(caret) : default);
 

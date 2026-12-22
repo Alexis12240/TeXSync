@@ -539,6 +539,12 @@ public sealed class DocumentView : UserControl
     /// <summary>Cambia el formato de letra de la selección o el pendiente (cuadro Fuente, tipos de subrayado).</summary>
     public void ChangeFormat(Func<RunFormat, RunFormat> change) => _editor?.ChangeFormat(change);
 
+    /// <summary>Inserta un símbolo en el cursor.</summary>
+    public void InsertSymbol(string symbol) => _editor?.InsertSymbol(symbol);
+
+    /// <summary>Inserta la fecha y hora actual con un formato de Word, como texto o como campo DATE.</summary>
+    public void InsertDate(string picture, bool field) => _editor?.InsertDate(DateTime.Now, picture, System.Globalization.CultureInfo.CurrentCulture, field);
+
     /// <summary>Cambia las mayúsculas de la selección.</summary>
     public void ChangeCase(TextCase kind) => _editor?.ChangeCase(kind);
 

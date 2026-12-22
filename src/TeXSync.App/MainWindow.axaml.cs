@@ -95,6 +95,7 @@ public sealed partial class MainWindow : Window
 
         BuildLayoutMenus();
         BuildFontControls();
+        BuildSymbolControls();
         BuildPdfControls();
         BuildLinkControls();
         BuildReferenceControls();
@@ -560,7 +561,7 @@ public sealed partial class MainWindow : Window
         ImageButton.IsEnabled = true;
         TableButton.IsEnabled = true;
         HeaderButton.IsEnabled = FooterButton.IsEnabled = PageNumberButton.IsEnabled = true;
-        EquationButton.IsEnabled = true;
+        EquationButton.IsEnabled = SymbolButton.IsEnabled = DateTimeButton.IsEnabled = true;
         FillStyleGallery(document.Styles);
         ShowStatus();
         SyncRibbon();

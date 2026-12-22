@@ -69,11 +69,12 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Formas y cuadro de texto nuevos | ⬜ | Las de un archivo ya se editan, agrupan y mueven. |
 | Vínculo, marcador y referencia cruzada | ✅ | Vínculo (Ctrl+K) a una página, un correo o un marcador: crearlo, cambiarlo, quitarlo y seguirlo con Ctrl+clic. En Word lleva el estilo Hyperlink. Marcador (Ctrl+Mayús+F5): agregar, eliminar e ir a él. Referencia cruzada al texto, el número o la página de un título, una leyenda o un marcador, que se pone al día sola. Faltan vínculos en el PDF exportado. |
 | Citas y bibliografía (APA, Vancouver, IEEE, Chicago, Harvard, MLA) | ✅ | Insertar cita (Ctrl+Alt+C) y bibliografía, administrar fuentes, importarlas de BibTeX, RIS o CSL-JSON, o traerlas por DOI de Crossref. Al cambiar de estilo se recomponen todas. Se guardan en la lista de fuentes de Word y en el `.bib`. [ADR-0031](adr/ADR-0031-gestor-de-referencias.md) |
-| Símbolo | ⬜ | |
+| Símbolo | ✅ | Insertar › Símbolo: los 30 más usados (los recientes primero) y Más símbolos, con trece subconjuntos de Unicode y el código hexadecimal. |
 | Comentario | ✅ | Revisar › Nuevo comentario (Ctrl+Alt+M), sobre la selección o la palabra del cursor, con el usuario del sistema como autor. En LaTeX no se guardan. |
 | Nota al pie | ✅ | Referencias › Nota al pie (Ctrl+Alt+F) y Nota al final (Ctrl+Alt+D): la llamada va en el cursor y se escribe su texto. |
 | Tabla de contenido | ✅ | Referencias › Tabla de contenido (títulos 1 a 3, con relleno de puntos, páginas y vínculos) y Actualizar tabla. En Word es el campo TOC con su control, y solo se actualiza al pedirlo; en LaTeX va siempre al día. Faltan elegir niveles y estilo. |
-| Fecha y hora, letra capital, WordArt, SmartArt y gráficos | ⬜ | |
+| Fecha y hora | ✅ | Insertar › Fecha y hora: 18 formatos con la fecha de hoy en el idioma del sistema; como texto o como campo DATE que Word pone al día al abrir. |
+| Letra capital, WordArt, SmartArt y gráficos | ⬜ | |
 
 ## Tablas
 

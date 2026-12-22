@@ -504,12 +504,27 @@
             <Rectangle Classes="separator" />
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Símbolos" />
+              <StackPanel Orientation="Horizontal">
               <Button x:Name="EquationButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Ecuación: inserta una ecuación escrita en LaTeX (doble clic sobre una ecuación para editarla)">
                 <StackPanel Spacing="2">
                   <TextBlock Classes="bigIcon" Text="&#xe8e2;" />
                   <TextBlock Classes="label" Text="Ecuación" />
                 </StackPanel>
               </Button>
+              <Button x:Name="SymbolButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Símbolo: los más usados o cualquiera de Unicode">
+                <StackPanel>
+                  <TextBlock Classes="bigIcon" Text="Ω" FontFamily="Segoe UI, Arial" />
+                  <TextBlock Classes="label" Text="Símbolo" />
+                  <TextBlock Classes="chevron" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="DateTimeButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Fecha y hora: la de hoy en el formato que elijas">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="bigIcon" Text="&#xe916;" />
+                  <TextBlock Classes="label" Text="Fecha y hora" />
+                </StackPanel>
+              </Button>
+              </StackPanel>
             </DockPanel>
           </StackPanel>
         </Border>
