@@ -20,5 +20,5 @@ Las figuras de los artículos de LaTeX son casi siempre PDF. Se conservaban, per
 - PDFium lee archivos ajenos dentro del proceso: hay que mantener su versión al día.
 - En un `.docx` guardado y vuelto a abrir queda la copia en PNG, no el PDF.
 - Un PDF cifrado o dañado se ve como un marco vacío o por su nombre. Con `page=N` se dibuja esa página, con su tamaño, y pasa a Word como PNG de esa página; si el PDF no la tiene, se ve el nombre.
-- Los EPS siguen sin dibujarse. Necesitan un intérprete de PostScript, y Ghostscript es AGPL: incluirlo impondría esa licencia a lo que se distribuye.
+- Los EPS no los dibuja PDFium: necesitan un intérprete de PostScript. Ghostscript es AGPL, así que se escribió uno propio ([ADR-0032](ADR-0032-eps-con-interprete-propio.md)).
 - El mismo motor servirá para abrir y ver documentos PDF.

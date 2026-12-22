@@ -16,6 +16,7 @@ Registra aquí las decisiones sobre fronteras entre módulos, formatos de almace
 | [0028](ADR-0028-figuras-en-pdf-con-pdfium.md) | Vigente | Figuras en PDF dibujadas con PDFium en `TeXSync.Rendering`; a Word pasan como PNG y en LaTeX sigue el original. |
 | [0029](ADR-0029-ortografia-con-hunspell.md) | Vigente | Ortografía con los diccionarios Hunspell de LibreOffice y un lector propio en `TeXSync.Spelling`, sin dependencias. |
 | [0030](ADR-0030-exportar-a-pdf-e-imprimir.md) | Vigente | Exportar a PDF con el lienzo PDF de Skia, con las mismas páginas que se ven; imprimir manda ese PDF al sistema. |
+| [0032](ADR-0032-eps-con-interprete-propio.md) | Vigente | Figuras EPS dibujadas con un intérprete propio de PostScript, sin Ghostscript; a Word pasan como PNG y en LaTeX sigue el original. |
 | [0001](ADR-0001-contrato-binario-ffi-v1.md) | Histórica | ABI C v1, mensajes FlatBuffers con identificador `TSV1`, concurrencia por handle y propiedad de los búferes. |
 | [0002](ADR-0002-convergencia-de-texto.md) | Histórica | Convergencia de réplicas Automerge y validación de deltas. WebRTC y SQLite quedan diferidos. |
 | [0003](ADR-0003-contenido-academico.md) | Histórica | Figuras, ecuaciones y citas ancladas al cuerpo del documento. |

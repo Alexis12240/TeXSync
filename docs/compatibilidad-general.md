@@ -204,7 +204,8 @@ El paso nuevo **0** da beneficio inmediato en Word, no cambia fronteras y prepar
    - **Imágenes que se mueven:** ✅ una imagen con el texto alrededor es un `wrapfigure`; si está en una figura, pasa a un lado la figura entera con su leyenda. Al cambiarla de sitio se van con ella la leyenda, la etiqueta y el centrado, y se renumeran las referencias. El recorte es `trim` y `clip`. Al guardar en otra carpeta van también las clases, paquetes, bibliografías y figuras que el archivo necesita.
    - **Aspecto en Word:** ✅ un `.tex` guardado como `.docx` lleva los estilos del documento de LaTeX (fuente, tamaños, sangrías y espacios) y no los de un documento nuevo de Word. El artículo de prueba ocupa 18 páginas en TeXSync y en Word; antes, 24.
    - **Figuras en PDF:** ✅ se dibujan con PDFium y pasan a Word como PNG ([ADR-0028](adr/ADR-0028-figuras-en-pdf-con-pdfium.md)). Las 33 de los artículos de prueba se ven y tienen su tamaño.
-   - **Falta:** dibujar las figuras en EPS, propias de los artículos antiguos (se conservan y se ve su nombre); los márgenes que fija la clase de una revista, y lo que la ADR-0027 deja fuera.
+   - **Figuras en EPS:** ✅ las dibuja un intérprete propio de PostScript, sin Ghostscript, y pasan a Word como PNG ([ADR-0032](adr/ADR-0032-eps-con-interprete-propio.md)). Se ven las 41 de los artículos de prueba (ROOT, HIGZ, JaxoDraw, Photoshop y dvips).
+   - **Falta:** los márgenes que fija la clase de una revista, y lo que la ADR-0027 deja fuera.
 5. En adelante, como el estudio: PowerPoint con M3, M4 y M5 ya hechos, luego Beamer y luego Excel.
 
 ## 8. Notas

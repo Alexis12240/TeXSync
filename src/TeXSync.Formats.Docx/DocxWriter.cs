@@ -853,9 +853,9 @@ internal sealed partial class DocxWriter
     /// <summary>Imagen insertada: un fragmento de texto nuevo con su <c>w:drawing</c> generado y su relación.</summary>
     private void WriteNewImage(Image image)
     {
-        if (_resources.Find(image.ResourceId) is { ContentType: "application/pdf" })
+        if (_resources.Find(image.ResourceId) is { ContentType: "application/pdf" or "application/postscript" })
         {
-            // Un PDF sin copia en píxeles (dañado): Word no lo abriría como imagen, así que va su nombre.
+            // Un PDF o EPS sin copia en píxeles (dañado): Word no lo abriría como imagen, así que va su nombre.
             _out.Write($"<{Tag("r")}><{Tag("t")}>[{Escape.Text(image.ResourceId)}]</{Tag("t")}></{Tag("r")}>");
             return;
         }

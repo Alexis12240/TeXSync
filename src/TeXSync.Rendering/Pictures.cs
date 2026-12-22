@@ -37,7 +37,7 @@ public static class Pictures
     internal static Resource WithPixels(Resource resource) =>
         IsDrawing(resource) && ToPng(resource) is { } png ? new Resource("image/png", png).WithVector(resource) : resource;
 
-    private static bool IsDrawing(Resource resource) => resource.ContentType is "image/svg+xml" or "application/pdf";
+    private static bool IsDrawing(Resource resource) => resource.ContentType is "image/svg+xml" or "application/pdf" or "application/postscript";
 
     /// <summary>Un documento con sus SVG y PDF en esa forma, para guardarlo en Word, que no entiende el PDF.</summary>
     public static Document WithPixels(Document document)
@@ -76,7 +76,7 @@ public static class Pictures
 
     /// <summary>
     /// La imagen, o <c>null</c> si no se sabe leer. Skia lee las fotos corrientes; <see cref="TiffReader"/>,
-    /// el TIFF; <see cref="SvgPicture"/>, el SVG, y <see cref="PdfPicture"/>, una página de un PDF (la primera si no se dice otra). Los metarchivos los dibuja GDI+ en Windows y <see cref="MetafilePlayer"/> en los
+    /// el TIFF; <see cref="SvgPicture"/>, el SVG, y <see cref="PdfPicture"/>, una página de un PDF (la primera si no se dice otra), y <see cref="EpsPicture"/>, un EPS. Los metarchivos los dibuja GDI+ en Windows y <see cref="MetafilePlayer"/> en los
     /// demás sistemas. Siempre va a 96 puntos por pulgada: el tamaño que le corresponde lo da <see cref="NaturalSize"/>.
     /// </summary>
     internal static Bitmap? Decode(byte[] bytes, int page = 1)
@@ -91,6 +91,11 @@ public static class Pictures
             if (PdfPicture.IsPdf(bytes))
             {
                 return PdfPicture.Draw(bytes, page);
+            }
+
+            if (EpsPicture.IsEps(bytes))
+            {
+                return EpsPicture.Draw(bytes);
             }
 
             if (TiffReader.IsTiff(bytes))

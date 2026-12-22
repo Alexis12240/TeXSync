@@ -1048,12 +1048,13 @@ internal sealed partial class LatexWriter
         string? path = null;
         if (_document.Resources.Find(resourceId) is { } found)
         {
-            var resource = found.Vector is { ContentType: "application/pdf" } vector ? vector : found; // El dibujo, mejor que su copia.
+            var resource = found.Vector is { ContentType: "application/pdf" or "application/postscript" } vector ? vector : found; // El dibujo, mejor que su copia.
             var extension = resource.ContentType.ToLowerInvariant() switch
             {
                 "image/png" => "png",
                 "image/jpeg" or "image/jpg" => "jpg",
                 "application/pdf" => "pdf",
+                "application/postscript" => "eps",
                 "image/gif" => "gif",
                 "image/bmp" => "bmp",
                 "image/tiff" => "tif",
