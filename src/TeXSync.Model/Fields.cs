@@ -206,6 +206,15 @@ public static partial class Fields
         return value == run.Text ? run : run with { Text = value };
     }
 
+    /// <summary>El resultado de un campo de referencia (<c>REF</c>, <c>PAGEREF</c>) en el documento, sin tocar los demás.</summary>
+    /// <param name="pageOf">Página de cada bloque del cuerpo; sin ella, la de una referencia a la página es «?».</param>
+    public static string Evaluate(Document document, string field, Func<int, int?>? pageOf = null)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var run = new TextRun("?") { Field = field };
+        return ((TextRun)Update(run, null, new ReferenceIndex(document, live: true), pageOf)).Text;
+    }
+
     /// <summary>Lo que pone LaTeX cuando la etiqueta no existe.</summary>
     private const string Unknown = "??";
 

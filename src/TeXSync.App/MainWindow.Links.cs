@@ -36,7 +36,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var dialog = new LinkDialog(text, target, editable, Bookmarks(document), existing: target.Length > 0);
+        var dialog = new LinkDialog(text, target, editable, document.BookmarkNames(), existing: target.Length > 0);
         if (await dialog.ShowDialog<LinkChoice?>(this) is not { } choice)
         {
             Pages.Focus();
@@ -56,16 +56,6 @@ public sealed partial class MainWindow
         });
         Pages.Focus();
     }
-
-    /// <summary>Marcadores visibles del documento: los que empiezan por <c>_</c> los pone Word para sí.</summary>
-    private static List<string> Bookmarks(Document document) =>
-    [
-        .. document.Paragraphs()
-            .SelectMany(path => document.ParagraphAt(path).Inlines.OfType<Bookmark>())
-            .Where(b => !b.IsEnd && !b.Name.StartsWith('_'))
-            .Select(b => b.Name)
-            .Distinct(StringComparer.Ordinal),
-    ];
 
     /// <summary>
     /// Abre la dirección de un vínculo con el programa del sistema. Solo páginas web y correo: un vínculo a un archivo o

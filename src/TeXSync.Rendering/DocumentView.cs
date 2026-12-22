@@ -763,6 +763,33 @@ public sealed class DocumentView : UserControl
     /// <summary>Se está editando el texto de una nota.</summary>
     public bool InNote => _editor?.InNote ?? false;
 
+    /// <summary>Los marcadores visibles del documento.</summary>
+    public List<string> BookmarkNames => _editor?.Whole.BookmarkNames() ?? [];
+
+    /// <summary>Lo que se puede citar con una referencia cruzada.</summary>
+    public List<ReferenceChoice> ReferenceChoices => _editor?.Whole.ReferenceChoices() ?? [];
+
+    /// <summary>Pone un marcador sobre lo seleccionado.</summary>
+    public void AddBookmark(string name) => _editor?.AddBookmark(name);
+
+    public void RemoveBookmark(string name) => _editor?.RemoveBookmark(name);
+
+    /// <summary>Va al marcador.</summary>
+    public void GoToBookmark(string name)
+    {
+        if (_editor?.GoToBookmark(name) == true)
+        {
+            RevealCaret();
+        }
+    }
+
+    /// <summary>Inserta una referencia cruzada en el cursor.</summary>
+    public void InsertCrossReference(ReferenceChoice choice, ReferenceShows shows)
+    {
+        _editor?.InsertCrossReference(choice, shows);
+        RevealCaret();
+    }
+
     /// <summary>Las fuentes que se pueden citar en el documento.</summary>
     public ImmutableArray<Work> Works => _editor?.Whole.Works ?? [];
 

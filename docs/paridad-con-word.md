@@ -67,7 +67,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Tabla | ✅ | Cuadrícula para elegir el tamaño, o filas y columnas a mano. |
 | Encabezado, pie y número de página | ✅ | Doble clic para editarlos, texto, imágenes y tablas; primera página y pares e impares diferentes. Faltan las galerías de diseños y quitar un encabezado. |
 | Formas y cuadro de texto nuevos | ⬜ | Las de un archivo ya se editan, agrupan y mueven. |
-| Vínculo, marcador y referencia cruzada | 🟡 | Vínculo (Ctrl+K) a una página, un correo o un marcador: crearlo, cambiarlo, quitarlo y seguirlo con Ctrl+clic. En Word lleva el estilo Hyperlink. Faltan crear marcadores y referencias cruzadas, y vínculos en el PDF exportado. |
+| Vínculo, marcador y referencia cruzada | ✅ | Vínculo (Ctrl+K) a una página, un correo o un marcador: crearlo, cambiarlo, quitarlo y seguirlo con Ctrl+clic. En Word lleva el estilo Hyperlink. Marcador (Ctrl+Mayús+F5): agregar, eliminar e ir a él. Referencia cruzada al texto, el número o la página de un título, una leyenda o un marcador, que se pone al día sola. Faltan vínculos en el PDF exportado. |
 | Citas y bibliografía (APA, Vancouver, IEEE, Chicago, Harvard, MLA) | ✅ | Insertar cita (Ctrl+Alt+C) y bibliografía, administrar fuentes, importarlas de BibTeX, RIS o CSL-JSON, o traerlas por DOI de Crossref. Al cambiar de estilo se recomponen todas. Se guardan en la lista de fuentes de Word y en el `.bib`. [ADR-0031](adr/ADR-0031-gestor-de-referencias.md) |
 | Símbolo | ⬜ | |
 | Comentario | ✅ | Revisar › Nuevo comentario (Ctrl+Alt+M), sobre la selección o la palabra del cursor, con el usuario del sistema como autor. En LaTeX no se guardan. |
@@ -96,5 +96,10 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 3. ~~Ortografía y autocorrección~~ (hecho).
 4. ~~Color de fuente, resaltado, tachado, subíndice, superíndice, copiar formato y borrar formato~~ (hecho).
 5. ~~Exportar a PDF e imprimir~~ (hecho).
-6. ~~Vínculos, comentarios, notas al pie y tabla de contenido~~ (hecho; faltan marcadores y referencias cruzadas nuevos).
-. ~~Citas y bibliografía con estilos, fuentes importadas y por DOI~~ (hecho).
+6. ~~Vínculos, comentarios, notas al pie y tabla de contenido~~ (hecho).
+7. ~~Columnas, regla, marcas de formato y control de cambios completo~~ (hecho; faltan los cambios de formato y de finales de párrafo, y equilibrar columnas).
+8. ~~Citas y bibliografía con estilos, fuentes importadas y por DOI~~ (hecho).
+9. ~~Marcadores y referencias cruzadas~~ (hecho).
+10. Documentos recientes y autoguardado.
+11. Estilos de tabla y redimensionar columnas y filas.
+12. Sombreado y bordes de párrafo.

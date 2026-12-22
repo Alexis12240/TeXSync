@@ -420,12 +420,26 @@
             <Rectangle Classes="separator" />
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Vínculos" />
+              <StackPanel Orientation="Horizontal">
               <Button x:Name="LinkButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Vínculo (Ctrl+K): a una página web, un correo o un lugar del documento. Ctrl+clic para seguirlo">
                 <StackPanel Spacing="2">
                   <TextBlock Classes="bigIcon" Text="&#xe157;" />
                   <TextBlock Classes="label" Text="Vínculo" />
                 </StackPanel>
               </Button>
+              <Button x:Name="BookmarkButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Marcador (Ctrl+Mayús+F5): da nombre a lo seleccionado para ir a él o citarlo con una referencia cruzada">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="bigIcon" Text="&#xe866;" />
+                  <TextBlock Classes="label" Text="Marcador" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="CrossReferenceButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Referencia cruzada: el texto, el número o la página de un título, una figura, una tabla o un marcador, que se pone al día sola">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="bigIcon" Text="&#xe89e;" />
+                  <TextBlock Classes="label" Text="Referencia cruzada" />
+                </StackPanel>
+              </Button>
+              </StackPanel>
             </DockPanel>
             <Rectangle Classes="separator" />
             <DockPanel Classes="group">
