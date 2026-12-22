@@ -134,9 +134,11 @@ public static partial class Editing
         (section is { } index && document.Blocks[index] is Paragraph { Section: { } closing } ? closing.Page : null) ?? document.Page ?? PageSetup.Default;
 
     /// <summary>Formato de los números de página de una sección (<c>null</c>, la última).</summary>
-    public static Document SetPageNumbering(this Document document, int? section, PageNumbering numbering)
+    public static Document SetPageNumbering(this Document document, int? section, PageNumbering numbering) =>
+        document.WithPage(section, document.PageOf(section) with { Numbering = numbering });
+
+    internal static Document WithPage(this Document document, int? section, PageSetup page)
     {
-        var page = document.PageOf(section) with { Numbering = numbering };
         return section is { } index && document.Blocks[index] is Paragraph { Section: { } closing } paragraph
             ? document.ReplaceBlock(index, paragraph with { Section = closing with { Page = page } })
             : document with { Page = page };

@@ -627,7 +627,7 @@ public sealed partial class MainWindow : Window
         SaveButton.IsEnabled = true;
         SaveAsButton.IsEnabled = true;
         ExportPdfButton.IsEnabled = PrintButton.IsEnabled = true;
-        LinkButton.IsEnabled = BookmarkButton.IsEnabled = CrossReferenceButton.IsEnabled = CitationButton.IsEnabled = SourcesButton.IsEnabled = CitationStyleBox.IsEnabled = BibliographyButton.IsEnabled = FootnoteButton.IsEnabled = EndnoteButton.IsEnabled = ContentsButton.IsEnabled = UpdateContentsButton.IsEnabled = NewCommentButton.IsEnabled = PreviousCommentButton.IsEnabled = NextCommentButton.IsEnabled = true;
+        LinkButton.IsEnabled = BookmarkButton.IsEnabled = CrossReferenceButton.IsEnabled = CitationButton.IsEnabled = SourcesButton.IsEnabled = CitationStyleBox.IsEnabled = BibliographyButton.IsEnabled = FootnoteButton.IsEnabled = EndnoteButton.IsEnabled = NoteFormatButton.IsEnabled = CaptionListButton.IsEnabled = MarkIndexButton.IsEnabled = IndexButton.IsEnabled = ContentsButton.IsEnabled = UpdateContentsButton.IsEnabled = NewCommentButton.IsEnabled = PreviousCommentButton.IsEnabled = NextCommentButton.IsEnabled = true;
         ImageButton.IsEnabled = ShapesButton.IsEnabled = TextBoxButton.IsEnabled = WordArtButton.IsEnabled = ChartButton.IsEnabled = DropCapButton.IsEnabled = true;
         TableButton.IsEnabled = true;
         HeaderButton.IsEnabled = FooterButton.IsEnabled = PageNumberButton.IsEnabled = true;

@@ -79,6 +79,41 @@ public sealed record PageNumbering(NumberFormat Format = NumberFormat.Arabic, in
             : ListCounter.Format(Format, page);
 }
 
+/// <summary>Cuándo vuelve a empezar la cuenta de las notas.</summary>
+public enum NoteRestart
+{
+    Continuous,
+    EachSection,
+    EachPage,
+}
+
+/// <summary>
+/// Numeración de las notas al pie o al final de una sección (<c>w:footnotePr</c>, <c>w:endnotePr</c>), como el cuadro Notas
+/// al pie y notas al final de Word.
+/// </summary>
+/// <param name="Format">Cómo se escribe el número.</param>
+/// <param name="Start">Número de la primera nota, o de la primera de la sección si reinicia en ella. Por página siempre es 1.</param>
+public sealed record NoteNumbering(NumberFormat Format, int Start = 1, NoteRestart Restart = NoteRestart.Continuous)
+{
+    /// <summary>Las del pie si el archivo no dice nada: 1, 2, 3...</summary>
+    public static NoteNumbering Footnotes { get; } = new(NumberFormat.Arabic);
+
+    /// <summary>Las del final si el archivo no dice nada: i, ii, iii...</summary>
+    public static NoteNumbering Endnotes { get; } = new(NumberFormat.LowerRoman);
+
+    /// <summary>
+    /// Por dónde va la cuenta antes de la primera nota de la sección. Como en Word, sin reinicio cuenta el orden de la nota en
+    /// todo el documento, aunque una sección de en medio haya empezado de nuevo.
+    /// </summary>
+    /// <param name="earlier">Las notas de las secciones anteriores.</param>
+    public int CountBefore(int earlier) => Restart switch
+    {
+        NoteRestart.EachSection => Start - 1,
+        NoteRestart.EachPage => 0,
+        _ => earlier + Start - 1,
+    };
+}
+
 /// <summary>Configuración de la página del documento (la de su última sección).</summary>
 public sealed record PageSetup(Length Width, Length Height, PageOrientation Orientation, PageMargins Margins) : Node
 {
@@ -93,6 +128,12 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
 
     /// <summary>Formato y comienzo de los números de página de la sección.</summary>
     public PageNumbering Numbering { get; init; } = PageNumbering.Default;
+
+    /// <summary>Numeración de las notas al pie de la sección.</summary>
+    public NoteNumbering Footnotes { get; init; } = NoteNumbering.Footnotes;
+
+    /// <summary>Numeración de las notas al final a las que llama la sección.</summary>
+    public NoteNumbering Endnotes { get; init; } = NoteNumbering.Endnotes;
 
     /// <summary>Carta (8,5 × 11 in) con márgenes de 1 in: lo que usa Word si el archivo no dice nada.</summary>
     public static PageSetup Default { get; } = new(
@@ -180,6 +221,14 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
             if (Numbering != PageNumbering.Default)
             {
                 hash = hash.Add("pgNum").Add((ulong)Numbering.Format).Add((ulong)(Numbering.Start ?? -1)).Add((ulong)(Numbering.ChapterLevel ?? 0)).Add((ulong)Numbering.Separator);
+            }
+
+            foreach (var (name, notes, usual) in new[] { ("footnotePr", Footnotes, NoteNumbering.Footnotes), ("endnotePr", Endnotes, NoteNumbering.Endnotes) })
+            {
+                if (notes != usual)
+                {
+                    hash = hash.Add(name).Add((ulong)notes.Format).Add((ulong)notes.Start).Add((ulong)notes.Restart);
+                }
             }
 
             return hash.Value;

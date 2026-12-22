@@ -1,0 +1,28 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TeXSync.App.IndexEntryDialog"
+        Title="Marcar entrada de índice" Width="420" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <StackPanel Margin="16" Spacing="10">
+    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+      <TextBlock Text="Entrada:" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <TextBox x:Name="TermBox" Grid.Column="1" />
+      <TextBlock Grid.Row="1" Text="Subentrada:" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <TextBox x:Name="SubtermBox" Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" />
+    </Grid>
+    <RadioButton x:Name="PageButton" GroupName="place" Content="Página actual" IsChecked="True" />
+    <StackPanel Orientation="Horizontal" Spacing="16" Margin="24,0,0,0">
+      <CheckBox x:Name="BoldBox" Content="Número en negrita" />
+      <CheckBox x:Name="ItalicBox" Content="En cursiva" />
+    </StackPanel>
+    <DockPanel>
+      <RadioButton x:Name="SeeButton" GroupName="place" Content="Referencia cruzada:" Margin="0,0,8,0" />
+      <TextBox x:Name="SeeBox" Text="Véase " />
+    </DockPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="MarkButton" Content="Marcar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      <Button x:Name="MarkAllButton" Content="Marcar todas" MinWidth="88" HorizontalContentAlignment="Center" ToolTip.Tip="La primera vez que sale el texto seleccionado en cada párrafo" />
+      <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+    </StackPanel>
+  </StackPanel>
+</Window>

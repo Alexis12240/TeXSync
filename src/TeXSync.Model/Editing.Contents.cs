@@ -14,6 +14,47 @@ public static partial class Editing
     /// <param name="levels">Niveles de título que recoge (1 a 9); 3 es la tabla automática de Word.</param>
     public static (Document Document, TextPosition After) InsertContents(this Document document, TextPosition at, string title = "Contenido", int levels = 3)
     {
+        return document.InsertList(at, title, ContentsField(levels));
+    }
+
+    /// <summary>Inserta la tabla de las leyendas de una clase (Figura, Tabla...), como Insertar Tabla de ilustraciones de Word.</summary>
+    /// <param name="label">La palabra de las leyendas, que es el nombre de su secuencia.</param>
+    public static (Document Document, TextPosition After) InsertCaptionList(this Document document, TextPosition at, string label, string title) =>
+        document.InsertList(at, title, $"TOC \\h \\z \\c \"{label}\"");
+
+    /// <summary>Inserta el índice alfabético, como Insertar índice de Word.</summary>
+    public static (Document Document, TextPosition After) InsertIndex(this Document document, TextPosition at, string title = "Índice alfabético") =>
+        document.InsertList(at, title, "INDEX \\c \"1\"");
+
+    /// <summary>
+    /// Marca una entrada del índice alfabético después de <paramref name="at"/>. Con <paramref name="everywhere"/>, en su lugar,
+    /// tras la primera vez que sale ese texto en cada párrafo, como Marcar todas de Word.
+    /// </summary>
+    public static Document MarkIndexEntry(this Document document, TextPosition at, IndexEntry entry, string? everywhere = null)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(entry);
+        if (string.IsNullOrWhiteSpace(everywhere))
+        {
+            return document.InsertInline(at, entry).Document;
+        }
+
+        foreach (var path in document.Paragraphs().ToList())
+        {
+            var paragraph = document.ParagraphAt(path);
+            var found = paragraph.Field is null ? paragraph.PlainText.IndexOf(everywhere, StringComparison.Ordinal) : -1;
+            if (found >= 0 && !paragraph.Inlines.Any(i => i is IndexEntry own && own.Fingerprint == entry.Fingerprint))
+            {
+                document = document.InsertInline(new TextPosition(path, found + everywhere.Length), entry).Document;
+            }
+        }
+
+        return document;
+    }
+
+    /// <summary>Inserta el título de una lista; sus entradas las calcula <see cref="Fields.Update"/>.</summary>
+    private static (Document Document, TextPosition After) InsertList(this Document document, TextPosition at, string title, string field)
+    {
         ArgumentNullException.ThrowIfNull(document);
         if (at.Paragraph.Steps.Length != 1 || document.Blocks[at.Paragraph.Index] is not Paragraph paragraph)
         {
@@ -32,7 +73,7 @@ public static partial class Editing
             index++;
         }
 
-        var heading = new Paragraph(Fields.ContentsHeading, [new TextRun(title)]) { Field = ContentsField(levels) };
+        var heading = new Paragraph(Fields.ContentsHeading, [new TextRun(title)]) { Field = field };
         var blocks = document.Blocks.Insert(index, heading);
 
         // Siempre queda un párrafo después, para seguir escribiendo.

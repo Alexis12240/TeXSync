@@ -409,6 +409,8 @@ public static partial class Editing
                     // Lo conservado (marcadores, comentarios, notas) lleva identificadores únicos o bytes de otro
                     // archivo: la copia solo se queda con su texto.
                     return preserved.Text.Length > 0 ? new TextRun(preserved.Text) { Wrapper = LinkOf(preserved) } : null;
+                case IndexEntry entry:
+                    return entry with { Origin = null, Wrapper = null }; // Sus marcas de campo no vienen: se escribe entera.
                 case Bookmark bookmark:
                     return whole ? new Bookmark(bookmark.Name, bookmark.IsEnd) : null;
                 case CommentMark or Comment:

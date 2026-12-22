@@ -91,7 +91,7 @@ internal sealed partial class LatexWriter
     private bool IsReference(Paragraph paragraph) =>
         _styles.ListOf(paragraph) is { Level: 0 } item && _styles.Lists.GetValueOrDefault(item.List)?.Level(0) is { Text: "[%1]", Format: NumberFormat.Arabic };
 
-    private static bool IsContents(Block block) => FieldCode.Parse(block.Field) is { Name: FieldCode.Contents };
+    private static bool IsContents(Block block) => FieldCode.Parse(block.Field) is { IsList: true };
 
     /// <summary>Nivel de un título, salga o no en el índice.</summary>
     private int? HeadingOf(Paragraph paragraph)
@@ -173,7 +173,7 @@ internal sealed partial class LatexWriter
     private string Labels(IEnumerable<Inline> inlines) =>
         string.Concat(inlines.OfType<Bookmark>().Where(b => !b.IsEnd && IsWanted(b.Name)).Select(b => "\\label{" + LabelName(b.Name) + "}"));
 
-    private static ImmutableArray<Inline> WithoutMarks(ImmutableArray<Inline> inlines) => inlines.Any(i => i is Bookmark) ? [.. inlines.Where(i => i is not Bookmark)] : inlines;
+    private static ImmutableArray<Inline> WithoutMarks(ImmutableArray<Inline> inlines) => inlines.Any(i => i is Bookmark or IndexEntry) ? [.. inlines.Where(i => i is not (Bookmark or IndexEntry))] : inlines;
 
     private string Anchor(Bookmark bookmark)
     {
@@ -472,7 +472,7 @@ internal sealed partial class LatexWriter
         var lead = paragraph.Inlines[..at];
         var named = lead.TakeWhile(i => i.Field is null).ToList();
         var word = string.Concat(named.Select(i => i.PlainText)).Trim();
-        if (word.Length > 20 || lead.Any(i => i is not (TextRun or Bookmark or PreservedInline { Shape: null })))
+        if (word.Length > 20 || lead.Any(i => i is not (TextRun or Bookmark or IndexEntry or PreservedInline { Shape: null })))
         {
             return false;
         }
@@ -637,9 +637,27 @@ internal sealed partial class LatexWriter
     {
         var code = FieldCode.Parse(blocks[at].Field)!;
         var title = blocks[at] is Paragraph first && _styles.Resolve(first) is { UnlistedLevel: not null } or { Name: "TOC Heading" } ? (Paragraph)blocks[at] : null;
-        while (at + 1 < blocks.Count && blocks[at + 1].Field == blocks[at].Field)
+        var start = at;
+        while (at + 1 < blocks.Count && blocks[at + 1].Field == blocks[at].Field && blocks[at] is not Paragraph { Section: not null })
         {
             at++;
+        }
+
+        // Word rodea el índice alfabético de saltos de sección para darle columnas: lo de fuera solo abre o cierra el campo.
+        var continues = start > 0 && blocks[start - 1].Field == blocks[at].Field;
+        if (title is null && (continues || blocks[at] is Paragraph { Section: not null }) && blocks.Skip(start).Take(at - start + 1).All(b => b.PlainText.Trim().Length == 0))
+        {
+            return;
+        }
+
+        if (code.Name == FieldCode.Index)
+        {
+            Use("makeidx");
+            Define("\\makeindex");
+            Define(IndexCommands);
+            Opening("\\renewcommand{\\indexname}", "{" + (title is null ? string.Empty : Inlines(WithoutMarks(title.Inlines), _styles.Resolve(title), heading: true, _textWidth).Trim()) + "}");
+            tex.Append("\\printindex\n\n");
+            return;
         }
 
         var (file, command, name) = code.Value('c') is not { } sequence ? ("toc", "tableofcontents", "contentsname")
@@ -661,6 +679,43 @@ internal sealed partial class LatexWriter
         Opening("\\renewcommand{\\" + name + "}", "{" + Inlines(WithoutMarks(title.Inlines), _styles.Resolve(title), heading: true, _textWidth).Trim() + "}");
         tex.Append('\\').Append(command).Append("\n\n");
     }
+
+    /// <summary>El índice alfabético como en Word: a continuación del texto y en sus columnas, no en una página nueva a dos.</summary>
+    private const string IndexCommands = """
+        \makeatletter
+        \renewenvironment{theindex}{\ifx\indexname\@empty\else\section*{\indexname}\vspace{\parskip}\fi\parindent0pt\parskip0pt\relax\let\indexspace\relax\let\item\@idxitem}{\par}
+        \makeatother
+        """;
+
+    /// <summary>
+    /// <c>\index{término!subtérmino}</c>. Un término con acentos lleva delante la clave con que se ordena, sin ellos:
+    /// makeindex los pondría al final.
+    /// </summary>
+    private string IndexCommand(IndexEntry entry)
+    {
+        if (entry.Levels.IsEmpty)
+        {
+            return string.Empty;
+        }
+
+        Use("makeidx");
+        Define("\\makeindex");
+        static string Quoted(string text) => IndexSpecial().Replace(text, "\"$0");
+        var levels = entry.Levels.Select(level =>
+        {
+            var key = string.Concat(level.Normalize(NormalizationForm.FormD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
+            return (key == level ? string.Empty : Quoted(Escape(key)) + "@") + Quoted(Escape(level));
+        });
+        var place = entry.See is { } see ? "|see{" + Quoted(Escape(SeeWord().Replace(see, string.Empty))) + "}" : entry.BoldPage ? "|textbf" : entry.ItalicPage ? "|textit" : string.Empty;
+        return "\\index{" + string.Join('!', levels) + place + "}";
+    }
+
+    [GeneratedRegex("[!@|\"]")]
+    private static partial Regex IndexSpecial();
+
+    /// <summary>La palabra que <c>\see</c> pone por su cuenta, en el idioma del documento.</summary>
+    [GeneratedRegex(@"^(?:véase|ver|see|voir|siehe|vedi|vegeu|véxase)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SeeWord();
 
     /// <summary>El título y las obras de la bibliografía que empieza en <paramref name="at"/>, que pasa a ser su último bloque.</summary>
     private void WriteBibliography(StringBuilder tex, IReadOnlyList<Block> blocks, ref int at)

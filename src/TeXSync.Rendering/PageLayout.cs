@@ -80,14 +80,20 @@ internal sealed class PageLayout
     private int _footnotes;
     private int _endnotes;
 
+    /// <summary>Página de cada nota al pie en la maquetación anterior, si alguna sección las numera por página.</summary>
+    private readonly Dictionary<Note, int>? _notePages;
+    private int _notePage = -1;
+    private int _notesOnPage;
+
     /// <summary>
     /// Párrafos con bordes que se unen al anterior o al siguiente porque tienen los mismos bordes y sangrías: Word los
     /// rodea con un solo marco, con el borde de entre párrafos en medio.
     /// </summary>
     private readonly Dictionary<Paragraph, (bool Previous, bool Next)> _joins = new(ReferenceEqualityComparer.Instance);
 
-    private PageLayout(Document document, LayoutCache cache)
+    private PageLayout(Document document, LayoutCache cache, Dictionary<Note, int>? notePages = null)
     {
+        _notePages = notePages;
         _document = document;
         _cache = cache;
         if (!document.Styles.Lists.IsEmpty)
@@ -95,7 +101,7 @@ internal sealed class PageLayout
             Count(document.Blocks, new ListCounter(document.Styles));
         }
 
-        CountNotes(document.Blocks);
+        CountNotes(document);
         Join(document.Blocks);
     }
 
@@ -131,8 +137,39 @@ internal sealed class PageLayout
         style.Shading is not null || style.Borders.Top is { IsVisible: true } || style.Borders.Bottom is { IsVisible: true }
         || style.Borders.Left is { IsVisible: true } || style.Borders.Right is { IsVisible: true };
 
-    /// <summary>Numera las notas en el orden del documento: las del pie con cifras y las del final con romanos, como Word.</summary>
-    private void CountNotes(ImmutableArray<Block> blocks)
+    /// <summary>Numera las notas en el orden del documento, con el formato y los reinicios de cada sección.</summary>
+    private void CountNotes(Document document)
+    {
+        var (from, footnotes, endnotes) = (0, 0, 0); // Las de las secciones anteriores.
+        foreach (var (section, _) in document.SectionHeaders())
+        {
+            var page = document.PageOf(section);
+            var (foot, end) = (page.Footnotes.CountBefore(footnotes), page.Endnotes.CountBefore(endnotes));
+            (_footnotes, _endnotes) = (foot, end);
+            var to = section + 1 ?? document.Blocks.Length;
+            CountNotes(document.Blocks.AsSpan(from, to - from), page);
+            (from, footnotes, endnotes) = (to, footnotes + _footnotes - foot, endnotes + _endnotes - end);
+        }
+    }
+
+    private string CountNote(Note note, PageSetup page)
+    {
+        if (note.AtEnd)
+        {
+            return ListCounter.Format(page.Endnotes.Format, ++_endnotes);
+        }
+
+        if (_notePages?.TryGetValue(note, out var at) == true && at != _notePage)
+        {
+            (_notePage, _notesOnPage) = (at, 0);
+        }
+
+        _footnotes++;
+        _notesOnPage++;
+        return ListCounter.Format(page.Footnotes.Format, page.Footnotes.Restart == NoteRestart.EachPage ? _notesOnPage : _footnotes);
+    }
+
+    private void CountNotes(ReadOnlySpan<Block> blocks, PageSetup page)
     {
         foreach (var block in blocks)
         {
@@ -142,7 +179,7 @@ internal sealed class PageLayout
                 {
                     foreach (var cell in row.Cells)
                     {
-                        CountNotes(cell.Blocks);
+                        CountNotes(cell.Blocks.AsSpan(), page);
                     }
                 }
             }
@@ -152,9 +189,7 @@ internal sealed class PageLayout
                 {
                     if (inline is Note note)
                     {
-                        var mark = note.Mark ?? (note.AtEnd
-                            ? ListCounter.Format(NumberFormat.LowerRoman, ++_endnotes)
-                            : (++_footnotes).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                        var mark = note.Mark ?? CountNote(note, page);
                         _notes[note] = mark;
                         if (note.Blocks.FirstOrDefault() is Paragraph opening)
                         {
@@ -208,8 +243,40 @@ internal sealed class PageLayout
         };
     }
 
-    public static ImmutableArray<LaidOutPage> Paginate(Document document, LayoutCache? cache = null) =>
-        new PageLayout(document, cache ?? new LayoutCache()).Run();
+    public static ImmutableArray<LaidOutPage> Paginate(Document document, LayoutCache? cache = null)
+    {
+        cache ??= new LayoutCache();
+        var layout = new PageLayout(document, cache);
+        var pages = layout.Run();
+        if (layout._notes.Count == 0 || !document.SectionHeaders().Any(s => document.PageOf(s.Section).Footnotes.Restart == NoteRestart.EachPage))
+        {
+            return pages;
+        }
+
+        // Qué nota abre cada página solo se sabe tras maquetar, y su número puede mover el texto: se repite hasta que no cambie.
+        for (var pass = 0; pass < 4; pass++)
+        {
+            var places = new Dictionary<Note, int>(ReferenceEqualityComparer.Instance);
+            for (var p = 0; p < pages.Length; p++)
+            {
+                foreach (var call in pages[p].Items.OfType<NoteCallPrimitive>())
+                {
+                    places.TryAdd(call.Note, p);
+                }
+            }
+
+            var next = new PageLayout(document, cache, places);
+            if (next._notes.All(n => layout._notes[n.Key] == n.Value))
+            {
+                break;
+            }
+
+            layout = next;
+            pages = layout.Run();
+        }
+
+        return pages;
+    }
 
     /// <summary>Dónde empieza una columna dentro del ancho del texto, y su ancho: iguales o los que dé la sección.</summary>
     private static (double X, double Width) ColumnSpan(TextColumns columns, double width, int column)
@@ -1170,7 +1237,7 @@ internal sealed class PageLayout
             text.Append(" ", default, null);
         }
 
-        var contents = FieldCode.Parse(paragraph.Field) is { Name: FieldCode.Contents };
+        var contents = FieldCode.Parse(paragraph.Field) is { IsList: true };
         var floating = ImmutableArray.CreateBuilder<Floating>();
         for (var i = 0; i < paragraph.Inlines.Length; i++)
         {

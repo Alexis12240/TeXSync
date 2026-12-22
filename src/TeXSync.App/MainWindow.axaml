@@ -684,6 +684,30 @@
             </DockPanel>
             <Rectangle Classes="separator" />
             <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Índices" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="CaptionListButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Tabla de ilustraciones: las figuras, tablas u otras leyendas numeradas del documento, en el cursor, con sus páginas">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe3b6;" />
+                    <TextBlock Classes="label" Text="Tabla de ilustraciones" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="MarkIndexButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Marcar entrada (Alt+Mayús+X): lo seleccionado saldrá en el índice alfabético con su página">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe893;" />
+                    <TextBlock Classes="label" Text="Marcar entrada" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="IndexButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Insertar índice alfabético: las entradas marcadas, en orden y con sus páginas. Se pone al día con Actualizar tabla">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe053;" />
+                    <TextBlock Classes="label" Text="Insertar índice" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Notas al pie" />
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="FootnoteButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Insertar nota al pie (Ctrl+Alt+F): la llamada va en el cursor y su texto, al pie de la página. Clic en el texto de una nota para editarlo">
@@ -696,6 +720,12 @@
                   <StackPanel Spacing="2">
                     <TextBlock Classes="bigIcon" Text="&#xe8d2;" />
                     <TextBlock Classes="label" Text="Nota al final" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="NoteFormatButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Números de las notas: formato (1, a, i, *), número inicial y si empiezan de nuevo en cada sección o página">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe242;" />
+                    <TextBlock Classes="label" Text="Números de nota" />
                   </StackPanel>
                 </Button>
               </StackPanel>

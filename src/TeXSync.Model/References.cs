@@ -15,6 +15,45 @@ public sealed record Bookmark(string Name, bool IsEnd = false) : Inline
 }
 
 /// <summary>
+/// Entrada del índice alfabético (<c>XE</c> en Word, <c>\index</c> en LaTeX): el índice dice en qué página está. No se ve
+/// ni ocupa sitio.
+/// </summary>
+/// <param name="Term">El término; una subentrada va tras dos puntos (<c>animales:gatos</c>).</param>
+public sealed record IndexEntry(string Term) : Inline
+{
+    public override string PlainText => string.Empty;
+
+    /// <summary>Lo que sale en lugar de la página («Véase felinos»); <c>null</c> si sale la página.</summary>
+    public string? See { get; init; }
+
+    /// <summary>El número de página va en negrita.</summary>
+    public bool BoldPage { get; init; }
+
+    /// <summary>El número de página va en cursiva.</summary>
+    public bool ItalicPage { get; init; }
+
+    /// <summary>Los niveles del término, sin vacíos.</summary>
+    public ImmutableArray<string> Levels => [.. Term.Split(':', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)];
+
+    /// <summary>La instrucción del campo <c>XE</c>.</summary>
+    public string Instruction =>
+        $"XE \"{Plain(Term)}\"" + (See is null ? string.Empty : $" \\t \"{Plain(See)}\"") + (BoldPage ? " \\b" : string.Empty) + (ItalicPage ? " \\i" : string.Empty);
+
+    protected override ulong ContentFingerprint => new Fnv64().Add("xe").Add(Term).Add(See).Add(BoldPage).Add(ItalicPage).Value;
+
+    private static string Plain(string text) => text.Replace('"', '\u201D').Replace("\\", string.Empty, StringComparison.Ordinal);
+
+    /// <summary>La entrada de un campo <c>XE</c>; <c>null</c> si es otro campo o pide algo que no se modela (otro índice, un intervalo de páginas).</summary>
+    public static IndexEntry? Parse(string instruction)
+    {
+        var code = FieldCode.Parse(instruction)!;
+        return code.Name != "XE" || code.Argument.Length == 0 || code.Has('f') || code.Has('r') || code.Has('y')
+            ? null
+            : new IndexEntry(code.Argument) { See = code.Value('t'), BoldPage = code.Has('b'), ItalicPage = code.Has('i') };
+    }
+}
+
+/// <summary>
 /// Nota al pie o al final. En el texto solo está su llamada, que se numera en el orden del documento; para el cursor es
 /// un objeto sin texto, como una ecuación.
 /// </summary>

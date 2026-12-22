@@ -416,6 +416,97 @@ internal sealed partial class LatexWriter
         return (changes ? "\\renewcommand{\\thepage}{" + number + "}" : string.Empty) + set + "\n";
     }
 
+    // ---------------------------------------------------------------- Notas
+
+    /// <summary>El signo de cada nota como en Word, que los repite: *, †, ‡, §, **... <c>\fnsymbol</c> usa otros y acaba en el noveno.</summary>
+    private const string NoteSymbolCommand = """
+        \ExplSyntaxOn
+        \cs_new:Npn \notesymbol #1 { \prg_replicate:nn { \int_div_truncate:nn { \value{#1} - 1 } { 4 } + 1 } { \int_case:nn { \int_mod:nn { \value{#1} - 1 } { 4 } } { {0}{*} {1}{\textdagger} {2}{\textdaggerdbl} {3}{\textsection} } } }
+        \ExplSyntaxOff
+        """;
+
+    /// <summary>
+    /// <c>\notesperpage{n}</c>: desde ahí, las notas de cada página empiezan en n (0 lo quita). La página de cada una se
+    /// anota en el <c>.aux</c>, así que hay que compilar dos veces.
+    /// </summary>
+    private const string NotesPerPageCommand = """
+        \makeatletter
+        \newcount\notes@seen
+        \newcount\notes@from
+        \newcommand{\notesperpage}[1]{\global\notes@from=#1\relax}
+        \newcommand{\notes@page}[2]{\expandafter\gdef\csname notes@p@#1\endcsname{#2}}
+        \newcommand{\notes@step}{\ifnum\notes@from>0
+          \global\advance\notes@seen by 1
+          \edef\notes@now{\write\@auxout{\string\notes@page{\the\notes@seen}{\noexpand\the\noexpand\ReadonlyShipoutCounter}}}\notes@now
+          \expandafter\ifx\csname notes@p@\the\notes@seen\expandafter\endcsname\csname notes@p@\number\numexpr\notes@seen-1\relax\endcsname\else
+            \setcounter{footnote}{\numexpr\notes@from-1\relax}\fi\fi}
+        \AddToHook{cmd/footnote/before}{\notes@step}
+        \makeatother
+        """;
+
+    /// <summary>Las notas al pie con número de cada sección.</summary>
+    private int[]? _noteCounts;
+
+    private int[] CountNotes()
+    {
+        var counts = new List<int>();
+        var ends = _document.SectionHeaders().Select(s => s.Section ?? int.MaxValue).ToList();
+        counts.AddRange(ends.Select(_ => 0));
+        foreach (var (note, at) in _document.Notes().Where(n => !n.Note.AtEnd && n.Note.Mark is null))
+        {
+            counts[ends.FindIndex(end => at.Paragraph.Steps[0] <= end)]++;
+        }
+
+        return [.. counts];
+    }
+
+    /// <summary>Órdenes que cambian el número de las notas al pie al empezar una sección.</summary>
+    private string NotesChange(int index, NoteNumbering? before, NoteNumbering now)
+    {
+        _noteCounts ??= CountNotes();
+        var earlier = _noteCounts.Take(index).Sum();
+        var last = index == 0 ? 0 : _noteCounts[index - 1];
+        int? running = before is null ? 0 : before.Restart == NoteRestart.EachPage ? null : before.CountBefore(earlier - last) + last;
+        var tex = new StringBuilder();
+        var format = NoteFormat(now.Format);
+        if (format != NoteFormat(before?.Format ?? NumberFormat.Arabic))
+        {
+            tex.Append("\\renewcommand{\\thefootnote}{").Append(format).Append("}\n");
+        }
+
+        var paged = now.Restart == NoteRestart.EachPage;
+        if (paged != (before?.Restart == NoteRestart.EachPage))
+        {
+            Define(NotesPerPageCommand);
+            tex.Append(paged ? "\\notesperpage{1}\n" : "\\notesperpage{0}\n");
+        }
+
+        // LaTeX sigue la cuenta de la sección anterior; Word, la de todo el documento.
+        if (!paged && (now.CountBefore(earlier) != running || (before is not null && now.Restart == NoteRestart.EachSection)))
+        {
+            tex.Append(Invariant($"\\setcounter{{footnote}}{{{now.CountBefore(earlier)}}}\n"));
+        }
+
+        return tex.ToString();
+    }
+
+    private string NoteFormat(NumberFormat format)
+    {
+        if (format is NumberFormat.LowerLetter or NumberFormat.UpperLetter && _document.Notes().Count(n => !n.Note.AtEnd && n.Note.Mark is null) > 26)
+        {
+            Warn("más de 26 notas numeradas con letras: en LaTeX van con cifras");
+            return "\\arabic{footnote}";
+        }
+
+        if (format != NumberFormat.Symbols)
+        {
+            return Counter(format, "footnote");
+        }
+
+        Define(NoteSymbolCommand);
+        return "\\notesymbol{footnote}";
+    }
+
     // ---------------------------------------------------------------- Paso de una sección a otra
 
     /// <summary>Cómo empieza el cuerpo: la numeración, la primera página y las columnas de la primera sección.</summary>
@@ -428,7 +519,7 @@ internal sealed partial class LatexWriter
             Define("\\raggedbottom"); // twoside estira las páginas; Word no.
         }
 
-        return SectionMark("start") + NumberingChange(PageNumbering.Default, first.Page.Numbering, first.Page.Numbering.Start, continuous: false)
+        return SectionMark("start") + NumberingChange(PageNumbering.Default, first.Page.Numbering, first.Page.Numbering.Start, continuous: false) + NotesChange(0, null, first.Page.Footnotes)
             + (first.FirstStyle is { } style ? "\\thispagestyle{" + style + "}\n" : string.Empty) + OpenColumns(0);
     }
 
@@ -450,7 +541,7 @@ internal sealed partial class LatexWriter
                 Warn("sección continua con otros márgenes: en LaTeX siguen los de la página en que empieza");
             }
 
-            tex.Append(NumberingChange(before.Page.Numbering, next.Page.Numbering, start, continuous: true));
+            tex.Append(NumberingChange(before.Page.Numbering, next.Page.Numbering, start, continuous: true)).Append(NotesChange(index + 1, before.Page.Footnotes, next.Page.Footnotes));
             if (next.Style != before.Style)
             {
                 Define(NextStyleCommand);
@@ -488,7 +579,7 @@ internal sealed partial class LatexWriter
         }
 
         Enter(index + 1, next.Page);
-        tex.Append(SectionMark("start")).Append(NumberingChange(before.Page.Numbering, next.Page.Numbering, start, continuous: false));
+        tex.Append(SectionMark("start")).Append(NumberingChange(before.Page.Numbering, next.Page.Numbering, start, continuous: false)).Append(NotesChange(index + 1, before.Page.Footnotes, next.Page.Footnotes));
         if (next.Style != before.Style || (moved && next.Style != EmptyStyle))
         {
             // Tras cambiar los márgenes se repite: así toma el ancho nuevo. Con un solo estilo, es «fancy».

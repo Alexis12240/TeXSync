@@ -390,6 +390,51 @@ internal sealed partial class LatexReader
     [GeneratedRegex(@"^(?<short>[^()]*)\((?<year>[^()]*)\)(?<long>.*)$", RegexOptions.Singleline)]
     private static partial Regex NatbibLabel();
 
+    /// <summary>La entrada de <c>\index{clave@término!subtérmino|formato}</c>; <c>null</c> si abre o cierra un intervalo de páginas.</summary>
+    private IndexEntry? IndexTerm(string text)
+    {
+        var levels = new List<string>();
+        var level = new System.Text.StringBuilder();
+        var (depth, i) = (0, 0);
+        for (; i < text.Length && (text[i] != '|' || depth > 0); i++)
+        {
+            var c = text[i];
+            depth += c == '{' ? 1 : c == '}' ? -1 : 0;
+            if (c == '\\' && i + 1 < text.Length)
+            {
+                level.Append(c).Append(text[++i]);
+            }
+            else if (c == '"' && i + 1 < text.Length)
+            {
+                level.Append(text[++i]);
+            }
+            else if (c == '@' && depth == 0)
+            {
+                level.Clear(); // Lo anterior es la clave con que se ordena.
+            }
+            else if (c == '!' && depth == 0)
+            {
+                levels.Add(level.ToString());
+                level.Clear();
+            }
+            else
+            {
+                level.Append(c);
+            }
+        }
+
+        levels.Add(level.ToString());
+        var place = i < text.Length ? text[(i + 1)..].Trim() : string.Empty;
+        var term = string.Join(':', levels.Select(l => LatexLexer.PlainText(l, 0, l.Length).Trim()));
+        if (place is ['(' or ')', ..] || term.Trim(':').Length == 0)
+        {
+            return null;
+        }
+
+        var see = place.StartsWith("see{", StringComparison.Ordinal) && LatexLexer.CloseBrace(place, 3, place.Length) is > 0 and var close ? LatexLexer.PlainText(place, 4, close) : null;
+        return new IndexEntry(term) { See = see is null ? null : Words.See + " " + see, BoldPage = place == "textbf", ItalicPage = place == "textit" };
+    }
+
     /// <summary>Lo que <c>\thefootnote</c> pone en lugar del número.</summary>
     private string? _noteMark;
 

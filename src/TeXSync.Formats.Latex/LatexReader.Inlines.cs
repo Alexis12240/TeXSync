@@ -419,6 +419,12 @@ internal sealed partial class LatexReader
                 return new PreservedInline(name, "\u2003");
         }
 
+        if (name == "index")
+        {
+            var entry = LatexLexer.Arguments(_s, ref next, end, "om");
+            return entry[0] is null && entry[1] is { } given && IndexTerm(_s[given]) is { } term ? term : new PreservedInline(name, string.Empty);
+        }
+
         if (LatexCommands.Invisible.TryGetValue(name, out var signature))
         {
             LatexLexer.Arguments(_s, ref next, end, signature);

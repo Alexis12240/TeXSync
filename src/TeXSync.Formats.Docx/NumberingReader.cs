@@ -94,6 +94,7 @@ internal static class NumberingReader
         "lowerRoman" => NumberFormat.LowerRoman,
         "upperRoman" => NumberFormat.UpperRoman,
         "numberInDash" => NumberFormat.Dashed,
+        "chicago" => NumberFormat.Symbols,
         "none" => NumberFormat.None,
         _ => NumberFormat.Arabic,
     };

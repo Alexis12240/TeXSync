@@ -12,6 +12,16 @@ public static partial class Fields
     /// <summary>Estilo del título de un índice, que no es una de sus entradas.</summary>
     public const string ContentsHeading = "TOCHeading";
 
+    internal static bool IsContentsHeading(StyleSheet styles, Paragraph paragraph) =>
+        paragraph.StyleId is { } id && (id == ContentsHeading || (styles.Paragraphs.TryGetValue(id, out var style) && string.Equals(style.Name, "TOC Heading", StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>
+    /// El estilo integrado de un nombre: Word traduce los identificadores (<c>TDC1</c> es «toc 1»), pero no los nombres. Si el
+    /// documento no lo tiene, el identificador que usa Word en inglés.
+    /// </summary>
+    private static string BuiltIn(StyleSheet styles, string name, string id) =>
+        styles.Paragraphs.ContainsKey(id) ? id : styles.Paragraphs.Values.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase))?.Id ?? id;
+
     /// <summary>Nombre del marcador de un título del índice: el que pone Word, con su posición.</summary>
     public static string ContentsMark(int heading) => "_Toc" + (heading + 1).ToString("00000000", CultureInfo.InvariantCulture);
 
@@ -33,7 +43,7 @@ public static partial class Fields
         var changed = false;
         for (var b = 0; b < document.Blocks.Length; b++)
         {
-            if (document.Blocks[b].Field is { } field && FieldCode.Parse(field) is { Name: FieldCode.Contents } code)
+            if (document.Blocks[b].Field is { } field && FieldCode.Parse(field) is { IsList: true } code)
             {
                 var end = b;
                 while (end < document.Blocks.Length && document.Blocks[end].Field == field)
@@ -43,13 +53,13 @@ public static partial class Fields
 
                 var old = document.Blocks.AsSpan(b, end - b).ToArray().ToList();
                 var start = blocks.Count;
-                if (old[0] is Paragraph { StyleId: ContentsHeading } heading)
+                if (old[0] is Paragraph heading && IsContentsHeading(document.Styles, heading))
                 {
                     blocks.Add(heading);
                     old.RemoveAt(0);
                 }
 
-                var entries = Entries(index, code, field, old, pageOf);
+                var entries = code.Name == FieldCode.Index ? IndexEntries(document, code, field, old, pageOf) : Entries(document.Styles, index, code, field, old, pageOf);
                 changed |= entries.Count != old.Count || entries.Where((e, i) => !ReferenceEquals(e, old[i])).Any();
                 blocks.AddRange(entries);
                 moved.Add((b, end, start));
@@ -226,7 +236,7 @@ public static partial class Fields
     // ---------------------------------------------------------------- Índice
 
     /// <summary>Entradas del índice que pide el campo; las que siguen igual son los mismos objetos de antes.</summary>
-    private static List<Block> Entries(ReferenceIndex index, FieldCode code, string field, List<Block> old, Func<int, string?>? pageOf)
+    private static List<Block> Entries(StyleSheet styles, ReferenceIndex index, FieldCode code, string field, List<Block> old, Func<int, string?>? pageOf)
     {
         var entries = new List<Block>();
         var sequence = code.Value('c');
@@ -243,14 +253,16 @@ public static partial class Fields
             var previous = entries.Count < old.Count ? old[entries.Count] as Paragraph : null;
             var mark = sequence is null ? ContentsMark(h) : ContentsMark(index.Headings.Count + index.Captions.Values.TakeWhile(c => c != source).Sum(c => c.Count) + h);
             var page = PageText(block, pageOf) ?? previous?.Inlines.LastOrDefault()?.PlainText ?? string.Empty;
-            var entry = Entry(sequence is null ? "TOC" + Math.Min(level, 9).ToString(CultureInfo.InvariantCulture) : "TableofFigures", field, mark, number, heading, page);
+            var depth = Math.Min(level, 9).ToString(CultureInfo.InvariantCulture);
+            var style = sequence is null ? BuiltIn(styles, "toc " + depth, "TOC" + depth) : BuiltIn(styles, "table of figures", "TableofFigures");
+            var entry = Entry(style, caption: sequence is not null, field, mark, number, heading, page);
             entries.Add(previous is not null && previous.Fingerprint == entry.Fingerprint ? previous : entry);
         }
 
         return entries;
     }
 
-    private static Paragraph Entry(string style, string field, string mark, string? number, Paragraph heading, string page)
+    private static Paragraph Entry(string style, bool caption, string field, string mark, string? number, Paragraph heading, string page)
     {
         var link = new Wrapper(Wrapper.Link) { Target = "#" + mark };
         var inlines = ImmutableArray.CreateBuilder<Inline>();
@@ -261,7 +273,7 @@ public static partial class Fields
             Add(new TextRun("\t"));
         }
 
-        var afterNumber = style != "TableofFigures"; // De una leyenda, lo que sigue a «Figura 1: ».
+        var afterNumber = !caption; // De una leyenda, lo que sigue a «Figura 1: ».
         for (var i = 0; i < heading.Inlines.Length; i++)
         {
             var inline = heading.Inlines[i];

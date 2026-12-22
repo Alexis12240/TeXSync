@@ -9,17 +9,44 @@ namespace TeXSync.Rendering;
 internal sealed partial class DocumentEditor
 {
     /// <summary>El documento tiene alguna tabla de contenido (o de figuras) que actualizar.</summary>
-    public bool HasContents => Whole.Blocks.Any(b => FieldCode.Parse(b.Field) is { Name: FieldCode.Contents });
+    public bool HasContents => Whole.Blocks.Any(b => FieldCode.Parse(b.Field) is { IsList: true });
 
     /// <summary>Inserta una tabla de contenido en el cursor del cuerpo, ya calculada.</summary>
-    public void InsertContents(int levels = 3)
+    public void InsertContents(int levels = 3) => InsertList((document, at) => document.InsertContents(at, levels: levels));
+
+    /// <summary>Inserta la tabla de las figuras, tablas u otras leyendas en el cursor, ya calculada.</summary>
+    public void InsertCaptionList(string label, string title) => InsertList((document, at) => document.InsertCaptionList(at, label, title));
+
+    /// <summary>Inserta el índice alfabético en el cursor, ya calculado.</summary>
+    public void InsertIndex() => InsertList((document, at) => document.InsertIndex(at));
+
+    /// <summary>Las clases de leyenda que hay en el documento (Figura, Tabla...).</summary>
+    public IReadOnlyList<string> CaptionLabels => [.. new ReferenceIndex(Whole, live: false).Captions.Keys];
+
+    /// <summary>Marca una entrada del índice alfabético tras la selección o, con <paramref name="everywhere"/>, donde salga ese texto.</summary>
+    public void MarkIndexEntry(IndexEntry entry, string? everywhere = null)
     {
         if (_story is not null || _note is not null || Caret is not { } caret)
         {
             return;
         }
 
-        var (document, after) = Document.InsertContents(HasSelection && Anchor!.Value < caret ? Anchor.Value : caret, levels: levels);
+        var at = HasSelection && Anchor!.Value > caret ? Anchor.Value : caret;
+        var marked = Document.MarkIndexEntry(at, entry, everywhere);
+        if (!ReferenceEquals(marked, Document))
+        {
+            Commit(null, marked, caret, Anchor, null);
+        }
+    }
+
+    private void InsertList(Func<Document, TextPosition, (Document Document, TextPosition After)> insert)
+    {
+        if (_story is not null || _note is not null || Caret is not { } caret)
+        {
+            return;
+        }
+
+        var (document, after) = insert(Document, HasSelection && Anchor!.Value < caret ? Anchor.Value : caret);
         if (ReferenceEquals(document, Document))
         {
             return;

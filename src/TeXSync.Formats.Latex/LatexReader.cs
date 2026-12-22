@@ -649,6 +649,12 @@ internal sealed partial class LatexReader
                     continue;
                 }
 
+                if (name == "index" && OpensText(next, end))
+                {
+                    Read(label: false);
+                    continue;
+                }
+
                 if (LatexCommands.Generated.TryGetValue(name, out var signature))
                 {
                     var file = LatexLexer.Arguments(_s, ref next, end, signature) is [{ } argument, ..] ? _s[argument] : string.Empty;
@@ -710,6 +716,20 @@ internal sealed partial class LatexReader
         {
             Empty();
         }
+    }
+
+    /// <summary>Tras una entrada de índice sigue el texto de su párrafo.</summary>
+    private bool OpensText(int next, int end)
+    {
+        LatexLexer.Arguments(_s, ref next, end, "om");
+        var text = next;
+        while (text < end && LatexLexer.IsSpace(_s[text]))
+        {
+            text++;
+        }
+
+        return text < end && _s.AsSpan(next, text - next).Count('\n') < 2
+            && (LatexLexer.Is(_s, text, end, "\\index{") ? OpensText(text + "\\index".Length, end) : _s[text] is not ('\\' or '%'));
     }
 
     private static bool IsList(string environment) =>
@@ -798,6 +818,7 @@ internal sealed partial class LatexReader
         "tableofcontents" => (Word("contentsname", Words.Contents), $"TOC \\o \"1-{_contentsDepth.ToString(System.Globalization.CultureInfo.InvariantCulture)}\" \\h \\z \\u"),
         "listoffigures" => (Word("listfigurename", Words.Figures), $"TOC \\h \\z \\c \"{Sequence(FigureName)}\""),
         "listoftables" => (Word("listtablename", TableName == "Tabla" ? "Índice de tablas" : Words.Tables), $"TOC \\h \\z \\c \"{Sequence(TableName)}\""),
+        "printindex" => (Word("indexname", Words.Index), "INDEX \\c \"1\""),
         _ => null,
     };
 

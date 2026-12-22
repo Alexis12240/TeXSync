@@ -549,7 +549,7 @@ internal sealed partial class LatexWriter
 
         if (!inTable && HeadingOf(paragraph) is { } level)
         {
-            if (paragraph.Inlines.Any(i => i.PlainText.Trim().Length > 0 || i is not (TextRun or Bookmark or PreservedInline { Shape: null })))
+            if (paragraph.Inlines.Any(i => i.PlainText.Trim().Length > 0 || i is not (TextRun or Bookmark or IndexEntry or PreservedInline { Shape: null })))
             {
                 if (Source is null)
                 {
@@ -875,6 +875,10 @@ internal sealed partial class LatexWriter
                 case Bookmark bookmark:
                     Flush();
                     tex.Append(heading ? string.Empty : Anchor(bookmark));
+                    break;
+                case IndexEntry entry:
+                    Flush();
+                    tex.Append(IndexCommand(entry));
                     break;
                 case Note note:
                     Flush();

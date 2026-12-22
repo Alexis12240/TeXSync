@@ -297,6 +297,11 @@ internal sealed partial class LatexReader
                         _paper.With("margin=1in", this);
                     }
 
+                    if (names.Contains("footmisc") && SplitOptions(packageOptions).Exists(o => o.Key == "perpage"))
+                    {
+                        _footnotes = _footnotes with { Restart = NoteRestart.EachPage };
+                    }
+
                     if (names.Contains("natbib"))
                     {
                         _natbib = true;
@@ -480,6 +485,12 @@ internal sealed partial class LatexReader
             Tabs = [new TabStop(38, TabAlignment.Left), new TabStop(_textWidth, TabAlignment.Right, TabLeader.Dot)],
             Priority = 99,
         };
+        foreach (var (level, first) in new[] { (1, -40), (2, -20), (3, -10) })
+        {
+            var id = "Index" + level.ToString(CultureInfo.InvariantCulture);
+            styles[id] = normal with { Id = id, Name = "index " + level.ToString(CultureInfo.InvariantCulture), Alignment = ParagraphAlignment.Left, LeftIndent = 40, FirstLineIndent = first, SpaceAfter = 0, Priority = 99 };
+        }
+
         styles[Fields.ContentsHeading] = styles["Heading1"] with { Id = Fields.ContentsHeading, Name = "TOC Heading", HeadingLevel = null, Priority = 39 };
         styles["FootnoteText"] = normal with { Id = "FootnoteText", Name = "footnote text", LineSpacing = LineSpacingOf(_lineSpread), FontSize = LatexCommands.FontSize("footnotesize", _fontSize)!.Value, FirstLineIndent = 0, SpaceAfter = 0, Priority = 99 };
 

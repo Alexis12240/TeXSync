@@ -998,6 +998,29 @@ public sealed class DocumentView : UserControl
         RevealCaret();
     }
 
+    /// <summary>Inserta en el cursor la tabla de las leyendas de una clase (Figura, Tabla...).</summary>
+    public void InsertCaptionList(string label, string title)
+    {
+        _editor?.InsertCaptionList(label, title);
+        RevealCaret();
+    }
+
+    /// <summary>Las clases de leyenda que hay en el documento.</summary>
+    public IReadOnlyList<string> CaptionLabels => _editor?.CaptionLabels ?? [];
+
+    /// <summary>Inserta el índice alfabético en el cursor.</summary>
+    public void InsertIndex()
+    {
+        _editor?.InsertIndex();
+        RevealCaret();
+    }
+
+    /// <summary>Marca una entrada del índice alfabético tras la selección o, con <paramref name="everywhere"/>, donde salga ese texto.</summary>
+    public void MarkIndexEntry(IndexEntry entry, string? everywhere = null) => _editor?.MarkIndexEntry(entry, everywhere);
+
+    /// <summary>Formato, comienzo y reinicio de los números de las notas, en todo el documento o en la sección del cursor.</summary>
+    public void SetNoteNumbering(bool atEnd, NoteNumbering numbering, bool everywhere) => _editor?.SetNoteNumbering(atEnd, numbering, everywhere);
+
     /// <summary>Cambia los niveles de título de las tablas de contenido y las actualiza.</summary>
     public void SetContentsLevels(int levels) => _editor?.SetContentsLevels(levels);
 

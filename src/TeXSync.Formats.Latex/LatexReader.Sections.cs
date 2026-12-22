@@ -33,6 +33,12 @@ internal sealed partial class LatexReader
     private PageStyle _pageStyle = NoStyle;
     private PageStyle? _firstStyle;
     private PageNumbering _numbering = PageNumbering.Default;
+
+    /// <summary>
+    /// Números de las notas como los dan las órdenes: <see cref="NoteRestart.EachSection"/> es que se puso el contador y
+    /// <see cref="NoteRestart.Continuous"/>, que sigue por donde iba. <see cref="NotesOf"/> lo pasa a la cuenta de Word.
+    /// </summary>
+    private NoteNumbering _footnotes = NoteNumbering.Footnotes;
     private TextColumns? _columns;
     private double _columnSep = 10;
     private double _columnRule;
@@ -259,6 +265,12 @@ internal sealed partial class LatexReader
                     return true;
                 }
 
+                if (Text(counter[0]) == "footnote" && int.TryParse(Text(counter[1]), NumberStyles.None, CultureInfo.InvariantCulture, out var notes))
+                {
+                    _footnotes = _footnotes.Restart == NoteRestart.EachPage ? _footnotes : _footnotes with { Start = notes + 1, Restart = NoteRestart.EachSection };
+                    return true;
+                }
+
                 break;
 
             case "renewcommand" or "def" or "gdef":
@@ -266,6 +278,13 @@ internal sealed partial class LatexReader
                 if (Text(redefined[name == "renewcommand" ? 1 : 0]) == "\\thepage" && redefined[^1] is { } shown)
                 {
                     _numbering = NumberingOf(_s[shown]) with { Start = _numbering.Start };
+                    return true;
+                }
+
+                if (Text(redefined[name == "renewcommand" ? 1 : 0]) == "\\thefootnote" && redefined[^1] is { } mark && NoteCounterText().Match(_s[mark]) is { Success: true } counted)
+                {
+                    _footnotes = _footnotes with { Format = CounterFormat(counted.Groups["format"].Value) ?? NumberFormat.Symbols };
+                    _noteMark = null;
                     return true;
                 }
 
@@ -288,6 +307,12 @@ internal sealed partial class LatexReader
                 }
 
                 break;
+
+            case "notesperpage": // De TeXSync: las notas empiezan otra vez en cada página.
+                _footnotes = int.TryParse(Text(Read("m", ref next)[0]), NumberStyles.None, CultureInfo.InvariantCulture, out var opening) && opening > 0
+                    ? _footnotes with { Start = 1, Restart = NoteRestart.EachPage }
+                    : _footnotes with { Start = 1, Restart = NoteRestart.Continuous };
+                return true;
 
             case "sectionpage":
                 Read("m", ref next);
@@ -450,6 +475,10 @@ internal sealed partial class LatexReader
     [GeneratedRegex(@"^\s*(?:\\the(?<level>part|chapter|(?:sub)*section|(?:sub)?paragraph)\s*(?:\{\})?\s*(?<separator>-{1,3}|[.:]))?\s*(?<dash>-\s*)?(?<zero>\\ifnum\\value\{page\}<10 0\\fi)?\\(?<format>arabic|roman|Roman|alph|Alph)\s*\{page\}")]
     private static partial Regex PageCounterText();
 
+    /// <summary>El número de las notas; <c>\fnsymbol</c> no, porque suele ser para unas pocas llamadas con su marca.</summary>
+    [GeneratedRegex(@"^\s*\\(?<format>arabic|roman|Roman|alph|Alph|notesymbol)\s*\{footnote\}\s*$")]
+    private static partial Regex NoteCounterText();
+
     /// <summary>La numeración que escribe <c>\renewcommand{\thepage}{…}</c>.</summary>
     private PageNumbering NumberingOf(string text)
     {
@@ -520,7 +549,7 @@ internal sealed partial class LatexReader
 
     // ---------------------------------------------------------------- Secciones
 
-    private SectionState Noted(SectionStart start) => new(_page with { Columns = _columns, Numbering = _numbering }, _pageStyle, _firstStyle, start);
+    private SectionState Noted(SectionStart start) => new(_page with { Columns = _columns, Numbering = _numbering, Footnotes = _footnotes }, _pageStyle, _firstStyle, start);
 
     /// <summary>
     /// Antes de añadir un bloque del cuerpo: abre una sección si lo anotado cambia algo. Devuelve si la abrió, y entonces
@@ -531,7 +560,7 @@ internal sealed partial class LatexReader
         var opened = false;
         var used = true;
         var now = Noted(_break ?? SectionStart.Continuous);
-        var same = _open is not null && Same(now, _open) && now.Page.Numbering.Start is null;
+        var same = _open is not null && Same(now, _open) && now.Page.Numbering.Start is null && _footnotes.Restart != NoteRestart.EachSection;
         if (_open is null)
         {
             _open = now with { Start = SectionStart.NextPage };
@@ -545,11 +574,12 @@ internal sealed partial class LatexReader
         {
             _open = _open with { First = now.First }; // \thispagestyle con la primera página ya empezada.
         }
-        else if (_break is null && !_openHasText && now.Page with { Numbering = _open.Page.Numbering } == _open.Page)
+        else if (_break is null && !_openHasText && now.Page with { Numbering = _open.Page.Numbering, Footnotes = _open.Page.Footnotes } == _open.Page)
         {
             // Aún en la primera página, tras el título como mucho: LaTeX compone la página entera con lo último que se pidió.
             var numbering = now.Page.Numbering with { Start = now.Page.Numbering.Start ?? _open.Page.Numbering.Start };
-            _open = _open with { Page = _open.Page with { Numbering = numbering }, Style = now.Style, First = now.First ?? _open.First };
+            var notes = _footnotes.Restart == NoteRestart.Continuous ? _open.Page.Footnotes with { Format = _footnotes.Format } : _footnotes;
+            _open = _open with { Page = _open.Page with { Numbering = numbering, Footnotes = notes }, Style = now.Style, First = now.First ?? _open.First };
         }
         else
         {
@@ -562,6 +592,7 @@ internal sealed partial class LatexReader
         {
             _source.SectionCommands.AddRange(_pendingCommands);
             _numbering = _numbering with { Start = null };
+            _footnotes = _footnotes.Restart == NoteRestart.EachSection ? _footnotes with { Start = 1, Restart = NoteRestart.Continuous } : _footnotes;
         }
 
         _firstStyle = null;
@@ -569,8 +600,27 @@ internal sealed partial class LatexReader
         return opened;
     }
 
+    /// <summary>
+    /// La numeración de Word con los mismos números: LaTeX sigue siempre la cuenta anterior y Word parte del orden de la nota
+    /// en todo el documento.
+    /// </summary>
+    /// <param name="counter">Por dónde va el contador de LaTeX.</param>
+    /// <param name="earlier">Las notas de las secciones anteriores.</param>
+    private static NoteNumbering NotesOf(NoteNumbering notes, int counter, int earlier, bool isFirst) =>
+        notes.Restart == NoteRestart.EachPage ? notes
+        : counter < earlier || (counter == 0 && !isFirst && notes.Restart == NoteRestart.EachSection) ? notes with { Start = counter + 1, Restart = NoteRestart.EachSection }
+        : notes with { Start = counter - earlier + 1, Restart = NoteRestart.Continuous };
+
+    private static int CountNotes(Node node) => node switch
+    {
+        Paragraph paragraph => paragraph.Inlines.Count(i => i is Note { AtEnd: false, Mark: null }),
+        Table table => table.Rows.SelectMany(r => r.Cells).SelectMany(c => c.Blocks).Sum(CountNotes),
+        _ => 0,
+    };
+
     private static bool Same(SectionState a, SectionState b) =>
-        a.Style.Key == b.Style.Key && a.Page with { Numbering = a.Page.Numbering with { Start = b.Page.Numbering.Start } } == b.Page;
+        a.Style.Key == b.Style.Key && a.Page with { Numbering = a.Page.Numbering with { Start = b.Page.Numbering.Start }, Footnotes = b.Page.Footnotes } == b.Page
+        && a.Page.Footnotes.Format == b.Page.Footnotes.Format && (a.Page.Footnotes.Restart == NoteRestart.EachPage) == (b.Page.Footnotes.Restart == NoteRestart.EachPage);
 
     /// <summary>La sección acaba en el último párrafo; tras una tabla o un índice, en uno vacío que no está en el archivo.</summary>
     private void CloseSection(Story story)
@@ -603,9 +653,15 @@ internal sealed partial class LatexReader
         var shown = HeaderSet.Empty;
         var keys = new Dictionary<HeaderSlot, string>();
         var sections = new List<(PageSetup Page, HeaderSet Headers, SectionStart Start)>();
-        foreach (var state in _closed.Select(c => c.State).Append(_open))
+        var (counter, earlier, from) = (0, 0, 0);
+        foreach (var (closing, state) in _closed.Select(c => ((SourceBlock?)c.Last, c.State)).Append((null, _open)))
         {
             Turn(state.Page);
+            counter = state.Page.Footnotes.Restart switch { NoteRestart.EachSection => state.Page.Footnotes.Start - 1, NoteRestart.EachPage => 0, _ => counter };
+            var notes = NotesOf(state.Page.Footnotes, counter, earlier, isFirst: from == 0);
+            var to = closing?.Index + 1 ?? _source.Body.Blocks.Count;
+            var count = _source.Body.Blocks.Skip(from).Take(to - from).Sum(b => CountNotes(b.Node));
+            (counter, earlier, from) = (counter + count, earlier + count, to);
             var headers = new HeaderSet(TitlePage: state.First is not null);
             void Put(HeaderSlot slot, PageStyle style, bool footer, bool even)
             {
@@ -640,7 +696,7 @@ internal sealed partial class LatexReader
                 _source.PageStyles.TryAdd((shown.FirstHeader, shown.FirstFooter, null, null), state.First.Name);
             }
 
-            sections.Add((state.Page, headers, state.Start));
+            sections.Add((state.Page with { Footnotes = notes }, headers, state.Start));
         }
 
         for (var i = 0; i < _closed.Count; i++)

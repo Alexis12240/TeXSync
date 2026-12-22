@@ -230,7 +230,7 @@ internal sealed partial class DocxWriter
     {
         for (var i = 0; i < blocks.Count; i++)
         {
-            if (blocks[i] is not Paragraph { Origin: null, Field: { } field } || FieldCode.Parse(field) is not { Name: FieldCode.Contents } code)
+            if (blocks[i] is not Paragraph { Origin: null, Field: { } field } || FieldCode.Parse(field) is not { IsList: true } code)
             {
                 continue;
             }
@@ -242,7 +242,7 @@ internal sealed partial class DocxWriter
             }
 
             // El general va en el control «Tabla de contenido», con su título, para actualizarlo como en Word.
-            var control = code.Value('c') is null;
+            var control = code.Name == FieldCode.Contents && code.Value('c') is null;
             var first = blocks[i] is Paragraph { StyleId: Fields.ContentsHeading } && end > i ? i + 1 : i;
             for (var b = i; b <= end; b++)
             {

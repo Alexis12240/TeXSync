@@ -80,7 +80,7 @@ internal static class LatexCommands
     /// <summary>Bloques que LaTeX genera o trae de otro archivo: se conservan y se ve su orden.</summary>
     public static readonly FrozenDictionary<string, string> Generated = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["tableofcontents"] = "", ["listoffigures"] = "", ["listoftables"] = "", ["starttoc"] = "m", ["bibliography"] = "m", ["printbibliography"] = "o", ["input"] = "f", ["include"] = "m",
+        ["tableofcontents"] = "", ["listoffigures"] = "", ["listoftables"] = "", ["starttoc"] = "m", ["printindex"] = "o", ["bibliography"] = "m", ["printbibliography"] = "o", ["input"] = "f", ["include"] = "m",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Entornos con párrafos normales dentro: la firma de sus argumentos.</summary>

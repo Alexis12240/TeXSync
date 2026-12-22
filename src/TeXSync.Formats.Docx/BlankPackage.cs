@@ -165,6 +165,7 @@ internal static class BlankPackage
             .Append(Contents("TOC4", "toc 4", 660, 1760))
             .Append(Contents("TOC5", "toc 5", 880, 2200))
             .Append(Contents("TableofFigures", "table of figures", 0, 440))
+            .Append(string.Concat(Enumerable.Range(1, 3).Select(level => Paragraph($"Index{level}", $"index {level}", $"<w:spacing w:after=\"0\"/><w:ind w:left=\"{level * 220}\" w:hanging=\"220\"/>", string.Empty, 99, primary: false))))
             .Append(Paragraph("FootnoteText", "footnote text", "<w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/>", "<w:sz w:val=\"20\"/><w:szCs w:val=\"20\"/>", 99, primary: false))
             .Append("<w:style w:type=\"character\" w:default=\"1\" w:styleId=\"DefaultParagraphFont\"><w:name w:val=\"Default Paragraph Font\"/>")
             .Append("<w:uiPriority w:val=\"1\"/><w:semiHidden/><w:unhideWhenUsed/></w:style>")

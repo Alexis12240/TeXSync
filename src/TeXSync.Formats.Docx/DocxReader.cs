@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using DocumentFormat.OpenXml;
 using TeXSync.Model;
 using W = DocumentFormat.OpenXml.Wordprocessing;
 
@@ -53,6 +54,9 @@ internal sealed class DocxReader
 
     /// <summary>A qué comentario responde cada uno y si está resuelto (commentsExtended.xml).</summary>
     private Func<string, (string? Parent, bool Done)>? _threads;
+
+    /// <summary>Numeración de las notas que dan los ajustes del documento a las secciones que no dicen otra.</summary>
+    private NoteNumbering _footnotes = NoteNumbering.Footnotes, _endnotes = NoteNumbering.Endnotes;
 
     /// <summary>Texto de una nota o de un comentario, con el autor, sus iniciales y la fecha si es un comentario.</summary>
     private sealed record Annotation(ImmutableArray<Block> Blocks, string? Author = null, string? Initials = null, string? Date = null);
@@ -115,13 +119,14 @@ internal sealed class DocxReader
             _notes = (atEnd, id) => Read(atEnd ? 1 : 0, atEnd ? "/endnotes" : "/footnotes", id),
             _comments = id => Read(2, "/comments", id),
         };
+        var settings = ReadSettings(zip, index);
+        (reader._footnotes, reader._endnotes) = (settings.Footnotes, settings.Endnotes);
         Document document;
         using (reader._reader)
         {
             document = reader.ReadDocument(package, hadBom);
         }
 
-        var settings = ReadSettings(zip, index);
         var (works, citationStyle, sourcesPart) = ReadSources(zip, index);
         var styles = StyleReader.WithLists(StyleReader.Read(zip, index), NumberingReader.Read(zip, index));
         if (document.Source is DocxSource source)
@@ -291,10 +296,15 @@ internal sealed class DocxReader
                     open.Push((field.Instruction, field.Start, true));
                 }
                 else if (mark.Char == "end" && open.TryPop(out var closed)
-                    && closed.Instruction.ToString().Trim() is var instruction && FieldCode.Parse(instruction) is { Name: FieldCode.Contents or FieldCode.Bibliography })
+                    && closed.Instruction.ToString().Trim() is var instruction && FieldCode.Parse(instruction) is { Name: FieldCode.Contents or FieldCode.Bibliography or FieldCode.Index } code)
                 {
                     // Si tras el cierre el párrafo sigue, no es del campo.
                     var last = paragraph.Inlines.Skip(i + 1).Any(x => x.PlainText.Length > 0 || x is Image or Equation) && b > closed.Start ? b - 1 : b;
+                    if (code.Name == FieldCode.Index && last != b)
+                    {
+                        continue; // Al rehacerlo quedaría suelta su marca de cierre: se queda como está.
+                    }
+
                     var first = closed.Start > 0 && blocks[closed.Start - 1] is Paragraph { StyleId: { } style } && styles.Resolve(style).Name is { } name
                         && name.Equals("TOC Heading", StringComparison.OrdinalIgnoreCase) ? closed.Start - 1 : closed.Start;
                     for (var k = first; k <= last; k++)
@@ -376,12 +386,12 @@ internal sealed class DocxReader
         return ([], CitationStyle.Apa, null);
     }
 
-    private static (bool EvenAndOddHeaders, double? DefaultTabStop, Hyphenation Hyphenation, bool TrackRevisions, bool AddsSpacing, bool Modern) ReadSettings(ZipArchive zip, PackageIndex index)
+    private static (bool EvenAndOddHeaders, double? DefaultTabStop, Hyphenation Hyphenation, bool TrackRevisions, bool AddsSpacing, bool Modern, NoteNumbering Footnotes, NoteNumbering Endnotes) ReadSettings(ZipArchive zip, PackageIndex index)
     {
         var hyphenation = Hyphenation.Off;
         if (index.PartOfType("/settings") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
         {
-            return (false, null, hyphenation, false, false, false);
+            return (false, null, hyphenation, false, false, false, NoteNumbering.Footnotes, NoteNumbering.Endnotes);
         }
 
         var evenAndOdd = false;
@@ -389,6 +399,7 @@ internal sealed class DocxReader
         var adds = false;
         var modern = false; // Modo de compatibilidad 15: Word 2013 y posteriores.
         double? tab = null;
+        var (footnotes, endnotes, inNotes) = (NoteNumbering.Footnotes, NoteNumbering.Endnotes, string.Empty);
         using var reader = XmlReader.Create(entry.Open(), Settings);
         try
         {
@@ -408,11 +419,21 @@ internal sealed class DocxReader
                     modern = Measures.Integer(reader.GetAttribute("val", WordNames.Main)) >= 15;
                 }
 
+                if (reader.Depth == 2 && inNotes == "footnotePr")
+                {
+                    footnotes = Notes(footnotes, reader.LocalName, reader.GetAttribute("val", WordNames.Main));
+                }
+                else if (reader.Depth == 2 && inNotes == "endnotePr")
+                {
+                    endnotes = Notes(endnotes, reader.LocalName, reader.GetAttribute("val", WordNames.Main));
+                }
+
                 if (reader.Depth != 1)
                 {
                     continue;
                 }
 
+                inNotes = reader.LocalName;
                 if (reader.LocalName == "evenAndOddHeaders")
                 {
                     evenAndOdd = IsOn(reader.GetAttribute("val", WordNames.Main));
@@ -447,7 +468,7 @@ internal sealed class DocxReader
         {
         }
 
-        return (evenAndOdd, tab, hyphenation, track, adds, modern);
+        return (evenAndOdd, tab, hyphenation, track, adds, modern, footnotes, endnotes);
     }
 
     /// <summary>Declaraciones xmlns del elemento raíz (el lector queda sobre él).</summary>
@@ -1051,28 +1072,35 @@ internal sealed class DocxReader
             return;
         }
 
-        var open = new Stack<(StringBuilder Instruction, bool Result)>();
+        var open = new Stack<(StringBuilder Instruction, bool Result, int At)>();
         for (var i = 0; i < inlines.Count; i++)
         {
             if (inlines[i].Origin is { } origin && _fieldMarks.TryGetValue(origin.Key, out var mark))
             {
                 if (mark.Char == "begin")
                 {
-                    open.Push((new StringBuilder(), false));
+                    open.Push((new StringBuilder(), false, -1));
                 }
 
                 if (mark.Instruction is not null && open.TryPeek(out var current) && !current.Result)
                 {
                     current.Instruction.Append(mark.Instruction);
+                    if (current.At < 0)
+                    {
+                        open.Pop();
+                        open.Push(current with { At = i });
+                    }
                 }
 
                 if (mark.Char == "separate" && open.TryPop(out var field))
                 {
-                    open.Push((field.Instruction, true));
+                    open.Push(field with { Result = true });
                 }
-                else if (mark.Char == "end")
+                else if (mark.Char == "end" && open.TryPop(out var closed) && !closed.Result && closed.At >= 0 && IndexEntry.Parse(closed.Instruction.ToString()) is { } entry)
                 {
-                    open.TryPop(out _);
+                    // Una entrada de índice no tiene resultado: la representa su instrucción, y sus marcas se conservan.
+                    entry = entry with { Wrapper = inlines[closed.At].Wrapper };
+                    inlines[closed.At] = entry with { Origin = new Origin(inlines[closed.At].Origin!.Key, entry.Fingerprint) };
                 }
             }
             else if (open.TryPeek(out var field) && field.Result)
@@ -1411,6 +1439,8 @@ internal sealed class DocxReader
             LineNumbers = LineNumbers(sectPr.GetFirstChild<W.LineNumberType>()),
             Columns = Columns(sectPr.GetFirstChild<W.Columns>()),
             Numbering = Numbering(sectPr.GetFirstChild<W.PageNumberType>()),
+            Footnotes = Notes(_footnotes, sectPr.GetFirstChild<W.FootnoteProperties>()),
+            Endnotes = Notes(_endnotes, sectPr.GetFirstChild<W.EndnoteProperties>()),
         };
 
         var headers = HeaderSet.Empty;
@@ -1474,6 +1504,18 @@ internal sealed class DocxReader
             Widths = unequal ? [.. own.Select(c => (c.Width!.Value, c.Space))] : [],
         };
     }
+
+    private static NoteNumbering Notes(NoteNumbering numbering, OpenXmlElement? element) =>
+        element is null ? numbering : element.ChildElements.Aggregate(numbering, (n, child) => Notes(n, child.LocalName, child.GetAttributes().FirstOrDefault(a => a.LocalName == "val").Value));
+
+    /// <summary>Numeración de las notas con lo que dice un elemento de <c>w:footnotePr</c> o <c>w:endnotePr</c>.</summary>
+    private static NoteNumbering Notes(NoteNumbering numbering, string name, string? value) => name switch
+    {
+        "numFmt" => numbering with { Format = NumberingReader.Format(value) },
+        "numStart" when Measures.Integer(value) is >= 0 and <= 32767 and var start => numbering with { Start = (int)start },
+        "numRestart" => numbering with { Restart = value switch { "eachSect" => NoteRestart.EachSection, "eachPage" => NoteRestart.EachPage, _ => NoteRestart.Continuous } },
+        _ => numbering,
+    };
 
     /// <summary>Números de página de la sección: formato, comienzo y capítulo (<c>w:chapStyle</c> es el nivel del título).</summary>
     private static PageNumbering Numbering(W.PageNumberType? element) =>

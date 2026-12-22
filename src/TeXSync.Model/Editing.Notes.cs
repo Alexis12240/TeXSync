@@ -60,6 +60,21 @@ public static partial class Editing
         return (inserted, note);
     }
 
+    /// <summary>Numeración de las notas al pie o al final de todas las secciones o de una sola.</summary>
+    /// <param name="section">El párrafo que cierra la sección (<c>null</c>, la última), si no es para todo el documento.</param>
+    public static Document SetNoteNumbering(this Document document, bool atEnd, NoteNumbering numbering, bool everywhere, int? section = null)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        foreach (var each in everywhere ? document.SectionHeaders().Select(s => s.Section).ToList() : [section])
+        {
+            var page = document.PageOf(each);
+            page = atEnd ? page with { Endnotes = numbering } : page with { Footnotes = numbering };
+            document = page == document.PageOf(each) ? document : document.WithPage(each, page);
+        }
+
+        return document;
+    }
+
     /// <summary>Notas del documento en el orden en que se numeran, con la posición de su llamada.</summary>
     public static IEnumerable<(Note Note, TextPosition At)> Notes(this Document document)
     {

@@ -522,7 +522,7 @@ public sealed class PaginationTests
     }
 
     /// <summary>Compila con LuaLaTeX en una carpeta temporal; se salta la prueba si no está instalado.</summary>
-    private static List<(double Width, double Height, string Text)> Compile(Document document)
+    internal static List<(double Width, double Height, string Text)> Compile(Document document)
     {
         var folder = Directory.CreateTempSubdirectory("texsync-pag").FullName;
         try

@@ -37,6 +37,20 @@ internal sealed partial class DocumentEditor
         }
     }
 
+    /// <summary>Formato, comienzo y reinicio de los números de las notas, en todo el documento o en la sección del cursor.</summary>
+    public void SetNoteNumbering(bool atEnd, NoteNumbering numbering, bool everywhere)
+    {
+        var changed = Whole.SetNoteNumbering(atEnd, numbering, everywhere, CurrentSection);
+        if (ReferenceEquals(changed, Whole))
+        {
+            return;
+        }
+
+        PushUndo(Snapshot());
+        _lastEdit = null;
+        Apply(Snapshot() with { Document = changed });
+    }
+
     /// <summary>Pasa a editar el texto de una nota del documento, con el cursor al final.</summary>
     public void EnterNote(Note note)
     {

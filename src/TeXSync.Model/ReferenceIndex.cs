@@ -9,6 +9,7 @@ public sealed class FieldCode
 {
     public const string Contents = "TOC";
     public const string Bibliography = "BIBLIOGRAPHY";
+    public const string Index = "INDEX";
 
     private readonly List<string> _parts = [];
 
@@ -60,6 +61,9 @@ public sealed class FieldCode
 
     /// <summary>Nombre del campo en mayúsculas.</summary>
     public string Name => _parts.Count > 0 ? _parts[0].ToUpperInvariant() : string.Empty;
+
+    /// <summary>Es una lista que se compone con el documento: la tabla de contenido, la de ilustraciones o el índice alfabético.</summary>
+    public bool IsList => Name is Contents or Index;
 
     /// <summary>Primer argumento que no es un modificador: el marcador, la dirección o el nombre de la secuencia.</summary>
     public string Argument => _parts.Count > 1 && !_parts[1].StartsWith('\\') ? _parts[1] : string.Empty;

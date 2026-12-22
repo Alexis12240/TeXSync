@@ -664,7 +664,7 @@ internal sealed partial class DocxWriter
             case Note { Source: DocxSource } or Comment { Source: DocxSource } when inline.Origin is { } origin && _written.Add(origin.Key):
                 WriteEditedNote(inline, origin);
                 break;
-            case PreservedInline or Note { Origin: not null } or Comment { Origin: not null } or CommentMark { Origin: not null }:
+            case PreservedInline or IndexEntry { Origin: not null } or Note { Origin: not null } or Comment { Origin: not null } or CommentMark { Origin: not null }:
                 WriteCopy(inline, "elemento conservado");
                 break;
             case Equation equation:
@@ -673,6 +673,9 @@ internal sealed partial class DocxWriter
                 break;
             case Bookmark bookmark:
                 WriteBookmark(bookmark);
+                break;
+            case IndexEntry entry:
+                _out.Write($"<{Tag("r")}><{Tag("fldChar")} {Tag("fldCharType")}=\"begin\"/></{Tag("r")}><{Tag("r")}><{Tag("instrText")} xml:space=\"preserve\"> {Escape.Text(entry.Instruction)} </{Tag("instrText")}></{Tag("r")}><{Tag("r")}><{Tag("fldChar")} {Tag("fldCharType")}=\"end\"/></{Tag("r")}>");
                 break;
             case Note note:
                 WriteNote(note);
@@ -1736,7 +1739,27 @@ internal sealed partial class DocxWriter
             Set<W.SectionProperties>(sectPr, "pgNumType", numbering.HasAttributes ? new XElement(numbering) : null);
         }
 
+        Notes("footnotePr", before.Footnotes, after.Footnotes);
+        Notes("endnotePr", before.Endnotes, after.Endnotes);
+
         return sectPr;
+
+        // Se dicen los tres: lo que falte lo pondrían los ajustes del documento. La posición de las notas se conserva.
+        void Notes(string name, NoteNumbering was, NoteNumbering now)
+        {
+            if (was == now)
+            {
+                return;
+            }
+
+            var own = sectPr.Element(Ns + name) is { } old ? new XElement(old) : new XElement(Ns + name);
+            var format = was.Format == now.Format ? own.Element(Ns + "numFmt") : null; // Uno que el modelo no conoce se queda.
+            own.Elements().Where(e => e.Name.LocalName is "numFmt" or "numStart" or "numRestart").Remove();
+            own.Add(format ?? Val("numFmt", NumberingWriter.Format(now.Format)));
+            own.Add(Val("numStart", now.Start.ToString(CultureInfo.InvariantCulture)));
+            own.Add(Val("numRestart", now.Restart switch { NoteRestart.EachSection => "eachSect", NoteRestart.EachPage => "eachPage", _ => "continuous" }));
+            Set<W.SectionProperties>(sectPr, name, own);
+        }
     }
 
     private static XElement ColumnsElement(TextColumns columns)

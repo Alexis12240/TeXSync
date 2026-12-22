@@ -82,6 +82,7 @@ internal static partial class NumberingWriter
         NumberFormat.LowerRoman => "lowerRoman",
         NumberFormat.UpperRoman => "upperRoman",
         NumberFormat.Dashed => "numberInDash",
+        NumberFormat.Symbols => "chicago",
         NumberFormat.None => "none",
         _ => "decimal",
     };

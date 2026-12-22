@@ -23,6 +23,9 @@ public enum NumberFormat
     /// <summary>Entre guiones: - 1 -, - 2 -...</summary>
     Dashed,
 
+    /// <summary>*, †, ‡, §, **, ††...: los signos de las notas.</summary>
+    Symbols,
+
     /// <summary>El nivel no muestra nada.</summary>
     None,
 }
@@ -183,6 +186,7 @@ public sealed class ListCounter(StyleSheet styles)
         NumberFormat.LowerRoman => Roman(value).ToLowerInvariant(),
         NumberFormat.UpperRoman => Roman(value),
         NumberFormat.Dashed => string.Create(CultureInfo.InvariantCulture, $"- {value} -"),
+        NumberFormat.Symbols => value <= 0 ? string.Empty : new string("*†‡§"[(value - 1) % 4], ((value - 1) / 4) + 1),
         NumberFormat.Bullet or NumberFormat.None => string.Empty,
         _ => value.ToString(CultureInfo.InvariantCulture),
     };
