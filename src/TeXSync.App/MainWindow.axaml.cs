@@ -46,8 +46,8 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         NewButton.Click += (_, _) => New();
         OpenButton.Click += OnOpen;
-        SaveButton.Click += (_, _) => Save();
-        SaveAsButton.Click += (_, _) => SaveAs();
+        SaveButton.Click += async (_, _) => await SaveAsync();
+        SaveAsButton.Click += async (_, _) => await SaveAsAsync();
         PasteButton.Click += async (_, _) =>
         {
             await Pages.PasteAsync();
@@ -108,6 +108,7 @@ public sealed partial class MainWindow : Window
         BuildTableControls();
         BuildHeaderFooterControls();
         BuildContextMenu();
+        BuildFileControls();
 
         // Copiar y pegar con formato hacia y desde otros programas: el HTML del portapapeles.
         Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows(), Pictures.ToPng);
@@ -155,8 +156,8 @@ public sealed partial class MainWindow : Window
 
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.N, KeyModifiers.Control), Command = new Command(New) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.O, KeyModifiers.Control), Command = new Command(() => OnOpen(null, new RoutedEventArgs())) });
-        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.S, KeyModifiers.Control), Command = new Command(Save) });
-        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F12), Command = new Command(SaveAs) });
+        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.S, KeyModifiers.Control), Command = new Command(() => _ = SaveAsync()) });
+        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F12), Command = new Command(() => _ = SaveAsAsync()) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.P, KeyModifiers.Control), Command = new Command(Print) });
         SyncRibbon();
     }
@@ -380,7 +381,7 @@ public sealed partial class MainWindow : Window
         {
             if (files[0].TryGetLocalPath() is { } path)
             {
-                Show(DocumentFile.Load(path), path);
+                OpenFile(path);
             }
             else
             {
@@ -407,36 +408,37 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>Guarda en el archivo abierto o, si no tiene uno, pregunta dónde (Ctrl+S).</summary>
-    private void Save()
+    /// <summary>Guarda en el archivo abierto o, si no tiene uno, pregunta dónde (Ctrl+S). Verdadero si quedó guardado.</summary>
+    private async Task<bool> SaveAsync()
     {
         if (Pages.Document is not { } document)
         {
-            return;
+            return false;
         }
 
         if (_path is null)
         {
-            SaveAs();
-            return;
+            return await SaveAsAsync();
         }
 
         try
         {
             MarkSaved(document, DocumentFile.Save(document, _path));
+            return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             Status.Text = $"No se pudo guardar: {exception.Message}";
+            return false;
         }
     }
 
-    /// <summary>Guarda en un archivo nuevo, que pasa a ser el abierto (F12).</summary>
-    private async void SaveAs()
+    /// <summary>Guarda en un archivo nuevo, que pasa a ser el abierto (F12). Verdadero si este documento quedó guardado.</summary>
+    private async Task<bool> SaveAsAsync()
     {
         if (Pages.Document is not { } document)
         {
-            return;
+            return false;
         }
 
         var format = DocumentFile.FormatOf(_name);
@@ -449,7 +451,7 @@ public sealed partial class MainWindow : Window
         });
         if (file is null)
         {
-            return;
+            return false;
         }
 
         try
@@ -458,15 +460,16 @@ public sealed partial class MainWindow : Window
             if (path is not null && DocumentFile.FormatOf(path) != format)
             {
                 Convert(document, path);
-                return;
+                return false;
             }
 
             if (path is not null)
             {
                 var warnings = DocumentFile.Save(document, path);
                 (_path, _name) = (path, Path.GetFileName(path));
+                Remember(path);
                 MarkSaved(document, warnings);
-                return;
+                return true;
             }
 
             await using var stream = await file.OpenWriteAsync();
@@ -475,15 +478,16 @@ public sealed partial class MainWindow : Window
             {
                 _name = file.Name;
                 MarkSaved(document, notes);
+                return true;
             }
-            else
-            {
-                Status.Text = SavedText(file.Name, notes);
-            }
+
+            Status.Text = SavedText(file.Name, notes);
+            return false;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             Status.Text = $"No se pudo guardar: {exception.Message}";
+            return false;
         }
     }
 
@@ -505,6 +509,7 @@ public sealed partial class MainWindow : Window
     private void MarkSaved(Document document, ImmutableArray<string> warnings)
     {
         _saved = document;
+        DeleteRecovery();
         ShowStatus();
         Status.Text = SavedText(_name, warnings);
     }
@@ -539,6 +544,11 @@ public sealed partial class MainWindow : Window
     {
         _path = path;
         _name = name ?? Path.GetFileName(path) ?? "Documento";
+        if (path is not null)
+        {
+            Remember(path);
+        }
+
         Pages.Document = document;
         _saved = Pages.Document; // Con sus números de página ya puestos.
         CountWords();
@@ -558,7 +568,7 @@ public sealed partial class MainWindow : Window
 
     private void ShowStatus()
     {
-        var edited = !ReferenceEquals(Pages.Document, _saved);
+        var edited = Edited;
         Title = $"{(edited ? "• " : string.Empty)}{_name} - TeXSync";
         Status.Text = $"Página {Math.Max(Pages.CaretPage, 1)} de {Pages.PageCount}   ·   {_words} palabras{(edited ? "   ·   cambios sin guardar" : string.Empty)}";
     }

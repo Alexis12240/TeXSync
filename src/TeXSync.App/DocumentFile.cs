@@ -13,8 +13,8 @@ namespace TeXSync.App;
 /// </summary>
 internal static class DocumentFile
 {
-    private const string Latex = ".tex";
-    private const string Word = ".docx";
+    public const string Latex = ".tex";
+    public const string Word = ".docx";
 
     private static readonly FilePickerFileType WordFiles = new("Documento de Word") { Patterns = ["*.docx"] };
     private static readonly FilePickerFileType LatexFiles = new("Documento de LaTeX") { Patterns = ["*.tex"] };
@@ -40,6 +40,17 @@ internal static class DocumentFile
         using var buffer = new MemoryStream();
         stream.CopyTo(buffer);
         return LatexFile.Load(buffer.ToArray());
+    }
+
+    /// <summary>Abre una copia guardada en otra carpeta (la de recuperación); un .tex busca sus figuras en <paramref name="directory"/>.</summary>
+    public static Document Load(byte[] content, string name, string? directory)
+    {
+        if (FormatOf(name) != Latex)
+        {
+            return DocxFile.Load(new MemoryStream(content));
+        }
+
+        return LatexFile.Load(content, directory, name);
     }
 
     /// <summary>Guarda en el formato de la extensión. Devuelve avisos de lo que no tiene equivalente en él.</summary>

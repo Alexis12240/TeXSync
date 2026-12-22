@@ -176,6 +176,12 @@
                     <TextBlock Classes="label" Text="Abrir" />
                   </StackPanel>
                 </Button>
+                <Button x:Name="RecentButton" Classes="ribbon large" ToolTip.Tip="Documentos recientes: volver a abrir uno de los últimos">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe889;" />
+                    <TextBlock Classes="label" Text="Recientes" />
+                  </StackPanel>
+                </Button>
                 <Button x:Name="SaveButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Guardar (Ctrl+S)">
                   <StackPanel Spacing="2">
                     <TextBlock Classes="bigIcon" Text="&#xe161;" />
@@ -188,6 +194,12 @@
                     <TextBlock Classes="label" Text="Guardar como" />
                   </StackPanel>
                 </Button>
+                <ToggleButton x:Name="AutoSaveButton" Classes="ribbon large" ToolTip.Tip="Autoguardado: guarda solo en el archivo unos segundos después de cada cambio">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe863;" />
+                    <TextBlock Classes="label" Text="Autoguardado" />
+                  </StackPanel>
+                </ToggleButton>
                 <Button x:Name="ExportPdfButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Exportar a PDF, con las mismas páginas que se ven">
                   <StackPanel Spacing="2">
                     <TextBlock Classes="bigIcon" Text="&#xe415;" />

@@ -23,7 +23,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Comentarios | ✅ | Se ven: el tramo comentado resaltado y, en el margen, un globo con las iniciales del autor; al pasar el ratón, el autor, la fecha y el texto. Un clic en el globo abre el comentario para cambiarlo o eliminarlo; Revisar › Anterior y Siguiente los recorren. En Word, uno editado se reescribe en su sitio y los demás quedan igual byte a byte. Faltan respuestas, resolverlos, un panel lateral de globos e imprimirlos. |
 | Control de cambios | ✅ | Revisar › Control de cambios (Ctrl+Mayús+E): lo escrito queda subrayado en verde y lo borrado, tachado en rojo, a nombre del usuario y con fecha; borrar lo que uno mismo insertó lo quita de verdad. Aceptar y Rechazar (el cambio del cursor o la selección, y pasa al siguiente; o todos), Anterior y Siguiente, y un globo con autor y fecha al pasar el ratón. Se leen y se guardan en Word (w:ins, w:del y w:trackRevisions). Faltan los finales de párrafo insertados o borrados, los cambios de formato, los movimientos como tales, un color por autor y el panel de revisiones. |
 | Exportar a PDF e imprimir | ✅ | Archivo › Exportar PDF e Imprimir (Ctrl+P), con las mismas páginas que se ven ([ADR-0030](adr/ADR-0030-exportar-a-pdf-e-imprimir.md)). El texto del PDF se puede buscar y copiar. Faltan un diálogo de impresión propio (impresora, copias, páginas), marcadores y enlaces en el PDF. |
-| Documentos recientes y autoguardado | ⬜ | |
+| Documentos recientes y autoguardado | ✅ | Recientes en Archivo (los 15 últimos; si uno ya está abierto, va a su ventana). Autoguardado en el mismo archivo, a los pocos segundos de cada cambio, si se activa. Copia de recuperación cada dos minutos en `%LOCALAPPDATA%\TeXSync\Recuperación`: si TeXSync se cierra de golpe, al volver a abrirlo aparece el documento con sus cambios. Al cerrar con cambios pregunta si guardarlos. |
 
 ## Escribir y editar
 
@@ -100,6 +100,6 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 7. ~~Columnas, regla, marcas de formato y control de cambios completo~~ (hecho; faltan los cambios de formato y de finales de párrafo, y equilibrar columnas).
 8. ~~Citas y bibliografía con estilos, fuentes importadas y por DOI~~ (hecho).
 9. ~~Marcadores y referencias cruzadas~~ (hecho).
-10. Documentos recientes y autoguardado.
+10. ~~Documentos recientes y autoguardado~~ (hecho).
 11. Estilos de tabla y redimensionar columnas y filas.
 12. Sombreado y bordes de párrafo.
