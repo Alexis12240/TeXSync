@@ -38,6 +38,7 @@ public sealed partial class MainWindow
         };
         WrapTextButton.Flyout = wrap;
         EditChartButton.Click += (_, _) => Act(() => _ = Pages.EditChartAsync());
+        EditDiagramButton.Click += (_, _) => Act(() => _ = Pages.EditDiagramTextAsync());
         var charts = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
         foreach (var (name, kind) in ChartDialog.Kinds)
         {
@@ -80,8 +81,12 @@ public sealed partial class MainWindow
         var drawing = Pages.CurrentDrawing;
         PictureTab.IsVisible = drawing is not null;
         var chart = Pages.CurrentChart is not null;
-        PictureTab.Header = drawing is TeXSync.Model.Image ? "Formato de imagen" : chart ? "Formato de gráfico" : "Formato de forma";
-        ChartDataGroup.IsVisible = ChartDataSeparator.IsVisible = chart;
+        var diagram = Pages.CurrentDiagramText is not null;
+        PictureTab.Header = drawing is TeXSync.Model.Image ? "Formato de imagen" : chart ? "Formato de gráfico" : diagram ? "Formato de SmartArt" : "Formato de forma";
+        ChartDataGroup.IsVisible = ChartDataSeparator.IsVisible = chart || diagram;
+        EditChartButton.IsVisible = chart;
+        EditDiagramButton.IsVisible = diagram;
+        EditDiagramButton.IsEnabled = Pages.CurrentDiagramText is { IsEmpty: false };
         if (drawing is null && Ribbon.SelectedItem == PictureTab)
         {
             Ribbon.SelectedIndex = 1;

@@ -863,6 +863,12 @@
                   <TextBlock Classes="label" Text="Editar&#x0a;datos" />
                 </StackPanel>
               </Button>
+              <Button x:Name="EditDiagramButton" Classes="ribbon large" ToolTip.Tip="Editar texto: el de cada elemento del SmartArt (también con doble clic)">
+                <StackPanel>
+                  <TextBlock Classes="bigIcon" Text="&#xe262;" />
+                  <TextBlock Classes="label" Text="Editar&#x0a;texto" />
+                </StackPanel>
+              </Button>
             </DockPanel>
             <Rectangle x:Name="ChartDataSeparator" Classes="separator" IsVisible="False" />
             <DockPanel Classes="group">

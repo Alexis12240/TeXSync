@@ -127,7 +127,7 @@ internal sealed class PackageIndex
         var at = model.IndexOf("dataModelExt", StringComparison.Ordinal);
         var match = at < 0 ? null : System.Text.RegularExpressions.Regex.Match(model[at..], "relId=\"([^\"]+)\"");
         return match is { Success: true } && _relationships.TryGetValue(match.Groups[1].Value, out var drawing) && ReadBytes(package, drawing.Target) is { Length: > 0 } part
-            ? Shapes.Diagram(part, Theme)
+            ? Shapes.Diagram(part, Theme, bytes)
             : [];
     }
 

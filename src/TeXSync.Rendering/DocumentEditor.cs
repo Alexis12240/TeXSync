@@ -631,6 +631,18 @@ internal sealed partial class DocumentEditor
         }
     }
 
+    /// <summary>Los textos que se pueden cambiar del SmartArt seleccionado, o <c>null</c> si lo seleccionado no es uno.</summary>
+    public ImmutableArray<string>? CurrentDiagramText => CurrentDrawing is PreservedInline { Shape: { Diagram.IsEmpty: false } shape } ? shape.DiagramText : null;
+
+    /// <summary>Cambia los textos del SmartArt seleccionado, en el orden de <see cref="CurrentDiagramText"/>.</summary>
+    public void SetDiagramText(IReadOnlyList<string> texts)
+    {
+        if (CurrentDiagramText is { } current && !current.SequenceEqual(texts))
+        {
+            ChangeSelectedShape(shape => shape.WithDiagramText(texts));
+        }
+    }
+
     /// <summary>Curvado del texto de la forma seleccionada (Transformar de WordArt).</summary>
     public void SetTextWarp(TextWarp warp) => ChangeSelectedShape(shape => shape with { Warp = warp });
 

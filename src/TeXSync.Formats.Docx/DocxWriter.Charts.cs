@@ -6,8 +6,9 @@ using TeXSync.Model;
 namespace TeXSync.Formats.Docx;
 
 /// <summary>
-/// Gráficos al guardar: uno nuevo es un dibujo con su parte y su hoja de datos nuevas; uno del archivo con los datos
-/// editados conserva su dibujo y se reescriben su parte (los datos, las series y el título) y su hoja de datos.
+/// Gráficos y SmartArt al guardar: un gráfico nuevo es un dibujo con su parte y su hoja de datos nuevas; uno del
+/// archivo con los datos editados conserva su dibujo y se reescriben su parte (los datos, las series y el título) y su
+/// hoja de datos. Un SmartArt con el texto cambiado conserva su dibujo y se cambia el texto en sus datos y en su dibujo.
 /// </summary>
 internal sealed partial class DocxWriter
 {
@@ -31,6 +32,40 @@ internal sealed partial class DocxWriter
         }
     }
 
+    /// <summary>Anota los textos cambiados de un SmartArt del archivo: la forma, su párrafo y el texto nuevo.</summary>
+    private void NoteDiagram(string drawing, Shape before, Shape after)
+    {
+        if (before.Diagram.IsEmpty || after.Diagram.Length != before.Diagram.Length || DiagramReference().Match(drawing) is not { Success: true } match)
+        {
+            return;
+        }
+
+        var changes = new List<(int Shape, int Paragraph, string Text)>();
+        for (var k = 0; k < after.Diagram.Length; k++)
+        {
+            var old = before.Diagram[k].Blocks.OfType<Paragraph>().ToList();
+            var now = after.Diagram[k].Blocks.OfType<Paragraph>().ToList();
+            for (var p = 0; p < Math.Min(old.Count, now.Count); p++)
+            {
+                if (old[p].PlainText != now[p].PlainText)
+                {
+                    changes.Add((k, p, now[p].PlainText));
+                }
+            }
+        }
+
+        if (changes.Count > 0)
+        {
+            _shared.Diagrams[(_source.DocumentPartName, System.Net.WebUtility.HtmlDecode(match.Groups[1].Value))] = changes;
+        }
+    }
+
+    [GeneratedRegex("<(?:[\\w.-]+:)?relIds\\b[^>]*?\\b(?:[\\w.-]+:)?dm=\"([^\"]+)\"", RegexOptions.CultureInvariant)]
+    private static partial Regex DiagramReference();
+
+    [GeneratedRegex("<(?:[\\w.-]+:)?dataModelExt\\b[^>]*?\\brelId=\"([^\"]+)\"", RegexOptions.CultureInvariant)]
+    private static partial Regex DiagramDrawingReference();
+
     [GeneratedRegex("<(?:[\\w.-]+:)?chart\\b[^>]*?\\b(?:[\\w.-]+:)?id=\"([^\"]+)\"", RegexOptions.CultureInvariant)]
     private static partial Regex ChartReference();
 
@@ -38,10 +73,10 @@ internal sealed partial class DocxWriter
     private static partial Regex WorkbookReference();
 
     /// <summary>
-    /// Las partes de los gráficos editados y sus hojas de datos, rehechas, por su nombre en el paquete. Una hoja de datos
-    /// vinculada a un archivo de fuera no se toca.
+    /// Las partes de los gráficos editados y sus hojas de datos, rehechas, y las de los SmartArt con el texto cambiado,
+    /// por su nombre en el paquete. Una hoja de datos vinculada a un archivo de fuera no se toca.
     /// </summary>
-    private static Dictionary<string, byte[]> EditedCharts(ZipArchive input, Shared shared)
+    private static Dictionary<string, byte[]> EditedDrawings(ZipArchive input, Shared shared)
     {
         var parts = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var ((owner, id), chart) in shared.Charts)
@@ -58,6 +93,23 @@ internal sealed partial class DocxWriter
                 && sheet.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) && PackageIndex.Entry(input, sheet) is not null)
             {
                 parts[sheet] = Charts.Workbook(chart);
+            }
+        }
+
+        foreach (var ((owner, id), changes) in shared.Diagrams)
+        {
+            if (Target(input, owner, id) is not { } data || PackageIndex.Entry(input, data) is not { } entry)
+            {
+                continue;
+            }
+
+            var model = PackageIndex.ReadBytes(input, entry);
+            if (DiagramDrawingReference().Match(System.Text.Encoding.UTF8.GetString(model)) is { Success: true } reference
+                && Target(input, owner, System.Net.WebUtility.HtmlDecode(reference.Groups[1].Value)) is { } drawing && PackageIndex.Entry(input, drawing) is { } picture
+                && Diagrams.Rewrite(model, PackageIndex.ReadBytes(input, picture), changes) is var (newData, newDrawing))
+            {
+                parts[data] = newData;
+                parts[drawing] = newDrawing;
             }
         }
 

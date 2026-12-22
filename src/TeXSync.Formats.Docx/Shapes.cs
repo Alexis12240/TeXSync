@@ -74,9 +74,10 @@ internal static partial class Shapes
     /// <param name="picture">Recurso al que apunta una relación (<c>r:embed</c> de una imagen).</param>
     /// <summary>
     /// Las formas del dibujo que Word guarda de un SmartArt (<c>dsp:drawing</c>), en su sitio dentro del marco del
-    /// diagrama y con su texto, para mostrarlo; vacío si no se entiende. El diagrama mismo queda en el archivo.
+    /// diagrama y con su texto, para mostrarlo; vacío si no se entiende. El diagrama mismo queda en el archivo. Con sus
+    /// datos (<paramref name="data"/>), el texto de las formas que sale de ellos se puede cambiar; el de las demás no.
     /// </summary>
-    public static ImmutableArray<Shape> Diagram(byte[] part, IReadOnlyDictionary<string, string> theme)
+    public static ImmutableArray<Shape> Diagram(byte[] part, IReadOnlyDictionary<string, string> theme, byte[]? data = null)
     {
         XNamespace dsp = "http://schemas.microsoft.com/office/drawing/2008/diagram";
         XElement root;
@@ -90,15 +91,28 @@ internal static partial class Shapes
             return [];
         }
 
+        XElement? model = null;
+        try
+        {
+            if (data is not null)
+            {
+                using var reader = XmlReader.Create(new MemoryStream(data), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+                model = XElement.Load(reader);
+            }
+        }
+        catch (XmlException)
+        {
+            model = null;
+        }
+
+        var links = Diagrams.Links(root, model);
         var read = new Reader(theme, _ => ([], null), (_, _) => null);
         var shapes = ImmutableArray.CreateBuilder<Shape>();
-        foreach (var sp in root.Descendants(dsp + "sp"))
+        foreach (var (sp, index) in Diagrams.Shapes(root).Select((sp, index) => (sp, index)))
         {
             var transform = sp.Element(dsp + "spPr")?.Element(A + "xfrm");
-            if (Emu(transform?.Element(A + "ext"), "cx") is not { } width || Emu(transform?.Element(A + "ext"), "cy") is not { } height)
-            {
-                continue;
-            }
+            var width = Emu(transform?.Element(A + "ext"), "cx") ?? default;
+            var height = Emu(transform?.Element(A + "ext"), "cy") ?? default;
 
             // Se lee como un wps:wsp: las mismas propiedades con otro espacio de nombres; el texto va en a:p.
             var body = sp.Element(dsp + "txBody");
@@ -127,6 +141,7 @@ internal static partial class Shapes
                 X = Emu(transform?.Element(A + "off"), "x") ?? default,
                 Y = Emu(transform?.Element(A + "off"), "y") ?? default,
                 TextAnchor = blocks.IsEmpty ? shape.TextAnchor : ShapeTextAnchor.Center,
+                TextLocked = links[index] is null,
             });
         }
 

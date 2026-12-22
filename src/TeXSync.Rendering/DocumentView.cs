@@ -481,6 +481,24 @@ public sealed class DocumentView : UserControl
         Focus();
     }
 
+    /// <summary>Edita los textos de un SmartArt: devuelve los textos cambiados o <c>null</c> si se cancela.</summary>
+    public Func<IReadOnlyList<string>, Task<IReadOnlyList<string>?>>? EditDiagramText { get; set; }
+
+    /// <summary>Los textos que se pueden cambiar del SmartArt seleccionado, o <c>null</c>.</summary>
+    public ImmutableArray<string>? CurrentDiagramText => _editor?.CurrentDiagramText;
+
+    /// <summary>Abre los textos del SmartArt seleccionado para cambiarlos.</summary>
+    public async Task EditDiagramTextAsync()
+    {
+        if (_editor?.CurrentDiagramText is { IsEmpty: false } texts && EditDiagramText is { } edit && await edit(texts) is { } changed && _editor is { } editor)
+        {
+            editor.SetDiagramText(changed);
+            InvalidateVisual();
+        }
+
+        Focus();
+    }
+
     public async Task InsertEquationAsync()
     {
         if (_editor is { } editor && EditEquation is { } edit && await edit(string.Empty) is { Length: > 0 } latex)
@@ -1243,6 +1261,14 @@ public sealed class DocumentView : UserControl
         {
             e.Handled = true;
             Dispatcher.UIThread.Post(async () => await EditChartAsync());
+            return;
+        }
+
+        // Doble clic en un SmartArt seleccionado: se edita su texto.
+        if (e.ClickCount == 2 && _editor.CurrentDiagramText is { IsEmpty: false } && EditDiagramText is not null)
+        {
+            e.Handled = true;
+            Dispatcher.UIThread.Post(async () => await EditDiagramTextAsync());
             return;
         }
 

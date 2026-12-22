@@ -112,7 +112,7 @@ internal sealed partial class DocxWriter
 
         allMedia.AddRange(written.Select(w => w.Media));
         var pending = allMedia.Where(m => !m.IsEmpty).ToList();
-        var charts = EditedCharts(input, shared);
+        var charts = EditedDrawings(input, shared);
 
         using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
         foreach (var entry in input.Entries)
@@ -796,6 +796,7 @@ internal sealed partial class DocxWriter
     private void WriteShape(Origin origin, Fragment fragment, Range drawing, Shape before, Shape after)
     {
         NoteChart(_source.Slice(drawing).ToString(), before, after);
+        NoteDiagram(_source.Slice(drawing).ToString(), before, after);
         var texts = new Dictionary<int, string>();
         var leaves = after.Leaves();
         for (var i = 0; i < leaves.Length; i++)

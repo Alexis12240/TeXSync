@@ -120,10 +120,44 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
     public Chart? Chart { get; init; }
 
     /// <summary>
-    /// Formas de un diagrama (SmartArt), en su sitio dentro de la caja: se ven, pero su texto no se edita aquí; el
-    /// diagrama lo conserva el formato del que viene. Vacío si no es un diagrama.
+    /// Formas de un diagrama (SmartArt), en su sitio dentro de la caja: se ven y su texto se cambia con
+    /// <see cref="WithDiagramText"/> (salvo el de las marcadas con <see cref="TextLocked"/>); el diagrama lo conserva el
+    /// formato del que viene. Vacío si no es un diagrama.
     /// </summary>
     public ImmutableArray<Shape> Diagram { get; init; } = [];
+
+    /// <summary>
+    /// El texto de esta forma de un diagrama no se puede cambiar: el formato no sabe de qué elementos del diagrama
+    /// sale cada párrafo.
+    /// </summary>
+    public bool TextLocked { get; init; }
+
+    /// <summary>Los textos de un diagrama que se pueden cambiar: un párrafo de sus formas cada uno, en su orden.</summary>
+    public ImmutableArray<string> DiagramText =>
+        [.. Diagram.Where(s => !s.TextLocked).SelectMany(s => s.Blocks.OfType<Paragraph>()).Select(p => p.PlainText)];
+
+    /// <summary>
+    /// El diagrama con otros textos, en el orden de <see cref="DiagramText"/>: cada párrafo toma el suyo con el formato
+    /// de su primer tramo. Los que faltan se quedan como estaban.
+    /// </summary>
+    public Shape WithDiagramText(IReadOnlyList<string> texts)
+    {
+        ArgumentNullException.ThrowIfNull(texts);
+        var next = 0;
+        Block Replace(Block block)
+        {
+            if (block is not Paragraph paragraph || next >= texts.Count)
+            {
+                return block;
+            }
+
+            var text = texts[next++];
+            var format = paragraph.Inlines.OfType<TextRun>().FirstOrDefault()?.Format ?? default;
+            return text == paragraph.PlainText ? paragraph : paragraph with { Inlines = [new TextRun(text, format)] };
+        }
+
+        return this with { Diagram = [.. Diagram.Select(s => s.TextLocked ? s : s with { Blocks = [.. s.Blocks.Select(Replace)] })] };
+    }
 
     /// <summary>Gráfico o diagrama: se mueve y cambia de tamaño entero, pero no se agrupa ni se edita por dentro.</summary>
     public bool IsDrawnWhole => Chart is not null || !Diagram.IsEmpty;
