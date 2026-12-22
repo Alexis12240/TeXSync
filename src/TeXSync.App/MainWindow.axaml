@@ -455,6 +455,19 @@
                   <TextBlock Classes="label" Text="Imagen" />
                 </StackPanel>
               </Button>
+              <Button x:Name="ShapesButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Formas: una forma flotante en el cursor, para moverla, cambiarle el tamaño y escribir en ella">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="bigIcon" Text="&#xe602;" />
+                  <TextBlock Classes="label" Text="Formas" />
+                  <TextBlock Classes="chevron" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="TextBoxButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Cuadro de texto: un recuadro flotante para escribir, con el texto del documento alrededor">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="bigIcon" Text="&#xe262;" />
+                  <TextBlock Classes="label" Text="Cuadro de texto" />
+                </StackPanel>
+              </Button>
             </DockPanel>
             <Rectangle Classes="separator" />
             <DockPanel Classes="group">

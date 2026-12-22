@@ -410,6 +410,14 @@ public sealed class DocumentView : UserControl
     public Func<string, Task<string?>>? EditEquation { get; set; }
 
     /// <summary>Pide una ecuación nueva y la inserta en el cursor.</summary>
+    /// <summary>Inserta una forma o un cuadro de texto flotante en el cursor y la deja seleccionada.</summary>
+    public void InsertShape(Shape shape)
+    {
+        _editor?.InsertShape(shape);
+        InvalidateVisual();
+        Focus();
+    }
+
     public async Task InsertEquationAsync()
     {
         if (_editor is { } editor && EditEquation is { } edit && await edit(string.Empty) is { Length: > 0 } latex)

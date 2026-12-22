@@ -64,6 +64,7 @@ public sealed partial class MainWindow : Window
             Pages.Focus();
         };
         ImageButton.Click += OnInsertImage;
+        BuildShapeControls();
         EquationButton.Click += async (_, _) => await Pages.InsertEquationAsync();
         Pages.EditEquation = latex => new EquationDialog(latex).ShowDialog<string?>(this);
         UndoButton.Click += (_, _) => Act(Pages.Undo);
@@ -625,7 +626,7 @@ public sealed partial class MainWindow : Window
         SaveAsButton.IsEnabled = true;
         ExportPdfButton.IsEnabled = PrintButton.IsEnabled = true;
         LinkButton.IsEnabled = BookmarkButton.IsEnabled = CrossReferenceButton.IsEnabled = CitationButton.IsEnabled = SourcesButton.IsEnabled = CitationStyleBox.IsEnabled = BibliographyButton.IsEnabled = FootnoteButton.IsEnabled = EndnoteButton.IsEnabled = ContentsButton.IsEnabled = UpdateContentsButton.IsEnabled = NewCommentButton.IsEnabled = PreviousCommentButton.IsEnabled = NextCommentButton.IsEnabled = true;
-        ImageButton.IsEnabled = true;
+        ImageButton.IsEnabled = ShapesButton.IsEnabled = TextBoxButton.IsEnabled = true;
         TableButton.IsEnabled = true;
         HeaderButton.IsEnabled = FooterButton.IsEnabled = PageNumberButton.IsEnabled = true;
         EquationButton.IsEnabled = SymbolButton.IsEnabled = DateTimeButton.IsEnabled = true;

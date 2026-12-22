@@ -388,6 +388,31 @@ internal sealed partial class DocumentEditor
     }
 
     /// <summary>
+    /// Inserta una forma o un cuadro de texto flotante en el cursor (sustituye la selección) y la deja seleccionada,
+    /// lista para moverla o cambiarle el tamaño.
+    /// </summary>
+    public void InsertShape(Shape shape)
+    {
+        if (Caret is null)
+        {
+            return;
+        }
+
+        PreservedInline? inserted = null;
+        Edit(null, (document, at) =>
+        {
+            var (changed, after) = document.InsertShape(at, shape);
+            inserted = changed.ParagraphAt(after.Paragraph).Inlines.OfType<PreservedInline>().LastOrDefault(i => ReferenceEquals(i.Shape, shape));
+            return (changed, after);
+        });
+        if (Caret is { } caret && inserted is not null && Document.ParagraphAt(caret.Paragraph).Inlines.IndexOf(inserted) is >= 0 and var index)
+        {
+            SelectedImage = new ImageSelection(caret.Paragraph, index);
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>
     /// Inserta una ecuación en el cursor (sustituye la selección). En un párrafo vacío es de bloque, centrada en
     /// su línea; dentro del texto va en línea, como al insertarla en Word.
     /// </summary>
