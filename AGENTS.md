@@ -53,6 +53,9 @@ Antes de cada PR, desde la raíz:
 dotnet build -c Release
 dotnet test
 dotnet run --project tools/TeXSync.Fidelity -c Release -- check corpus/
+dotnet run --project tools/TeXSync.Render -c Release -- edit corpus/
 ```
+
+La última es la pasada de robustez: abre, edita como en la app, guarda y reabre cada documento sin excepciones.
 
 La compilación trata los avisos como errores. Las decisiones que cambian fronteras, formatos de almacenamiento o el stack se registran en `docs/adr/`.
