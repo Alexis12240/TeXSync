@@ -149,11 +149,23 @@ public sealed class PaginationTests
     [InlineData(SectionStart.EvenPage, false, 1, 1, "1/1 2/3 3/3 4/3")]
     [InlineData(SectionStart.Continuous, false, 5, 1, "1/1 6/3 7/3")]
     [InlineData(SectionStart.Continuous, false, null, 1, "1/1 2/3 3/3")]
-    public void Restarts_parity_and_section_totals_follow_Word(SectionStart kind, bool evenAndOdd, int? start, int firstPages, string expected)
+    public void Restarts_parity_and_section_totals_follow_Word(SectionStart kind, bool evenAndOdd, int? start, int firstPages, string expected) =>
+        Assert.Equal(expected, string.Join(' ', PageLayout.Paginate(TwoSections(kind, evenAndOdd, start, firstPages)).Select(p => Text(p.Footer) is { Length: > 0 } text ? text : "-")));
+
+    /// <summary>Lo mismo en el PDF de LaTeX.</summary>
+    [Theory]
+    [InlineData(SectionStart.NextPage, true, 1, 1, "1/1 - 1/3 2/3 3/3")]
+    [InlineData(SectionStart.OddPage, false, null, 1, "1/1 - 3/3 4/3 5/3")]
+    [InlineData(SectionStart.EvenPage, false, 1, 1, "1/1 2/3 3/3 4/3")]
+    [InlineData(SectionStart.Continuous, false, 5, 1, "1/1 6/3 7/3")]
+    public void Exported_sections_restart_like_Word(SectionStart kind, bool evenAndOdd, int? start, int firstPages, string expected) =>
+        Assert.Equal(expected, string.Join(' ', Compile(TwoSections(kind, evenAndOdd, start, firstPages)).Select(p => string.Concat(p.Text.Where(c => char.IsDigit(c) || c == '/')) is { Length: > 0 } text ? text : "-")));
+
+    private static Document TwoSections(SectionStart kind, bool evenAndOdd, int? start, int firstPages)
     {
         var footer = new HeaderFooter([new Paragraph(null, [new TextRun("1") { Field = "PAGE" }, new TextRun("/"), new TextRun("1") { Field = "SECTIONPAGES" }])]);
         var headers = new HeaderSet(Footer: footer, EvenFooter: footer);
-        var document = DocxFile.New(PageSetup.Default, "es-MX") with
+        return DocxFile.New(PageSetup.Default, "es-MX") with
         {
             Blocks =
             [
@@ -164,7 +176,6 @@ public sealed class PaginationTests
             LastSectionStart = kind,
             EvenAndOddHeaders = evenAndOdd,
         };
-        Assert.Equal(expected, string.Join(' ', PageLayout.Paginate(document).Select(p => Text(p.Footer) is { Length: > 0 } text ? text : "-")));
     }
 
     [Fact]
@@ -191,7 +202,7 @@ public sealed class PaginationTests
 
     // ---- Etapa 4: LaTeX de salida.
 
-    [Fact(Skip = "Etapa 4: encabezados y pies por sección.")]
+    [Fact]
     public void Latex_keeps_the_header_of_every_section()
     {
         var tex = Tex(Thesis());
@@ -199,7 +210,7 @@ public sealed class PaginationTests
         Assert.Contains("\\pagenumbering{roman}", tex, StringComparison.Ordinal);
     }
 
-    [Fact(Skip = "Etapa 4: primera página diferente y pares e impares.")]
+    [Fact]
     public void Latex_keeps_the_first_page_and_the_even_and_odd_headers()
     {
         static HeaderFooter Story(string text) => new([new Paragraph(null, [new TextRun(text)])]);
@@ -216,13 +227,13 @@ public sealed class PaginationTests
         Assert.Contains("[LE]{Par}", tex, StringComparison.Ordinal);
     }
 
-    [Fact(Skip = "Etapa 4: tamaño, orientación y márgenes por sección.")]
+    [Fact]
     public void Latex_keeps_the_geometry_of_every_section() => Assert.Contains("\\newgeometry", Tex(Thesis()), StringComparison.Ordinal);
 
-    [Fact(Skip = "Etapa 4: columnas.")]
+    [Fact]
     public void Latex_keeps_the_columns() => Assert.Contains("\\begin{multicols*}{2}", Tex(Thesis()), StringComparison.Ordinal);
 
-    [Fact(Skip = "Etapa 4: el PDF de LaTeX lleva los números y los encabezados de Word.")]
+    [Fact]
     public void Exported_thesis_compiles_with_the_numbers_of_Word() => AssertLikeWord(Compile(Thesis()));
 
     // ---- Etapa 5: LaTeX de entrada.

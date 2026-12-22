@@ -198,10 +198,11 @@ internal sealed partial class LatexWriter
         switch (code?.Name)
         {
             case "PAGE":
-                return "\\thepage{}";
+                return code.Format is { } format ? PageCounter(format) : "\\thepage{}";
             case "NUMPAGES":
-                Use("lastpage");
-                return "\\pageref{LastPage}";
+                return PageTotal(section: false, code.Format);
+            case "SECTIONPAGES" when Source is null:
+                return PageTotal(section: true, code.Format);
             case "PAGEREF" when Index.Targets.ContainsKey(code.Argument):
                 return "\\pageref{" + LabelName(code.Argument) + "}";
             case "REF" when Index.Targets.TryGetValue(code.Argument, out var target):

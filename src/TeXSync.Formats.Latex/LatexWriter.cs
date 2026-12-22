@@ -32,8 +32,10 @@ internal sealed partial class LatexWriter
     private readonly Document _document;
     private readonly StyleSheet _styles;
     private readonly string _figureFolder;
-    private readonly PageSetup _page;
-    private readonly double _textWidth;
+
+    /// <summary>Página y ancho del texto (el de una columna, si las hay) de la sección que se está escribiendo.</summary>
+    private PageSetup _page;
+    private double _textWidth;
     private readonly List<(string Name, SortedSet<string> Options)> _packages = [];
     private readonly List<LatexFigure> _figures = [];
     private readonly Dictionary<string, string?> _figurePaths = new(StringComparer.Ordinal);
@@ -46,7 +48,7 @@ internal sealed partial class LatexWriter
         _styles = document.Styles;
         _figureFolder = figureFolder.TrimEnd('/', '\\');
         _page = document.Blocks.OfType<Paragraph>().Select(p => p.Section?.Page).FirstOrDefault(p => p is not null) ?? document.Page ?? PageSetup.Default;
-        _textWidth = Math.Max(72, (_page.Width - _page.Margins.Left - _page.Margins.Right).Points);
+        _textWidth = TextWidthOf(_page);
     }
 
     /// <summary>
@@ -78,8 +80,9 @@ internal sealed partial class LatexWriter
     public LatexExport Write()
     {
         Survey();
-        var body = new StringBuilder();
+        var body = new StringBuilder(OpenDocument());
         WriteBlocks(body, _document.Blocks, inTable: false, _textWidth);
+        body.Append(CloseDocument());
         var pageStyle = PageStyle();
 
         var tex = new StringBuilder();
@@ -190,7 +193,7 @@ internal sealed partial class LatexWriter
         var normal = _styles.Resolve("Normal");
         var size = normal.FontSize switch { <= 10.5 => 10, <= 11.5 => 11, _ => 12 };
         tex.Append("% Generado por TeXSync. Compila con LuaLaTeX o XeLaTeX; pdfLaTeX también sirve con texto latino.\n");
-        tex.Append(Invariant($"\\documentclass[{size}pt]{{article}}\n"));
+        tex.Append(Invariant($"\\documentclass[{size}pt{(TwoSided ? ",twoside" : string.Empty)}]{{article}}\n"));
         tex.Append("\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n  \\usepackage{lmodern}\n\\else\n  \\usepackage{fontspec}\n\\fi\n");
         // El idioma solo afecta a la división en sílabas y a las palabras fijas: si la instalación de TeX no lo trae,
         // el documento compila igual sin él.
@@ -252,109 +255,6 @@ internal sealed partial class LatexWriter
         _ => null,
     };
 
-    public string Geometry()
-    {
-        var margins = _page.Margins;
-        var options = new List<string>
-        {
-            "paperwidth=" + Millimeters(_page.Width),
-            "paperheight=" + Millimeters(_page.Height),
-            "top=" + Millimeters(margins.Top),
-            "bottom=" + Millimeters(margins.Bottom),
-            "left=" + Millimeters(margins.Left),
-            "right=" + Millimeters(margins.Right),
-        };
-
-        // En Word la distancia del encabezado y del pie se mide desde el borde de la hoja.
-        var headSep = (margins.Top - margins.Header).Points - 12;
-        if (margins.Header.Emu > 0 && headSep > 0)
-        {
-            options.Add("headheight=12pt");
-            options.Add("headsep=" + Number(headSep) + "pt");
-        }
-
-        var footSkip = (margins.Bottom - margins.Footer).Points;
-        if (margins.Footer.Emu > 0 && footSkip > 0)
-        {
-            options.Add("footskip=" + Number(footSkip) + "pt");
-        }
-
-        return string.Join(',', options);
-    }
-
-    /// <summary>
-    /// Encabezados y pies con <c>fancyhdr</c>. Sin ninguno, la página va vacía como en Word (LaTeX numeraría las
-    /// páginas por defecto).
-    /// </summary>
-    public string PageStyle()
-    {
-        var headers = _document.Headers;
-        var parts = new List<string>();
-        foreach (var (slot, command) in (ReadOnlySpan<(HeaderFooter?, string)>)[(headers.Header, "fancyhead"), (headers.Footer, "fancyfoot")])
-        {
-            if (slot is null)
-            {
-                continue;
-            }
-
-            var positions = new Dictionary<char, List<string>> { ['L'] = [], ['C'] = [], ['R'] = [] };
-            foreach (var block in slot.Blocks)
-            {
-                if (block is not Paragraph paragraph)
-                {
-                    Warn("tabla u objeto en un encabezado o pie: se omite");
-                    continue;
-                }
-
-                var style = _styles.Resolve(paragraph);
-                var text = Inlines(paragraph.Inlines, style, heading: false, _textWidth, tab: TabMark).Trim();
-                if (text.Length == 0)
-                {
-                    continue;
-                }
-
-                // Los estilos Encabezado y Pie de Word tienen una tabulación centrada y otra a la derecha.
-                var pieces = text.Split(TabMark);
-                if (pieces.Length is 2 or 3)
-                {
-                    positions['L'].Add(pieces[0]);
-                    positions[pieces.Length == 3 ? 'C' : 'R'].Add(pieces[1]);
-                    if (pieces.Length == 3)
-                    {
-                        positions['R'].Add(pieces[2]);
-                    }
-
-                    continue;
-                }
-
-                var at = (paragraph.Alignment ?? style.Alignment) switch
-                {
-                    ParagraphAlignment.Center => 'C',
-                    ParagraphAlignment.Right => 'R',
-                    _ => 'L',
-                };
-                positions[at].Add(text.Replace(TabMark, "\\quad{}", StringComparison.Ordinal));
-            }
-
-            foreach (var (at, texts) in positions)
-            {
-                var content = string.Join("\\\\ ", texts.Where(t => t.Trim().Length > 0));
-                if (content.Length > 0)
-                {
-                    parts.Add(Invariant($"\\{command}[{at}]{{{content}}}"));
-                }
-            }
-        }
-
-        if (parts.Count == 0)
-        {
-            return "\\pagestyle{empty}\n";
-        }
-
-        // Se carga después del cuerpo: el preámbulo ya está escrito, así que se añade el paquete aquí.
-        return "\\usepackage{fancyhdr}\n\\pagestyle{fancy}\n\\fancyhf{}\n\\renewcommand{\\headrulewidth}{0pt}\n" + string.Join('\n', parts) + "\n";
-    }
-
     // ---------------------------------------------------------------- Bloques
 
     private void WriteBlocks(StringBuilder tex, IReadOnlyList<Block> blocks, bool inTable, double available)
@@ -374,8 +274,24 @@ internal sealed partial class LatexWriter
             }
         }
 
+        // Tras el párrafo que cierra una sección empieza la siguiente, con su página.
+        var written = 0;
+        void EndSections(int end)
+        {
+            for (; written < end; written++)
+            {
+                if (!inTable && SectionEndingAt(blocks[written]) is { } section)
+                {
+                    Close(0);
+                    tex.Append(NextSection(section));
+                    available = _textWidth;
+                }
+            }
+        }
+
         for (var at = 0; at < blocks.Count; at++)
         {
+            EndSections(at);
             var block = blocks[at];
             if (Source is null && !inTable && IsContents(block))
             {
@@ -482,6 +398,8 @@ internal sealed partial class LatexWriter
         {
             Close(0);
         }
+
+        EndSections(blocks.Count);
     }
 
     /// <summary>Opciones de <c>enumerate</c> (enumitem): la etiqueta si no es la de LaTeX y el número inicial.</summary>
@@ -576,7 +494,7 @@ internal sealed partial class LatexWriter
 
         if (!inTable && (paragraph.Format.PageBreakBefore ?? style.PageBreakBefore))
         {
-            tex.Append("\\clearpage\n");
+            tex.Append(InColumns ? "\\newpage\n" : "\\clearpage\n"); // En multicols, \clearpage solo cambia de columna.
         }
 
         var title = !inTable && style.Id is "Title" or "Subtitle";
@@ -602,14 +520,16 @@ internal sealed partial class LatexWriter
                     ParagraphAlignment.Right => "flushright",
                     _ => null,
                 };
+                if (inTable && environment is not null)
+                {
+                    // Los entornos separan el párrafo con espacio, que en una celda o un encabezado se nota.
+                    tex.Append(environment == "center" ? "{\\centering{} " : "{\\raggedleft{} ").Append(content).Append("\\endgraf}\n\n");
+                    return;
+                }
+
                 tex.Append(environment is null ? string.Empty : "\\begin{" + environment + "}\n").Append(content)
                     .Append(environment is null ? "\n\n" : "\n\\end{" + environment + "}\n\n");
             }
-        }
-
-        if (!inTable && paragraph.Section is { Start: not SectionStart.Continuous } section)
-        {
-            tex.Append(section.Start == SectionStart.NextPage ? "\\clearpage\n\n" : "\\cleardoublepage\n\n");
         }
     }
 
@@ -643,9 +563,10 @@ internal sealed partial class LatexWriter
                 + (start + span == columns ? Visible(borders.Right) ? "|" : string.Empty : Visible(borders.InsideVertical) ? "|" : string.Empty);
         }
 
-        var environment = inTable ? "tabular" : "longtable";
+        var whole = inTable || InColumns; // longtable no funciona dentro de multicols.
+        var environment = whole ? "tabular" : "longtable";
         var spec = string.Concat(Enumerable.Range(0, columns).Select(c => Spec(c, 1)));
-        if (inTable)
+        if (whole)
         {
             tex.Append("\\begin{tabular}{").Append(spec).Append("}\n");
         }
@@ -849,14 +770,19 @@ internal sealed partial class LatexWriter
                         UnderlineKind: run.Format.UnderlineKind,
                         DoubleStrike: run.Format.DoubleStrike,
                         AllCaps: run.Format.AllCaps);
-                    var pieces = run.Text.Split('\f');
+                    // Un salto de columna sin columnas pasa a la página siguiente, como en Word.
+                    var text = InColumns && !heading ? run.Text : run.Text.Replace('\v', '\f');
+                    var pieces = text.Split('\f', '\v');
+                    var position = -1;
                     for (var i = 0; i < pieces.Length; i++)
                     {
                         if (i > 0)
                         {
                             Flush();
-                            tex.Append(heading ? " " : "\n\\newpage\n");
+                            tex.Append(heading ? " " : text[position] == '\v' ? "\n\\columnbreak\n" : "\n\\newpage\n");
                         }
+
+                        position += pieces[i].Length + 1;
 
                         if (pieces[i].Length == 0)
                         {
@@ -1010,7 +936,7 @@ internal sealed partial class LatexWriter
     private string Placed(string picture, Image image, FloatingPlacement placement, double available)
     {
         var width = image.Width.Points;
-        if (available < _textWidth * 0.9 || width > available * 0.85 || placement.Wrap is TextWrap.InFrontOfText or TextWrap.BehindText)
+        if (InColumns || available < _textWidth * 0.9 || width > available * 0.85 || placement.Wrap is TextWrap.InFrontOfText or TextWrap.BehindText)
         {
             Warn("imagen suelta sobre el texto o dentro de una tabla: en LaTeX va en línea");
             return picture;
