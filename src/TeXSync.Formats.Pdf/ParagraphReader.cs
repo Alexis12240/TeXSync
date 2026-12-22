@@ -1,0 +1,301 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using TeXSync.Model;
+using TeXSync.Pdfium;
+
+namespace TeXSync.Formats.Pdf;
+
+/// <summary>Algo que va en el documento, aún con las medidas del PDF.</summary>
+internal abstract record Piece;
+
+internal sealed record FigurePiece(Figure Figure) : Piece;
+
+/// <summary>Una tabla: por cada fila, los renglones de cada celda.</summary>
+internal sealed record TablePiece(IReadOnlyList<(double Left, double Right)> Columns, IReadOnlyList<IReadOnlyList<List<Row>>> Rows) : Piece;
+
+/// <summary>Unos renglones que forman un párrafo.</summary>
+internal sealed record TextPiece(List<Row> Rows, double Left, double Right) : Piece
+{
+    public double Size => Rows.Max(r => r.Size);
+
+    /// <summary>Viñeta o número con el que empieza un elemento de lista.</summary>
+    public Marker? Marker { get; init; }
+
+    /// <summary>Espacio que lo separa de lo anterior, en renglones de su letra; negativo si empieza columna.</summary>
+    public double Gap { get; init; } = -1;
+
+    public bool IsBold => Rows.SelectMany(r => r.Words).SelectMany(w => w.Letters).All(l => l.Glyph.Font.Bold || !char.IsLetterOrDigit(l.Glyph.Text[0]));
+
+    /// <summary>Centrado entre los bordes de su columna, y no pegado a ellos.</summary>
+    public bool IsCentered => Rows.Any(r => r.Left - Left > 8) && Rows.All(r => Math.Abs(r.Left - Left - (Right - r.Right)) < Math.Max(4, r.Size * 0.6));
+
+    public bool IsRight => Rows.All(r => Right - r.Right < 2 && r.Left - Left > (Right - Left) * 0.3);
+
+    public bool IsJustified => Rows.Count > 2 && Rows.SkipLast(1).All(r => Right - r.Right < 2);
+
+    public string Text => string.Join(' ', Rows.Select(r => r.Text));
+}
+
+/// <param name="Number">Su número; 0 en una viñeta.</param>
+/// <param name="Format">Cómo se numera su nivel.</param>
+/// <param name="Pattern">El texto del número, con <c>#</c> en su sitio: <c>(#)</c>.</param>
+internal sealed partial record Marker(int Number, NumberFormat Format, string Pattern)
+{
+    [GeneratedRegex(@"^(\(?)(\d{1,3}|[a-z])([.)])$")]
+    private static partial Regex Numbered { get; }
+
+    /// <summary>El marcador que es la primera palabra de un renglón, si va seguida de texto.</summary>
+    public static Marker? Of(Row row)
+    {
+        if (row.Words.Count < 2)
+        {
+            return null;
+        }
+
+        var text = row.Words[0].Text;
+        if (text is ['\uF0B7' or '\uF0A7' or '\uF0D8' or '\uF076']) // Las viñetas de Symbol y Wingdings, sin su letra.
+        {
+            text = "•";
+        }
+
+        if (text is "•" or "◦" or "▪" or "‣" or "●" or "○" or "■" or "□" or "–" or "▶" or "►" or "·" or "∙")
+        {
+            return new Marker(0, NumberFormat.Bullet, text);
+        }
+
+        if (Numbered.Match(text) is not { Success: true } match || (match.Groups[1].Length > 0 && match.Groups[3].Value != ")"))
+        {
+            return null;
+        }
+
+        var own = match.Groups[2].Value;
+        var pattern = match.Groups[1].Value + "#" + match.Groups[3].Value;
+        return char.IsAsciiDigit(own[0]) ? new Marker(int.Parse(own, CultureInfo.InvariantCulture), NumberFormat.Arabic, pattern) : new Marker(own[0] - 'a' + 1, NumberFormat.LowerLetter, pattern);
+    }
+}
+
+/// <summary>Reparte los renglones de una columna en párrafos, tablas y figuras.</summary>
+/// <param name="pitch">Distancia entre renglones de un párrafo, en veces su letra.</param>
+/// <param name="cut">Saca un trozo de la página como figura.</param>
+internal sealed partial class ParagraphReader(double pitch, Func<PdfBox, byte[]?> cut)
+{
+    public List<Piece> Read(Column column)
+    {
+        var pieces = new List<Piece>();
+        var rows = CutFormulas(column);
+        for (var i = 0; i < rows.Count;)
+        {
+            if (rows[i].Block is { } block)
+            {
+                pieces.Add(block);
+                i++;
+            }
+            else if (Table(rows, i) is { } table)
+            {
+                pieces.Add(table.Piece);
+                i = table.End;
+            }
+            else
+            {
+                var gap = i > 0 && rows[i - 1].Block is null ? ((rows[i].Baseline - rows[i - 1].Baseline) / rows[i].Size) - pitch : -1;
+                var text = new TextPiece([rows[i]], column.Left, RightOf(rows, i, column)) { Marker = Marker.Of(rows[i]), Gap = gap };
+                for (i++; i < rows.Count && rows[i].Block is null && Continues(text, rows[i]) && Table(rows, i) is null; i++)
+                {
+                    text.Rows.Add(rows[i]);
+                }
+
+                pieces.Add(text);
+            }
+        }
+
+        return pieces;
+    }
+
+    /// <summary>
+    /// El borde derecho del texto en ese renglón: el de la columna o, si los renglones de alrededor acaban juntos antes,
+    /// ese (un resumen o una cita van más estrechos).
+    /// </summary>
+    private static double RightOf(List<Row> rows, int at, Column column)
+    {
+        var block = rows.Skip(at).TakeWhile((r, i) => r.Block is null && Math.Abs(r.Size - rows[at].Size) < 1 && (i == 0 || r.Baseline - rows[at + i - 1].Baseline < r.Size * 2)).Select(r => r.Right).ToList();
+        // Dos renglones centrados pueden acabar juntos por casualidad; tres, no.
+        var isCentered = Math.Abs(rows[at].Left - column.Left - (column.Right - rows[at].Right)) < 4;
+        var least = isCentered ? 3 : 2;
+        return block.Count >= least && block.Max() is var own && block.Take(least).All(r => own - r < 2) ? own : column.Right;
+    }
+
+    // ---------------------------------------------------------------- Fórmulas
+
+    [GeneratedRegex("^(CMMI|CMSY|CMEX|CMBSY|CMMIB|MSBM|MSAM|LMMath|KaTeX|EUFM)|Math|Symbol", RegexOptions.IgnoreCase)]
+    private static partial Regex MathFont { get; }
+
+    /// <summary>
+    /// Las fórmulas en su propio renglón, como figuras: un PDF no dice qué es fracción, raíz o matriz, y con las letras
+    /// sueltas no se entenderían. Las que van dentro de un párrafo siguen siendo texto.
+    /// </summary>
+    private List<Row> CutFormulas(Column column)
+    {
+        var rows = new List<Row>(column.Rows);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (!IsFormula(rows[i]) || rows[i].Left < column.Left + 10)
+            {
+                continue;
+            }
+
+            // Lo que está justo encima o debajo sin ser texto son sus límites, numeradores y demás renglones.
+            var (from, to) = (i, i);
+            while (from > 0 && IsPart(rows[from - 1], rows[from]))
+            {
+                from--;
+            }
+
+            while (to + 1 < rows.Count && IsPart(rows[to + 1], rows[to]))
+            {
+                to++;
+            }
+
+            var part = rows[from..(to + 1)];
+            var top = part.Min(r => r.Baseline - (r.Size * 1.2));
+            var bottom = part.Max(r => r.Baseline + (r.Size * 0.8));
+            top = from > 0 ? Math.Max(top, rows[from - 1].Baseline + (rows[from - 1].Block is null ? rows[from - 1].Size * 0.3 : 0)) : top;
+            bottom = to + 1 < rows.Count ? Math.Min(bottom, rows[to + 1].Baseline - (rows[to + 1].Size * (rows[to + 1].Block is null ? 0.95 : 1))) : bottom;
+            var box = new PdfBox(part.Min(r => r.Left) - 2, top, part.Max(r => r.Right) + 2, bottom);
+            if (box.Height > 4 && cut(box) is { } bytes)
+            {
+                rows.RemoveRange(from, to - from + 1);
+                rows.Insert(from, new Row(box, new FigurePiece(new Figure(box, bytes, "application/pdf"))));
+                i = from;
+            }
+        }
+
+        return rows;
+
+        static bool HasWords(Row row) => row.Block is not null || row.Words.Any(w => w.Letters.Count(l => char.IsLetter(l.Glyph.Text[0])) > 3 && !MathFont.IsMatch(w.Main.Font.Name));
+        static bool IsPart(Row row, Row other) => !HasWords(row) && Marker.Of(row) is null && Math.Abs(row.Baseline - other.Baseline) < Math.Max(row.Size, other.Size) * 1.9;
+        static bool IsFormula(Row row)
+        {
+            var letters = row.Words.SelectMany(w => w.Letters).Select(l => l.Glyph).ToList();
+            return !HasWords(row) && Marker.Of(row) is null && letters.Count > 1 && letters.Count(g => MathFont.IsMatch(g.Font.Name)) >= letters.Count * 0.3;
+        }
+    }
+
+    /// <summary>¿Sigue este renglón el párrafo?</summary>
+    private bool Continues(TextPiece text, Row row)
+    {
+        var last = text.Rows[^1];
+        var first = text.Rows[0];
+        if (Math.Abs(row.Size - last.Size) > last.Size * 0.08 || row.Baseline - last.Baseline > last.Size * ((pitch * 1.25) + 0.1) || (Marker.Of(row) is { } marker && !IsInText(marker)))
+        {
+            return false;
+        }
+
+        var bold = new TextPiece([row], text.Left, text.Right).IsBold;
+        if (bold != text.IsBold && (bold || text.Rows.Count == 1))
+        {
+            // Un título en negrita y su texto. Una frase en negrita sí pasa de un renglón que llega al borde al siguiente.
+            return text.Right - last.Right < row.Size * 2 && row.Left <= first.Left + 1;
+        }
+
+        if (new TextPiece([row], text.Left, text.Right).IsCentered && text.IsCentered)
+        {
+            return last.Right - last.Left > (text.Right - text.Left) * 0.6; // Un título de dos renglones, no dos renglones centrados.
+        }
+
+        // Un «(2)» que cae al empezar un renglón no abre una lista: el texto venía seguido desde el anterior.
+        bool IsInText(Marker marker) => text.Marker is null && marker.Number > 1 && text.Right - last.Right < row.Size && Math.Abs(row.Left - (text.Rows.Count > 1 ? last.Left : text.Left)) < 2;
+
+        // La primera palabra habría cabido en el renglón anterior: el párrafo acabó allí.
+        if (last.Right + (row.Words[0].Right - row.Words[0].Left) + (row.Size * 0.35) < text.Right - 1)
+        {
+            return false;
+        }
+
+        // Con sangría empieza otro, salvo la francesa de las listas y de la bibliografía.
+        var body = text.Rows.Count > 1 ? text.Rows[1].Left : first.Left;
+        var hanging = text.Rows.Count == 1 && (text.Marker is not null || first.Words[0].Text.StartsWith('['));
+        return hanging || row.Left < body + (row.Size * 0.6);
+    }
+
+    // ---------------------------------------------------------------- Tablas
+
+    /// <summary>La tabla que empieza en este renglón: varios seguidos con trozos que caen en las mismas columnas.</summary>
+    private static (TablePiece Piece, int End)? Table(List<Row> rows, int start)
+    {
+        if (rows[start].Block is not null || rows[start].Cells().Count < 2 || Marker.Of(rows[start]) is not null)
+        {
+            return null;
+        }
+
+        var columns = new List<(double Left, double Right)>();
+        var read = new List<IReadOnlyList<List<Row>>>();
+        var end = start;
+        for (; end < rows.Count; end++)
+        {
+            var row = rows[end];
+            if (row.Block is not null || (end > start && row.Baseline - rows[end - 1].Baseline > row.Size * 3))
+            {
+                break;
+            }
+
+            var cells = row.Cells().Select(c => (Left: c[0].Left, Right: c[^1].Right, Words: c)).ToList();
+            var grown = new List<(double Left, double Right)>(columns);
+            foreach (var cell in cells)
+            {
+                var (left, right) = (cell.Left, cell.Right);
+                for (var at = grown.FindIndex(c => c.Left < right && left < c.Right); at >= 0; at = grown.FindIndex(c => c.Left < right && left < c.Right))
+                {
+                    (left, right) = (Math.Min(left, grown[at].Left), Math.Max(right, grown[at].Right));
+                    grown.RemoveAt(at);
+                }
+
+                grown.Add((left, right));
+            }
+
+            // Un renglón que une dos columnas ya separadas es otra cosa: el texto que sigue a la tabla.
+            grown.Sort();
+            if (grown.Count < Math.Max(2, columns.Count) || (cells.Count == 1 && (end == start || cells[0].Right - cells[0].Left > (grown[^1].Right - grown[0].Left) * 0.6)))
+            {
+                break;
+            }
+
+            columns = grown;
+        }
+
+        var body = rows.Skip(start).Take(end - start).ToList();
+        while (body.Count > 0 && body[^1].Cells().Count < 2 && (body.Count < 2 || body[^1].Baseline - body[^2].Baseline > body[^1].Size * 1.6))
+        {
+            body.RemoveAt(body.Count - 1);
+        }
+
+        var full = body.Count(r => r.Cells().Count >= 2);
+        if (full < 3 && !(full == 2 && columns.Count >= 3))
+        {
+            return null;
+        }
+
+        foreach (var row in body)
+        {
+            var cells = columns.Select(_ => new List<Row>()).ToList();
+            foreach (var cell in row.Cells())
+            {
+                cells[columns.FindIndex(c => cell[0].Left < c.Right && c.Left < cell[^1].Right)].Add(new Row(cell));
+            }
+
+            // Sin primera celda y pegado al anterior, es la continuación de una celda larga.
+            if (read.Count > 0 && cells[0].Count == 0 && row.Baseline - body[body.IndexOf(row) - 1].Baseline < row.Size * 1.5)
+            {
+                foreach (var (previous, more) in read[^1].Zip(cells))
+                {
+                    previous.AddRange(more);
+                }
+            }
+            else
+            {
+                read.Add(cells);
+            }
+        }
+
+        return (new TablePiece(columns, read), start + body.Count);
+    }
+}

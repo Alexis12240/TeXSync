@@ -23,17 +23,18 @@ public static class PdfExport
     /// <param name="pages">Páginas que exportar, por su índice desde 0 y en ese orden; las que no existen se saltan. <c>null</c> = todas.</param>
     /// <returns>Número de páginas escritas.</returns>
     public static Task<int> WriteAsync(Document document, Stream output, string? title = null, IReadOnlyCollection<int>? pages = null) =>
-        WriteAsync(PrintSheet.Arrange(document, pages, 1), output, title);
+        WriteAsync(PrintSheet.Arrange(document, pages, 1), output, title, document.Kind);
 
     /// <summary>Escribe hojas ya dispuestas (<see cref="PrintSheet.Arrange(Document, IReadOnlyCollection{int}?, int)"/>) como PDF, una por página.</summary>
+    /// <param name="kind">Queda en las propiedades del PDF, para que al abrirlo se sepa qué era (ADR-0034).</param>
     /// <returns>Número de páginas del PDF.</returns>
-    public static async Task<int> WriteAsync(IReadOnlyList<PrintSheet> sheets, Stream output, string? title = null)
+    public static async Task<int> WriteAsync(IReadOnlyList<PrintSheet> sheets, Stream output, string? title = null, DocumentKind kind = DocumentKind.Article)
     {
         ArgumentNullException.ThrowIfNull(sheets);
         var metadata = new SKDocumentPdfMetadata
         {
             Title = title ?? string.Empty,
-            Creator = "TeXSync",
+            Creator = kind == DocumentKind.Presentation ? "TeXSync (presentación)" : "TeXSync",
             Producer = "TeXSync",
             Creation = DateTime.Now,
             Modified = DateTime.Now,

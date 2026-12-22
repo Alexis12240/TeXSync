@@ -9,7 +9,7 @@ Las figuras de los artículos de LaTeX son casi siempre PDF. Se conservaban, per
 
 ## Decisión
 
-1. **PDFium**, el motor de PDF de Chrome, dibuja la primera página. Se usan los binarios `bblanchon.PDFium.*` (Apache-2.0), sin JavaScript ni XFA, y se llama a diez de sus funciones desde una sola clase, `PdfPicture`. No hay envoltorio .NET de terceros.
+1. **PDFium**, el motor de PDF de Chrome, dibuja la primera página. Se usan los binarios `bblanchon.PDFium.*` (Apache-2.0), sin JavaScript ni XFA, y solo lo llama el módulo `TeXSync.Pdfium` ([ADR-0034](ADR-0034-abrir-pdf.md)). No hay envoltorio .NET de terceros.
 2. **Solo cuando hace falta.** Se referencia la biblioteca del sistema donde se compila y se carga al ver el primer PDF. Además, ninguna imagen se lee hasta que se dibuja su página.
 3. **El tamaño lo lee `TeXSync.Formats.Latex`** (`PdfPageSize`), porque un formato no depende del renderizado: sigue el árbol de páginas hasta la primera y toma su caja y su giro.
 4. **El modelo guarda el PDF original.** En LaTeX se copia tal cual. Para Word, `Pictures.WithPixels` lo acompaña de su copia en PNG (2000 píxeles de lado mayor). Si se pega en otro documento y este se guarda en LaTeX, se escribe el PDF.

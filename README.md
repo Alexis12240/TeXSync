@@ -19,6 +19,7 @@ TeXSync.slnx
 │   ├── TeXSync.Model/          # Modelo documental (AST): la única fuente de verdad. Sin dependencias.
 │   ├── TeXSync.Formats.Docx/   # Word ↔ modelo, conservando byte a byte lo que no se edita
 │   ├── TeXSync.Formats.Pptx/   # PowerPoint ↔ modelo, con la misma regla
+│   ├── TeXSync.Formats.Pdf/    # PDF → modelo: se abre y se guarda en otro formato
 │   └── TeXSync.App/            # Aplicación Avalonia
 ├── tools/TeXSync.Fidelity/     # Banco de fidelidad y generador de corpus
 ├── tests/TeXSync.Tests/        # Pruebas de ida y vuelta y de arquitectura

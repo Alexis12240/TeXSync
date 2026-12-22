@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
-    <!-- Las llamadas a GDI+ de GdiPicture.cs y a PDFium de PdfPicture.cs (LibraryImport). -->
+    <!-- Las llamadas a GDI+ de GdiPicture.cs (LibraryImport) y los píxeles de PdfPicture.cs. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
@@ -13,10 +13,8 @@
     <!-- Motor de fórmulas: disposición y dibujo de ecuaciones LaTeX (ADR-0024). -->
     <PackageReference Include="RaTeX" />
     <PackageReference Include="RaTeX.Avalonia" />
-    <!-- Figuras en PDF (ADR-0028): solo la biblioteca nativa del sistema donde se compila. -->
-    <PackageReference Include="bblanchon.PDFium.Win32" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
-    <PackageReference Include="bblanchon.PDFium.Linux" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
-    <PackageReference Include="bblanchon.PDFium.macOS" Condition="$([MSBuild]::IsOSPlatform('OSX'))" />
+    <!-- Figuras en PDF (ADR-0028). -->
+    <ProjectReference Include="..\TeXSync.Pdfium\TeXSync.Pdfium.csproj" />
     <!-- Patrones de división con guiones de hyph-utf8 (licencias en Hyphenation/LICENSES.txt). -->
     <EmbeddedResource Include="Hyphenation\*.txt" LogicalName="Hyphenation.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="TeXSync.Tests" />

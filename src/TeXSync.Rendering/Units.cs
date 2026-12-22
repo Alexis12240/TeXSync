@@ -10,6 +10,9 @@ internal static class Units
 {
     public const double DipPerInch = 96;
 
+    /// <summary>Sin ligaduras (ti, fi), como Word si no se piden; en un PDF, además, no se podrían buscar ni copiar.</summary>
+    public static readonly FontFeatureCollection NoLigatures = FontFeatureCollection.Parse("-liga, -clig");
+
     public static double Dip(Length length) => length.Inches * DipPerInch;
 
     public static double FromPoints(double points) => points * DipPerInch / 72;

@@ -3,6 +3,7 @@ using TeXSync.Formats.Docx;
 using TeXSync.Formats.Html;
 using TeXSync.Formats.Latex;
 using TeXSync.Formats.Bibliography;
+using TeXSync.Formats.Pdf;
 using TeXSync.Formats.Pptx;
 using TeXSync.Formats.Rtf;
 using TeXSync.Model;
@@ -84,13 +85,25 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
+    public void Pdf_format_depends_only_on_the_model_and_PDFium()
+    {
+        Assert.Equal(["TeXSync.Model", "TeXSync.Pdfium"], References(typeof(PdfImport).Assembly));
+    }
+
+    [Fact]
+    public void Pdfium_depends_on_no_other_TeXSync_module()
+    {
+        Assert.Empty(References(typeof(TeXSync.Pdfium.PdfFile).Assembly));
+    }
+
+    [Fact]
     public void Rendering_depends_only_on_the_model_Avalonia_and_the_formula_engine()
     {
         var references = References(typeof(DocumentView).Assembly);
 
         Assert.Contains("TeXSync.Model", references);
         Assert.All(references, name => Assert.True(
-            name is "TeXSync.Model" or "Avalonia" or "RaTeX" or "RaTeX.Avalonia" or "SkiaSharp" || name.StartsWith("Avalonia.", StringComparison.Ordinal),
+            name is "TeXSync.Model" or "TeXSync.Pdfium" or "Avalonia" or "RaTeX" or "RaTeX.Avalonia" or "SkiaSharp" || name.StartsWith("Avalonia.", StringComparison.Ordinal),
             $"TeXSync.Rendering no puede depender de {name}: dibuja solo a partir del modelo."));
     }
 

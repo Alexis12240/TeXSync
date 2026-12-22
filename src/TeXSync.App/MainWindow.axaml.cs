@@ -528,7 +528,7 @@ public sealed partial class MainWindow : Window
         try
         {
             var path = file.TryGetLocalPath();
-            if (path is not null && DocumentFile.FormatOf(path) != format)
+            if (path is not null && (DocumentFile.FormatOf(path) != format || document.Source is null))
             {
                 Convert(document, path);
                 return false;
@@ -615,12 +615,16 @@ public sealed partial class MainWindow : Window
     /// <param name="name">Nombre que se muestra; por defecto, el del archivo.</param>
     private void Show(Document document, string? path, string? name = null)
     {
-        _path = path;
         _name = name ?? Path.GetFileName(path) ?? "Documento";
         if (path is not null)
         {
             Remember(path);
         }
+
+        // De un PDF se guarda en otro archivo: aún no tiene el suyo.
+        var isReadOnly = DocumentFile.IsReadOnly(_name);
+        _path = isReadOnly ? null : path;
+        _name = isReadOnly ? Path.GetFileNameWithoutExtension(_name) : _name;
 
         Pages.Document = document;
         _saved = Pages.Document; // Con sus números de página ya puestos.
@@ -642,6 +646,10 @@ public sealed partial class MainWindow : Window
         ShowStatus();
         SyncRibbon();
         Pages.Focus();
+        if (isReadOnly)
+        {
+            Status.Text = "Texto deducido del PDF, que no cambia: revísalo y guárdalo en Word, PowerPoint o LaTeX.";
+        }
     }
 
     private void ShowStatus()

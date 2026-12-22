@@ -3,6 +3,7 @@ using System.Globalization;
 using Avalonia.Platform.Storage;
 using TeXSync.Formats.Docx;
 using TeXSync.Formats.Latex;
+using TeXSync.Formats.Pdf;
 using TeXSync.Formats.Pptx;
 using TeXSync.Model;
 using TeXSync.Rendering;
@@ -19,6 +20,9 @@ internal static class DocumentFile
     public const string Word = ".docx";
     public const string PowerPoint = ".pptx";
 
+    /// <summary>Se abre, pero no se guarda en él: se exporta.</summary>
+    private const string Pdf = ".pdf";
+
     /// <summary>Extensiones de los formatos que se guardan.</summary>
     public static IReadOnlyList<string> Extensions { get; } = [Word, Latex, PowerPoint];
 
@@ -26,15 +30,20 @@ internal static class DocumentFile
     private static readonly FilePickerFileType LatexFiles = new("Documento de LaTeX") { Patterns = ["*.tex"] };
     private static readonly FilePickerFileType PowerPointFiles = new("Presentación de PowerPoint") { Patterns = ["*.pptx"] };
 
+    private static readonly FilePickerFileType PdfFiles = new("PDF") { Patterns = ["*.pdf"] };
+
     public static IReadOnlyList<FilePickerFileType> OpenTypes { get; } =
-        [new FilePickerFileType("Documentos (Word, PowerPoint y LaTeX)") { Patterns = ["*.docx", "*.pptx", "*.tex"] }, WordFiles, PowerPointFiles, LatexFiles];
+        [new FilePickerFileType("Documentos (Word, PowerPoint, LaTeX y PDF)") { Patterns = ["*.docx", "*.pptx", "*.tex", "*.pdf"] }, WordFiles, PowerPointFiles, LatexFiles, PdfFiles];
+
+    /// <summary>¿Es de un formato que solo se abre? Al guardar hay que elegir otro archivo, para no pisar el original.</summary>
+    public static bool IsReadOnly(string name) => Path.GetExtension(name).Equals(Pdf, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Extensión del formato de un archivo. Si aún no tiene nombre o no es de los que se conocen, la de su
-    /// <paramref name="document"/>: PowerPoint si tiene diapositivas y, si no, Word.
+    /// <paramref name="document"/>: PowerPoint si es una presentación y, si no, Word.
     /// </summary>
     public static string FormatOf(string name, Document? document = null) =>
-        Extensions.FirstOrDefault(e => Path.GetExtension(name).Equals(e, StringComparison.OrdinalIgnoreCase)) ?? (document?.ArePlaced() == true ? PowerPoint : Word);
+        Extensions.FirstOrDefault(e => Path.GetExtension(name).Equals(e, StringComparison.OrdinalIgnoreCase)) ?? (document?.Kind == DocumentKind.Presentation ? PowerPoint : Word);
 
     /// <summary>Formatos para guardar, con el del documento primero.</summary>
     public static IReadOnlyList<FilePickerFileType> SaveTypes(string format) => format switch
@@ -44,7 +53,7 @@ internal static class DocumentFile
         _ => [WordFiles, LatexFiles, PowerPointFiles],
     };
 
-    public static Document Load(string path) => FormatOf(path) switch
+    public static Document Load(string path) => IsReadOnly(path) ? PdfImport.Load(path) : FormatOf(path) switch
     {
         Latex => LatexFile.Load(path),
         PowerPoint => PptxFile.Load(path),
@@ -59,7 +68,7 @@ internal static class DocumentFile
     }
 
     /// <summary>Abre una copia guardada en otra carpeta (la de recuperación); un .tex busca sus figuras en <paramref name="directory"/>.</summary>
-    public static Document Load(byte[] content, string name, string? directory) => FormatOf(name) switch
+    public static Document Load(byte[] content, string name, string? directory) => IsReadOnly(name) ? PdfImport.Load(content) : FormatOf(name) switch
     {
         Latex => LatexFile.Load(content, directory, name),
         PowerPoint => PptxFile.Load(new MemoryStream(content)),

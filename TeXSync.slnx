@@ -6,10 +6,12 @@
     <Project Path="src/TeXSync.Formats.Latex/TeXSync.Formats.Latex.csproj" />
     <Project Path="src/TeXSync.Formats.Bibliography/TeXSync.Formats.Bibliography.csproj" />
     <Project Path="src/TeXSync.Formats.OpenXml/TeXSync.Formats.OpenXml.csproj" />
+    <Project Path="src/TeXSync.Formats.Pdf/TeXSync.Formats.Pdf.csproj" />
     <Project Path="src/TeXSync.Formats.Pptx/TeXSync.Formats.Pptx.csproj" />
     <Project Path="src/TeXSync.Formats.Rtf/TeXSync.Formats.Rtf.csproj" />
     <Project Path="src/TeXSync.Spelling/TeXSync.Spelling.csproj" />
     <Project Path="src/TeXSync.Model/TeXSync.Model.csproj" />
+    <Project Path="src/TeXSync.Pdfium/TeXSync.Pdfium.csproj" />
     <Project Path="src/TeXSync.Rendering/TeXSync.Rendering.csproj" />
   </Folder>
   <Folder Name="/tests/">

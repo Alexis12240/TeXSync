@@ -176,7 +176,7 @@
                     <TextBlock Classes="label" Text="Presentación" />
                   </StackPanel>
                 </Button>
-                <Button x:Name="OpenButton" Classes="ribbon large" ToolTip.Tip="Abrir un documento de Word, PowerPoint o LaTeX (Ctrl+O)">
+                <Button x:Name="OpenButton" Classes="ribbon large" ToolTip.Tip="Abrir un documento de Word, PowerPoint, LaTeX o PDF (Ctrl+O)">
                   <StackPanel Spacing="2">
                     <TextBlock Classes="bigIcon" Text="&#xe2c8;" />
                     <TextBlock Classes="label" Text="Abrir" />

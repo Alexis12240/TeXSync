@@ -1,0 +1,66 @@
+using System.Text.RegularExpressions;
+using TeXSync.Model;
+using TeXSync.Pdfium;
+
+namespace TeXSync.Formats.Pdf;
+
+/// <summary>
+/// Abre un PDF como documento editable (ADR-0034). Un PDF guarda letras y trazos en su sitio, no párrafos ni tablas: se
+/// deducen de cómo está dispuesto. Solo se lee: al guardar, se elige otro formato.
+/// </summary>
+public static partial class PdfImport
+{
+    /// <summary>Programas de presentaciones, como firman sus PDF.</summary>
+    private static readonly string[] SlideMakers = ["beamer", "powerpoint", "impress", "keynote", "google slides", "presentaci"];
+
+    public static Document Load(string path) => Load(File.ReadAllBytes(path));
+
+    public static Document Load(byte[] bytes)
+    {
+        using var file = PdfFile.Open(bytes, out var locked)
+            ?? throw new InvalidDataException(locked ? "El PDF está protegido con contraseña." : "El PDF está dañado o no es un PDF.");
+        var pages = new List<PageContent>();
+        for (var number = 1; number <= file.PageCount; number++)
+        {
+            using var page = file.Page(number);
+            pages.Add(page is null ? new PageContent(595, 842, [], IsPicture: false) : PageReader.Read(file, number, page));
+        }
+
+        if (pages.Count == 0)
+        {
+            throw new InvalidDataException("El PDF no tiene páginas.");
+        }
+
+        // La forma de la página no dice si es una presentación (ADR-0033): lo dice el programa que lo hizo.
+        var maker = file.Info("Creator") + " " + file.Info("Producer");
+        var kind = SlideMakers.Any(m => maker.Contains(m, StringComparison.OrdinalIgnoreCase)) ? DocumentKind.Presentation : DocumentKind.Article;
+        RemoveRunningText(pages, kind);
+        return new DocumentBuilder(file, pages, kind).Build();
+    }
+
+    [GeneratedRegex(@"\d+")]
+    private static partial Regex Digits { get; }
+
+    /// <summary>
+    /// Quita encabezados, pies y números de página: se repiten en los márgenes de varias páginas y en un texto seguido
+    /// quedarían en medio de los párrafos. En una presentación, arriba está el título, que se queda.
+    /// </summary>
+    private static void RemoveRunningText(List<PageContent> pages, DocumentKind kind)
+    {
+        bool InMargin(PageContent page, Row row) => row.Block is null && (row.Baseline > page.Height * 0.88 || (kind == DocumentKind.Article && row.Baseline < page.Height * 0.1));
+        static string Shape(Row row) => Digits.Replace(row.Text, "#");
+        bool IsRepeated<T>(IGrouping<T, T> group) => group.Count() >= (pages.Count > 11 ? 3 : 2);
+        var repeated = pages.SelectMany(p => p.Rows.Where(r => InMargin(p, r)).Select(Shape).Distinct()).GroupBy(t => t).Where(IsRepeated)
+            .Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+
+        // Los logotipos de un encabezado, siempre en el mismo sitio.
+        static (double, double, double)? Place(PageContent page, Row row) =>
+            row.Block is FigurePiece && (row.Baseline < page.Height * 0.16 || row.Top > page.Height * 0.88) ? (Math.Round(row.Left / 4), Math.Round(row.Right / 4), Math.Round(row.Baseline / 4)) : null;
+        var logos = pages.SelectMany(p => p.Rows.Select(r => Place(p, r)).Where(b => b is not null).Distinct()).GroupBy(b => b).Where(IsRepeated).Select(g => g.Key).ToHashSet();
+        foreach (var page in pages)
+        {
+            page.Rows.RemoveAll(r => kind == DocumentKind.Article && Place(page, r) is { } place && logos.Contains(place));
+            page.Rows.RemoveAll(r => InMargin(page, r) && Shape(r) is var text && (text == "#" || repeated.Contains(text)));
+        }
+    }
+}

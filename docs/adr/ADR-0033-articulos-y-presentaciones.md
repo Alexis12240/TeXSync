@@ -15,6 +15,7 @@ TeXSync abre documentos de texto (Word, LaTeX) y va a abrir presentaciones (Beam
    | --- | --- |
    | `.docx` y cualquier `.tex` que no sea `beamer` (`article`, `report`, `book`, KOMA, revistas...) | Artículo |
    | `.tex` con `\documentclass{beamer}` y `.pptx` | Presentación |
+   | `.pdf` | El que diga el programa que lo hizo ([ADR-0034](ADR-0034-abrir-pdf.md)) |
 
 2. **La página no cambia el tipo, ni el tipo la página.** Tamaño, orientación y márgenes se editan igual en los dos y al guardar siguen siendo lo que eran. En Beamer se escriben con `\geometry` y `\setbeamersize`, porque la clase ya carga `geometry` y cargarlo con otras opciones no compila.
 3. **Una presentación de PowerPoint tiene sus objetos en posición fija; una de Beamer es texto seguido.** Las dos son presentaciones. La diferencia no es de tipo, sino de cómo guarda cada formato sus diapositivas ([ADR-0025](ADR-0025-formatos-office-y-latex.md)). «Presentación» en la pestaña Archivo crea una de PowerPoint.

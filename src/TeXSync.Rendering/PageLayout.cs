@@ -2198,7 +2198,7 @@ internal sealed class PageLayout
             var effects = kind is null ? format.Effects : TextEffects.None;
             var glow = kind is null ? Units.Brush(format.Glow) : null;
             GenericTextRunProperties Properties(double factor, bool space) => outline is null && effects == TextEffects.None && glow is null
-                ? new GenericTextRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline)
+                ? new GenericTextRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, fontFeatures: Units.NoLigatures)
                 : new EffectRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, outline, effects, glow);
             var smallCaps = format.SmallCaps && !format.AllCaps;
             if (smallCaps || words)
