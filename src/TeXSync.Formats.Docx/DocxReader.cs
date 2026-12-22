@@ -998,6 +998,13 @@ internal sealed class DocxReader
             return Register(image with { Wrapper = wrapper }, fragment with { Inner = range, Snapshot = image, Scope = drawingScope });
         }
 
+        // Un gráfico o un SmartArt se dibuja con lo que guardan sus partes y se escribe como estaba; se puede mover y cambiar de tamaño.
+        if (text.Length == 0 && otherKinds is ["drawing"] && drawing is { } wholeRange
+            && Drawings.ReadWhole(_source.Slice(wholeRange), drawingScope!, _package) is { } whole)
+        {
+            return Register(new PreservedInline("r:drawing", string.Empty) { Wrapper = wrapper, Shape = whole }, fragment with { Inner = wholeRange, Snapshot = whole, Scope = drawingScope });
+        }
+
         var drawn = shape is { } shapeRange && otherKinds.Count == 1 ? ReadShape(shapeRange, shapeScope!) : null;
         var preserved = Register(
             // El texto de una forma es una historia aparte (sus párrafos), no texto del párrafo que la ancla.
@@ -1557,6 +1564,10 @@ internal sealed class DocxReader
                 else if (IsWord("contextualSpacing"))
                 {
                     format = format with { ContextualSpacing = IsOn(WordAttribute("val")) };
+                }
+                else if (IsWord("framePr") && WordAttribute("dropCap") is "drop" or "margin")
+                {
+                    format = format with { DropCap = new DropCap((int)Math.Clamp(Measures.Integer(WordAttribute("lines")) ?? 1, 1, 10), WordAttribute("dropCap") == "margin") };
                 }
                 else if (IsWord("keepNext"))
                 {

@@ -69,6 +69,18 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
     /// <summary>Recorte de la imagen de <see cref="Picture"/>; <c>null</c> si se muestra entera.</summary>
     public ImageCrop? Crop { get; init; }
 
+    /// <summary>Gráfico que se dibuja en la caja; <c>null</c> si no es un gráfico.</summary>
+    public Chart? Chart { get; init; }
+
+    /// <summary>
+    /// Formas de un diagrama (SmartArt), en su sitio dentro de la caja: se ven, pero su texto no se edita aquí; el
+    /// diagrama lo conserva el formato del que viene. Vacío si no es un diagrama.
+    /// </summary>
+    public ImmutableArray<Shape> Diagram { get; init; } = [];
+
+    /// <summary>Gráfico o diagrama: se mueve y cambia de tamaño entero, pero no se agrupa ni se edita por dentro.</summary>
+    public bool IsDrawnWhole => Chart is not null || !Diagram.IsEmpty;
+
     /// <summary>Color de relleno; <c>null</c> = sin relleno. Con <see cref="Gradient"/>, su primer color.</summary>
     public string? Fill { get; init; }
 

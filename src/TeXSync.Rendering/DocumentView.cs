@@ -410,6 +410,9 @@ public sealed class DocumentView : UserControl
     public Func<string, Task<string?>>? EditEquation { get; set; }
 
     /// <summary>Pide una ecuación nueva y la inserta en el cursor.</summary>
+    /// <summary>Pone, cambia o quita (<c>null</c>) la letra capital del párrafo del cursor.</summary>
+    public void SetDropCap(DropCap? drop) => _editor?.SetDropCap(drop);
+
     /// <summary>Inserta una forma o un cuadro de texto flotante en el cursor y la deja seleccionada.</summary>
     public void InsertShape(Shape shape)
     {

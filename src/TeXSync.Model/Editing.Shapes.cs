@@ -37,6 +37,17 @@ public static partial class Editing
             Floating = Floating(TextWrap.Square),
         };
 
+    /// <summary>
+    /// Un WordArt nuevo: un cuadro sin relleno ni borde con el texto grande, en negrita y con el color de las formas,
+    /// listo para escribir encima, como Insertar › WordArt.
+    /// </summary>
+    public static Shape NewWordArt(string text) =>
+        new(Length.FromInches(4), Length.FromInches(0.9), [new Paragraph(null, [new TextRun(text, new RunFormat(Bold: true, Size: 36, Color: ShapeFill))]) { Alignment = ParagraphAlignment.Center }])
+        {
+            TextAnchor = ShapeTextAnchor.Center,
+            Floating = Floating(TextWrap.InFrontOfText),
+        };
+
     /// <summary>Inserta la forma en el cursor; devuelve el documento y la posición de después de ella.</summary>
     public static (Document Document, TextPosition Caret) InsertShape(this Document document, TextPosition at, Shape shape) =>
         document.InsertInline(at, new PreservedInline("r:drawing", string.Empty) { Shape = shape });

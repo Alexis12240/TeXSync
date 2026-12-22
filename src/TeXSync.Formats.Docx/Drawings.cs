@@ -78,6 +78,56 @@ internal static class Drawings
         }
     }
 
+    /// <summary>El <c>a:graphicData/@uri</c> de un SmartArt.</summary>
+    public const string DiagramUri = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
+
+    /// <summary>
+    /// El gráfico o el SmartArt de un <c>w:drawing</c> como una forma que se dibuja entera (<see cref="Shape.Chart"/> o
+    /// <see cref="Shape.Diagram"/>), con su tamaño y su colocación; <c>null</c> si es otra cosa o sus partes no se pueden leer.
+    /// </summary>
+    public static Shape? ReadWhole(ReadOnlySpan<char> fragment, Namespaces scope, PackageIndex package)
+    {
+        try
+        {
+            var drawing = new W.Drawing(scope.Inject(fragment));
+            OpenXmlCompositeElement? container = (OpenXmlCompositeElement?)drawing.Inline ?? drawing.Anchor;
+            var extent = container?.GetFirstChild<DW.Extent>();
+            var data = container?.GetFirstChild<A.Graphic>()?.GraphicData;
+            if (container is null || (drawing.Inline is not null && drawing.Anchor is not null) || extent?.Cx?.Value is not { } cx || extent.Cy?.Value is not { } cy
+                || data?.ChildElements.Count != 1)
+            {
+                return null;
+            }
+
+            var attributes = data.FirstChild!.GetAttributes();
+            var shape = new Shape(new Length(cx), new Length(cy), []) { Line = null, Fill = null };
+            if (data.Uri?.Value == Charts.Uri && attributes.FirstOrDefault(a => a.LocalName == "id").Value is { } id && package.Chart(id) is { } chart)
+            {
+                shape = shape with { Chart = chart };
+            }
+            else if (data.Uri?.Value == DiagramUri && attributes.FirstOrDefault(a => a.LocalName == "dm").Value is { } model && package.Diagram(model) is { IsEmpty: false } parts)
+            {
+                shape = shape with { Diagram = parts };
+            }
+            else
+            {
+                return null;
+            }
+
+            FloatingPlacement? floating = null;
+            if (drawing.Anchor is { } anchor && (floating = Placement(anchor)) is null)
+            {
+                return null;
+            }
+
+            return shape with { Floating = floating };
+        }
+        catch (Exception exception) when (exception is XmlException or InvalidOperationException or FormatException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     private static string? VectorId(A.Blip blip) =>
         blip.Descendants().FirstOrDefault(e => e.LocalName == "svgBlip")?.GetAttributes().FirstOrDefault(a => a.LocalName == "embed").Value;
 

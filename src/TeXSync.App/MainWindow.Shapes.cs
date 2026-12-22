@@ -3,7 +3,7 @@ using TeXSync.Model;
 
 namespace TeXSync.App;
 
-/// <summary>Insertar › Formas y Cuadro de texto.</summary>
+/// <summary>Insertar › Formas, Cuadro de texto, WordArt y Letra capital.</summary>
 public sealed partial class MainWindow
 {
     private static readonly (ShapeGeometry Geometry, string Name)[] ShapeChoices =
@@ -26,5 +26,16 @@ public sealed partial class MainWindow
 
         ShapesButton.Flyout = shapes;
         TextBoxButton.Click += (_, _) => Act(() => Pages.InsertShape(Editing.NewTextBox()));
+        WordArtButton.Click += (_, _) => Act(() => Pages.InsertShape(Editing.NewWordArt(Pages.SelectedText() is { Length: > 0 } selected ? selected : "Escriba aquí su texto")));
+
+        var drops = new MenuFlyout();
+        foreach (var (header, drop) in new (string, DropCap?)[] { ("Ninguna", null), ("En texto", new DropCap(3)), ("En margen", new DropCap(3, InMargin: true)) })
+        {
+            var item = new MenuItem { Header = header };
+            item.Click += (_, _) => Act(() => Pages.SetDropCap(drop));
+            drops.Items.Add(item);
+        }
+
+        DropCapButton.Flyout = drops;
     }
 }

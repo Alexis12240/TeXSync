@@ -468,6 +468,19 @@
                   <TextBlock Classes="label" Text="Cuadro de texto" />
                 </StackPanel>
               </Button>
+              <Button x:Name="WordArtButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="WordArt: un texto grande y llamativo que flota sobre la página">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="bigIcon" Text="&#xe264;" />
+                  <TextBlock Classes="label" Text="WordArt" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="DropCapButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Letra capital: la primera letra del párrafo, grande y a lo alto de varias líneas">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="bigIcon" Text="&#xe245;" />
+                  <TextBlock Classes="label" Text="Letra capital" />
+                  <TextBlock Classes="chevron" />
+                </StackPanel>
+              </Button>
             </DockPanel>
             <Rectangle Classes="separator" />
             <DockPanel Classes="group">

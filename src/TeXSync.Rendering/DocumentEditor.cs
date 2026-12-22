@@ -387,6 +387,21 @@ internal sealed partial class DocumentEditor
         return true;
     }
 
+    /// <summary>Pone, cambia o quita (<c>null</c>) la letra capital del párrafo del cursor, en el cuerpo.</summary>
+    public void SetDropCap(DropCap? drop)
+    {
+        if (_story is not null || _note is not null || Caret is not { } caret)
+        {
+            return;
+        }
+
+        var (document, after) = Document.SetDropCap(caret, drop);
+        if (!ReferenceEquals(document, Document))
+        {
+            Commit(null, document, after, null, null);
+        }
+    }
+
     /// <summary>
     /// Inserta una forma o un cuadro de texto flotante en el cursor (sustituye la selección) y la deja seleccionada,
     /// lista para moverla o cambiarle el tamaño.
@@ -1693,8 +1708,9 @@ internal sealed partial class DocumentEditor
         var page = -1;
         foreach (var selection in SelectedDrawings)
         {
+            // Un gráfico o un SmartArt no se agrupa: su dibujo depende de sus propias partes, que un grupo nuevo no llevaría.
             if (Document.ParagraphAt(selection.Paragraph).Inlines.ElementAtOrDefault(selection.Inline) is not { } drawing || !IsDrawing(drawing)
-                || Placed(selection) is not (var at, { } placed) || (page >= 0 && at != page))
+                || drawing is PreservedInline { Shape.IsDrawnWhole: true } || Placed(selection) is not (var at, { } placed) || (page >= 0 && at != page))
             {
                 return null;
             }

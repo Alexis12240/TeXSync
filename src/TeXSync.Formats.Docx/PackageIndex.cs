@@ -22,6 +22,11 @@ internal sealed class PackageIndex
     /// <summary>Recursos del documento que se está leyendo.</summary>
     private ImmutableDictionary<string, Resource>.Builder? _resources;
 
+    /// <summary>El paquete entero, para leer al pedirlas las partes que no se leen al abrirlo (los gráficos).</summary>
+    private byte[]? _package;
+
+    private readonly Dictionary<string, TeXSync.Model.Chart?> _charts = new(StringComparer.Ordinal);
+
     internal PackageIndex(string mainPart) => MainPart = mainPart;
 
     public string MainPart { get; }
@@ -80,6 +85,7 @@ internal sealed class PackageIndex
     public void AddImages(byte[] package, ZipArchive zip, ImmutableDictionary<string, Resource>.Builder resources)
     {
         _resources = resources;
+        _package = package;
         foreach (var (type, target) in _relationships.Values)
         {
             if (!type.EndsWith("/image", StringComparison.Ordinal) || resources.ContainsKey(target) || Entry(zip, target) is null)
@@ -89,6 +95,40 @@ internal sealed class PackageIndex
 
             resources[target] = new Resource(ContentType(target), () => ReadBytes(package, target));
         }
+    }
+
+    /// <summary>Datos del gráfico al que apunta una relación (<c>c:chart/@r:id</c>); <c>null</c> si no es un gráfico legible.</summary>
+    public TeXSync.Model.Chart? Chart(string relationshipId)
+    {
+        if (!_charts.TryGetValue(relationshipId, out var chart))
+        {
+            _charts[relationshipId] = chart = _package is { } package && _relationships.TryGetValue(relationshipId, out var relationship)
+                && relationship.Type.EndsWith("/chart", StringComparison.Ordinal) && ReadBytes(package, relationship.Target) is { Length: > 0 } bytes
+                ? Charts.Read(bytes, Theme)
+                : null;
+        }
+
+        return chart;
+    }
+
+    /// <summary>
+    /// Formas del dibujo de un SmartArt a partir de la relación de sus datos (<c>dgm:relIds/@r:dm</c>): los datos dicen
+    /// en <c>dsp:dataModelExt/@relId</c> qué relación de esta parte lleva al dibujo. Vacío si no lo hay.
+    /// </summary>
+    public ImmutableArray<TeXSync.Model.Shape> Diagram(string dataRelationshipId)
+    {
+        if (_package is not { } package || !_relationships.TryGetValue(dataRelationshipId, out var data)
+            || ReadBytes(package, data.Target) is not { Length: > 0 } bytes)
+        {
+            return [];
+        }
+
+        var model = System.Text.Encoding.UTF8.GetString(bytes);
+        var at = model.IndexOf("dataModelExt", StringComparison.Ordinal);
+        var match = at < 0 ? null : System.Text.RegularExpressions.Regex.Match(model[at..], "relId=\"([^\"]+)\"");
+        return match is { Success: true } && _relationships.TryGetValue(match.Groups[1].Value, out var drawing) && ReadBytes(package, drawing.Target) is { Length: > 0 } part
+            ? Shapes.Diagram(part, Theme)
+            : [];
     }
 
     public static ZipArchiveEntry? Entry(ZipArchive zip, string part) =>

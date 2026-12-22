@@ -72,6 +72,67 @@ internal static class Shapes
     /// reescriben al guardar.
     /// </param>
     /// <param name="picture">Recurso al que apunta una relación (<c>r:embed</c> de una imagen).</param>
+    /// <summary>
+    /// Las formas del dibujo que Word guarda de un SmartArt (<c>dsp:drawing</c>), en su sitio dentro del marco del
+    /// diagrama y con su texto, para mostrarlo; vacío si no se entiende. El diagrama mismo queda en el archivo.
+    /// </summary>
+    public static ImmutableArray<Shape> Diagram(byte[] part, IReadOnlyDictionary<string, string> theme)
+    {
+        XNamespace dsp = "http://schemas.microsoft.com/office/drawing/2008/diagram";
+        XElement root;
+        try
+        {
+            using var reader = XmlReader.Create(new MemoryStream(part), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+            root = XElement.Load(reader);
+        }
+        catch (XmlException)
+        {
+            return [];
+        }
+
+        var read = new Reader(theme, _ => ([], null), (_, _) => null);
+        var shapes = ImmutableArray.CreateBuilder<Shape>();
+        foreach (var sp in root.Descendants(dsp + "sp"))
+        {
+            var transform = sp.Element(dsp + "spPr")?.Element(A + "xfrm");
+            if (Emu(transform?.Element(A + "ext"), "cx") is not { } width || Emu(transform?.Element(A + "ext"), "cy") is not { } height)
+            {
+                continue;
+            }
+
+            // Se lee como un wps:wsp: las mismas propiedades con otro espacio de nombres; el texto va en a:p.
+            var body = sp.Element(dsp + "txBody");
+            var wsp = new XElement(Wps + "wsp",
+                sp.Element(dsp + "spPr") is { } properties ? new XElement(Wps + "spPr", properties.Attributes(), properties.Elements()) : null,
+                sp.Element(dsp + "style") is { } style ? new XElement(Wps + "style", style.Attributes(), style.Elements()) : null,
+                body?.Element(A + "bodyPr") is { } bodyPr ? new XElement(Wps + "bodyPr", bodyPr.Attributes(), bodyPr.Elements()) : null);
+            var shape = read.Shape(wsp, width, height);
+            var blocks = (body?.Elements(A + "p") ?? []).Select(p => (Block)new Paragraph(null, [.. p.Elements(A + "r").Select(r =>
+                new TextRun(r.Element(A + "t")?.Value ?? string.Empty, new RunFormat(
+                    Bold: (string?)r.Element(A + "rPr")?.Attribute("b") is "1" or "true",
+                    Italic: (string?)r.Element(A + "rPr")?.Attribute("i") is "1" or "true",
+                    Size: Measures.Integer((string?)r.Element(A + "rPr")?.Attribute("sz")) is { } size ? size / 100.0 : null)))])
+            {
+                Alignment = (string?)p.Element(A + "pPr")?.Attribute("algn") switch
+                {
+                    "ctr" => ParagraphAlignment.Center,
+                    "r" => ParagraphAlignment.Right,
+                    _ => null,
+                },
+            }).Where(p => p.PlainText.Length > 0).ToImmutableArray();
+            shapes.Add(shape with
+            {
+                Source = null,
+                Blocks = blocks,
+                X = Emu(transform?.Element(A + "off"), "x") ?? default,
+                Y = Emu(transform?.Element(A + "off"), "y") ?? default,
+                TextAnchor = blocks.IsEmpty ? shape.TextAnchor : ShapeTextAnchor.Center,
+            });
+        }
+
+        return shapes.ToImmutable();
+    }
+
     public static Shape? Read(
         string xml,
         IReadOnlyDictionary<string, string> theme,

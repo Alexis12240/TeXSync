@@ -340,12 +340,49 @@ internal sealed class PageLayout
         }
 
         Start();
+        (int Index, IReadOnlyList<Chunk> Chunks, DropCap Drop)? dropCap = null;
         for (var index = 0; index < _document.Blocks.Length; index++)
         {
             ReadOnlySpan<int> path = [index];
             var block = _document.Blocks[index];
             var (page, content) = (sheet.Page, Area());
             IReadOnlyList<Chunk> chunks;
+
+            // Letra capital: su párrafo no ocupa sitio propio; se dibuja al lado de las primeras líneas del siguiente.
+            if (block is Paragraph { Format.DropCap: { } drop } capital && index + 1 < _document.Blocks.Length && _document.Blocks[index + 1] is Paragraph)
+            {
+                dropCap = (index, LayoutBlock(capital, content.Width / 2), drop);
+                continue;
+            }
+
+            if (dropCap is { } letter && block is Paragraph wrapped)
+            {
+                dropCap = null;
+                var top = y + (empty ? 0 : Units.FromPoints(_document.Styles.Resolve(wrapped).SpaceBefore));
+                var line = LayoutBlock(wrapped, content.Width).FirstOrDefault(c => !c.IsGap)?.Height ?? 0;
+                var drawn = letter.Chunks.Where(c => !c.IsGap).ToList();
+                var width = drawn.SelectMany(c => c.Items).Select(i => i.Bounds.Right).DefaultIfEmpty(0).Max();
+                var height = line * letter.Drop.Lines;
+                var left = letter.Drop.InMargin ? content.X - width - (WrapDistance / 2) : content.X;
+                var at = top + (line * letter.Drop.Lines) - drawn.Sum(c => c.Height);
+                foreach (var chunk in drawn)
+                {
+                    foreach (var item in chunk.Items)
+                    {
+                        items.Add(item.Place(new Vector(left, at), [letter.Index]));
+                    }
+
+                    at += chunk.Height;
+                }
+
+                if (!letter.Drop.InMargin)
+                {
+                    // El texto la rodea como a un objeto con ajuste cuadrado: la caja descuenta la distancia que se le suma
+                    // alrededor, para que aparte justo sus líneas y deje un poco de aire a su derecha.
+                    exclusions.Add((new Rect(left - WrapDistance + 4, top + WrapDistance, width, Math.Max(height - (2 * WrapDistance) - 1, 1)), TextWrap.Square));
+                }
+            }
+
             if (block is Paragraph paragraph && (exclusions.Exists(e => e.Box.Bottom + WrapDistance > y)
                 || paragraph.Inlines.Any(i => PlacementOf(i) is { } f && Wraps(f.Wrap))))
             {
@@ -1144,6 +1181,18 @@ internal sealed class PageLayout
         {
             var bitmap = picture.Length == 0 ? null : _cache.Bitmap(_document, picture);
             items.Add(new ImagePrimitive(bitmap, frame, new Image(picture, shape.Width, shape.Height, null, shape.Crop), inline));
+        }
+
+        if (shape.Chart is { } chart)
+        {
+            items.Add(new ChartPrimitive(chart, frame));
+        }
+
+        if (!shape.Diagram.IsEmpty)
+        {
+            // Sus formas se dibujan dentro de un dibujo cerrado: su texto se ve, pero no es una historia que editar.
+            var parts = shape.Diagram.Select(p => (Primitive)Draw(p, new Rect(frame.X + Units.Dip(p.X), frame.Y + Units.Dip(p.Y), Units.Dip(p.Width), Units.Dip(p.Height)), inline));
+            items.Add(new PicturePrimitive([.. parts], frame));
         }
 
         if (!shape.Blocks.IsEmpty)

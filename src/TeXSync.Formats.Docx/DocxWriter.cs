@@ -1228,6 +1228,14 @@ internal sealed partial class DocxWriter
                 : null);
         }
 
+        if (before.Format.DropCap != after.Format.DropCap)
+        {
+            Set<W.ParagraphProperties>(properties, "framePr", after.Format.DropCap is { } drop
+                ? new XElement(Ns + "framePr", new XAttribute(Ns + "dropCap", drop.InMargin ? "margin" : "drop"), new XAttribute(Ns + "lines", drop.Lines.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                    new XAttribute(Ns + "wrap", "around"), new XAttribute(Ns + "vAnchor", "text"), new XAttribute(Ns + "hAnchor", drop.InMargin ? "page" : "text"))
+                : null);
+        }
+
         Toggle(properties, "keepNext", before.Format.KeepWithNext, after.Format.KeepWithNext);
         Toggle(properties, "keepLines", before.Format.KeepLinesTogether, after.Format.KeepLinesTogether);
         Toggle(properties, "widowControl", before.Format.WidowControl, after.Format.WidowControl);

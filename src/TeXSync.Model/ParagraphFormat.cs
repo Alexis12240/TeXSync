@@ -64,6 +64,12 @@ public sealed record ParagraphFormat(
     /// <summary>Valor de <see cref="Shading"/> que quita el sombreado del estilo (<c>w:shd w:fill="auto"</c>).</summary>
     public const string NoShading = "auto";
 
+    /// <summary>
+    /// Letra capital: el párrafo (su primera letra) se dibuja grande junto a las primeras líneas del siguiente, que lo
+    /// rodean. <c>null</c> si es un párrafo normal.
+    /// </summary>
+    public DropCap? DropCap { get; init; }
+
     /// <summary>Sin formato directo: todo sale del estilo.</summary>
     public static ParagraphFormat None { get; } = new();
 
@@ -125,6 +131,11 @@ public sealed record ParagraphFormat(
             }
             hash = Borders is { } borders ? borders.AddTo(hash.Add(1UL)) : hash.Add(0UL);
             hash = hash.Add(Shading);
+            if (DropCap is { } drop)
+            {
+                hash = hash.Add("drop").Add((ulong)drop.Lines).Add(drop.InMargin ? 1UL : 0UL);
+            }
+
             foreach (var tab in Tabs)
             {
                 hash = hash.Add((ulong)BitConverter.DoubleToInt64Bits(tab.Position)).Add(((ulong)tab.Alignment << 8) | (ulong)tab.Leader);
@@ -134,3 +145,6 @@ public sealed record ParagraphFormat(
         }
     }
 }
+
+/// <summary>Letra capital de Word: cuántas líneas del párrafo siguiente ocupa y si va en el margen en vez de dentro del texto.</summary>
+public sealed record DropCap(int Lines, bool InMargin = false);
