@@ -19,9 +19,11 @@ Hasta ahora una cita era lo que traía el archivo: en LaTeX, `\cite` con el núm
 1. ~~Modelo, estilos y citas en la página~~ (hecho).
 2. ~~Importar `.bib`, RIS y CSL-JSON; buscar por DOI en Crossref~~ (hecho).
 3. ~~Referencias › Citas y bibliografía: insertar cita (Ctrl+Alt+C), administrar fuentes, estilo y bibliografía~~ (hecho).
-4. Guardar las fuentes con el documento: en LaTeX, `\cite` y un `.bib`; en Word, sus fuentes (`b:Sources`). Hasta entonces, las citas y la bibliografía se guardan con su texto y Word conserva los campos, pero al volver a abrir no se pueden recomponer.
+4. ~~Guardar las fuentes con el documento~~ (hecho). En Word, en su lista de fuentes (`b:Sources`, una parte `customXml` con sus propiedades), con el estilo en `SelectedStyle`: Word las ve en Administrar fuentes. En LaTeX, las fuentes son las del `.bib`: al guardar, ese `.bib` se reescribe solo si cambiaron, y las entradas que siguen igual quedan letra por letra, con comentarios y `@string`. El estilo pasa a `\bibliographystyle` (`apalike`, `IEEEtran`, `vancouver`, `chicago`, `agsm`; MLA, que no tiene uno en TeX Live, usa `plainnat`). Una cita nueva se escribe `\citep[antes][p.~5]{clave}` con natbib o `\cite[p.~5]{clave}` sin él, y la bibliografía de un documento de Word pasado a LaTeX es `\bibliography{referencias}` con su `referencias.bib`.
 
 ## Consecuencias
 
+- Las citas que ya trae un `.tex` se ven como las compone LaTeX (números o autor y año): al cambiar de estilo cambia el `\bibliographystyle`, y en el editor, la bibliografía y las citas nuevas.
+- Con varios `.bib`, los cambios en las fuentes no se guardan (se avisa).
 - Las citas de un documento viejo siguen viéndose como antes hasta que se cambie de estilo o se inserte una nueva.
 - Los estilos son nuestros: no se cargan archivos CSL. Añadir un estilo es añadir un caso en `Citations`.

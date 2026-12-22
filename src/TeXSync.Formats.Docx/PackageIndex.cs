@@ -72,6 +72,10 @@ internal sealed class PackageIndex
     public string? PartOfType(string typeSuffix) =>
         _relationships.Values.FirstOrDefault(r => r.Type.EndsWith(typeSuffix, StringComparison.Ordinal)).Target;
 
+    /// <summary>Todas las partes relacionadas cuyo tipo de relación termina en <paramref name="typeSuffix"/>.</summary>
+    public IEnumerable<string> PartsOfType(string typeSuffix) =>
+        _relationships.Values.Where(r => r.Type.EndsWith(typeSuffix, StringComparison.Ordinal)).Select(r => r.Target);
+
     /// <summary>Añade las imágenes de esta parte como recursos del modelo, con los bytes leídos al pedirlos.</summary>
     public void AddImages(byte[] package, ZipArchive zip, ImmutableDictionary<string, Resource>.Builder resources)
     {

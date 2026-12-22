@@ -117,6 +117,7 @@ internal sealed class DocxReader
         }
 
         var settings = ReadSettings(zip, index);
+        var (works, citationStyle, sourcesPart) = ReadSources(zip, index);
         var styles = StyleReader.WithLists(StyleReader.Read(zip, index), NumberingReader.Read(zip, index));
         if (document.Source is DocxSource source)
         {
@@ -124,6 +125,7 @@ internal sealed class DocxReader
             source.Hyphenation = settings.Hyphenation;
             source.EvenAndOddHeaders = settings.EvenAndOddHeaders;
             source.TrackRevisions = settings.TrackRevisions;
+            (source.Works, source.CitationStyle, source.SourcesPart) = (works, citationStyle, sourcesPart);
         }
 
         document = document with { Blocks = reader.MarkContents(document.Blocks, styles) };
@@ -134,6 +136,8 @@ internal sealed class DocxReader
             EvenAndOddHeaders = settings.EvenAndOddHeaders,
             TrackRevisions = settings.TrackRevisions,
             Hyphenation = settings.Hyphenation,
+            Works = works,
+            CitationStyle = citationStyle,
         };
     }
 
@@ -346,6 +350,21 @@ internal sealed class DocxReader
     /// Ajustes de <c>settings.xml</c> que cambian el aspecto: <c>w:evenAndOddHeaders</c>, la distancia entre
     /// tabulaciones predeterminadas (<c>w:defaultTabStop</c>, en puntos) y la división con guiones.
     /// </summary>
+    /// <summary>Las fuentes de Word, en la parte de datos propios que las tiene; si no hay, ninguna.</summary>
+    private static (ImmutableArray<Work> Works, CitationStyle Style, string? Part) ReadSources(ZipArchive zip, PackageIndex index)
+    {
+        foreach (var part in index.PartsOfType("/customXml"))
+        {
+            if (PackageIndex.Entry(zip, part) is { } entry && PackageIndex.ReadText(zip, entry) is var xml && WordSources.IsSources(xml))
+            {
+                var (works, style) = WordSources.Read(xml);
+                return (works, style, part);
+            }
+        }
+
+        return ([], CitationStyle.Apa, null);
+    }
+
     private static (bool EvenAndOddHeaders, double? DefaultTabStop, Hyphenation Hyphenation, bool TrackRevisions) ReadSettings(ZipArchive zip, PackageIndex index)
     {
         var hyphenation = Hyphenation.Off;

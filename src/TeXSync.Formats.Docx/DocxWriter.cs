@@ -90,8 +90,24 @@ internal sealed partial class DocxWriter
             media.AddPart(NumberingWriter.Relationship, "numbering.xml", NumberingWriter.ContentType, Encoding.UTF8.GetBytes(NumberingWriter.Write(null, lists)));
         }
 
+        // Las fuentes: se reescribe su parte o, si no la había, se crea con sus propiedades, como hace Word.
+        var sourcesChanged = SourcesChanged(document, source);
+        var sourcesPart = sourcesChanged && source.SourcesPart is { } own && PackageIndex.Entry(input, own) is not null ? own : null;
+        NewParts? sourcesProperties = null;
+        if (sourcesChanged && sourcesPart is null && !document.Works.IsEmpty)
+        {
+            var (_, item) = media.AddPart(WordSources.Relationship, "sources.xml", "application/xml", Encoding.UTF8.GetBytes(WordSources.Write(document.Works, document.CitationStyle, null)));
+            sourcesProperties = NewParts.Read(input, item, entries);
+            sourcesProperties.AddPart(WordSources.PropertiesRelationship, "sourcesProps.xml", WordSources.PropertiesContentType, Encoding.UTF8.GetBytes(WordSources.Properties(item)));
+        }
+
         // Partes nuevas del documento y de cada encabezado o pie reescrito, con sus relaciones.
         var allMedia = new List<NewParts> { media };
+        if (sourcesProperties is not null)
+        {
+            allMedia.Add(sourcesProperties);
+        }
+
         allMedia.AddRange(written.Select(w => w.Media));
         var pending = allMedia.Where(m => !m.IsEmpty).ToList();
 
@@ -118,6 +134,10 @@ internal sealed partial class DocxWriter
             else if (entry.FullName == styles)
             {
                 WriteText(target, AddLinkStyle(PackageIndex.ReadText(input, entry)));
+            }
+            else if (entry.FullName == sourcesPart)
+            {
+                WriteText(target, WordSources.Write(document.Works, document.CitationStyle, PackageIndex.ReadText(input, entry)));
             }
             else if (entry.FullName == settings)
             {
@@ -205,8 +225,17 @@ internal sealed partial class DocxWriter
         writer.Write(text);
     }
 
+    /// <summary>Las fuentes o su estilo cambiaron: hay que escribir la parte de las fuentes.</summary>
+    private static bool SourcesChanged(Document document, DocxSource source) =>
+        !document.Works.SequenceEqual(source.Works) || (document.CitationStyle != source.CitationStyle && (!document.Works.IsEmpty || source.SourcesPart is not null));
+
     private static bool IsUntouched(Document document, DocxSource source)
     {
+        if (SourcesChanged(document, source))
+        {
+            return false;
+        }
+
         if (document.Blocks.Length != source.BlockKeys.Count || !TailUntouched(document, source) || document.Hyphenation != source.Hyphenation || document.EvenAndOddHeaders != source.EvenAndOddHeaders || document.TrackRevisions != source.TrackRevisions)
         {
             return false;

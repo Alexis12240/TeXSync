@@ -91,6 +91,90 @@ public static class BibFile
         bib.Append("\n}\n");
     }
 
+    /// <summary>
+    /// El <c>.bib</c> con las obras de ahora: las entradas que no cambiaron quedan como estaban, letra por letra, con
+    /// los comentarios y las <c>@string</c>; las cambiadas se reescriben en su sitio, las quitadas se van y las nuevas
+    /// van al final.
+    /// </summary>
+    public static string Update(string original, IEnumerable<Work> works)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(works);
+        var entries = new Dictionary<string, BibEntry>(StringComparer.Ordinal);
+        BibEntry.Read(original, entries);
+        var now = new Dictionary<string, Work>(StringComparer.Ordinal);
+        foreach (var work in works)
+        {
+            now.TryAdd(work.Key, work);
+        }
+
+        var bib = new StringBuilder(original.Length + 256);
+        var at = 0;
+        foreach (var entry in entries.Values.OrderBy(e => e.Start))
+        {
+            bib.Append(original, at, entry.Start - at);
+            at = entry.End;
+            if (!now.TryGetValue(entry.Key, out var work))
+            {
+                // Quitada: también su salto de línea.
+                at += original.AsSpan(at).StartsWith("\r\n") ? 2 : original.AsSpan(at).StartsWith("\n") ? 1 : 0;
+                continue;
+            }
+
+            if (work.Equals(entry.ToWork()))
+            {
+                bib.Append(original, entry.Start, entry.End - entry.Start);
+            }
+            else
+            {
+                var written = new StringBuilder();
+                Write(written, work);
+                bib.Append(written.ToString().TrimEnd('\n'));
+            }
+        }
+
+        bib.Append(original, at, original.Length - at);
+        foreach (var work in now.Values.Where(w => !entries.ContainsKey(w.Key)))
+        {
+            if (bib.Length > 0 && bib[^1] != '\n')
+            {
+                bib.Append('\n');
+            }
+
+            bib.Append('\n');
+            Write(bib, work);
+        }
+
+        return bib.ToString();
+    }
+
+    /// <summary>El estilo de citas que corresponde a un estilo de BibTeX (<c>\bibliographystyle</c>).</summary>
+    public static CitationStyle StyleOf(string bst)
+    {
+        ArgumentNullException.ThrowIfNull(bst);
+        var name = bst.ToLowerInvariant();
+        return name switch
+        {
+            _ when name.StartsWith("ieee", StringComparison.Ordinal) => CitationStyle.Ieee,
+            _ when name.Contains("vancouver", StringComparison.Ordinal) || name is "unsrt" or "unsrtnat" or "plain" or "plainnat" or "abbrv" or "alpha" or "splncs04" => CitationStyle.Vancouver,
+            _ when name.StartsWith("chicago", StringComparison.Ordinal) => CitationStyle.Chicago,
+            _ when name is "agsm" or "dcu" or "kluwer" or "jmr" or "jphysicsb" || name.Contains("harvard", StringComparison.Ordinal) => CitationStyle.Harvard,
+            _ when name.StartsWith("mla", StringComparison.Ordinal) => CitationStyle.Mla,
+            _ => CitationStyle.Apa,
+        };
+    }
+
+    /// <summary>El estilo de BibTeX que da cada estilo de citas, entre los que trae TeX Live.</summary>
+    public static string BstOf(CitationStyle style) => style switch
+    {
+        CitationStyle.Ieee => "IEEEtran",
+        CitationStyle.Vancouver => "vancouver",
+        CitationStyle.Chicago => "chicago",
+        CitationStyle.Harvard => "agsm",
+        CitationStyle.Mla => "plainnat",
+        _ => "apalike",
+    };
+
     /// <summary>La clase de entrada original (<c>@inbook</c>), para volver a escribirla igual.</summary>
     internal const string KindField = "@";
 

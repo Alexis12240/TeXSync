@@ -384,6 +384,13 @@ internal sealed partial class LatexWriter
                 continue;
             }
 
+            if (!_document.Works.IsEmpty && FieldCode.Parse(block.Field) is { Name: FieldCode.Bibliography } && !inTable)
+            {
+                Close(0);
+                WriteSourcesBibliography(tex, block);
+                continue;
+            }
+
             if (_bibliography.Count > 0 && block is Paragraph before && !_bibliography.ContainsKey(before) && at + 1 < blocks.Count && blocks[at + 1] is Paragraph reference && _bibliography.ContainsKey(reference))
             {
                 Close(0);

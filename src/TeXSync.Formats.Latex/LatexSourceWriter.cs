@@ -242,9 +242,14 @@ internal sealed partial class LatexSourceWriter
         foreach (var block in blocks)
         {
             var own = _source.Find<SourceBlock>(block);
+            if (own is null && block.Field == FieldCode.Bibliography && _source.HasBibliographyFiles)
+            {
+                continue; // La recompuesta con otro estilo: la escribe BibTeX, y el estilo va en \bibliographystyle.
+            }
+
             if (own is { IsGenerated: true })
             {
-                if (block.Field == FieldCode.Bibliography && !block.IsUnchanged)
+                if (block.Field == FieldCode.Bibliography && !block.IsUnchanged && _document.Works.IsEmpty)
                 {
                     _writer.Warn("la bibliografía se edita en su archivo .bib: los cambios en ella no se guardan");
                 }

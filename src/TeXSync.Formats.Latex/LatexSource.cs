@@ -42,6 +42,17 @@ internal sealed class LatexSource
     /// <summary>Órdenes de título por nivel: en <c>book</c> y <c>report</c> el primero es <c>\chapter</c>.</summary>
     public string[] HeadingCommands { get; set; } = LatexCommands.Headings;
 
+    /// <summary>El <c>.bib</c> del documento, con su ruta relativa y su texto al abrirlo; si hay varios, el primero.</summary>
+    public string? BibPath { get; set; }
+
+    public string? BibText { get; set; }
+
+    /// <summary>El documento pide su bibliografía a BibTeX (<c>\bibliography</c> o <c>\addbibresource</c>).</summary>
+    public bool HasBibliographyFiles { get; set; }
+
+    /// <summary>Cuántos <c>.bib</c> usa: con más de uno, los cambios en las fuentes no se guardan.</summary>
+    public int BibFiles { get; set; }
+
     /// <summary>Sin <c>\begin{document}</c>: es un trozo que otro archivo incluye y no tiene preámbulo.</summary>
     public bool IsFragment { get; set; }
 

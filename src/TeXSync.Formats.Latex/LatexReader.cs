@@ -106,6 +106,8 @@ internal sealed partial class LatexReader
             Headers = _source.IsFragment ? HeaderSet.Empty : ReadHeaders(start),
             Styles = Styles(),
             Resources = _resources,
+            Works = _works,
+            CitationStyle = CitationStyleOf(),
         };
         document = Resolve(document);
         _source.Original = document;

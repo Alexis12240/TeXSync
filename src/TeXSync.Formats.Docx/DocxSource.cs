@@ -50,6 +50,13 @@ internal sealed class DocxSource
     /// <summary>Control de cambios al importar (<c>w:trackRevisions</c>): si cambia, se reescribe <c>settings.xml</c>.</summary>
     public bool TrackRevisions { get; set; }
 
+    /// <summary>Las fuentes al importar (las de Referencias › Administrar fuentes) y la parte que las tiene; si cambian, se reescribe.</summary>
+    public System.Collections.Immutable.ImmutableArray<TeXSync.Model.Work> Works { get; set; } = [];
+
+    public TeXSync.Model.CitationStyle CitationStyle { get; set; }
+
+    public string? SourcesPart { get; set; }
+
     /// <summary>Claves de los bloques del cuerpo (o del encabezado o pie) en su orden original.</summary>
     public List<int> BlockKeys { get; } = [];
 

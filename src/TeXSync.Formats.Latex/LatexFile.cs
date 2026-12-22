@@ -53,7 +53,7 @@ public static class LatexFile
             return new LatexWriter(document, figureFolder).Write();
         }
 
-        var export = LatexSourceWriter.Write(document, source, figureFolder);
+        var export = WithSources(document, source, LatexSourceWriter.Write(document, source, figureFolder));
         if (source.Includes.Count == 0)
         {
             return export;
@@ -61,6 +61,54 @@ public static class LatexFile
 
         var (main, parts) = LatexIncludes.Split(export.Tex, source.Includes);
         return new LatexExport(LatexIncludes.Join(export.Tex), export.Figures, export.Warnings) { Main = main, Parts = parts };
+    }
+
+    /// <summary>
+    /// Lo que cambió de las fuentes de un <c>.tex</c> abierto: el <c>.bib</c> con las obras de ahora, como un archivo más
+    /// que se guarda junto a él, y el estilo en <c>\bibliographystyle</c>.
+    /// </summary>
+    private static LatexExport WithSources(Document document, LatexSource source, LatexExport export)
+    {
+        var original = source.Original;
+        var figures = export.Figures;
+        var warnings = export.Warnings;
+        var tex = export.Tex;
+        if (original is not null && !document.Works.SequenceEqual(original.Works))
+        {
+            if (source.BibFiles > 1)
+            {
+                warnings = warnings.Add("las fuentes vienen de varios .bib: sus cambios no se guardan");
+            }
+            else
+            {
+                var path = source.BibPath ?? LatexWriter.SourcesFile + ".bib";
+                var bib = source.BibText is { } text ? BibFile.Update(text, document.Works) : BibFile.Write(document.Works);
+                figures = figures.Add(new LatexFigure(path.Replace('\\', '/'), (source.Encoding.CodePage == Encoding.Latin1.CodePage && bib.Any(c => c > '\u00FF') ? Encoding.UTF8 : source.Encoding).GetBytes(bib)));
+                if (!source.HasBibliographyFiles && !tex.Contains("\\bibliography{", StringComparison.Ordinal))
+                {
+                    warnings = warnings.Add("las fuentes se guardaron en " + path + ": pon \\bibliography{" + LatexWriter.SourcesFile + "} donde va la bibliografía");
+                }
+            }
+        }
+
+        if (original is not null && document.CitationStyle != original.CitationStyle)
+        {
+            var at = tex.IndexOf("\\bibliographystyle{", StringComparison.Ordinal);
+            var close = at < 0 ? -1 : tex.IndexOf('}', at);
+            if (close > at && at >= 0)
+            {
+                var start = at + "\\bibliographystyle{".Length;
+                tex = string.Concat(tex.AsSpan(0, start), BibFile.BstOf(document.CitationStyle), tex.AsSpan(close));
+            }
+            else if (source.HasBibliographyFiles)
+            {
+                warnings = warnings.Add("el estilo de las citas va en \\bibliographystyle, que el documento no tiene");
+            }
+        }
+
+        return ReferenceEquals(tex, export.Tex) && figures == export.Figures && warnings == export.Warnings
+            ? export
+            : export with { Tex = tex, Main = ReferenceEquals(tex, export.Tex) ? export.Main : tex, Figures = figures, Warnings = warnings };
     }
 
     /// <summary>

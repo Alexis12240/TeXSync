@@ -210,6 +210,8 @@ internal sealed partial class LatexWriter
                 return "\\the" + HeadingCommand(level) + "{}";
             case "SEQ" when code.Argument.Length > 0 && Source is null:
                 return Counted(code);
+            case CitationRequest.FieldName when CitationRequest.Parse(run.Field) is { } request:
+                return Cite(request);
             default:
                 return null;
         }
@@ -671,5 +673,68 @@ internal sealed partial class LatexWriter
         }
 
         tex.Append("\\end{thebibliography}\n\n");
+    }
+
+    // ---------------------------------------------------------------- Citas y bibliografía de las fuentes
+
+    /// <summary>Nombre del <c>.bib</c> con las fuentes de un documento que no lo tenía.</summary>
+    internal const string SourcesFile = "referencias";
+
+    /// <summary>Ya se escribió la bibliografía de las fuentes: sus demás bloques no se escriben.</summary>
+    private bool _wroteSources;
+
+    /// <summary>
+    /// Una cita de las fuentes: con natbib, <c>\citep[véase][p.~5]{clave}</c> (o <c>\citeyearpar</c>,
+    /// <c>\citeauthor</c>); sin él, <c>\cite[p.~5]{clave}</c> con el texto de antes delante.
+    /// </summary>
+    private string Cite(CitationRequest request)
+    {
+        var natbib = Source is null || Source.Text.Contains("{natbib}", StringComparison.Ordinal);
+        if (Source is null)
+        {
+            Use("natbib", Citations.IsNumeric(_document.CitationStyle) ? "numbers" : null);
+        }
+
+        var pages = request.Pages is { Length: > 0 } p
+            ? (p.Contains('-', StringComparison.Ordinal) || p.Contains('–', StringComparison.Ordinal) || p.Contains(',', StringComparison.Ordinal) ? "pp.~" : "p.~") + PlainText(p.Replace("–", "-", StringComparison.Ordinal), heading: false).Replace("-", "--", StringComparison.Ordinal)
+            : null;
+        var post = string.Join(", ", new[] { pages, request.Suffix is { Length: > 0 } s ? PlainText(s, heading: false) : null }.Where(t => t is not null));
+        var pre = request.Prefix is { Length: > 0 } before ? PlainText(before, heading: false) : null;
+        var keys = string.Join(",", request.Keys);
+        if (!natbib)
+        {
+            return (pre is null ? string.Empty : pre + "~") + "\\cite" + (post.Length > 0 ? "[" + post + "]" : string.Empty) + "{" + keys + "}";
+        }
+
+        var command = request.NoAuthor ? "citeyearpar" : request.NoYear ? "citeauthor" : "citep";
+        var options = pre is not null ? "[" + pre + "][" + post + "]" : post.Length > 0 ? "[" + post + "]" : string.Empty;
+        return "\\" + command + options + "{" + keys + "}";
+    }
+
+    /// <summary>
+    /// La bibliografía de las fuentes del documento: la compone BibTeX con el estilo que corresponde y el <c>.bib</c> que
+    /// se guarda con él. Su título pasa a <c>\refname</c>.
+    /// </summary>
+    private void WriteSourcesBibliography(StringBuilder tex, Block block)
+    {
+        if (_wroteSources)
+        {
+            return;
+        }
+
+        _wroteSources = true;
+        if (block is Paragraph { StyleId: not Fields.BibliographyStyle } title && title.PlainText.Trim().Length > 0)
+        {
+            var name = Inlines(WithoutMarks(title.Inlines), _styles.Resolve(title), heading: true, _textWidth).Trim();
+            tex.Append("\\renewcommand{\\refname}{").Append(name).Append("}\n");
+        }
+
+        var file = Source?.BibPath is { } bib ? Path.ChangeExtension(bib, null).Replace('\\', '/') : SourcesFile;
+        tex.Append("\\bibliographystyle{").Append(BibFile.BstOf(_document.CitationStyle)).Append("}\n");
+        tex.Append("\\bibliography{").Append(file).Append("}\n\n");
+        if (Source is null)
+        {
+            _figures.Add(new LatexFigure(SourcesFile + ".bib", Encoding.UTF8.GetBytes(BibFile.Write(_document.Works))));
+        }
     }
 }

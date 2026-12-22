@@ -11,12 +11,41 @@ internal sealed partial class LatexReader
     /// <summary>Título y entradas de la bibliografía, que se ven pero se editan en su archivo.</summary>
     private readonly List<Block> _bibliography = [];
 
+    /// <summary>Las obras de los <c>.bib</c> del documento: sus fuentes.</summary>
+    private System.Collections.Immutable.ImmutableArray<Work> _works = [];
+
+    /// <summary>El estilo de las citas que dice <c>\bibliographystyle</c>.</summary>
+    private CitationStyle CitationStyleOf() => LastArgument("\\bibliographystyle", _s.Length) is { } range ? BibFile.StyleOf(_s[range].Trim()) : CitationStyle.Apa;
+
     private void FindBibliography(string? name)
     {
+        _source.HasBibliographyFiles = BibliographyFiles().IsMatch(_s);
         if (_source.Directory is not { } directory || BibliographyFiles().Matches(_s) is not { Count: > 0 } commands)
         {
             return;
         }
+
+        // Las obras de los .bib son las fuentes del documento, aunque la bibliografía ya venga compuesta.
+        var entries = new Dictionary<string, BibEntry>(StringComparer.Ordinal);
+        var files = 0;
+        foreach (var file in commands.SelectMany(m => m.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)))
+        {
+            var relative = file.EndsWith(".bib", StringComparison.OrdinalIgnoreCase) ? file : file + ".bib";
+            var path = Path.Combine(directory, relative);
+            if (File.Exists(path))
+            {
+                var bib = Decode(File.ReadAllBytes(path)).Text;
+                if (files++ == 0)
+                {
+                    (_source.BibPath, _source.BibText) = (relative, bib);
+                }
+
+                BibEntry.Read(bib, entries);
+            }
+        }
+
+        _source.BibFiles = files;
+        _works = [.. entries.Values.Select(e => e.ToWork())];
 
         string? tex = null;
         if (name is not null && Path.Combine(directory, name + ".bbl") is var composed && File.Exists(composed))
@@ -25,20 +54,7 @@ internal sealed partial class LatexReader
             tex = bbl.Contains("\\begin{thebibliography}", StringComparison.Ordinal) ? bbl : null; // biblatex guarda otra cosa.
         }
 
-        if (tex is null)
-        {
-            var entries = new Dictionary<string, BibEntry>(StringComparer.Ordinal);
-            foreach (var file in commands.SelectMany(m => m.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)))
-            {
-                var path = Path.Combine(directory, file.EndsWith(".bib", StringComparison.OrdinalIgnoreCase) ? file : file + ".bib");
-                if (File.Exists(path))
-                {
-                    BibEntry.Read(Decode(File.ReadAllBytes(path)).Text, entries);
-                }
-            }
-
-            tex = Compose(entries);
-        }
+        tex ??= Compose(entries);
 
         if (tex.Length == 0)
         {
@@ -117,6 +133,11 @@ internal sealed class BibEntry(string kind, string key)
 
     public string Key { get; } = key;
 
+    /// <summary>Dónde empieza (la <c>@</c>) y acaba (tras la llave de cierre) en su archivo.</summary>
+    public int Start { get; private set; }
+
+    public int End { get; private set; }
+
     private string? this[string field] => _fields.TryGetValue(field, out var value) && value.Length > 0 ? value : null;
 
     public string SortKey => string.Concat(Names(this["author"] ?? this["editor"] ?? this["title"] ?? Key).Select(n => n.Last + " " + n.First + " ")) + (this["year"] ?? this["date"]);
@@ -176,6 +197,7 @@ internal sealed class BibEntry(string kind, string key)
                 return;
             }
 
+            var start = at;
             var kind = bib.Substring(at + 1, open - 1).Trim().ToLowerInvariant();
             at += open + 1;
             if (kind is "comment" or "preamble" || kind.Any(c => !char.IsAsciiLetter(c)))
@@ -192,7 +214,7 @@ internal sealed class BibEntry(string kind, string key)
                     return;
                 }
 
-                entry = new BibEntry(kind, bib.Substring(at, comma).Trim());
+                entry = new BibEntry(kind, bib.Substring(at, comma).Trim()) { Start = start };
                 at += comma;
             }
 
@@ -217,6 +239,7 @@ internal sealed class BibEntry(string kind, string key)
 
             if (kind != "string")
             {
+                entry.End = Math.Min(at + 1, bib.Length);
                 entries.TryAdd(entry.Key, entry);
             }
         }
