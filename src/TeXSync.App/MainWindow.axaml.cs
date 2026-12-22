@@ -68,7 +68,7 @@ public sealed partial class MainWindow : Window
         EquationButton.Click += async (_, _) => await Pages.InsertEquationAsync();
         Pages.EditEquation = latex => new EquationDialog(latex).ShowDialog<string?>(this);
         Pages.EditChart = chart => new ChartDialog(chart).ShowDialog<Chart?>(this);
-        Pages.EditDiagramText = (texts, items) => new DiagramTextDialog(texts, items).ShowDialog<IReadOnlyList<string>?>(this);
+        Pages.EditDiagramText = (lines, items, depth) => new DiagramTextDialog(lines, items, depth).ShowDialog<IReadOnlyList<DiagramLine>?>(this);
         UndoButton.Click += (_, _) => Act(Pages.Undo);
         RedoButton.Click += (_, _) => Act(Pages.Redo);
         BoldButton.Click += (_, _) => Act(() => Pages.ToggleFormat(FormatToggle.Bold));

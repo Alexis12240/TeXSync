@@ -17,6 +17,15 @@ public static class DocxFile
     /// <param name="language">Idioma del texto (etiqueta BCP 47, por ejemplo <c>es-MX</c>).</param>
     public static Document New(PageSetup page, string language) => DocxReader.Import(BlankPackage.Create(page, language));
 
+    /// <summary>Las clases de SmartArt que se pueden insertar, con su nombre para la interfaz.</summary>
+    public static IReadOnlyList<(string Name, SmartArtKind Kind)> SmartArtKinds => SmartArtTemplates.Kinds;
+
+    /// <summary>
+    /// Un SmartArt nuevo de la clase dada, como los de Word, para insertarlo (<see cref="Editing.InsertShape"/>): al
+    /// guardarlo en Word lleva las partes de su clase; sus elementos se cambian con <see cref="Shape.WithDiagramLines"/>.
+    /// </summary>
+    public static Shape NewSmartArt(SmartArtKind kind) => SmartArtTemplates.New(kind);
+
     public static Document Load(Stream stream)
     {
         using var buffer = new MemoryStream();

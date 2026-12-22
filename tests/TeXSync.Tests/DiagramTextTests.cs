@@ -303,11 +303,18 @@ public sealed class DiagramTextTests
         Assert.Equal(["Uno", "", "Tres a", "Tres b"], editor.CurrentDiagramText);
     }
 
+    /// <summary>Un SmartArt nuevo de la clase dada con estos textos, todos de nivel 0 (los que sobran se quitan).</summary>
+    private static Shape NewSmartArt(SmartArtKind kind, string[] texts)
+    {
+        var shape = DocxFile.NewSmartArt(kind);
+        return shape.WithDiagramLines([.. texts.Select((t, i) => new DiagramLine(i < shape.DiagramOutline.Length ? i : null, 0, t))]);
+    }
+
     [Fact]
     public void A_new_smartart_is_a_list_of_blocks_that_word_can_open_and_change()
     {
         string[] texts = ["Primero", "Segundo", "Tercero"];
-        var shape = Editing.NewSmartArt(texts);
+        var shape = NewSmartArt(SmartArtKind.List, texts);
         Assert.Equal(texts, shape.DiagramText);
         Assert.True(shape.CanChangeDiagramItems);
         var editor = new DocumentEditor(DocxFile.New(PageSetup.ForRegion("MX"), "es-MX"));
@@ -333,9 +340,184 @@ public sealed class DiagramTextTests
 
         // Con más elementos que la lista de Word desde el principio, y dos en el mismo documento.
         var second = new DocumentEditor(Load(grown));
-        second.InsertShape(Editing.NewSmartArt(more));
+        second.InsertShape(NewSmartArt(SmartArtKind.List, more));
         var both = Save(second.Whole);
         Assert.Empty(SchemaErrorList(both));
         AssertConsistent(both, more, number: "1");
+    }
+
+    [Theory]
+    [InlineData(SmartArtKind.List, "layout/default")]
+    [InlineData(SmartArtKind.Process, "layout/process1")]
+    [InlineData(SmartArtKind.Cycle, "layout/cycle2")]
+    [InlineData(SmartArtKind.Hierarchy, "layout/hierarchy1")]
+    [InlineData(SmartArtKind.OrganizationChart, "layout/orgChart1")]
+    public void Every_kind_of_new_smartart_is_saved_with_its_word_parts_and_read_back(SmartArtKind kind, string layout)
+    {
+        var shape = DocxFile.NewSmartArt(kind);
+        var lines = shape.DiagramLines;
+        Assert.NotEmpty(lines);
+        Assert.All(lines, l => Assert.StartsWith("Elemento ", l.Text, StringComparison.Ordinal));
+        Assert.All(shape.Diagram.Where(s => !s.TextLocked), s => Assert.NotNull(s.Fill ?? s.Line));
+        var editor = new DocumentEditor(DocxFile.New(PageSetup.ForRegion("MX"), "es-MX"));
+        editor.InsertShape(shape);
+
+        var saved = Save(editor.Whole);
+        Assert.Empty(SchemaErrorList(saved));
+        Assert.Contains(layout, Part(saved, "word/diagrams/layout.xml"), StringComparison.Ordinal);
+        AssertTree(saved, string.Empty, lines);
+        var reloaded = Selected(Load(saved));
+        Assert.Equal(lines, reloaded.CurrentDiagramLines!.Value);
+        Assert.Equal(saved, Save(Load(saved)));
+    }
+
+    [Fact]
+    public void Items_of_a_hierarchy_are_added_removed_and_moved_between_levels()
+    {
+        var editor = new DocumentEditor(DocxFile.New(PageSetup.ForRegion("MX"), "es-MX"));
+        editor.InsertShape(DocxFile.NewSmartArt(SmartArtKind.Hierarchy));
+        var saved = Save(editor.Whole);
+        var reloaded = Selected(Load(saved));
+        Assert.Equal([0, 1, 2, 2, 1, 2], reloaded.CurrentDiagramLines!.Value.Select(l => l.Level));
+        Assert.Equal(2, reloaded.CurrentDiagramDepth);
+
+        // Fuera el cuarto; el segundo de abajo sube un nivel; uno nuevo bajo el último; otra rama nueva arriba.
+        DiagramLine[] lines =
+        [
+            new(0, 0, "Dirección"),
+            new(1, 1, "Ventas"),
+            new(2, 2, "Norte"),
+            new(4, 1, "Compras"),
+            new(5, 1, "Calidad"),
+            new(null, 2, "Laboratorio"),
+            new(null, 1, "Sistemas"),
+        ];
+        reloaded.SetDiagramLines(lines);
+        var expected = lines.Select((l, i) => new DiagramLine(i, l.Level, l.Text)).ToArray();
+        Assert.Equal(expected, reloaded.CurrentDiagramLines!.Value);
+
+        // En el dibujo del modelo, cada nivel en su fila, dentro del marco y sin taparse.
+        var diagram = OnlyDiagram(reloaded.Whole);
+        var nodes = diagram.Diagram.Where(s => s.Blocks.OfType<Paragraph>().Any()).ToList();
+        Assert.Equal(7, nodes.Count);
+        Assert.All(diagram.Diagram, s =>
+        {
+            Assert.InRange(s.X.Emu, -1, diagram.Width.Emu - s.Width.Emu + 1);
+            Assert.InRange(s.Y.Emu, -1, diagram.Height.Emu - s.Height.Emu + 1);
+        });
+        var rows = nodes.Select(s => (s.DiagramItem!.Value, s.Y.Emu)).ToDictionary(p => p.Item1, p => p.Item2);
+        Assert.True(rows[0] < rows[1] && rows[1] < rows[2] && rows[1] == rows[3] && rows[3] == rows[4] && rows[2] == rows[5]);
+
+        var changed = Save(reloaded.Whole);
+        Assert.Empty(SchemaErrorList(changed));
+        AssertTree(changed, string.Empty, expected);
+        var again = Selected(Load(changed));
+        Assert.Equal(expected, again.CurrentDiagramLines!.Value);
+        Assert.Equal(changed, Save(Load(changed)));
+    }
+
+    [Fact]
+    public void An_organization_chart_grows_new_levels_and_keeps_its_assistant_apart()
+    {
+        var shape = DocxFile.NewSmartArt(SmartArtKind.OrganizationChart);
+        Assert.Equal([0, 1, 1, 1, 1], shape.DiagramLines.Select(l => l.Level));
+        var lines = shape.DiagramLines.ToList();
+        lines.AddRange([new(null, 2, "Equipo A"), new(null, 2, "Equipo B"), new(null, 1, "Área nueva")]);
+        var changed = shape.WithDiagramLines(lines);
+        var expected = lines.Select((l, i) => new DiagramLine(i, l.Level, l.Text)).ToArray();
+        Assert.Equal(expected, changed.DiagramLines);
+
+        // El asistente sigue entre la fila de arriba y la de los demás; los nuevos van debajo de su elemento.
+        double Top(int item) => changed.Diagram.Single(s => s.DiagramItem == item && s.Blocks.OfType<Paragraph>().Any()).Y.Emu;
+        Assert.True(Top(0) < Top(1) && Top(1) < Top(2) && Top(2) == Top(7) && Top(4) < Top(5) && Top(5) == Top(6));
+        Assert.All(changed.Diagram, s => Assert.InRange(s.X.Emu, -1, changed.Width.Emu - s.Width.Emu + 1));
+
+        var editor = new DocumentEditor(DocxFile.New(PageSetup.ForRegion("MX"), "es-MX"));
+        editor.InsertShape(changed);
+        var saved = Save(editor.Whole);
+        Assert.Empty(SchemaErrorList(saved));
+        Assert.Contains("type=\"asst\"", Part(saved, "word/diagrams/data.xml"), StringComparison.Ordinal);
+        var reloaded = Selected(Load(saved));
+        Assert.Equal(expected.Select(l => (l.Level, l.Text)), reloaded.CurrentDiagramLines!.Value.Select(l => (l.Level, l.Text)));
+    }
+
+    [Fact]
+    public void A_cycle_keeps_its_arrows_around_the_circle()
+    {
+        var shape = NewSmartArt(SmartArtKind.Cycle, ["Uno", "Dos", "Tres", "Cuatro", "Cinco", "Seis", "Siete"]);
+        var nodes = shape.Diagram.Where(s => s.Blocks.OfType<Paragraph>().Any()).ToList();
+        var arrows = shape.Diagram.Where(s => !s.Blocks.OfType<Paragraph>().Any()).ToList();
+        Assert.Equal(7, nodes.Count);
+        Assert.Equal(7, arrows.Count);
+        Assert.Equal(7, arrows.Select(a => Math.Round(a.Rotation)).Distinct().Count());
+
+        // Todos a la misma distancia del centro.
+        var centers = nodes.Select(s => (X: s.X.Emu + (s.Width.Emu / 2.0), Y: s.Y.Emu + (s.Height.Emu / 2.0))).ToList();
+        var (mx, my) = (centers.Average(c => c.X), centers.Average(c => c.Y));
+        var radii = centers.Select(c => Math.Sqrt(((c.X - mx) * (c.X - mx)) + ((c.Y - my) * (c.Y - my)))).ToList();
+        Assert.True(radii.Max() - radii.Min() < radii.Average() / 20);
+
+        var editor = new DocumentEditor(DocxFile.New(PageSetup.ForRegion("MX"), "es-MX"));
+        editor.InsertShape(shape);
+        var saved = Save(editor.Whole);
+        Assert.Empty(SchemaErrorList(saved));
+        AssertTree(saved, string.Empty, [.. Enumerable.Range(0, 7).Select(i => new DiagramLine(i, 0, nodes[i].Blocks.OfType<Paragraph>().Single().PlainText))]);
+        Assert.Equal(7, System.Text.RegularExpressions.Regex.Count(Part(saved, "word/diagrams/drawing.xml"), "rightArrow"));
+    }
+
+    /// <summary>
+    /// Lo que Word necesita en los datos de un esquema: cada elemento cuelga del de encima en su orden, con su texto, su
+    /// presentación ligada a él y sus formas en el dibujo; todas las conexiones van entre puntos que existen.
+    /// </summary>
+    private static void AssertTree(byte[] saved, string number, IReadOnlyList<DiagramLine> lines)
+    {
+        System.Xml.Linq.XNamespace dgm = Dgm, dsp = Dsp, a = A;
+        var data = Xml(saved, $"word/diagrams/data{number}.xml");
+        var points = data.Descendants(dgm + "pt").ToList();
+        var byId = points.ToDictionary(p => (string)p.Attribute("modelId")!);
+        Assert.Equal(points.Count, byId.Count);
+        var cxns = data.Descendants(dgm + "cxn").ToList();
+        Assert.All(cxns, c =>
+        {
+            Assert.Contains((string)c.Attribute("srcId")!, byId.Keys);
+            Assert.Contains((string)c.Attribute("destId")!, byId.Keys);
+        });
+        var document = points.Single(p => (string?)p.Attribute("type") == "doc");
+        var links = cxns.Where(c => (string?)c.Attribute("type") is null or "parOf").ToList();
+        var outline = new List<(int Level, string Text)>();
+        void Visit(string id, int level)
+        {
+            var children = links.Where(c => (string?)c.Attribute("srcId") == id).OrderBy(c => (int)c.Attribute("srcOrd")!).ToList();
+            Assert.Equal(Enumerable.Range(0, children.Count), children.Select(c => (int)c.Attribute("srcOrd")!));
+            foreach (var c in children)
+            {
+                var point = byId[(string)c.Attribute("destId")!];
+                outline.Add((level, string.Concat(point.Descendants(a + "t").Select(t => t.Value))));
+                foreach (var name in new[] { "parTransId", "sibTransId" })
+                {
+                    Assert.Equal((string?)c.Attribute("modelId"), (string?)byId[(string)c.Attribute(name)!].Attribute("cxnId"));
+                }
+
+                Assert.Contains(cxns, p => (string?)p.Attribute("type") == "presOf" && (string?)p.Attribute("srcId") == (string?)point.Attribute("modelId"));
+                Visit((string)point.Attribute("modelId")!, level + 1);
+            }
+        }
+
+        Visit((string)document.Attribute("modelId")!, 0);
+        Assert.Equal(lines.Select(l => (l.Level, l.Text)), outline);
+        foreach (var p in points.Where(p => (string?)p.Attribute("type") == "pres"))
+        {
+            Assert.Contains((string)p.Element(dgm + "prSet")!.Attribute("presAssocID")!, byId.Keys);
+        }
+
+        // Cada punto de presentación (salvo los del documento) cuelga de otro.
+        var parented = cxns.Where(c => (string?)c.Attribute("type") == "presParOf").Select(c => (string)c.Attribute("destId")!).ToHashSet();
+        Assert.All(points.Where(p => (string?)p.Attribute("type") == "pres" && (string?)p.Element(dgm + "prSet")!.Attribute("presAssocID") != (string?)document.Attribute("modelId")),
+            p => Assert.Contains((string)p.Attribute("modelId")!, parented));
+
+        var drawing = Xml(saved, $"word/diagrams/drawing{number}.xml");
+        var shapes = drawing.Descendants(dsp + "sp").ToList();
+        Assert.All(shapes, sp => Assert.Equal("pres", (string?)byId[(string)sp.Attribute("modelId")!].Attribute("type")));
+        Assert.Equal(lines.Select(l => l.Text).Order(), shapes.Select(sp => string.Concat(sp.Descendants(a + "t").Select(t => t.Value))).Where(t => t.Length > 0).Order());
     }
 }
