@@ -101,7 +101,7 @@ internal static class Vml
             return;
         }
 
-        var (tag, geometry) = !shape.Paths.IsEmpty ? ("v:shape", $" coordsize=\"21600,21600\" path=\"{Path(shape.Paths)}\"") : shape.Geometry switch
+        var (tag, geometry) = shape.Outline() is { IsEmpty: false } outline ? ("v:shape", $" coordsize=\"21600,21600\" path=\"{Path(outline)}\"") : shape.Geometry switch
         {
             ShapeGeometry.Rectangle => ("v:rect", string.Empty),
             ShapeGeometry.RoundedRectangle => ("v:roundrect", " arcsize=\"10923f\""),

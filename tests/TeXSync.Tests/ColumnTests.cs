@@ -69,4 +69,28 @@ public sealed class ColumnTests
         // Volver a una columna quita el elemento.
         Assert.DoesNotContain("<w:cols", DocumentXml(Save(Load(two) with { Page = Load(two).Page! with { Columns = null } })), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Columns_before_a_continuous_section_break_end_at_the_same_height()
+    {
+        // Seis párrafos en dos columnas y, tras un salto continuo, un párrafo a todo el ancho.
+        var document = Article(null, [.. Enumerable.Range(1, 6).Select(i => $"Párrafo {i}: " + string.Join(' ', Enumerable.Repeat("texto de relleno", 12))), "Después"]);
+        var columns = document.Page! with { Columns = new TextColumns(2, TextColumns.DefaultSpacing) };
+        var closing = (Paragraph)document.Blocks[5];
+        document = document.ReplaceBlock(5, closing with { Section = new Section(columns, HeaderSet.Empty) }) with { LastSectionStart = SectionStart.Continuous };
+
+        var page = PageLayout.Paginate(document)[0];
+        var lines = page.Items.OfType<TextPrimitive>().ToList();
+        var after = lines.Single(l => l.Path[0] == 6);
+        var lefts = lines.Where(l => l != after).Select(l => Math.Round(l.Origin.X)).Distinct().Order().ToList();
+        Assert.Equal(2, lefts.Count);
+        var first = lines.Where(l => l != after && Math.Round(l.Origin.X) == lefts[0]).ToList();
+        var second = lines.Where(l => l != after && Math.Round(l.Origin.X) == lefts[1]).ToList();
+        Assert.Equal(first.Min(l => l.Bounds.Top), second.Min(l => l.Bounds.Top), 1);
+
+        // Las dos columnas acaban a menos de un párrafo de distancia y el texto siguiente va justo debajo de la más baja.
+        var bottom = Math.Max(first.Max(l => l.Bounds.Bottom), second.Max(l => l.Bounds.Bottom));
+        Assert.True(Math.Abs(first.Max(l => l.Bounds.Bottom) - second.Max(l => l.Bounds.Bottom)) < 80);
+        Assert.True(after.Bounds.Top >= bottom && after.Bounds.Top < bottom + 40);
+    }
 }

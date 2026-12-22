@@ -35,12 +35,23 @@ internal static class Printers
         }
     }
 
-    /// <summary>Manda el PDF a la impresora (o a la predeterminada, con <c>null</c>) tantas veces como copias. Devuelve qué se hizo.</summary>
-    public static string Send(string path, string? printer, int copies)
+    /// <summary>Si el sistema puede pedir a la impresora que imprima por las dos caras (CUPS, con <c>lp -o sides</c>).</summary>
+    public static bool CanDuplex => !OperatingSystem.IsWindows();
+
+    /// <summary>
+    /// Manda el PDF a la impresora (o a la predeterminada, con <c>null</c>) tantas veces como copias; con
+    /// <paramref name="duplex"/>, por las dos caras volteando por el borde largo. Devuelve qué se hizo.
+    /// </summary>
+    public static string Send(string path, string? printer, int copies, bool duplex = false)
     {
         if (!OperatingSystem.IsWindows())
         {
             var arguments = new List<string> { "-n", copies.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            if (duplex)
+            {
+                arguments.AddRange(["-o", "sides=two-sided-long-edge"]);
+            }
+
             if (printer is not null)
             {
                 arguments.AddRange(["-d", printer]);

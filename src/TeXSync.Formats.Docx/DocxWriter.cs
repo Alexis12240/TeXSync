@@ -407,7 +407,7 @@ internal sealed partial class DocxWriter
         var (fragment, copy) = Claim(paragraph);
         var selfClosing = WriteOpenTag(fragment, copy, "p");
         var before = fragment?.Snapshot as ParagraphSnapshot ?? ParagraphSnapshot.Empty;
-        var after = new ParagraphSnapshot(paragraph.StyleId, paragraph.Alignment, paragraph.Format, paragraph.List, paragraph.MarkRevision);
+        var after = new ParagraphSnapshot(paragraph.StyleId, paragraph.Alignment, paragraph.Format, paragraph.List, paragraph.MarkRevision) { Change = paragraph.FormatChange };
 
         // El salto de sección viaja con la marca de párrafo: si el párrafo ya no es el que lo tenía (al partirlo
         // o unirlo), se quita de su w:pPr o se copia el w:sectPr original.
@@ -453,7 +453,21 @@ internal sealed partial class DocxWriter
                 RemoveIfBare(mark);
             }
 
-            return ApplyParagraph(e, before, after);
+            var applied = ApplyParagraph(e, before, after);
+            if (!Equals(before.Change, after.Change))
+            {
+                // El formato de antes de un cambio controlado, escrito como un w:pPr nuevo dentro de w:pPrChange.
+                Set<W.ParagraphProperties>(applied, "pPrChange", after.Change is { } change
+                    ? new XElement(
+                        Ns + "pPrChange",
+                        new XAttribute(Ns + "id", NextId()),
+                        new XAttribute(Ns + "author", change.Author ?? "TeXSync"),
+                        change.Date is { } date ? new XAttribute(Ns + "date", date) : null,
+                        ApplyParagraph(new XElement(Ns + "pPr"), ParagraphSnapshot.Empty, new ParagraphSnapshot(change.StyleId, change.Alignment, change.Format, change.List)))
+                    : null);
+            }
+
+            return applied;
         }
 
         XElement MarkElement(string name, Wrapper revision) => new(

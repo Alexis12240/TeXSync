@@ -132,6 +132,19 @@ public sealed record Paragraph(string? StyleId, ImmutableArray<Inline> Inlines) 
     /// </summary>
     public Wrapper? MarkRevision { get; init; }
 
+    /// <summary>Cambio de formato de párrafo controlado: el estilo y formato de antes, quién y cuándo; <c>null</c> si no lo hay.</summary>
+    public ParagraphRevision? FormatChange { get; init; }
+
+    /// <summary>Estilo y formato propios del párrafo, para compararlos o devolverlos al rechazar un cambio.</summary>
+    public ParagraphRevision Formatting => new(StyleId, Alignment, Format, List);
+
+    /// <summary>El párrafo con el estilo y el formato de <paramref name="formatting"/>.</summary>
+    public Paragraph WithFormatting(ParagraphRevision formatting)
+    {
+        ArgumentNullException.ThrowIfNull(formatting);
+        return this with { StyleId = formatting.StyleId, Alignment = formatting.Alignment, Format = formatting.Format, List = formatting.List };
+    }
+
     public override string PlainText => string.Concat(Inlines.Select(i => i.PlainText));
 
     protected override ulong ContentFingerprint
@@ -143,6 +156,12 @@ public sealed record Paragraph(string? StyleId, ImmutableArray<Inline> Inlines) 
             if (MarkRevision is { } mark)
             {
                 hash = hash.Add("mark").Add(mark.Fingerprint);
+            }
+
+            if (FormatChange is { } change)
+            {
+                hash = hash.Add("pfc").Add(change.StyleId).Add(change.Alignment is { } was ? (ulong)was + 1 : 0).Add(change.Format.Fingerprint)
+                    .Add(change.List is { } old ? ((ulong)(uint)old.List << 8) | (uint)old.Level + 1 : 0);
             }
 
             foreach (var inline in Inlines)
@@ -317,6 +336,24 @@ public sealed record TextRun(string Text, RunFormat Format = default) : Inline
             return FormatChange is { Previous: var previous } ? previous.AddTo(hash.Add("fc")).Value : hash.Value;
         }
     }
+}
+
+/// <summary>
+/// Estilo y formato propios de un párrafo. Como cambio controlado (<see cref="Paragraph.FormatChange"/>) es el de antes:
+/// aceptarlo deja el nuevo y rechazarlo vuelve a este.
+/// </summary>
+public sealed record ParagraphRevision(string? StyleId, ParagraphAlignment? Alignment, ParagraphFormat Format, ListItem? List)
+{
+    /// <summary>Quién cambió el formato.</summary>
+    public string? Author { get; init; }
+
+    /// <summary>Cuándo, ISO 8601.</summary>
+    public string? Date { get; init; }
+
+    /// <summary>El mismo estilo y formato, sin fijarse en quién ni cuándo.</summary>
+    public bool SameAs(ParagraphRevision other) =>
+        other is not null && StyleId == other.StyleId && Alignment == other.Alignment && List == other.List
+        && Format with { Tabs = [] } == other.Format with { Tabs = [] } && Format.Tabs.SequenceEqual(other.Format.Tabs);
 }
 
 /// <summary>Cambio de formato hecho con el control de cambios activado: se acepta (se queda el nuevo) o se rechaza (vuelve este).</summary>

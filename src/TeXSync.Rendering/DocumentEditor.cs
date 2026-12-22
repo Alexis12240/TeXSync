@@ -414,6 +414,45 @@ internal sealed partial class DocumentEditor
     /// Inserta una forma o un cuadro de texto flotante en el cursor (sustituye la selección) y la deja seleccionada,
     /// lista para moverla o cambiarle el tamaño.
     /// </summary>
+    /// <summary>
+    /// Dibuja una forma arrastrando, como en Word: la caja va de <paramref name="from"/> a <paramref name="to"/> (en la
+    /// página <paramref name="page"/>) y la forma queda fija ahí en la página, anclada al párrafo de ese punto. Un clic sin
+    /// arrastrar la pone con su tamaño de siempre; una línea va de un punto al otro.
+    /// </summary>
+    public void DrawShape(int page, Point from, Point to, Shape shape)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        if (page < 0 || page >= Pages.Length)
+        {
+            return;
+        }
+
+        CloseHeaderFooter();
+        var box = new Rect(from, to).Normalize();
+        if (box.Width < 4 && box.Height < 4)
+        {
+            box = new Rect(from, new Size(Units.Dip(shape.Width), Units.Dip(shape.Height)));
+        }
+
+        static Length Inches(double dip) => Length.FromInches(dip / Units.DipPerInch);
+        var line = shape.Geometry == ShapeGeometry.Line && shape.Paths.IsEmpty;
+        var anchor = HitText(page, new Point(Pages[page].Content.X, Math.Clamp(box.Y, Pages[page].Content.Top, Pages[page].Content.Bottom - 1)));
+        if (anchor is { } at && at.Paragraph.Steps.Length == 1)
+        {
+            (Caret, Anchor, SelectedImage) = (at, null, null);
+        }
+
+        var placement = (shape.Floating ?? new FloatingPlacement(AnchorFrame.Page, null, PositionAlignment.None, AnchorFrame.Page, null, PositionAlignment.None, TextWrap.InFrontOfText))
+            with { HorizontalFrame = AnchorFrame.Page, OffsetX = Inches(box.X), AlignX = PositionAlignment.None, VerticalFrame = AnchorFrame.Page, OffsetY = Inches(box.Y), AlignY = PositionAlignment.None };
+        InsertShape(shape with
+        {
+            Width = Inches(Math.Max(box.Width, line ? 0 : 8)),
+            Height = Inches(Math.Max(box.Height, line ? 0 : 8)),
+            FlipHorizontal = line && (to.X < from.X) != (to.Y < from.Y),
+            Floating = placement,
+        });
+    }
+
     public void InsertShape(Shape shape)
     {
         if (Caret is null)
@@ -617,7 +656,8 @@ internal sealed partial class DocumentEditor
     {
         if (Caret is { } caret)
         {
-            Commit(null, change(Document, Anchor ?? caret, caret), Caret, Anchor, null);
+            var changed = change(Document, Anchor ?? caret, caret);
+            Commit(null, Tracking ? changed.MarkParagraphChanges(Document, Anchor ?? caret, caret, NewRevision(Wrapper.Formatting)) : changed, Caret, Anchor, null);
         }
     }
 

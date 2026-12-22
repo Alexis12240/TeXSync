@@ -105,4 +105,34 @@ public sealed partial class PdfExportTests
         Assert.Null(PdfExport.ParsePages("uno", 10));
         Assert.Null(PdfExport.ParsePages("12", 10));
     }
+
+    [Fact]
+    public async Task Several_pages_go_on_one_sheet_and_manual_duplex_alternates_fronts_and_backs()
+    {
+        var pages = PrintPages.Of(Sample(120));
+        Assert.True(pages.Count >= 5);
+
+        // Cuatro por hoja: cada hoja lleva cuatro páginas reducidas, en orden, y el PDF tiene una página por hoja.
+        var sheets = pages.Arrange(null, 4);
+        Assert.Equal((pages.Count + 3) / 4, sheets.Count);
+        Assert.Equal([1, 2, 3, 4], sheets[0].Numbers);
+        using var output = new MemoryStream();
+        Assert.Equal(sheets.Count, await PdfExport.WriteAsync(sheets, output, "Prueba"));
+        Assert.Equal(sheets.Count, PageObject().Count(Encoding.Latin1.GetString(output.ToArray())));
+
+        // Las páginas elegidas se respetan.
+        Assert.Equal([[2], [4]], pages.Arrange([1, 3], 1).Select(s => s.Numbers.ToArray()));
+
+        // A doble cara a mano: delante 1, 3, 5 y detrás 2, 4 (la última hoja no necesita dorso); con dos copias, la
+        // primera lleva un dorso en blanco para que la segunda no caiga detrás de su última hoja.
+        var five = pages.Arrange([0, 1, 2, 3, 4], 1);
+        var (fronts, backs) = PrintSheet.ManualDuplex(five, 1);
+        Assert.Equal([1, 3, 5], fronts.Select(s => s.Numbers[0]));
+        Assert.Equal([2, 4], backs.Select(s => s.Numbers[0]));
+        (fronts, backs) = PrintSheet.ManualDuplex(five, 2);
+        Assert.Equal(6, fronts.Count);
+        Assert.Equal(5, backs.Count);
+        Assert.Empty(backs[2].Numbers);
+        Assert.Equal(2, backs[3].Numbers[0]);
+    }
 }

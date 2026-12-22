@@ -18,6 +18,26 @@ public enum ShapeGeometry
 
     /// <summary>Línea o conector recto, de una esquina de su caja a la opuesta.</summary>
     Line,
+
+    // Las que siguen se dibujan y se escriben con su contorno de ShapeOutlines.
+    Pentagon,
+    Hexagon,
+    Octagon,
+    Parallelogram,
+    Trapezoid,
+    Plus,
+    Star4,
+    Star5,
+    Star6,
+    Heart,
+    RectangularCallout,
+    RoundedCallout,
+    OvalCallout,
+    FlowchartTerminator,
+    FlowchartDocument,
+    FlowchartPredefinedProcess,
+    FlowchartManualInput,
+    FlowchartData,
 }
 
 /// <summary>Dónde va el texto de una forma a lo alto.</summary>

@@ -112,6 +112,9 @@ internal sealed record ShapeSource(string Xml, DocxSource? Story, ulong Text);
 internal sealed record ParagraphSnapshot(string? StyleId, TeXSync.Model.ParagraphAlignment? Alignment, TeXSync.Model.ParagraphFormat Format, TeXSync.Model.ListItem? List, TeXSync.Model.Wrapper? Mark = null)
 {
     public static ParagraphSnapshot Empty { get; } = new(null, null, TeXSync.Model.ParagraphFormat.None, null);
+
+    /// <summary>Cambio de formato de párrafo controlado (<c>w:pPrChange</c>).</summary>
+    public TeXSync.Model.ParagraphRevision? Change { get; init; }
 }
 
 /// <summary>Formato de un fragmento de texto al importarlo, cuando lleva un cambio de formato controlado (<c>w:rPrChange</c>).</summary>

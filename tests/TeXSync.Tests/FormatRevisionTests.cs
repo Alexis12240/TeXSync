@@ -97,4 +97,57 @@ public sealed class FormatRevisionTests
         Assert.Contains("<w:rPr><w:i /></w:rPr><w:t>hola", written, StringComparison.Ordinal);
         Assert.Empty(SchemaErrorList(rejected));
     }
+
+    [Fact]
+    public void A_tracked_paragraph_format_change_is_marked_saved_and_resolved()
+    {
+        var editor = new DocumentEditor(Blank("uno dos")) { Author = "Ana" };
+        editor.TrackChanges = true;
+        editor.MoveToDocumentEdge(end: false, extend: false);
+        editor.SetAlignment(ParagraphAlignment.Center);
+        var paragraph = (Paragraph)editor.Document.Blocks[0];
+        Assert.Equal(ParagraphAlignment.Center, paragraph.Alignment);
+        Assert.Equal((null, (ParagraphAlignment?)null, "Ana"), (paragraph.FormatChange?.StyleId, paragraph.FormatChange?.Alignment, paragraph.FormatChange?.Author));
+        Assert.Single(editor.RevisionBars(0));
+        Assert.Equal(Wrapper.Formatting, editor.RevisionAtCaret()?.Revision.Kind);
+
+        // Un segundo cambio conserva el formato de antes del primero; volver a él quita el cambio.
+        editor.SetAlignment(ParagraphAlignment.Right);
+        Assert.Null(((Paragraph)editor.Document.Blocks[0]).FormatChange!.Alignment);
+        editor.SetAlignment(ParagraphAlignment.Left);
+        editor.SetAlignment(ParagraphAlignment.Center);
+
+        // En Word va como w:pPrChange con el w:pPr de antes, y se lee igual.
+        var package = Save(editor.Document);
+        Assert.Empty(SchemaErrorList(package));
+        Assert.Contains("<w:pPrChange", DocumentXml(package), StringComparison.Ordinal);
+        var loaded = Load(package);
+        Assert.Equal("Ana", ((Paragraph)loaded.Blocks[0]).FormatChange?.Author);
+        Assert.Equal(package, Save(loaded));
+
+        // Rechazarlo vuelve a la alineación de antes; aceptarlo la deja.
+        var rejected = loaded.ResolveAllRevisions(accept: false);
+        Assert.Equal(((ParagraphAlignment?)null, (ParagraphRevision?)null), (((Paragraph)rejected.Blocks[0]).Alignment, ((Paragraph)rejected.Blocks[0]).FormatChange));
+        Assert.DoesNotContain("pPrChange", DocumentXml(Save(rejected)), StringComparison.Ordinal);
+        var accepted = loaded.ResolveRevisions(At(0), At(7), accept: true);
+        Assert.Equal((ParagraphAlignment.Center, (ParagraphRevision?)null), (((Paragraph)accepted.Blocks[0]).Alignment, ((Paragraph)accepted.Blocks[0]).FormatChange));
+        Assert.Empty(accepted.Revisions());
+    }
+
+    [Fact]
+    public void A_word_paragraph_format_change_is_read_with_its_old_style()
+    {
+        const string Properties = "<w:pPr><w:pStyle w:val=\"Heading1\"/><w:jc w:val=\"center\"/><w:pPrChange w:id=\"3\" w:author=\"Luis\" w:date=\"2026-01-01T00:00:00Z\"><w:pPr><w:ind w:left=\"720\"/></w:pPr></w:pPrChange></w:pPr>";
+        var xml = $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {Namespaces}><w:body><w:p>{Properties}<w:r><w:t>hola</w:t></w:r></w:p><w:sectPr/></w:body></w:document>";
+        var loaded = Load(WithDocumentXml(Save(Blank(string.Empty)), xml));
+        var paragraph = (Paragraph)loaded.Blocks[0];
+        Assert.Equal(("Heading1", ParagraphAlignment.Center, "hola"), (paragraph.StyleId, paragraph.Alignment, paragraph.PlainText));
+        var change = paragraph.FormatChange!;
+        Assert.Equal(((string?)null, (ParagraphAlignment?)null, "Luis"), (change.StyleId, change.Alignment, change.Author));
+        Assert.Equal(36d, change.Format.LeftIndent);
+
+        var rejected = (Paragraph)loaded.ResolveAllRevisions(accept: false).Blocks[0];
+        Assert.Equal(((string?)null, (double?)36), (rejected.StyleId, rejected.Format.LeftIndent));
+        Assert.Empty(SchemaErrorList(Save(loaded.ResolveAllRevisions(accept: false))));
+    }
 }

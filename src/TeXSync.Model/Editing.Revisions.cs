@@ -150,6 +150,17 @@ public static partial class Editing
         document = document.Revise(from, to, inline => Resolve(inline, accept));
         if (from.Paragraph.SameContainer(to.Paragraph))
         {
+            // El formato de un párrafo se resuelve si la selección lo abarca entero, o si es el cambio del cursor.
+            for (var i = from.Paragraph.Index; i <= to.Paragraph.Index; i++)
+            {
+                var path = from.Paragraph.WithIndex(i);
+                if (document.BlockAt(path) is Paragraph { FormatChange: not null } formatted
+                    && (i > from.Paragraph.Index || from.Offset == 0) && (i < to.Paragraph.Index || to.Offset >= formatted.PlainText.Length))
+                {
+                    document = ResolveParagraphFormat(document, path, accept);
+                }
+            }
+
             // De atrás adelante: unir un párrafo no mueve los de antes.
             for (var i = to.Paragraph.Index - 1; i >= from.Paragraph.Index; i--)
             {
@@ -229,6 +240,50 @@ public static partial class Editing
         return document;
     }
 
+    /// <summary>
+    /// Marca como cambio de formato de párrafo de <paramref name="revision"/> los párrafos entre dos posiciones cuyo estilo
+    /// o formato cambió entre <paramref name="before"/> y este documento. Un párrafo que ya tenía un cambio conserva el
+    /// formato de antes del primero; si vuelve a él, deja de haber cambio.
+    /// </summary>
+    public static Document MarkParagraphChanges(this Document document, Document before, TextPosition from, TextPosition to, Wrapper revision)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(revision);
+        if (from > to)
+        {
+            (from, to) = (to, from);
+        }
+
+        if (!from.Paragraph.SameContainer(to.Paragraph))
+        {
+            return document;
+        }
+
+        for (var i = from.Paragraph.Index; i <= to.Paragraph.Index; i++)
+        {
+            var path = from.Paragraph.WithIndex(i);
+            if (document.BlockAt(path) is not Paragraph paragraph || before.BlockAt(path) is not Paragraph old || old.Formatting.SameAs(paragraph.Formatting))
+            {
+                continue;
+            }
+
+            var original = old.FormatChange ?? old.Formatting with { Author = revision.Author, Date = revision.Date };
+            var change = original.SameAs(paragraph.Formatting) ? null : original;
+            if (!Equals(change, paragraph.FormatChange))
+            {
+                document = document.ReplaceAt(path, paragraph with { FormatChange = change });
+            }
+        }
+
+        return document;
+    }
+
+    /// <summary>Acepta o rechaza el cambio de formato de un párrafo: se queda el nuevo o vuelve el de antes.</summary>
+    private static Document ResolveParagraphFormat(Document document, BlockPath path, bool accept) =>
+        document.BlockAt(path) is Paragraph { FormatChange: { } change } paragraph
+            ? document.ReplaceAt(path, accept ? paragraph with { FormatChange = null } : paragraph.WithFormatting(change) with { FormatChange = null })
+            : document;
+
     /// <summary>Acepta o rechaza todos los cambios del documento.</summary>
     public static Document ResolveAllRevisions(this Document document, bool accept)
     {
@@ -239,6 +294,11 @@ public static partial class Editing
             {
                 document = document.ReplaceAt(path, Rewrite(paragraph, 0, int.MaxValue, inline => Resolve(inline, accept)));
             }
+        }
+
+        foreach (var path in document.AllParagraphs().ToList())
+        {
+            document = ResolveParagraphFormat(document, path, accept);
         }
 
         // De atrás adelante: unir un párrafo solo mueve los que van después.
@@ -278,6 +338,11 @@ public static partial class Editing
             if (open is { } last)
             {
                 yield return (last.Revision, new TextPosition(path, last.Start), new TextPosition(path, position));
+            }
+
+            if (document.ParagraphAt(path).FormatChange is { } change)
+            {
+                yield return (new Wrapper(Wrapper.Formatting) { Author = change.Author, Date = change.Date }, new TextPosition(path, 0), new TextPosition(path, position));
             }
 
             if (document.ParagraphAt(path).MarkRevision is { } mark && NextSibling(document, path) is { } next)

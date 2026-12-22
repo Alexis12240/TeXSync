@@ -290,6 +290,88 @@ internal sealed class PageLayout
             columnTop = lowest;
         }
 
+        // Trozos colocados desde donde empiezan las columnas actuales, para equilibrarlas antes de una sección continua:
+        // sus primitivas, dónde y en qué columna quedaron, su alto y el espacio que los separa del anterior.
+        var region = new List<(int From, int To, double Top, int Column, double Height, double Gap)>();
+        var balanced = true;
+        var gap = 0d;
+        void Region()
+        {
+            region.Clear();
+            balanced = true;
+        }
+
+        // Reparte lo escrito entre las columnas para que lleguen a la misma altura, como Word antes de un salto continuo.
+        void Balance()
+        {
+            if (sections[section].Page.Columns is not { Count: > 1 } columns || !balanced || region.Count < 2)
+            {
+                return;
+            }
+
+            int[]? Pack(double limit)
+            {
+                var assigned = new int[region.Count];
+                var (col, at) = (0, 0d);
+                for (var i = 0; i < region.Count; i++)
+                {
+                    var need = (at > 0 ? region[i].Gap : 0) + region[i].Height;
+                    if (at > 0 && at + need > limit + 0.01)
+                    {
+                        if (++col >= columns.Count)
+                        {
+                            return null;
+                        }
+
+                        (at, need) = (0, region[i].Height);
+                    }
+
+                    assigned[i] = col;
+                    at += need;
+                }
+
+                return assigned;
+            }
+
+            var (low, high) = (region.Max(p => p.Height), region.Sum(p => p.Gap + p.Height));
+            for (var step = 0; step < 40 && high - low > 0.5; step++)
+            {
+                var middle = (low + high) / 2;
+                (low, high) = Pack(middle) is null ? (middle, high) : (low, middle);
+            }
+
+            if (Pack(high) is not { } layout)
+            {
+                return;
+            }
+
+            var bottom = columnTop;
+            var (current, y0) = (-1, 0d);
+            for (var i = 0; i < region.Count; i++)
+            {
+                var p = region[i];
+                if (layout[i] != current)
+                {
+                    (current, y0) = (layout[i], columnTop);
+                }
+                else
+                {
+                    y0 += p.Gap;
+                }
+
+                var by = new Vector(ColumnSpan(columns, sheet.Content.Width, current).X - ColumnSpan(columns, sheet.Content.Width, p.Column).X, y0 - p.Top);
+                for (var k = p.From; k < p.To; k++)
+                {
+                    items[k] = items[k].Offset(by);
+                }
+
+                y0 += p.Height;
+                bottom = Math.Max(bottom, y0);
+            }
+
+            lowest = bottom;
+        }
+
         // El último trozo colocado iba con este: su grupo ya se comprobó al empezar.
         var kept = false;
 
@@ -322,6 +404,7 @@ internal sealed class PageLayout
             column = 0;
             columnTop = lowest = sheet.Content.Top;
             columnPending = false;
+            Region();
             RestartNumbers(LineNumberRestart.NewPage);
             reserved = notes.Count > 0 ? Math.Min(NotesHeight(notes), sheet.Content.Height * 0.8) : 0;
         }
@@ -415,6 +498,7 @@ internal sealed class PageLayout
                 {
                     // El espacio entre párrafos no se arrastra al principio de una página.
                     y += empty || breakPending ? 0 : chunk.Height;
+                    gap = chunk.Height;
                     continue;
                 }
 
@@ -444,6 +528,8 @@ internal sealed class PageLayout
                         Start();
                     }
                 }
+
+                var (from, top) = (items.Count, y);
 
                 // Una tabla que sigue en otra página repite antes sus filas de encabezado.
                 if (empty && !chunk.Repeat.IsDefaultOrEmpty && c > 0)
@@ -490,6 +576,9 @@ internal sealed class PageLayout
                 }
 
                 y += chunk.Height;
+                region.Add((from, items.Count, top, column, y - top, gap));
+                balanced &= chunk.Floating.IsDefaultOrEmpty && !chunk.ColumnBreakAfter && called.Count == 0;
+                gap = 0;
                 lowest = Math.Max(lowest, y);
                 empty = false;
                 breakPending = chunk.BreakAfter;
@@ -500,10 +589,16 @@ internal sealed class PageLayout
             // Fin de sección: la siguiente empieza en una página nueva (par o impar si lo pide) o sigue en esta.
             if (block is Paragraph { Section: not null } && index < _document.Blocks.Length - 1)
             {
+                var next = sections[section + 1];
+                if (next.Start == SectionStart.Continuous && exclusions.Count == 0)
+                {
+                    Balance();
+                }
+
                 Separators();
                 section++;
                 RestartNumbers(LineNumberRestart.NewSection);
-                var next = sections[section];
+                Region();
                 if (next.Start == SectionStart.Continuous)
                 {
                     // La sección sigue en la misma página, debajo de lo más bajo que llegó la anterior.
@@ -1216,7 +1311,7 @@ internal sealed class PageLayout
         return new ShapePrimitive(items.ToImmutable(), frame)
         {
             Geometry = shape.Geometry,
-            Paths = shape.Paths,
+            Paths = shape.Outline(),
             Angle = shape.Rotation,
             Fill = Filling(shape),
             Outline = Units.Brush(shape.Line) is { } line ? new Pen(line, Math.Max(Units.FromPoints(shape.LineWidth), 0.75)) : null,

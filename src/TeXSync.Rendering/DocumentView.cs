@@ -414,6 +414,41 @@ public sealed class DocumentView : UserControl
     public void SetDropCap(DropCap? drop) => _editor?.SetDropCap(drop);
 
     /// <summary>Inserta una forma o un cuadro de texto flotante en el cursor y la deja seleccionada.</summary>
+    /// <summary>
+    /// Forma que se dibuja con el siguiente arrastre sobre una página (Insertar › Formas); <c>null</c> si no se dibuja.
+    /// Esc la cancela.
+    /// </summary>
+    public Shape? ShapeToDraw
+    {
+        get => _shapeToDraw;
+        set
+        {
+            _shapeToDraw = value;
+            _sketch = null;
+            Cursor = new Cursor(value is null ? StandardCursorType.Ibeam : StandardCursorType.Cross);
+            InvalidatePages();
+        }
+    }
+
+    private Shape? _shapeToDraw;
+
+    /// <summary>La forma que se está dibujando: su página, de dónde se empezó a arrastrar y por dónde va.</summary>
+    private (int Page, Point From, Point To)? _sketch;
+
+    /// <summary>Caja de la forma que se está dibujando en la página <paramref name="page"/>, o <c>null</c>.</summary>
+    internal Rect? SketchOn(int page) => _sketch is { } sketch && sketch.Page == page ? new Rect(sketch.From, sketch.To).Normalize() : null;
+
+    private void InvalidatePages()
+    {
+        foreach (var container in _pages.GetRealizedContainers())
+        {
+            if (container is ContentPresenter { Child: Avalonia.Controls.Border { Child: LayoutTransformControl { Child: PageView view } } })
+            {
+                view.InvalidateVisual();
+            }
+        }
+    }
+
     public void InsertShape(Shape shape)
     {
         _editor?.InsertShape(shape);
@@ -1041,6 +1076,9 @@ public sealed class DocumentView : UserControl
         e.Handled = true;
         switch (e.Key)
         {
+            case Key.Escape when _shapeToDraw is not null:
+                ShapeToDraw = null;
+                break;
             case Key.Escape when editor.CancelPaint():
                 break;
             case Key.Escape when editor.InHeaderFooter:
@@ -1148,6 +1186,16 @@ public sealed class DocumentView : UserControl
             return;
         }
 
+        // Insertar › Formas: el arrastre dibuja la caja de la forma.
+        if (_shapeToDraw is not null)
+        {
+            _sketch = (view.Slot.Index, point, point);
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            InvalidatePages();
+            return;
+        }
+
         // Doble clic sobre o bajo el texto entra en el encabezado o el pie; editándolos, en el cuerpo vuelve a él.
         if (e.ClickCount == 2 && _editor.DoubleClick(view.Slot.Index, point))
         {
@@ -1202,6 +1250,22 @@ public sealed class DocumentView : UserControl
             return;
         }
 
+        if (_sketch is { } sketch)
+        {
+            // Sigue en la página donde empezó, aunque el puntero salga de ella.
+            var target = _pages.GetRealizedContainers().OfType<ContentPresenter>()
+                .Select(c => c.Child is Avalonia.Controls.Border { Child: LayoutTransformControl { Child: PageView page } } ? page : null)
+                .FirstOrDefault(p => p?.Slot.Index == sketch.Page);
+            _sketch = sketch with { To = target is null ? point : e.GetPosition(target) };
+            InvalidatePages();
+            return;
+        }
+
+        if (_shapeToDraw is not null)
+        {
+            return;
+        }
+
         if (_pressed)
         {
             _editor.Drag(view.Slot.Index, point);
@@ -1233,6 +1297,15 @@ public sealed class DocumentView : UserControl
 
     private void OnRelease(object? sender, PointerReleasedEventArgs e)
     {
+        if (_sketch is { } sketch && _shapeToDraw is { } shape)
+        {
+            e.Pointer.Capture(null);
+            ShapeToDraw = null;
+            _editor?.DrawShape(sketch.Page, sketch.From, sketch.To, shape);
+            InvalidateVisual();
+            return;
+        }
+
         if (_pressed)
         {
             _pressed = false;
@@ -1461,6 +1534,12 @@ internal sealed class PageView : Control
         if (inStory)
         {
             DrawStoryBorders(context, page);
+        }
+
+        // La caja de la forma que se está dibujando.
+        if (_owner.SketchOn(Slot.Index) is { } sketch)
+        {
+            context.DrawRectangle(new ImmutableSolidColorBrush(Color.FromArgb(0x22, 0x33, 0x88, 0xFF)), new Pen(new SolidColorBrush(Color.FromRgb(0x33, 0x66, 0xCC)), 1) { DashStyle = DashStyle.Dash }, sketch);
         }
 
         if (_owner.Editor is not { } current)

@@ -21,10 +21,14 @@ public static class PdfExport
     /// <param name="title">Título de las propiedades del PDF.</param>
     /// <param name="pages">Páginas que exportar, por su índice desde 0 y en ese orden; las que no existen se saltan. <c>null</c> = todas.</param>
     /// <returns>Número de páginas escritas.</returns>
-    public static async Task<int> WriteAsync(Document document, Stream output, string? title = null, IReadOnlyCollection<int>? pages = null)
+    public static Task<int> WriteAsync(Document document, Stream output, string? title = null, IReadOnlyCollection<int>? pages = null) =>
+        WriteAsync(PrintSheet.Arrange(document, pages, 1), output, title);
+
+    /// <summary>Escribe hojas ya dispuestas (<see cref="PrintSheet.Arrange(Document, IReadOnlyCollection{int}?, int)"/>) como PDF, una por página.</summary>
+    /// <returns>Número de páginas del PDF.</returns>
+    public static async Task<int> WriteAsync(IReadOnlyList<PrintSheet> sheets, Stream output, string? title = null)
     {
-        var laidOut = PageLayout.Paginate(document);
-        var chosen = (pages ?? [.. Enumerable.Range(0, laidOut.Length)]).Where(i => i >= 0 && i < laidOut.Length).Select(i => laidOut[i]).ToList();
+        ArgumentNullException.ThrowIfNull(sheets);
         var metadata = new SKDocumentPdfMetadata
         {
             Title = title ?? string.Empty,
@@ -40,13 +44,13 @@ public static class PdfExport
 
         using (var pdf = SKDocument.CreatePdf(output, metadata))
         {
-            foreach (var page in chosen)
+            foreach (var sheet in sheets)
             {
-                var canvas = pdf.BeginPage((float)page.Size.Width * PointsPerUnit, (float)page.Size.Height * PointsPerUnit);
-                var visual = new PageVisual(page);
-                visual.Measure(page.Size);
-                visual.Arrange(new Rect(page.Size));
-                await DrawingContextHelper.RenderAsync(canvas, visual, new Rect(page.Size), new Vector(96, 96));
+                var canvas = pdf.BeginPage((float)sheet.Size.Width * PointsPerUnit, (float)sheet.Size.Height * PointsPerUnit);
+                var visual = new SheetVisual(sheet);
+                visual.Measure(sheet.Size);
+                visual.Arrange(new Rect(sheet.Size));
+                await DrawingContextHelper.RenderAsync(canvas, visual, new Rect(sheet.Size), new Vector(96, 96));
 
                 pdf.EndPage();
             }
@@ -54,7 +58,7 @@ public static class PdfExport
             pdf.Close();
         }
 
-        return chosen.Count;
+        return sheets.Count;
     }
 
     /// <summary>
@@ -88,24 +92,11 @@ public static class PdfExport
         }
     }
 
-    /// <summary>Una página como en pantalla, sin el fondo blanco (el papel ya lo es) ni nada de la edición.</summary>
-    private sealed class PageVisual(LaidOutPage page) : Control
+    /// <summary>Una hoja como en pantalla, sin el fondo blanco (el papel ya lo es) ni nada de la edición.</summary>
+    private sealed class SheetVisual(PrintSheet sheet) : Control
     {
-        protected override Size MeasureOverride(Size availableSize) => page.Size;
+        protected override Size MeasureOverride(Size availableSize) => sheet.Size;
 
-        public override void Render(DrawingContext context) => Draw(page, context);
-    }
-
-    internal static void Draw(LaidOutPage page, DrawingContext context)
-    {
-        foreach (var item in page.Decorations)
-        {
-            item.Draw(context);
-        }
-
-        foreach (var item in page.Items)
-        {
-            item.Draw(context);
-        }
+        public override void Render(DrawingContext context) => sheet.Draw(context);
     }
 }

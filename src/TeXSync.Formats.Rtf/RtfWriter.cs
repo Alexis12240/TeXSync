@@ -331,7 +331,8 @@ internal sealed class RtfWriter(Clipping clipping, Func<Resource, byte[]?>? png)
     /// <summary>Contorno, relleno, línea, flechas, márgenes y texto de una forma suelta.</summary>
     private void WriteLeaf(StringBuilder rtf, Shape shape, Action<string, object> property)
     {
-        property("shapeType", !shape.Paths.IsEmpty ? 0 : shape.Geometry switch
+        var outline = shape.Outline();
+        property("shapeType", !outline.IsEmpty ? 0 : shape.Geometry switch
         {
             ShapeGeometry.RoundedRectangle => 2,
             ShapeGeometry.Ellipse => 3,
@@ -347,7 +348,7 @@ internal sealed class RtfWriter(Clipping clipping, Func<Resource, byte[]?>? png)
         });
         property("fFlipH", shape.FlipHorizontal ? 1 : 0);
         property("fFlipV", shape.FlipVertical ? 1 : 0);
-        RtfShapes.WritePaths(shape.Paths, property);
+        RtfShapes.WritePaths(outline, property);
         var filled = true;
         if (shape.FillPicture is { } texture && Picture(texture, shape.Width, shape.Height, null) is { } blip)
         {
