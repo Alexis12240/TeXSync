@@ -16,3 +16,4 @@ TeXSync abre documentos de texto (Word, LaTeX) y va a abrir presentaciones (Beam
    | `.docx` y cualquier `.tex` que no sea `beamer` (`article`, `report`, `book`, KOMA, revistas...) | Artículo |
    | `.tex` con `\documentclass{beamer}` y `.pptx` | Presentación |
 
+2. **La página no cambia el tipo, ni el tipo la página.** Tamaño, orientación y márgenes se editan igual en los dos y al guardar siguen siendo lo que eran. En Beamer se escriben con `\geometry` y `\setbeamersize`, porque la clase ya carga `geometry` y cargarlo con otras opciones no compila.

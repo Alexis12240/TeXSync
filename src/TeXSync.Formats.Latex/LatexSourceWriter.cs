@@ -73,7 +73,8 @@ internal sealed partial class LatexSourceWriter
 
             if (!samePage)
             {
-                preamble = Section(preamble, "página", rest => LatexWriter.IsLoaded(rest, "geometry")
+                preamble = Section(preamble, "página", rest => _document.Kind == DocumentKind.Presentation ? _writer.BeamerPage()
+                    : LatexWriter.IsLoaded(rest, "geometry")
                     ? "\\geometry{" + _writer.Geometry() + "}\n"
                     : "\\usepackage[" + _writer.Geometry() + "]{geometry}\n");
             }
