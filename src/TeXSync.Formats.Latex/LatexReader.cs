@@ -45,7 +45,7 @@ internal sealed partial class LatexReader
         /// <summary>Interlineado, en veces el sencillo.</summary>
         public required double Stretch { get; set; }
 
-        public ParagraphFormat Indent { get; init; } = ParagraphFormat.None;
+        public ParagraphFormat Indent { get; set; } = ParagraphFormat.None;
 
         /// <summary>Lo último numerado al abrirlo, que vuelve a serlo al cerrarlo.</summary>
         public SourceBlock? Numbered { get; init; }
@@ -116,6 +116,13 @@ internal sealed partial class LatexReader
             Works = _works,
             CitationStyle = CitationStyleOf(),
         };
+        _source.FontCommands[_monoFont ?? LatexWriter.MonospaceFont] = "\\ttfamily";
+        _source.FontCommands[_sansFont ?? LatexWriter.SansFont] = "\\sffamily";
+        foreach (var (command, font) in _fontFamilies)
+        {
+            _source.FontCommands[font] = "\\" + command;
+        }
+
         document = Resolve(document);
         _source.Original = document;
         return document;
@@ -151,6 +158,8 @@ internal sealed partial class LatexReader
         var noIndent = false;
         var pendingItem = false;
         var itemText = string.Empty;
+        double? space = null; // El de las órdenes que preceden al siguiente párrafo.
+        var stays = false;
         var at = story.Start;
         var end = story.End;
 
@@ -169,6 +178,13 @@ internal sealed partial class LatexReader
         {
             if (inBody)
             {
+                var starts = _break is not null || _open is null;
+                if (space is { } given && !generated)
+                {
+                    node = !starts || stays ? WithSpace(node, given, starts, story.Blocks.LastOrDefault()) : node;
+                    (space, stays) = (null, false);
+                }
+
                 if (BeginBlock(story, isTitle: remote is not null))
                 {
                     (pageBreak, _break) = (false, null);
@@ -217,7 +233,7 @@ internal sealed partial class LatexReader
                 format = format with { PageBreakBefore = true };
             }
 
-            if (item is null && _parIndent != 0 && (noIndent || aligned is not null || frame.Scope is not null || _depth > 0))
+            if (item is null && _parIndent != 0 && format.FirstLineIndent is null && (noIndent || aligned is not null || frame.Scope is not null || _depth > 0))
             {
                 format = format with { FirstLineIndent = 0 };
             }
@@ -225,8 +241,10 @@ internal sealed partial class LatexReader
             return paragraph with { Alignment = aligned, Format = Stretched(format, frame), List = item };
         }
 
+        static ParagraphFormat BreakBefore(bool breaks) => breaks ? new ParagraphFormat { PageBreakBefore = true } : ParagraphFormat.None;
+
         ParagraphFormat Stretched(ParagraphFormat format, Frame frame) =>
-            Math.Abs(frame.Stretch - _normalStretch) > 0.001 ? format with { LineSpacing = SingleSpacing * frame.Stretch } : format;
+            Math.Abs(frame.Stretch - _normalStretch) > 0.001 ? format with { LineSpacing = LineSpacingOf(frame.Stretch) } : format;
 
         void Empty()
         {
@@ -263,7 +281,8 @@ internal sealed partial class LatexReader
                 {
                     List = starred ? null : name == "part" ? new ListItem(PartList, 0) : level <= _numberedLevels ? new ListItem(_headingList, level - 1) : null,
                     Unlisted = starred,
-                    Format = Stretched(pageBreak ? new ParagraphFormat { PageBreakBefore = true } : ParagraphFormat.None, frame),
+                    // Con titlesec, el título ya dice cuánto miden sus líneas.
+                    Format = _headingLooks.GetValueOrDefault(name)?.Pitch is not null ? BreakBefore(pageBreak) : Stretched(BreakBefore(pageBreak), frame),
                 };
             }
 
@@ -347,6 +366,23 @@ internal sealed partial class LatexReader
                 if (StretchOf(name, ref next, end) is { } stretch)
                 {
                     frame.Stretch = stretch;
+                    extras.Add(at..next);
+                    at = next;
+                    continue;
+                }
+
+                if (inBody && SpaceOf(name, ref next, end, out var kept) is { } added)
+                {
+                    space = (space ?? 0) + added;
+                    stays |= kept;
+                    extras.Add(at..next);
+                    at = next;
+                    continue;
+                }
+
+                if (IndentOf(name, ref next, end, frame.Indent) is { } indent)
+                {
+                    frame.Indent = indent;
                     extras.Add(at..next);
                     at = next;
                     continue;
@@ -553,6 +589,14 @@ internal sealed partial class LatexReader
                         frame.Alignment = ParagraphAlignment.Right;
                         break;
 
+                    case "justifying":
+                        frame.Alignment = ParagraphAlignment.Justify;
+                        break;
+
+                    case "nopagebreak" when story.Blocks.LastOrDefault() is { Node: Paragraph { StyleId: null } together, IsGenerated: false } above:
+                        above.Node = together with { Format = together.Format with { KeepWithNext = true } };
+                        break;
+
                     case "noindent":
                         noIndent = true;
                         break;
@@ -629,7 +673,7 @@ internal sealed partial class LatexReader
                     continue;
                 }
 
-                if (LatexCommands.Declarations.Contains(name))
+                if (IsDeclaration(name))
                 {
                     frame.Format = Declare(name, frame.Format, ref next, end);
                     extras.Add(at..next);

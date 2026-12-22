@@ -80,13 +80,14 @@ internal sealed partial class LatexWriter
     public LatexExport Write()
     {
         Survey();
+        var stretch = _stretch = Math.Round(LinePitch(Normal) / BaseLine, 3);
         var body = new StringBuilder(OpenDocument());
         WriteBlocks(body, _document.Blocks, inTable: false, _textWidth);
-        body.Append(CloseDocument());
+        body.Append(EndsWithBreak(body) ? "\\null\n\n" : string.Empty).Append(CloseDocument());
         var pageStyle = PageStyle();
 
         var tex = new StringBuilder();
-        WritePreamble(tex);
+        WritePreamble(tex, stretch);
         tex.Append(pageStyle).Append('\n');
         tex.Append("\\begin{document}\n").AppendJoin('\n', _opening).Append(_opening.Count > 0 ? "\n\n" : "\n").Append(body.ToString().TrimEnd()).Append("\n\n\\end{document}\n");
         return new LatexExport(tex.ToString(), Figures, Warnings);
@@ -188,16 +189,34 @@ internal sealed partial class LatexWriter
 
     // ---------------------------------------------------------------- Preámbulo
 
-    private void WritePreamble(StringBuilder tex)
+    private void WritePreamble(StringBuilder tex, double stretch)
     {
-        var normal = _styles.Resolve("Normal");
-        var size = normal.FontSize switch { <= 10.5 => 10, <= 11.5 => 11, _ => 12 };
+        // Los títulos y el interlineado también piden paquetes y fuentes.
+        var headings = new StringBuilder();
+        WriteHeadingStyles(headings);
+        if (headings.Length > 0)
+        {
+            Use("titlesec");
+        }
+
+        var lists = headings.Length;
+        WriteListStyles(headings);
+        if (headings.Length > lists)
+        {
+            Use("enumitem");
+        }
+
+        if (stretch != 1)
+        {
+            Use("setspace");
+        }
+
         tex.Append("% Generado por TeXSync. Compila con LuaLaTeX o XeLaTeX; pdfLaTeX también sirve con texto latino.\n");
-        tex.Append(Invariant($"\\documentclass[{size}pt{(TwoSided ? ",twoside" : string.Empty)}]{{article}}\n"));
-        tex.Append("\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n  \\usepackage{lmodern}\n\\else\n  \\usepackage{fontspec}\n\\fi\n");
+        tex.Append(Invariant($"\\documentclass[{ClassSize}pt{(TwoSided ? ",twoside" : string.Empty)}]{{article}}\n"));
+        WriteFonts(tex);
         // El idioma solo afecta a la división en sílabas y a las palabras fijas: si la instalación de TeX no lo trae,
         // el documento compila igual sin él.
-        if (Babel(normal.Language ?? _styles.DefaultParagraph.Language) is { } babel)
+        if (Babel(Normal.Language ?? _styles.DefaultParagraph.Language) is { } babel)
         {
             tex.Append("\\IfFileExists{").Append(babel.File).Append(".ldf}{\\usepackage[").Append(babel.Options).Append("]{babel}}{}\n");
         }
@@ -228,13 +247,8 @@ internal sealed partial class LatexWriter
             tex.Append('{').Append(name).Append("}\n");
         }
 
-        // Word no sangra la primera línea y separa los párrafos con espacio; LaTeX hace lo contrario.
-        if (normal.FirstLineIndent == 0)
-        {
-            tex.Append("\\setlength{\\parindent}{0pt}\n");
-            tex.Append(Invariant($"\\setlength{{\\parskip}}{{{Number(Math.Max(0, normal.SpaceAfter))}pt}}\n"));
-        }
-
+        WriteSpacing(tex, stretch);
+        tex.Append(headings);
         foreach (var definition in _definitions)
         {
             tex.Append(definition).Append('\n');
@@ -247,7 +261,7 @@ internal sealed partial class LatexWriter
     /// </summary>
     private static (string Options, string File)? Babel(string? language) => language?.Split('-', '_')[0].ToLowerInvariant() switch
     {
-        "es" => ("spanish,es-noshorthands", "spanish"),
+        "es" => ("spanish,es-noshorthands,es-lcroman", "spanish"),
         "fr" => ("french", "french"),
         "de" => ("ngerman", "ngerman"),
         "it" => ("italian", "italian"),
@@ -283,6 +297,7 @@ internal sealed partial class LatexWriter
                 if (Source is null && !inTable && SectionEndingAt(blocks[written]) is { } section)
                 {
                     Close(0);
+                    _emptyLines = 0;
                     tex.Append(NextSection(section));
                     available = _textWidth;
                 }
@@ -293,6 +308,22 @@ internal sealed partial class LatexWriter
         {
             EndSections(at);
             var block = blocks[at];
+            var spaced = Source is null && !inTable;
+            if (spaced && SkipEmpty(blocks, at))
+            {
+                continue;
+            }
+
+            if (Source is null && inTable && _lastInCell is { } lastText && !ReferenceEquals(block, lastText) && block is Paragraph { Inlines: var inside } && inside.All(i => i is TextRun { Field: null, Text: var blank } && string.IsNullOrWhiteSpace(blank)))
+            {
+                if (blocks.Skip(at).Contains(lastText, ReferenceEqualityComparer.Instance))
+                {
+                    tex.Append("\\mbox{}\n\n");
+                }
+
+                continue;
+            }
+
             if (Source is null && !inTable && IsContents(block))
             {
                 Close(0);
@@ -334,6 +365,11 @@ internal sealed partial class LatexWriter
                     Close(level);
                 }
 
+                if (spaced)
+                {
+                    Approach(tex, blocks, at, follows: open.Count == level + 1);
+                }
+
                 while (open.Count <= level)
                 {
                     var depth = open.Count;
@@ -349,7 +385,7 @@ internal sealed partial class LatexWriter
 
                 Count(definition, item.List, level);
                 var labels = numbered ? Labels(listed.Inlines) : string.Empty;
-                tex.Append("\\item{} ").Append(labels).Append(Inlines(labels.Length > 0 ? WithoutMarks(listed.Inlines) : listed.Inlines, _styles.Resolve(listed), heading: false, available - 24).Trim()).Append('\n');
+                tex.Append("\\item{} ").Append(labels).Append(Declared(listed, Inlines(labels.Length > 0 ? WithoutMarks(listed.Inlines) : listed.Inlines, spaced ? Uniform(listed) : _styles.Resolve(listed), heading: false, available - 24).Trim(), inTable)).Append('\n');
                 continue;
             }
 
@@ -361,11 +397,16 @@ internal sealed partial class LatexWriter
             switch (block)
             {
                 case Paragraph paragraph:
-                    WriteParagraph(tex, paragraph, inTable, available);
+                    WriteParagraph(tex, blocks, at, inTable, available);
                     break;
                 case Table table when !inTable && Source is null && WriteNumberedTable(tex, table):
                     break;
                 case Table table:
+                    if (spaced)
+                    {
+                        ApproachTable(tex, table);
+                    }
+
                     WriteTable(tex, table, inTable, available);
                     break;
                 case var own when SourceBlock?.Invoke(own) is { } original:
@@ -483,8 +524,9 @@ internal sealed partial class LatexWriter
         }
     }
 
-    private void WriteParagraph(StringBuilder tex, Paragraph paragraph, bool inTable, double available)
+    private void WriteParagraph(StringBuilder tex, IReadOnlyList<Block> blocks, int at, bool inTable, double available)
     {
+        var paragraph = (Paragraph)blocks[at];
         var style = _styles.Resolve(paragraph);
         if (style.Shading is not null || style.Borders.Top is { IsVisible: true } || style.Borders.Bottom is { IsVisible: true }
             || style.Borders.Left is { IsVisible: true } || style.Borders.Right is { IsVisible: true })
@@ -497,41 +539,85 @@ internal sealed partial class LatexWriter
             tex.Append(InColumns ? "\\newpage\n" : "\\clearpage\n"); // En multicols, \clearpage solo cambia de columna.
         }
 
-        var title = !inTable && style.Id is "Title" or "Subtitle";
-        var generated = !inTable && Source is null && (WriteCaption(tex, paragraph, style, available) || WriteNumberedEquation(tex, paragraph.Inlines));
+        if (!inTable && Source is null && (WriteCaption(tex, paragraph, style, available) || WriteNumberedEquation(tex, paragraph.Inlines)))
+        {
+            return;
+        }
+
         if (!inTable && HeadingOf(paragraph) is { } level)
         {
             if (paragraph.Inlines.Any(i => i.PlainText.Trim().Length > 0 || i is not (TextRun or Bookmark or PreservedInline { Shape: null })))
             {
-                WriteHeading(tex, paragraph, style, level, available);
-            }
-        }
-        else if (!generated && Inlines(paragraph.Inlines, style, title, available).Trim() is { Length: > 0 } content)
-        {
-            if (title)
-            {
-                tex.Append("\\begin{center}\n{").Append(style.Id == "Title" ? "\\LARGE " : "\\Large ").Append(content).Append("\\par}\n\\end{center}\n\n");
-            }
-            else
-            {
-                var environment = (paragraph.Alignment ?? style.Alignment) switch
+                if (Source is null)
                 {
-                    ParagraphAlignment.Center => "center",
-                    ParagraphAlignment.Right => "flushright",
-                    _ => null,
-                };
-                if (inTable && environment is not null)
-                {
-                    // Los entornos separan el párrafo con espacio, que en una celda o un encabezado se nota.
-                    tex.Append(environment == "center" ? "{\\centering{} " : "{\\raggedleft{} ").Append(content).Append("\\endgraf}\n\n");
-                    return;
+                    Approach(tex, blocks, at);
                 }
 
-                tex.Append(environment is null ? string.Empty : "\\begin{" + environment + "}\n").Append(content)
-                    .Append(environment is null ? "\n\n" : "\n\\end{" + environment + "}\n\n");
+                WriteHeading(tex, paragraph, style, level, available);
             }
+
+            return;
         }
+
+        if (Source is null)
+        {
+            if (Inlines(paragraph.Inlines, Uniform(paragraph), heading: false, available).Trim() is { Length: > 0 } text)
+            {
+                if (!inTable)
+                {
+                    Approach(tex, blocks, at);
+                }
+
+                if (!inTable && text.StartsWith("\\newpage", StringComparison.Ordinal) && EndsWithBreak(tex))
+                {
+                    tex.Append("\\null\n"); // Dos saltos seguidos dejan una página en blanco; en LaTeX, solo si tiene algo.
+                }
+
+                var free = !inTable && Normal.FirstLineIndent > 0 && style.FirstLineIndent == 0 && AlignmentOf(paragraph) == Normal.Alignment;
+                tex.Append(free ? "\\noindent " : string.Empty).Append(Declared(paragraph, text, inTable)).Append("\n\n");
+                tex.Append(!inTable && style.KeepWithNext ? "\\nopagebreak\n" : string.Empty);
+            }
+
+            return;
+        }
+
+        var title = !inTable && style.Id is "Title" or "Subtitle";
+        if (Inlines(paragraph.Inlines, style, title, available).Trim() is not { Length: > 0 } content)
+        {
+            return;
+        }
+
+        if (title)
+        {
+            tex.Append("\\begin{center}\n{").Append(style.Id == "Title" ? "\\LARGE " : "\\Large ").Append(content).Append("\\par}\n\\end{center}\n\n");
+            return;
+        }
+
+        var environment = (paragraph.Alignment ?? style.Alignment) switch
+        {
+            ParagraphAlignment.Center => "center",
+            ParagraphAlignment.Right => "flushright",
+            _ => null,
+        };
+        if (inTable && environment is not null)
+        {
+            // Los entornos separan el párrafo con espacio, que en una celda o un encabezado se nota.
+            tex.Append(environment == "center" ? "{\\centering{} " : "{\\raggedleft{} ").Append(content).Append("\\endgraf}\n\n");
+            return;
+        }
+
+        var (space, declarations) = inTable ? (string.Empty, string.Empty) : OwnSpacing(paragraph.Format);
+        tex.Append(space).Append(environment is null ? string.Empty : "\\begin{" + environment + "}\n")
+            .Append(declarations.Length > 0 ? "{" + declarations + " " + content + "\\par}" : content)
+            .Append(environment is null ? "\n\n" : "\n\\end{" + environment + "}\n\n");
     }
+
+    private static bool EndsWithBreak(StringBuilder tex) => tex.ToString(Math.Max(0, tex.Length - 16), Math.Min(16, tex.Length)).TrimEnd().EndsWith("\\newpage", StringComparison.Ordinal);
+
+    /// <summary>El texto de un párrafo dentro de lo que lo distingue del texto corriente, si algo lo distingue.</summary>
+    private string Declared(Paragraph paragraph, string content, bool inTable) =>
+        Source is null && content.Length > 0 && Declarations(paragraph, Uniform(paragraph), inTable) is { Length: > 0 } declarations
+            ? "{" + declarations + " " + content + (inTable ? "\\endgraf}" : "\\par}") : content;
 
     // ---------------------------------------------------------------- Tablas
 
@@ -556,10 +642,20 @@ internal sealed partial class LatexWriter
         var borders = table.Borders.Or(styleBorders);
         static bool Visible(Border? border) => border is { IsVisible: true };
 
+        // Las celdas de LaTeX justifican su texto y lo ponen arriba; las de Word, lo que diga cada una.
+        var cells = table.Rows.SelectMany(r => r.Cells).Where(c => c.PlainText.Trim().Length > 0).ToList();
+        var ragged = Source is null && cells.SelectMany(c => c.Blocks).OfType<Paragraph>().Count(p => AlignmentOf(p) == ParagraphAlignment.Justify) * 2 < cells.Count;
+        var middle = cells.Count(c => c.VerticalAlignment == CellAlignment.Center) * 2 > cells.Count;
+        if (ragged || (middle && Source is null))
+        {
+            Use("array");
+        }
+
         string Spec(int start, int span)
         {
+            var column = Source is not null ? "p{" : middle ? "m{" : "p{";
             var width = Math.Max(10, widths.Skip(start).Take(span).Sum() - (2 * CellPadding));
-            return (start == 0 && Visible(borders.Left) ? "|" : string.Empty) + "p{" + Number(width) + "pt}"
+            return (start == 0 && Visible(borders.Left) ? "|" : string.Empty) + (ragged ? ">{\\raggedright\\arraybackslash}" : string.Empty) + column + Number(width) + "pt}"
                 + (start + span == columns ? Visible(borders.Right) ? "|" : string.Empty : Visible(borders.InsideVertical) ? "|" : string.Empty);
         }
 
@@ -584,7 +680,7 @@ internal sealed partial class LatexWriter
 
         for (var r = 0; r < table.Rows.Length; r++)
         {
-            var cells = new List<string>();
+            var texts = new List<string>();
             var column = 0;
             foreach (var cell in table.Rows[r].Cells)
             {
@@ -602,13 +698,13 @@ internal sealed partial class LatexWriter
                     content = "\\cellcolor[HTML]{" + shading.ToUpperInvariant() + "}" + content;
                 }
 
-                cells.Add(span > 1 || (column == 0 && cell.Shading is not null)
+                texts.Add(span > 1 || (column == 0 && cell.Shading is not null)
                     ? Invariant($"\\multicolumn{{{span}}}{{{Spec(column, span)}}}{{{content}}}")
                     : content);
                 column += span;
             }
 
-            tex.Append(string.Join(" & ", cells)).Append(" \\\\\n");
+            tex.Append(string.Join(" & ", texts)).Append(" \\\\").Append(RowSpace(table.Rows[r])).Append('\n');
             if (r < table.Rows.Length - 1)
             {
                 if (Visible(borders.InsideHorizontal))
@@ -670,10 +766,34 @@ internal sealed partial class LatexWriter
         return rules.Append('\n').ToString();
     }
 
+    /// <summary>Lo que falta a una fila de una línea para medir lo que en Word: su alto mínimo o el espacio de sus párrafos.</summary>
+    private string RowSpace(TableRow row)
+    {
+        if (Source is not null)
+        {
+            return string.Empty;
+        }
+
+        var space = row.MinHeight.Points - (_stretch * BaseLine);
+        foreach (var cell in row.Cells)
+        {
+            var paragraphs = cell.Blocks.OfType<Paragraph>().Select(_styles.Resolve).ToList();
+            space = paragraphs.Count > 0 ? Math.Max(space, paragraphs[0].SpaceBefore + paragraphs[^1].SpaceAfter) : space;
+        }
+
+        return space > Unnoticed ? Invariant($"[{Number(space)}pt]") : string.Empty;
+    }
+
+    /// <summary>El último bloque con texto de la celda que se escribe: los párrafos vacíos que lo preceden ocupan su línea.</summary>
+    private Block? _lastInCell;
+
     private string CellContent(TableCell cell, double width)
     {
         var inner = new StringBuilder();
+        var (outer, last) = (_lastInCell, cell.Blocks.LastOrDefault(b => b.PlainText.Trim().Length > 0));
+        _lastInCell = last;
         WriteBlocks(inner, cell.Blocks, inTable: true, Math.Max(10, width));
+        _lastInCell = outer;
         var paragraphs = inner.ToString().Trim().Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         // \endgraf es \par con otro nombre: \multicolumn no admite \par en su argumento.
         return string.Join("\\endgraf\n", paragraphs);
@@ -760,7 +880,7 @@ internal sealed partial class LatexWriter
                         run.Format.Bold || basis.Bold,
                         run.Format.Italic || basis.Italic,
                         run.Format.Underline,
-                        Font: run.Format.Font == MonospaceFont || (Source is not null && run.Format.Font == SansFont) ? run.Format.Font : null,
+                        Font: run.Format.Font is { } own && !heading && !SameFont(own, style.FontFamily ?? MainFont) && (Source?.FontCommands.ContainsKey(own) ?? true) ? own : null,
                         Size: run.Format.Size,
                         Color: heading ? run.Format.Color : run.Format.Color ?? basis.Color,
                         Strike: run.Format.Strike,
@@ -841,7 +961,7 @@ internal sealed partial class LatexWriter
 
         if (format.Font is { } font)
         {
-            text = (font == MonospaceFont ? "\\texttt{" : "\\textsf{") + text + "}";
+            text = FontCommand(font) switch { "\\ttfamily" => "\\texttt{", "\\sffamily" => "\\textsf{", "" => "\\textrm{", var command => "{" + command + "{}" } + text + "}";
         }
 
         if (format.Color is { } color && IsColor(color) && !color.Equals("000000", StringComparison.Ordinal))

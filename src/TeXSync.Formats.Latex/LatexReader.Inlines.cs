@@ -266,7 +266,7 @@ internal sealed partial class LatexReader
                 }
             }
 
-            if (LatexCommands.Declarations.Contains(name))
+            if (IsDeclaration(name))
             {
                 var format = Declare(name, Format(), ref next, end);
                 next = LatexLexer.Spaces(_s, next, end, out var blankLine) is var after && blankLine ? next : after;
@@ -276,9 +276,9 @@ internal sealed partial class LatexReader
             }
 
             Flush();
-            if (name is "centering" or "raggedright" or "raggedleft")
+            if (name is "centering" or "raggedright" or "raggedleft" or "justifying")
             {
-                alignment = name == "centering" ? ParagraphAlignment.Center : name == "raggedleft" ? ParagraphAlignment.Right : ParagraphAlignment.Left;
+                alignment = name == "centering" ? ParagraphAlignment.Center : name == "raggedleft" ? ParagraphAlignment.Right : name == "justifying" ? ParagraphAlignment.Justify : ParagraphAlignment.Left;
             }
 
             next = Math.Max(next, at + 1);
@@ -377,7 +377,7 @@ internal sealed partial class LatexReader
                 var url = LatexLexer.Arguments(_s, ref next, end, "m")[0] is { } written ? _s[written].Trim() : string.Empty;
                 return new PreservedInline("url", url.Replace("\\#", "#", StringComparison.Ordinal).Replace("\\%", "%", StringComparison.Ordinal))
                 {
-                    Format = new RunFormat(Font: LatexWriter.MonospaceFont),
+                    Format = new RunFormat(Font: (_monoFont ?? LatexWriter.MonospaceFont)),
                     Wrapper = name == "url" ? new Wrapper(Wrapper.Link) { Target = url.Replace("\\", string.Empty, StringComparison.Ordinal) } : null,
                 };
 
@@ -488,7 +488,7 @@ internal sealed partial class LatexReader
     // ---------------------------------------------------------------- Formato
 
     /// <summary>Formato de una orden con argumento (<c>\textbf</c>) sobre el que ya había.</summary>
-    private static RunFormat Style(string name, RunFormat format) => name switch
+    private RunFormat Style(string name, RunFormat format) => name switch
     {
         "textbf" => format with { Bold = true },
         "textmd" => format with { Bold = false },
@@ -507,8 +507,8 @@ internal sealed partial class LatexReader
         "textsuperscript" => format with { Script = ScriptPosition.Superscript },
         "textsubscript" => format with { Script = ScriptPosition.Subscript },
         "hl" => format with { Highlight = "FFFF00" },
-        "texttt" => format with { Font = LatexWriter.MonospaceFont },
-        "textsf" => format with { Font = LatexWriter.SansFont },
+        "texttt" => format with { Font = (_monoFont ?? LatexWriter.MonospaceFont) },
+        "textsf" => format with { Font = (_sansFont ?? LatexWriter.SansFont) },
         "textrm" => format with { Font = null },
         "textnormal" => format with { Bold = false, Italic = false, Font = null, SmallCaps = false },
         _ => format,
@@ -531,6 +531,11 @@ internal sealed partial class LatexReader
             return double.TryParse(points, NumberStyles.Float, CultureInfo.InvariantCulture, out var size) && size is > 0 and < 2000 ? format with { Size = size } : format;
         }
 
+        if (_fontFamilies.TryGetValue(name, out var font))
+        {
+            return format with { Font = font };
+        }
+
         return name switch
         {
             "bfseries" => format with { Bold = true },
@@ -541,8 +546,8 @@ internal sealed partial class LatexReader
             "em" => format with { Italic = !format.Italic },
             "upshape" => format with { Italic = false, SmallCaps = false },
             "scshape" or "sc" => format with { SmallCaps = true },
-            "ttfamily" or "tt" => format with { Font = LatexWriter.MonospaceFont },
-            "sffamily" or "sf" => format with { Font = LatexWriter.SansFont },
+            "ttfamily" or "tt" => format with { Font = (_monoFont ?? LatexWriter.MonospaceFont) },
+            "sffamily" or "sf" => format with { Font = (_sansFont ?? LatexWriter.SansFont) },
             "rmfamily" or "rm" => format with { Font = null },
             "normalfont" => format with { Bold = false, Italic = false, Font = null, SmallCaps = false },
             "normalsize" => format with { Size = null },

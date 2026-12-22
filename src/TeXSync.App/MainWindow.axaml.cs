@@ -259,7 +259,7 @@ public sealed partial class MainWindow : Window
             var sample = new TextBlock
             {
                 Text = "AaBbCc",
-                FontFamily = new FontFamily(style.FontFamily ?? "Times New Roman"),
+                FontFamily = new FontFamily(string.Join(", ", Fonts.WithSubstitutes(style.FontFamily ?? Fonts.Default))),
                 FontSize = Math.Clamp(style.FontSize, 9, 18),
                 FontWeight = style.Bold ? FontWeight.Bold : FontWeight.Normal,
                 FontStyle = style.Italic ? FontStyle.Italic : FontStyle.Normal,

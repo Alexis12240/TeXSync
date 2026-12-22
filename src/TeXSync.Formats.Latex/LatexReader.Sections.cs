@@ -63,9 +63,6 @@ internal sealed partial class LatexReader
     /// <summary>Interlineado que se pidió en medio de un párrafo: vale para él y los siguientes.</summary>
     private double? _stretch;
 
-    /// <summary>El interlineado sencillo de LaTeX, en veces el de la fuente.</summary>
-    private const double SingleSpacing = 1.05;
-
     /// <summary>Ancho de una línea: el de la columna, si las hay.</summary>
     private double LineWidth => _columns is { } columns ? Math.Max(36, (_textWidth - (columns.Spacing.Points * (columns.Count - 1))) / columns.Count) : _textWidth;
 

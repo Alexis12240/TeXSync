@@ -48,6 +48,9 @@ internal sealed class LatexSource
     /// <summary>Ruta escrita en el <c>.tex</c> de cada imagen del archivo, por identificador de recurso.</summary>
     public Dictionary<string, string> Images { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>La orden que cambia a cada fuente que el archivo sabe usar.</summary>
+    public Dictionary<string, string> FontCommands { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Órdenes de título por nivel: en <c>book</c> y <c>report</c> el primero es <c>\chapter</c>.</summary>
     public string[] HeadingCommands { get; set; } = LatexCommands.Headings;
 

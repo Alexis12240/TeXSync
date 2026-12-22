@@ -65,9 +65,6 @@ internal sealed class PageLayout
     /// <summary>Margen izquierdo y derecho de celda por defecto en Word (0,08 in).</summary>
     private const double CellPadding = 0.08 * Units.DipPerInch;
 
-    /// <summary>Fuente de Word cuando el documento no define ninguna.</summary>
-    private const string DefaultFont = "Times New Roman";
-
     private readonly Document _document;
     private readonly LayoutCache _cache;
 
@@ -386,6 +383,9 @@ internal sealed class PageLayout
             lowest = bottom;
         }
 
+        // La página empieza el documento o una sección: en ella sí cuenta el espacio anterior del primer párrafo.
+        var opening = false;
+
         // El último trozo colocado iba con este: su grupo ya se comprobó al empezar.
         var kept = false;
 
@@ -415,6 +415,7 @@ internal sealed class PageLayout
         void Start()
         {
             sheet = NewSheet(sections[section], nextNumber++, firstOfSection) with { SectionIndex = section };
+            opening = firstOfSection;
             firstOfSection = false;
             y = sheet.Content.Top;
             empty = true;
@@ -460,7 +461,7 @@ internal sealed class PageLayout
             if (dropCap is { } letter && block is Paragraph wrapped)
             {
                 dropCap = null;
-                var top = y + (empty ? 0 : Units.FromPoints(_document.Styles.Resolve(wrapped).SpaceBefore));
+                var top = y + (empty && !opening ? 0 : SpaceBefore(_document.Blocks, index));
                 var line = LayoutBlock(wrapped, content.Width).FirstOrDefault(c => !c.IsGap)?.Height ?? 0;
                 var drawn = letter.Chunks.Where(c => !c.IsGap).ToList();
                 var width = drawn.SelectMany(c => c.Items).Select(i => i.Bounds.Right).DefaultIfEmpty(0).Max();
@@ -488,7 +489,7 @@ internal sealed class PageLayout
             if (block is Paragraph paragraph && (exclusions.Exists(e => e.Box.Bottom + WrapDistance > y)
                 || paragraph.Inlines.Any(i => PlacementOf(i) is { } f && Wraps(f.Wrap))))
             {
-                var before = empty ? 0 : Units.FromPoints(_document.Styles.Resolve(paragraph).SpaceBefore);
+                var before = empty && !opening ? 0 : SpaceBefore(_document.Blocks, index);
                 if (!empty && !breakPending && Reach(paragraph, page, content, y + before) is var reach && reach > content.Bottom - reserved + 0.01 && reach - y - before <= content.Height)
                 {
                     // Un objeto que el texto rodea y no cabe hasta el margen se lleva su párrafo a la página siguiente, como en Word.
@@ -504,9 +505,11 @@ internal sealed class PageLayout
                 chunks = LayoutBlock(block, content.Width);
             }
 
+            var carried = 0d;
             if (block is Paragraph breaking && _document.Styles.Resolve(breaking).PageBreakBefore)
             {
                 breakPending = true;
+                carried = _document.Styles.KeepsSpaceAfterPageBreak ? SpaceBefore(_document.Blocks, index) : 0;
             }
 
             var spaced = Spaced(_document.Blocks, index, chunks).ToList();
@@ -515,8 +518,8 @@ internal sealed class PageLayout
                 var chunk = spaced[c];
                 if (chunk.IsGap)
                 {
-                    // El espacio entre párrafos no se arrastra al principio de una página.
-                    y += empty || breakPending ? 0 : chunk.Height;
+                    // El espacio entre párrafos no se arrastra al principio de una página, salvo al empezar una sección.
+                    y += (empty && !opening) || (breakPending && !empty) ? 0 : chunk.Height;
                     gap = chunk.Height;
                     continue;
                 }
@@ -545,9 +548,11 @@ internal sealed class PageLayout
                     {
                         Finish();
                         Start();
+                        y += carried;
                     }
                 }
 
+                carried = 0;
                 var (from, top) = (items.Count, y);
 
                 // Una tabla que sigue en otra página repite antes sus filas de encabezado.
@@ -599,7 +604,7 @@ internal sealed class PageLayout
                 balanced &= chunk.Floating.IsDefaultOrEmpty && !chunk.ColumnBreakAfter && called.Count == 0;
                 gap = 0;
                 lowest = Math.Max(lowest, y);
-                empty = false;
+                empty = opening = false;
                 breakPending = chunk.BreakAfter;
                 columnPending = chunk.ColumnBreakAfter;
                 kept = chunk.KeepWithNext;
@@ -783,7 +788,7 @@ internal sealed class PageLayout
     private LabelPrimitive LineNumber(int number, TextPrimitive line, LineNumbering numbering)
     {
         var normal = _document.Styles.DefaultParagraph;
-        var layout = new TextLayout(number.ToString(CultureInfo.InvariantCulture), new Typeface(new FontFamily(normal.FontFamily ?? DefaultFont)),
+        var layout = new TextLayout(number.ToString(CultureInfo.InvariantCulture), new Typeface(Family(normal.FontFamily)),
             Units.FromPoints(normal.FontSize), Brushes.Black);
         var right = -(numbering.Distance is { } distance ? Units.Dip(distance) : LineNumberDistance);
         var baseline = line.Origin.Y + line.Line.Baseline;
@@ -941,7 +946,7 @@ internal sealed class PageLayout
             for (var b = 0; b < story.Blocks.Length; b++)
             {
                 ReadOnlySpan<int> path = [b];
-                foreach (var chunk in LayoutBlock(story.Blocks[b], content.Width))
+                foreach (var chunk in Spaced(story.Blocks, b, LayoutBlock(story.Blocks[b], content.Width)))
                 {
                     foreach (var item in chunk.Items)
                     {
@@ -1701,16 +1706,23 @@ internal sealed class PageLayout
     /// </summary>
     private IEnumerable<Chunk> Spaced(ImmutableArray<Block> blocks, int index, IReadOnlyList<Chunk> chunks)
     {
-        if (blocks[index] is not Paragraph paragraph || chunks.Count < 2 || !_document.Styles.Resolve(paragraph).ContextualSpacing)
+        if (blocks[index] is not Paragraph paragraph || chunks.Count < 2)
         {
             return chunks;
         }
 
-        bool SameStyle(int other) => other >= 0 && other < blocks.Length && blocks[other] is Paragraph p && p.StyleId == paragraph.StyleId;
-        var skipFirst = chunks[0].IsGap && SameStyle(index - 1);
-        var skipLast = chunks[^1].IsGap && SameStyle(index + 1);
-        return chunks.Skip(skipFirst ? 1 : 0).Take(chunks.Count - (skipFirst ? 1 : 0) - (skipLast ? 1 : 0));
+        var hasBefore = chunks[0].IsGap;
+        var before = hasBefore ? SpaceBefore(blocks, index) : 0;
+        var skipLast = chunks[^1].IsGap && _document.Styles.SpaceBelow(paragraph, index + 1 < blocks.Length ? blocks[index + 1] as Paragraph : null) == 0;
+        var body = chunks.Skip(hasBefore ? 1 : 0).Take(chunks.Count - (hasBefore ? 1 : 0) - (skipLast ? 1 : 0));
+        return before > 0 ? body.Prepend(Chunk.Gap(before)) : body;
     }
+
+    /// <summary>La fuente o, si el equipo no la tiene, otra que mida lo mismo.</summary>
+    private static FontFamily Family(string? font) => new(string.Join(", ", Fonts.WithSubstitutes(font ?? Fonts.Default)));
+
+    private double SpaceBefore(ImmutableArray<Block> blocks, int index) =>
+        Units.FromPoints(_document.Styles.SpaceAbove(index > 0 ? blocks[index - 1] as Paragraph : null, (Paragraph)blocks[index]));
 
     /// <summary>
     /// Maqueta los bloques de una celda en un solo bloque, con rutas <c>[fila, celda, bloque, ...]</c>; las
@@ -1773,7 +1785,7 @@ internal sealed class PageLayout
         private bool _afterDisplay;
         private readonly double _size = Units.FromPoints(style.FontSize);
         private readonly IBrush _foreground = Units.Brush(style.Color) ?? Brushes.Black;
-        private readonly FontFamily _family = new(style.FontFamily ?? DefaultFont);
+        private readonly FontFamily _family = Family(style.FontFamily);
         private readonly double _left = Units.FromPoints(style.LeftIndent);
         private readonly double _first = Units.FromPoints(style.FirstLineIndent);
 
@@ -1886,7 +1898,7 @@ internal sealed class PageLayout
         /// </summary>
         public void SetLabel(string text, ListLevel level)
         {
-            var family = level.Font is { } font ? new FontFamily(font) : _family;
+            var family = level.Font is { } font ? Family(font) : _family;
             var typeface = Typeface(family, style.Bold || level.Bold, style.Italic);
             _label = (new TextLayout(text, typeface, _size, _foreground), level.Suffix, level.Alignment);
         }
@@ -2002,7 +2014,7 @@ internal sealed class PageLayout
                 "preserved" => (Brushes.Gray, null),
                 _ => (format.Gradient is { } end ? Gradient(format.Color, end) : Units.Brush(format.Color) ?? _foreground, Decorations(format)),
             };
-            var family = format.Font is { } font ? new FontFamily(font) : _family;
+            var family = format.Font is { } font ? Family(font) : _family;
             var size = format.Size is { } points ? Units.FromPoints(points) : _size;
 
             // Subíndice y superíndice: a unos dos tercios del tamaño, como en Word, y desplazados de la línea base.

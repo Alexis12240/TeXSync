@@ -233,6 +233,7 @@ internal sealed partial class LatexReader
 
     private void ReadPreamble(int end)
     {
+        ReadNormalSize(end);
         for (var at = 0; at < end;)
         {
             if (_s[at] == '%')
@@ -248,6 +249,11 @@ internal sealed partial class LatexReader
             }
 
             var name = LatexLexer.Command(_s, at, end, out at);
+            if (LookCommand(name, ref at, end))
+            {
+                continue;
+            }
+
             switch (name)
             {
                 case "documentclass" or "documentstyle":
@@ -372,6 +378,9 @@ internal sealed partial class LatexReader
             case "parskip":
                 _parSkip = points;
                 break;
+            case "topskip":
+                _topSkip = points;
+                break;
             case "textwidth":
                 margins["width"] = points;
                 break;
@@ -403,11 +412,12 @@ internal sealed partial class LatexReader
         {
             Id = "Normal",
             Name = "Normal",
-            FontSize = _fontSize,
-            Alignment = ParagraphAlignment.Justify,
+            FontFamily = _mainFont,
+            FontSize = NormalSize,
+            Alignment = _alignment,
             FirstLineIndent = _parIndent,
             SpaceAfter = _parSkip,
-            LineSpacing = SingleSpacing * _normalStretch,
+            LineSpacing = LineSpacingOf(_normalStretch),
             Language = _language ?? "en-US",
             Quick = true,
             Priority = 1,
@@ -418,7 +428,7 @@ internal sealed partial class LatexReader
         for (var level = 1; level <= headings.Length; level++)
         {
             var (size, before, after) = headings[level - 1];
-            styles[$"Heading{level}"] = normal with
+            styles[$"Heading{level}"] = Look(normal with
             {
                 Id = $"Heading{level}",
                 Name = $"heading {level}",
@@ -431,13 +441,13 @@ internal sealed partial class LatexReader
                 SpaceAfter = after,
                 KeepWithNext = true,
                 Priority = 8 + level,
-            };
+            }, level);
         }
 
         var centered = normal with { Alignment = ParagraphAlignment.Center, FirstLineIndent = 0 };
         styles["Title"] = centered with { Id = "Title", Name = "Title", FontSize = LatexCommands.FontSize("LARGE", _fontSize)!.Value, SpaceBefore = 24, SpaceAfter = 14, Priority = 20 };
         styles["Subtitle"] = centered with { Id = "Subtitle", Name = "Subtitle", FontSize = LatexCommands.FontSize("large", _fontSize)!.Value, SpaceAfter = 10, Priority = 21 };
-        styles["Caption"] = centered with { Id = "Caption", Name = "caption", LineSpacing = SingleSpacing * _lineSpread, SpaceBefore = 8, SpaceAfter = 8, Priority = 35 };
+        styles["Caption"] = centered with { Id = "Caption", Name = "caption", LineSpacing = LineSpacingOf(_lineSpread), SpaceBefore = 8, SpaceAfter = 8, Priority = 35 };
 
         // El índice: cada nivel más adentro, la página a la derecha y puntos hasta ella salvo en el primero.
         double[] numberWidths = [18, 26, 34, 42, 50];
@@ -471,7 +481,7 @@ internal sealed partial class LatexReader
             Priority = 99,
         };
         styles[Fields.ContentsHeading] = styles["Heading1"] with { Id = Fields.ContentsHeading, Name = "TOC Heading", HeadingLevel = null, Priority = 39 };
-        styles["FootnoteText"] = normal with { Id = "FootnoteText", Name = "footnote text", LineSpacing = SingleSpacing * _lineSpread, FontSize = LatexCommands.FontSize("footnotesize", _fontSize)!.Value, FirstLineIndent = 0, SpaceAfter = 0, Priority = 99 };
+        styles["FootnoteText"] = normal with { Id = "FootnoteText", Name = "footnote text", LineSpacing = LineSpacingOf(_lineSpread), FontSize = LatexCommands.FontSize("footnotesize", _fontSize)!.Value, FirstLineIndent = 0, SpaceAfter = 0, Priority = 99 };
 
         var numbers = Enumerable.Range(0, 9).Select(level => new ListLevel(NumberFormat.Arabic, string.Join('.', Enumerable.Range(1, level + 1).Select(i => "%" + i.ToString(CultureInfo.InvariantCulture))))
         {

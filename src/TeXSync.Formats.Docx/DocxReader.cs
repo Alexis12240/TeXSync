@@ -137,7 +137,12 @@ internal sealed class DocxReader
         document = document with { Blocks = reader.MarkContents(document.Blocks, styles) };
         return document with
         {
-            Styles = settings.DefaultTabStop is { } tab ? styles with { DefaultTabStop = tab } : styles,
+            Styles = styles with
+            {
+                DefaultTabStop = settings.DefaultTabStop ?? styles.DefaultTabStop,
+                AddsParagraphSpacing = settings.AddsSpacing,
+                KeepsSpaceAfterPageBreak = !settings.Modern,
+            },
             Resources = new ResourceSet(resources.ToImmutable()),
             EvenAndOddHeaders = settings.EvenAndOddHeaders,
             TrackRevisions = settings.TrackRevisions,
@@ -371,23 +376,39 @@ internal sealed class DocxReader
         return ([], CitationStyle.Apa, null);
     }
 
-    private static (bool EvenAndOddHeaders, double? DefaultTabStop, Hyphenation Hyphenation, bool TrackRevisions) ReadSettings(ZipArchive zip, PackageIndex index)
+    private static (bool EvenAndOddHeaders, double? DefaultTabStop, Hyphenation Hyphenation, bool TrackRevisions, bool AddsSpacing, bool Modern) ReadSettings(ZipArchive zip, PackageIndex index)
     {
         var hyphenation = Hyphenation.Off;
         if (index.PartOfType("/settings") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
         {
-            return (false, null, hyphenation, false);
+            return (false, null, hyphenation, false, false, false);
         }
 
         var evenAndOdd = false;
         var track = false;
+        var adds = false;
+        var modern = false; // Modo de compatibilidad 15: Word 2013 y posteriores.
         double? tab = null;
         using var reader = XmlReader.Create(entry.Open(), Settings);
         try
         {
             while (reader.Read())
             {
-                if (reader.NodeType != XmlNodeType.Element || reader.NamespaceURI != WordNames.Main || reader.Depth != 1)
+                if (reader.NodeType != XmlNodeType.Element || reader.NamespaceURI != WordNames.Main)
+                {
+                    continue;
+                }
+
+                if (reader.Depth == 2 && reader.LocalName == "doNotUseHTMLParagraphAutoSpacing")
+                {
+                    adds = IsOn(reader.GetAttribute("val", WordNames.Main));
+                }
+                else if (reader.Depth == 2 && reader.LocalName == "compatSetting" && reader.GetAttribute("name", WordNames.Main) == "compatibilityMode")
+                {
+                    modern = Measures.Integer(reader.GetAttribute("val", WordNames.Main)) >= 15;
+                }
+
+                if (reader.Depth != 1)
                 {
                     continue;
                 }
@@ -426,7 +447,7 @@ internal sealed class DocxReader
         {
         }
 
-        return (evenAndOdd, tab, hyphenation, track);
+        return (evenAndOdd, tab, hyphenation, track, adds, modern);
     }
 
     /// <summary>Declaraciones xmlns del elemento raíz (el lector queda sobre él).</summary>

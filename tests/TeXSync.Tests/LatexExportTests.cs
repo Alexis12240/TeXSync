@@ -44,7 +44,7 @@ public sealed class LatexExportTests
         var tex = LatexFile.Export(Blank(Text("Hola"))).Tex;
 
         Assert.Contains("\\documentclass[11pt]{article}", tex, StringComparison.Ordinal);
-        Assert.Contains("\\IfFileExists{spanish.ldf}{\\usepackage[spanish,es-noshorthands]{babel}}{}", tex, StringComparison.Ordinal);
+        Assert.Contains("\\IfFileExists{spanish.ldf}{\\usepackage[spanish,es-noshorthands,es-lcroman]{babel}}{}", tex, StringComparison.Ordinal);
         Assert.Contains("paperwidth=215.9mm,paperheight=279.4mm", tex, StringComparison.Ordinal);
         Assert.Contains("\\setlength{\\parindent}{0pt}", tex, StringComparison.Ordinal);
         Assert.Contains("\\pagestyle{empty}", tex, StringComparison.Ordinal); // Word no numera las páginas si no hay pie.
@@ -52,7 +52,7 @@ public sealed class LatexExportTests
     }
 
     [Fact]
-    public void Headings_become_sections_and_the_title_is_centered()
+    public void Headings_become_sections_and_the_title_keeps_its_look()
     {
         var export = LatexFile.Export(Blank(
             Text("Informe", style: "Title"),
@@ -61,7 +61,7 @@ public sealed class LatexExportTests
             Text("Texto.")));
 
         Assert.Equal(
-            "\\begin{center}\n{\\LARGE Informe\\par}\n\\end{center}\n\n\\section{\\textbf{Introducción}}\n\n\\subsection{Detalle}\n\nTexto.",
+            "{\\fontsize{28}{32.09}\\selectfont\\fuenteCalibriLight Informe\\par}\n\n\\section{\\textbf{Introducción}}\n\n\\subsection{Detalle}\n\nTexto.",
             Body(export));
     }
 
@@ -108,7 +108,7 @@ public sealed class LatexExportTests
         var body = Body(LatexFile.Export(Blank(table)));
 
         Assert.Equal(
-            "\\begin{longtable}[l]{|p{88pt}|p{88pt}|}\n\\hline\n\\multicolumn{2}{|p{188pt}|}{título} \\\\\n\\hline\na & b \\\\\n\\cline{2-2}\n & c \\\\\n\\hline\n\\end{longtable}",
+            "\\begin{longtable}[l]{|>{\\raggedright\\arraybackslash}p{88pt}|>{\\raggedright\\arraybackslash}p{88pt}|}\n\\hline\n\\multicolumn{2}{|>{\\raggedright\\arraybackslash}p{188pt}|}{título} \\\\[8pt]\n\\hline\na & b \\\\[8pt]\n\\cline{2-2}\n & c \\\\[8pt]\n\\hline\n\\end{longtable}",
             body);
     }
 

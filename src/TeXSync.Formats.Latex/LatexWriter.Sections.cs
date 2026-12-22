@@ -22,9 +22,6 @@ internal sealed partial class LatexWriter
 
     private const string EmptyStyle = "empty";
 
-    /// <summary>Alto de línea aproximado de Word respecto al tamaño de la letra.</summary>
-    private const double LineHeight = 1.17;
-
     // Estas órdenes hacen lo que Word y no tienen las clases estándar. Se definen solo si se usan.
     private const string PaperSizeCommand = """
         % Cambia el tamaño o la orientación del papel desde la página siguiente.
@@ -267,7 +264,7 @@ internal sealed partial class LatexWriter
     private double HeightOf(IEnumerable<Block> blocks) => blocks.Sum(block => block switch
     {
         Paragraph paragraph when _styles.Resolve(paragraph) is var style =>
-            style.SpaceBefore + style.SpaceAfter + Math.Max(style.FontSize * LineHeight, paragraph.Inlines.OfType<Image>().Where(i => i.Floating is null).Select(i => i.Height.Points).DefaultIfEmpty(0).Max()),
+            style.SpaceBefore + style.SpaceAfter + Math.Max(LinePitch(style), paragraph.Inlines.OfType<Image>().Where(i => i.Floating is null).Select(i => i.Height.Points).DefaultIfEmpty(0).Max()),
         Table table => table.Rows.Sum(r => r.Cells.Select(c => HeightOf(c.Blocks)).DefaultIfEmpty(0).Max()),
         _ => 12,
     });

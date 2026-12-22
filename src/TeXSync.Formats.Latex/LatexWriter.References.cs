@@ -338,7 +338,9 @@ internal sealed partial class LatexWriter
         }
 
         var inner = new StringBuilder();
+        _surrounding = note.Blocks.OfType<Paragraph>().FirstOrDefault() is { } first ? _styles.Resolve(first).FontSize : null; // \footnotesize ya es más pequeña.
         WriteBlocks(inner, note.Blocks, inTable: true, _textWidth);
+        _surrounding = null;
         var paragraphs = inner.ToString().Trim().Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var text = (heading ? "\\protect" : string.Empty) + "\\footnote{" + string.Join("\\par\n", paragraphs) + "}";
         return note.Mark is { } mark

@@ -246,7 +246,7 @@ public sealed class PaginationTests
         Assert.Equal(WordHeaders, pages.Select(p => Text(p.Header)));
     }
 
-    [Fact(Skip = "Etapa 6: sin el interlineado de Word el cuerpo ocupa una página menos.")]
+    [Fact]
     public void Exported_thesis_opens_with_the_pages_of_Word()
     {
         var pages = PageLayout.Paginate(Reopen(Thesis()));
@@ -327,7 +327,8 @@ public sealed class PaginationTests
     public void Line_spacing_of_Latex_is_read(string preamble, string body, double expected)
     {
         var document = Open($"\\documentclass{{article}}\n{preamble}\n\\begin{{document}}\n{body}\n\\end{{document}}\n");
-        Assert.Equal(1.05 * expected, document.Styles.Resolve((Paragraph)document.Blocks[0]).LineSpacing, 3);
+        // La línea de LaTeX a 10 puntos mide 12; la de Times New Roman en Word, 11,5.
+        Assert.Equal(12 / 11.499 * expected, document.Styles.Resolve((Paragraph)document.Blocks[0]).LineSpacing, 2);
     }
 
     [Fact]
@@ -368,11 +369,87 @@ public sealed class PaginationTests
 
     // ---- Etapa 6: espaciado y fuentes.
 
-    [Fact(Skip = "Etapa 6: interlineado.")]
+    [Fact]
     public void Latex_keeps_the_line_spacing() => Assert.Matches(@"\\(setstretch|linespread|begin\{spacing\})", Tex(Thesis()));
 
-    [Fact(Skip = "Etapa 6: fuente del documento.")]
+    [Fact]
     public void Latex_keeps_the_font() => Assert.Contains("{Times New Roman}", Tex(Thesis()), StringComparison.Ordinal);
+
+    // Medido en Word: entre dos párrafos queda el mayor de sus espacios; al principio de una página solo cuenta en el
+    // primer párrafo del documento o de una sección.
+    [Theory]
+    [InlineData(false, 20)]
+    [InlineData(true, 26)]
+    public void The_space_between_paragraphs_is_the_larger_of_both(bool adds, double expected)
+    {
+        var styles = StyleSheet.Empty with { AddsParagraphSpacing = adds };
+        Paragraph P(string text, double before, double after) => new(null, [new TextRun(text)]) { Format = new ParagraphFormat(SpaceBefore: before, SpaceAfter: after, LineSpacing: 1) };
+        var page = PageLayout.Paginate(new Document([P("a", 30, 6), P("b", 20, 0), P("c", 0, 0)]) { Page = PageSetup.Default, Styles = styles })[0];
+        var tops = page.Items.OfType<TextPrimitive>().Select(t => t.Bounds.Top * 0.75).ToList();
+        Assert.Equal(expected, tops[1] - tops[0] - (tops[2] - tops[1]), 1);
+        Assert.Equal(PageSetup.Default.Margins.Top.Points + 30, tops[0], 1);
+    }
+
+    [Fact]
+    public void A_new_page_drops_the_space_before_unless_it_opens_a_section()
+    {
+        Paragraph P(string text) => new(null, [new TextRun(text)]) { Format = new ParagraphFormat(SpaceBefore: 50, SpaceAfter: 0) };
+        var pages = PageLayout.Paginate(new Document([P("a\f"), P("b") with { Section = new Section(PageSetup.Default, HeaderSet.Empty, SectionStart.NextPage) }, P("c")]) { Page = PageSetup.Default });
+        double Top(int page) => pages[page].Items.OfType<TextPrimitive>().First().Bounds.Top * 0.75 - PageSetup.Default.Margins.Top.Points;
+        Assert.Equal([50, 0, 50], new[] { Top(0), Top(1), Top(2) }.Select(t => Math.Round(t)));
+    }
+
+    [Fact]
+    public void Spacing_and_fonts_come_back_from_Latex()
+    {
+        var word = Thesis();
+        var latex = Reopen(word);
+        ParagraphStyle Style(Document document, string start) => document.Styles.Resolve(document.Blocks.OfType<Paragraph>().First(p => p.StyleId?.StartsWith("TOC", StringComparison.OrdinalIgnoreCase) != true && p.Field is null && p.PlainText.StartsWith(start, StringComparison.Ordinal)));
+        foreach (var start in (string[])["Universidad", "Capítulo 1", "Apartado 1.1", "La numeración"])
+        {
+            var (before, after) = (Style(word, start), Style(latex, start));
+            Assert.Equal("Times New Roman", after.FontFamily);
+            Assert.Equal(before.LineSpacing, after.LineSpacing, 2);
+            Assert.Equal((before.Alignment, before.Bold, before.Color ?? "000000"), (after.Alignment, after.Bold, after.Color ?? "000000"));
+        }
+
+        Assert.Equal(16, Style(latex, "Capítulo 1").FontSize);
+        Assert.Equal(120, Style(latex, "Universidad").SpaceBefore, 0);
+    }
+
+    [Fact]
+    public void Fonts_without_the_original_use_one_with_the_same_widths()
+    {
+        Assert.Equal(["Calibri", "Carlito"], Fonts.WithSubstitutes("Calibri"));
+        Assert.Contains("Liberation Serif", Fonts.WithSubstitutes("Times New Roman"));
+        Assert.Equal(["Rara"], Fonts.WithSubstitutes("Rara"));
+        Assert.Contains("\\IfFontExistsTF{Liberation Serif}{\\setmainfont{Liberation Serif}}", Tex(Thesis()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Changing_the_spacing_of_a_tex_writes_it()
+    {
+        const string source = "\\documentclass{article}\n\\begin{document}\nUno.\n\nDos.\n\nTres.\n\\end{document}\n";
+        var document = Open(source);
+        var paragraph = (Paragraph)document.Blocks[1];
+        var changed = document.ReplaceBlock(1, paragraph with { Format = paragraph.Format with { LineSpacing = 2, SpaceBefore = 18 } });
+        var tex = Tex(changed);
+        Assert.Contains("\\vspace{18pt}\n{\\setstretch{1.917} Dos.\\par}", tex, StringComparison.Ordinal);
+        Assert.Contains("\\usepackage{setspace}", tex, StringComparison.Ordinal);
+        var again = (Paragraph)Open(tex).Blocks[1];
+        Assert.Equal(2, again.Format.LineSpacing!.Value, 2);
+        Assert.Equal(18, again.Format.SpaceBefore!.Value, 0);
+    }
+
+    [Fact]
+    public void Blank_pages_stay_in_Latex()
+    {
+        Paragraph P(string text) => new(null, [new TextRun(text)]);
+        var document = DocxFile.New(PageSetup.Default, "es-MX") with { Blocks = [P("a"), P("\f"), P("\f"), new Paragraph(null, [])] };
+        Assert.Equal(3, PageLayout.Paginate(document).Length);
+        Assert.Equal(3, Compile(document).Count);
+        Assert.Equal(3, PageLayout.Paginate(Reopen(document)).Length);
+    }
 
     // ---- Etapa 7: objetos.
 

@@ -51,7 +51,7 @@ internal static class LatexCommands
     {
         ["label"] = "om", ["index"] = "om", ["glossary"] = "m", ["nocite"] = "m", ["vspace"] = "*m", ["hspace"] = "*m", ["phantom"] = "m", ["hphantom"] = "m", ["vphantom"] = "m",
         ["vskip"] = "d", ["hskip"] = "d", ["kern"] = "d", ["hfill"] = "", ["hfil"] = "", ["vfill"] = "", ["vfil"] = "", ["dotfill"] = "", ["hrulefill"] = "",
-        ["smallskip"] = "", ["medskip"] = "", ["bigskip"] = "", ["noindent"] = "", ["indent"] = "", ["centering"] = "", ["raggedright"] = "", ["raggedleft"] = "",
+        ["smallskip"] = "", ["medskip"] = "", ["bigskip"] = "", ["noindent"] = "", ["indent"] = "", ["centering"] = "", ["raggedright"] = "", ["raggedleft"] = "", ["justifying"] = "",
         ["setlength"] = "mm", ["addtolength"] = "mm", ["setcounter"] = "mm", ["addtocounter"] = "mm", ["stepcounter"] = "m", ["refstepcounter"] = "m",
         ["pagestyle"] = "m", ["thispagestyle"] = "m", ["pagenumbering"] = "m", ["bibliographystyle"] = "m", ["selectlanguage"] = "m",
         ["addcontentsline"] = "mmm", ["markboth"] = "mm", ["markright"] = "m", ["hypersetup"] = "m", ["captionsetup"] = "om", ["graphicspath"] = "m", ["pdfbookmark"] = "omm",
@@ -128,6 +128,9 @@ internal static class LatexCommands
         "bfseries", "bf", "itshape", "it", "em", "slshape", "sl", "ttfamily", "tt", "rmfamily", "rm", "sffamily", "sf", "scshape", "sc", "mdseries", "upshape", "normalfont",
         "tiny", "scriptsize", "footnotesize", "small", "normalsize", "large", "Large", "LARGE", "huge", "Huge", "color", "fontsize", "selectfont",
     }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Distancia entre líneas de las clases de LaTeX a 10, 11 y 12 puntos.</summary>
+    public static double BaseLine(int size) => size switch { <= 10 => 12, 11 => 13.6, _ => 14.5 };
 
     /// <summary>Tamaños de letra de las clases estándar a 10, 11 y 12 puntos, al medio punto que usa Word.</summary>
     public static double? FontSize(string name, int basis)

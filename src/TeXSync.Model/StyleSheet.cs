@@ -193,6 +193,41 @@ public sealed record StyleSheet(
     /// <summary>Distancia entre las tabulaciones predeterminadas (<c>w:defaultTabStop</c>), en puntos.</summary>
     public double DefaultTabStop { get; init; } = 36;
 
+    /// <summary>
+    /// Entre dos párrafos se suman el espacio posterior del primero y el anterior del segundo
+    /// (<c>w:doNotUseHTMLParagraphAutoSpacing</c>). Si no, Word deja el mayor de los dos.
+    /// </summary>
+    public bool AddsParagraphSpacing { get; init; }
+
+    /// <summary>
+    /// Un párrafo con salto de página anterior conserva arriba su espacio anterior, como en los documentos de Word 2010
+    /// y anteriores.
+    /// </summary>
+    public bool KeepsSpaceAfterPageBreak { get; init; }
+
+    /// <summary>
+    /// Espacio que un párrafo añade encima de él, tras el que ya dejó el anterior (<c>null</c> si no es un párrafo). Word
+    /// no suma los dos: deja el mayor, así que solo cuenta lo que lo supera.
+    /// </summary>
+    public double SpaceAbove(Paragraph? previous, Paragraph paragraph)
+    {
+        var style = Resolve(paragraph);
+        if (previous is null)
+        {
+            return style.SpaceBefore;
+        }
+
+        return style.ContextualSpacing && previous.StyleId == paragraph.StyleId ? 0
+            : Math.Max(style.SpaceBefore - (AddsParagraphSpacing ? 0 : Resolve(previous).SpaceAfter), 0);
+    }
+
+    /// <summary>Espacio que un párrafo deja debajo de él: ninguno si no lo quiere entre los de su estilo y le sigue otro.</summary>
+    public double SpaceBelow(Paragraph paragraph, Paragraph? next)
+    {
+        var style = Resolve(paragraph);
+        return style.ContextualSpacing && next is not null && next.StyleId == paragraph.StyleId ? 0 : style.SpaceAfter;
+    }
+
     public static StyleSheet Empty { get; } = new(
         ImmutableDictionary<string, ParagraphStyle>.Empty, ImmutableDictionary<string, BorderSet>.Empty, ParagraphStyle.Default);
 
