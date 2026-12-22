@@ -1,0 +1,18 @@
+# ADR-0033: Artículos y presentaciones
+
+- **Estado:** Vigente. Concreta la [ADR-0025](ADR-0025-formatos-office-y-latex.md) para PowerPoint y Beamer.
+- **Fecha:** 2026-12-22
+
+## Contexto
+
+TeXSync abre documentos de texto (Word, LaTeX) y va a abrir presentaciones (Beamer, PowerPoint). La app necesita saber qué tiene delante para guardarlo con la clase o el formato que le toca y ofrecer lo que corresponde. La página no sirve para saberlo: hay artículos apaisados y presentaciones en vertical.
+
+## Decisión
+
+1. **El tipo es un dato del documento** (`Document.Kind`): `Article` o `Presentation`. Lo fija quien lo abre o lo crea:
+
+   | Origen | Tipo |
+   | --- | --- |
+   | `.docx` y cualquier `.tex` que no sea `beamer` (`article`, `report`, `book`, KOMA, revistas...) | Artículo |
+   | `.tex` con `\documentclass{beamer}` y `.pptx` | Presentación |
+

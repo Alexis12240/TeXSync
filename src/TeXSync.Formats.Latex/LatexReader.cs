@@ -102,8 +102,9 @@ internal sealed partial class LatexReader
 
         var document = new Document([.. _source.Body.Blocks.Select(b => (Block)b.Node)], _source)
         {
+            Kind = _kind,
             Page = _page,
-            Headers = _source.IsFragment ? HeaderSet.Empty : ReadHeaders(start),
+            Headers = _source.IsFragment || _kind == DocumentKind.Presentation ? HeaderSet.Empty : ReadHeaders(start),
             Styles = Styles(),
             Resources = _resources,
             Works = _works,

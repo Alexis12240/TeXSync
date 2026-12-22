@@ -297,6 +297,13 @@ internal sealed partial class LatexReader
             {
                 case "documentclass" or "documentstyle":
                     var declared = LatexLexer.Arguments(_s, ref at, end, "om");
+                    var documentClass = declared[1] is { } c ? _s[c].Trim() : string.Empty;
+                    if (documentClass == "beamer")
+                    {
+                        ReadBeamerClass(SplitOptions(declared[0] is { } beamer ? _s[beamer] : string.Empty), margins);
+                        break;
+                    }
+
                     foreach (var (option, _) in SplitOptions(declared[0] is { } o ? _s[o] : string.Empty))
                     {
                         _fontSize = option switch { "10pt" => 10, "11pt" => 11, "12pt" => 12, _ => _fontSize };
@@ -304,7 +311,6 @@ internal sealed partial class LatexReader
                         _language ??= Language(option);
                     }
 
-                    var documentClass = declared[1] is { } c ? _s[c].Trim() : string.Empty;
                     if (documentClass is "book" or "report" or "memoir" or "scrbook" or "scrreprt" or "extbook" or "extreport")
                     {
                         _source.HeadingCommands = LatexCommands.BookHeadings;
@@ -351,6 +357,10 @@ internal sealed partial class LatexReader
                         }
                     }
 
+                    break;
+
+                case "setbeamersize":
+                    ReadBeamerSize(LatexLexer.Arguments(_s, ref at, end, "m")[0] is { } sizes ? _s[sizes] : string.Empty, margins);
                     break;
 
                 case "geometry":

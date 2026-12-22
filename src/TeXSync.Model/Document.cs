@@ -15,6 +15,9 @@ public sealed record Document(ImmutableArray<Block> Blocks, object? Source = nul
 {
     public static Document Empty { get; } = new([]);
 
+    /// <summary>Artículo o presentación. No depende de la página: <see cref="DocumentKind"/>.</summary>
+    public DocumentKind Kind { get; init; }
+
     /// <summary>Tamaño, orientación y márgenes de la página; <c>null</c> si el archivo no los define.</summary>
     public PageSetup? Page { get; init; }
 
