@@ -10,7 +10,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Función | Estado | Nota |
 | --- | --- | --- |
 | Abrir y guardar `.docx` sin perder nada | ✅ | Lo que no se edita se conserva byte a byte. |
-| Abrir y guardar `.tex`, y pasar de Word a LaTeX y al revés | 🟡 | Al guardar solo cambia lo editado. Índices, referencias, citas, notas, vínculos números de ecuación e imágenes con el texto alrededor pasan en los dos sentidos, con el aspecto del original. Los archivos de `\input` se editan como parte del documento. Las figuras en PDF y EPS se ven y pasan a Word. Falta editar la bibliografía de un `.bib`. |
+| Abrir y guardar `.tex`, y pasar de Word a LaTeX y al revés | ✅ | Al guardar solo cambia lo editado. Índices, referencias, citas, notas, vínculos números de ecuación e imágenes con el texto alrededor pasan en los dos sentidos, con el aspecto del original. Los archivos de `\input` se editan como parte del documento. Las figuras en PDF y EPS se ven y pasan a Word. Las fuentes de un `.bib` se editan en Referencias › Fuentes y se guardan en él. |
 | Documento nuevo en blanco (Archivo › Nuevo) | ✅ | Ctrl+N; Carta o A4 según la región, con los estilos de Word. Se abre al iniciar sin archivo. |
 | Páginas, márgenes, secciones, orientación y tamaño | ✅ | |
 | Estilos, listas, tabulaciones, sangrías e interlineado | ✅ | |
@@ -68,6 +68,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Encabezado, pie y número de página | ✅ | Doble clic para editarlos, texto, imágenes y tablas; primera página y pares e impares diferentes. Faltan las galerías de diseños y quitar un encabezado. |
 | Formas y cuadro de texto nuevos | ⬜ | Las de un archivo ya se editan, agrupan y mueven. |
 | Vínculo, marcador y referencia cruzada | 🟡 | Vínculo (Ctrl+K) a una página, un correo o un marcador: crearlo, cambiarlo, quitarlo y seguirlo con Ctrl+clic. En Word lleva el estilo Hyperlink. Faltan crear marcadores y referencias cruzadas, y vínculos en el PDF exportado. |
+| Citas y bibliografía (APA, Vancouver, IEEE, Chicago, Harvard, MLA) | ✅ | Insertar cita (Ctrl+Alt+C) y bibliografía, administrar fuentes, importarlas de BibTeX, RIS o CSL-JSON, o traerlas por DOI de Crossref. Al cambiar de estilo se recomponen todas. Se guardan en la lista de fuentes de Word y en el `.bib`. [ADR-0031](adr/ADR-0031-gestor-de-referencias.md) |
 | Símbolo | ⬜ | |
 | Comentario | ✅ | Revisar › Nuevo comentario (Ctrl+Alt+M), sobre la selección o la palabra del cursor, con el usuario del sistema como autor. En LaTeX no se guardan. |
 | Nota al pie | ✅ | Referencias › Nota al pie (Ctrl+Alt+F) y Nota al final (Ctrl+Alt+D): la llamada va en el cursor y se escribe su texto. |
@@ -96,4 +97,4 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 4. ~~Color de fuente, resaltado, tachado, subíndice, superíndice, copiar formato y borrar formato~~ (hecho).
 5. ~~Exportar a PDF e imprimir~~ (hecho).
 6. ~~Vínculos, comentarios, notas al pie y tabla de contenido~~ (hecho; faltan marcadores y referencias cruzadas nuevos).
-7. ~~Columnas, regla, marcas de formato y control de cambios completo~~ (hecho; faltan los cambios de formato y de finales de párrafo, y equilibrar columnas).
+. ~~Citas y bibliografía con estilos, fuentes importadas y por DOI~~ (hecho).
