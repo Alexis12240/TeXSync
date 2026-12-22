@@ -5,6 +5,8 @@
     <IsTestProject>true</IsTestProject>
     <!-- Los nombres de prueba usan guiones bajos para leerse como frases. -->
     <NoWarn>$(NoWarn);CA1707</NoWarn>
+    <!-- Para leer con PDFium lo que escribe la exportación a PDF (sus marcadores). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

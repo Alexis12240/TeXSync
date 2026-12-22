@@ -8,4 +8,8 @@
     <PackageReference Include="DocumentFormat.OpenXml" />
     <InternalsVisibleTo Include="TeXSync.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Las partes de la lista de bloques básica de Word, para los SmartArt nuevos. -->
+    <EmbeddedResource Include="SmartArt\*.xml" LogicalName="SmartArt.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

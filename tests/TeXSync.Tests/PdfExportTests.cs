@@ -135,4 +135,125 @@ public sealed partial class PdfExportTests
         Assert.Empty(backs[2].Numbers);
         Assert.Equal(2, backs[3].Numbers[0]);
     }
+
+    [Fact]
+    public async Task Links_can_be_clicked_in_the_pdf_and_bookmarks_are_destinations()
+    {
+        var link = new Wrapper(Wrapper.Link) { Target = "https://example.com/texsync" };
+        var inside = new Wrapper(Wrapper.Link) { Target = "#Destino" };
+        var document = Sample(60);
+        document = document with
+        {
+            Blocks = document.Blocks
+                .Insert(0, new Paragraph(null, [new TextRun("Lea "), new TextRun("la página", default) { Wrapper = link }, new TextRun(" o vaya al "), new TextRun("final", default) { Wrapper = inside }, new TextRun(".")]))
+                .Add(new Paragraph(null, [new Bookmark("Destino"), new TextRun("Aquí termina."), new Bookmark("Destino", IsEnd: true)])),
+        };
+
+        var pdf = await Export(document);
+        var text = Encoding.Latin1.GetString(pdf);
+        Assert.Contains("(https://example.com/texsync)", text, StringComparison.Ordinal);
+        Assert.Matches(@"/S\s*/URI", text);
+
+        // El vínculo interno lleva a un destino con nombre que está en la última página.
+        Assert.Contains("Destino", text, StringComparison.Ordinal);
+        Assert.Equal(2, Regex.Count(text, @"/Subtype\s*/Link"));
+        var rects = Regex.Matches(text, @"/Rect\s*\[\s*([\d.\-]+)\s+([\d.\-]+)\s+([\d.\-]+)\s+([\d.\-]+)\s*\]");
+        Assert.Equal(2, rects.Count);
+        foreach (Match rect in rects)
+        {
+            // En puntos, dentro de una carta (612 x 792) y del ancho de unas palabras.
+            var values = rect.Groups.Values.Skip(1).Select(g => double.Parse(g.Value, System.Globalization.CultureInfo.InvariantCulture)).ToList();
+            Assert.All(values, v => Assert.InRange(v, 0, 792));
+            Assert.InRange(Math.Abs(values[2] - values[0]), 10, 120);
+            Assert.InRange(Math.Abs(values[3] - values[1]), 5, 30);
+        }
+    }
+
+    [Fact]
+    public async Task Headings_become_the_bookmarks_of_the_pdf()
+    {
+        var document = DocxFile.New(PageSetup.ForRegion("MX"), "es-MX");
+        var filler = string.Concat(Enumerable.Repeat("Texto de relleno para ocupar la página. ", 60));
+        document = document with
+        {
+            Blocks =
+            [
+                new Paragraph("Heading1", [new TextRun("Introducción")]),
+                new Paragraph(null, [new TextRun(filler)]),
+                new Paragraph("Heading2", [new TextRun("Antecedentes")]),
+                new Paragraph(null, [new TextRun(filler)]),
+                new Paragraph(null, [new TextRun("Salto"), new TextRun("\f")]),
+                new Paragraph("Heading1", [new TextRun("Métodos y más")]),
+            ],
+        };
+
+        var pdf = await Export(document);
+        var pages = PageObject().Count(Encoding.Latin1.GetString(pdf));
+        Assert.True(pages >= 2);
+        Assert.NotNull(PdfPicture.Draw(pdf, pages));
+
+        // El último título va tras el salto de página: en la última.
+        var outline = Bookmarks(pdf);
+        Assert.Equal([("Introducción", 0, 0), ("Antecedentes", 1, 0), ("Métodos y más", 0, pages - 1)], outline);
+    }
+
+    /// <summary>Los marcadores del PDF leídos con PDFium: título, profundidad y página (desde 0), en orden.</summary>
+    private static unsafe List<(string Title, int Depth, int Page)> Bookmarks(byte[] pdf)
+    {
+        _ = PdfPicture.Draw(pdf); // Arranca PDFium.
+        var result = new List<(string, int, int)>();
+        fixed (byte* data = pdf)
+        {
+            var document = FPDF_LoadMemDocument64(data, (nuint)pdf.Length, 0);
+            Assert.NotEqual(0, document);
+            try
+            {
+                void Walk(nint parent, int depth)
+                {
+                    for (var item = FPDFBookmark_GetFirstChild(document, parent); item != 0; item = FPDFBookmark_GetNextSibling(document, item))
+                    {
+                        var buffer = new byte[512];
+                        ulong length;
+                        fixed (byte* text = buffer)
+                        {
+                            length = FPDFBookmark_GetTitle(item, text, (ulong)buffer.Length);
+                        }
+
+                        var title = Encoding.Unicode.GetString(buffer, 0, (int)Math.Max(0, (long)length - 2));
+                        result.Add((title, depth, FPDFDest_GetDestPageIndex(document, FPDFBookmark_GetDest(document, item))));
+                        Walk(item, depth + 1);
+                    }
+                }
+
+                Walk(0, 0);
+            }
+            finally
+            {
+                FPDF_CloseDocument(document);
+            }
+        }
+
+        return result;
+    }
+
+    [System.Runtime.InteropServices.LibraryImport("pdfium")]
+    private static unsafe partial nint FPDF_LoadMemDocument64(byte* data, nuint size, nint password);
+
+    [System.Runtime.InteropServices.LibraryImport("pdfium")]
+    private static partial void FPDF_CloseDocument(nint document);
+
+    [System.Runtime.InteropServices.LibraryImport("pdfium")]
+    private static partial nint FPDFBookmark_GetFirstChild(nint document, nint bookmark);
+
+    [System.Runtime.InteropServices.LibraryImport("pdfium")]
+    private static partial nint FPDFBookmark_GetNextSibling(nint document, nint bookmark);
+
+    [System.Runtime.InteropServices.LibraryImport("pdfium")]
+    private static unsafe partial ulong FPDFBookmark_GetTitle(nint bookmark, byte* buffer, ulong length);
+
+    [System.Runtime.InteropServices.LibraryImport("pdfium")]
+    private static partial nint FPDFBookmark_GetDest(nint document, nint bookmark);
+
+    [System.Runtime.InteropServices.LibraryImport("pdfium")]
+    private static partial int FPDFDest_GetDestPageIndex(nint document, nint destination);
 }

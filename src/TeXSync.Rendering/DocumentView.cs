@@ -469,6 +469,13 @@ public sealed class DocumentView : UserControl
         await EditChartAsync();
     }
 
+    /// <summary>Inserta un SmartArt (una lista de bloques) y abre sus textos para escribirlos, como el panel de texto de Word.</summary>
+    public async Task InsertSmartArtAsync()
+    {
+        InsertShape(Editing.NewSmartArt(["Primero", "Segundo", "Tercero"]));
+        await EditDiagramTextAsync();
+    }
+
     /// <summary>Abre los datos del gráfico seleccionado para cambiarlos.</summary>
     public async Task EditChartAsync()
     {

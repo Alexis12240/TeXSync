@@ -853,6 +853,11 @@ internal sealed partial class DocxWriter
             return;
         }
 
+        if (!shape.Diagram.IsEmpty && WriteNewDiagram(shape))
+        {
+            return;
+        }
+
         _nextDrawingId ??= DocPrIds().DefaultIfEmpty(0).Max();
         var id = ++_nextDrawingId;
         var (uri, graphic) = Shapes.Graphic(shape, StoryText, Relationship, Home);

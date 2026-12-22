@@ -169,14 +169,15 @@ public sealed class DiagramTextTests
     /// <summary>Lo que Word necesita en los datos: un punto y una conexión por elemento y sus presentaciones bien contadas.</summary>
     /// <param name="saved">El documento guardado.</param>
     /// <param name="texts">Los textos de los elementos, en su orden.</param>
+    /// <param name="number">El número de sus partes: «1» las de Word y nada las de un SmartArt nuevo.</param>
     /// <param name="spacers">
     /// Si entre cada dos elementos va su separador (el <c>sibTrans</c> de la lista). Al crecer desde un solo elemento no
     /// hay ninguno que copiar: Word los pone al abrirlo.
     /// </param>
-    private static void AssertConsistent(byte[] saved, string[] texts, bool spacers = true)
+    private static void AssertConsistent(byte[] saved, string[] texts, bool spacers = true, string number = "1")
     {
         System.Xml.Linq.XNamespace dgm = Dgm, dsp = Dsp, a = A;
-        var data = Xml(saved, "word/diagrams/data1.xml");
+        var data = Xml(saved, $"word/diagrams/data{number}.xml");
         var points = data.Descendants(dgm + "pt").ToList();
         var ids = points.Select(p => (string)p.Attribute("modelId")!).ToList();
         Assert.Equal(ids.Count, ids.Distinct().Count());
@@ -207,7 +208,7 @@ public sealed class DiagramTextTests
             .Select(c => (string?)points.Single(p => (string?)p.Attribute("modelId") == (string?)c.Attribute("destId")).Element(dgm + "prSet")!.Attribute("presName")).ToList();
         Assert.Equal(spacers ? Enumerable.Range(0, (2 * texts.Length) - 1).Select(i => i % 2 == 0 ? "node" : "sibTrans") : texts.Select(_ => "node"), order);
 
-        var drawing = Xml(saved, "word/diagrams/drawing1.xml");
+        var drawing = Xml(saved, $"word/diagrams/drawing{number}.xml");
         var shapes = drawing.Descendants(dsp + "sp").ToList();
         Assert.Equal(texts, shapes.Select(sp => string.Concat(sp.Descendants(a + "t").Select(t => t.Value))));
         Assert.All(shapes, sp => Assert.Contains((string)sp.Attribute("modelId")!, presented.Select(p => (string)p.Attribute("modelId")!)));
@@ -300,5 +301,41 @@ public sealed class DiagramTextTests
         Assert.Equal(["Uno", "Dos", "Tres a", "Tres b"], editor.CurrentDiagramText);
         editor.SetDiagramText(["Uno", "", "Tres a", "Tres b"]);
         Assert.Equal(["Uno", "", "Tres a", "Tres b"], editor.CurrentDiagramText);
+    }
+
+    [Fact]
+    public void A_new_smartart_is_a_list_of_blocks_that_word_can_open_and_change()
+    {
+        string[] texts = ["Primero", "Segundo", "Tercero"];
+        var shape = Editing.NewSmartArt(texts);
+        Assert.Equal(texts, shape.DiagramText);
+        Assert.True(shape.CanChangeDiagramItems);
+        var editor = new DocumentEditor(DocxFile.New(PageSetup.ForRegion("MX"), "es-MX"));
+        editor.InsertShape(shape);
+
+        var saved = Save(editor.Whole);
+        Assert.Empty(SchemaErrorList(saved));
+        AssertConsistent(saved, texts, number: string.Empty);
+        Assert.Contains("layout/default", Part(saved, "word/diagrams/layout.xml"), StringComparison.Ordinal);
+        Assert.Contains("diagramDrawing", Part(saved, "word/_rels/document.xml.rels"), StringComparison.Ordinal);
+        Assert.Contains("diagramColors+xml", Part(saved, "[Content_Types].xml"), StringComparison.Ordinal);
+
+        // Abierto de nuevo es un SmartArt como los de Word: se le añaden elementos y se guarda igual.
+        var reloaded = Selected(Load(saved));
+        Assert.Equal(texts, reloaded.CurrentDiagramText);
+        Assert.True(reloaded.CanChangeDiagramItems);
+        Assert.Equal(saved, Save(Load(saved)));
+        string[] more = ["Primero", "Segundo", "Tercero", "Cuarto", "Quinto", "Sexto", "Séptimo"];
+        reloaded.SetDiagramText(more);
+        var grown = Save(reloaded.Whole);
+        Assert.Empty(SchemaErrorList(grown));
+        AssertConsistent(grown, more, number: string.Empty);
+
+        // Con más elementos que la lista de Word desde el principio, y dos en el mismo documento.
+        var second = new DocumentEditor(Load(grown));
+        second.InsertShape(Editing.NewSmartArt(more));
+        var both = Save(second.Whole);
+        Assert.Empty(SchemaErrorList(both));
+        AssertConsistent(both, more, number: "1");
     }
 }

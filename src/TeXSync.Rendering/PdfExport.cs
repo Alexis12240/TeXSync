@@ -10,7 +10,8 @@ namespace TeXSync.Rendering;
 /// <summary>
 /// Exportar a PDF, como «Guardar como PDF» de Word: las mismas páginas que se ven, dibujadas por el mismo código
 /// sobre el lienzo PDF de Skia. El texto sale como texto (se puede buscar y copiar), con las fuentes incrustadas y
-/// reducidas a los caracteres usados, y los dibujos como vectores.
+/// reducidas a los caracteres usados, y los dibujos como vectores. Los vínculos se pueden pulsar: los de una dirección
+/// la abren y los de un marcador (también los de la tabla de contenido) llevan a su sitio en el PDF.
 /// </summary>
 public static class PdfExport
 {
@@ -42,15 +43,19 @@ public static class PdfExport
             RasterDpi = 96,
         };
 
-        using (var pdf = SKDocument.CreatePdf(output, metadata))
+        var headings = new List<PdfOutline.Entry>();
+        using var buffer = new MemoryStream();
+        using (var pdf = SKDocument.CreatePdf(buffer, metadata))
         {
-            foreach (var sheet in sheets)
+            foreach (var (sheet, index) in sheets.Select((sheet, index) => (sheet, index)))
             {
+                headings.AddRange(Headings(sheet, index));
                 var canvas = pdf.BeginPage((float)sheet.Size.Width * PointsPerUnit, (float)sheet.Size.Height * PointsPerUnit);
                 var visual = new SheetVisual(sheet);
                 visual.Measure(sheet.Size);
                 visual.Arrange(new Rect(sheet.Size));
                 await DrawingContextHelper.RenderAsync(canvas, visual, new Rect(sheet.Size), new Vector(96, 96));
+                Annotate(canvas, sheet);
 
                 pdf.EndPage();
             }
@@ -58,7 +63,77 @@ public static class PdfExport
             pdf.Close();
         }
 
+        var bytes = PdfOutline.Add(buffer.ToArray(), headings, [.. sheets.Select(s => s.Size.Height * PointsPerUnit)]);
+        await output.WriteAsync(bytes);
         return sheets.Count;
+    }
+
+    /// <summary>
+    /// Los vínculos de la hoja como zonas que se pulsan y sus marcadores como destinos con nombre, en el sitio de cada
+    /// página en la hoja. El texto de las formas giradas no lleva vínculos.
+    /// </summary>
+    private static void Annotate(SKCanvas canvas, PrintSheet sheet)
+    {
+        foreach (var (page, transform) in sheet.Pages)
+        {
+            foreach (var line in Lines(page.Items.Concat(page.Header.Items).Concat(page.Footer.Items)))
+            {
+                foreach (var (box, target) in line.LinkBoxes())
+                {
+                    var area = box.TransformToAABB(transform);
+                    var rect = new SKRect((float)area.Left, (float)area.Top, (float)area.Right, (float)area.Bottom);
+                    if (target.StartsWith('#'))
+                    {
+                        canvas.DrawLinkDestinationAnnotation(rect, target[1..]);
+                    }
+                    else
+                    {
+                        canvas.DrawUrlAnnotation(rect, target);
+                    }
+                }
+
+                foreach (var (at, name) in line.AnchorPoints())
+                {
+                    var point = at.Transform(transform);
+                    canvas.DrawNamedDestinationAnnotation(new SKPoint((float)point.X, (float)point.Y), name);
+                }
+            }
+        }
+    }
+
+    /// <summary>Los títulos de una hoja, en puntos desde su esquina de arriba a la izquierda, para los marcadores del PDF.</summary>
+    private static IEnumerable<PdfOutline.Entry> Headings(PrintSheet sheet, int index)
+    {
+        foreach (var (page, transform) in sheet.Pages)
+        {
+            foreach (var line in Lines(page.Items))
+            {
+                if (line.Heading is var (level, title))
+                {
+                    var at = line.Bounds.TopLeft.Transform(transform);
+                    yield return new PdfOutline.Entry(index, at.X * PointsPerUnit, at.Y * PointsPerUnit, level, title);
+                }
+            }
+        }
+    }
+
+    /// <summary>Las líneas de texto de unos elementos de página, también las de las formas sin girar y las notas.</summary>
+    private static IEnumerable<TextPrimitive> Lines(IEnumerable<Primitive> items)
+    {
+        foreach (var item in items)
+        {
+            var inner = item switch
+            {
+                TextPrimitive line => [line],
+                ShapePrimitive { Angle: 0 } shape => Lines(shape.Items),
+                NotesPrimitive notes => Lines(notes.Items),
+                _ => [],
+            };
+            foreach (var line in inner)
+            {
+                yield return line;
+            }
+        }
     }
 
     /// <summary>

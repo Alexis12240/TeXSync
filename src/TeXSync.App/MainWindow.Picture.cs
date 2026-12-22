@@ -48,6 +48,7 @@ public sealed partial class MainWindow
         }
 
         ChartButton.Flyout = charts;
+        SmartArtButton.Click += (_, _) => Act(() => _ = Pages.InsertSmartArtAsync());
 
         BringForwardButton.Flyout = Menu(
             Item(null, "Traer adelante", null, () => Pages.Arrange(Arrangement.BringForward)),

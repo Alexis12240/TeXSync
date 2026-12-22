@@ -55,6 +55,42 @@ public static partial class Editing
     public static Shape NewChart(ChartKind kind) =>
         new(Length.FromInches(6), Length.FromInches(3.5), []) { Chart = Chart.Sample(kind), Line = null, Fill = null };
 
+    /// <summary>
+    /// Un SmartArt nuevo, la lista de bloques básica de Word: un bloque por texto, en filas que llenan el marco. Los
+    /// bloques se pueden añadir y quitar después (<see cref="Shape.WithDiagramItems"/>).
+    /// </summary>
+    public static Shape NewSmartArt(IReadOnlyList<string> texts)
+    {
+        ArgumentNullException.ThrowIfNull(texts);
+
+        // Los cinco bloques de la lista de Word (dos filas: tres y dos), y de ahí a los que haya.
+        Shape Block(int item, double x, double y) =>
+            new(Length.FromPoints(135), Length.FromPoints(81),
+                [new Paragraph(null, [new TextRun("Texto", new RunFormat(Size: 37))]) { Alignment = ParagraphAlignment.Center }])
+            {
+                X = Length.FromPoints(x),
+                Y = Length.FromPoints(y),
+                Fill = ShapeFill,
+                Line = "FFFFFF",
+                LineWidth = 1.5,
+                TextColor = "FFFFFF",
+                TextAnchor = ShapeTextAnchor.Center,
+                PaddingLeft = Length.FromPoints(11.1),
+                PaddingTop = Length.FromPoints(11.1),
+                PaddingRight = Length.FromPoints(11.1),
+                PaddingBottom = Length.FromPoints(11.1),
+                DiagramItem = item,
+            };
+
+        var list = new Shape(Length.FromInches(6), Length.FromInches(3.5), [])
+        {
+            Line = null,
+            Fill = null,
+            Diagram = [Block(0, 0, 38.25), Block(1, 148.5, 38.25), Block(2, 297, 38.25), Block(3, 74.25, 132.75), Block(4, 222.75, 132.75)],
+        };
+        return list.WithDiagramItems(texts.Count == 0 ? ["Texto"] : texts);
+    }
+
     /// <summary>Los estilos de la galería de WordArt: relleno, contorno y degradado de las letras, en negrita de 36 puntos.</summary>
     public static IReadOnlyList<(string Name, RunFormat Format)> WordArtStyles { get; } =
     [

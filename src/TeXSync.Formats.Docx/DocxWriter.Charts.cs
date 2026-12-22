@@ -23,6 +23,46 @@ internal sealed partial class DocxWriter
         _out.Write($"<{Tag("r")}><{Tag("drawing")}>{drawing}</{Tag("drawing")}></{Tag("r")}>");
     }
 
+    /// <summary>
+    /// Un SmartArt nuevo: las partes de la lista de bloques de Word (datos, diseño, estilo, colores y dibujo) con sus
+    /// elementos y su sitio. Falso si el diagrama no es una lista de bloques (uno pegado de otra clase): va como formas.
+    /// </summary>
+    private bool WriteNewDiagram(Shape shape)
+    {
+        if (!shape.CanChangeDiagramItems || shape.Diagram.Any(s => s.DiagramItem is null || s.TextLocked)
+            || shape.Diagram.Select(s => s.DiagramItem).Distinct().Count() != shape.Diagram.Length
+            || Diagrams.Resize(Template("data"), Template("drawing"), shape.Diagram) is not var (data, picture))
+        {
+            return false;
+        }
+
+        _nextDrawingId ??= DocPrIds().DefaultIfEmpty(0).Max();
+        var id = ++_nextDrawingId;
+        const string Types = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+        const string Contents = "application/vnd.openxmlformats-officedocument.drawingml.";
+        var (drawingId, _) = _media.AddPart("http://schemas.microsoft.com/office/2007/relationships/diagramDrawing", "diagrams/drawing.xml", "application/vnd.ms-office.drawingml.diagramDrawing+xml", picture, []);
+        var model = System.Text.Encoding.UTF8.GetBytes(DataModelExtension().Replace(System.Text.Encoding.UTF8.GetString(data), $"$1{drawingId}$2", 1));
+        var (dm, _) = _media.AddPart(Types + "diagramData", "diagrams/data.xml", Contents + "diagramData+xml", model, []);
+        var (lo, _) = _media.AddPart(Types + "diagramLayout", "diagrams/layout.xml", Contents + "diagramLayout+xml", Template("layout"), []);
+        var (qs, _) = _media.AddPart(Types + "diagramQuickStyle", "diagrams/quickStyle.xml", Contents + "diagramStyle+xml", Template("quickStyle"), []);
+        var (cs, _) = _media.AddPart(Types + "diagramColors", "diagrams/colors.xml", Contents + "diagramColors+xml", Template("colors"), []);
+        var graphic = $"<dgm:relIds xmlns:dgm=\"{DiagramUri}\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" r:dm=\"{dm}\" r:lo=\"{lo}\" r:qs=\"{qs}\" r:cs=\"{cs}\"/>";
+        var drawing = Drawings.CreateShape(Drawings.Extent.Of(shape), DiagramUri, graphic, id.Value, "Diagrama " + id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        _out.Write($"<{Tag("r")}><{Tag("drawing")}>{drawing}</{Tag("drawing")}></{Tag("r")}>");
+        return true;
+    }
+
+    private const string DiagramUri = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
+
+    /// <summary>Una parte de la lista de bloques de Word, de los recursos del ensamblado.</summary>
+    private static byte[] Template(string name)
+    {
+        using var stream = typeof(DocxWriter).Assembly.GetManifestResourceStream($"SmartArt.{name}.xml")!;
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        return copy.ToArray();
+    }
+
     /// <summary>Anota los datos editados de un gráfico del archivo para reescribir su parte al copiar el paquete.</summary>
     private void NoteChart(string drawing, Shape before, Shape after)
     {
@@ -76,6 +116,9 @@ internal sealed partial class DocxWriter
 
     [GeneratedRegex("<(?:[\\w.-]+:)?dataModelExt\\b[^>]*?\\brelId=\"([^\"]+)\"", RegexOptions.CultureInvariant)]
     private static partial Regex DiagramDrawingReference();
+
+    [GeneratedRegex("(<(?:[\\w.-]+:)?dataModelExt\\b[^>]*?\\brelId=\")[^\"]+(\")", RegexOptions.CultureInvariant)]
+    private static partial Regex DataModelExtension();
 
     [GeneratedRegex("<(?:[\\w.-]+:)?chart\\b[^>]*?\\b(?:[\\w.-]+:)?id=\"([^\"]+)\"", RegexOptions.CultureInvariant)]
     private static partial Regex ChartReference();
