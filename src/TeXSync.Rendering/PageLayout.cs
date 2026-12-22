@@ -1311,6 +1311,7 @@ internal sealed class PageLayout
         return new ShapePrimitive(items.ToImmutable(), frame)
         {
             Geometry = shape.Geometry,
+            Warp = shape.Warp,
             Paths = shape.Outline(),
             Angle = shape.Rotation,
             Fill = Filling(shape),
@@ -1321,6 +1322,18 @@ internal sealed class PageLayout
             FlipVertical = shape.FlipVertical,
         };
     }
+
+    /// <summary>Relleno degradado de las letras, de arriba abajo, de <paramref name="start"/> (o negro) a <paramref name="end"/>.</summary>
+    private static LinearGradientBrush Gradient(string? start, string end) => new()
+    {
+        StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+        EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+        GradientStops =
+        {
+            new Avalonia.Media.GradientStop(((ISolidColorBrush?)Units.Brush(start))?.Color ?? Colors.Black, 0),
+            new Avalonia.Media.GradientStop(((ISolidColorBrush?)Units.Brush(end))?.Color ?? Colors.Black, 1),
+        },
+    };
 
     /// <summary>Pincel del relleno: una imagen estirada o repetida, un degradado o un color.</summary>
     private IBrush? Filling(Shape shape)
@@ -1924,7 +1937,7 @@ internal sealed class PageLayout
                 "ins" => (Inserted, TextDecorations.Underline),
                 "del" => (Deleted, TextDecorations.Strikethrough),
                 "preserved" => (Brushes.Gray, null),
-                _ => (Units.Brush(format.Color) ?? _foreground, Decorations(format)),
+                _ => (format.Gradient is { } end ? Gradient(format.Color, end) : Units.Brush(format.Color) ?? _foreground, Decorations(format)),
             };
             var family = format.Font is { } font ? new FontFamily(font) : _family;
             var size = format.Size is { } points ? Units.FromPoints(points) : _size;
@@ -1938,8 +1951,10 @@ internal sealed class PageLayout
             };
             var words = format.Underline && format.UnderlineKind == UnderlineKind.Words && kind is null;
             var spaced = words ? Decorations(format, underline: false) : decorations;
-            GenericTextRunProperties Properties(double factor, bool space) => new(
-                Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline);
+            var outline = kind is null && Units.Brush(format.Outline) is { } stroke ? new Pen(stroke, Math.Max(size / 40, 0.75)) : null;
+            GenericTextRunProperties Properties(double factor, bool space) => outline is null
+                ? new GenericTextRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline)
+                : new OutlinedRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, outline);
             var smallCaps = format.SmallCaps && !format.AllCaps;
             if (smallCaps || words)
             {

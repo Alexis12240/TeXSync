@@ -245,6 +245,10 @@ public sealed record Wrapper(string Kind, Wrapper? Outer = null) : Node
 /// <param name="UnderlineKind">Tipo de subrayado cuando <paramref name="Underline"/> está activo.</param>
 /// <param name="DoubleStrike">Tachado con dos líneas.</param>
 /// <param name="AllCaps">Todo en mayúsculas al verse, sin cambiar las letras escritas.</param>
+/// <param name="Outline">Contorno de las letras en RGB hexadecimal, como en los WordArt; <c>null</c> = sin contorno.</param>
+/// <param name="Gradient">
+/// Relleno degradado de las letras, de arriba abajo: de <paramref name="Color"/> (o negro) a este color; <c>null</c> = liso.
+/// </param>
 public readonly record struct RunFormat(
     bool Bold = false,
     bool Italic = false,
@@ -258,7 +262,9 @@ public readonly record struct RunFormat(
     bool SmallCaps = false,
     UnderlineKind UnderlineKind = UnderlineKind.Line,
     bool DoubleStrike = false,
-    bool AllCaps = false)
+    bool AllCaps = false,
+    string? Outline = null,
+    string? Gradient = null)
 {
     /// <summary>Huella del formato. Los atributos sin valor no cuentan, para que no cambie la de lo ya existente.</summary>
     internal Fnv64 AddTo(Fnv64 hash)
@@ -292,6 +298,16 @@ public readonly record struct RunFormat(
         if (AllCaps)
         {
             hash = hash.Add("C");
+        }
+
+        if (Outline is { } outline)
+        {
+            hash = hash.Add("ol").Add(outline);
+        }
+
+        if (Gradient is { } gradient)
+        {
+            hash = hash.Add("gr").Add(gradient);
         }
 
         return Script == ScriptPosition.Normal ? hash : hash.Add("v").Add((ulong)Script);
@@ -393,7 +409,13 @@ public sealed record PreservedInline(string Kind, string Text) : Inline
         get
         {
             var hash = new Fnv64().Add("pi").Add(Kind).Add(Text);
-            return Shape is { } s ? FloatingPlacement.Add(hash.Add((ulong)s.Width.Emu).Add((ulong)s.Height.Emu).Add(s.TextFingerprint), s.Floating).Value : hash.Value;
+            if (Shape is not { } s)
+            {
+                return hash.Value;
+            }
+
+            hash = hash.Add((ulong)s.Width.Emu).Add((ulong)s.Height.Emu).Add(s.TextFingerprint);
+            return FloatingPlacement.Add(s.Warp == TextWarp.None ? hash : hash.Add("warp").Add((ulong)s.Warp), s.Floating).Value;
         }
     }
 }

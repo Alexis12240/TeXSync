@@ -15,7 +15,7 @@ namespace TeXSync.Formats.Docx;
 /// Cada forma y cada grupo guarda su elemento original (<see cref="ShapeSource"/>) para reescribirlo al editar su
 /// texto, agruparlo o desagruparlo.
 /// </summary>
-internal static class Shapes
+internal static partial class Shapes
 {
     private static readonly XNamespace Wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
     private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
@@ -190,6 +190,60 @@ internal static class Shapes
         };
         return shape is null ? null : shape with { Floating = floating };
     }
+
+    /// <summary>El curvado del texto como <c>a:prstTxWarp</c> con el prefijo dado (vacío sin curvado).</summary>
+    private static string WarpElement(TextWarp warp, string prefix) => warp switch
+    {
+        TextWarp.None => string.Empty,
+        _ => $"<{prefix}prstTxWarp prst=\"{WarpName(warp)}\"><{prefix}avLst/></{prefix}prstTxWarp>",
+    };
+
+    private static string WarpName(TextWarp warp) => warp switch
+    {
+        TextWarp.ArchUp => "textArchUp",
+        TextWarp.ArchDown => "textArchDown",
+        TextWarp.Wave => "textWave1",
+        TextWarp.SlantUp => "textSlantUp",
+        TextWarp.SlantDown => "textSlantDown",
+        _ => "textNoShape",
+    };
+
+    /// <summary>
+    /// Cambia el curvado del texto de la primera forma de un dibujo: quita su <c>a:prstTxWarp</c> y, si hay curvado,
+    /// pone el nuevo al principio de su <c>wps:bodyPr</c>. El resto del dibujo queda igual.
+    /// </summary>
+    public static string SetWarp(string xml, TextWarp warp)
+    {
+        var body = BodyProperties().Match(xml);
+        if (!body.Success)
+        {
+            return xml;
+        }
+
+        var element = warp == TextWarp.None ? string.Empty
+            : $"<a:prstTxWarp xmlns:a=\"{A.NamespaceName}\" prst=\"{WarpName(warp)}\"><a:avLst/></a:prstTxWarp>";
+        if (body.Groups["empty"].Success)
+        {
+            var open = body.Value[..^2].TrimEnd();
+            return string.Concat(xml.AsSpan(0, body.Index), $"{open}>{element}</{body.Groups["name"].Value}>", xml.AsSpan(body.Index + body.Length));
+        }
+
+        var after = body.Index + body.Length;
+        var rest = xml[after..];
+        var old = WarpPresent().Match(rest);
+        if (old.Success && old.Index == 0)
+        {
+            rest = rest[old.Length..];
+        }
+
+        return string.Concat(xml.AsSpan(0, after), element, rest);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"<(?<name>[\w.-]+:bodyPr)\b[^>]*?(?<empty>/)?>")]
+    private static partial System.Text.RegularExpressions.Regex BodyProperties();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\s*<([\w.-]+:)?prstTxWarp\b[^>]*?(/>|>.*?</([\w.-]+:)?prstTxWarp>)", System.Text.RegularExpressions.RegexOptions.Singleline)]
+    private static partial System.Text.RegularExpressions.Regex WarpPresent();
 
     /// <summary>
     /// Sustituye el contenido de los cuadros de texto (<c>w:txbxContent</c>) de las formas indicadas, por su orden
@@ -413,7 +467,7 @@ internal static class Shapes
             ShapeTextAnchor.Bottom => "b",
             _ => "t",
         };
-        xml.Append(CultureInfo.InvariantCulture, $"<wps:bodyPr rot=\"0\" vert=\"horz\" wrap=\"square\" lIns=\"{Emu(shape.PaddingLeft)}\" tIns=\"{Emu(shape.PaddingTop)}\" rIns=\"{Emu(shape.PaddingRight)}\" bIns=\"{Emu(shape.PaddingBottom)}\" anchor=\"{anchor}\" anchorCtr=\"0\"><a:noAutofit/></wps:bodyPr></wps:wsp>");
+        xml.Append(CultureInfo.InvariantCulture, $"<wps:bodyPr rot=\"0\" vert=\"horz\" wrap=\"square\" lIns=\"{Emu(shape.PaddingLeft)}\" tIns=\"{Emu(shape.PaddingTop)}\" rIns=\"{Emu(shape.PaddingRight)}\" bIns=\"{Emu(shape.PaddingBottom)}\" anchor=\"{anchor}\" anchorCtr=\"0\">{WarpElement(shape.Warp, "a:")}<a:noAutofit/></wps:bodyPr></wps:wsp>");
         var result = xml.ToString();
         return boxed && !line && text is not null ? ReplaceText(result, Namespaces.None, new Dictionary<int, string> { [0] = text }) : result;
     }
@@ -627,6 +681,7 @@ internal static class Shapes
                     "b" => ShapeTextAnchor.Bottom,
                     _ => ShapeTextAnchor.Top,
                 },
+                Warp = Warp((string?)body?.Element(A + "prstTxWarp")?.Attribute("prst")),
                 PaddingLeft = Emu(body, "lIns") ?? Length.FromInches(0.1),
                 PaddingTop = Emu(body, "tIns") ?? Length.FromInches(0.05),
                 PaddingRight = Emu(body, "rIns") ?? Length.FromInches(0.1),
@@ -718,6 +773,16 @@ internal static class Shapes
         }
 
         private static Length Round(double emu) => new((long)Math.Round(emu));
+
+        private static TextWarp Warp(string? preset) => preset switch
+        {
+            "textArchUp" or "textArchUpPour" or "textCircle" or "textCirclePour" => TextWarp.ArchUp,
+            "textArchDown" or "textArchDownPour" => TextWarp.ArchDown,
+            "textWave1" or "textWave2" or "textWave4" or "textDoubleWave1" => TextWarp.Wave,
+            "textSlantUp" => TextWarp.SlantUp,
+            "textSlantDown" => TextWarp.SlantDown,
+            _ => TextWarp.None,
+        };
 
         private static ShapeGeometry Geometry(string? preset) => preset switch
         {

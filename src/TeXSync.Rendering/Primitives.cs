@@ -63,7 +63,26 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
 
     public override Primitive Offset(Vector by) => this with { Origin = Origin + by };
 
-    public override void Draw(DrawingContext context) => Line.Draw(context, Origin);
+    public override void Draw(DrawingContext context)
+    {
+        Line.Draw(context, Origin);
+
+        // El contorno de las letras (WordArt), trazado encima con la misma letra y tamaño.
+        var x = Origin.X + Line.Start;
+        foreach (var run in Line.TextRuns)
+        {
+            if (run is ShapedTextRun { Properties: OutlinedRunProperties { Outline: var pen } } shaped && shaped.GlyphRun.BuildGeometry() is { } letters)
+            {
+                // La geometría de los glifos va desde su origen de arriba: se baja hasta la línea base de la línea.
+                using (context.PushTransform(Matrix.CreateTranslation(x, Origin.Y + Line.Baseline - shaped.GlyphRun.BaselineOrigin.Y)))
+                {
+                    context.DrawGeometry(null, pen, letters);
+                }
+            }
+
+            x += run is DrawableTextRun drawable ? drawable.Size.Width : 0;
+        }
+    }
 
     /// <summary>Desplazamiento del párrafo más cercano a una coordenada horizontal de la página.</summary>
     public int OffsetAt(double x)
@@ -166,6 +185,9 @@ internal interface IDrawn
 internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box) : Primitive, IDrawn
 {
     public ShapeGeometry Geometry { get; init; }
+
+    /// <summary>Curvado del texto de dentro, como los WordArt.</summary>
+    public TextWarp Warp { get; init; }
 
     /// <summary>Contorno libre, en fracciones de la caja; vacío si es el de <see cref="Geometry"/>.</summary>
     public ImmutableArray<ShapePath> Paths { get; init; } = [];
@@ -270,11 +292,28 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
             }
         }
 
-        using (context.PushClip(Box))
+        if (Warp == TextWarp.None)
+        {
+            using (context.PushClip(Box))
+            {
+                foreach (var item in Items)
+                {
+                    item.Draw(context);
+                }
+            }
+        }
+        else
         {
             foreach (var item in Items)
             {
-                item.Draw(context);
+                if (item is TextPrimitive line)
+                {
+                    DrawWarped(context, line);
+                }
+                else
+                {
+                    item.Draw(context);
+                }
             }
         }
 
@@ -340,6 +379,55 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
         }
 
         return geometry;
+    }
+
+    /// <summary>
+    /// Una línea de texto curvada: cada letra se dibuja aparte, subida o bajada y girada según el curvado en su punto de
+    /// la caja, recortando la línea entera a su ancho (así conserva su letra, color y efectos).
+    /// </summary>
+    private void DrawWarped(DrawingContext context, TextPrimitive line)
+    {
+        var baseline = line.Origin.Y + line.Line.Baseline;
+        var height = line.Line.Height;
+        var first = line.Line.FirstTextSourceIndex;
+        for (var i = first; i < first + line.Line.Length - line.Line.NewLineLength; i++)
+        {
+            var bounds = line.Line.GetTextBounds(i, 1);
+            if (bounds.Count == 0 || bounds[0].Rectangle is not { Width: > 0 } box)
+            {
+                continue;
+            }
+
+            var left = line.Origin.X + box.X;
+            var center = left + (box.Width / 2);
+            var (rise, slope) = Bend((center - Box.X) / Math.Max(Box.Width, 1));
+            var angle = Math.Atan(slope * Box.Height / Math.Max(Box.Width, 1));
+            var transform = Matrix.CreateTranslation(-center, -baseline) * Matrix.CreateRotation(angle) * Matrix.CreateTranslation(center, baseline + (rise * Box.Height));
+            using (context.PushTransform(transform))
+            using (context.PushClip(new Rect(left - 0.25, line.Origin.Y - height, box.Width + 0.5, height * 3)))
+            {
+                line.Draw(context);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Cuánto sube o baja la línea base (en fracciones del alto de la caja) a una fracción <paramref name="u"/> de su
+    /// ancho, y su pendiente (fracciones del alto por fracción del ancho).
+    /// </summary>
+    private (double Rise, double Slope) Bend(double u)
+    {
+        u = Math.Clamp(u, 0, 1);
+        const double Depth = 0.35;
+        return Warp switch
+        {
+            TextWarp.ArchUp => ((-Depth * 4 * u * (1 - u)) + (Depth / 2), -Depth * 4 * (1 - (2 * u))),
+            TextWarp.ArchDown => ((Depth * 4 * u * (1 - u)) - (Depth / 2), Depth * 4 * (1 - (2 * u))),
+            TextWarp.Wave => (Depth / 2 * Math.Sin(2 * Math.PI * u), Depth * Math.PI * Math.Cos(2 * Math.PI * u)),
+            TextWarp.SlantUp => (Depth * (0.5 - u), -Depth),
+            TextWarp.SlantDown => (Depth * (u - 0.5), Depth),
+            _ => (0, 0),
+        };
     }
 
     /// <summary>Punto de la caja a partir de fracciones de su ancho y alto, con los volteos aplicados.</summary>
@@ -670,4 +758,12 @@ internal sealed record RepeatedPrimitive(ImmutableArray<Primitive> Items) : Prim
             item.Draw(context);
         }
     }
+}
+
+/// <summary>Propiedades de un tramo de texto con contorno en las letras (WordArt): el trazo se dibuja sobre ellas.</summary>
+internal sealed class OutlinedRunProperties(
+    Typeface typeface, double size, TextDecorationCollection? decorations, IBrush? foreground, IBrush? background, BaselineAlignment baseline, IPen outline)
+    : GenericTextRunProperties(typeface, size, decorations, foreground, background, baseline)
+{
+    public IPen Outline { get; } = outline;
 }

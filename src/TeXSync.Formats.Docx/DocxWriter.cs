@@ -800,7 +800,8 @@ internal sealed partial class DocxWriter
             }
         }
 
-        WriteDrawing(origin, fragment, drawing, Drawings.Extent.Of(before), Drawings.Extent.Of(after), xml => WithFallback(Shapes.ReplaceText(xml, fragment.Scope!, texts), fragment.Scope!, after));
+        WriteDrawing(origin, fragment, drawing, Drawings.Extent.Of(before), Drawings.Extent.Of(after), xml =>
+            WithFallback(Shapes.ReplaceText(before.Warp == after.Warp ? xml : Shapes.SetWarp(xml, after.Warp), fragment.Scope!, texts), fragment.Scope!, after));
     }
 
     /// <summary>
@@ -1476,6 +1477,41 @@ internal sealed partial class DocxWriter
         if (before.DoubleStrike != after.DoubleStrike)
         {
             Set<W.RunProperties>(properties, "dstrike", after.DoubleStrike ? new XElement(Ns + "dstrike") : null);
+        }
+
+        // Efectos de texto de Word 2010, con su espacio de nombres declarado en el propio elemento.
+        XNamespace w14 = CommentThreads.W14;
+        XElement Color(string rgb) => new(w14 + "srgbClr", new XAttribute(w14 + "val", rgb));
+        if (before.Outline != after.Outline)
+        {
+            SchemaOrder.Set<W.RunProperties>(properties, w14 + "textOutline", after.Outline is { } outline
+                ? new XElement(
+                    w14 + "textOutline",
+                    new XAttribute(XNamespace.Xmlns + "w14", w14),
+                    new XAttribute(w14 + "w", "9525"),
+                    new XAttribute(w14 + "cap", "flat"),
+                    new XAttribute(w14 + "cmpd", "sng"),
+                    new XAttribute(w14 + "algn", "ctr"),
+                    new XElement(w14 + "solidFill", Color(outline)),
+                    new XElement(w14 + "prstDash", new XAttribute(w14 + "val", "solid")),
+                    new XElement(w14 + "round"))
+                : null);
+        }
+
+        if (before.Gradient != after.Gradient || (after.Gradient is not null && before.Color != after.Color))
+        {
+            SchemaOrder.Set<W.RunProperties>(properties, w14 + "textFill", after.Gradient is { } end
+                ? new XElement(
+                    w14 + "textFill",
+                    new XAttribute(XNamespace.Xmlns + "w14", w14),
+                    new XElement(
+                        w14 + "gradFill",
+                        new XElement(
+                            w14 + "gsLst",
+                            new XElement(w14 + "gs", new XAttribute(w14 + "pos", "0"), Color(after.Color ?? "000000")),
+                            new XElement(w14 + "gs", new XAttribute(w14 + "pos", "100000"), Color(end))),
+                        new XElement(w14 + "lin", new XAttribute(w14 + "ang", "5400000"), new XAttribute(w14 + "scaled", "0"))))
+                : null);
         }
 
         if (before.Highlight != after.Highlight)

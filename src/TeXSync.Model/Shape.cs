@@ -40,6 +40,17 @@ public enum ShapeGeometry
     FlowchartData,
 }
 
+/// <summary>Cómo se curva el texto de una forma, como el «Transformar» de los WordArt de Word.</summary>
+public enum TextWarp
+{
+    None,
+    ArchUp,
+    ArchDown,
+    Wave,
+    SlantUp,
+    SlantDown,
+}
+
 /// <summary>Dónde va el texto de una forma a lo alto.</summary>
 public enum ShapeTextAnchor
 {
@@ -58,6 +69,22 @@ public enum ShapeTextAnchor
 public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Blocks)
 {
     public ShapeGeometry Geometry { get; init; }
+
+    /// <summary>Curvado del texto de dentro (<c>a:prstTxWarp</c>); <see cref="TextWarp.None"/> lo deja recto.</summary>
+    public TextWarp Warp { get; init; }
+
+    /// <summary>La forma con el formato de todo su texto (y el de las formas de su grupo) cambiado por <paramref name="change"/>.</summary>
+    public Shape RestyleText(Func<RunFormat, RunFormat> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        Block Restyle(Block block) => block switch
+        {
+            Paragraph paragraph => paragraph with { Inlines = [.. paragraph.Inlines.Select(i => i is TextRun run ? run with { Format = change(run.Format) } : i)] },
+            Table table => table with { Rows = [.. table.Rows.Select(r => r with { Cells = [.. r.Cells.Select(c => c with { Blocks = [.. c.Blocks.Select(Restyle)] })] })] },
+            _ => block,
+        };
+        return this with { Blocks = [.. Blocks.Select(Restyle)], Children = [.. Children.Select(c => c.RestyleText(change))] };
+    }
 
     /// <summary>Contorno libre (<c>a:custGeom</c>), que sustituye a <see cref="Geometry"/>; vacío si es una predefinida.</summary>
     public ImmutableArray<ShapePath> Paths { get; init; } = [];

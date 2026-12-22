@@ -597,6 +597,51 @@ internal sealed partial class DocumentEditor
     /// <summary>Ctrl+Espacio: quita el formato de letra de la selección, sin tocar el de los párrafos.</summary>
     public void ClearCharacterFormat() => Restyle(document => (from, to) => document.SetFormat(from, to, default), _ => default);
 
+    /// <summary>
+    /// Contorno de las letras (<c>null</c> lo quita): de todo el texto de la forma seleccionada (un WordArt) o del
+    /// texto seleccionado.
+    /// </summary>
+    public void SetTextOutline(string? color)
+    {
+        if (!ChangeSelectedShape(shape => shape.RestyleText(f => f with { Outline = color })))
+        {
+            Restyle(document => (from, to) => document.SetOutline(from, to, color), f => f with { Outline = color });
+        }
+    }
+
+    /// <summary>Relleno degradado de las letras hasta <paramref name="color"/> (<c>null</c> lo quita), como <see cref="SetTextOutline"/>.</summary>
+    public void SetTextGradient(string? color)
+    {
+        if (!ChangeSelectedShape(shape => shape.RestyleText(f => f with { Gradient = color })))
+        {
+            Restyle(document => (from, to) => document.SetGradient(from, to, color), f => f with { Gradient = color });
+        }
+    }
+
+    /// <summary>Curvado del texto de la forma seleccionada (Transformar de WordArt).</summary>
+    public void SetTextWarp(TextWarp warp) => ChangeSelectedShape(shape => shape with { Warp = warp });
+
+    /// <summary>Curvado del texto de la forma seleccionada, o <c>null</c> si no hay una.</summary>
+    public TextWarp? CurrentWarp => CurrentDrawing is PreservedInline { Shape: { } shape } ? shape.Warp : null;
+
+    /// <summary>Cambia la forma seleccionada (no la que se edita por dentro); falso si no hay una.</summary>
+    private bool ChangeSelectedShape(Func<Shape, Shape> change)
+    {
+        if (SelectedImage is not { } selected || CurrentDrawing is not PreservedInline { Shape: { } shape } drawing)
+        {
+            return false;
+        }
+
+        var changed = change(shape);
+        if (!Equals(changed, shape))
+        {
+            var paragraph = Document.ParagraphAt(selected.Paragraph);
+            Commit(null, Document.ReplaceAt(selected.Paragraph, paragraph.ReplaceInline(selected.Inline, drawing with { Shape = changed })), Caret, Anchor, selected);
+        }
+
+        return true;
+    }
+
     /// <summary>Resalta la selección; <c>null</c> quita el resaltado.</summary>
     public void SetHighlight(string? highlight) => Restyle(document => (from, to) => document.SetHighlight(from, to, highlight), f => f with { Highlight = highlight });
 

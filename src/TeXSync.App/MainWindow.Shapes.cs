@@ -51,7 +51,7 @@ public sealed partial class MainWindow
 
         ShapesButton.Flyout = shapes;
         TextBoxButton.Click += (_, _) => DrawShape(Editing.NewTextBox(), "el cuadro de texto");
-        WordArtButton.Click += (_, _) => Act(() => Pages.InsertShape(Editing.NewWordArt(Pages.SelectedText() is { Length: > 0 } selected ? selected : "Escriba aquí su texto")));
+        WordArtButton.Flyout = WordArtMenu();
 
         var drops = new MenuFlyout();
         foreach (var (header, drop) in new (string, DropCap?)[] { ("Ninguna", null), ("En texto", new DropCap(3)), ("En margen", new DropCap(3, InMargin: true)) })
@@ -62,6 +62,53 @@ public sealed partial class MainWindow
         }
 
         DropCapButton.Flyout = drops;
+    }
+
+    /// <summary>
+    /// WordArt: los estilos de la galería insertan un WordArt nuevo con el texto seleccionado; Contorno, Degradado y
+    /// Transformar cambian el WordArt seleccionado (o el texto seleccionado, los dos primeros).
+    /// </summary>
+    private MenuFlyout WordArtMenu()
+    {
+        var menu = new MenuFlyout();
+        foreach (var (name, format) in Editing.WordArtStyles)
+        {
+            var item = new MenuItem { Header = name };
+            item.Click += (_, _) => Act(() => Pages.InsertShape(Editing.NewWordArt(Pages.SelectedText() is { Length: > 0 } selected ? selected : "Escriba aquí su texto", format)));
+            menu.Items.Add(item);
+        }
+
+        menu.Items.Add(new Separator());
+        (string Name, string? Color)[] colors = [("Azul", Editing.ShapeLine), ("Negro", "000000"), ("Gris", "A5A5A5"), ("Rojo", "C00000"), ("Naranja", "ED7D31"), ("Verde", "70AD47"), ("Blanco", "FFFFFF")];
+        MenuItem Submenu(string header, string none, Action<string?> apply, IEnumerable<(string Name, string? Color)> choices)
+        {
+            var submenu = new MenuItem { Header = header };
+            foreach (var (name, color) in choices.Prepend((none, null)))
+            {
+                var item = new MenuItem { Header = name };
+                item.Click += (_, _) => Act(() => apply(color));
+                submenu.Items.Add(item);
+            }
+
+            return submenu;
+        }
+
+        menu.Items.Add(Submenu("Contorno del texto", "Sin contorno", Pages.SetTextOutline, colors));
+        menu.Items.Add(Submenu("Degradado", "Sin degradado", Pages.SetTextGradient, [("Hacia celeste", "9DC3E6"), ("Hacia amarillo", "FFD966"), ("Hacia blanco", "FFFFFF"), ("Hacia gris", "A5A5A5")]));
+        var warps = new MenuItem { Header = "Transformar" };
+        foreach (var (name, warp) in new (string, TextWarp)[]
+        {
+            ("Sin transformación", TextWarp.None), ("Arco hacia arriba", TextWarp.ArchUp), ("Arco hacia abajo", TextWarp.ArchDown),
+            ("Onda", TextWarp.Wave), ("Inclinación hacia arriba", TextWarp.SlantUp), ("Inclinación hacia abajo", TextWarp.SlantDown),
+        })
+        {
+            var item = new MenuItem { Header = name };
+            item.Click += (_, _) => Act(() => Pages.SetTextWarp(warp));
+            warps.Items.Add(item);
+        }
+
+        menu.Items.Add(warps);
+        return menu;
     }
 
     private void DrawShape(Shape shape, string name)

@@ -128,8 +128,11 @@ internal static class Vml
                 .Append("/>");
         }
 
-        if (graphic.Element(Wps + "txbx")?.Element(W + "txbxContent") is { } content)
+        if (graphic.Element(Wps + "txbx")?.Element(W + "txbxContent") is { } original)
         {
+            // Los efectos de texto de Word 2010 (w14) no van en la copia para Word 2007, como hace Word.
+            var content = new XElement(original);
+            content.Descendants().Where(e => e.Name.NamespaceName == CommentThreads.W14).Remove();
             xml.Append(CultureInfo.InvariantCulture,
                     $"<v:textbox inset=\"{Points(shape.PaddingLeft)},{Points(shape.PaddingTop)},{Points(shape.PaddingRight)},{Points(shape.PaddingBottom)}\">")
                 .Append(content.ToString(SaveOptions.DisableFormatting))

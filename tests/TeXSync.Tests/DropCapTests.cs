@@ -67,4 +67,70 @@ public sealed class DropCapTests
         var shape = reloaded.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<PreservedInline>().Select(i => i.Shape).OfType<Shape>().Single();
         Assert.Equal("Título", shape.Blocks.OfType<Paragraph>().Single().PlainText);
     }
+
+    private static Shape OnlyShape(Document document) =>
+        document.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<PreservedInline>().Select(i => i.Shape).OfType<Shape>().Single();
+
+    private static RunFormat FirstRun(Shape shape) => shape.Blocks.OfType<Paragraph>().First().Inlines.OfType<TextRun>().First().Format;
+
+    [Fact]
+    public void Word_art_outline_gradient_and_warp_are_saved_to_Word_and_read_back()
+    {
+        var editor = new DocumentEditor(Blank());
+        editor.MoveToDocumentEdge(end: true, extend: false);
+        editor.InsertShape(Editing.NewWordArt("Título", Editing.WordArtStyles[4].Format));
+        editor.SetTextWarp(TextWarp.ArchUp);
+        editor.SetTextOutline("C00000");
+        Assert.Equal(TextWarp.ArchUp, editor.CurrentWarp);
+
+        var package = Save(editor.Whole);
+        Assert.True(SchemaErrorList(package).Count == 0, string.Join("\n", SchemaErrorList(package)));
+        var xml = DocumentXml(package);
+        Assert.Contains("prst=\"textArchUp\"", xml, StringComparison.Ordinal);
+        Assert.Contains("w14:textOutline", xml, StringComparison.Ordinal);
+        Assert.Contains("w14:gradFill", xml, StringComparison.Ordinal);
+
+        var shape = OnlyShape(Load(package));
+        Assert.Equal(TextWarp.ArchUp, shape.Warp);
+        Assert.Equal(("C55A11", "FFD966", "C00000"), (FirstRun(shape).Color, FirstRun(shape).Gradient, FirstRun(shape).Outline));
+        Assert.Equal(package, Save(Load(package)));
+    }
+
+    [Fact]
+    public void Changing_the_warp_of_a_word_art_from_a_file_rewrites_only_its_warp()
+    {
+        var (document, _) = Blank().InsertShape(new TextPosition(BlockPath.Top(0), 0), Editing.NewWordArt("Título") with { Warp = TextWarp.Wave });
+        var loaded = Load(Save(document));
+        var paragraph = (Paragraph)loaded.Blocks[0];
+        var index = paragraph.Inlines.IndexOf(paragraph.Inlines.OfType<PreservedInline>().Single());
+        var drawing = (PreservedInline)paragraph.Inlines[index];
+
+        var arched = loaded.ReplaceBlock(0, paragraph.ReplaceInline(index, drawing with { Shape = drawing.Shape! with { Warp = TextWarp.ArchDown } }));
+        var saved = Save(arched);
+        Assert.Empty(SchemaErrorList(saved));
+        Assert.Contains("prst=\"textArchDown\"", DocumentXml(saved), StringComparison.Ordinal);
+        Assert.DoesNotContain("textWave1", DocumentXml(saved), StringComparison.Ordinal);
+        Assert.Equal(TextWarp.ArchDown, OnlyShape(Load(saved)).Warp);
+
+        var straight = Save(loaded.ReplaceBlock(0, paragraph.ReplaceInline(index, drawing with { Shape = drawing.Shape! with { Warp = TextWarp.None } })));
+        Assert.DoesNotContain("prstTxWarp", DocumentXml(straight), StringComparison.Ordinal);
+        Assert.Empty(SchemaErrorList(straight));
+    }
+
+    [Fact]
+    public void Warped_text_is_drawn_letter_by_letter_along_the_curve()
+    {
+        var (document, _) = Blank().InsertShape(new TextPosition(BlockPath.Top(0), 0), Editing.NewWordArt("Arco") with { Warp = TextWarp.ArchUp });
+        var page = PageLayout.Paginate(document)[0];
+        var shape = page.Items.OfType<ShapePrimitive>().Single();
+        Assert.Equal(TextWarp.ArchUp, shape.Warp);
+        Headless.Run(() =>
+        {
+            using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize((int)page.Size.Width, (int)page.Size.Height));
+            using (var context = bitmap.CreateDrawingContext())
+            {
+                shape.Draw(context);
+            }
+        });
+    }
 }

@@ -41,12 +41,25 @@ public static partial class Editing
     /// Un WordArt nuevo: un cuadro sin relleno ni borde con el texto grande, en negrita y con el color de las formas,
     /// listo para escribir encima, como Insertar › WordArt.
     /// </summary>
-    public static Shape NewWordArt(string text) =>
-        new(Length.FromInches(4), Length.FromInches(0.9), [new Paragraph(null, [new TextRun(text, new RunFormat(Bold: true, Size: 36, Color: ShapeFill))]) { Alignment = ParagraphAlignment.Center }])
+    public static Shape NewWordArt(string text) => NewWordArt(text, WordArtStyles[0].Format);
+
+    /// <summary>Un WordArt nuevo con el aspecto de <paramref name="format"/> (uno de <see cref="WordArtStyles"/>, por ejemplo).</summary>
+    public static Shape NewWordArt(string text, RunFormat format) =>
+        new(Length.FromInches(4), Length.FromInches(0.9), [new Paragraph(null, [new TextRun(text, format)]) { Alignment = ParagraphAlignment.Center }])
         {
             TextAnchor = ShapeTextAnchor.Center,
             Floating = Floating(TextWrap.InFrontOfText),
         };
+
+    /// <summary>Los estilos de la galería de WordArt: relleno, contorno y degradado de las letras, en negrita de 36 puntos.</summary>
+    public static IReadOnlyList<(string Name, RunFormat Format)> WordArtStyles { get; } =
+    [
+        ("Relleno azul", new RunFormat(Bold: true, Size: 36, Color: ShapeFill)),
+        ("Relleno blanco, contorno azul", new RunFormat(Bold: true, Size: 36, Color: "FFFFFF", Outline: ShapeLine)),
+        ("Relleno negro, contorno gris", new RunFormat(Bold: true, Size: 36, Color: "262626", Outline: "A5A5A5")),
+        ("Degradado azul", new RunFormat(Bold: true, Size: 36, Color: ShapeLine, Gradient: "9DC3E6")),
+        ("Degradado naranja", new RunFormat(Bold: true, Size: 36, Color: "C55A11", Gradient: "FFD966", Outline: "843C0C")),
+    ];
 
     /// <summary>Inserta la forma en el cursor; devuelve el documento y la posición de después de ella.</summary>
     public static (Document Document, TextPosition Caret) InsertShape(this Document document, TextPosition at, Shape shape) =>

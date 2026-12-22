@@ -598,6 +598,15 @@ public sealed class DocumentView : UserControl
     /// <summary>Resalta la selección; <c>null</c> quita el resaltado.</summary>
     public void SetHighlight(string? highlight) => _editor?.SetHighlight(highlight);
 
+    /// <summary>Contorno de las letras del WordArt seleccionado o de la selección; <c>null</c> lo quita.</summary>
+    public void SetTextOutline(string? color) => _editor?.SetTextOutline(color);
+
+    /// <summary>Degradado de las letras del WordArt seleccionado o de la selección; <c>null</c> lo quita.</summary>
+    public void SetTextGradient(string? color) => _editor?.SetTextGradient(color);
+
+    /// <summary>Curvado del texto de la forma seleccionada.</summary>
+    public void SetTextWarp(TextWarp warp) => _editor?.SetTextWarp(warp);
+
     /// <summary>Cambia el formato de letra de la selección o el pendiente (cuadro Fuente, tipos de subrayado).</summary>
     public void ChangeFormat(Func<RunFormat, RunFormat> change) => _editor?.ChangeFormat(change);
 

@@ -1650,6 +1650,17 @@ internal sealed class DocxReader
 
         while (_reader.Read() && !(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
         {
+            if (_reader.NodeType == XmlNodeType.Element && _reader.Depth == depth + 1 && _reader.NamespaceURI == CommentThreads.W14 && _reader.LocalName is "textOutline" or "textFill")
+            {
+                // Los efectos de texto de Word 2010 (WordArt): contorno de las letras y relleno degradado.
+                var outline = _reader.LocalName == "textOutline";
+                var (colors, gradient) = TextEffectColors();
+                format = outline ? format with { Outline = colors.FirstOrDefault() }
+                    : gradient && colors.Count >= 2 ? format with { Gradient = colors[^1] }
+                    : format;
+                continue;
+            }
+
             if (_reader.NodeType != XmlNodeType.Element || _reader.Depth != depth + 1 || _reader.NamespaceURI != WordNames.Main)
             {
                 continue;
@@ -1740,6 +1751,44 @@ internal sealed class DocxReader
     }
 
     private static bool IsOn(string? value) => value is null or "1" or "true" or "on";
+
+    /// <summary>
+    /// Los colores de un efecto de texto de Word 2010 (<c>w14:textOutline</c>, <c>w14:textFill</c>), por orden, y si es
+    /// un degradado. Deja el lector en el cierre del elemento. Sin relleno (<c>w14:noFill</c>) no hay colores.
+    /// </summary>
+    private (List<string> Colors, bool Gradient) TextEffectColors()
+    {
+        var colors = new List<string>();
+        var gradient = false;
+        if (_reader.IsEmptyElement)
+        {
+            return (colors, gradient);
+        }
+
+        var depth = _reader.Depth;
+        while (_reader.Read() && !(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
+        {
+            if (_reader.NodeType != XmlNodeType.Element || _reader.NamespaceURI != CommentThreads.W14)
+            {
+                continue;
+            }
+
+            gradient |= _reader.LocalName == "gradFill";
+            var value = _reader.GetAttribute("val", CommentThreads.W14);
+            var rgb = _reader.LocalName switch
+            {
+                "srgbClr" => value,
+                "schemeClr" => _package.Theme.GetValueOrDefault(value switch { "tx1" => "dk1", "bg1" => "lt1", "tx2" => "dk2", "bg2" => "lt2", _ => value ?? string.Empty }),
+                _ => null,
+            };
+            if (rgb is { Length: 6 })
+            {
+                colors.Add(rgb.ToUpperInvariant());
+            }
+        }
+
+        return (colors, gradient);
+    }
 
     private const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 

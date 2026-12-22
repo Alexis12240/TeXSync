@@ -440,6 +440,14 @@ public static partial class Editing
     public static Document SetColor(this Document document, TextPosition from, TextPosition to, string? color) =>
         document.Restyle(from, to, f => f with { Color = color });
 
+    /// <summary>Contorno de las letras entre dos posiciones (WordArt); <c>null</c> lo quita.</summary>
+    public static Document SetOutline(this Document document, TextPosition from, TextPosition to, string? color) =>
+        document.Restyle(from, to, f => f with { Outline = color });
+
+    /// <summary>Relleno degradado de las letras entre dos posiciones, de su color a <paramref name="color"/>; <c>null</c> lo quita.</summary>
+    public static Document SetGradient(this Document document, TextPosition from, TextPosition to, string? color) =>
+        document.Restyle(from, to, f => f with { Gradient = color });
+
     /// <summary>
     /// Borrar todo el formato, como en Word: el texto entre dos posiciones pierde su formato directo y sus párrafos
     /// vuelven al estilo Normal, sin alineación ni sangrías propias. Las listas se conservan.
