@@ -92,4 +92,20 @@ public sealed class ContentsEditingTests
         editor.InsertContents();
         Assert.Contains("\\tableofcontents", LatexFile.Export(editor.Whole).Tex, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void The_contents_levels_can_be_chosen_when_inserting_and_changed_later()
+    {
+        var editor = new DocumentEditor(Article());
+        editor.InsertContents(1);
+        Assert.Equal(3, Contents(editor.Whole).Count); // El título y los dos títulos 1.
+        Assert.Contains("\\o \"1-1\"", Contents(editor.Whole)[0].Field, StringComparison.Ordinal);
+
+        editor.SetContentsLevels(2);
+        Assert.Equal(4, Contents(editor.Whole).Count);
+        Assert.Contains("\\o \"1-2\"", Contents(editor.Whole)[0].Field, StringComparison.Ordinal);
+
+        var reloaded = Load(Save(editor.Whole));
+        Assert.Contains("\\o \"1-2\"", Contents(reloaded)[0].Field, StringComparison.Ordinal);
+    }
 }

@@ -12,14 +12,14 @@ internal sealed partial class DocumentEditor
     public bool HasContents => Whole.Blocks.Any(b => FieldCode.Parse(b.Field) is { Name: FieldCode.Contents });
 
     /// <summary>Inserta una tabla de contenido en el cursor del cuerpo, ya calculada.</summary>
-    public void InsertContents()
+    public void InsertContents(int levels = 3)
     {
         if (_story is not null || _note is not null || Caret is not { } caret)
         {
             return;
         }
 
-        var (document, after) = Document.InsertContents(HasSelection && Anchor!.Value < caret ? Anchor.Value : caret);
+        var (document, after) = Document.InsertContents(HasSelection && Anchor!.Value < caret ? Anchor.Value : caret, levels: levels);
         if (ReferenceEquals(document, Document))
         {
             return;
@@ -27,6 +27,22 @@ internal sealed partial class DocumentEditor
 
         var (updated, map) = RefreshContents(document);
         Commit(null, updated, map(after), null, null);
+    }
+
+    /// <summary>Cambia los niveles de título de las tablas de contenido y las actualiza.</summary>
+    public void SetContentsLevels(int levels)
+    {
+        if (_story is not null || _note is not null || !HasContents)
+        {
+            return;
+        }
+
+        var changed = Whole.SetContentsLevels(levels);
+        if (!ReferenceEquals(changed, Whole))
+        {
+            var (updated, map) = RefreshContents(changed);
+            Commit(null, updated, Caret is { } caret ? map(caret) : null, Anchor is { } anchor ? map(anchor) : null, null);
+        }
     }
 
     /// <summary>Vuelve a calcular las entradas y los números de página de las tablas de contenido.</summary>

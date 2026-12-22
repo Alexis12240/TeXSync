@@ -19,7 +19,7 @@ public sealed partial class PdfExportTests
                 [new TextRun($"Párrafo {i}: el veloz murciélago hindú comía feliz cardillo y kiwi. "), new TextRun("H", default), new TextRun("2", new RunFormat(Script: ScriptPosition.Subscript)), new TextRun("O")]))],
         };
 
-    private static async Task<byte[]> Export(Document document, Range? pages = null)
+    private static async Task<byte[]> Export(Document document, IReadOnlyCollection<int>? pages = null)
     {
         using var output = new MemoryStream();
         await PdfExport.WriteAsync(document, output, "Prueba", pages);
@@ -85,11 +85,24 @@ public sealed partial class PdfExportTests
     [Fact]
     public async Task A_page_range_exports_only_those_pages_and_pdfium_can_draw_them()
     {
-        var pdf = await Export(Sample(120), 1..2);
+        var pdf = await Export(Sample(120), [1]);
         Assert.Equal(1, PageObject().Count(Encoding.Latin1.GetString(pdf)));
 
         // El PDF se puede volver a abrir: PDFium dibuja la página con tinta (texto) en ella.
         using var bitmap = PdfPicture.Draw(pdf);
         Assert.NotNull(bitmap);
+    }
+
+    [Fact]
+    public void Page_ranges_are_read_like_in_the_print_dialog()
+    {
+        Assert.Equal([0, 1, 2, 4], PdfExport.ParsePages("1-3, 5", 10));
+        Assert.Equal([7, 8, 9], PdfExport.ParsePages("8-", 10));
+        Assert.Equal([0, 1], PdfExport.ParsePages("-2; 2", 10));
+        Assert.Equal([9], PdfExport.ParsePages("10-40", 10));
+        Assert.Null(PdfExport.ParsePages("0", 10));
+        Assert.Null(PdfExport.ParsePages("3-1", 10));
+        Assert.Null(PdfExport.ParsePages("uno", 10));
+        Assert.Null(PdfExport.ParsePages("12", 10));
     }
 }

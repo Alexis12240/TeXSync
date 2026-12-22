@@ -869,11 +869,14 @@ public sealed class DocumentView : UserControl
     public void SetCitationStyle(CitationStyle style) => _editor?.SetCitationStyle(style);
 
     /// <summary>Inserta una tabla de contenido en el cursor.</summary>
-    public void InsertContents()
+    public void InsertContents(int levels = 3)
     {
-        _editor?.InsertContents();
+        _editor?.InsertContents(levels);
         RevealCaret();
     }
+
+    /// <summary>Cambia los niveles de título de las tablas de contenido y las actualiza.</summary>
+    public void SetContentsLevels(int levels) => _editor?.SetContentsLevels(levels);
 
     /// <summary>Actualiza las tablas de contenido: títulos y páginas.</summary>
     public void UpdateContents() => _editor?.UpdateContents();

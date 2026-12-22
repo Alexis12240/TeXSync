@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia.Input;
 
 namespace TeXSync.App;
@@ -7,7 +8,22 @@ public sealed partial class MainWindow
 {
     private void BuildReferenceControls()
     {
-        ContentsButton.Click += (_, _) => Act(Pages.InsertContents);
+        var contents = new MenuFlyout();
+        var levels = new MenuItem { Header = "Niveles de las tablas del documento" };
+        for (var n = 1; n <= 6; n++)
+        {
+            var count = n;
+            var insert = new MenuItem { Header = count == 3 ? "Tabla automática: títulos 1 a 3" : count == 1 ? "Solo títulos 1" : $"Títulos 1 a {count}" };
+            insert.Click += (_, _) => Act(() => Pages.InsertContents(count));
+            contents.Items.Add(insert);
+            var change = new MenuItem { Header = count == 1 ? "1 nivel" : $"{count} niveles" };
+            change.Click += (_, _) => Act(() => Pages.SetContentsLevels(count));
+            levels.Items.Add(change);
+        }
+
+        contents.Items.Add(new Separator());
+        contents.Items.Add(levels);
+        ContentsButton.Flyout = contents;
         UpdateContentsButton.Click += (_, _) => Act(Pages.UpdateContents);
         FootnoteButton.Click += (_, _) => InsertNote(atEnd: false);
         EndnoteButton.Click += (_, _) => InsertNote(atEnd: true);

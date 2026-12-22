@@ -19,12 +19,12 @@ public static class PdfExport
 
     /// <summary>Escribe el documento como PDF.</summary>
     /// <param name="title">Título de las propiedades del PDF.</param>
-    /// <param name="pages">Páginas que exportar, por su índice desde 0 (<c>0..3</c> = las tres primeras); <c>null</c> = todas.</param>
+    /// <param name="pages">Páginas que exportar, por su índice desde 0 y en ese orden; las que no existen se saltan. <c>null</c> = todas.</param>
     /// <returns>Número de páginas escritas.</returns>
-    public static async Task<int> WriteAsync(Document document, Stream output, string? title = null, Range? pages = null)
+    public static async Task<int> WriteAsync(Document document, Stream output, string? title = null, IReadOnlyCollection<int>? pages = null)
     {
         var laidOut = PageLayout.Paginate(document);
-        var (offset, count) = (pages ?? Range.All).GetOffsetAndLength(laidOut.Length);
+        var chosen = (pages ?? [.. Enumerable.Range(0, laidOut.Length)]).Where(i => i >= 0 && i < laidOut.Length).Select(i => laidOut[i]).ToList();
         var metadata = new SKDocumentPdfMetadata
         {
             Title = title ?? string.Empty,
@@ -40,7 +40,7 @@ public static class PdfExport
 
         using (var pdf = SKDocument.CreatePdf(output, metadata))
         {
-            foreach (var page in laidOut.Skip(offset).Take(count))
+            foreach (var page in chosen)
             {
                 var canvas = pdf.BeginPage((float)page.Size.Width * PointsPerUnit, (float)page.Size.Height * PointsPerUnit);
                 var visual = new PageVisual(page);
@@ -54,7 +54,38 @@ public static class PdfExport
             pdf.Close();
         }
 
-        return count;
+        return chosen.Count;
+    }
+
+    /// <summary>
+    /// Las páginas de un intervalo como el del cuadro Imprimir de Word («1-3, 5, 8-»), por su índice desde 0, en orden y
+    /// sin repetir. <c>null</c> si el texto no se entiende o no deja ninguna página.
+    /// </summary>
+    public static IReadOnlyList<int>? ParsePages(string text, int pageCount)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var pages = new SortedSet<int>();
+        foreach (var part in text.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var bounds = part.Split('-', StringSplitOptions.TrimEntries);
+            if (bounds.Length > 2 || !TryPage(bounds[0], 1, out var first) || !TryPage(bounds.Length == 2 ? bounds[1] : bounds[0], pageCount, out var last) || last < first)
+            {
+                return null;
+            }
+
+            for (var page = first; page <= Math.Min(last, pageCount); page++)
+            {
+                pages.Add(page - 1);
+            }
+        }
+
+        return pages.Count == 0 ? null : [.. pages];
+
+        static bool TryPage(string value, int empty, out int page)
+        {
+            page = empty;
+            return value.Length == 0 || (int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out page) && page >= 1);
+        }
     }
 
     /// <summary>Una página como en pantalla, sin el fondo blanco (el papel ya lo es) ni nada de la edición.</summary>

@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using Avalonia.Platform.Storage;
 using TeXSync.Rendering;
 
@@ -51,14 +50,21 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Imprimir (Ctrl+P): el documento va a un PDF temporal que se manda a imprimir. En Windows lo imprime el
-    /// programa de PDF del sistema y, si no sabe imprimir sin abrirse, se abre para imprimirlo desde él; en macOS y
-    /// Linux va a la impresora predeterminada con <c>lp</c>.
+    /// Imprimir (Ctrl+P): el cuadro Imprimir elige impresora, copias y páginas; esas páginas van a un PDF temporal que se
+    /// manda a la impresora con lo que ofrece el sistema (<see cref="Printers"/>).
     /// </summary>
     private async void Print()
     {
         if (Pages.Document is not { } document)
         {
+            return;
+        }
+
+        var (printers, preferred) = Printers.List();
+        var dialog = new PrintDialog(printers, preferred, Math.Max(Pages.PageCount, 1), Math.Max(Pages.CaretPage, 1));
+        if (await dialog.ShowDialog<PrintChoice?>(this) is not { } choice)
+        {
+            Pages.Focus();
             return;
         }
 
@@ -68,35 +74,16 @@ public sealed partial class MainWindow
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await using (var stream = File.Create(path))
             {
-                await PdfExport.WriteAsync(document, stream, Path.GetFileNameWithoutExtension(_name));
+                await PdfExport.WriteAsync(document, stream, Path.GetFileNameWithoutExtension(_name), choice.Pages);
             }
 
-            Status.Text = SendToPrinter(path);
+            Status.Text = Printers.Send(path, choice.Printer, choice.Copies);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Win32Exception)
         {
             Status.Text = $"No se pudo imprimir: {exception.Message}";
         }
-    }
 
-    private static string SendToPrinter(string path)
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            using var lp = Process.Start(new ProcessStartInfo("lp", [path]) { UseShellExecute = false });
-            return "Enviado a la impresora predeterminada.";
-        }
-
-        try
-        {
-            using var print = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, Verb = "print" });
-            return "Enviado a la impresora predeterminada.";
-        }
-        catch (Win32Exception)
-        {
-            // El programa de PDF no imprime sin abrirse (Edge, por ejemplo): se abre y se imprime desde él.
-            using var open = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-            return "Abierto en el visor de PDF para imprimirlo.";
-        }
+        Pages.Focus();
     }
 }
