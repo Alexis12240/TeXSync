@@ -809,8 +809,28 @@ internal sealed partial class DocumentEditor
             return null;
         }
 
+        // Sobre la selección, el clic puede empezar a arrastrarla; si no se mueve, al soltar pone el cursor.
+        if (clicks == 1 && !extend && !Tracking && SelectedCellBlock is null && SelectedImage is null && HasSelection
+            && HitImage(page, point).Image is null && SelectionBoxes(page).Any(b => b.Contains(point)) && HitText(page, point) is { } click)
+        {
+            _drag = null;
+            _textDrag = new TextDrag(point, click, false, null);
+            return null;
+        }
+
         return PressOnce(page, point, extend);
     }
+
+    /// <summary>Arrastre de la selección: dónde empezó, el clic, si ya se movió y dónde caería.</summary>
+    private sealed record TextDrag(Point Start, TextPosition Click, bool Moving, TextPosition? Target);
+
+    private TextDrag? _textDrag;
+
+    /// <summary>Página y rectángulo de dónde caería el texto arrastrado, para dibujarlo; <c>null</c> sin arrastre.</summary>
+    public (int Page, Rect Box)? DropBox() =>
+        _textDrag is { Moving: true, Target: { } target } && CaretLine(target) is (var page, { } line)
+            ? (page, new Rect(line.XOf(target.Offset), line.Origin.Y, 1.5, line.Line.Height))
+            : null;
 
     /// <summary>Palabra o párrafo que se seleccionó con doble o triple clic, para extender por unidades al arrastrar.</summary>
     private ((TextPosition From, TextPosition To) Range, bool Paragraph)? _unit;
@@ -921,6 +941,18 @@ internal sealed partial class DocumentEditor
     /// <summary>Arrastre con el botón pulsado: mueve o redimensiona la imagen, o extiende la selección.</summary>
     public void Drag(int page, Point point)
     {
+        if (_textDrag is { } text)
+        {
+            var moved = point - text.Start;
+            if (text.Moving || Math.Abs(moved.X) + Math.Abs(moved.Y) > 4)
+            {
+                _textDrag = text with { Moving = true, Target = HitText(page, point) };
+                SelectionChanged?.Invoke(this, EventArgs.Empty);
+            }
+
+            return;
+        }
+
         if (_edgeDrag is not null)
         {
             DragEdge(point);
@@ -963,8 +995,29 @@ internal sealed partial class DocumentEditor
     /// Fin del clic o del arrastre: un cambio de imagen se guarda como un solo paso del historial y, con la brocha
     /// de Copiar formato cargada, el formato se aplica a lo seleccionado o, sin selección, a la palabra del clic.
     /// </summary>
-    public void Release()
+    /// <param name="copy">Con Ctrl, el texto arrastrado se copia en vez de moverse.</param>
+    public void Release(bool copy = false)
     {
+        if (_textDrag is { } text)
+        {
+            _textDrag = null;
+            if (!text.Moving)
+            {
+                SetCaret(text.Click, extend: false);
+            }
+            else if (text.Target is { } target && Selection() is ({ } selectedFrom, { } selectedTo)
+                && Document.MoveText(selectedFrom, selectedTo, Clamp(target), copy) is var (moved, start, end) && !ReferenceEquals(moved, Document))
+            {
+                Commit(null, moved, end, start, null);
+            }
+            else
+            {
+                SelectionChanged?.Invoke(this, EventArgs.Empty);
+            }
+
+            return;
+        }
+
         var onImage = _drag is not null || _edgeDrag is not null;
         EndDrag();
         if (_brush is not ({ } format, var sticky) || onImage || Caret is not { } caret)
@@ -1829,9 +1882,9 @@ internal sealed partial class DocumentEditor
     private static double HorizontalDistance(Rect box, double x) => x < box.Left ? box.Left - x : x > box.Right ? x - box.Right : 0;
 
     /// <summary>Línea del cursor: la última del párrafo que empieza en o antes de su desplazamiento.</summary>
-    private (int Page, TextPrimitive? Line)? CaretLine()
+    private (int Page, TextPrimitive? Line)? CaretLine(TextPosition? at = null)
     {
-        if (Caret is not { } caret || !LinesByParagraph().TryGetValue(caret.Paragraph, out var lines))
+        if ((at ?? Caret) is not { } caret || !LinesByParagraph().TryGetValue(caret.Paragraph, out var lines))
         {
             return null;
         }

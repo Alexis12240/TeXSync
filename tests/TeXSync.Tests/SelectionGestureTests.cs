@@ -80,7 +80,9 @@ public sealed class SelectionGestureTests
         editor.Press(0, Edge(editor, 1, 0), extend: true);
         Assert.Equal("Hola mundo, adiós\n", editor.SelectedText());
 
+        // Dentro de la selección el clic podría empezar a arrastrarla: se reduce al soltar sin moverse, como en Word.
         editor.Press(0, At(editor, 0, 3), extend: false);
+        editor.Release();
         Assert.False(editor.HasSelection);
     }
 

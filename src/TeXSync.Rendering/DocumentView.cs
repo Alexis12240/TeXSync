@@ -1173,7 +1173,7 @@ public sealed class DocumentView : UserControl
         if (_pressed)
         {
             _pressed = false;
-            _editor?.Release();
+            _editor?.Release(copy: e.KeyModifiers.HasFlag(KeyModifiers.Control));
             e.Pointer.Capture(null);
         }
     }
@@ -1455,6 +1455,12 @@ internal sealed class PageView : Control
         else if (_owner.CaretVisible && !current.HasSelection && current.CaretBox() is (var caretPage, var caret) && caretPage == Slot.Index)
         {
             context.FillRectangle(Brushes.Black, caret);
+        }
+
+        // Dónde caerá el texto que se arrastra.
+        if (current.DropBox() is (var dropPage, var drop) && dropPage == Slot.Index)
+        {
+            context.FillRectangle(Brushes.DimGray, drop);
         }
     }
 
