@@ -25,6 +25,25 @@ public sealed partial class MainWindow
         LayoutParagraphLauncher.Click += (_, _) => OpenParagraphDialog();
         BulletsButton.Click += (_, _) => Act(() => Pages.ToggleList(numbered: false));
         NumberingButton.Click += (_, _) => Act(() => Pages.ToggleList(numbered: true));
+        var bullets = new MenuFlyout();
+        foreach (var bullet in Editing.BulletLibrary)
+        {
+            var item = new MenuItem { Header = bullet, FontSize = 16 };
+            item.Click += (_, _) => Act(() => Pages.SetListFormat(NumberFormat.Bullet, bullet));
+            bullets.Items.Add(item);
+        }
+
+        BulletsMenuButton.Flyout = bullets;
+        var numbers = new MenuFlyout();
+        foreach (var (format, text) in Editing.NumberingLibrary)
+        {
+            var sample = string.Join("   ", Enumerable.Range(1, 3).Select(n => text.Replace("%1", ListCounter.Format(format, n), StringComparison.Ordinal)));
+            var item = new MenuItem { Header = sample };
+            item.Click += (_, _) => Act(() => Pages.SetListFormat(format, text));
+            numbers.Items.Add(item);
+        }
+
+        NumberingMenuButton.Flyout = numbers;
 
         // En una lista, las sangrías cambian de nivel, como en Word.
         IncreaseIndentButton.Click += (_, _) => Act(() =>
@@ -125,7 +144,7 @@ public sealed partial class MainWindow
     /// <summary>Pone el grupo Párrafo de Disposición al día con el párrafo del cursor.</summary>
     private void SyncParagraphControls(ParagraphStyle? style)
     {
-        foreach (var control in new Control[] { ParagraphLauncher, LayoutParagraphLauncher, BulletsButton, NumberingButton, IncreaseIndentButton, DecreaseIndentButton, LineSpacingButton, IndentLeftBox, IndentRightBox, SpaceBeforeBox, SpaceAfterBox })
+        foreach (var control in new Control[] { ParagraphLauncher, LayoutParagraphLauncher, BulletsButton, NumberingButton, BulletsMenuButton, NumberingMenuButton, IncreaseIndentButton, DecreaseIndentButton, LineSpacingButton, IndentLeftBox, IndentRightBox, SpaceBeforeBox, SpaceAfterBox })
         {
             control.IsEnabled = style is not null;
         }

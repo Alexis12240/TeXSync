@@ -51,6 +51,9 @@ internal sealed class DocxReader
     /// <summary>Contenido de un comentario por su identificador; <c>null</c> al leer otra historia.</summary>
     private Func<string, (Annotation Content, DocxSource? Source)?>? _comments;
 
+    /// <summary>A qué comentario responde cada uno y si está resuelto (commentsExtended.xml).</summary>
+    private Func<string, (string? Parent, bool Done)>? _threads;
+
     /// <summary>Texto de una nota o de un comentario, con el autor, sus iniciales y la fecha si es un comentario.</summary>
     private sealed record Annotation(ImmutableArray<Block> Blocks, string? Author = null, string? Initials = null, string? Date = null);
 
@@ -105,8 +108,10 @@ internal sealed class DocxReader
             return read.Contents.TryGetValue(id, out var content) ? (content, read.Source) : null;
         }
 
+        Dictionary<string, (string? Parent, bool Done)>? threads = null;
         var reader = new DocxReader(xml, index, Story)
         {
+            _threads = id => (threads ??= CommentThreads.Read(zip, index)).GetValueOrDefault(id),
             _notes = (atEnd, id) => Read(atEnd ? 1 : 0, atEnd ? "/endnotes" : "/footnotes", id),
             _comments = id => Read(2, "/comments", id),
         };
@@ -122,6 +127,7 @@ internal sealed class DocxReader
         if (document.Source is DocxSource source)
         {
             source.Lists = styles.Lists;
+            source.Styles = styles;
             source.Hyphenation = settings.Hyphenation;
             source.EvenAndOddHeaders = settings.EvenAndOddHeaders;
             source.TrackRevisions = settings.TrackRevisions;
@@ -622,6 +628,7 @@ internal sealed class DocxReader
         var format = ParagraphFormat.None;
         ListItem? list = null;
         Section? section = null;
+        Wrapper? mark = null;
         var inlines = ImmutableArray.CreateBuilder<Inline>();
 
         while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
@@ -635,7 +642,7 @@ internal sealed class DocxReader
             var childStart = Position();
             if (IsWord("pPr") && properties is null && inlines.Count == 0)
             {
-                (styleId, alignment, format, list, section) = ReadParagraphProperties();
+                (styleId, alignment, format, list, section, mark) = ReadParagraphProperties();
                 properties = childStart..Position();
                 headerEnd = Position();
             }
@@ -651,11 +658,11 @@ internal sealed class DocxReader
         _reader.Read();
         var end = Position();
         MarkFields(inlines);
-        var paragraph = new Paragraph(styleId, inlines.ToImmutable()) { Alignment = alignment, Format = format, List = list, Section = section, Wrapper = wrapper };
+        var paragraph = new Paragraph(styleId, inlines.ToImmutable()) { Alignment = alignment, Format = format, List = list, Section = section, Wrapper = wrapper, MarkRevision = mark };
         return Register(paragraph, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
-            Snapshot = new ParagraphSnapshot(styleId, alignment, format, list),
+            Snapshot = new ParagraphSnapshot(styleId, alignment, format, list, mark),
         });
     }
 
@@ -885,6 +892,7 @@ internal sealed class DocxReader
         var headerEnd = openEnd;
         Range? properties = null;
         var format = default(RunFormat);
+        FormatRevision? formatChange = null;
         var text = new StringBuilder();
         List<string>? otherKinds = null;
         Range? drawing = null;
@@ -908,6 +916,7 @@ internal sealed class DocxReader
             if (IsWord("rPr") && properties is null)
             {
                 format = ReadRunFormat();
+                formatChange = _formatChange;
                 properties = childStart..Position();
                 headerEnd = Position();
             }
@@ -950,11 +959,15 @@ internal sealed class DocxReader
         var closeStart = Position();
         _reader.Read();
         var end = Position();
-        var fragment = new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end) { Properties = properties, Snapshot = format };
+        var fragment = new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
+        {
+            Properties = properties,
+            Snapshot = formatChange is null ? format : new RunSnapshot(format, formatChange),
+        };
 
         if (otherKinds is null)
         {
-            return Register(new TextRun(text.ToString(), format) { Wrapper = wrapper }, fragment);
+            return Register(new TextRun(text.ToString(), format) { Wrapper = wrapper, FormatChange = formatChange }, fragment);
         }
 
         if (note is var (atEnd, called, marked) && otherKinds.Count == 1 && (marked || text.Length == 0) && _notes?.Invoke(atEnd, called) is ({ Blocks: var contents }, var noteSource))
@@ -974,7 +987,8 @@ internal sealed class DocxReader
 
         if (commented is not null && otherKinds.Count == 1 && text.Length == 0 && _comments?.Invoke(commented) is ({ } said, var commentSource))
         {
-            return Register(new Comment(commented, said.Blocks) { Author = said.Author, Initials = said.Initials, Date = said.Date, Source = commentSource, Wrapper = wrapper }, fragment);
+            var (parent, done) = _threads?.Invoke(commented) ?? default;
+            return Register(new Comment(commented, said.Blocks) { Author = said.Author, Initials = said.Initials, Date = said.Date, Source = commentSource, Wrapper = wrapper, ParentId = parent, Done = done }, fragment);
         }
 
         // Una imagen es un fragmento con un único w:drawing de imagen y sin texto visible.
@@ -1447,8 +1461,10 @@ internal sealed class DocxReader
                 },
                 Measures.Twips(element.Distance?.InnerText));
 
-    private (string? Style, ParagraphAlignment? Alignment, ParagraphFormat Format, ListItem? List, Section? Section) ReadParagraphProperties()
+    private (string? Style, ParagraphAlignment? Alignment, ParagraphFormat Format, ListItem? List, Section? Section, Wrapper? Mark) ReadParagraphProperties()
     {
+        Wrapper? mark = null;
+        var inMark = false;
         string? style = null;
         ParagraphAlignment? alignment = null;
         var format = ParagraphFormat.None;
@@ -1461,7 +1477,7 @@ internal sealed class DocxReader
         if (_reader.IsEmptyElement)
         {
             _reader.Read();
-            return (null, null, format, null, null);
+            return (null, null, format, null, null, null);
         }
 
         _reader.Read();
@@ -1476,6 +1492,12 @@ internal sealed class DocxReader
                 && StyleReader.Tab(WordAttribute("val"), WordAttribute("pos"), WordAttribute("leader")) is { } tab)
             {
                 tabs.Add(tab);
+            }
+
+            if (_reader.NodeType == XmlNodeType.Element && _reader.Depth == depth + 2 && inMark && (IsWord("ins") || IsWord("del")))
+            {
+                // El final de párrafo insertado o eliminado con control de cambios.
+                mark = new Wrapper(IsWord("ins") ? Wrapper.Insertion : Wrapper.Deletion) { Author = WordAttribute("author"), Date = WordAttribute("date") };
             }
 
             if (_reader.NodeType == XmlNodeType.Element && _reader.Depth == depth + 2 && inNumbering)
@@ -1494,6 +1516,7 @@ internal sealed class DocxReader
             {
                 inTabs = IsWord("tabs");
                 inNumbering = IsWord("numPr");
+                inMark = IsWord("rPr");
                 if (IsWord("sectPr") && section is null)
                 {
                     // El salto de sección de este párrafo: lee el elemento entero y deja el lector tras él.
@@ -1572,14 +1595,19 @@ internal sealed class DocxReader
 
         _reader.Read();
         ListItem? list = listId is { } numbered ? new ListItem(numbered, Math.Clamp(listLevel ?? 0, 0, 8)) : null;
-        return (style, alignment, tabs.Count > 0 ? format with { Tabs = tabs.ToImmutable() } : format, list, section);
+        return (style, alignment, tabs.Count > 0 ? format with { Tabs = tabs.ToImmutable() } : format, list, section, mark);
     }
 
     private string? WordAttribute(string localName) => _reader.GetAttribute(localName, WordNames.Main);
 
+    /// <summary>El cambio de formato controlado (<c>w:rPrChange</c>) del último <c>w:rPr</c> leído, o <c>null</c>.</summary>
+    private FormatRevision? _formatChange;
+
     private RunFormat ReadRunFormat()
     {
         var format = default(RunFormat);
+        FormatRevision? change = null;
+        _formatChange = null;
         var depth = _reader.Depth;
         if (_reader.IsEmptyElement)
         {
@@ -1651,10 +1679,30 @@ internal sealed class DocxReader
                     var fill = _reader.GetAttribute("fill", WordNames.Main);
                     shading = fill is null || fill.Equals("auto", StringComparison.OrdinalIgnoreCase) ? null : fill;
                     break;
+                case "rPrChange":
+                    var (author, date) = (WordAttribute("author"), WordAttribute("date"));
+                    var previous = default(RunFormat);
+                    if (!_reader.IsEmptyElement)
+                    {
+                        var changeDepth = _reader.Depth;
+                        while (_reader.Read() && !(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == changeDepth))
+                        {
+                            if (_reader.NodeType == XmlNodeType.Element && IsWord("rPr"))
+                            {
+                                // Lee el formato de antes y queda tras él, dentro de w:rPrChange: el bucle de fuera sigue desde ahí.
+                                previous = ReadRunFormat();
+                                break;
+                            }
+                        }
+                    }
+
+                    change = new FormatRevision(previous) { Author = author, Date = date };
+                    break;
             }
         }
 
         _reader.Read();
+        _formatChange = change;
 
         // El resaltado se ve por encima del sombreado; sin él, el sombreado del texto hace de resaltado.
         return format with { Highlight = highlight ?? shading };

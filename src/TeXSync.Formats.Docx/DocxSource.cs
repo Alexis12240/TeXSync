@@ -11,6 +11,9 @@ internal sealed class DocxSource
 
     public required string DocumentPartName { get; init; }
 
+    /// <summary>Estilos del archivo original: los que el documento cambió o creó se escriben en <c>styles.xml</c>.</summary>
+    public TeXSync.Model.StyleSheet? Styles { get; set; }
+
     /// <summary>Listas del archivo original: las demás del documento son nuevas y se añaden a <c>numbering.xml</c>.</summary>
     public System.Collections.Immutable.ImmutableDictionary<int, TeXSync.Model.ListDefinition> Lists { get; set; } =
         System.Collections.Immutable.ImmutableDictionary<int, TeXSync.Model.ListDefinition>.Empty;
@@ -106,10 +109,13 @@ internal sealed record Fragment(Range Whole, Range Open, Range Header, Range Clo
 internal sealed record ShapeSource(string Xml, DocxSource? Story, ulong Text);
 
 /// <summary>Propiedades modeladas de un párrafo al importarlo.</summary>
-internal sealed record ParagraphSnapshot(string? StyleId, TeXSync.Model.ParagraphAlignment? Alignment, TeXSync.Model.ParagraphFormat Format, TeXSync.Model.ListItem? List)
+internal sealed record ParagraphSnapshot(string? StyleId, TeXSync.Model.ParagraphAlignment? Alignment, TeXSync.Model.ParagraphFormat Format, TeXSync.Model.ListItem? List, TeXSync.Model.Wrapper? Mark = null)
 {
     public static ParagraphSnapshot Empty { get; } = new(null, null, TeXSync.Model.ParagraphFormat.None, null);
 }
+
+/// <summary>Formato de un fragmento de texto al importarlo, cuando lleva un cambio de formato controlado (<c>w:rPrChange</c>).</summary>
+internal sealed record RunSnapshot(TeXSync.Model.RunFormat Format, TeXSync.Model.FormatRevision Change);
 
 /// <summary>Propiedades modeladas de una tabla al importarla.</summary>
 internal sealed record TableSnapshot(string? StyleId, System.Collections.Immutable.ImmutableArray<TeXSync.Model.Length> Grid, TeXSync.Model.BorderSet Borders);

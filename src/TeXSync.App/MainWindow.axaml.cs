@@ -286,8 +286,75 @@ public sealed partial class MainWindow : Window
             };
             ToolTip.SetTip(button, name);
             button.Click += (_, _) => Act(() => Pages.SetStyle(style.Id));
+            var modify = new MenuItem { Header = "Modificar..." };
+            modify.Click += (_, _) => ModifyStyle(style.Id);
+            var update = new MenuItem { Header = $"Actualizar {name} para que coincida con la selección" };
+            update.Click += (_, _) =>
+            {
+                Pages.SetStyle(style.Id);
+                Act(Pages.UpdateStyleToMatchSelection);
+                RefreshStyles();
+            };
+            button.ContextMenu = new ContextMenu { ItemsSource = new[] { update, modify } };
             StyleGallery.Children.Add(button);
         }
+
+        var create = new Button { Classes = { "ribbon" }, Content = new TextBlock { Classes = { "icon" }, Text = "\ue145", FontSize = 16 }, VerticalAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(create, "Crear un estilo con el formato del párrafo del cursor");
+        create.Click += (_, _) => CreateStyle();
+        StyleGallery.Children.Add(create);
+    }
+
+    /// <summary>Vuelve a llenar la galería con los estilos del documento, tras crear o cambiar uno.</summary>
+    private void RefreshStyles()
+    {
+        if (Pages.Document is { } document)
+        {
+            FillStyleGallery(document.Styles);
+            SyncRibbon();
+        }
+    }
+
+    private async void ModifyStyle(string? id)
+    {
+        if (Pages.StyleById(id) is not { } style)
+        {
+            return;
+        }
+
+        var basedOn = Pages.StyleById(style.BasedOn) is { } parent ? StyleName(parent) : null;
+        var dialog = new StyleDialog((List<string>)FontBox.ItemsSource!, style with { Name = StyleName(style) }, basedOn, creating: false);
+        if (await dialog.ShowDialog<ParagraphStyle?>(this) is { } changed)
+        {
+            // Un estilo integrado conserva su nombre del archivo si no se cambió el que se ve.
+            Act(() => Pages.ModifyStyle(changed.Name == StyleName(style) ? changed with { Name = style.Name } : changed));
+            RefreshStyles();
+        }
+
+        Pages.Focus();
+    }
+
+    private async void CreateStyle()
+    {
+        if (Pages.CurrentParagraphStyle is not { } current)
+        {
+            return;
+        }
+
+        var dialog = new StyleDialog((List<string>)FontBox.ItemsSource!, current, StyleName(current), creating: true);
+        if (await dialog.ShowDialog<ParagraphStyle?>(this) is { Name: { } name } chosen)
+        {
+            Act(() =>
+            {
+                if (Pages.CreateStyleFromSelection(name) is { } id && Pages.StyleById(id) is { } created)
+                {
+                    Pages.ModifyStyle(chosen with { Id = id, Name = created.Name, BasedOn = created.BasedOn, Quick = true, Priority = created.Priority, HeadingLevel = null, UnlistedLevel = null });
+                }
+            });
+            RefreshStyles();
+        }
+
+        Pages.Focus();
     }
 
     /// <summary>Nombre en español de los estilos integrados de Word, que el archivo guarda en inglés.</summary>

@@ -80,6 +80,12 @@ public sealed record Comment(string Id, ImmutableArray<Block> Blocks) : Inline
     /// <summary>Instantánea opaca de la parte de comentarios de la que vino, como <see cref="Note.Source"/>. No forma parte de la huella.</summary>
     public object? Source { get; init; }
 
+    /// <summary>Identificador del comentario al que responde; <c>null</c> si abre una conversación.</summary>
+    public string? ParentId { get; init; }
+
+    /// <summary>Resuelto: la conversación se da por cerrada y se ve atenuada.</summary>
+    public bool Done { get; init; }
+
     /// <summary>El texto del comentario, un párrafo por línea.</summary>
     public string Text => string.Join('\n', Blocks.OfType<Paragraph>().Select(p => p.PlainText));
 
@@ -88,6 +94,16 @@ public sealed record Comment(string Id, ImmutableArray<Block> Blocks) : Inline
         get
         {
             var hash = new Fnv64().Add("comment").Add(Id).Add(Author).Add(Initials).Add(Date);
+            if (ParentId is not null)
+            {
+                hash = hash.Add("parent").Add(ParentId);
+            }
+
+            if (Done)
+            {
+                hash = hash.Add("done");
+            }
+
             foreach (var block in Blocks)
             {
                 hash = hash.Add(block.Fingerprint);

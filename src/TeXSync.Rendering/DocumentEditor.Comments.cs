@@ -56,6 +56,36 @@ internal sealed partial class DocumentEditor
         }
     }
 
+    /// <summary>Responde a la conversación de un comentario.</summary>
+    public Comment? ReplyToComment(Comment comment, string text, string? author, string? initials)
+    {
+        if (_story is not null || _note is not null)
+        {
+            return null;
+        }
+
+        var (document, reply) = Whole.ReplyToComment(comment.Id, text, author, initials, DateTimeOffset.Now);
+        Commit(null, document, Caret, Anchor, null);
+        return reply;
+    }
+
+    /// <summary>Resuelve o vuelve a abrir la conversación de un comentario.</summary>
+    public void ResolveComment(Comment comment, bool done)
+    {
+        var changed = Whole.ResolveComment(comment.Id, done);
+        if (!ReferenceEquals(changed, Whole) && _story is null && _note is null)
+        {
+            Commit(null, changed, Caret, Anchor, null);
+        }
+    }
+
+    /// <summary>La conversación de un comentario: el que la abre y sus respuestas, en orden.</summary>
+    public IReadOnlyList<Comment> Thread(Comment comment)
+    {
+        var root = comment.ParentId ?? comment.Id;
+        return [.. AllComments.Select(c => c.Comment).Where(c => c.Id == root || c.ParentId == root)];
+    }
+
     /// <summary>Quita un comentario; el texto comentado se queda.</summary>
     public void RemoveComment(Comment comment)
     {
@@ -68,7 +98,7 @@ internal sealed partial class DocumentEditor
     /// <summary>El comentario cuyo tramo contiene el cursor (el más interior si hay varios), o <c>null</c>.</summary>
     public Comment? CommentAtCaret() =>
         _story is null && _note is null && Caret is { } caret
-            ? AllComments.Where(c => c.From <= caret && caret <= c.To).Select(c => c.Comment).LastOrDefault()
+            ? AllComments.Where(c => c.Comment.ParentId is null && c.From <= caret && caret <= c.To).Select(c => c.Comment).LastOrDefault()
             : null;
 
     /// <summary>El comentario bajo un punto de una página: en su marca del margen o en su tramo resaltado.</summary>
@@ -92,6 +122,12 @@ internal sealed partial class DocumentEditor
         var bottom = double.NegativeInfinity;
         foreach (var (comment, from, _) in AllComments)
         {
+            if (comment.ParentId is not null)
+            {
+                // Las respuestas van en la marca de su conversación.
+                continue;
+            }
+
             var line = PageLines(page).FirstOrDefault(l => new BlockPath(l.Path) == from.Paragraph && l.First <= from.Offset && from.Offset <= Math.Max(l.First, l.Last));
             if (line is null)
             {
@@ -117,6 +153,11 @@ internal sealed partial class DocumentEditor
             var path = new BlockPath(line.Path);
             foreach (var (comment, from, to) in AllComments)
             {
+                if (comment.ParentId is not null || comment.Done)
+                {
+                    continue;
+                }
+
                 if (from.Paragraph != path && to.Paragraph != path && !(from < new TextPosition(path, 0) && new TextPosition(path, 0) < to))
                 {
                     continue;

@@ -756,11 +756,20 @@ public sealed class DocumentView : UserControl
     /// <summary>Quita un comentario; el texto comentado se queda.</summary>
     public void RemoveComment(Comment comment) => _editor?.RemoveComment(comment);
 
+    /// <summary>Responde a la conversación de un comentario.</summary>
+    public Comment? ReplyToComment(Comment comment, string text, string? author, string? initials) => _editor?.ReplyToComment(comment, text, author, initials);
+
+    /// <summary>Resuelve o vuelve a abrir la conversación de un comentario.</summary>
+    public void ResolveComment(Comment comment, bool done) => _editor?.ResolveComment(comment, done);
+
+    /// <summary>El comentario que abre la conversación y sus respuestas.</summary>
+    public IReadOnlyList<Comment> CommentThread(Comment comment) => _editor?.Thread(comment) ?? [comment];
+
     /// <summary>El comentario cuyo tramo contiene el cursor, o <c>null</c>.</summary>
     public Comment? CommentAtCaret => _editor?.CommentAtCaret();
 
     /// <summary>Los comentarios del documento, en orden.</summary>
-    public IReadOnlyList<Comment> Comments => _editor?.AllComments.Select(c => c.Comment).ToList() ?? [];
+    public IReadOnlyList<Comment> Comments => _editor?.AllComments.Select(c => c.Comment).Where(c => c.ParentId is null).ToList() ?? [];
 
     /// <summary>Lleva el cursor al principio del tramo de un comentario y lo muestra.</summary>
     public void GoToComment(Comment comment)
@@ -770,7 +779,10 @@ public sealed class DocumentView : UserControl
     }
 
     /// <summary>Autor, fecha y texto de un comentario, para el globo de ayuda.</summary>
-    private static string CommentTip(Comment comment)
+    private string CommentTip(Comment comment) =>
+        string.Join("\n\n", (_editor?.Thread(comment) ?? [comment]).Select(OneCommentTip)) + (comment.Done ? "\n\n(Resuelto)" : string.Empty);
+
+    private static string OneCommentTip(Comment comment)
     {
         var when = DateTimeOffset.TryParse(comment.Date, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var date)
             ? " · " + date.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)
@@ -784,7 +796,7 @@ public sealed class DocumentView : UserControl
         var when = DateTimeOffset.TryParse(revision.Date, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var date)
             ? " · " + date.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)
             : string.Empty;
-        return (revision.Kind == Wrapper.Insertion ? "Insertado" : "Eliminado") + (revision.Author is { Length: > 0 } author ? " por " + author : string.Empty) + when;
+        return (revision.Kind switch { Wrapper.Insertion => "Insertado", Wrapper.Deletion => "Eliminado", _ => "Formato cambiado" }) + (revision.Author is { Length: > 0 } author ? " por " + author : string.Empty) + when;
     }
 
     /// <summary>Abre una dirección de un vínculo (Ctrl+clic): la app decide cómo, y cuáles.</summary>
@@ -875,8 +887,23 @@ public sealed class DocumentView : UserControl
     /// <summary>Aplica un estilo de párrafo a los párrafos de la selección o al del cursor.</summary>
     public void SetStyle(string? styleId) => _editor?.SetStyle(styleId);
 
+    /// <summary>Un estilo de párrafo tal como está definido en el documento.</summary>
+    public ParagraphStyle? StyleById(string? id) => _editor?.StyleById(id);
+
+    /// <summary>Modifica un estilo de párrafo y lo que heredan de él los demás.</summary>
+    public void ModifyStyle(ParagraphStyle style) => _editor?.ModifyStyle(style);
+
+    /// <summary>Crea un estilo con el formato del párrafo del cursor y lo aplica a la selección.</summary>
+    public string? CreateStyleFromSelection(string name) => _editor?.CreateStyleFromSelection(name);
+
+    /// <summary>El estilo del párrafo del cursor toma su formato.</summary>
+    public void UpdateStyleToMatchSelection() => _editor?.UpdateStyleToMatchSelection();
+
     /// <summary>Botones Viñetas y Numeración: pone o quita la lista en los párrafos de la selección o del cursor.</summary>
     public void ToggleList(bool numbered) => _editor?.ToggleList(numbered);
+
+    /// <summary>Viñeta o formato de número de la biblioteca para la lista del cursor (o una nueva).</summary>
+    public void SetListFormat(NumberFormat format, string text) => _editor?.SetListFormat(format, text);
 
     /// <summary>Sube o baja de nivel los elementos de lista de la selección o del cursor.</summary>
     public void ChangeListLevel(int delta) => _editor?.ChangeListLevel(delta);
@@ -1338,6 +1365,9 @@ internal sealed class PageView : Control
 
     private static readonly IBrush CommentMarkerBrush = new ImmutableSolidColorBrush(Color.FromRgb(0xE0, 0x7A, 0x1F));
 
+    /// <summary>Marca de una conversación resuelta: atenuada.</summary>
+    private static readonly IBrush ResolvedMarkerBrush = new ImmutableSolidColorBrush(Color.FromRgb(0xB8, 0xB8, 0xB8));
+
     private static readonly IPen SpellingPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(0xE0, 0x20, 0x20)), 0.8);
 
     /// <summary>Línea ondulada bajo una palabra mal escrita, como la de Word.</summary>
@@ -1435,6 +1465,11 @@ internal sealed class PageView : Control
             {
                 DrawFormattingMark(context, box, mark);
             }
+        }
+
+        foreach (var bar in current.RevisionBars(Slot.Index))
+        {
+            context.FillRectangle(Brushes.DimGray, bar);
         }
 
         foreach (var box in current.CommentBoxes(Slot.Index))
@@ -1549,8 +1584,9 @@ internal sealed class PageView : Control
     /// <summary>Marca de un comentario en el margen: un globo con las iniciales de su autor.</summary>
     private static void DrawCommentMarker(DrawingContext context, Rect box, Comment comment)
     {
-        context.DrawRectangle(CommentMarkerBrush, null, box, 4, 4);
-        context.DrawGeometry(CommentMarkerBrush, null, new PolylineGeometry([new Point(box.Left + 3, box.Bottom - 1), new Point(box.Left + 1, box.Bottom + 4), new Point(box.Left + 8, box.Bottom - 1)], true));
+        var brush = comment.Done ? ResolvedMarkerBrush : CommentMarkerBrush;
+        context.DrawRectangle(brush, null, box, 4, 4);
+        context.DrawGeometry(brush, null, new PolylineGeometry([new Point(box.Left + 3, box.Bottom - 1), new Point(box.Left + 1, box.Bottom + 4), new Point(box.Left + 8, box.Bottom - 1)], true));
         var initials = comment.Initials is { Length: > 0 } own ? own : comment.Author is { Length: > 0 } author ? author[..1] : string.Empty;
         var label = new FormattedText(initials.Length > 2 ? initials[..2] : initials, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Typeface.Default, 9, Brushes.White);
         context.DrawText(label, new Point(box.Center.X - (label.Width / 2), box.Center.Y - (label.Height / 2)));

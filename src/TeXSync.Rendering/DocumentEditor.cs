@@ -266,6 +266,9 @@ internal sealed partial class DocumentEditor
     /// <summary>Botones Viñetas y Numeración: pone o quita la lista en los párrafos de la selección o del cursor.</summary>
     public void ToggleList(bool numbered) => ChangeParagraphs((d, from, to) => d.ToggleList(from, to, numbered));
 
+    /// <summary>Viñeta o formato de número de la biblioteca para la lista del cursor (o una nueva).</summary>
+    public void SetListFormat(NumberFormat format, string text) => ChangeParagraphs((d, from, to) => d.SetListFormat(from, to, format, text));
+
     /// <summary>Sube o baja de nivel los elementos de lista de la selección o del cursor.</summary>
     public void ChangeListLevel(int delta) => ChangeParagraphs((d, from, to) => d.ChangeListLevel(from, to, delta));
 
@@ -474,7 +477,7 @@ internal sealed partial class DocumentEditor
             return;
         }
 
-        Commit(null, Document.ToggleFormat(from, to, format), Caret, Anchor, null);
+        Commit(null, TrackFormat(Document.ToggleFormat(from, to, format), from, to), Caret, Anchor, null);
     }
 
     /// <summary>Aplica un tipo de letra a la selección.</summary>
@@ -500,7 +503,7 @@ internal sealed partial class DocumentEditor
         }
 
         var at = _pending;
-        Commit(null, Document.ClearFormatting(Anchor ?? caret, caret), Caret, Anchor, null);
+        Commit(null, TrackFormat(Document.ClearFormatting(Anchor ?? caret, caret), Anchor ?? caret, caret), Caret, Anchor, null);
         _pending = at;
     }
 
@@ -592,7 +595,7 @@ internal sealed partial class DocumentEditor
             return;
         }
 
-        Commit(null, change(Document)(from, to), Caret, Anchor, null);
+        Commit(null, TrackFormat(change(Document)(from, to), from, to), Caret, Anchor, null);
     }
 
     /// <summary>Texto seleccionado (para copiar).</summary>

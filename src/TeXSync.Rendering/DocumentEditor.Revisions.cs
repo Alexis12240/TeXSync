@@ -34,11 +34,18 @@ internal sealed partial class DocumentEditor
 
     private bool Tracking => Whole.TrackRevisions;
 
+    /// <summary>Con control de cambios, marca lo que cambió de formato entre el documento actual y <paramref name="changed"/>.</summary>
+    private Document TrackFormat(Document changed, TextPosition from, TextPosition to) =>
+        Tracking ? changed.MarkFormatChanges(Document, from, to, NewRevision(Wrapper.Formatting)) : changed;
+
     /// <summary>Borra con control de cambios la selección; el cursor queda tras lo eliminado.</summary>
     private (Document Document, TextPosition Caret) TrackedDelete(Document document, TextPosition from, TextPosition to) =>
         document.TrackDelete(from, to, NewRevision(Wrapper.Deletion));
 
-    /// <summary>Retroceso con control de cambios: marca el carácter anterior; al principio del párrafo solo retrocede.</summary>
+    /// <summary>
+    /// Retroceso con control de cambios: marca el carácter anterior. Al principio del párrafo marca como eliminado el
+    /// final del anterior (o lo quita, si lo insertó el mismo autor) y retrocede.
+    /// </summary>
     private (Document Document, TextPosition Caret) TrackedBackspace(Document document, TextPosition at)
     {
         if (at.Offset > 0)
@@ -48,10 +55,21 @@ internal sealed partial class DocumentEditor
         }
 
         var previous = Document.StoryParagraphs(at.Paragraph).TakeWhile(p => p != at.Paragraph).LastOrDefault();
-        return (document, previous is null ? at : new TextPosition(previous, document.BlockAt(previous).PlainText.Length));
+        if (previous is null)
+        {
+            return (document, at);
+        }
+
+        var end = new TextPosition(previous, document.BlockAt(previous).PlainText.Length);
+        return previous.SameContainer(at.Paragraph) && previous.Index == at.Paragraph.Index - 1
+            ? (document.TrackDeleteMark(previous, NewRevision(Wrapper.Deletion)), end)
+            : (document, end);
     }
 
-    /// <summary>Supr con control de cambios: marca el carácter siguiente; al final del párrafo solo avanza.</summary>
+    /// <summary>
+    /// Supr con control de cambios: marca el carácter siguiente. Al final del párrafo marca como eliminado su final (o lo
+    /// quita, si lo insertó el mismo autor) y avanza.
+    /// </summary>
     private (Document Document, TextPosition Caret) TrackedDeleteForward(Document document, TextPosition at)
     {
         if (at.Offset < document.BlockAt(at.Paragraph).PlainText.Length)
@@ -60,7 +78,19 @@ internal sealed partial class DocumentEditor
         }
 
         var next = Document.StoryParagraphs(at.Paragraph).SkipWhile(p => p != at.Paragraph).Skip(1).FirstOrDefault();
-        return (document, next is null ? at : new TextPosition(next, 0));
+        if (next is null)
+        {
+            return (document, at);
+        }
+
+        if (!next.SameContainer(at.Paragraph) || next.Index != at.Paragraph.Index + 1)
+        {
+            return (document, new TextPosition(next, 0));
+        }
+
+        var marked = document.TrackDeleteMark(at.Paragraph, NewRevision(Wrapper.Deletion));
+        var joined = marked.ContainerOf(at.Paragraph).Length < document.ContainerOf(at.Paragraph).Length;
+        return (marked, joined ? at : new TextPosition(next, 0));
     }
 
     /// <summary>Cambios del documento (o del encabezado, pie o nota que se edita), en orden de lectura.</summary>
@@ -98,6 +128,31 @@ internal sealed partial class DocumentEditor
         }
 
         return null;
+    }
+
+    /// <summary>Barras de cambio: una raya en el margen izquierdo a la altura de cada línea con un cambio, como en Word.</summary>
+    public IEnumerable<Avalonia.Rect> RevisionBars(int page)
+    {
+        if (page >= Pages.Length || AllRevisions().Count == 0)
+        {
+            yield break;
+        }
+
+        var x = Math.Max(Pages[page].Content.Left - 12, 2);
+        foreach (var line in PageLines(page))
+        {
+            var path = new BlockPath(line.Path);
+            // Un final de párrafo cambiado marca la última línea de su párrafo.
+            var boxes = AllRevisions().Where(r => r.From.Paragraph == path)
+                .SelectMany(r => r.To.Paragraph == path ? line.BoundsOf(r.From.Offset, r.To.Offset)
+                    : line.First <= r.From.Offset && r.From.Offset <= Math.Max(line.First, line.Last) ? [line.Bounds] : [])
+                .ToList();
+            if (boxes.Count > 0)
+            {
+                var (top, bottom) = (boxes.Min(b => b.Top), boxes.Max(b => b.Bottom));
+                yield return new Avalonia.Rect(x, top, 1.5, bottom - top);
+            }
+        }
     }
 
     /// <summary>El cambio que contiene el cursor o lo toca, o <c>null</c>.</summary>

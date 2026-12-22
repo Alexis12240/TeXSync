@@ -125,6 +125,13 @@ public sealed record Paragraph(string? StyleId, ImmutableArray<Inline> Inlines) 
     /// <summary>Título que no sale en el índice (<c>\section*</c>). No forma parte de la huella.</summary>
     public bool Unlisted { get; init; }
 
+    /// <summary>
+    /// Final de párrafo insertado o eliminado con el control de cambios (<see cref="Wrapper.Insertion"/> o
+    /// <see cref="Wrapper.Deletion"/>, con autor y fecha); <c>null</c> si no lo hay. Aceptar una eliminación o rechazar
+    /// una inserción une el párrafo con el siguiente.
+    /// </summary>
+    public Wrapper? MarkRevision { get; init; }
+
     public override string PlainText => string.Concat(Inlines.Select(i => i.PlainText));
 
     protected override ulong ContentFingerprint
@@ -133,6 +140,11 @@ public sealed record Paragraph(string? StyleId, ImmutableArray<Inline> Inlines) 
         {
             var hash = new Fnv64().Add("p").Add(StyleId).Add(Alignment is { } a ? (ulong)a + 1 : 0).Add(Format == ParagraphFormat.None ? 0 : Format.Fingerprint)
                 .Add(List is { } item ? ((ulong)(uint)item.List << 8) | (uint)item.Level + 1 : 0).Add(Section?.Fingerprint ?? 0);
+            if (MarkRevision is { } mark)
+            {
+                hash = hash.Add("mark").Add(mark.Fingerprint);
+            }
+
             foreach (var inline in Inlines)
             {
                 hash = hash.Add(inline.Fingerprint);
@@ -179,6 +191,9 @@ public sealed record Wrapper(string Kind, Wrapper? Outer = null) : Node
     public const string Link = "link";
     public const string Insertion = "insertion";
     public const string Deletion = "deletion";
+
+    /// <summary>Cambio de formato controlado. No envuelve texto: es la clase con que se recorren los <see cref="FormatRevision"/>.</summary>
+    public const string Formatting = "formatting";
     public const string Field = "field";
     public const string Control = "control";
 
@@ -291,7 +306,28 @@ public sealed record TextRun(string Text, RunFormat Format = default) : Inline
 {
     public override string PlainText => Text;
 
-    protected override ulong ContentFingerprint => Format.AddTo(new Fnv64().Add("r").Add(Text)).Value;
+    /// <summary>Cambio de formato controlado: el formato que tenía antes, quién lo cambió y cuándo; <c>null</c> si no lo hay.</summary>
+    public FormatRevision? FormatChange { get; init; }
+
+    protected override ulong ContentFingerprint
+    {
+        get
+        {
+            var hash = Format.AddTo(new Fnv64().Add("r").Add(Text));
+            return FormatChange is { Previous: var previous } ? previous.AddTo(hash.Add("fc")).Value : hash.Value;
+        }
+    }
+}
+
+/// <summary>Cambio de formato hecho con el control de cambios activado: se acepta (se queda el nuevo) o se rechaza (vuelve este).</summary>
+/// <param name="Previous">El formato de antes del cambio.</param>
+public sealed record FormatRevision(RunFormat Previous)
+{
+    /// <summary>Quién cambió el formato.</summary>
+    public string? Author { get; init; }
+
+    /// <summary>Cuándo, ISO 8601.</summary>
+    public string? Date { get; init; }
 }
 
 /// <summary>

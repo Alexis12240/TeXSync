@@ -66,6 +66,7 @@ internal static partial class StyleReader
                 {
                     Quick = style.PrimaryStyle is not null && style.SemiHidden is null,
                     Priority = style.UIPriority?.Val?.Value ?? 99,
+                    BasedOn = style.BasedOn?.Val?.Value,
                 };
                 paragraphs[id] = resolved;
                 if (style.Default?.Value == true && type is "paragraph")

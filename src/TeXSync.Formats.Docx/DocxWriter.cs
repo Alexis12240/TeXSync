@@ -73,8 +73,10 @@ internal sealed partial class DocxWriter
         var drawings = body._nextDrawingId ?? body.DocPrIds().DefaultIfEmpty(0).Max();
         var written = WriteNotes(document, source, main, input, media, entries, shared, ref drawings);
         written.AddRange(stories.Write(document, drawings, shared));
+        var (threadsPart, threadsXml) = Threads(document, input, media, main, written, shared);
         var lists = NumberingWriter.Added(document, source);
-        var styles = shared.LinkStyleUsed ? PackageIndex.Read(input).PartOfType("/styles") : null;
+        var stylesChanged = source.Styles is { } loaded && StylesChanged(loaded, document.Styles);
+        var styles = shared.LinkStyleUsed || stylesChanged ? PackageIndex.Read(input).PartOfType("/styles") : null;
         var numbering = PackageIndex.Read(input).PartOfType("/numbering") is { } part && PackageIndex.Entry(input, part) is not null ? part : null;
         var settingsChanged = document.Hyphenation != source.Hyphenation || document.EvenAndOddHeaders != source.EvenAndOddHeaders || document.TrackRevisions != source.TrackRevisions;
         var settings = settingsChanged ? PackageIndex.Read(input).PartOfType("/settings") : null;
@@ -133,11 +135,17 @@ internal sealed partial class DocxWriter
             }
             else if (entry.FullName == styles)
             {
-                WriteText(target, AddLinkStyle(PackageIndex.ReadText(input, entry)));
+                var text = PackageIndex.ReadText(input, entry);
+                text = shared.LinkStyleUsed ? AddLinkStyle(text) : text;
+                WriteText(target, stylesChanged ? WriteStyles(text, source.Styles!, document.Styles) : text);
             }
             else if (entry.FullName == sourcesPart)
             {
                 WriteText(target, WordSources.Write(document.Works, document.CitationStyle, PackageIndex.ReadText(input, entry)));
+            }
+            else if (entry.FullName == threadsPart)
+            {
+                WriteText(target, threadsXml!);
             }
             else if (entry.FullName == settings)
             {
@@ -399,7 +407,7 @@ internal sealed partial class DocxWriter
         var (fragment, copy) = Claim(paragraph);
         var selfClosing = WriteOpenTag(fragment, copy, "p");
         var before = fragment?.Snapshot as ParagraphSnapshot ?? ParagraphSnapshot.Empty;
-        var after = new ParagraphSnapshot(paragraph.StyleId, paragraph.Alignment, paragraph.Format, paragraph.List);
+        var after = new ParagraphSnapshot(paragraph.StyleId, paragraph.Alignment, paragraph.Format, paragraph.List, paragraph.MarkRevision);
 
         // El salto de sección viaja con la marca de párrafo: si el párrafo ya no es el que lo tenía (al partirlo
         // o unirlo), se quita de su w:pPr o se copia el w:sectPr original.
@@ -430,8 +438,29 @@ internal sealed partial class DocxWriter
                 HeaderReferences(sectPr, paragraph.Section.Headers);
             }
 
+            if (!Equals(before.Mark, after.Mark))
+            {
+                // La revisión del final de párrafo va en las propiedades de su marca (w:pPr/w:rPr).
+                var mark = e.Element(Ns + "rPr");
+                if (mark is null)
+                {
+                    mark = new XElement(Ns + "rPr");
+                    Set<W.ParagraphProperties>(e, "rPr", mark);
+                }
+
+                Set<W.ParagraphMarkRunProperties>(mark, "ins", after.Mark?.Kind == Wrapper.Insertion ? MarkElement("ins", after.Mark) : null);
+                Set<W.ParagraphMarkRunProperties>(mark, "del", after.Mark?.Kind == Wrapper.Deletion ? MarkElement("del", after.Mark) : null);
+                RemoveIfBare(mark);
+            }
+
             return ApplyParagraph(e, before, after);
         }
+
+        XElement MarkElement(string name, Wrapper revision) => new(
+            Ns + name,
+            new XAttribute(Ns + "id", NextId()),
+            new XAttribute(Ns + "author", revision.Author ?? "TeXSync"),
+            revision.Date is { } date ? new XAttribute(Ns + "date", date) : null);
 
         if (fragment?.Properties is { } properties)
         {
@@ -670,7 +699,13 @@ internal sealed partial class DocxWriter
         }
 
         WriteOpenTag(fragment, copy, "r");
-        var before = fragment?.Snapshot as RunFormat? ?? default;
+        var (before, beforeChange) = fragment?.Snapshot switch
+        {
+            RunSnapshot snapshot => (snapshot.Format, snapshot.Change),
+            RunFormat format => (format, null),
+            _ => (default(RunFormat), (FormatRevision?)null),
+        };
+        var formatChanged = !Equals(run.FormatChange, beforeChange);
 
         // El texto de un vínculo nuevo lleva el estilo de carácter Hyperlink, como el que crea Word. El de un vínculo
         // quitado lo pierde.
@@ -682,19 +717,27 @@ internal sealed partial class DocxWriter
             var hasStyle = _source.Slice(properties).ToString().Contains("\"Hyperlink\"", StringComparison.Ordinal);
             var unlinked = !linked && hasStyle;
             var restyle = styled && !hasStyle;
-            WriteSpan(fragment.Header, run.Format == before && !unlinked && !restyle ? [] : [(properties, EditProperties(properties, null, e =>
+            WriteSpan(fragment.Header, run.Format == before && !formatChanged && !unlinked && !restyle ? [] : [(properties, EditProperties(properties, null, e =>
             {
                 if (unlinked)
                 {
                     e.Elements(Ns + "rStyle").Where(s => (string?)s.Attribute(Ns + "val") == LinkStyle).Remove();
                 }
 
-                return WithLinkStyle(ApplyFormat(e, before, run.Format), restyle);
+                var edited = WithLinkStyle(ApplyFormat(e, before, run.Format), restyle);
+                if (formatChanged)
+                {
+                    Set<W.RunProperties>(edited, "rPrChange", FormatChangeElement(run.FormatChange));
+                }
+
+                return edited;
             }))]);
         }
-        else if (run.Format != default || styled)
+        else if (run.Format != default || styled || run.FormatChange is not null)
         {
-            WriteIfNotEmpty(WithLinkStyle(ApplyFormat(new XElement(Ns + "rPr"), default, run.Format), styled));
+            var created = WithLinkStyle(ApplyFormat(new XElement(Ns + "rPr"), default, run.Format), styled);
+            Set<W.RunProperties>(created, "rPrChange", FormatChangeElement(run.FormatChange));
+            WriteIfNotEmpty(created);
         }
 
         WriteRunText(run.Text, run.Wrapper?.Is(Wrapper.Deletion) ?? false);
@@ -1349,6 +1392,16 @@ internal sealed partial class DocxWriter
     }
 
     private static string? Twips(double? points) => points is { } value ? Measures.ToTwips(Length.FromPoints(value)) : null;
+
+    /// <summary>Un cambio de formato controlado como <c>w:rPrChange</c>, con el formato de antes; <c>null</c> sin cambio.</summary>
+    private XElement? FormatChangeElement(FormatRevision? change) =>
+        change is null ? null
+        : new XElement(
+            Ns + "rPrChange",
+            new XAttribute(Ns + "id", NextId()),
+            new XAttribute(Ns + "author", change.Author ?? "TeXSync"),
+            change.Date is { } date ? new XAttribute(Ns + "date", date) : null,
+            ApplyFormat(new XElement(Ns + "rPr"), default, change.Previous));
 
     private static XElement ApplyFormat(XElement properties, RunFormat before, RunFormat after)
     {

@@ -508,6 +508,46 @@ internal sealed partial class DocxWriter
         return written;
     }
 
+    /// <summary>
+    /// Si se reescribió <c>comments.xml</c>, pone al día <c>commentsExtended.xml</c> (respuestas y resueltos): la crea si
+    /// hace falta o devuelve la que hay que reemplazar, con su nuevo texto.
+    /// </summary>
+    private static (string? Part, string? Xml) Threads(Document document, ZipArchive input, NewParts media, string mainXml, List<(string Part, string Xml, NewParts Media)> written, Shared shared)
+    {
+        var at = written.FindIndex(w => CommentsRoot().IsMatch(w.Xml));
+        if (at < 0)
+        {
+            return (null, null);
+        }
+
+        string FileId(string id) => shared.NewComments.TryGetValue(id, out var number) ? number.ToString(CultureInfo.InvariantCulture) : id;
+        var comments = document.Comments().Select(c => (FileId(c.Comment.Id), c.Comment.ParentId is { } parent ? FileId(parent) : null, c.Comment.Done)).ToList();
+        var part = PackageIndex.Read(input).PartOfType("/commentsExtended") is { } own && PackageIndex.Entry(input, own) is { } entry ? (Name: entry.FullName, Xml: PackageIndex.ReadText(input, entry)) : default;
+        var xml = written[at].Xml;
+        if (CommentThreads.Write(comments, ref xml, part.Xml, mainXml) is not { } threads)
+        {
+            return (null, null);
+        }
+
+        written[at] = written[at] with { Xml = xml };
+        if (PackageIndex.Entry(input, written[at].Part) is null)
+        {
+            // La parte de comentarios es nueva: su texto va con las partes nuevas.
+            media.SetContent(written[at].Part, new UTF8Encoding(false).GetBytes(xml));
+        }
+
+        if (part.Name is not null)
+        {
+            return (part.Name, threads);
+        }
+
+        media.AddPart(CommentThreads.RelationshipType, "commentsExtended.xml", CommentThreads.ContentType, new UTF8Encoding(false).GetBytes(threads));
+        return (null, null);
+    }
+
+    [GeneratedRegex("<(?:\\w+:)?comments\\b", RegexOptions.CultureInvariant)]
+    private static partial Regex CommentsRoot();
+
     private const string CommentCall = "commentReference\\b[^>]*?\\bid=\"(-?\\d+)\"";
 
     /// <summary>El elemento de una nota o comentario por su identificador, en el XML de su parte.</summary>

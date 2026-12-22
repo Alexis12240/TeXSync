@@ -57,26 +57,39 @@ public sealed partial class MainWindow
 
     private async void OpenComment(Comment comment)
     {
-        var when = DateTimeOffset.TryParse(comment.Date, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
-            ? " · " + date.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)
-            : string.Empty;
-        var dialog = new CommentDialog((comment.Author ?? "Sin autor") + when, comment.Text, existing: true);
+        var thread = Pages.CommentThread(comment);
+        var root = thread.FirstOrDefault(c => c.ParentId is null) ?? comment;
+        var replies = thread.Where(c => c.ParentId is not null).Select(c => new CommentReplyView(Heading(c), c.Text)).ToList();
+        var dialog = new CommentDialog(Heading(root), root.Text, existing: true, replies, root.Done);
         if (await dialog.ShowDialog<CommentChoice?>(this) is { } choice)
         {
             Act(() =>
             {
-                if (choice.Text is { } text)
+                if (choice.Text is not { } text)
                 {
-                    Pages.ChangeComment(comment, text);
+                    Pages.RemoveComment(root);
+                    return;
                 }
-                else
+
+                Pages.ChangeComment(root, text);
+                if (choice.Reply is { } reply)
                 {
-                    Pages.RemoveComment(comment);
+                    Pages.ReplyToComment(root, reply, Author, Initials(Author));
+                }
+
+                if (choice.Done is { } done)
+                {
+                    Pages.ResolveComment(root, done);
                 }
             });
         }
 
         Pages.Focus();
+
+        static string Heading(Comment comment) =>
+            (comment.Author ?? "Sin autor") + (DateTimeOffset.TryParse(comment.Date, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
+                ? " · " + date.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)
+                : string.Empty);
     }
 
     /// <summary>Lleva al comentario anterior o siguiente al cursor, dando la vuelta al llegar al final.</summary>

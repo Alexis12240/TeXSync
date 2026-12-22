@@ -771,8 +771,8 @@ public static partial class Editing
             right.Insert(0, lastLeft with { Text = string.Empty });
         }
 
-        // El salto de sección va en la marca de párrafo, que queda en la segunda mitad.
-        return (paragraph with { Inlines = left.ToImmutable(), Section = null }, paragraph with { Inlines = right.ToImmutable() });
+        // El salto de sección y la revisión del final van en la marca de párrafo, que queda en la segunda mitad.
+        return (paragraph with { Inlines = left.ToImmutable(), Section = null, MarkRevision = null }, paragraph with { Inlines = right.ToImmutable() });
     }
 
     private static Paragraph DeleteRange(Paragraph paragraph, int start, int end)

@@ -37,6 +37,9 @@ public sealed record ParagraphStyle(
     /// <summary>Estilo rápido (<c>w:qFormat</c>): aparece en la galería de estilos.</summary>
     public bool Quick { get; init; }
 
+    /// <summary>Estilo del que hereda (<c>w:basedOn</c>): al modificar aquel, este cambia en lo que no redefine.</summary>
+    public string? BasedOn { get; init; }
+
     /// <summary>Orden en la galería (<c>w:uiPriority</c>); menor va antes.</summary>
     public int Priority { get; init; } = 99;
 

@@ -339,9 +339,15 @@
                 <ToggleButton x:Name="BulletsButton" Classes="ribbon" ToolTip.Tip="Viñetas">
                   <TextBlock Classes="icon" Text="&#xe241;" />
                 </ToggleButton>
-                <ToggleButton x:Name="NumberingButton" Classes="ribbon" Margin="0,0,8,0" ToolTip.Tip="Numeración">
+                <Button x:Name="BulletsMenuButton" Classes="ribbon" Padding="0" ToolTip.Tip="Biblioteca de viñetas">
+                  <TextBlock Classes="icon" FontSize="14" Text="&#xe5c5;" />
+                </Button>
+                <ToggleButton x:Name="NumberingButton" Classes="ribbon" ToolTip.Tip="Numeración">
                   <TextBlock Classes="icon" Text="&#xe242;" />
                 </ToggleButton>
+                <Button x:Name="NumberingMenuButton" Classes="ribbon" Padding="0" Margin="0,0,8,0" ToolTip.Tip="Biblioteca de numeración">
+                  <TextBlock Classes="icon" FontSize="14" Text="&#xe5c5;" />
+                </Button>
                 <ToggleButton x:Name="AlignLeftButton" Classes="ribbon" ToolTip.Tip="Alinear a la izquierda">
                   <TextBlock Classes="icon" Text="&#xe236;" />
                 </ToggleButton>

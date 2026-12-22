@@ -1,46 +1,85 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media;
 
 namespace TeXSync.App;
 
-/// <summary>Lo elegido en el cuadro de un comentario; <see cref="Text"/> <c>null</c> lo elimina.</summary>
-internal sealed record CommentChoice(string? Text);
+/// <summary>
+/// Lo elegido en el cuadro de un comentario: su texto (<c>null</c> lo elimina con sus respuestas), una respuesta nueva y
+/// si la conversación queda resuelta.
+/// </summary>
+internal sealed record CommentChoice(string? Text, string? Reply = null, bool? Done = null);
+
+/// <summary>Una respuesta ya escrita, para mostrarla en el cuadro.</summary>
+internal sealed record CommentReplyView(string Heading, string Text);
 
 /// <summary>
-/// Cuadro para escribir un comentario nuevo o leer, cambiar y eliminar uno que ya existe. Ctrl+Intro acepta; Intro
-/// solo, como en el globo de Word, empieza otra línea. Devuelve <c>null</c> si se cancela.
+/// Cuadro para escribir un comentario nuevo o leer la conversación de uno que ya existe: cambiar su texto, responder,
+/// resolverla o eliminarla. Ctrl+Intro acepta; Intro solo, como en el globo de Word, empieza otra línea. Devuelve
+/// <c>null</c> si se cancela.
 /// </summary>
 public sealed partial class CommentDialog : Window
 {
+    private bool? _done;
+
     public CommentDialog()
         : this("Comentario", string.Empty, existing: false)
     {
     }
 
     /// <param name="heading">Quién lo escribe o lo escribió, y cuándo.</param>
-    /// <param name="existing">Se abre uno que ya existe: se puede eliminar.</param>
-    internal CommentDialog(string heading, string text, bool existing)
+    /// <param name="existing">Se abre uno que ya existe: se puede responder, resolver y eliminar.</param>
+    /// <param name="replies">Las respuestas que ya tiene.</param>
+    /// <param name="done">Si la conversación está resuelta.</param>
+    internal CommentDialog(string heading, string text, bool existing, IReadOnlyList<CommentReplyView>? replies = null, bool done = false)
     {
         InitializeComponent();
         Title = existing ? "Comentario" : "Nuevo comentario";
-        Heading.Text = heading;
+        Heading.Text = heading + (done ? " · Resuelto" : string.Empty);
         Body.Text = text;
         RemoveButton.IsVisible = existing;
+        ResolveButton.IsVisible = existing;
+        ReplyBox.IsVisible = existing && !done;
+        ResolveButton.Content = done ? "Volver a abrir" : "Resolver";
+        foreach (var reply in replies ?? [])
+        {
+            Replies.Children.Add(new StackPanel
+            {
+                Spacing = 2,
+                Children =
+                {
+                    new TextBlock { Text = reply.Heading, FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = reply.Text, TextWrapping = TextWrapping.Wrap },
+                },
+            });
+        }
+
+        RepliesView.IsVisible = Replies.Children.Count > 0;
         RemoveButton.Click += (_, _) => Close(new CommentChoice(null));
+        ResolveButton.Click += (_, _) =>
+        {
+            _done = !done;
+            Accept();
+        };
         OkButton.Click += (_, _) => Accept();
         CancelButton.Click += (_, _) => Close(null);
-        Body.KeyDown += (_, e) =>
+        foreach (var box in new[] { Body, ReplyBox })
         {
-            if (e.Key == Key.Enter && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            box.KeyDown += (_, e) =>
             {
-                e.Handled = true;
-                Accept();
-            }
-        };
+                if (e.Key == Key.Enter && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+                {
+                    e.Handled = true;
+                    Accept();
+                }
+            };
+        }
+
         Opened += (_, _) =>
         {
-            Body.Focus();
-            Body.CaretIndex = text.Length;
+            var focus = existing && !done ? ReplyBox : Body;
+            focus.Focus();
+            focus.CaretIndex = focus.Text?.Length ?? 0;
         };
     }
 
@@ -52,6 +91,7 @@ public sealed partial class CommentDialog : Window
             return;
         }
 
-        Close(new CommentChoice(Body.Text.Trim()));
+        var reply = string.IsNullOrWhiteSpace(ReplyBox.Text) ? null : ReplyBox.Text.Trim();
+        Close(new CommentChoice(Body.Text.Trim(), reply, _done));
     }
 }
