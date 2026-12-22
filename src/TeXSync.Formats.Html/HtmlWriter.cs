@@ -153,6 +153,23 @@ internal static class HtmlWriter
             css.Add("font-variant:small-caps");
         }
 
+        if (format.AllCaps)
+        {
+            css.Add("text-transform:uppercase");
+        }
+
+        if (format.Underline && format.UnderlineKind switch
+        {
+            UnderlineKind.DoubleLine => "double",
+            UnderlineKind.Dotted => "dotted",
+            UnderlineKind.Dashed => "dashed",
+            UnderlineKind.Wave => "wavy",
+            _ => null,
+        } is { } line)
+        {
+            css.Add("text-decoration-style:" + line);
+        }
+
         var open = new StringBuilder("<span style=\"").Append(string.Join(';', css)).Append("\">");
         var close = new StringBuilder("</span>");
         void Wrap(bool on, string tag)
@@ -167,7 +184,7 @@ internal static class HtmlWriter
         Wrap(format.Bold || style.Bold, "b");
         Wrap(format.Italic || style.Italic, "i");
         Wrap(format.Underline, "u");
-        Wrap(format.Strike, "s");
+        Wrap(format.Strike || format.DoubleStrike, "s");
         Wrap(format.Script == ScriptPosition.Superscript, "sup");
         Wrap(format.Script == ScriptPosition.Subscript, "sub");
         html.Append(open).Append(Text(text)).Append(close);

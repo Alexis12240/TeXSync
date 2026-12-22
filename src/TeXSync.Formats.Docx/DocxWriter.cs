@@ -1352,9 +1352,14 @@ internal sealed partial class DocxWriter
             Set<W.RunProperties>(properties, "i", after.Italic ? new XElement(Ns + "i") : null);
         }
 
-        if (before.Underline != after.Underline)
+        if (before.Underline != after.Underline || (after.Underline && before.UnderlineKind != after.UnderlineKind))
         {
-            Set<W.RunProperties>(properties, "u", after.Underline ? Val("u", "single") : null);
+            Set<W.RunProperties>(properties, "u", after.Underline ? Val("u", Measures.UnderlineValue(after.UnderlineKind)) : null);
+        }
+
+        if (before.AllCaps != after.AllCaps)
+        {
+            Set<W.RunProperties>(properties, "caps", after.AllCaps ? new XElement(Ns + "caps") : null);
         }
 
         if (before.Font != after.Font)
@@ -1381,7 +1386,11 @@ internal sealed partial class DocxWriter
         if (before.Strike != after.Strike)
         {
             Set<W.RunProperties>(properties, "strike", after.Strike ? new XElement(Ns + "strike") : null);
-            Set<W.RunProperties>(properties, "dstrike", null);
+        }
+
+        if (before.DoubleStrike != after.DoubleStrike)
+        {
+            Set<W.RunProperties>(properties, "dstrike", after.DoubleStrike ? new XElement(Ns + "dstrike") : null);
         }
 
         if (before.Highlight != after.Highlight)

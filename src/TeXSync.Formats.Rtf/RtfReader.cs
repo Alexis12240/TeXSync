@@ -62,6 +62,9 @@ internal sealed class RtfReader(string rtf)
         public bool Underline;
         public bool Strike;
         public bool SmallCaps;
+        public bool Caps;
+        public bool DoubleStrike;
+        public UnderlineKind UnderlineKind;
         public ScriptPosition Script;
         public int Highlight;
         public bool Hidden;
@@ -706,6 +709,7 @@ internal sealed class RtfReader(string rtf)
             case "plain":
                 (_state.Bold, _state.Italic, _state.Underline, _state.Hidden, _state.Font, _state.Size, _state.Color) = (false, false, false, false, -1, null, 0);
                 (_state.Strike, _state.Script, _state.Highlight, _state.SmallCaps) = (false, ScriptPosition.Normal, 0, false);
+                (_state.Caps, _state.DoubleStrike, _state.UnderlineKind) = (false, false, UnderlineKind.Line);
                 break;
             case "b":
                 _state.Bold = on;
@@ -715,6 +719,19 @@ internal sealed class RtfReader(string rtf)
                 break;
             case "ul" or "uld" or "uldash" or "uldashd" or "uldashdd" or "uldb" or "ulth" or "ulw" or "ulwave" or "ulhwave" or "ululdbwave" or "ulthd" or "ulthdash" or "ulldash" or "ulthldash" or "ulthdashd" or "ulthdashdd":
                 _state.Underline = on;
+                _state.UnderlineKind = word switch
+                {
+                    "uldb" => UnderlineKind.DoubleLine,
+                    "ulth" => UnderlineKind.Thick,
+                    "uld" or "ulthd" => UnderlineKind.Dotted,
+                    "ulw" => UnderlineKind.Words,
+                    "ulwave" or "ulhwave" or "ululdbwave" => UnderlineKind.Wave,
+                    "ul" => UnderlineKind.Line,
+                    _ => UnderlineKind.Dashed,
+                };
+                break;
+            case "caps":
+                _state.Caps = on;
                 break;
             case "ulnone":
                 _state.Underline = false;
@@ -722,8 +739,11 @@ internal sealed class RtfReader(string rtf)
             case "scaps":
                 _state.SmallCaps = on;
                 break;
-            case "strike" or "striked":
+            case "strike":
                 _state.Strike = on;
+                break;
+            case "striked":
+                _state.DoubleStrike = on;
                 break;
             case "super":
                 _state.Script = ScriptPosition.Superscript;
@@ -951,7 +971,10 @@ internal sealed class RtfReader(string rtf)
             _state.Strike,
             _state.Highlight > 0 ? _colors.ElementAtOrDefault(_state.Highlight) : null,
             _state.Script,
-            _state.SmallCaps);
+            _state.SmallCaps,
+            _state.Underline ? _state.UnderlineKind : UnderlineKind.Line,
+            _state.DoubleStrike,
+            _state.Caps);
         if (_inlines.Count > 0 && _inlines[^1] is TextRun last && last.Format == format)
         {
             _inlines[^1] = last with { Text = last.Text + text };

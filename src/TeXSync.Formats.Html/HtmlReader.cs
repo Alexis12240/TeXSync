@@ -696,6 +696,29 @@ internal sealed partial class HtmlReader(string html)
             };
         }
 
+        // Tipo de subrayado: el de CSS o el que escribe Word (text-underline).
+        if ((css.GetValueOrDefault("text-decoration-style") ?? css.GetValueOrDefault("text-underline")) is { } line && format.Underline)
+        {
+            format = format with
+            {
+                UnderlineKind = line switch
+                {
+                    "double" => UnderlineKind.DoubleLine,
+                    "dotted" => UnderlineKind.Dotted,
+                    "dashed" or "dash" => UnderlineKind.Dashed,
+                    "wavy" or "wave" => UnderlineKind.Wave,
+                    "thick" => UnderlineKind.Thick,
+                    "words" => UnderlineKind.Words,
+                    _ => UnderlineKind.Line,
+                },
+            };
+        }
+
+        if (css.GetValueOrDefault("text-transform") is { } transform)
+        {
+            format = format with { AllCaps = transform == "uppercase" };
+        }
+
         if (css.GetValueOrDefault("font-variant") is { } variant)
         {
             format = format with { SmallCaps = variant.Contains("small-caps", StringComparison.Ordinal) };

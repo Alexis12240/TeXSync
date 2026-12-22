@@ -536,6 +536,12 @@ public sealed class DocumentView : UserControl
     /// <summary>Resalta la selección; <c>null</c> quita el resaltado.</summary>
     public void SetHighlight(string? highlight) => _editor?.SetHighlight(highlight);
 
+    /// <summary>Cambia el formato de letra de la selección o el pendiente (cuadro Fuente, tipos de subrayado).</summary>
+    public void ChangeFormat(Func<RunFormat, RunFormat> change) => _editor?.ChangeFormat(change);
+
+    /// <summary>Cambia las mayúsculas de la selección.</summary>
+    public void ChangeCase(TextCase kind) => _editor?.ChangeCase(kind);
+
     /// <summary>Botón Copiar formato: carga o descarga la brocha (con <paramref name="sticky"/>, para varias veces).</summary>
     public void PickFormat(bool sticky = false) => _editor?.PickFormat(sticky);
 

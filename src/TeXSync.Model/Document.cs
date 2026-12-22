@@ -208,6 +208,9 @@ public sealed record Wrapper(string Kind, Wrapper? Outer = null) : Node
 /// <param name="Highlight">Color de resaltado detrás del texto, en RGB hexadecimal; <c>null</c> = sin resaltar.</param>
 /// <param name="Script">Subíndice o superíndice.</param>
 /// <param name="SmallCaps">Versalitas: las minúsculas, como mayúsculas pequeñas.</param>
+/// <param name="UnderlineKind">Tipo de subrayado cuando <paramref name="Underline"/> está activo.</param>
+/// <param name="DoubleStrike">Tachado con dos líneas.</param>
+/// <param name="AllCaps">Todo en mayúsculas al verse, sin cambiar las letras escritas.</param>
 public readonly record struct RunFormat(
     bool Bold = false,
     bool Italic = false,
@@ -218,7 +221,10 @@ public readonly record struct RunFormat(
     bool Strike = false,
     string? Highlight = null,
     ScriptPosition Script = ScriptPosition.Normal,
-    bool SmallCaps = false)
+    bool SmallCaps = false,
+    UnderlineKind UnderlineKind = UnderlineKind.Line,
+    bool DoubleStrike = false,
+    bool AllCaps = false)
 {
     /// <summary>Huella del formato. Los atributos sin valor no cuentan, para que no cambie la de lo ya existente.</summary>
     internal Fnv64 AddTo(Fnv64 hash)
@@ -239,8 +245,37 @@ public readonly record struct RunFormat(
             hash = hash.Add("c");
         }
 
+        if (UnderlineKind != UnderlineKind.Line)
+        {
+            hash = hash.Add("uk").Add((ulong)UnderlineKind);
+        }
+
+        if (DoubleStrike)
+        {
+            hash = hash.Add("ds");
+        }
+
+        if (AllCaps)
+        {
+            hash = hash.Add("C");
+        }
+
         return Script == ScriptPosition.Normal ? hash : hash.Add("v").Add((ulong)Script);
     }
+}
+
+/// <summary>Tipo de subrayado, como los de Word.</summary>
+public enum UnderlineKind
+{
+    Line,
+    DoubleLine,
+    Thick,
+    Dotted,
+    Dashed,
+    Wave,
+
+    /// <summary>Solo las palabras, sin los espacios.</summary>
+    Words,
 }
 
 /// <summary>Posición vertical del texto respecto a la línea.</summary>

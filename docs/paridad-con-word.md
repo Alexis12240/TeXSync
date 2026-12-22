@@ -47,11 +47,11 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | --- | --- | --- |
 | Fuente, tamaño, negrita, cursiva y subrayado | ✅ | |
 | Color de fuente y resaltado | ✅ | Paletas con los colores de Word; el botón aplica el último elegido. Un resaltado que no es de los de Word se guarda como sombreado del texto. En LaTeX el resaltado sale con `\colorbox`, que no parte la línea. |
-| Tachado, subíndice, superíndice y versalitas | ✅ | Ctrl+= y Ctrl+Mayús++. Falta el tachado doble (se lee y se ve como simple). En LaTeX el tachado usa ulem, y sin ulem el documento compila igual, sin tachar. |
-| Tipos de subrayado | ⬜ | |
+| Tachado, subíndice, superíndice y versalitas | ✅ | Ctrl+= y Ctrl+Mayús++. El tachado doble se lee, se ve y se guarda (cuadro Fuente). En LaTeX el tachado usa ulem, y sin ulem el documento compila igual, sin tachar. |
+| Tipos de subrayado | ✅ | Flecha junto a Subrayado: sencillo, solo palabras, doble, grueso, punteado, discontinuo y ondulado (el ondulado se dibuja con rayas cortas). Se leen y guardan en Word; las variantes de Word sin equivalente van al tipo más parecido solo si se editan. En LaTeX son los de ulem; el grueso y el de palabras quedan sencillos. |
 | Copiar formato (brocha) y borrar formato | ✅ | Clic para una vez, doble clic para varias y Esc para terminar; Ctrl+Mayús+C y Ctrl+Mayús+V. Copia el formato de letra, no el del párrafo. Borrar formato conserva las listas; Ctrl+Espacio quita solo el de la letra. |
-| Cambiar mayúsculas y minúsculas | ⬜ | |
-| Cuadro Fuente | ⬜ | |
+| Cambiar mayúsculas y minúsculas | ✅ | Botón Aa: tipo oración, minúsculas, MAYÚSCULAS, cada palabra e invertir. Cambia las letras sin tocar el formato de cada tramo. |
+| Cuadro Fuente | ✅ | Ctrl+D o el iniciador del grupo: tipo, estilo, tamaño, color, subrayado y efectos (tachado y doble tachado, superíndice, subíndice, versalitas y mayúsculas), con vista previa. Solo aplica lo que se cambió. Faltan el espaciado entre caracteres y el texto oculto. |
 | Alineación, sangrías, espaciado e interlineado, cuadro Párrafo | ✅ | |
 | Viñetas y numeración | ✅ | Falta elegir el símbolo y el formato de número. |
 | Sombreado y bordes de párrafo | ✅ | Botones Sombreado y Bordes del grupo Párrafo. Los párrafos seguidos con los mismos bordes van en un solo marco, como en Word. Se leen y guardan en Word (también los del estilo); en LaTeX el párrafo va sin ellos y se avisa. |

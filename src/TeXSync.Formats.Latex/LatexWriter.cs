@@ -845,7 +845,10 @@ internal sealed partial class LatexWriter
                         Strike: run.Format.Strike,
                         Highlight: heading ? null : run.Format.Highlight,
                         Script: run.Format.Script,
-                        SmallCaps: run.Format.SmallCaps);
+                        SmallCaps: run.Format.SmallCaps,
+                        UnderlineKind: run.Format.UnderlineKind,
+                        DoubleStrike: run.Format.DoubleStrike,
+                        AllCaps: run.Format.AllCaps);
                     var pieces = run.Text.Split('\f');
                     for (var i = 0; i < pieces.Length; i++)
                     {
@@ -921,9 +924,28 @@ internal sealed partial class LatexWriter
             text = "\\textcolor[HTML]{" + color.ToUpperInvariant() + "}{" + text + "}";
         }
 
+        if (format.AllCaps)
+        {
+            text = "\\MakeUppercase{" + text + "}";
+        }
+
         if (format.Underline)
         {
-            text = "\\underline{" + text + "}";
+            // Los tipos de subrayado son los de ulem; el grueso y el de solo palabras quedan en uno sencillo.
+            var command = format.UnderlineKind switch
+            {
+                UnderlineKind.DoubleLine => "uuline",
+                UnderlineKind.Dotted => "dotuline",
+                UnderlineKind.Dashed => "dashuline",
+                UnderlineKind.Wave => "uwave",
+                _ => null,
+            };
+            if (command is not null)
+            {
+                Use("ulem", "normalem");
+            }
+
+            text = "\\" + (command ?? "underline") + "{" + text + "}";
         }
 
         if (format.SmallCaps)
@@ -936,6 +958,13 @@ internal sealed partial class LatexWriter
             // normalem: sin él, ulem convierte \emph en subrayado en todo el documento.
             Use("ulem", "normalem");
             text = "\\sout{" + text + "}";
+        }
+
+        if (format.DoubleStrike)
+        {
+            // ulem no tiene tachado doble: \xout lo raya con barras, que también se ve como tachado.
+            Use("ulem", "normalem");
+            text = "\\xout{" + text + "}";
         }
 
         text = format.Script switch

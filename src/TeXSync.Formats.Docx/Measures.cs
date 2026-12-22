@@ -105,4 +105,28 @@ internal static class Measures
         BorderStyle.Dashed => "dashed",
         _ => "single",
     };
+
+    /// <summary>Tipo de subrayado de un <c>w:u</c>; las variantes gruesas, largas o dobles van al tipo más parecido.</summary>
+    public static UnderlineKind UnderlineKind(string? value) => value switch
+    {
+        "double" => Model.UnderlineKind.DoubleLine,
+        "thick" => Model.UnderlineKind.Thick,
+        "dotted" or "dottedHeavy" => Model.UnderlineKind.Dotted,
+        "dash" or "dashedHeavy" or "dashLong" or "dashLongHeavy" or "dotDash" or "dashDotHeavy" or "dotDotDash" or "dashDotDotHeavy" => Model.UnderlineKind.Dashed,
+        "wave" or "wavyHeavy" or "wavyDouble" => Model.UnderlineKind.Wave,
+        "words" => Model.UnderlineKind.Words,
+        _ => Model.UnderlineKind.Line,
+    };
+
+    /// <summary>Valor de <c>w:u</c> de un tipo de subrayado.</summary>
+    public static string UnderlineValue(UnderlineKind kind) => kind switch
+    {
+        Model.UnderlineKind.DoubleLine => "double",
+        Model.UnderlineKind.Thick => "thick",
+        Model.UnderlineKind.Dotted => "dotted",
+        Model.UnderlineKind.Dashed => "dash",
+        Model.UnderlineKind.Wave => "wave",
+        Model.UnderlineKind.Words => "words",
+        _ => "single",
+    };
 }

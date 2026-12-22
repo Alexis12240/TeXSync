@@ -791,7 +791,10 @@ internal sealed partial class LatexSourceWriter
             format.Strike && !outside.Strike,
             format.Highlight == outside.Highlight ? null : format.Highlight,
             format.Script == outside.Script ? ScriptPosition.Normal : format.Script,
-            format.SmallCaps && !outside.SmallCaps);
+            format.SmallCaps && !outside.SmallCaps,
+            format.UnderlineKind,
+            format.DoubleStrike && !outside.DoubleStrike,
+            format.AllCaps && !outside.AllCaps);
         var text = own is not null && run.Field is not null
             ? _writer.Styled(Slice(own.Start, own.End), missing, target.Style.FontSize)
             : _writer.InlineText(run with { Format = missing }, target.Style, target.Heading, target.Available);
@@ -803,7 +806,8 @@ internal sealed partial class LatexSourceWriter
         (!outside.Bold || wanted.Bold) && (!outside.Italic || wanted.Italic) && (!outside.Underline || wanted.Underline)
         && (outside.Font is null || wanted.Font is not null) && (outside.Size is null || wanted.Size is not null) && (outside.Color is null || wanted.Color is not null)
         && (!outside.Strike || wanted.Strike) && (outside.Highlight is null || wanted.Highlight is not null)
-        && (outside.Script == ScriptPosition.Normal || wanted.Script == outside.Script) && (!outside.SmallCaps || wanted.SmallCaps);
+        && (outside.Script == ScriptPosition.Normal || wanted.Script == outside.Script) && (!outside.SmallCaps || wanted.SmallCaps)
+        && (!outside.Underline || wanted.UnderlineKind == outside.UnderlineKind) && (!outside.DoubleStrike || wanted.DoubleStrike) && (!outside.AllCaps || wanted.AllCaps);
 
     /// <summary>¿Es la misma nota, aunque los números de sus referencias sean ya otros?</summary>
     private static bool SameNote(Inline inline, Node original) =>

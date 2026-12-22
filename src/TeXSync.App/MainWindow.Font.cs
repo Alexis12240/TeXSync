@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using TeXSync.Model;
@@ -29,6 +30,16 @@ public sealed partial class MainWindow
         ("Rojo oscuro", "800000"), ("Amarillo oscuro", "808000"), ("Gris 50 %", "808080"), ("Gris 25 %", "C0C0C0"), ("Negro", "000000"),
     ];
 
+    /// <summary>Colores estándar de fuente, para el cuadro Fuente.</summary>
+    internal static IReadOnlyList<(string Name, string Rgb)> StandardFontColors => FontColors;
+
+    /// <summary>Opciones del botón Aa.</summary>
+    private static readonly (string Name, TextCase Kind)[] Cases =
+    [
+        ("Tipo oración.", TextCase.Sentence), ("minúsculas", TextCase.Lower), ("MAYÚSCULAS", TextCase.Upper),
+        ("Poner En Mayúsculas Cada Palabra", TextCase.Words), ("tIPO iNVERTIDO", TextCase.Toggle),
+    ];
+
     /// <summary>Último color elegido en cada paleta: el que aplica el botón principal.</summary>
     private string? _fontColor = "C00000";
 
@@ -41,6 +52,38 @@ public sealed partial class MainWindow
         SuperscriptButton.Click += (_, _) => Act(() => Pages.ToggleFormat(FormatToggle.Superscript));
         SmallCapsButton.Click += (_, _) => Act(() => Pages.ToggleFormat(FormatToggle.SmallCaps));
         ClearFormattingButton.Click += (_, _) => Act(Pages.ClearFormatting);
+
+        var cases = new MenuFlyout();
+        foreach (var (name, kind) in Cases)
+        {
+            var item = new MenuItem { Header = name };
+            item.Click += (_, _) => Act(() => Pages.ChangeCase(kind));
+            cases.Items.Add(item);
+        }
+
+        ChangeCaseButton.Flyout = cases;
+
+        // Tipos de subrayado: el elegido se aplica y queda marcado; «Más subrayados» abre el cuadro Fuente.
+        var underlines = new MenuFlyout();
+        underlines.Opening += (_, _) =>
+        {
+            underlines.Items.Clear();
+            var current = Pages.CurrentFormat is { Underline: true } format ? format.UnderlineKind : (UnderlineKind?)null;
+            foreach (var (name, kind) in FontDialog.Underlines.Skip(1))
+            {
+                var item = new MenuItem { Header = name, ToggleType = MenuItemToggleType.Radio, IsChecked = kind == current };
+                item.Click += (_, _) => Act(() => Pages.ChangeFormat(f => f with { Underline = true, UnderlineKind = kind!.Value }));
+                underlines.Items.Add(item);
+            }
+
+            underlines.Items.Add(new Separator());
+            var more = new MenuItem { Header = "Más subrayados..." };
+            more.Click += (_, _) => OpenFontDialog();
+            underlines.Items.Add(more);
+        };
+        UnderlineMenuButton.Flyout = underlines;
+        FontLauncher.Click += (_, _) => OpenFontDialog();
+        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.D, KeyModifiers.Control), Command = new Command(OpenFontDialog) });
 
         FontColorButton.Click += (_, _) => Act(() => Pages.SetColor(_fontColor));
         FontColorMenuButton.Flyout = Palette(FontColors, "Automático", color =>
@@ -63,10 +106,25 @@ public sealed partial class MainWindow
         FormatPainterButton.DoubleTapped += (_, _) => Act(() => Pages.PickFormat(sticky: true));
     }
 
+    /// <summary>Cuadro Fuente sobre la selección o el texto que se escriba.</summary>
+    private async void OpenFontDialog()
+    {
+        if (Pages.CurrentParagraphStyle is not { } style || Pages.CurrentFormat is not { } format)
+        {
+            return;
+        }
+
+        var change = await new FontDialog((List<string>)FontBox.ItemsSource!, style, format).ShowDialog<Func<RunFormat, RunFormat>?>(this);
+        if (change is not null)
+        {
+            Act(() => Pages.ChangeFormat(change));
+        }
+    }
+
     /// <summary>Pone al día los botones del grupo Fuente con el formato del cursor.</summary>
     private void SyncFontControls(RunFormat format)
     {
-        StrikeButton.IsChecked = format.Strike;
+        StrikeButton.IsChecked = format.Strike || format.DoubleStrike;
         SubscriptButton.IsChecked = format.Script == ScriptPosition.Subscript;
         SuperscriptButton.IsChecked = format.Script == ScriptPosition.Superscript;
         SmallCapsButton.IsChecked = format.SmallCaps;

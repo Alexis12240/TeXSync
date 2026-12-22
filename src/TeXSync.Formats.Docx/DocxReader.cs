@@ -1604,7 +1604,10 @@ internal sealed class DocxReader
                     format = format with { Italic = IsOn(value) };
                     break;
                 case "u":
-                    format = format with { Underline = value is not null && value != "none" };
+                    format = format with { Underline = value is not null && value != "none", UnderlineKind = Measures.UnderlineKind(value) };
+                    break;
+                case "caps":
+                    format = format with { AllCaps = IsOn(value) };
                     break;
                 case "rFonts":
                     // Un tipo de letra del tema (asciiTheme...) manda sobre el explícito: entonces no hay uno directo.
@@ -1625,8 +1628,8 @@ internal sealed class DocxReader
                 case "smallCaps":
                     format = format with { SmallCaps = IsOn(value) };
                     break;
-                case "dstrike" when IsOn(value):
-                    format = format with { Strike = true };
+                case "dstrike":
+                    format = format with { DoubleStrike = IsOn(value) };
                     break;
                 case "vertAlign":
                     format = format with

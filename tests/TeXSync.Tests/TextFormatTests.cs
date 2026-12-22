@@ -106,7 +106,8 @@ public sealed class TextFormatTests
         Assert.NotEqual(xml, DocumentXml(edited));
 
         var format = Assert.Single(Runs(Load(edited))).Format;
-        Assert.True(format.Strike);
+        Assert.True(format.DoubleStrike);
+        Assert.False(format.Strike);
 
         // El resaltado se ve por encima del sombreado.
         Assert.Equal("00FFFF", format.Highlight);

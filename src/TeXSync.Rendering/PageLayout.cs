@@ -1685,13 +1685,49 @@ internal sealed class PageLayout
         /// <summary>Tamaño de las minúsculas en versalitas respecto al del texto, como las sintetiza Word.</summary>
         private const double SmallCapsScale = 0.8;
 
-        private static TextDecorationCollection? Decorations(RunFormat format) => (format.Underline, format.Strike) switch
+        /// <summary>Subrayado y tachado del texto; <paramref name="underline"/> falso deja fuera el subrayado (los espacios de «solo palabras»).</summary>
+        private static TextDecorationCollection? Decorations(RunFormat format, bool underline = true)
         {
-            (true, true) => [.. TextDecorations.Underline, .. TextDecorations.Strikethrough],
-            (true, false) => TextDecorations.Underline,
-            (false, true) => TextDecorations.Strikethrough,
-            _ => null,
-        };
+            var decorations = new TextDecorationCollection();
+            if (format.Underline && underline)
+            {
+                switch (format.UnderlineKind)
+                {
+                    case UnderlineKind.DoubleLine:
+                        decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline });
+                        decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline, StrokeOffset = 3 });
+                        break;
+                    case UnderlineKind.Thick:
+                        decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline, StrokeThickness = 2.2 });
+                        break;
+                    case UnderlineKind.Dotted:
+                        decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline, StrokeDashArray = [1, 1.5] });
+                        break;
+                    case UnderlineKind.Dashed:
+                        decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline, StrokeDashArray = [4, 2.5] });
+                        break;
+                    case UnderlineKind.Wave:
+                        // Avalonia no traza ondas bajo el texto: se aproxima con rayas cortas y redondeadas.
+                        decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline, StrokeThickness = 1.4, StrokeDashArray = [2, 1.2], StrokeLineCap = PenLineCap.Round });
+                        break;
+                    default:
+                        decorations.AddRange(TextDecorations.Underline);
+                        break;
+                }
+            }
+
+            if (format.Strike || format.DoubleStrike)
+            {
+                decorations.AddRange(TextDecorations.Strikethrough);
+            }
+
+            if (format.DoubleStrike)
+            {
+                decorations.Add(new TextDecoration { Location = TextDecorationLocation.Strikethrough, StrokeOffset = -3 });
+            }
+
+            return decorations.Count > 0 ? decorations : null;
+        }
 
         public void Append(string text, RunFormat format, string? kind)
         {
@@ -1726,25 +1762,36 @@ internal sealed class PageLayout
                 ScriptPosition.Subscript => (ScriptScale, BaselineAlignment.Subscript),
                 _ => (1d, BaselineAlignment.Baseline),
             };
-            GenericTextRunProperties Properties(double factor) => new(
-                Typeface(family, bold, italic), size * scale * factor, decorations, brush, Units.Brush(format.Highlight), baseline);
-            if (format.SmallCaps)
+            var words = format.Underline && format.UnderlineKind == UnderlineKind.Words && kind is null;
+            var spaced = words ? Decorations(format, underline: false) : decorations;
+            GenericTextRunProperties Properties(double factor, bool space) => new(
+                Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline);
+            var smallCaps = format.SmallCaps && !format.AllCaps;
+            if (smallCaps || words)
             {
-                // Versalitas: cada racha de minúsculas va en mayúsculas más pequeñas. Se cambia carácter a carácter,
-                // así que los desplazamientos no se mueven.
+                // Versalitas: cada racha de minúsculas va en mayúsculas más pequeñas. Subrayado de palabras: los espacios
+                // van sin subrayar. Se cambia carácter a carácter, así que los desplazamientos no se mueven.
+                (bool Lower, bool Space) Kind(char c) => (smallCaps && char.IsLower(c), words && char.IsWhiteSpace(c));
                 for (var start = 0; start < text.Length;)
                 {
-                    var lower = char.IsLower(text[start]);
+                    var current = Kind(text[start]);
                     var end = start + 1;
-                    while (end < text.Length && char.IsLower(text[end]) == lower)
+                    while (end < text.Length && Kind(text[end]) == current)
                     {
                         end++;
                     }
 
-                    _spans.Add(new ValueSpan<TextRunProperties>(_text.Length + start, end - start, Properties(lower ? SmallCapsScale : 1)));
+                    _spans.Add(new ValueSpan<TextRunProperties>(_text.Length + start, end - start, Properties(current.Lower ? SmallCapsScale : 1, current.Space)));
                     start = end;
                 }
+            }
+            else
+            {
+                _spans.Add(new ValueSpan<TextRunProperties>(_text.Length, text.Length, Properties(1, space: false)));
+            }
 
+            if (format.SmallCaps || format.AllCaps)
+            {
                 text = string.Create(text.Length, text, (chars, source) =>
                 {
                     for (var i = 0; i < source.Length; i++)
@@ -1752,10 +1799,6 @@ internal sealed class PageLayout
                         chars[i] = char.ToUpperInvariant(source[i]);
                     }
                 });
-            }
-            else
-            {
-                _spans.Add(new ValueSpan<TextRunProperties>(_text.Length, text.Length, Properties(1)));
             }
 
             for (var i = 0; i < text.Length; i++)

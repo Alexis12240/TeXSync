@@ -510,6 +510,18 @@ internal sealed partial class DocumentEditor
     /// <summary>Resalta la selección; <c>null</c> quita el resaltado.</summary>
     public void SetHighlight(string? highlight) => Restyle(document => (from, to) => document.SetHighlight(from, to, highlight), f => f with { Highlight = highlight });
 
+    /// <summary>Cambia el formato de letra de la selección, o el que tendrá lo que se escriba (cuadro Fuente, tipos de subrayado).</summary>
+    public void ChangeFormat(Func<RunFormat, RunFormat> change) => Restyle(document => (from, to) => document.ChangeFormat(from, to, change), change);
+
+    /// <summary>Cambia las mayúsculas de la selección (botón Aa); sin selección, no hace nada.</summary>
+    public void ChangeCase(TextCase kind)
+    {
+        if (Selection() is ({ } from, { } to) && from != to)
+        {
+            Commit(null, Document.ChangeCase(from, to, kind), Caret, Anchor, null);
+        }
+    }
+
     /// <summary>Formato del texto en el cursor (el del carácter anterior), para mostrarlo en la cinta.</summary>
     public RunFormat CurrentFormat => Pending ?? (Caret is { } caret ? Document.FormatAt(caret) : default);
 

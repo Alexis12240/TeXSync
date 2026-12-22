@@ -271,6 +271,12 @@
                 <StackPanel Orientation="Horizontal" Spacing="4">
                   <ComboBox x:Name="FontBox" Classes="ribbon" Width="180" ToolTip.Tip="Tipo de letra" />
                   <ComboBox x:Name="SizeBox" Classes="ribbon" Width="72" ToolTip.Tip="Tamaño de letra" />
+                  <Button x:Name="ChangeCaseButton" Classes="ribbon" ToolTip.Tip="Cambiar mayúsculas y minúsculas">
+                    <TextBlock Text="Aa" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  </Button>
+                  <Button x:Name="FontLauncher" Classes="launcher" VerticalAlignment="Bottom" ToolTip.Tip="Fuente: estilo, subrayado y efectos (Ctrl+D)">
+                    <TextBlock Classes="icon" FontSize="12" Text="&#xf1e4;" />
+                  </Button>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal">
                   <ToggleButton x:Name="BoldButton" Classes="ribbon" ToolTip.Tip="Negrita (Ctrl+B)">
@@ -282,6 +288,9 @@
                   <ToggleButton x:Name="UnderlineButton" Classes="ribbon" ToolTip.Tip="Subrayado (Ctrl+U)">
                     <TextBlock Classes="icon" Text="&#xe249;" />
                   </ToggleButton>
+                  <Button x:Name="UnderlineMenuButton" Classes="ribbon" Padding="0" ToolTip.Tip="Tipo de subrayado">
+                    <TextBlock Classes="icon" FontSize="14" Text="&#xe5c5;" />
+                  </Button>
                   <ToggleButton x:Name="StrikeButton" Classes="ribbon" ToolTip.Tip="Tachado">
                     <TextBlock Classes="icon" Text="&#xe257;" />
                   </ToggleButton>

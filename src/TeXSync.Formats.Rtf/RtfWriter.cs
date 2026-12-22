@@ -424,7 +424,26 @@ internal sealed class RtfWriter(Clipping clipping, Func<Resource, byte[]?>? png)
 
         if (format.Underline)
         {
-            rtf.Append(@"\ul");
+            rtf.Append(format.UnderlineKind switch
+            {
+                UnderlineKind.DoubleLine => @"\uldb",
+                UnderlineKind.Thick => @"\ulth",
+                UnderlineKind.Dotted => @"\uld",
+                UnderlineKind.Dashed => @"\uldash",
+                UnderlineKind.Wave => @"\ulwave",
+                UnderlineKind.Words => @"\ulw",
+                _ => @"\ul",
+            });
+        }
+
+        if (format.DoubleStrike)
+        {
+            rtf.Append(@"\striked1");
+        }
+
+        if (format.AllCaps)
+        {
+            rtf.Append(@"\caps");
         }
 
         if ((format.Color ?? style.Color) is { Length: 6 } color)
@@ -432,7 +451,7 @@ internal sealed class RtfWriter(Clipping clipping, Func<Resource, byte[]?>? png)
             rtf.Append(Invariant($@"\cf{Color(color)}"));
         }
 
-        if (format.Strike)
+        if (format.Strike && !format.DoubleStrike)
         {
             rtf.Append(@"\strike");
         }

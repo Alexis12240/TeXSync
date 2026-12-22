@@ -115,7 +115,7 @@ internal static class LatexCommands
     public static readonly FrozenSet<string> TextArguments = new[]
     {
         "textbf", "textit", "textsl", "emph", "underline", "uline", "texttt", "textrm", "textsf", "textsc", "textnormal", "textup", "textmd", "text", "mbox", "textcolor", "href", "hyperref", "hyperlink", "hypertarget",
-        "sout", "st", "textsuperscript", "textsubscript", "colorbox", "hl",
+        "sout", "st", "xout", "uuline", "uwave", "dotuline", "dashuline", "MakeUppercase", "textsuperscript", "textsubscript", "colorbox", "hl",
         "bibinfo", "bibfield", "bibnamefont", "bibfnamefont", "citenamefont", "natexlab", // Lo que ponen BibTeX y las revistas en una bibliografía.
     }.ToFrozenSet(StringComparer.Ordinal);
 
