@@ -161,7 +161,7 @@ public static partial class Editing
     /// lo citado no tenía marcador, se le pone uno oculto (<c>_Ref…</c>), como hace Word.
     /// </summary>
     /// <param name="pageOf">Página de cada bloque del cuerpo, para las referencias a la página.</param>
-    public static (Document Document, TextPosition Caret) InsertCrossReference(this Document document, TextPosition at, ReferenceChoice choice, ReferenceShows shows, Func<int, int?>? pageOf = null)
+    public static (Document Document, TextPosition Caret) InsertCrossReference(this Document document, TextPosition at, ReferenceChoice choice, ReferenceShows shows, Func<int, string?>? pageOf = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(choice);

@@ -19,11 +19,11 @@ public static partial class Fields
     /// Devuelve el documento con sus campos al día y cómo pasar a él una posición del anterior; el mismo documento si
     /// nada cambió.
     /// </summary>
-    /// <param name="pageOf">Página de un bloque del cuerpo, si ya está maquetado; si no, se quedan los números de página que hubiera.</param>
+    /// <param name="pageOf">Número de página de un bloque del cuerpo como se ve en ella (con su formato), si ya está maquetado; si no, se quedan los números de página que hubiera.</param>
     /// <param name="contentsOnly">
     /// Solo los índices, como Actualizar tabla de Word: los demás campos de un documento de Word se quedan como los dejó él.
     /// </param>
-    public static (Document Document, Func<TextPosition, TextPosition> Map) Update(Document document, Func<int, int?>? pageOf = null, bool contentsOnly = false)
+    public static (Document Document, Func<TextPosition, TextPosition> Map) Update(Document document, Func<int, string?>? pageOf = null, bool contentsOnly = false)
     {
         ArgumentNullException.ThrowIfNull(document);
         var index = new ReferenceIndex(document, live: true);
@@ -110,7 +110,7 @@ public static partial class Fields
         return Math.Max(0, offset + shift);
     }
 
-    private static Block Update(Block block, ReferenceIndex index, Func<int, int?>? pageOf)
+    private static Block Update(Block block, ReferenceIndex index, Func<int, string?>? pageOf)
     {
         switch (block)
         {
@@ -152,7 +152,7 @@ public static partial class Fields
         }
     }
 
-    private static Inline Update(Inline inline, Inline? previous, ReferenceIndex index, Func<int, int?>? pageOf)
+    private static Inline Update(Inline inline, Inline? previous, ReferenceIndex index, Func<int, string?>? pageOf)
     {
         if (inline is Equation { Numbers.IsEmpty: false } equation)
         {
@@ -208,7 +208,7 @@ public static partial class Fields
 
     /// <summary>El resultado de un campo de referencia (<c>REF</c>, <c>PAGEREF</c>) en el documento, sin tocar los demás.</summary>
     /// <param name="pageOf">Página de cada bloque del cuerpo; sin ella, la de una referencia a la página es «?».</param>
-    public static string Evaluate(Document document, string field, Func<int, int?>? pageOf = null)
+    public static string Evaluate(Document document, string field, Func<int, string?>? pageOf = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         var run = new TextRun("?") { Field = field };
@@ -221,12 +221,12 @@ public static partial class Fields
     /// <summary>Un número de párrafo como se cita en LaTeX: sin el punto final ni los corchetes de la bibliografía.</summary>
     private static string Bare(string label) => label.StartsWith('[') ? label.Trim('[', ']') : label.TrimEnd('.');
 
-    private static string? PageText(int block, Func<int, int?>? pageOf) => pageOf?.Invoke(block)?.ToString(CultureInfo.InvariantCulture);
+    private static string? PageText(int block, Func<int, string?>? pageOf) => pageOf?.Invoke(block);
 
     // ---------------------------------------------------------------- Índice
 
     /// <summary>Entradas del índice que pide el campo; las que siguen igual son los mismos objetos de antes.</summary>
-    private static List<Block> Entries(ReferenceIndex index, FieldCode code, string field, List<Block> old, Func<int, int?>? pageOf)
+    private static List<Block> Entries(ReferenceIndex index, FieldCode code, string field, List<Block> old, Func<int, string?>? pageOf)
     {
         var entries = new List<Block>();
         var sequence = code.Value('c');

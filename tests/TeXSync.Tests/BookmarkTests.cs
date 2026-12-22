@@ -52,7 +52,7 @@ public sealed class BookmarkTests
 
         var (withFigure, _) = document.InsertCrossReference(At(3, 6), figure, ReferenceShows.Text);
         var (withHeading, _) = withFigure.InsertCrossReference(At(3, 6), heading, ReferenceShows.Text);
-        var (withPage, _) = withHeading.InsertCrossReference(At(3, 6), withHeading.ReferenceChoices().Single(c => c.Bookmark == "clave"), ReferenceShows.Page, _ => 3);
+        var (withPage, _) = withHeading.InsertCrossReference(At(3, 6), withHeading.ReferenceChoices().Single(c => c.Bookmark == "clave"), ReferenceShows.Page, _ => "3");
         Assert.Equal("Véase 3IntroducciónFigura 1.", withPage.Blocks[3].PlainText);
 
         // A lo citado se le pone un marcador oculto, como en Word, que ya no sale en la lista de marcadores.

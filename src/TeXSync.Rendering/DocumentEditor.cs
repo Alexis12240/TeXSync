@@ -1579,17 +1579,17 @@ internal sealed partial class DocumentEditor
         return (numbered, ReferenceEquals(numbered, counted) ? pages : PageLayout.Paginate(numbered, _cache), p => second(first(p)));
     }
 
-    /// <summary>Página donde empieza cada bloque del cuerpo.</summary>
-    private static Func<int, int?> PageOf(ImmutableArray<LaidOutPage> pages)
+    /// <summary>Número de la página donde empieza cada bloque del cuerpo, como se ve en ella.</summary>
+    private static Func<int, string?> PageOf(ImmutableArray<LaidOutPage> pages)
     {
-        var first = new Dictionary<int, int>();
+        var first = new Dictionary<int, string>();
         for (var page = 0; page < pages.Length; page++)
         {
             foreach (var item in pages[page].Items)
             {
                 if (item.Path.Length > 0)
                 {
-                    first.TryAdd(item.Path[0], page + 1);
+                    first.TryAdd(item.Path[0], pages[page].Number);
                 }
             }
         }

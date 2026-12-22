@@ -64,6 +64,35 @@ public sealed class FieldCode
     /// <summary>Primer argumento que no es un modificador: el marcador, la dirección o el nombre de la secuencia.</summary>
     public string Argument => _parts.Count > 1 && !_parts[1].StartsWith('\\') ? _parts[1] : string.Empty;
 
+    /// <summary>
+    /// Formato del número que pide el modificador <c>\*</c> (<c>\* roman</c>, <c>\* ALPHABETIC</c>, <c>\* ArabicDash</c>);
+    /// <c>null</c> si no pide ninguno. La inicial mayúscula pide letras o romanos en mayúsculas, como en Word.
+    /// </summary>
+    public NumberFormat? Format
+    {
+        get
+        {
+            for (var i = 1; i < _parts.Count; i++)
+            {
+                var name = _parts[i] == "\\*" && i + 1 < _parts.Count ? _parts[i + 1] : _parts[i].StartsWith("\\*", StringComparison.Ordinal) ? _parts[i][2..] : null;
+                NumberFormat? format = name?.ToUpperInvariant() switch
+                {
+                    "ROMAN" => char.IsUpper(name[0]) ? NumberFormat.UpperRoman : NumberFormat.LowerRoman,
+                    "ALPHABETIC" => char.IsUpper(name[0]) ? NumberFormat.UpperLetter : NumberFormat.LowerLetter,
+                    "ARABIC" => NumberFormat.Arabic,
+                    "ARABICDASH" => NumberFormat.Dashed,
+                    _ => null,
+                };
+                if (format is not null)
+                {
+                    return format;
+                }
+            }
+
+            return null;
+        }
+    }
+
     /// <summary>Lleva el modificador <c>\x</c>.</summary>
     public bool Has(char option) => _parts.Exists(p => p.Length == 2 && p[0] == '\\' && char.ToLowerInvariant(p[1]) == option);
 

@@ -23,6 +23,9 @@ internal sealed record LaidOutPage(Size Size, Rect Content, ImmutableArray<Primi
     /// <summary>Pie de la página.</summary>
     public PageStory Footer { get; init; } = PageStory.None(HeaderSlot.Footer);
 
+    /// <summary>Número de la página con el formato y el comienzo de su sección: lo que muestra su campo PAGE.</summary>
+    public string Number { get; init; } = string.Empty;
+
     /// <summary>Sección de la página: el párrafo que la cierra, o <c>null</c> si es la última.</summary>
     public int? Section { get; init; }
 
@@ -236,10 +239,21 @@ internal sealed class PageLayout
         public HeaderSlot FooterSlot { get; init; } = HeaderSlot.Footer;
 
         public int? Section { get; init; }
+
+        /// <summary>Número de la página en la cuenta de su sección.</summary>
+        public int Number { get; init; }
+
+        /// <summary>Orden de su sección, la primera que hay en ella.</summary>
+        public int SectionIndex { get; init; }
+
+        public PageNumbering Numbering { get; init; } = PageNumbering.Default;
     }
 
-    /// <summary>Número de página y total mientras se maquetan encabezados y pies; <c>null</c> en el cuerpo.</summary>
-    private (int Page, int Total)? _fields;
+    /// <summary>Lo que muestran los campos de una página: su número, su capítulo, y las páginas del documento y de su sección.</summary>
+    private sealed record PageFields(int Page, PageNumbering Numbering, string? Chapter, int Total, int SectionTotal);
+
+    /// <summary>Campos de la página mientras se maquetan sus encabezados y pies; <c>null</c> en el cuerpo.</summary>
+    private PageFields? _fields;
 
     private ImmutableArray<LaidOutPage> Run()
     {
@@ -394,9 +408,13 @@ internal sealed class PageLayout
         var endnotes = new List<Note>();
         double NotesTop() => sheet.Content.Bottom - reserved;
 
+        // Número de la página siguiente, y en qué página empieza y acaba cada sección.
+        var nextNumber = sections[0].Page.Numbering.Start ?? 1;
+        var spans = new (int First, int Last)[sections.Count];
+
         void Start()
         {
-            sheet = NewSheet(sections[section], sheets.Count + 1, firstOfSection);
+            sheet = NewSheet(sections[section], nextNumber++, firstOfSection) with { SectionIndex = section };
             firstOfSection = false;
             y = sheet.Content.Top;
             empty = true;
@@ -418,6 +436,7 @@ internal sealed class PageLayout
             }
 
             sheets.Add((sheet, Layered(items)));
+            spans[section].Last = sheets.Count;
             items.Clear();
             exclusions.Clear();
         }
@@ -601,23 +620,36 @@ internal sealed class PageLayout
                 Region();
                 if (next.Start == SectionStart.Continuous)
                 {
-                    // La sección sigue en la misma página, debajo de lo más bajo que llegó la anterior.
+                    // La sección sigue en la misma página, debajo de lo más bajo que llegó la anterior. Si empieza su cuenta,
+                    // esta es su primera página aunque muestre el número de la anterior, como en Word.
+                    spans[section - 1].Last = spans[section].First = sheets.Count + 1;
+                    nextNumber = next.Page.Numbering.Start + 1 ?? nextNumber;
                     column = 0;
                     y = columnTop = lowest;
                     continue;
                 }
 
                 Finish();
+                spans[section - 1].Last = sheets.Count;
                 firstOfSection = true;
-                var number = sheets.Count + 1;
-                if ((next.Start == SectionStart.EvenPage && number % 2 == 1) || (next.Start == SectionStart.OddPage && number % 2 == 0))
+                var number = next.Page.Numbering.Start ?? nextNumber;
+                var blank = false;
+                if ((next.Start == SectionStart.EvenPage && number % 2 != 0) || (next.Start == SectionStart.OddPage && number % 2 == 0))
                 {
-                    // Página en blanco para que la sección empiece en la paridad pedida.
-                    Start();
-                    Finish();
-                    firstOfSection = true;
+                    // La sección empieza en la paridad pedida: con una página en blanco si sigue la cuenta de la anterior.
+                    blank = next.Page.Numbering.Start is null;
+                    number++;
                 }
 
+                if (blank || (_document.EvenAndOddHeaders && number % 2 != nextNumber % 2))
+                {
+                    // Tampoco van seguidas dos páginas pares o dos impares si tienen encabezados diferentes.
+                    var setup = sections[section].Page;
+                    sheets.Add((new Sheet(new Rect(0, 0, Units.Dip(setup.Width), Units.Dip(setup.Height)), sheet.Content, setup.Margins, null, null, null) { Section = sections[section].Paragraph, SectionIndex = -1 }, []));
+                }
+
+                nextNumber = number;
+                spans[section].First = sheets.Count + 1;
                 Start();
             }
         }
@@ -650,11 +682,35 @@ internal sealed class PageLayout
         }
 
         var count = sheets.Count;
+        var chapters = new Dictionary<int, string?>(); // Último título numerado de cada nivel que usan las secciones.
         return [.. sheets.Select((s, i) =>
         {
-            var (header, footer) = Decorate(s.Sheet, i + 1, count);
-            return new LaidOutPage(s.Sheet.Page.Size, s.Sheet.Content, s.Items.InsertRange(0, PageBorder(s.Sheet))) { Header = header, Footer = footer, Section = s.Sheet.Section };
+            var numbering = s.Sheet.Numbering;
+            foreach (var level in sections.Select(x => x.Page.Numbering.ChapterLevel).OfType<int>().Distinct())
+            {
+                chapters[level] = ChapterOn(s.Items, level, first: numbering.ChapterLevel == level) ?? chapters.GetValueOrDefault(level);
+            }
+
+            var (header, footer, number) = (PageStory.None(s.Sheet.HeaderSlot), PageStory.None(s.Sheet.FooterSlot), string.Empty);
+            if (s.Sheet.SectionIndex >= 0)
+            {
+                var (from, to) = spans[s.Sheet.SectionIndex];
+                var fields = new PageFields(s.Sheet.Number, numbering, numbering.ChapterLevel is { } l ? chapters.GetValueOrDefault(l) : null, count, to - Math.Max(from, 1) + 1);
+                (header, footer) = Decorate(s.Sheet, fields);
+                number = numbering.Text(fields.Page, fields.Chapter);
+            }
+
+            return new LaidOutPage(s.Sheet.Page.Size, s.Sheet.Content, s.Items.InsertRange(0, PageBorder(s.Sheet))) { Header = header, Footer = footer, Section = s.Sheet.Section, Number = number };
         })];
+    }
+
+    /// <summary>Número del primer título de un nivel que hay en una página (o del último), sin su punto; <c>null</c> si no hay.</summary>
+    private string? ChapterOn(ImmutableArray<Primitive> items, int level, bool first)
+    {
+        var numbers = items.Where(i => i.Path.Length == 1).Select(i => _document.Blocks[i.Path[0]]).OfType<Paragraph>().Distinct(ReferenceEqualityComparer.Instance).Cast<Paragraph>()
+            .Where(p => _labels.ContainsKey(p) && _document.Styles.Resolve(p).HeadingLevel == level)
+            .Select(p => string.Concat(_labels[p].Text.Where(c => char.IsLetterOrDigit(c) || c == '.')).Trim('.'));
+        return first ? numbers.FirstOrDefault() : numbers.LastOrDefault();
     }
 
     /// <summary>Alto de la raya que separa las notas del texto, con su aire.</summary>
@@ -822,12 +878,13 @@ internal sealed class PageLayout
         var left = Units.Dip(m.Left + m.Gutter);
         var width = Math.Max(page.Width - left - Units.Dip(m.Right), Units.DipPerInch);
         var frame = new Rect(left, Math.Abs(Units.Dip(m.Top)), width, 0);
-        var headerHeight = header is null ? 0 : Story(header, page, frame, 0, number, number).Height;
-        var footerHeight = footer is null ? 0 : Story(footer, page, frame, 0, number, number).Height;
+        var measured = new PageFields(number, setup.Numbering, null, number, number);
+        var headerHeight = header is null ? 0 : Story(header, page, frame, 0, measured).Height;
+        var footerHeight = footer is null ? 0 : Story(footer, page, frame, 0, measured).Height;
         var top = Units.Dip(m.Top) < 0 ? -Units.Dip(m.Top) : Math.Max(Units.Dip(m.Top), Units.Dip(m.Header) + headerHeight);
         var bottom = Units.Dip(m.Bottom) < 0 ? -Units.Dip(m.Bottom) : Math.Max(Units.Dip(m.Bottom), Units.Dip(m.Footer) + footerHeight);
         var content = new Rect(left, top, width, Math.Max(page.Height - top - bottom, Units.DipPerInch));
-        return new Sheet(page, content, m, header, footer, setup.Borders) { HeaderSlot = slots.Header, FooterSlot = slots.Footer, Section = section.Paragraph };
+        return new Sheet(page, content, m, header, footer, setup.Borders) { HeaderSlot = slots.Header, FooterSlot = slots.Footer, Section = section.Paragraph, Number = number, Numbering = setup.Numbering };
     }
 
     /// <summary>
@@ -858,27 +915,27 @@ internal sealed class PageLayout
     }
 
     /// <summary>Encabezado y pie de una página ya numerada.</summary>
-    private (PageStory Header, PageStory Footer) Decorate(Sheet sheet, int number, int total)
+    private (PageStory Header, PageStory Footer) Decorate(Sheet sheet, PageFields fields)
     {
         var header = sheet.Header is { } top
-            ? new PageStory(top, sheet.HeaderSlot, Story(top, sheet.Page, sheet.Content, Units.Dip(sheet.Margins.Header), number, total).Items)
+            ? new PageStory(top, sheet.HeaderSlot, Story(top, sheet.Page, sheet.Content, Units.Dip(sheet.Margins.Header), fields).Items)
             : PageStory.None(sheet.HeaderSlot);
         var footer = PageStory.None(sheet.FooterSlot);
         if (sheet.Footer is { } bottom)
         {
-            var height = Story(bottom, sheet.Page, sheet.Content, 0, number, total).Height;
-            footer = new PageStory(bottom, sheet.FooterSlot, Story(bottom, sheet.Page, sheet.Content, sheet.Page.Height - Units.Dip(sheet.Margins.Footer) - height, number, total).Items);
+            var height = Story(bottom, sheet.Page, sheet.Content, 0, fields).Height;
+            footer = new PageStory(bottom, sheet.FooterSlot, Story(bottom, sheet.Page, sheet.Content, sheet.Page.Height - Units.Dip(sheet.Margins.Footer) - height, fields).Items);
         }
 
         return (header, footer);
     }
 
     /// <summary>Maqueta un encabezado o pie a partir de <paramref name="top"/>, con los campos de página calculados.</summary>
-    private (ImmutableArray<Primitive> Items, double Height) Story(HeaderFooter story, Rect page, Rect content, double top, int number, int total)
+    private (ImmutableArray<Primitive> Items, double Height) Story(HeaderFooter story, Rect page, Rect content, double top, PageFields fields)
     {
         var items = ImmutableArray.CreateBuilder<Primitive>();
         var y = top;
-        _fields = (number, total);
+        _fields = fields;
         try
         {
             for (var b = 0; b < story.Blocks.Length; b++)
@@ -909,26 +966,24 @@ internal sealed class PageLayout
     }
 
     /// <summary>
-    /// Texto que muestra un elemento con campo: el número de página o el total en encabezados y pies. El resto de
+    /// Texto que muestra un elemento con campo: el número de página, el total o las de la sección en encabezados y pies. El resto de
     /// fragmentos de un mismo resultado no muestran nada. <c>null</c> si se muestra su texto guardado.
     /// </summary>
     private string? FieldText(Inline inline, Inline? previous)
     {
-        if (_fields is not { } fields || inline.Field is not { } instruction)
+        if (_fields is not { } fields || FieldCode.Parse(inline.Field) is not { } code)
         {
             return null;
         }
 
-        var name = instruction.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.ToUpperInvariant();
-        var value = name switch
+        var value = code.Name switch
         {
-            "PAGE" => fields.Page,
-            "NUMPAGES" or "SECTIONPAGES" => fields.Total,
-            _ => (int?)null,
+            "PAGE" => code.Format is { } format ? ListCounter.Format(format, fields.Page) : fields.Numbering.Text(fields.Page, fields.Chapter),
+            "NUMPAGES" => ListCounter.Format(code.Format ?? NumberFormat.Arabic, fields.Total),
+            "SECTIONPAGES" => ListCounter.Format(code.Format ?? NumberFormat.Arabic, fields.SectionTotal),
+            _ => null,
         };
-        return value is null ? null
-            : previous?.Field == instruction ? string.Empty
-            : value.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return value is null ? null : previous?.Field == inline.Field ? string.Empty : value;
     }
 
     /// <summary>Distancia por defecto entre el texto y un objeto que lo aparta (0,125 in, como Word).</summary>

@@ -133,9 +133,61 @@ public sealed class PaginationTests
         Assert.Null(Load(Save(first)).HeadersOf(sections[0]).Footer);
     }
 
-    [Fact(Skip = "Etapa 2: PAGE con el formato y el comienzo de cada sección, y SECTIONPAGES de la sección.")]
+    [Fact]
     public void Footers_show_the_numbers_of_Word() =>
         Assert.Equal(WordFooters, PageLayout.Paginate(Thesis()).Select(p => Text(p.Footer)));
+
+    /// <summary>Lo que hace Word 16 con cada comienzo de la segunda sección (medido exportando a PDF); vacía, una página en blanco.</summary>
+    [Theory]
+    [InlineData(SectionStart.NextPage, false, 1, 1, "1/1 1/3 2/3 3/3")]
+    [InlineData(SectionStart.NextPage, false, 0, 1, "1/1 0/3 1/3 2/3")]
+    [InlineData(SectionStart.NextPage, true, 1, 1, "1/1 - 1/3 2/3 3/3")]
+    [InlineData(SectionStart.NextPage, true, 1, 2, "1/2 2/2 1/3 2/3 3/3")]
+    [InlineData(SectionStart.OddPage, false, 1, 1, "1/1 1/3 2/3 3/3")]
+    [InlineData(SectionStart.OddPage, false, 1, 2, "1/2 2/2 1/3 2/3 3/3")]
+    [InlineData(SectionStart.OddPage, false, null, 1, "1/1 - 3/3 4/3 5/3")]
+    [InlineData(SectionStart.EvenPage, false, 1, 1, "1/1 2/3 3/3 4/3")]
+    [InlineData(SectionStart.Continuous, false, 5, 1, "1/1 6/3 7/3")]
+    [InlineData(SectionStart.Continuous, false, null, 1, "1/1 2/3 3/3")]
+    public void Restarts_parity_and_section_totals_follow_Word(SectionStart kind, bool evenAndOdd, int? start, int firstPages, string expected)
+    {
+        var footer = new HeaderFooter([new Paragraph(null, [new TextRun("1") { Field = "PAGE" }, new TextRun("/"), new TextRun("1") { Field = "SECTIONPAGES" }])]);
+        var headers = new HeaderSet(Footer: footer, EvenFooter: footer);
+        var document = DocxFile.New(PageSetup.Default, "es-MX") with
+        {
+            Blocks =
+            [
+                new Paragraph(null, [new TextRun(string.Join('\f', Enumerable.Repeat("uno", firstPages)))]) { Section = new Section(PageSetup.Default, headers) },
+                new Paragraph(null, [new TextRun("dos\fdos\fdos")]),
+            ],
+            Page = PageSetup.Default with { Numbering = new PageNumbering(Start: start) },
+            LastSectionStart = kind,
+            EvenAndOddHeaders = evenAndOdd,
+        };
+        Assert.Equal(expected, string.Join(' ', PageLayout.Paginate(document).Select(p => Text(p.Footer) is { Length: > 0 } text ? text : "-")));
+    }
+
+    [Fact]
+    public void Field_switches_and_chapter_numbers_format_the_page()
+    {
+        string[] fields = ["PAGE", "PAGE \\* roman", "PAGE  \\* ROMAN \\* MERGEFORMAT", "PAGE \\* alphabetic", "PAGE \\* ArabicDash", "NUMPAGES \\* Roman"];
+        var document = DocxFile.New(PageSetup.Default, "es-MX");
+        document = document with
+        {
+            Styles = document.Styles with { Lists = document.Styles.Lists.Add(77, new ListDefinition(77, [new ListLevel(NumberFormat.UpperRoman, "%1.")])) },
+            Blocks =
+            [
+                new Paragraph("Heading1", [new TextRun("Uno")]) { List = new ListItem(77, 0) },
+                new Paragraph(null, [new TextRun("texto\ftexto")]),
+                new Paragraph("Heading1", [new TextRun("Dos")]) { List = new ListItem(77, 0), Format = new ParagraphFormat { PageBreakBefore = true } },
+            ],
+            Page = PageSetup.Default with { Numbering = new PageNumbering(NumberFormat.Arabic, 4, 1, ChapterSeparator.Period) },
+            Headers = new HeaderSet(Footer: new HeaderFooter([.. fields.Select(f => new Paragraph(null, [new TextRun("?") { Field = f }]))])),
+        };
+        var pages = PageLayout.Paginate(document);
+        Assert.Equal(["I.4", "I.5", "II.6"], pages.Select(p => p.Number));
+        Assert.Equal("II.6viVIf- 6 -III", Text(pages[2].Footer).Replace("\n", "", StringComparison.Ordinal).Replace("\r", "", StringComparison.Ordinal));
+    }
 
     // ---- Etapa 4: LaTeX de salida.
 
