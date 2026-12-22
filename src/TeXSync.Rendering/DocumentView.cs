@@ -481,8 +481,11 @@ public sealed class DocumentView : UserControl
         Focus();
     }
 
-    /// <summary>Edita los textos de un SmartArt: devuelve los textos cambiados o <c>null</c> si se cancela.</summary>
-    public Func<IReadOnlyList<string>, Task<IReadOnlyList<string>?>>? EditDiagramText { get; set; }
+    /// <summary>
+    /// Edita los textos de un SmartArt (y si se pueden añadir y quitar elementos): devuelve los textos cambiados o
+    /// <c>null</c> si se cancela.
+    /// </summary>
+    public Func<IReadOnlyList<string>, bool, Task<IReadOnlyList<string>?>>? EditDiagramText { get; set; }
 
     /// <summary>Los textos que se pueden cambiar del SmartArt seleccionado, o <c>null</c>.</summary>
     public ImmutableArray<string>? CurrentDiagramText => _editor?.CurrentDiagramText;
@@ -490,7 +493,7 @@ public sealed class DocumentView : UserControl
     /// <summary>Abre los textos del SmartArt seleccionado para cambiarlos.</summary>
     public async Task EditDiagramTextAsync()
     {
-        if (_editor?.CurrentDiagramText is { IsEmpty: false } texts && EditDiagramText is { } edit && await edit(texts) is { } changed && _editor is { } editor)
+        if (_editor?.CurrentDiagramText is { IsEmpty: false } texts && EditDiagramText is { } edit && await edit(texts, _editor.CanChangeDiagramItems) is { } changed && _editor is { } editor)
         {
             editor.SetDiagramText(changed);
             InvalidateVisual();
@@ -646,6 +649,12 @@ public sealed class DocumentView : UserControl
 
     /// <summary>Degradado de las letras del WordArt seleccionado o de la selección; <c>null</c> lo quita.</summary>
     public void SetTextGradient(string? color) => _editor?.SetTextGradient(color);
+
+    /// <summary>Activa o quita la sombra, el reflejo o el bisel de las letras del WordArt seleccionado o de la selección.</summary>
+    public void SetTextEffect(TextEffects effect, bool on) => _editor?.SetTextEffect(effect, on);
+
+    /// <summary>Iluminado de las letras del WordArt seleccionado o de la selección; <c>null</c> lo quita.</summary>
+    public void SetTextGlow(string? color) => _editor?.SetTextGlow(color);
 
     /// <summary>Curvado del texto de la forma seleccionada.</summary>
     public void SetTextWarp(TextWarp warp) => _editor?.SetTextWarp(warp);

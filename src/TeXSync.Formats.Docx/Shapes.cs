@@ -106,6 +106,7 @@ internal static partial class Shapes
         }
 
         var links = Diagrams.Links(root, model);
+        var items = Diagrams.Items(root, model);
         var read = new Reader(theme, _ => ([], null), (_, _) => null);
         var shapes = ImmutableArray.CreateBuilder<Shape>();
         foreach (var (sp, index) in Diagrams.Shapes(root).Select((sp, index) => (sp, index)))
@@ -142,6 +143,7 @@ internal static partial class Shapes
                 Y = Emu(transform?.Element(A + "off"), "y") ?? default,
                 TextAnchor = blocks.IsEmpty ? shape.TextAnchor : ShapeTextAnchor.Center,
                 TextLocked = links[index] is null,
+                DiagramItem = items?[index],
             });
         }
 

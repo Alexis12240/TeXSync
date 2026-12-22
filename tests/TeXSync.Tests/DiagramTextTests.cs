@@ -142,4 +142,163 @@ public sealed class DiagramTextTests
         Assert.Equal(saved, Save(Load(saved)));
         Assert.Equal(Part(package, "word/diagrams/layout1.xml"), Part(saved, "word/diagrams/layout1.xml"));
     }
+
+    /// <summary>Una lista de bloques (la de Word por defecto) con Uno a Cinco, hecha y guardada en Word.</summary>
+    private static byte[] FromWord()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!Directory.Exists(Path.Combine(folder.FullName, "tests", "smartart")))
+        {
+            folder = folder.Parent!;
+        }
+
+        return File.ReadAllBytes(Path.Combine(folder.FullName, "tests", "smartart", "lista-de-word.docx"));
+    }
+
+    private static DocumentEditor Selected(Document document)
+    {
+        var editor = new DocumentEditor(document);
+        var box = editor.Pages[0].Items.OfType<ShapePrimitive>().First(s => s.Box.Width > 100).Box;
+        editor.Press(0, box.Center, extend: false);
+        editor.Release();
+        return editor;
+    }
+
+    private static System.Xml.Linq.XElement Xml(byte[] package, string name) => System.Xml.Linq.XElement.Parse(Part(package, name));
+
+    /// <summary>Lo que Word necesita en los datos: un punto y una conexión por elemento y sus presentaciones bien contadas.</summary>
+    /// <param name="saved">El documento guardado.</param>
+    /// <param name="texts">Los textos de los elementos, en su orden.</param>
+    /// <param name="spacers">
+    /// Si entre cada dos elementos va su separador (el <c>sibTrans</c> de la lista). Al crecer desde un solo elemento no
+    /// hay ninguno que copiar: Word los pone al abrirlo.
+    /// </param>
+    private static void AssertConsistent(byte[] saved, string[] texts, bool spacers = true)
+    {
+        System.Xml.Linq.XNamespace dgm = Dgm, dsp = Dsp, a = A;
+        var data = Xml(saved, "word/diagrams/data1.xml");
+        var points = data.Descendants(dgm + "pt").ToList();
+        var ids = points.Select(p => (string)p.Attribute("modelId")!).ToList();
+        Assert.Equal(ids.Count, ids.Distinct().Count());
+        var document = points.Single(p => (string?)p.Attribute("type") == "doc");
+        var children = data.Descendants(dgm + "cxn").Where(c => c.Attribute("type") is null).OrderBy(c => (int)c.Attribute("srcOrd")!).ToList();
+        Assert.All(children, c => Assert.Equal((string?)document.Attribute("modelId"), (string?)c.Attribute("srcId")));
+        Assert.Equal(Enumerable.Range(0, texts.Length).Select(i => i.ToString(System.Globalization.CultureInfo.InvariantCulture)), children.Select(c => (string)c.Attribute("srcOrd")!));
+        var nodes = children.Select(c => points.Single(p => (string?)p.Attribute("modelId") == (string?)c.Attribute("destId"))).ToList();
+        Assert.Equal(texts, nodes.Select(p => string.Concat(p.Descendants(a + "t").Select(t => t.Value))));
+        foreach (var c in data.Descendants(dgm + "cxn"))
+        {
+            Assert.Contains((string)c.Attribute("srcId")!, ids);
+            Assert.Contains((string)c.Attribute("destId")!, ids);
+            foreach (var name in new[] { "parTransId", "sibTransId" })
+            {
+                if ((string?)c.Attribute(name) is { } trans)
+                {
+                    Assert.Equal((string?)c.Attribute("modelId"), (string?)points.Single(p => (string?)p.Attribute("modelId") == trans).Attribute("cxnId"));
+                }
+            }
+        }
+
+        var presented = points.Where(p => (string?)p.Element(dgm + "prSet")?.Attribute("presName") == "node").ToList();
+        Assert.Equal(texts.Length, presented.Count);
+        Assert.All(presented, p => Assert.Equal(texts.Length.ToString(System.Globalization.CultureInfo.InvariantCulture), (string?)p.Element(dgm + "prSet")!.Attribute("presStyleCnt")));
+        Assert.Equal(spacers ? texts.Length - 1 : 0, points.Count(p => (string?)p.Element(dgm + "prSet")?.Attribute("presName") == "sibTrans"));
+        var order = data.Descendants(dgm + "cxn").Where(c => (string?)c.Attribute("type") == "presParOf").OrderBy(c => (int)c.Attribute("srcOrd")!)
+            .Select(c => (string?)points.Single(p => (string?)p.Attribute("modelId") == (string?)c.Attribute("destId")).Element(dgm + "prSet")!.Attribute("presName")).ToList();
+        Assert.Equal(spacers ? Enumerable.Range(0, (2 * texts.Length) - 1).Select(i => i % 2 == 0 ? "node" : "sibTrans") : texts.Select(_ => "node"), order);
+
+        var drawing = Xml(saved, "word/diagrams/drawing1.xml");
+        var shapes = drawing.Descendants(dsp + "sp").ToList();
+        Assert.Equal(texts, shapes.Select(sp => string.Concat(sp.Descendants(a + "t").Select(t => t.Value))));
+        Assert.All(shapes, sp => Assert.Contains((string)sp.Attribute("modelId")!, presented.Select(p => (string)p.Attribute("modelId")!)));
+    }
+
+    [Fact]
+    public void The_text_of_a_smartart_made_in_word_is_read_and_changed()
+    {
+        var package = FromWord();
+        var editor = Selected(Load(package));
+        Assert.Equal(["Uno", "Dos", "Tres", "Cuatro", "Cinco"], editor.CurrentDiagramText);
+        Assert.True(editor.CanChangeDiagramItems);
+        editor.SetDiagramText(["Uno", "Dos con más texto", "Tres", "Cuatro", "Cinco"]);
+
+        var saved = Save(editor.Whole);
+        Assert.Empty(SchemaErrorList(saved));
+        AssertConsistent(saved, ["Uno", "Dos con más texto", "Tres", "Cuatro", "Cinco"]);
+        Assert.Equal(Part(package, "word/diagrams/layout1.xml"), Part(saved, "word/diagrams/layout1.xml"));
+        Assert.Equal(saved, Save(Load(saved)));
+    }
+
+    [Fact]
+    public void An_item_added_to_a_smartart_made_in_word_copies_the_last_one()
+    {
+        var package = FromWord();
+        var editor = Selected(Load(package));
+        string[] texts = ["Uno", "Dos", "Tres", "Cuatro", "Cinco", "Seis", "Siete"];
+        editor.SetDiagramText(texts);
+        Assert.Equal(texts, editor.CurrentDiagramText);
+
+        var diagram = OnlyDiagram(editor.Whole);
+        Assert.Equal(7, diagram.Diagram.Length);
+        Assert.All(diagram.Diagram, s =>
+        {
+            Assert.InRange(s.X.Emu, 0, diagram.Width.Emu - s.Width.Emu);
+            Assert.InRange(s.Y.Emu, 0, diagram.Height.Emu - s.Height.Emu);
+        });
+
+        // Las formas no se tapan unas a otras y son todas del mismo tamaño, algo menores que antes para caber.
+        var boxes = diagram.Diagram.Select(s => (s.X.Emu, s.Y.Emu, s.Width.Emu, s.Height.Emu)).ToList();
+        Assert.Single(boxes.Select(b => (b.Item3, b.Item4)).Distinct());
+        Assert.True(boxes[0].Item3 < OnlyDiagram(Load(package)).Diagram[0].Width.Emu);
+        for (var i = 0; i < boxes.Count; i++)
+        {
+            for (var j = i + 1; j < boxes.Count; j++)
+            {
+                Assert.False(boxes[i].Item1 < boxes[j].Item1 + boxes[j].Item3 && boxes[j].Item1 < boxes[i].Item1 + boxes[i].Item3
+                    && boxes[i].Item2 < boxes[j].Item2 + boxes[j].Item4 && boxes[j].Item2 < boxes[i].Item2 + boxes[i].Item4);
+            }
+        }
+
+        var saved = Save(editor.Whole);
+        Assert.Empty(SchemaErrorList(saved));
+        AssertConsistent(saved, texts);
+        var reloaded = Selected(Load(saved));
+        Assert.Equal(texts, reloaded.CurrentDiagramText);
+        Assert.True(reloaded.CanChangeDiagramItems);
+        Assert.Equal(saved, Save(Load(saved)));
+    }
+
+    [Fact]
+    public void Items_removed_from_a_smartart_take_everything_of_theirs_with_them()
+    {
+        var editor = Selected(Load(FromWord()));
+        editor.SetDiagramText(["Uno", string.Empty, "Tres", "Cuatro final"]);
+        Assert.Equal(["Uno", "Tres", "Cuatro final"], editor.CurrentDiagramText);
+
+        var saved = Save(editor.Whole);
+        Assert.Empty(SchemaErrorList(saved));
+        AssertConsistent(saved, ["Uno", "Tres", "Cuatro final"]);
+        Assert.DoesNotContain(">Dos<", Part(saved, "word/diagrams/data1.xml"), StringComparison.Ordinal);
+        Assert.DoesNotContain(">Cinco<", Part(saved, "word/diagrams/drawing1.xml"), StringComparison.Ordinal);
+
+        var again = Selected(Load(saved));
+        again.SetDiagramText(["Solo"]);
+        var single = Save(again.Whole);
+        Assert.Empty(SchemaErrorList(single));
+        AssertConsistent(single, ["Solo"]);
+        var grown = Selected(Load(single));
+        grown.SetDiagramText(["Solo", "Otro", "Y otro"]);
+        AssertConsistent(Save(grown.Whole), ["Solo", "Otro", "Y otro"], spacers: false);
+    }
+
+    [Fact]
+    public void A_smartart_whose_shapes_are_not_one_per_item_only_changes_its_text()
+    {
+        var editor = Selected(Load(WithDiagram()));
+        Assert.False(editor.CanChangeDiagramItems);
+        editor.SetDiagramText(["Uno", "Dos"]);
+        Assert.Equal(["Uno", "Dos", "Tres a", "Tres b"], editor.CurrentDiagramText);
+        editor.SetDiagramText(["Uno", "", "Tres a", "Tres b"]);
+        Assert.Equal(["Uno", "", "Tres a", "Tres b"], editor.CurrentDiagramText);
+    }
 }

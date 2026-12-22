@@ -54,7 +54,11 @@ internal sealed partial class DocxWriter
         public Dictionary<(string Owner, string Id), Chart> Charts { get; } = [];
 
         /// <summary>SmartArt del archivo con el texto cambiado, por la parte que los tiene y la relación de sus datos.</summary>
-        public Dictionary<(string Owner, string Id), List<(int Shape, int Paragraph, string Text)>> Diagrams { get; } = [];
+        /// <summary>
+        /// Los SmartArt editados: los textos cambiados (la forma, su párrafo y el texto) o, si cambió el número de
+        /// elementos, sus formas nuevas.
+        /// </summary>
+        public Dictionary<(string Owner, string Id), (List<(int Shape, int Paragraph, string Text)> Changes, IReadOnlyList<Shape>? Items)> Diagrams { get; } = [];
 
         /// <summary>Notas nuevas, al pie y al final.</summary>
         public List<(long Id, Inline Note)>[] Notes { get; } = [[], [], []];

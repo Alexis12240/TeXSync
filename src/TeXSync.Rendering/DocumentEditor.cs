@@ -618,6 +618,25 @@ internal sealed partial class DocumentEditor
         }
     }
 
+    /// <summary>Activa o quita la sombra, el reflejo o el bisel de las letras, como <see cref="SetTextOutline"/>.</summary>
+    public void SetTextEffect(TextEffects effect, bool on)
+    {
+        RunFormat Change(RunFormat f) => f with { Effects = on ? f.Effects | effect : f.Effects & ~effect };
+        if (!ChangeSelectedShape(shape => shape.RestyleText(Change)))
+        {
+            Restyle(document => (from, to) => document.SetTextEffect(from, to, effect, on), Change);
+        }
+    }
+
+    /// <summary>Iluminado alrededor de las letras (<c>null</c> lo quita), como <see cref="SetTextOutline"/>.</summary>
+    public void SetTextGlow(string? color)
+    {
+        if (!ChangeSelectedShape(shape => shape.RestyleText(f => f with { Glow = color })))
+        {
+            Restyle(document => (from, to) => document.SetGlow(from, to, color), f => f with { Glow = color });
+        }
+    }
+
     /// <summary>Datos del gráfico seleccionado, o <c>null</c> si lo seleccionado no es un gráfico.</summary>
     public Chart? CurrentChart => CurrentDrawing is PreservedInline { Shape.Chart: { } chart } ? chart : null;
 
@@ -634,12 +653,24 @@ internal sealed partial class DocumentEditor
     /// <summary>Los textos que se pueden cambiar del SmartArt seleccionado, o <c>null</c> si lo seleccionado no es uno.</summary>
     public ImmutableArray<string>? CurrentDiagramText => CurrentDrawing is PreservedInline { Shape: { Diagram.IsEmpty: false } shape } ? shape.DiagramText : null;
 
-    /// <summary>Cambia los textos del SmartArt seleccionado, en el orden de <see cref="CurrentDiagramText"/>.</summary>
+    /// <summary>Se pueden añadir y quitar elementos del SmartArt seleccionado.</summary>
+    public bool CanChangeDiagramItems => CurrentDrawing is PreservedInline { Shape: { Diagram.IsEmpty: false } shape } && shape.CanChangeDiagramItems;
+
+    /// <summary>
+    /// Cambia los textos del SmartArt seleccionado, en el orden de <see cref="CurrentDiagramText"/>. Si se pueden añadir
+    /// y quitar elementos (<see cref="CanChangeDiagramItems"/>), uno por texto: los vacíos se quitan, como en Word.
+    /// </summary>
     public void SetDiagramText(IReadOnlyList<string> texts)
     {
-        if (CurrentDiagramText is { } current && !current.SequenceEqual(texts))
+        ArgumentNullException.ThrowIfNull(texts);
+        if (CanChangeDiagramItems)
         {
-            ChangeSelectedShape(shape => shape.WithDiagramText(texts));
+            texts = [.. texts.Where(t => t.Length > 0)];
+        }
+
+        if (CurrentDiagramText is { } current && !current.SequenceEqual(texts) && texts.Count > 0)
+        {
+            ChangeSelectedShape(shape => shape.WithDiagramItems(texts));
         }
     }
 

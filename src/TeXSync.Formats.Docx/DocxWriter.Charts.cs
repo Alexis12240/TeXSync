@@ -35,8 +35,19 @@ internal sealed partial class DocxWriter
     /// <summary>Anota los textos cambiados de un SmartArt del archivo: la forma, su párrafo y el texto nuevo.</summary>
     private void NoteDiagram(string drawing, Shape before, Shape after)
     {
-        if (before.Diagram.IsEmpty || after.Diagram.Length != before.Diagram.Length || DiagramReference().Match(drawing) is not { Success: true } match)
+        if (before.Diagram.IsEmpty || DiagramReference().Match(drawing) is not { Success: true } match)
         {
+            return;
+        }
+
+        var key = (_source.DocumentPartName, System.Net.WebUtility.HtmlDecode(match.Groups[1].Value));
+        if (after.DiagramText.Length != before.DiagramText.Length || after.Diagram.Length != before.Diagram.Length)
+        {
+            if (before.CanChangeDiagramItems && after.CanChangeDiagramItems)
+            {
+                _shared.Diagrams[key] = ([], after.Diagram);
+            }
+
             return;
         }
 
@@ -56,7 +67,7 @@ internal sealed partial class DocxWriter
 
         if (changes.Count > 0)
         {
-            _shared.Diagrams[(_source.DocumentPartName, System.Net.WebUtility.HtmlDecode(match.Groups[1].Value))] = changes;
+            _shared.Diagrams[key] = (changes, null);
         }
     }
 
@@ -96,7 +107,7 @@ internal sealed partial class DocxWriter
             }
         }
 
-        foreach (var ((owner, id), changes) in shared.Diagrams)
+        foreach (var ((owner, id), (changes, items)) in shared.Diagrams)
         {
             if (Target(input, owner, id) is not { } data || PackageIndex.Entry(input, data) is not { } entry)
             {
@@ -106,7 +117,7 @@ internal sealed partial class DocxWriter
             var model = PackageIndex.ReadBytes(input, entry);
             if (DiagramDrawingReference().Match(System.Text.Encoding.UTF8.GetString(model)) is { Success: true } reference
                 && Target(input, owner, System.Net.WebUtility.HtmlDecode(reference.Groups[1].Value)) is { } drawing && PackageIndex.Entry(input, drawing) is { } picture
-                && Diagrams.Rewrite(model, PackageIndex.ReadBytes(input, picture), changes) is var (newData, newDrawing))
+                && (items is null ? Diagrams.Rewrite(model, PackageIndex.ReadBytes(input, picture), changes) : Diagrams.Resize(model, PackageIndex.ReadBytes(input, picture), items)) is var (newData, newDrawing))
             {
                 parts[data] = newData;
                 parts[drawing] = newDrawing;

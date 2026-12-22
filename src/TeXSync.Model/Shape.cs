@@ -132,6 +132,30 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
     /// </summary>
     public bool TextLocked { get; init; }
 
+    /// <summary>
+    /// En una forma de un diagrama, el elemento de primer nivel del que es (su forma o la flecha que lo sigue), si el
+    /// formato sabe añadir y quitar elementos en ese diagrama; <c>null</c> si no.
+    /// </summary>
+    public int? DiagramItem { get; init; }
+
+    /// <summary>
+    /// Se pueden añadir y quitar elementos del diagrama: cada forma es de un elemento y cada elemento tiene una sola
+    /// forma con texto, de un párrafo.
+    /// </summary>
+    public bool CanChangeDiagramItems => DiagramItems.CanChange(Diagram);
+
+    /// <summary>
+    /// El diagrama con estos textos, uno por elemento. Con otro número de elementos (si <see cref="CanChangeDiagramItems"/>)
+    /// los nuevos copian el aspecto del último y las formas se recolocan en el marco, como Word.
+    /// </summary>
+    public Shape WithDiagramItems(IReadOnlyList<string> texts)
+    {
+        ArgumentNullException.ThrowIfNull(texts);
+        return texts.Count == DiagramText.Length || texts.Count == 0 || !CanChangeDiagramItems
+            ? WithDiagramText(texts)
+            : this with { Diagram = DiagramItems.Resize(Diagram, texts, Width, Height) };
+    }
+
     /// <summary>Los textos de un diagrama que se pueden cambiar: un párrafo de sus formas cada uno, en su orden.</summary>
     public ImmutableArray<string> DiagramText =>
         [.. Diagram.Where(s => !s.TextLocked).SelectMany(s => s.Blocks.OfType<Paragraph>()).Select(p => p.PlainText)];

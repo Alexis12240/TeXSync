@@ -65,23 +65,98 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
 
     public override void Draw(DrawingContext context)
     {
+        // Los efectos de los WordArt, con la geometría de las mismas letras: debajo, el iluminado, la sombra y el reflejo.
+        var effects = Effects();
+        foreach (var (properties, letters, at) in effects)
+        {
+            var size = properties.FontRenderingEmSize;
+            var color = (properties.ForegroundBrush as ISolidColorBrush)?.Color ?? (properties.ForegroundBrush is IGradientBrush { GradientStops.Count: > 0 } gradient ? gradient.GradientStops[0].Color : (Color?)null) ?? Colors.Black;
+            if (properties.Glow is ISolidColorBrush { Color: var glow })
+            {
+                using (context.PushTransform(at))
+                {
+                    foreach (var (width, alpha) in new[] { (0.22, 0.25), (0.12, 0.4) })
+                    {
+                        context.DrawGeometry(null, new Pen(new SolidColorBrush(glow, alpha), size * width, lineJoin: PenLineJoin.Round), letters);
+                    }
+                }
+            }
+
+            if (properties.Effects.HasFlag(TextEffects.Shadow))
+            {
+                using (context.PushTransform(at * Matrix.CreateTranslation(size * 0.04, size * 0.04)))
+                {
+                    context.DrawGeometry(new SolidColorBrush(Colors.Black, 0.4), null, letters);
+                }
+            }
+
+            if (properties.Effects.HasFlag(TextEffects.Reflection))
+            {
+                // Volteado bajo las letras, pegado a ellas, y desvanecido en la mitad de su alto.
+                var bottom = letters.Bounds.Bottom + at.M32;
+                var fade = new LinearGradientBrush
+                {
+                    StartPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                    EndPoint = new RelativePoint(0, 0.5, RelativeUnit.Relative),
+                    GradientStops = { new Avalonia.Media.GradientStop(Color.FromArgb(140, color.R, color.G, color.B), 0), new Avalonia.Media.GradientStop(Color.FromArgb(0, color.R, color.G, color.B), 1) },
+                };
+                using (context.PushTransform(at * new Matrix(1, 0, 0, -1, 0, 2 * bottom)))
+                {
+                    context.DrawGeometry(fade, null, letters);
+                }
+            }
+        }
+
         Line.Draw(context, Origin);
 
-        // El contorno de las letras (WordArt), trazado encima con la misma letra y tamaño.
-        var x = Origin.X + Line.Start;
-        foreach (var run in Line.TextRuns)
+        // Encima, el contorno y el bisel: un brillo dentro del borde de arriba a la izquierda y una sombra en el de abajo.
+        foreach (var (properties, letters, at) in effects)
         {
-            if (run is ShapedTextRun { Properties: OutlinedRunProperties { Outline: var pen } } shaped && shaped.GlyphRun.BuildGeometry() is { } letters)
+            var size = properties.FontRenderingEmSize;
+            using (context.PushTransform(at))
             {
-                // La geometría de los glifos va desde su origen de arriba: se baja hasta la línea base de la línea.
-                using (context.PushTransform(Matrix.CreateTranslation(x, Origin.Y + Line.Baseline - shaped.GlyphRun.BaselineOrigin.Y)))
+                if (properties.Effects.HasFlag(TextEffects.Bevel))
+                {
+                    using (context.PushGeometryClip(letters))
+                    {
+                        var (shift, width) = (size * 0.025, size * 0.045);
+                        foreach (var (dx, light) in new[] { (shift, true), (-shift, false) })
+                        {
+                            using (context.PushTransform(Matrix.CreateTranslation(dx, dx)))
+                            {
+                                context.DrawGeometry(null, new Pen(new SolidColorBrush(light ? Colors.White : Colors.Black, light ? 0.55 : 0.35), width, lineJoin: PenLineJoin.Round), letters);
+                            }
+                        }
+                    }
+                }
+
+                if (properties.Outline is { } pen)
                 {
                     context.DrawGeometry(null, pen, letters);
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Las letras de los tramos con efectos y dónde van: la geometría de los glifos va desde su origen de arriba, así que
+    /// se bajan hasta la línea base de la línea.
+    /// </summary>
+    private List<(EffectRunProperties Properties, Geometry Letters, Matrix At)> Effects()
+    {
+        var effects = new List<(EffectRunProperties, Geometry, Matrix)>();
+        var x = Origin.X + Line.Start;
+        foreach (var run in Line.TextRuns)
+        {
+            if (run is ShapedTextRun { Properties: EffectRunProperties properties } shaped && shaped.GlyphRun.BuildGeometry() is { } letters)
+            {
+                effects.Add((properties, letters, Matrix.CreateTranslation(x, Origin.Y + Line.Baseline - shaped.GlyphRun.BaselineOrigin.Y)));
+            }
 
             x += run is DrawableTextRun drawable ? drawable.Size.Width : 0;
         }
+
+        return effects;
     }
 
     /// <summary>Desplazamiento del párrafo más cercano a una coordenada horizontal de la página.</summary>
@@ -294,7 +369,9 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
 
         if (Warp == TextWarp.None)
         {
-            using (context.PushClip(Box))
+            // El texto no sale de la caja, salvo el iluminado, la sombra y el reflejo de las letras, como en Word.
+            var effects = Items.OfType<TextPrimitive>().Any(l => l.Line.TextRuns.Any(r => r is ShapedTextRun { Properties: EffectRunProperties { Effects: not TextEffects.None } or EffectRunProperties { Glow: not null } }));
+            using (context.PushClip(effects ? Box.Inflate(new Thickness(Box.Height / 4, Box.Height / 4, Box.Height / 4, Box.Height)) : Box))
             {
                 foreach (var item in Items)
                 {
@@ -832,10 +909,18 @@ internal sealed record RepeatedPrimitive(ImmutableArray<Primitive> Items) : Prim
     }
 }
 
-/// <summary>Propiedades de un tramo de texto con contorno en las letras (WordArt): el trazo se dibuja sobre ellas.</summary>
-internal sealed class OutlinedRunProperties(
-    Typeface typeface, double size, TextDecorationCollection? decorations, IBrush? foreground, IBrush? background, BaselineAlignment baseline, IPen outline)
+/// <summary>
+/// Propiedades de un tramo de texto con efectos en las letras (WordArt): el contorno y el bisel se dibujan sobre ellas;
+/// el iluminado, la sombra y el reflejo, debajo.
+/// </summary>
+internal sealed class EffectRunProperties(
+    Typeface typeface, double size, TextDecorationCollection? decorations, IBrush? foreground, IBrush? background, BaselineAlignment baseline,
+    IPen? outline, TextEffects effects, IBrush? glow)
     : GenericTextRunProperties(typeface, size, decorations, foreground, background, baseline)
 {
-    public IPen Outline { get; } = outline;
+    public IPen? Outline { get; } = outline;
+
+    public TextEffects Effects { get; } = effects;
+
+    public IBrush? Glow { get; } = glow;
 }

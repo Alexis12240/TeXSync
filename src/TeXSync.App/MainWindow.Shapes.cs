@@ -65,8 +65,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// WordArt: los estilos de la galería insertan un WordArt nuevo con el texto seleccionado; Contorno, Degradado y
-    /// Transformar cambian el WordArt seleccionado (o el texto seleccionado, los dos primeros).
+    /// WordArt: los estilos de la galería insertan un WordArt nuevo con el texto seleccionado; Contorno, Degradado,
+    /// Iluminado, Efectos y Transformar cambian el WordArt seleccionado (o el texto seleccionado, todos menos el último).
     /// </summary>
     private MenuFlyout WordArtMenu()
     {
@@ -95,6 +95,19 @@ public sealed partial class MainWindow
 
         menu.Items.Add(Submenu("Contorno del texto", "Sin contorno", Pages.SetTextOutline, colors));
         menu.Items.Add(Submenu("Degradado", "Sin degradado", Pages.SetTextGradient, [("Hacia celeste", "9DC3E6"), ("Hacia amarillo", "FFD966"), ("Hacia blanco", "FFFFFF"), ("Hacia gris", "A5A5A5")]));
+        menu.Items.Add(Submenu("Iluminado", "Sin iluminado", Pages.SetTextGlow, [("Dorado", "FFC000"), ("Azul", "5B9BD5"), ("Verde", "70AD47"), ("Naranja", "ED7D31"), ("Gris", "A5A5A5")]));
+        var effects = new MenuItem { Header = "Efectos" };
+        foreach (var (name, effect) in new (string, TextEffects)[] { ("Sombra", TextEffects.Shadow), ("Reflejo", TextEffects.Reflection), ("Bisel", TextEffects.Bevel) })
+        {
+            var on = new MenuItem { Header = name };
+            on.Click += (_, _) => Act(() => Pages.SetTextEffect(effect, true));
+            var off = new MenuItem { Header = "Sin " + name.ToLowerInvariant() };
+            off.Click += (_, _) => Act(() => Pages.SetTextEffect(effect, false));
+            effects.Items.Add(on);
+            effects.Items.Add(off);
+        }
+
+        menu.Items.Add(effects);
         var warps = new MenuItem { Header = "Transformar" };
         foreach (var (name, warp) in new (string, TextWarp)[]
         {

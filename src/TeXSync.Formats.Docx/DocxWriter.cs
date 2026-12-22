@@ -1527,6 +1527,42 @@ internal sealed partial class DocxWriter
                 : null);
         }
 
+        // Sombra, reflejo, iluminado y bisel: los de Word por defecto en su galería de efectos de texto.
+        XAttribute W14(string name, string value) => new(w14 + name, value);
+        if (before.Glow != after.Glow)
+        {
+            SchemaOrder.Set<W.RunProperties>(properties, w14 + "glow", after.Glow is { } glow
+                ? new XElement(w14 + "glow", new XAttribute(XNamespace.Xmlns + "w14", w14), W14("rad", "63500"),
+                    new XElement(w14 + "srgbClr", W14("val", glow), new XElement(w14 + "alpha", W14("val", "60000"))))
+                : null);
+        }
+
+        if ((before.Effects ^ after.Effects).HasFlag(TextEffects.Shadow))
+        {
+            SchemaOrder.Set<W.RunProperties>(properties, w14 + "shadow", after.Effects.HasFlag(TextEffects.Shadow)
+                ? new XElement(w14 + "shadow", new XAttribute(XNamespace.Xmlns + "w14", w14), W14("blurRad", "38100"), W14("dist", "38100"), W14("dir", "2700000"),
+                    W14("sx", "100000"), W14("sy", "100000"), W14("kx", "0"), W14("ky", "0"), W14("algn", "tl"),
+                    new XElement(w14 + "srgbClr", W14("val", "000000"), new XElement(w14 + "alpha", W14("val", "60000"))))
+                : null);
+        }
+
+        if ((before.Effects ^ after.Effects).HasFlag(TextEffects.Reflection))
+        {
+            SchemaOrder.Set<W.RunProperties>(properties, w14 + "reflection", after.Effects.HasFlag(TextEffects.Reflection)
+                ? new XElement(w14 + "reflection", new XAttribute(XNamespace.Xmlns + "w14", w14), W14("blurRad", "6350"), W14("stA", "55000"), W14("stPos", "0"),
+                    W14("endA", "300"), W14("endPos", "45500"), W14("dist", "0"), W14("dir", "5400000"), W14("fadeDir", "5400000"),
+                    W14("sx", "100000"), W14("sy", "-100000"), W14("kx", "0"), W14("ky", "0"), W14("algn", "bl"))
+                : null);
+        }
+
+        if ((before.Effects ^ after.Effects).HasFlag(TextEffects.Bevel))
+        {
+            SchemaOrder.Set<W.RunProperties>(properties, w14 + "props3d", after.Effects.HasFlag(TextEffects.Bevel)
+                ? new XElement(w14 + "props3d", new XAttribute(XNamespace.Xmlns + "w14", w14), W14("extrusionH", "0"), W14("contourW", "0"), W14("prstMaterial", "warmMatte"),
+                    new XElement(w14 + "bevelT", W14("w", "38100"), W14("h", "38100"), W14("prst", "circle")))
+                : null);
+        }
+
         if (before.Highlight != after.Highlight)
         {
             // Un color con nombre de resaltado va como resaltado; cualquier otro, como sombreado del texto.

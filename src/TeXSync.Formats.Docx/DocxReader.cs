@@ -1650,14 +1650,22 @@ internal sealed class DocxReader
 
         while (_reader.Read() && !(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
         {
-            if (_reader.NodeType == XmlNodeType.Element && _reader.Depth == depth + 1 && _reader.NamespaceURI == CommentThreads.W14 && _reader.LocalName is "textOutline" or "textFill")
+            if (_reader.NodeType == XmlNodeType.Element && _reader.Depth == depth + 1 && _reader.NamespaceURI == CommentThreads.W14
+                && _reader.LocalName is "textOutline" or "textFill" or "shadow" or "reflection" or "glow" or "props3d")
             {
-                // Los efectos de texto de Word 2010 (WordArt): contorno de las letras y relleno degradado.
-                var outline = _reader.LocalName == "textOutline";
-                var (colors, gradient) = TextEffectColors();
-                format = outline ? format with { Outline = colors.FirstOrDefault() }
-                    : gradient && colors.Count >= 2 ? format with { Gradient = colors[^1] }
-                    : format;
+                // Los efectos de texto de Word 2010 (WordArt): contorno, relleno degradado, sombra, reflejo, iluminado y bisel.
+                var name = _reader.LocalName;
+                var (colors, gradient, inside) = TextEffectColors();
+                format = name switch
+                {
+                    "textOutline" => format with { Outline = colors.FirstOrDefault() },
+                    "textFill" when gradient && colors.Count >= 2 => format with { Gradient = colors[^1] },
+                    "shadow" => format with { Effects = format.Effects | TextEffects.Shadow },
+                    "reflection" => format with { Effects = format.Effects | TextEffects.Reflection },
+                    "glow" => format with { Glow = colors.FirstOrDefault() ?? "FFC000" },
+                    "props3d" when inside.Contains("bevelT") => format with { Effects = format.Effects | TextEffects.Bevel },
+                    _ => format,
+                };
                 continue;
             }
 
@@ -1754,15 +1762,17 @@ internal sealed class DocxReader
 
     /// <summary>
     /// Los colores de un efecto de texto de Word 2010 (<c>w14:textOutline</c>, <c>w14:textFill</c>), por orden, y si es
-    /// un degradado. Deja el lector en el cierre del elemento. Sin relleno (<c>w14:noFill</c>) no hay colores.
+    /// un degradado, y los nombres de los elementos de dentro. Deja el lector en el cierre del elemento. Sin relleno
+    /// (<c>w14:noFill</c>) no hay colores.
     /// </summary>
-    private (List<string> Colors, bool Gradient) TextEffectColors()
+    private (List<string> Colors, bool Gradient, HashSet<string> Names) TextEffectColors()
     {
         var colors = new List<string>();
         var gradient = false;
+        var names = new HashSet<string>(StringComparer.Ordinal);
         if (_reader.IsEmptyElement)
         {
-            return (colors, gradient);
+            return (colors, gradient, names);
         }
 
         var depth = _reader.Depth;
@@ -1773,6 +1783,7 @@ internal sealed class DocxReader
                 continue;
             }
 
+            names.Add(_reader.LocalName);
             gradient |= _reader.LocalName == "gradFill";
             var value = _reader.GetAttribute("val", CommentThreads.W14);
             var rgb = _reader.LocalName switch
@@ -1787,7 +1798,7 @@ internal sealed class DocxReader
             }
         }
 
-        return (colors, gradient);
+        return (colors, gradient, names);
     }
 
     private const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";

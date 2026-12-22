@@ -249,6 +249,8 @@ public sealed record Wrapper(string Kind, Wrapper? Outer = null) : Node
 /// <param name="Gradient">
 /// Relleno degradado de las letras, de arriba abajo: de <paramref name="Color"/> (o negro) a este color; <c>null</c> = liso.
 /// </param>
+/// <param name="Effects">Sombra, reflejo y bisel de las letras, como los efectos de texto de los WordArt.</param>
+/// <param name="Glow">Iluminado alrededor de las letras en RGB hexadecimal; <c>null</c> = sin iluminado.</param>
 public readonly record struct RunFormat(
     bool Bold = false,
     bool Italic = false,
@@ -264,7 +266,9 @@ public readonly record struct RunFormat(
     bool DoubleStrike = false,
     bool AllCaps = false,
     string? Outline = null,
-    string? Gradient = null)
+    string? Gradient = null,
+    TextEffects Effects = TextEffects.None,
+    string? Glow = null)
 {
     /// <summary>Huella del formato. Los atributos sin valor no cuentan, para que no cambie la de lo ya existente.</summary>
     internal Fnv64 AddTo(Fnv64 hash)
@@ -310,8 +314,34 @@ public readonly record struct RunFormat(
             hash = hash.Add("gr").Add(gradient);
         }
 
+        if (Effects != TextEffects.None)
+        {
+            hash = hash.Add("fx").Add((ulong)Effects);
+        }
+
+        if (Glow is { } glow)
+        {
+            hash = hash.Add("gl").Add(glow);
+        }
+
         return Script == ScriptPosition.Normal ? hash : hash.Add("v").Add((ulong)Script);
     }
+}
+
+/// <summary>Efectos de texto de los WordArt que se activan o no (el iluminado lleva color: <see cref="RunFormat.Glow"/>).</summary>
+[Flags]
+public enum TextEffects
+{
+    None = 0,
+
+    /// <summary>Sombra desplazada abajo a la derecha.</summary>
+    Shadow = 1 << 0,
+
+    /// <summary>Reflejo que se desvanece bajo las letras.</summary>
+    Reflection = 1 << 1,
+
+    /// <summary>Bisel redondeado: las letras con relieve.</summary>
+    Bevel = 1 << 2,
 }
 
 /// <summary>Tipo de subrayado, como los de Word.</summary>

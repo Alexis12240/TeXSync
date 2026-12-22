@@ -448,6 +448,14 @@ public static partial class Editing
     public static Document SetGradient(this Document document, TextPosition from, TextPosition to, string? color) =>
         document.Restyle(from, to, f => f with { Gradient = color });
 
+    /// <summary>Activa o quita un efecto de texto (sombra, reflejo o bisel) entre dos posiciones.</summary>
+    public static Document SetTextEffect(this Document document, TextPosition from, TextPosition to, TextEffects effect, bool on) =>
+        document.Restyle(from, to, f => f with { Effects = on ? f.Effects | effect : f.Effects & ~effect });
+
+    /// <summary>Iluminado alrededor de las letras entre dos posiciones; <c>null</c> lo quita.</summary>
+    public static Document SetGlow(this Document document, TextPosition from, TextPosition to, string? color) =>
+        document.Restyle(from, to, f => f with { Glow = color });
+
     /// <summary>
     /// Borrar todo el formato, como en Word: el texto entre dos posiciones pierde su formato directo y sus párrafos
     /// vuelven al estilo Normal, sin alineación ni sangrías propias. Las listas se conservan.

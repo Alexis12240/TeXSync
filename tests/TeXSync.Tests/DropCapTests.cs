@@ -133,4 +133,95 @@ public sealed class DropCapTests
             }
         });
     }
+
+    [Fact]
+    public void Word_art_shadow_reflection_glow_and_bevel_are_saved_to_Word_and_read_back()
+    {
+        var editor = new DocumentEditor(Blank());
+        editor.MoveToDocumentEdge(end: true, extend: false);
+        editor.InsertShape(Editing.NewWordArt("Brillo", Editing.WordArtStyles[0].Format));
+        editor.SetTextEffect(TextEffects.Shadow, true);
+        editor.SetTextEffect(TextEffects.Reflection, true);
+        editor.SetTextEffect(TextEffects.Bevel, true);
+        editor.SetTextGlow("FFC000");
+
+        var package = Save(editor.Whole);
+        Assert.True(SchemaErrorList(package).Count == 0, string.Join("\n", SchemaErrorList(package)));
+        var xml = DocumentXml(package);
+        foreach (var name in new[] { "w14:glow", "w14:shadow", "w14:reflection", "w14:props3d", "w14:bevelT" })
+        {
+            Assert.Contains(name, xml, StringComparison.Ordinal);
+        }
+
+        // En el orden del esquema: iluminado, sombra, reflejo, contorno, relleno y 3D.
+        Assert.True(xml.IndexOf("w14:glow", StringComparison.Ordinal) < xml.IndexOf("w14:shadow", StringComparison.Ordinal));
+        Assert.True(xml.IndexOf("w14:reflection", StringComparison.Ordinal) < xml.IndexOf("w14:props3d", StringComparison.Ordinal));
+
+        var format = FirstRun(OnlyShape(Load(package)));
+        Assert.Equal(TextEffects.Shadow | TextEffects.Reflection | TextEffects.Bevel, format.Effects);
+        Assert.Equal("FFC000", format.Glow);
+        Assert.Equal(package, Save(Load(package)));
+
+        // Quitar uno deja los demás.
+        var again = new DocumentEditor(Load(package));
+        var page = again.Pages[0].Items.OfType<ShapePrimitive>().Single().Box;
+        again.Press(0, page.Center, extend: false);
+        again.Release();
+        again.SelectAll();
+        again.SetTextEffect(TextEffects.Reflection, false);
+        again.SetTextGlow(null);
+        var fewer = Save(again.Whole);
+        Assert.Empty(SchemaErrorList(fewer));
+        Assert.DoesNotContain("w14:reflection", DocumentXml(fewer), StringComparison.Ordinal);
+        Assert.DoesNotContain("w14:glow", DocumentXml(fewer), StringComparison.Ordinal);
+        Assert.Equal(TextEffects.Shadow | TextEffects.Bevel, FirstRun(OnlyShape(Load(fewer))).Effects);
+    }
+
+    [Fact]
+    public void Word_art_effects_are_drawn_around_the_letters()
+    {
+        var plain = Editing.NewWordArt("Efecto", Editing.WordArtStyles[0].Format);
+        var styled = plain.RestyleText(f => f with { Effects = TextEffects.Shadow | TextEffects.Reflection | TextEffects.Bevel, Glow = "FFC000" });
+        int Ink(Shape art)
+        {
+            var (document, _) = Blank().InsertShape(new TextPosition(BlockPath.Top(0), 0), art);
+            var page = PageLayout.Paginate(document)[0];
+            var shape = page.Items.OfType<ShapePrimitive>().Single();
+            var box = shape.Box.Inflate(40);
+            var count = 0;
+            Headless.Run(() =>
+            {
+                using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize((int)page.Size.Width, (int)page.Size.Height));
+                using (var context = bitmap.CreateDrawingContext())
+                {
+                    context.FillRectangle(Avalonia.Media.Brushes.White, new Avalonia.Rect(page.Size));
+                    shape.Draw(context);
+                }
+
+                var pixels = new byte[bitmap.PixelSize.Width * bitmap.PixelSize.Height * 4];
+                var handle = System.Runtime.InteropServices.GCHandle.Alloc(pixels, System.Runtime.InteropServices.GCHandleType.Pinned);
+                try
+                {
+                    bitmap.CopyPixels(new Avalonia.PixelRect(bitmap.PixelSize), handle.AddrOfPinnedObject(), pixels.Length, bitmap.PixelSize.Width * 4);
+                }
+                finally
+                {
+                    handle.Free();
+                }
+
+                for (var y = Math.Max(0, (int)box.Top); y < Math.Min(bitmap.PixelSize.Height, (int)box.Bottom); y++)
+                {
+                    for (var x = Math.Max(0, (int)box.Left); x < Math.Min(bitmap.PixelSize.Width, (int)box.Right); x++)
+                    {
+                        var i = ((y * bitmap.PixelSize.Width) + x) * 4;
+                        count += pixels[i] < 250 || pixels[i + 1] < 250 || pixels[i + 2] < 250 ? 1 : 0;
+                    }
+                }
+            });
+            return count;
+        }
+
+        // El iluminado, la sombra y el reflejo ocupan bastante más que las letras solas.
+        Assert.True(Ink(styled) > Ink(plain) * 1.5, $"{Ink(styled)} frente a {Ink(plain)}");
+    }
 }
