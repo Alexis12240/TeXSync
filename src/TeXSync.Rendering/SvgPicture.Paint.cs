@@ -339,19 +339,28 @@ internal sealed partial class SvgPicture
         return new GeometryGroup { FillRule = FillRule.NonZero, Transform = new MatrixTransform(matrix), Children = [geometry] };
     }
 
-    /// <summary>Una máscara como imagen del lienzo entero, opaca donde es blanca; <c>null</c> si se contiene a sí misma.</summary>
+    /// <summary>
+    /// Una máscara como imagen del lienzo entero, opaca donde es blanca; <c>null</c> si se contiene a sí misma. Se hace
+    /// una vez por coordenadas: la reutilizan las figuras que la comparten.
+    /// </summary>
     private Bitmap? Mask(XElement mask, XElement element, SvgStyle style)
     {
-        if (!_active.Add(mask))
-        {
-            return null;
-        }
-
         var units = Matrix.Identity;
         if ((string?)mask.Attribute("maskContentUnits") == "objectBoundingBox")
         {
             var box = Extent(element, style) ?? default;
             units = Matrix.CreateScale(box.Width, box.Height) * Matrix.CreateTranslation(box.X, box.Y);
+        }
+
+        var key = (mask, _matrix, units);
+        if (_masks.TryGetValue(key, out var made))
+        {
+            return made;
+        }
+
+        if (!_active.Add(mask))
+        {
+            return null;
         }
 
         using var canvas = Canvas(() => Within(units, () => Children(mask, StyleOf(mask))));
@@ -363,14 +372,22 @@ internal sealed partial class SvgPicture
         {
             canvas.CopyPixels(new PixelRect(_pixels), handle.AddrOfPinnedObject(), pixels.Length, stride);
             var byAlpha = Own(mask, "mask-type") == "alpha";
-            var (blue, red) = canvas.Format == PixelFormat.Rgba8888 ? (2, 0) : (0, 2);
-            for (var i = 0; i < pixels.Length; i += 4)
+            var (blue, red) = canvas.Format == PixelFormat.Rgba8888 ? (16, 0) : (0, 16);
+            var words = MemoryMarshal.Cast<byte, uint>(pixels.AsSpan());
+            for (var i = 0; i < words.Length; i++)
             {
-                var light = byAlpha ? pixels[i + 3] : (byte)Math.Min(((pixels[i + red] * 54) + (pixels[i + 1] * 183) + (pixels[i + blue] * 19) + 128) >> 8, pixels[i + 3]);
-                pixels.AsSpan(i, 4).Fill(light);
+                // Cada píxel pasa a gris con su luminancia (o su opacidad), en sus cuatro canales.
+                var pixel = words[i];
+                var alpha = pixel >> 24;
+                var light = byAlpha ? alpha
+                    : Math.Min(((((pixel >> red) & 0xFF) * 54) + (((pixel >> 8) & 0xFF) * 183) + (((pixel >> blue) & 0xFF) * 19) + 128) >> 8, alpha);
+                words[i] = light * 0x01010101u;
             }
 
-            return new Bitmap(PixelFormat.Bgra8888, AlphaFormat.Premul, handle.AddrOfPinnedObject(), _pixels, new Vector(96, 96), stride);
+            var bitmap = new Bitmap(PixelFormat.Bgra8888, AlphaFormat.Premul, handle.AddrOfPinnedObject(), _pixels, new Vector(96, 96), stride);
+            _owned.Add(bitmap);
+            _masks[key] = bitmap;
+            return bitmap;
         }
         finally
         {

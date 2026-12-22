@@ -25,7 +25,8 @@ public sealed class StyleEditingTests
     private static ParagraphStyle Derived(Document document)
     {
         var normal = document.Styles.DefaultParagraph;
-        return document.Styles.Paragraphs.Values.First(s => s.BasedOn == normal.Id && s.FontSize.Equals(normal.FontSize) && s.Id != normal.Id);
+        return document.Styles.Paragraphs.Values.OrderBy(s => s.Id, StringComparer.Ordinal)
+            .First(s => s.BasedOn == normal.Id && (s.Own & StyleProperties.Size) == 0 && s.Id != normal.Id);
     }
 
     [Fact]
@@ -43,6 +44,28 @@ public sealed class StyleEditingTests
         Assert.Equal(15, changed.Styles.Paragraphs[derived.Id!].FontSize);
         Assert.Equal(title.FontSize, changed.Styles.Paragraphs[title.Id!].FontSize);
         Assert.Equal(ParagraphAlignment.Center, changed.Styles.Resolve((Paragraph)changed.Blocks[0]).Alignment);
+    }
+
+    [Fact]
+    public void A_style_that_sets_its_own_size_keeps_it_when_the_one_it_is_based_on_changes()
+    {
+        // El Subtítulo de la plantilla escribe su tamaño (11 pt), igual al del Normal: como en Word, no lo hereda.
+        var document = Blank();
+        var normal = document.Styles.DefaultParagraph;
+        var subtitle = document.Styles.Paragraphs["Subtitle"];
+        Assert.Equal((normal.Id, normal.FontSize), (subtitle.BasedOn, subtitle.FontSize));
+        Assert.NotEqual(StyleProperties.None, subtitle.Own & StyleProperties.Size);
+
+        var changed = document.ModifyStyle(normal with { FontSize = 15, Bold = true });
+        Assert.Equal(normal.FontSize, changed.Styles.Paragraphs["Subtitle"].FontSize);
+        Assert.True(changed.Styles.Paragraphs["Subtitle"].Bold);
+
+        var package = Save(changed);
+        Assert.Empty(SchemaErrorList(package));
+        var xml = StylesXml(package);
+        var subtitleXml = System.Text.RegularExpressions.Regex.Match(xml, "<w:style [^>]*w:styleId=\"Subtitle\".*?</w:style>", System.Text.RegularExpressions.RegexOptions.Singleline).Value;
+        Assert.DoesNotContain("w:val=\"30\"", subtitleXml, StringComparison.Ordinal);
+        Assert.Equal(normal.FontSize, Load(package).Styles.Paragraphs["Subtitle"].FontSize);
     }
 
     [Fact]

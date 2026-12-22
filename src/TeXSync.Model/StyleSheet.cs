@@ -100,9 +100,82 @@ public sealed record ParagraphStyle(
     /// <summary>Sombreado del párrafo en RGB hexadecimal; <c>null</c> sin sombreado.</summary>
     public string? Shading { get; init; }
 
+    /// <summary>
+    /// Las propiedades editables a las que el estilo da valor propio en vez de heredarlo: al modificar el estilo del que
+    /// hereda, estas no cambian, como en Word.
+    /// </summary>
+    public StyleProperties Own { get; init; }
+
     /// <summary>Lo que aplica Word cuando el documento no define estilos.</summary>
     public static ParagraphStyle Default { get; } =
         new(null, null, null, 10, false, false, null, null, ParagraphAlignment.Left, 0, 0, 1, null);
+
+    /// <summary>Las propiedades editables en que <paramref name="a"/> y <paramref name="b"/> difieren.</summary>
+    public static StyleProperties Differences(ParagraphStyle a, ParagraphStyle b)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        var line = !(a.LineSpacing.Equals(b.LineSpacing) && a.ExactLineHeight == b.ExactLineHeight);
+        return (a.FontFamily != b.FontFamily ? StyleProperties.Font : 0)
+            | (!a.FontSize.Equals(b.FontSize) ? StyleProperties.Size : 0)
+            | (a.Bold != b.Bold ? StyleProperties.Bold : 0)
+            | (a.Italic != b.Italic ? StyleProperties.Italic : 0)
+            | (a.Color != b.Color ? StyleProperties.Color : 0)
+            | (a.Alignment != b.Alignment ? StyleProperties.Alignment : 0)
+            | (!a.SpaceBefore.Equals(b.SpaceBefore) ? StyleProperties.SpaceBefore : 0)
+            | (!a.SpaceAfter.Equals(b.SpaceAfter) ? StyleProperties.SpaceAfter : 0)
+            | (line ? StyleProperties.LineSpacing : 0)
+            | (!a.LeftIndent.Equals(b.LeftIndent) ? StyleProperties.LeftIndent : 0)
+            | (!a.RightIndent.Equals(b.RightIndent) ? StyleProperties.RightIndent : 0)
+            | (!a.FirstLineIndent.Equals(b.FirstLineIndent) ? StyleProperties.FirstLineIndent : 0);
+    }
+}
+
+/// <summary>Las propiedades de un estilo de párrafo que se editan (Inicio › Estilos › Modificar).</summary>
+[Flags]
+public enum StyleProperties
+{
+    /// <summary>Ninguna.</summary>
+    None = 0,
+
+    /// <summary>Familia tipográfica.</summary>
+    Font = 1 << 0,
+
+    /// <summary>Tamaño de letra.</summary>
+    Size = 1 << 1,
+
+    /// <summary>Negritas.</summary>
+    Bold = 1 << 2,
+
+    /// <summary>Cursiva.</summary>
+    Italic = 1 << 3,
+
+    /// <summary>Color.</summary>
+    Color = 1 << 4,
+
+    /// <summary>Alineación.</summary>
+    Alignment = 1 << 5,
+
+    /// <summary>Espacio antes.</summary>
+    SpaceBefore = 1 << 6,
+
+    /// <summary>Espacio después.</summary>
+    SpaceAfter = 1 << 7,
+
+    /// <summary>Interlineado (proporcional o exacto).</summary>
+    LineSpacing = 1 << 8,
+
+    /// <summary>Sangría izquierda.</summary>
+    LeftIndent = 1 << 9,
+
+    /// <summary>Sangría derecha.</summary>
+    RightIndent = 1 << 10,
+
+    /// <summary>Sangría de primera línea o francesa.</summary>
+    FirstLineIndent = 1 << 11,
+
+    /// <summary>Todas.</summary>
+    All = (1 << 12) - 1,
 }
 
 /// <summary>

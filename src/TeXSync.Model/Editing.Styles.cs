@@ -20,6 +20,8 @@ public static partial class Editing
             return document;
         }
 
+        // Lo que se cambia a mano en un estilo pasa a ser suyo: ya no lo hereda.
+        changed = changed with { Own = old.Own | changed.Own | ParagraphStyle.Differences(old, changed) };
         var paragraphs = styles.Paragraphs.SetItem(id, changed);
         foreach (var (key, style) in styles.Paragraphs)
         {
@@ -70,6 +72,7 @@ public static partial class Editing
             Priority = 1,
             BasedOn = basedOn is not null && styles.Paragraphs.ContainsKey(basedOn) ? basedOn : styles.DefaultParagraph.Id,
         };
+        style = style with { Own = style.BasedOn is { } parent && styles.Paragraphs.TryGetValue(parent, out var basis) ? ParagraphStyle.Differences(basis, style) : StyleProperties.All };
         return (document with { Styles = styles with { Paragraphs = styles.Paragraphs.Add(id, style) } }, id);
     }
 
@@ -111,21 +114,29 @@ public static partial class Editing
         return false;
     }
 
-    /// <summary>Lleva a un estilo heredero los cambios de su antepasado en lo que tenía igual.</summary>
-    private static ParagraphStyle Cascade(ParagraphStyle style, ParagraphStyle old, ParagraphStyle changed) => style with
+    /// <summary>
+    /// Lleva a un estilo heredero los cambios de su antepasado en lo que heredaba: lo que no define él mismo y tenía igual.
+    /// </summary>
+    private static ParagraphStyle Cascade(ParagraphStyle style, ParagraphStyle old, ParagraphStyle changed)
     {
-        FontFamily = style.FontFamily == old.FontFamily ? changed.FontFamily : style.FontFamily,
-        FontSize = style.FontSize.Equals(old.FontSize) ? changed.FontSize : style.FontSize,
-        Bold = style.Bold == old.Bold ? changed.Bold : style.Bold,
-        Italic = style.Italic == old.Italic ? changed.Italic : style.Italic,
-        Color = style.Color == old.Color ? changed.Color : style.Color,
-        Alignment = style.Alignment == old.Alignment ? changed.Alignment : style.Alignment,
-        SpaceBefore = style.SpaceBefore.Equals(old.SpaceBefore) ? changed.SpaceBefore : style.SpaceBefore,
-        SpaceAfter = style.SpaceAfter.Equals(old.SpaceAfter) ? changed.SpaceAfter : style.SpaceAfter,
-        LineSpacing = style.LineSpacing.Equals(old.LineSpacing) && style.ExactLineHeight == old.ExactLineHeight ? changed.LineSpacing : style.LineSpacing,
-        ExactLineHeight = style.LineSpacing.Equals(old.LineSpacing) && style.ExactLineHeight == old.ExactLineHeight ? changed.ExactLineHeight : style.ExactLineHeight,
-        LeftIndent = style.LeftIndent.Equals(old.LeftIndent) ? changed.LeftIndent : style.LeftIndent,
-        RightIndent = style.RightIndent.Equals(old.RightIndent) ? changed.RightIndent : style.RightIndent,
-        FirstLineIndent = style.FirstLineIndent.Equals(old.FirstLineIndent) ? changed.FirstLineIndent : style.FirstLineIndent,
-    };
+        var follows = ~style.Own & ~ParagraphStyle.Differences(style, old);
+        bool F(StyleProperties property) => (follows & property) != 0;
+        var line = F(StyleProperties.LineSpacing);
+        return style with
+        {
+            FontFamily = F(StyleProperties.Font) ? changed.FontFamily : style.FontFamily,
+            FontSize = F(StyleProperties.Size) ? changed.FontSize : style.FontSize,
+            Bold = F(StyleProperties.Bold) ? changed.Bold : style.Bold,
+            Italic = F(StyleProperties.Italic) ? changed.Italic : style.Italic,
+            Color = F(StyleProperties.Color) ? changed.Color : style.Color,
+            Alignment = F(StyleProperties.Alignment) ? changed.Alignment : style.Alignment,
+            SpaceBefore = F(StyleProperties.SpaceBefore) ? changed.SpaceBefore : style.SpaceBefore,
+            SpaceAfter = F(StyleProperties.SpaceAfter) ? changed.SpaceAfter : style.SpaceAfter,
+            LineSpacing = line ? changed.LineSpacing : style.LineSpacing,
+            ExactLineHeight = line ? changed.ExactLineHeight : style.ExactLineHeight,
+            LeftIndent = F(StyleProperties.LeftIndent) ? changed.LeftIndent : style.LeftIndent,
+            RightIndent = F(StyleProperties.RightIndent) ? changed.RightIndent : style.RightIndent,
+            FirstLineIndent = F(StyleProperties.FirstLineIndent) ? changed.FirstLineIndent : style.FirstLineIndent,
+        };
+    }
 }

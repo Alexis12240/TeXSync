@@ -14,7 +14,7 @@ internal sealed partial class DocxWriter
     /// <summary>Verdadero si hay un estilo nuevo o uno con algo editable distinto.</summary>
     private static bool StylesChanged(StyleSheet before, StyleSheet after) =>
         !ReferenceEquals(before.Paragraphs, after.Paragraphs)
-        && after.Paragraphs.Any(p => !before.Paragraphs.TryGetValue(p.Key, out var old) || Changes(old, p.Value).Count > 0 || old.Name != p.Value.Name);
+        && after.Paragraphs.Any(p => !before.Paragraphs.TryGetValue(p.Key, out var old) || ParagraphStyle.Differences(old, p.Value) != StyleProperties.None || old.Name != p.Value.Name);
 
     /// <summary><c>styles.xml</c> con los estilos nuevos añadidos y las propiedades cambiadas de los demás.</summary>
     private static string WriteStyles(string xml, StyleSheet before, StyleSheet after)
@@ -30,9 +30,12 @@ internal sealed partial class DocxWriter
                 // Solo lo que cambió en este estilo y no viene de cambiar el suyo.
                 var parentBefore = old.BasedOn is { } a ? before.Paragraphs.GetValueOrDefault(a) : null;
                 var parentAfter = style.BasedOn is { } b ? after.Paragraphs.GetValueOrDefault(b) : null;
-                var own = Changes(old, style)
-                    .Where(p => parentBefore is null || parentAfter is null || Defines(element, p) || !(Same(p, parentBefore, old) && Same(p, parentAfter, style)))
-                    .ToList();
+                var own = ParagraphStyle.Differences(old, style);
+                if (parentBefore is not null && parentAfter is not null)
+                {
+                    own &= old.Own | ParagraphStyle.Differences(parentBefore, old) | ParagraphStyle.Differences(parentAfter, style);
+                }
+
                 if (old.Name != style.Name && style.Name is { } name)
                 {
                     Set<W.Style>(element, "name", Val("name", name));
@@ -60,7 +63,7 @@ internal sealed partial class DocxWriter
                     created.Add(new XElement(Ns + "qFormat"));
                 }
 
-                Apply(created, style, parent is null ? Editable : Changes(parent, style));
+                Apply(created, style, parent is null ? StyleProperties.All : ParagraphStyle.Differences(parent, style));
                 root.Add(created);
             }
         }
@@ -68,55 +71,10 @@ internal sealed partial class DocxWriter
         return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n" + root.ToString(SaveOptions.DisableFormatting);
     }
 
-    /// <summary>Propiedades de estilo que se editan.</summary>
-    private static readonly string[] Editable = ["font", "size", "bold", "italic", "color", "alignment", "before", "after", "line", "left", "right", "first"];
-
-    private static List<string> Changes(ParagraphStyle a, ParagraphStyle b) => [.. Editable.Where(p => !Same(p, a, b))];
-
-    private static bool Same(string property, ParagraphStyle a, ParagraphStyle b) => property switch
-    {
-        "font" => a.FontFamily == b.FontFamily,
-        "size" => a.FontSize.Equals(b.FontSize),
-        "bold" => a.Bold == b.Bold,
-        "italic" => a.Italic == b.Italic,
-        "color" => a.Color == b.Color,
-        "alignment" => a.Alignment == b.Alignment,
-        "before" => a.SpaceBefore.Equals(b.SpaceBefore),
-        "after" => a.SpaceAfter.Equals(b.SpaceAfter),
-        "line" => a.LineSpacing.Equals(b.LineSpacing) && a.ExactLineHeight == b.ExactLineHeight,
-        "left" => a.LeftIndent.Equals(b.LeftIndent),
-        "right" => a.RightIndent.Equals(b.RightIndent),
-        _ => a.FirstLineIndent.Equals(b.FirstLineIndent),
-    };
-
-    /// <summary>Verdadero si el <c>w:style</c> da valor propio a la propiedad: entonces no la hereda y hay que escribirla.</summary>
-    private static bool Defines(XElement element, string property)
-    {
-        var run = element.Element(Ns + "rPr");
-        var paragraph = element.Element(Ns + "pPr");
-        bool Has(XElement? parent, string name, params string[] attributes) =>
-            parent?.Element(Ns + name) is { } child && (attributes.Length == 0 || attributes.Any(a => child.Attribute(Ns + a) is not null));
-        return property switch
-        {
-            "font" => Has(run, "rFonts"),
-            "size" => Has(run, "sz"),
-            "bold" => Has(run, "b"),
-            "italic" => Has(run, "i"),
-            "color" => Has(run, "color"),
-            "alignment" => Has(paragraph, "jc"),
-            "before" => Has(paragraph, "spacing", "before", "beforeLines"),
-            "after" => Has(paragraph, "spacing", "after", "afterLines"),
-            "line" => Has(paragraph, "spacing", "line"),
-            "left" => Has(paragraph, "ind", "left", "start"),
-            "right" => Has(paragraph, "ind", "right", "end"),
-            _ => Has(paragraph, "ind", "firstLine", "hanging"),
-        };
-    }
-
     /// <summary>Escribe en el <c>w:style</c> las propiedades dadas con su valor en <paramref name="style"/>.</summary>
-    private static void Apply(XElement element, ParagraphStyle style, IReadOnlyCollection<string> properties)
+    private static void Apply(XElement element, ParagraphStyle style, StyleProperties properties)
     {
-        if (properties.Count == 0)
+        if (properties == StyleProperties.None)
         {
             return;
         }
@@ -136,34 +94,35 @@ internal sealed partial class DocxWriter
         string Twips(double points) => Measures.ToTwips(Length.FromPoints(points));
         XElement OnOff(string name, bool on) => on ? new XElement(Ns + name) : Val(name, "0");
 
-        var paragraph = properties.Any(p => p is "alignment" or "before" or "after" or "line" or "left" or "right" or "first") ? Child("pPr") : null;
-        var run = properties.Any(p => p is "font" or "size" or "bold" or "italic" or "color") ? Child("rPr") : null;
-        foreach (var property in properties)
+        const StyleProperties RunProperties = StyleProperties.Font | StyleProperties.Size | StyleProperties.Bold | StyleProperties.Italic | StyleProperties.Color;
+        var paragraph = (properties & ~RunProperties) != 0 ? Child("pPr") : null;
+        var run = (properties & RunProperties) != 0 ? Child("rPr") : null;
+        foreach (var property in Enum.GetValues<StyleProperties>().Where(p => p is not StyleProperties.None and not StyleProperties.All && (properties & p) != 0))
         {
             switch (property)
             {
-                case "font":
+                case StyleProperties.Font:
                     Set<W.StyleRunProperties>(run!, "rFonts", style.FontFamily is { } font
                         ? new XElement(Ns + "rFonts", new XAttribute(Ns + "ascii", font), new XAttribute(Ns + "hAnsi", font), new XAttribute(Ns + "eastAsia", font), new XAttribute(Ns + "cs", font))
                         : null);
                     break;
-                case "size":
+                case StyleProperties.Size:
                     var halfPoints = Math.Round(style.FontSize * 2).ToString(CultureInfo.InvariantCulture);
                     Set<W.StyleRunProperties>(run!, "sz", Val("sz", halfPoints));
                     Set<W.StyleRunProperties>(run!, "szCs", Val("szCs", halfPoints));
                     break;
-                case "bold":
+                case StyleProperties.Bold:
                     Set<W.StyleRunProperties>(run!, "b", OnOff("b", style.Bold));
                     Set<W.StyleRunProperties>(run!, "bCs", OnOff("bCs", style.Bold));
                     break;
-                case "italic":
+                case StyleProperties.Italic:
                     Set<W.StyleRunProperties>(run!, "i", OnOff("i", style.Italic));
                     Set<W.StyleRunProperties>(run!, "iCs", OnOff("iCs", style.Italic));
                     break;
-                case "color":
+                case StyleProperties.Color:
                     Set<W.StyleRunProperties>(run!, "color", Val("color", style.Color ?? "auto"));
                     break;
-                case "alignment":
+                case StyleProperties.Alignment:
                     Set<W.StyleParagraphProperties>(paragraph!, "jc", Val("jc", style.Alignment switch
                     {
                         ParagraphAlignment.Center => "center",
@@ -172,13 +131,13 @@ internal sealed partial class DocxWriter
                         _ => "left",
                     }));
                     break;
-                case "before" or "after" or "line":
+                case StyleProperties.SpaceBefore or StyleProperties.SpaceAfter or StyleProperties.LineSpacing:
                     var spacing = paragraph!.Element(Ns + "spacing") ?? new XElement(Ns + "spacing");
-                    if (property == "before")
+                    if (property == StyleProperties.SpaceBefore)
                     {
                         Attribute(spacing, "before", Twips(style.SpaceBefore), "beforeLines", "beforeAutospacing");
                     }
-                    else if (property == "after")
+                    else if (property == StyleProperties.SpaceAfter)
                     {
                         Attribute(spacing, "after", Twips(style.SpaceAfter), "afterLines", "afterAutospacing");
                     }
@@ -193,11 +152,11 @@ internal sealed partial class DocxWriter
                     break;
                 default:
                     var ind = paragraph!.Element(Ns + "ind") ?? new XElement(Ns + "ind");
-                    if (property == "left")
+                    if (property == StyleProperties.LeftIndent)
                     {
                         Attribute(ind, "left", Twips(style.LeftIndent), "start", "leftChars", "startChars");
                     }
-                    else if (property == "right")
+                    else if (property == StyleProperties.RightIndent)
                     {
                         Attribute(ind, "right", Twips(style.RightIndent), "end", "rightChars", "endChars");
                     }

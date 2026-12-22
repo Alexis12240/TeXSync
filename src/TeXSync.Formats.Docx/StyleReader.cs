@@ -67,6 +67,7 @@ internal static partial class StyleReader
                     Quick = style.PrimaryStyle is not null && style.SemiHidden is null,
                     Priority = style.UIPriority?.Val?.Value ?? 99,
                     BasedOn = style.BasedOn?.Val?.Value,
+                    Own = Own(style),
                 };
                 paragraphs[id] = resolved;
                 if (style.Default?.Value == true && type is "paragraph")
@@ -117,6 +118,28 @@ internal static partial class StyleReader
             DefaultParagraph = Link(styles.DefaultParagraph),
             Lists = lists,
         };
+    }
+
+    /// <summary>Las propiedades editables a las que el <c>w:style</c> da valor propio, en vez de heredarlo.</summary>
+    private static StyleProperties Own(W.Style style)
+    {
+        var run = style.StyleRunProperties;
+        var paragraph = style.StyleParagraphProperties;
+        var spacing = paragraph?.GetFirstChild<W.SpacingBetweenLines>();
+        var ind = paragraph?.GetFirstChild<W.Indentation>();
+        static StyleProperties If(bool condition, StyleProperties property) => condition ? property : StyleProperties.None;
+        return If(run?.GetFirstChild<W.RunFonts>() is not null, StyleProperties.Font)
+            | If(run?.GetFirstChild<W.FontSize>() is not null, StyleProperties.Size)
+            | If(run?.GetFirstChild<W.Bold>() is not null, StyleProperties.Bold)
+            | If(run?.GetFirstChild<W.Italic>() is not null, StyleProperties.Italic)
+            | If(run?.GetFirstChild<W.Color>() is not null, StyleProperties.Color)
+            | If(paragraph?.GetFirstChild<W.Justification>() is not null, StyleProperties.Alignment)
+            | If(spacing?.Before is not null || spacing?.BeforeLines is not null, StyleProperties.SpaceBefore)
+            | If(spacing?.After is not null || spacing?.AfterLines is not null, StyleProperties.SpaceAfter)
+            | If(spacing?.Line is not null, StyleProperties.LineSpacing)
+            | If(ind?.Left is not null || ind?.Start is not null, StyleProperties.LeftIndent)
+            | If(ind?.Right is not null || ind?.End is not null, StyleProperties.RightIndent)
+            | If(ind?.FirstLine is not null || ind?.Hanging is not null, StyleProperties.FirstLineIndent);
     }
 
     /// <summary>El estilo y sus antepasados, del más general al más concreto.</summary>

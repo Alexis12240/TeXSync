@@ -38,6 +38,9 @@ internal sealed partial class SvgPicture
 
     /// <summary>Lo que se está dibujando ahora, para cortar las referencias circulares.</summary>
     private readonly HashSet<XElement> _active = [];
+
+    /// <summary>Las máscaras ya hechas, por máscara y coordenadas: muchas figuras suelen compartir una.</summary>
+    private readonly Dictionary<(XElement Mask, Matrix Matrix, Matrix Units), Bitmap?> _masks = [];
     private readonly PixelSize _pixels;
 
     /// <summary>Tamaño del mapa de bits en que se dibuja ahora.</summary>
@@ -245,7 +248,7 @@ internal sealed partial class SvgPicture
         }
 
         draw = Filtered(element, style, draw);
-        using var image = Target(Own(element, "mask")) is { Name.LocalName: "mask" } mask && ++_layers <= MaxLayers ? Mask(mask, element, style) : null;
+        var image = Target(Own(element, "mask")) is { Name.LocalName: "mask" } mask && ++_layers <= MaxLayers ? Mask(mask, element, style) : null;
         if (image is not null)
         {
             // La máscara es del lienzo entero: se aplica en sus coordenadas.
