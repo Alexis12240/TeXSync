@@ -106,7 +106,7 @@ internal sealed partial class DocumentBuilder
             Kind = _kind,
             Page = _page,
             Resources = _resources,
-            Styles = new StyleSheet(styles, ImmutableDictionary<string, BorderSet>.Empty, normal) { Lists = _lists.ToImmutable() },
+            Styles = new StyleSheet(styles.ToImmutableDictionary(s => s.Key, s => s.Value with { Language = normal.Language }, StringComparer.Ordinal), ImmutableDictionary<string, BorderSet>.Empty, normal) { Lists = _lists.ToImmutable() },
         };
     }
 
@@ -117,9 +117,21 @@ internal sealed partial class DocumentBuilder
         Color = _color == "000000" ? null : _color,
         SpaceAfter = _kind == DocumentKind.Presentation ? 4 : 6,
         LineSpacing = _kind == DocumentKind.Presentation ? 1 : Math.Round(Math.Clamp(_pitch / 1.17, 1, 2) * 20) / 20,
+        Language = Language(),
         Quick = true,
         Priority = 1,
     };
+
+    private static readonly string[] Spanish = ["de", "la", "el", "que", "y", "en", "los", "las", "un", "una", "del", "por", "con", "es"];
+    private static readonly string[] English = ["the", "of", "and", "to", "in", "is", "that", "for", "with", "are", "on", "by", "this", "was"];
+
+    /// <summary>El idioma, por sus palabras más corrientes: el PDF casi nunca lo dice. <c>null</c> si no es español ni inglés, los que se revisan.</summary>
+    private string? Language()
+    {
+        var words = _pages.SelectMany(p => p.Rows).SelectMany(r => r.Block is TablePiece table ? table.Rows.SelectMany(c => c).SelectMany(c => c) : [r]).SelectMany(r => r.Words).Select(w => w.Text.ToLowerInvariant()).ToList();
+        var (spanish, english) = (words.Count(Spanish.Contains), words.Count(English.Contains));
+        return spanish > english * 1.5 && spanish > 1 ? "es-ES" : english > spanish * 1.5 && english > 1 ? "en-US" : null;
+    }
 
     private double Points(double size) => Math.Round(size * _scale * 2) / 2;
 

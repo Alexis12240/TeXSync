@@ -40,6 +40,16 @@ public sealed class PdfImportTests
         Assert.Equal(headings[2].StyleId == "Heading1" ? "Heading2" : "Heading1", headings[1].StyleId);
     }
 
+    [Theory]
+    [InlineData("El péndulo es un problema de la teoría de control que se usa en las clases.", "es-ES")]
+    [InlineData("The pendulum is one of the problems that are used in the study of control.", "en-US")]
+    public async Task The_language_is_told_by_the_text(string text, string language)
+    {
+        var read = await RoundTrip(Text("Uno", "Heading1"), Text(text));
+
+        Assert.All(read.Blocks, b => Assert.Equal(language, read.Styles.Resolve((Paragraph)b).Language));
+    }
+
     [Fact]
     public async Task Page_size_and_character_format_are_kept()
     {

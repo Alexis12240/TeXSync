@@ -25,6 +25,7 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
    | Fotos y dibujos | Figura: el JPEG tal cual o ese trozo de página como PDF, sin perder nitidez |
    | Fórmula en su propio renglón | Figura |
    | Texto o logotipo que se repite en el margen, número de página | Se quita |
+   | Palabras más corrientes | Idioma del texto (español o inglés), para el corrector |
    | Página escaneada o sin texto legible | Una figura de la página entera |
 
 5. **El tipo lo dice el programa que hizo el PDF** (Beamer, PowerPoint, Impress, Keynote, Google Slides), no la forma de la página ([ADR-0033](ADR-0033-articulos-y-presentaciones.md)). TeXSync firma las presentaciones que exporta para reconocerlas. De una diapositiva de Beamer por pasos se toma solo el último.
