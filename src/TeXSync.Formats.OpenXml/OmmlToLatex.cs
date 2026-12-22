@@ -4,7 +4,7 @@ using System.Text;
 using System.Xml.Linq;
 using TeXSync.Model;
 
-namespace TeXSync.Formats.Docx;
+namespace TeXSync.Formats.OpenXml;
 
 /// <summary>
 /// Traduce una ecuación de Word (<c>m:oMath</c> o <c>m:oMathPara</c>) a LaTeX (ADR-0024). Si encuentra una
@@ -15,7 +15,7 @@ internal static class OmmlToLatex
     public const string MathNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
     private static readonly XNamespace M = MathNamespace;
-    private static readonly XNamespace W = WordNames.Main;
+    private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
     /// <summary>LaTeX de la ecuación, o <c>null</c> si contiene algo que aún no se traduce.</summary>
     public static string? Convert(XElement math)

@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Xml.Linq;
 using TeXSync.Model;
 
-namespace TeXSync.Formats.Docx;
+namespace TeXSync.Formats.OpenXml;
 
 /// <summary>
 /// Contornos libres de DrawingML (<c>a:custGeom</c>): sus trazados en fracciones de la caja de la forma, con los arcos y

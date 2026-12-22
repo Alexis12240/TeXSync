@@ -12,7 +12,8 @@ TeXSync es un editor nativo, libre y autoalojado: LaTeX, Word (`.docx`), PowerPo
 | --- | --- | --- |
 | `TeXSync.Model` | nada (solo la BCL) | Modelo documental inmutable: la única fuente de verdad. |
 | `TeXSync.Formats.*` | `Model` | Traducir un formato de archivo al modelo y de vuelta. |
-| `TeXSync.Formats.Docx` | `Model`, `DocumentFormat.OpenXml` | Word. El SDK solo interpreta fragmentos sueltos, nunca el DOM del documento. [ADR-0020](docs/adr/ADR-0020-traductor-docx-hibrido.md) |
+| `TeXSync.Formats.OpenXml` | `Model`, `DocumentFormat.OpenXml` | Lo común a los formatos de Office: paquete y relaciones, unidades, DrawingML, gráficos y ecuaciones OMML ↔ LaTeX. No es un formato y no depende de ninguno. [ADR-0025](docs/adr/ADR-0025-formatos-office-y-latex.md) |
+| `TeXSync.Formats.Docx` | `Model`, `Formats.OpenXml`, `DocumentFormat.OpenXml` | Word. El SDK solo interpreta fragmentos sueltos, nunca el DOM del documento. [ADR-0020](docs/adr/ADR-0020-traductor-docx-hibrido.md) |
 | `TeXSync.Formats.Bibliography` | `Model` | Fuentes bibliográficas: RIS (Zotero, Mendeley, EndNote, Scopus) y CSL-JSON (Crossref, por DOI) como obras del modelo. BibTeX va en `Formats.Latex`. [ADR-0031](docs/adr/ADR-0031-gestor-de-referencias.md) |
 | `TeXSync.Formats.Html` | `Model` | HTML del portapapeles: pegar con formato desde Word o la web y copiar hacia ellos. Analizador propio, sin DOM ni motor web. |
 | `TeXSync.Formats.Latex` | `Model` | LaTeX (`.tex`): abrir y guardar sin cambiar lo no editado, y exportar cualquier documento del modelo. Lector propio por rangos: no ejecuta TeX, y lo que no entiende lo conserva. [Estudio](docs/estudio-open-xml-sdk.md) |

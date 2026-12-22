@@ -4,7 +4,7 @@ using System.Xml;
 using System.Xml.Linq;
 using TeXSync.Model;
 
-namespace TeXSync.Formats.Docx;
+namespace TeXSync.Formats.OpenXml;
 
 /// <summary>
 /// Gráficos de Word (<c>c:chartSpace</c>): de su parte se leen la clase, el título, las categorías y las series con

@@ -28,5 +28,6 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="TeXSync.Formats.OpenXml" />
   </ItemGroup>
 </Project>

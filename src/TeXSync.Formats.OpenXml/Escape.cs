@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace TeXSync.Formats.Docx;
+namespace TeXSync.Formats.OpenXml;
 
 internal static class Escape
 {

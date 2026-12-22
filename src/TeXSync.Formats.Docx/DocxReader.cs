@@ -337,7 +337,7 @@ internal sealed class DocxReader
     internal static DocxSource NewStorySource(byte[] package, string part, bool footer)
     {
         var root = footer ? "ftr" : "hdr";
-        var xml = $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<w:{root} xmlns:w=\"{WordNames.Main}\" xmlns:r=\"{WordNames.Relationships}\"><w:p/></w:{root}>";
+        var xml = $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<w:{root} xmlns:w=\"{WordNames.Main}\" xmlns:r=\"{OfficeNames.Relationships}\"><w:p/></w:{root}>";
         var reader = new DocxReader(xml, new PackageIndex(part), null);
         using (reader._reader)
         {
@@ -780,7 +780,7 @@ internal sealed class DocxReader
     {
         var isControl = _reader.LocalName == "sdt";
         var target = kind != Wrapper.Link ? null
-            : _reader.GetAttribute("id", WordNames.Relationships) is { } link && _package.Link(link) is { } address ? address + (WordAttribute("anchor") is { } fragment ? "#" + fragment : string.Empty)
+            : _reader.GetAttribute("id", OfficeNames.Relationships) is { } link && _package.Link(link) is { } address ? address + (WordAttribute("anchor") is { } fragment ? "#" + fragment : string.Empty)
             : WordAttribute("anchor") is { } anchor ? "#" + anchor : null;
         if (_reader.IsEmptyElement)
         {

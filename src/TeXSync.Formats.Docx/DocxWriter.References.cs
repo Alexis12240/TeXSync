@@ -199,7 +199,7 @@ internal sealed partial class DocxWriter
 
         return target[0] == '#'
             ? $"<{Tag("hyperlink")} {Tag("anchor")}=\"{Escape.Attribute(_shared.MarkName(target[1..]))}\" {Tag("history")}=\"1\">"
-            : $"<{Tag("hyperlink")} xmlns:r=\"{WordNames.Relationships}\" r:id=\"{_media.LinkFor(target)}\" {Tag("history")}=\"1\">";
+            : $"<{Tag("hyperlink")} xmlns:r=\"{OfficeNames.Relationships}\" r:id=\"{_media.LinkFor(target)}\" {Tag("history")}=\"1\">";
     }
 
     /// <summary>Apertura de una inserción o eliminación nueva (<c>w:ins</c>, <c>w:del</c>), con su autor y su fecha.</summary>

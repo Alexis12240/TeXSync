@@ -1,6 +1,6 @@
 using System.Collections.Frozen;
 
-namespace TeXSync.Formats.Docx;
+namespace TeXSync.Formats.OpenXml;
 
 /// <summary>
 /// Correspondencia entre los comandos de símbolos de LaTeX y los caracteres Unicode que Word guarda en OMML.

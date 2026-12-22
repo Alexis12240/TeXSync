@@ -17,8 +17,7 @@ internal static class Diagrams
     private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
     /// <summary>Las formas del dibujo que se leen como formas del modelo: las que tienen tamaño, en su orden.</summary>
-    public static IEnumerable<XElement> Shapes(XElement drawing) =>
-        drawing.Descendants(Dsp + "sp").Where(sp => sp.Element(Dsp + "spPr")?.Element(A + "xfrm")?.Element(A + "ext") is { } ext && ext.Attribute("cx") is not null && ext.Attribute("cy") is not null);
+    public static IEnumerable<XElement> Shapes(XElement drawing) => DiagramDrawing.Shapes(drawing);
 
     /// <summary>Los párrafos con texto de un cuerpo de texto (los que se leen).</summary>
     public static IEnumerable<XElement> Paragraphs(XElement? body) =>

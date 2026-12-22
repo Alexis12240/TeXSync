@@ -26,14 +26,25 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
-    public void Docx_format_depends_only_on_the_model_and_the_OpenXml_SDK()
+    public void Docx_format_depends_only_on_the_model_the_shared_OpenXml_module_and_the_SDK()
     {
         var references = References(typeof(DocxFile).Assembly);
 
         Assert.Contains("TeXSync.Model", references);
         Assert.All(references, name => Assert.True(
-            name == "TeXSync.Model" || IsOpenXml(name),
+            name is "TeXSync.Model" or "TeXSync.Formats.OpenXml" || IsOpenXml(name),
             $"TeXSync.Formats.Docx no puede depender de {name}."));
+    }
+
+    [Fact]
+    public void Shared_OpenXml_module_depends_on_no_format()
+    {
+        var references = References(typeof(PackageIndex).Assembly);
+
+        Assert.Contains("TeXSync.Model", references);
+        Assert.All(references, name => Assert.True(
+            name == "TeXSync.Model" || IsOpenXml(name),
+            $"TeXSync.Formats.OpenXml no puede depender de {name}: lo comparten los formatos de Office."));
     }
 
     [Fact]

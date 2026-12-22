@@ -4,7 +4,7 @@ using System.Text;
 using System.Xml;
 using TeXSync.Model;
 
-namespace TeXSync.Formats.Docx;
+namespace TeXSync.Formats.OpenXml;
 
 /// <summary>
 /// Partes nuevas que cuelgan de la parte principal: imágenes que el documento usa sin tener relación

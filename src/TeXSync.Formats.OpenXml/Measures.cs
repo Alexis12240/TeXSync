@@ -3,7 +3,7 @@ using DocumentFormat.OpenXml;
 using TeXSync.Model;
 using W = DocumentFormat.OpenXml.Wordprocessing;
 
-namespace TeXSync.Formats.Docx;
+namespace TeXSync.Formats.OpenXml;
 
 /// <summary>Conversión entre las unidades de WordprocessingML y las del modelo.</summary>
 internal static class Measures
