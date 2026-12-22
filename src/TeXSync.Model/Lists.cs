@@ -53,6 +53,9 @@ public sealed record ListLevel(NumberFormat Format, string Text, int Start = 1)
     /// <summary>Número o viñeta en negrita.</summary>
     public bool Bold { get; init; }
 
+    /// <summary>Tamaño del número o la viñeta respecto al del texto.</summary>
+    public double Scale { get; init; } = 1;
+
     public ListSuffix Suffix { get; init; } = ListSuffix.Tab;
 
     /// <summary>Alineación del número respecto a la sangría de primera línea (<c>w:lvlJc</c>).</summary>

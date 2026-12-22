@@ -74,7 +74,7 @@ internal sealed class DocxReader
     {
         using var zip = new ZipArchive(new MemoryStream(package, writable: false), ZipArchiveMode.Read);
         var index = PackageIndex.Read(zip);
-        index.Theme = Shapes.ThemeColors(zip, index);
+        index.Theme = Shapes.ReadTheme(zip, index);
         var entry = zip.GetEntry(index.MainPart) ?? throw new InvalidDataException($"Falta la parte {index.MainPart}.");
         var bytes = PackageIndex.ReadBytes(zip, entry);
 

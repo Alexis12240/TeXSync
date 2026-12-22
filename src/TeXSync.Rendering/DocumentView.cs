@@ -185,7 +185,34 @@ public sealed class DocumentView : UserControl
     }
 
     /// <summary>Página del cursor, empezando en 1; 0 sin documento.</summary>
-    public int CaretPage => _editor?.CaretBox() is (var page, _) ? page + 1 : 0;
+    public int CaretPage => _editor switch
+    {
+        null => 0,
+        { HasSlides: true } slides => slides.CurrentSlide + 1,
+        _ => _editor.CaretBox() is (var page, _) ? page + 1 : 0,
+    };
+
+    /// <summary>El documento es una presentación con diapositivas de PowerPoint.</summary>
+    public bool HasSlides => _editor?.HasSlides ?? false;
+
+    /// <summary>Añade una diapositiva tras la del cursor, con la maqueta dada o la que le toca.</summary>
+    public void AddSlide(SlideLayout? layout = null) => ChangeSlides(e => e.AddSlide(layout));
+
+    public void DuplicateSlide() => ChangeSlides(e => e.DuplicateSlide());
+
+    public void RemoveSlide() => ChangeSlides(e => e.RemoveSlide());
+
+    /// <summary>Mueve la diapositiva del cursor hacia el principio (-1) o hacia el final (1).</summary>
+    public void MoveSlide(int direction) => ChangeSlides(e => e.MoveSlide(direction));
+
+    private void ChangeSlides(Action<DocumentEditor> change)
+    {
+        if (_editor is { } editor)
+        {
+            change(editor);
+            RevealCaret();
+        }
+    }
 
     /// <summary>Número de páginas del documento mostrado.</summary>
     public int PageCount => _editor?.Pages.Length ?? 0;
@@ -1152,6 +1179,17 @@ public sealed class DocumentView : UserControl
             case Key.Escape when editor.InHeaderFooter:
                 editor.CloseHeaderFooter();
                 break;
+            case Key.Escape when editor.LeaveObject():
+                break;
+            case Key.PageUp or Key.PageDown when editor.HasSlides:
+                editor.GoToSlide(editor.CurrentSlide + (e.Key == Key.PageUp ? -1 : 1));
+                break;
+            case Key.M when command && editor.HasSlides:
+                editor.AddSlide();
+                break;
+            case Key.D when command && shift && editor.HasSlides:
+                editor.DuplicateSlide();
+                break;
             case Key.Left or Key.Right:
                 editor.MoveHorizontal(e.Key == Key.Left ? -1 : 1, shift, word: command);
                 break;
@@ -1486,6 +1524,12 @@ public sealed class DocumentView : UserControl
     {
         if (_editor?.CaretBox() is not (var page, var box))
         {
+            // En una diapositiva sin escribir en ella no hay cursor: se muestra entera.
+            if (_editor is { HasSlides: true } slides && slides.CurrentSlide < _slots.Count)
+            {
+                _pages.ScrollIntoView(slides.CurrentSlide);
+            }
+
             return;
         }
 
@@ -1559,6 +1603,9 @@ internal sealed class PageView : Control
         return geometry;
     }
 
+    /// <summary>Borde de un marcador vacío de una diapositiva.</summary>
+    private static readonly IPen PlaceholderPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(0xA0, 0xA0, 0xA0)), 0.75, new ImmutableDashStyle([4, 3], 0));
+
     private static readonly IPen ImageOutline = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(0x33, 0x88, 0xFF)), 1);
 
     private readonly DocumentView _owner;
@@ -1589,6 +1636,11 @@ internal sealed class PageView : Control
     {
         var page = Slot.Page;
         context.FillRectangle(Brushes.White, new Rect(page.Size));
+        foreach (var item in page.Backdrop)
+        {
+            item.Draw(context);
+        }
+
         if (_owner.Editor is { } editor)
         {
             foreach (var box in editor.SelectionBoxes(Slot.Index))
@@ -1612,6 +1664,18 @@ internal sealed class PageView : Control
             foreach (var item in page.Items)
             {
                 (_owner.Editor?.Shown(item) ?? item).Draw(context);
+            }
+        }
+
+        foreach (var (inline, box, items) in page.Prompts)
+        {
+            context.DrawRectangle(null, PlaceholderPen, box);
+            if (_owner.Editor?.IsWritingIn(Slot.Index, inline) != true)
+            {
+                foreach (var item in items)
+                {
+                    item.Draw(context);
+                }
             }
         }
 

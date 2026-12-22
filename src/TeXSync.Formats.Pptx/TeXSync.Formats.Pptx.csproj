@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TeXSync.Model\TeXSync.Model.csproj" />
+    <ProjectReference Include="..\TeXSync.Formats.OpenXml\TeXSync.Formats.OpenXml.csproj" />
+    <!-- Solo sus clases tipadas, para el orden de los elementos según el esquema; nunca el DOM de la presentación. -->
+    <PackageReference Include="DocumentFormat.OpenXml" />
+    <Using Include="TeXSync.Formats.OpenXml" />
+    <InternalsVisibleTo Include="TeXSync.Tests" />
+  </ItemGroup>
+</Project>

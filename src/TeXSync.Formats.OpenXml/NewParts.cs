@@ -40,7 +40,7 @@ internal sealed class NewParts
     /// <summary>Parte de relaciones de la parte principal (<c>word/_rels/document.xml.rels</c>).</summary>
     public string RelationshipsPart { get; }
 
-    public bool IsEmpty => _added.Count == 0 && _parts.Count == 0 && _links.Count == 0;
+    public bool IsEmpty => _added.Count == 0 && _parts.Count == 0 && _links.Count == 0 && _shared.Count == 0;
 
     /// <summary>Vínculos nuevos: su dirección y su relación.</summary>
     private readonly Dictionary<string, string> _links = new(StringComparer.Ordinal);
@@ -51,6 +51,23 @@ internal sealed class NewParts
         if (!_links.TryGetValue(address, out var id))
         {
             _links[address] = id = NewId();
+        }
+
+        return id;
+    }
+
+    /// <summary>Relaciones nuevas hacia partes que ya existen: su tipo y su identificador.</summary>
+    private readonly Dictionary<(string Type, string Part), string> _shared = [];
+
+    /// <summary>Partes que ya existían a las que lleva una relación nueva.</summary>
+    public IEnumerable<string> Related => _shared.Keys.Select(k => k.Part);
+
+    /// <summary>Relación con una parte que ya está en el paquete o que añade otro.</summary>
+    public string Relate(string relationshipType, string part)
+    {
+        if (!_shared.TryGetValue((relationshipType, part), out var id))
+        {
+            _shared[(relationshipType, part)] = id = NewId();
         }
 
         return id;
@@ -230,6 +247,11 @@ internal sealed class NewParts
         }
 
         foreach (var (id, type, part, _, _) in _parts)
+        {
+            added.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"{id}\" Type=\"{type}\" Target=\"{Escape.Attribute(Target(part))}\"/>");
+        }
+
+        foreach (var ((type, part), id) in _shared)
         {
             added.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"{id}\" Type=\"{type}\" Target=\"{Escape.Attribute(Target(part))}\"/>");
         }

@@ -3,6 +3,7 @@ using TeXSync.Formats.Docx;
 using TeXSync.Formats.Html;
 using TeXSync.Formats.Latex;
 using TeXSync.Formats.Bibliography;
+using TeXSync.Formats.Pptx;
 using TeXSync.Formats.Rtf;
 using TeXSync.Model;
 using TeXSync.Rendering;
@@ -34,6 +35,17 @@ public sealed class ArchitectureTests
         Assert.All(references, name => Assert.True(
             name is "TeXSync.Model" or "TeXSync.Formats.OpenXml" || IsOpenXml(name),
             $"TeXSync.Formats.Docx no puede depender de {name}."));
+    }
+
+    [Fact]
+    public void Pptx_format_depends_only_on_the_model_the_shared_OpenXml_module_and_the_SDK()
+    {
+        var references = References(typeof(PptxFile).Assembly);
+
+        Assert.Contains("TeXSync.Model", references);
+        Assert.All(references, name => Assert.True(
+            name is "TeXSync.Model" or "TeXSync.Formats.OpenXml" || IsOpenXml(name),
+            $"TeXSync.Formats.Pptx no puede depender de {name}."));
     }
 
     [Fact]

@@ -10,7 +10,7 @@ Registra aquí las decisiones sobre fronteras entre módulos, formatos de almace
 | [0022](ADR-0022-envoltorios-y-reparacion-al-guardar.md) | Vigente | Envoltorios editables (`Node.Wrapper`) en texto, bloques, filas y celdas, y reparación de esquema al guardar un documento editado. |
 | [0023](ADR-0023-secciones-encabezados-y-pies.md) | Vigente | Secciones en la marca de párrafo, encabezados y pies de solo lectura y campos de página calculados al maquetar. |
 | [0024](ADR-0024-ecuaciones-latex-y-ratex.md) | Vigente | Ecuaciones guardadas en LaTeX, traducidas de y hacia OMML en Word y dibujadas con RaTeX en `TeXSync.Rendering`. |
-| [0025](ADR-0025-formatos-office-y-latex.md) | Propuesta | Excel, PowerPoint y LaTeX sobre el modelo, con un módulo OOXML compartido (`Formats.OpenXml`) y raíces `Presentation` y `Workbook`. |
+| [0025](ADR-0025-formatos-office-y-latex.md) | Vigente (Excel, propuesta) | Excel, PowerPoint y LaTeX sobre el modelo, con un módulo OOXML compartido (`Formats.OpenXml`) PowerPoint sobre el mismo `Document` y Excel pendiente de su raíz. |
 | [0026](ADR-0026-portapapeles-con-formato.md) | Vigente | Copiar y pegar con formato: `Clipping` en el modelo, formato en proceso entre ventanas, formas y bloques de celdas, HTML del portapapeles en `TeXSync.Formats.Html` y RTF en `TeXSync.Formats.Rtf`. |
 | [0027](ADR-0027-referencias-y-notas.md) | Vigente | Índice, referencias, citas, notas y números de ecuación en el modelo, con la notación de campos de Word; un solo cálculo (`Fields.Update`) y paso en los dos sentidos. |
 | [0028](ADR-0028-figuras-en-pdf-con-pdfium.md) | Vigente | Figuras en PDF dibujadas con PDFium en `TeXSync.Rendering`; a Word pasan como PNG y en LaTeX sigue el original. |

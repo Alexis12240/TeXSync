@@ -225,7 +225,7 @@ public sealed partial class MainWindow
         {
             Directory.CreateDirectory(RecoveryFolder);
             _recoveryLock ??= new FileStream(Path.Combine(RecoveryFolder, _recoveryId + ".lock"), FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
-            var name = Path.GetExtension(_name).Length > 0 ? _name : _name + DocumentFile.Word;
+            var name = Path.GetExtension(_name).Length > 0 ? _name : _name + DocumentFile.FormatOf(_name, document);
             var target = Path.Combine(RecoveryFolder, _recoveryId + DocumentFile.FormatOf(name));
             using (var stream = File.Create(target + ".tmp"))
             {
@@ -282,7 +282,7 @@ public sealed partial class MainWindow
                 continue; // Es de otra ventana de TeXSync que sigue abierta.
             }
 
-            var copy = Directory.EnumerateFiles(RecoveryFolder, id + ".*").FirstOrDefault(f => f.EndsWith(DocumentFile.Word, StringComparison.OrdinalIgnoreCase) || f.EndsWith(DocumentFile.Latex, StringComparison.OrdinalIgnoreCase));
+            var copy = Directory.EnumerateFiles(RecoveryFolder, id + ".*").FirstOrDefault(f => DocumentFile.Extensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase));
             try
             {
                 if (copy is not null && File.ReadAllText(origin).Split('\n') is [var path, var name, ..])

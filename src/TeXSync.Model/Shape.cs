@@ -51,6 +51,21 @@ public enum TextWarp
     SlantDown,
 }
 
+/// <summary>Papel de un objeto de una diapositiva: qué marcador de posición ocupa.</summary>
+public enum SlideRole
+{
+    /// <summary>Un objeto cualquiera.</summary>
+    None,
+    Title,
+    Subtitle,
+
+    /// <summary>El contenido: texto con viñetas, una imagen, una tabla...</summary>
+    Body,
+
+    /// <summary>Fecha, pie o número de diapositiva.</summary>
+    Footer,
+}
+
 /// <summary>Dónde va el texto de una forma a lo alto.</summary>
 public enum ShapeTextAnchor
 {
@@ -220,6 +235,20 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
     public string? TextColor { get; init; }
 
     public ShapeTextAnchor TextAnchor { get; init; }
+
+    /// <summary>Qué marcador de posición ocupa en su diapositiva.</summary>
+    public SlideRole Role { get; init; }
+
+    /// <summary>
+    /// Escala con la que se ve el texto: PowerPoint lo reduce para que quepa sin cambiar sus tamaños. 1 = tal cual.
+    /// </summary>
+    public double TextScale { get; init; } = 1;
+
+    /// <summary>Giro del texto dentro de la forma, en grados en el sentido del reloj: 90 y 270 si va en vertical.</summary>
+    public double TextAngle { get; init; }
+
+    /// <summary>El texto no se parte al llegar al borde: solo en sus saltos.</summary>
+    public bool NoWrap { get; init; }
 
     public Length PaddingLeft { get; init; } = Length.FromInches(0.1);
 

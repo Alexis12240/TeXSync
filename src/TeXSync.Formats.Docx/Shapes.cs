@@ -26,38 +26,24 @@ internal static partial class Shapes
     private static readonly XNamespace W = WordNames.Main;
 
     /// <summary>Colores del tema (<c>a:clrScheme</c>): <c>dk1</c>, <c>lt1</c>, <c>accent1</c>... en RGB.</summary>
-    public static ImmutableDictionary<string, string> ThemeColors(ZipArchive zip, PackageIndex index)
+    public static ImmutableDictionary<string, string> ReadTheme(ZipArchive zip, PackageIndex index)
     {
-        var colors = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
         if (index.PartOfType("/theme") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
         {
-            return colors.ToImmutable();
+            return ImmutableDictionary<string, string>.Empty;
         }
 
         try
         {
             using var stream = entry.Open();
             using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-            var scheme = XElement.Load(reader).Descendants(A + "clrScheme").FirstOrDefault();
-            foreach (var color in scheme?.Elements() ?? [])
-            {
-                var value = color.Elements().FirstOrDefault() switch
-                {
-                    { } e when e.Name == A + "srgbClr" => (string?)e.Attribute("val"),
-                    { } e when e.Name == A + "sysClr" => (string?)e.Attribute("lastClr"),
-                    _ => null,
-                };
-                if (value is { Length: 6 })
-                {
-                    colors[color.Name.LocalName] = value.ToUpperInvariant();
-                }
-            }
+            return ThemeColors.Read(XElement.Load(reader));
         }
         catch (XmlException)
         {
         }
 
-        return colors.ToImmutable();
+        return ImmutableDictionary<string, string>.Empty;
     }
 
     /// <summary>

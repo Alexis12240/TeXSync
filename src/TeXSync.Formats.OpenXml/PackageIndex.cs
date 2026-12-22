@@ -58,6 +58,15 @@ internal sealed class PackageIndex
     /// <summary>Dirección a la que apunta una relación externa (un vínculo).</summary>
     public string? Link(string relationshipId) => _links.GetValueOrDefault(relationshipId);
 
+    /// <summary>Tipo de una relación interna.</summary>
+    public string? TypeOf(string relationshipId) => _relationships.TryGetValue(relationshipId, out var relationship) ? relationship.Type : null;
+
+    /// <summary>Todas las relaciones internas: su identificador, su tipo y la parte a la que llevan.</summary>
+    public IEnumerable<(string Id, string Type, string Target)> Relationships => _relationships.Select(r => (r.Key, r.Value.Type, r.Value.Target));
+
+    /// <summary>Tipo de contenido declarado de una parte del paquete.</summary>
+    public string ContentTypeOf(string part) => ContentType(part);
+
     /// <summary>
     /// Imagen a la que apunta <c>a:blip</c>. Si lleva al lado su dibujo en SVG (<c>asvg:svgBlip</c>), el recurso lo recuerda.
     /// </summary>

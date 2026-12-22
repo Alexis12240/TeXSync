@@ -63,6 +63,12 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
     /// <summary>Columnas de texto de la sección; <c>null</c> si tiene una sola.</summary>
     public TextColumns? Columns { get; init; }
 
+    /// <summary>
+    /// Fondo y maqueta de la diapositiva que es esta página; <c>null</c> en una página de texto. No forma parte de la
+    /// huella: se ve, pero no se edita aquí.
+    /// </summary>
+    public SlideSheet? Slide { get; init; }
+
     /// <summary>Carta (8,5 × 11 in) con márgenes de 1 in: lo que usa Word si el archivo no dice nada.</summary>
     public static PageSetup Default { get; } = new(
         Length.FromInches(8.5),

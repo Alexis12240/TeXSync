@@ -5,7 +5,7 @@ using TeXSync.Fidelity;
 // Banco de fidelidad de TeXSync.
 //   generate <carpeta> [--pages N]   crea el corpus reproducible (features, controls, sections, equations y long-N)
 //   check <archivo|carpeta>... [--out informe.md] [--no-schema]
-//                                    abre, guarda y compara cada .docx e imprime un informe
+//                                    abre, guarda y compara cada .docx y .pptx e imprime un informe
 //   latex <archivo|carpeta>... [--out carpeta] [--compile lualatex]
 //                                    exporta cada .docx a LaTeX y, con --compile, comprueba que compile
 //   latex-read <archivo|carpeta>... [--compile lualatex]
@@ -43,7 +43,7 @@ switch (args[0])
         var validate = !args.Contains("--no-schema");
         var files = args.Skip(1).TakeWhile(a => !a.StartsWith("--", StringComparison.Ordinal))
             .SelectMany(path => Directory.Exists(path)
-                ? Directory.EnumerateFiles(path, "*.docx", SearchOption.AllDirectories).Order()
+                ? Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Where(f => Path.GetExtension(f) is ".docx" or ".pptx" or ".potx").Order()
                 : (IEnumerable<string>)[path])
             .ToList();
         var reports = files.Select(f => FidelityCheck.Run(Path.GetFileName(f), File.ReadAllBytes(f), validate)).ToList();

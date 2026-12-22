@@ -52,6 +52,7 @@ internal static class DiagramDrawing
                 X = DrawingReader.Emu(transform?.Element(A + "off"), "x") ?? default,
                 Y = DrawingReader.Emu(transform?.Element(A + "off"), "y") ?? default,
                 TextAnchor = blocks.IsEmpty ? shape.TextAnchor : ShapeTextAnchor.Center,
+                TextAngle = ((Measures.Integer((string?)sp.Element(Dsp + "txXfrm")?.Attribute("rot")) ?? 0) / 60_000.0) % 360,
                 TextLocked = true,
             });
         }

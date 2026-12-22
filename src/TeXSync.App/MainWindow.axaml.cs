@@ -45,6 +45,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         NewButton.Click += (_, _) => New();
+        NewPresentationButton.Click += (_, _) => NewPresentation();
         OpenButton.Click += OnOpen;
         SaveButton.Click += async (_, _) => await SaveAsync();
         SaveAsButton.Click += async (_, _) => await SaveAsAsync();
@@ -97,6 +98,7 @@ public sealed partial class MainWindow : Window
         }
 
         BuildLayoutMenus();
+        BuildSlideControls();
         BuildFontControls();
         BuildSymbolControls();
         BuildPdfControls();
@@ -221,6 +223,7 @@ public sealed partial class MainWindow : Window
             SyncHeaderFooterControls();
             SyncRevisionControls();
             SyncCitationControls();
+            SyncSlideControls();
             if (Pages.CurrentFormat is not { } format || Pages.CurrentParagraphStyle is not { } style)
             {
                 return;
@@ -313,7 +316,8 @@ public sealed partial class MainWindow : Window
     {
         if (Pages.Document is { } document)
         {
-            FillStyleGallery(document.Styles);
+            AllowOnlyInFlow();
+        FillStyleGallery(document.Styles);
             SyncRibbon();
         }
     }
@@ -412,15 +416,11 @@ public sealed partial class MainWindow : Window
         var region = System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName;
         var language = System.Globalization.CultureInfo.CurrentCulture.Name is { Length: > 0 } name ? name : "es-ES";
         var document = DocxFile.New(PageSetup.ForRegion(region), language);
-        var title = $"Documento{++_newDocuments}";
-        if (Pages.Document is null)
-        {
-            Show(document, null, title);
-            return;
-        }
-
-        OpenWindow().Show(document, null, title);
+        ShowNew(document, $"Documento{++_newDocuments}");
     }
+
+    /// <summary>Muestra un documento nuevo en esta ventana si está vacía o, si no, en otra.</summary>
+    private void ShowNew(Document document, string title) => (Pages.Document is null ? this : OpenWindow()).Show(document, null, title);
 
     /// <summary>Otra ventana un poco desplazada, para que se vea encima de esta.</summary>
     private MainWindow OpenWindow()
@@ -513,7 +513,7 @@ public sealed partial class MainWindow : Window
             return false;
         }
 
-        var format = DocumentFile.FormatOf(_name);
+        var format = DocumentFile.FormatOf(_name, document);
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Guardar como",
@@ -576,7 +576,9 @@ public sealed partial class MainWindow : Window
     }
 
     private void CountWords() => _words = Pages.Document?.Blocks.Sum(b =>
-        b.PlainText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length) ?? 0;
+        Words(b.PlainText) + (b is Paragraph paragraph && Pages.HasSlides ? paragraph.Inlines.Select(Slides.AsShape).OfType<Shape>().SelectMany(s => s.Leaves()).SelectMany(s => s.Blocks).Sum(t => Words(t.PlainText)) : 0)) ?? 0;
+
+    private static int Words(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
     private void MarkSaved(Document document, ImmutableArray<string> warnings)
     {
@@ -642,7 +644,7 @@ public sealed partial class MainWindow : Window
     {
         var edited = Edited;
         Title = $"{(edited ? "• " : string.Empty)}{_name} - TeXSync";
-        Status.Text = $"Página {Math.Max(Pages.CaretPage, 1)} de {Pages.PageCount}   ·   {_words} palabras{(edited ? "   ·   cambios sin guardar" : string.Empty)}";
+        Status.Text = $"{(Pages.HasSlides ? "Diapositiva" : "Página")} {Math.Max(Pages.CaretPage, 1)} de {Pages.PageCount}   ·   {_words} palabras{(edited ? "   ·   cambios sin guardar" : string.Empty)}";
     }
 
     /// <summary>Orden mínima para los atajos de teclado de la ventana.</summary>

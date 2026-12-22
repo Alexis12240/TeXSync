@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Avalonia.Platform.Storage;
 using TeXSync.Formats.Docx;
 using TeXSync.Formats.Latex;
+using TeXSync.Formats.Pptx;
 using TeXSync.Model;
 using TeXSync.Rendering;
 
@@ -15,67 +16,86 @@ internal static class DocumentFile
 {
     public const string Latex = ".tex";
     public const string Word = ".docx";
+    public const string PowerPoint = ".pptx";
+
+    /// <summary>Extensiones de los formatos que se guardan.</summary>
+    public static IReadOnlyList<string> Extensions { get; } = [Word, Latex, PowerPoint];
 
     private static readonly FilePickerFileType WordFiles = new("Documento de Word") { Patterns = ["*.docx"] };
     private static readonly FilePickerFileType LatexFiles = new("Documento de LaTeX") { Patterns = ["*.tex"] };
+    private static readonly FilePickerFileType PowerPointFiles = new("Presentación de PowerPoint") { Patterns = ["*.pptx"] };
 
     public static IReadOnlyList<FilePickerFileType> OpenTypes { get; } =
-        [new FilePickerFileType("Documentos (Word y LaTeX)") { Patterns = ["*.docx", "*.tex"] }, WordFiles, LatexFiles];
+        [new FilePickerFileType("Documentos (Word, PowerPoint y LaTeX)") { Patterns = ["*.docx", "*.pptx", "*.tex"] }, WordFiles, PowerPointFiles, LatexFiles];
 
-    /// <summary>Extensión del formato de un archivo; la de Word si aún no tiene nombre o no es de los que se conocen.</summary>
-    public static string FormatOf(string name) => Path.GetExtension(name).Equals(Latex, StringComparison.OrdinalIgnoreCase) ? Latex : Word;
+    /// <summary>
+    /// Extensión del formato de un archivo. Si aún no tiene nombre o no es de los que se conocen, la de su
+    /// <paramref name="document"/>: PowerPoint si tiene diapositivas y, si no, Word.
+    /// </summary>
+    public static string FormatOf(string name, Document? document = null) =>
+        Extensions.FirstOrDefault(e => Path.GetExtension(name).Equals(e, StringComparison.OrdinalIgnoreCase)) ?? (document?.ArePlaced() == true ? PowerPoint : Word);
 
     /// <summary>Formatos para guardar, con el del documento primero.</summary>
-    public static IReadOnlyList<FilePickerFileType> SaveTypes(string format) => format == Latex ? [LatexFiles, WordFiles] : [WordFiles, LatexFiles];
+    public static IReadOnlyList<FilePickerFileType> SaveTypes(string format) => format switch
+    {
+        PowerPoint => [PowerPointFiles],
+        Latex => [LatexFiles, WordFiles],
+        _ => [WordFiles, LatexFiles],
+    };
 
-    public static Document Load(string path) => FormatOf(path) == Latex ? LatexFile.Load(path) : DocxFile.Load(path);
+    public static Document Load(string path) => FormatOf(path) switch
+    {
+        Latex => LatexFile.Load(path),
+        PowerPoint => PptxFile.Load(path),
+        _ => DocxFile.Load(path),
+    };
 
     public static Document Load(Stream stream, string name)
     {
-        if (FormatOf(name) != Latex)
-        {
-            return DocxFile.Load(stream);
-        }
-
         using var buffer = new MemoryStream();
         stream.CopyTo(buffer);
-        return LatexFile.Load(buffer.ToArray());
+        return Load(buffer.ToArray(), name, null);
     }
 
     /// <summary>Abre una copia guardada en otra carpeta (la de recuperación); un .tex busca sus figuras en <paramref name="directory"/>.</summary>
-    public static Document Load(byte[] content, string name, string? directory)
+    public static Document Load(byte[] content, string name, string? directory) => FormatOf(name) switch
     {
-        if (FormatOf(name) != Latex)
-        {
-            return DocxFile.Load(new MemoryStream(content));
-        }
-
-        return LatexFile.Load(content, directory, name);
-    }
+        Latex => LatexFile.Load(content, directory, name),
+        PowerPoint => PptxFile.Load(new MemoryStream(content)),
+        _ => DocxFile.Load(new MemoryStream(content)),
+    };
 
     /// <summary>Guarda en el formato de la extensión. Devuelve avisos de lo que no tiene equivalente en él.</summary>
     public static ImmutableArray<string> Save(Document document, string path)
     {
-        if (FormatOf(path) == Latex)
+        switch (FormatOf(path))
         {
-            return LatexFile.Save(document, path);
+            case Latex:
+                return LatexFile.Save(document, path);
+            case PowerPoint:
+                PptxFile.Save(ForOffice(document), path);
+                return [];
+            default:
+                DocxFile.Save(ForOffice(document), path);
+                return [];
         }
-
-        DocxFile.Save(ForWord(document), path);
-        return [];
     }
 
     public static ImmutableArray<string> Save(Document document, Stream stream, string name)
     {
-        if (FormatOf(name) == Latex)
+        switch (FormatOf(name))
         {
-            return LatexFile.Save(document, stream);
+            case Latex:
+                return LatexFile.Save(document, stream);
+            case PowerPoint:
+                PptxFile.Save(ForOffice(document), stream);
+                return [];
+            default:
+                DocxFile.Save(ForOffice(document), stream);
+                return [];
         }
-
-        DocxFile.Save(ForWord(document), stream);
-        return [];
     }
 
-    /// <summary>Word no entiende las figuras en PDF de LaTeX: lleva su copia en PNG.</summary>
-    private static Document ForWord(Document document) => Pictures.WithPixels(document);
+    /// <summary>Office no entiende las figuras en PDF de LaTeX: lleva su copia en PNG.</summary>
+    private static Document ForOffice(Document document) => Pictures.WithPixels(document);
 }

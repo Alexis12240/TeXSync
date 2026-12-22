@@ -51,6 +51,9 @@ public sealed record Document(ImmutableArray<Block> Blocks, object? Source = nul
     /// <summary>Estilos ya resueltos (herencia incluida). Solo lectura: sirven para mostrar el documento.</summary>
     public StyleSheet Styles { get; init; } = StyleSheet.Empty;
 
+    /// <summary>Maquetas para las diapositivas nuevas; vacío si no es una presentación con objetos en posición fija.</summary>
+    public ImmutableArray<SlideLayout> SlideLayouts { get; init; } = [];
+
     /// <summary>Recursos binarios (imágenes) a los que apuntan los nodos por identificador.</summary>
     public ResourceSet Resources { get; init; } = ResourceSet.Empty;
 
