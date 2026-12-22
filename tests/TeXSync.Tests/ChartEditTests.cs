@@ -121,6 +121,23 @@ public sealed class ChartEditTests
     }
 
     [Fact]
+    public void A_series_added_to_an_xy_chart_from_a_file_keeps_its_points_without_a_line()
+    {
+        var loaded = Load(WithChart(Chart.Sample(ChartKind.Scatter)));
+        var editor = new DocumentEditor(loaded);
+        var chart = OnlyChart(loaded);
+        Select(editor);
+        editor.SetChart(chart.WithData(["A", "B", "C", "D"], [("1", ["1", "2", "3", "4"]), ("2", ["2", "3", "4", "5"])]));
+        var saved = Save(editor.Whole);
+        Assert.Empty(PackageErrors(saved));
+        var part = Encoding.UTF8.GetString(Entries(saved).Single(e => e.Key.StartsWith("word/charts/chart", StringComparison.Ordinal)).Value);
+        var added = System.Text.RegularExpressions.Regex.Matches(part, "<c:ser>.*?</c:ser>", System.Text.RegularExpressions.RegexOptions.Singleline)[3].Value;
+        Assert.Contains("<a:noFill", added, StringComparison.Ordinal);
+        Assert.DoesNotContain("srgbClr", added, StringComparison.Ordinal);
+        Assert.DoesNotContain("schemeClr", added, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Changing_the_kind_of_a_chart_from_a_file_redraws_it_as_the_new_kind()
     {
         var loaded = Load(WithChart(Chart.Sample(ChartKind.Column)));

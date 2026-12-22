@@ -1296,7 +1296,15 @@ internal sealed class PageLayout
             var (ix, iy) = shape.Geometry == ShapeGeometry.Ellipse && shape.Paths.IsEmpty ? (frame.Width * 0.1464, frame.Height * 0.1464) : (0, 0);
             var padding = new Thickness(Units.Dip(shape.PaddingLeft) + ix, Units.Dip(shape.PaddingTop) + iy, Units.Dip(shape.PaddingRight) + ix, Units.Dip(shape.PaddingBottom) + iy);
             var blocks = shape.TextColor is { } color ? Colored(shape.Blocks, color) : shape.Blocks;
-            var (text, height) = Compose(blocks, Math.Max(frame.Width - padding.Left - padding.Right, 1), [inline, child]);
+            var width = Math.Max(frame.Width - padding.Left - padding.Right, 1);
+            if (shape.Warp != TextWarp.None)
+            {
+                // El texto curvado de Word no se parte en líneas: la curva lo encoge o lo estira entero.
+                var (wide, _) = Compose(blocks, 100_000, [inline, child]);
+                width = Math.Max(width, wide.OfType<TextPrimitive>().Select(t => t.Line.WidthIncludingTrailingWhitespace + 1).DefaultIfEmpty(0).Max());
+            }
+
+            var (text, height) = Compose(blocks, width, [inline, child]);
             var room = frame.Height - padding.Top - padding.Bottom;
             var top = shape.TextAnchor switch
             {

@@ -304,17 +304,12 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
         }
         else
         {
-            foreach (var item in Items)
+            foreach (var item in Items.Where(i => i is not TextPrimitive))
             {
-                if (item is TextPrimitive line)
-                {
-                    DrawWarped(context, line);
-                }
-                else
-                {
-                    item.Draw(context);
-                }
+                item.Draw(context);
             }
+
+            DrawWarped(context, [.. Items.OfType<TextPrimitive>()]);
         }
 
         foreach (var contour in contours)
@@ -382,29 +377,64 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
     }
 
     /// <summary>
-    /// Una línea de texto curvada: cada letra se dibuja aparte, subida o bajada y girada según el curvado en su punto de
-    /// la caja, recortando la línea entera a su ancho (así conserva su letra, color y efectos).
+    /// El texto curvado, como lo dibuja Word. En los arcos las letras siguen media elipse de la caja con su tamaño (o
+    /// encogidas si no caben); en los demás el texto entero se estira entre las curvas de arriba y de abajo del
+    /// efecto. Cada letra se dibuja aparte con su transformación, recortando la línea a su ancho, para conservar su
+    /// letra, color y efectos.
     /// </summary>
-    private void DrawWarped(DrawingContext context, TextPrimitive line)
+    private void DrawWarped(DrawingContext context, IReadOnlyList<TextPrimitive> lines)
     {
-        var baseline = line.Origin.Y + line.Line.Baseline;
-        var height = line.Line.Height;
-        var first = line.Line.FirstTextSourceIndex;
-        for (var i = first; i < first + line.Line.Length - line.Line.NewLineLength; i++)
+        var glyphs = new List<(TextPrimitive Line, Rect Box)>();
+        foreach (var line in lines)
         {
-            var bounds = line.Line.GetTextBounds(i, 1);
-            if (bounds.Count == 0 || bounds[0].Rectangle is not { Width: > 0 } box)
+            var first = line.Line.FirstTextSourceIndex;
+            for (var i = first; i < first + line.Line.Length - line.Line.NewLineLength; i++)
             {
-                continue;
+                var bounds = line.Line.GetTextBounds(i, 1);
+                if (bounds.Count > 0 && bounds[0].Rectangle is { Width: > 0 } box)
+                {
+                    glyphs.Add((line, new Rect(line.Origin.X + box.X, line.Origin.Y, box.Width, line.Line.Height)));
+                }
+            }
+        }
+
+        if (glyphs.Count == 0)
+        {
+            return;
+        }
+
+        var left = glyphs.Min(g => g.Box.Left);
+        var right = glyphs.Max(g => g.Box.Right);
+        var top = lines.Min(l => l.Origin.Y);
+        var text = new Rect(left, top, Math.Max(right - left, 1), Math.Max(lines.Max(l => l.Origin.Y + l.Line.Height) - top, 1));
+        var arc = Warp is TextWarp.ArchUp or TextWarp.ArchDown ? Arc() : null;
+        var scale = arc is null ? 1 : Math.Min(1, arc[^1].Length / text.Width);
+        var firstBaseline = lines[0].Origin.Y + lines[0].Line.Baseline;
+        foreach (var (line, box) in glyphs)
+        {
+            var center = box.Center.X;
+            var baseline = line.Origin.Y + line.Line.Baseline;
+            Matrix transform;
+            if (arc is not null)
+            {
+                var (point, angle) = Along(arc, (arc[^1].Length / 2) + ((center - text.Center.X) * scale));
+                transform = Matrix.CreateTranslation(-center, -baseline) * Matrix.CreateScale(scale, scale)
+                    * Matrix.CreateTranslation(0, (baseline - firstBaseline) * scale) * Matrix.CreateRotation(angle) * Matrix.CreateTranslation(point.X, point.Y);
+            }
+            else
+            {
+                // Afín en cada letra: ancho del texto al de la caja, alto entre las dos curvas y la pendiente de ambas.
+                var u = (center - text.Left) / text.Width;
+                var (upper, lower, upperSlope, lowerSlope) = Edges(u);
+                var v = (box.Center.Y - text.Top) / text.Height;
+                var stretch = Box.Width / text.Width;
+                var tall = (lower - upper) / text.Height;
+                var shear = (upperSlope + (v * (lowerSlope - upperSlope))) / text.Width;
+                transform = new Matrix(stretch, shear, 0, tall, Box.Left - (text.Left * stretch), upper - (shear * center) - (text.Top * tall));
             }
 
-            var left = line.Origin.X + box.X;
-            var center = left + (box.Width / 2);
-            var (rise, slope) = Bend((center - Box.X) / Math.Max(Box.Width, 1));
-            var angle = Math.Atan(slope * Box.Height / Math.Max(Box.Width, 1));
-            var transform = Matrix.CreateTranslation(-center, -baseline) * Matrix.CreateRotation(angle) * Matrix.CreateTranslation(center, baseline + (rise * Box.Height));
             using (context.PushTransform(transform))
-            using (context.PushClip(new Rect(left - 0.25, line.Origin.Y - height, box.Width + 0.5, height * 3)))
+            using (context.PushClip(new Rect(box.Left - 0.25, box.Top - box.Height, box.Width + 0.5, box.Height * 3)))
             {
                 line.Draw(context);
             }
@@ -412,22 +442,64 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
     }
 
     /// <summary>
-    /// Cuánto sube o baja la línea base (en fracciones del alto de la caja) a una fracción <paramref name="u"/> de su
-    /// ancho, y su pendiente (fracciones del alto por fracción del ancho).
+    /// Media elipse inscrita en la caja, de izquierda a derecha (por arriba en el arco hacia arriba, por abajo en el
+    /// otro), muestreada con la distancia recorrida hasta cada punto.
     /// </summary>
-    private (double Rise, double Slope) Bend(double u)
+    private (Point Point, double Length)[] Arc()
     {
-        u = Math.Clamp(u, 0, 1);
-        const double Depth = 0.35;
-        return Warp switch
+        const int Steps = 256;
+        var points = new (Point Point, double Length)[Steps + 1];
+        var (cx, cy, rx, ry) = (Box.Center.X, Box.Center.Y, Box.Width / 2, Box.Height / 2);
+        var up = Warp == TextWarp.ArchUp;
+        for (var i = 0; i <= Steps; i++)
         {
-            TextWarp.ArchUp => ((-Depth * 4 * u * (1 - u)) + (Depth / 2), -Depth * 4 * (1 - (2 * u))),
-            TextWarp.ArchDown => ((Depth * 4 * u * (1 - u)) - (Depth / 2), Depth * 4 * (1 - (2 * u))),
-            TextWarp.Wave => (Depth / 2 * Math.Sin(2 * Math.PI * u), Depth * Math.PI * Math.Cos(2 * Math.PI * u)),
-            TextWarp.SlantUp => (Depth * (0.5 - u), -Depth),
-            TextWarp.SlantDown => (Depth * (u - 0.5), Depth),
-            _ => (0, 0),
-        };
+            var theta = Math.PI + ((up ? 1 : -1) * Math.PI * i / Steps);
+            var point = new Point(cx + (rx * Math.Cos(theta)), cy + (ry * Math.Sin(theta)));
+            points[i] = (point, i == 0 ? 0 : points[i - 1].Length + Point.Distance(points[i - 1].Point, point));
+        }
+
+        return points;
+    }
+
+    /// <summary>Punto del arco a <paramref name="distance"/> de su comienzo y el ángulo de su tangente (fuera de él, se prolonga).</summary>
+    private static (Point Point, double Angle) Along((Point Point, double Length)[] arc, double distance)
+    {
+        var i = 1;
+        while (i < arc.Length - 1 && arc[i].Length < distance)
+        {
+            i++;
+        }
+
+        var (from, to) = (arc[i - 1], arc[i]);
+        var step = Math.Max(to.Length - from.Length, 1e-9);
+        var direction = (to.Point - from.Point) / step;
+        return (from.Point + (direction * (distance - from.Length)), Math.Atan2(direction.Y, direction.X));
+    }
+
+    /// <summary>
+    /// Las curvas de arriba y de abajo del efecto a una fracción <paramref name="u"/> del ancho, y sus pendientes (en
+    /// unidades de alto por fracción del ancho), como las formas de texto de Word (<c>textWave1</c>, <c>textSlantUp</c>,
+    /// <c>textSlantDown</c>, con sus ajustes por defecto).
+    /// </summary>
+    private (double Upper, double Lower, double UpperSlope, double LowerSlope) Edges(double u)
+    {
+        var (y, h) = (Box.Top, Box.Height);
+        switch (Warp)
+        {
+            case TextWarp.Wave:
+                var amplitude = 0.125 * h;
+                var wave = amplitude * (1 - Math.Sin(2 * Math.PI * u));
+                var slope = -amplitude * 2 * Math.PI * Math.Cos(2 * Math.PI * u);
+                return (y + wave, y + wave + h - (2 * amplitude), slope, slope);
+            case TextWarp.SlantUp:
+                var rise = 0.55556 * h;
+                return (y + (rise * (1 - u)), y + h - (rise * u), -rise, -rise);
+            case TextWarp.SlantDown:
+                var fall = 0.55556 * h;
+                return (y + (fall * u), y + h - (fall * (1 - u)), fall, fall);
+            default:
+                return (y, y + h, 0, 0);
+        }
     }
 
     /// <summary>Punto de la caja a partir de fracciones de su ancho y alto, con los volteos aplicados.</summary>

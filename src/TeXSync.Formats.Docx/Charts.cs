@@ -218,9 +218,20 @@ internal static class Charts
             }
             else
             {
-                // Una serie nueva toma el formato de la última, sin su color, con otro índice.
+                // Una serie nueva toma el formato de la última (grosor, línea sin relleno de los XY...), sin sus colores,
+                // que Word le asigna por su índice; con otro índice.
                 series = new XElement(last);
-                series.Element(C + "spPr")?.Remove();
+                foreach (var shape in series.Elements(C + "spPr").Concat(series.Elements(C + "marker").Elements(C + "spPr")).ToList())
+                {
+                    shape.Elements().Concat(shape.Elements(A + "ln").Elements())
+                        .Where(e => e.Name == A + "solidFill" || e.Name == A + "gradFill" || e.Name == A + "pattFill")
+                        .Remove();
+                    if (!shape.HasElements)
+                    {
+                        shape.Remove();
+                    }
+                }
+
                 series.Elements(C + "dPt").Remove();
                 series.Element(C + "idx")?.SetAttributeValue("val", next.ToString(CultureInfo.InvariantCulture));
                 series.Element(C + "order")?.SetAttributeValue("val", next.ToString(CultureInfo.InvariantCulture));
