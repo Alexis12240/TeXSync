@@ -18,9 +18,10 @@ internal sealed partial class LatexReader
     /// <summary>
     /// Lee un párrafo desde <paramref name="at"/>. Con <paramref name="single"/> todo hasta <paramref name="end"/> es un solo
     /// párrafo (el argumento de un título); si no, acaba en la línea en blanco o en la siguiente construcción de bloque.
-    /// Con <paramref name="label"/> empieza por la etiqueta de un <c>\item[…]</c>.
+    /// Con <paramref name="label"/> empieza por la etiqueta de un <c>\item[…]</c>, y con <paramref name="page"/>
+    /// atiende a las órdenes de página que lleve dentro.
     /// </summary>
-    private InlineContent ReadInlines(int at, int end, RunFormat ambient, bool single, bool label = false)
+    private InlineContent ReadInlines(int at, int end, RunFormat ambient, bool single, bool label = false, bool page = false)
     {
         var items = new List<SourceInline>();
         var open = new Stack<(Scope Scope, bool Braces)>();
@@ -296,6 +297,25 @@ internal sealed partial class LatexReader
             {
                 var argument = next;
                 _labels.Add(new PendingLabel(LatexLexer.Arguments(_s, ref argument, end, "om")[1] is { } key ? _s[key].Trim() : string.Empty, Here: false));
+            }
+
+            if (page)
+            {
+                var isPage = PageCommand(name, ref next, end);
+                var stretch = isPage ? null : StretchOf(name, ref next, end);
+                if (isPage || stretch is not null)
+                {
+                    _stretch = stretch ?? _stretch;
+                    if (isPage)
+                    {
+                        _pendingCommands.Add(at..next);
+                    }
+
+                    next = Math.Max(next, AfterCommand(next, end));
+                    Keep(new PreservedInline(name, string.Empty), at, next);
+                    at = next;
+                    continue;
+                }
             }
 
             var node = Command(name, at, ref next, end);
@@ -853,7 +873,8 @@ internal sealed partial class LatexReader
             "pc" => 12,
             "em" => _fontSize,
             "ex" => _fontSize * 0.43,
-            "\\textwidth" or "\\linewidth" or "\\columnwidth" or "\\hsize" => _textWidth,
+            "\\textwidth" => _textWidth,
+            "\\linewidth" or "\\columnwidth" or "\\hsize" => LineWidth,
             "\\textheight" => _textHeight,
             _ => null,
         };

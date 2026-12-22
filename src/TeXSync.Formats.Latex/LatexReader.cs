@@ -42,6 +42,9 @@ internal sealed partial class LatexReader
 
         public ParagraphAlignment? Alignment { get; set; }
 
+        /// <summary>Interlineado, en veces el sencillo.</summary>
+        public required double Stretch { get; set; }
+
         public ParagraphFormat Indent { get; init; } = ParagraphFormat.None;
 
         /// <summary>Lo último numerado al abrirlo, que vuelve a serlo al cerrarlo.</summary>
@@ -95,15 +98,19 @@ internal sealed partial class LatexReader
         ReadLocalPackages(); // Primero: lo que define el documento manda.
         ReadDefinitions();
         ReadPreamble(start);
+        ReadPageStyles(start);
         FindBibliography(name);
 
         _source.Body = new Story { Start = start, End = end };
-        ReadStory(_source.Body, new Frame { Name = string.Empty, Scope = null });
+        ReadStory(_source.Body, new Frame { Name = string.Empty, Scope = null, Stretch = _normalStretch });
+        var last = FinishSections();
 
         var document = new Document([.. _source.Body.Blocks.Select(b => (Block)b.Node)], _source)
         {
-            Page = _page,
-            Headers = _source.IsFragment ? HeaderSet.Empty : ReadHeaders(start),
+            Page = last.Page,
+            Headers = last.Headers,
+            LastSectionStart = last.Start,
+            EvenAndOddHeaders = EvenAndOdd,
             Styles = Styles(),
             Resources = _resources,
             Works = _works,
@@ -139,6 +146,7 @@ internal sealed partial class LatexReader
         root.Alignment ??= alignment;
         frames.Push(root);
         var extras = new List<Range>();
+        var inBody = ReferenceEquals(story, _source.Body);
         var pageBreak = false;
         var noIndent = false;
         var pendingItem = false;
@@ -159,6 +167,18 @@ internal sealed partial class LatexReader
 
         void Add(Block node, int from, int to, Scope? scope, RunFormat ambient = default, List<SourceInline>? inlines = null, SourceTable? table = null, Range? remote = null, bool generated = false, bool numbered = false)
         {
+            if (inBody)
+            {
+                if (BeginBlock(story, isTitle: remote is not null))
+                {
+                    (pageBreak, _break) = (false, null);
+                    node = node is Paragraph { Format.PageBreakBefore: true } starting ? starting with { Format = starting.Format with { PageBreakBefore = null } } : node;
+                }
+
+                _break = generated ? _break : null;
+                _pendingCommands.Clear();
+            }
+
             var block = new SourceBlock
             {
                 Story = story,
@@ -202,8 +222,11 @@ internal sealed partial class LatexReader
                 format = format with { FirstLineIndent = 0 };
             }
 
-            return paragraph with { Alignment = aligned, Format = format, List = item };
+            return paragraph with { Alignment = aligned, Format = Stretched(format, frame), List = item };
         }
+
+        ParagraphFormat Stretched(ParagraphFormat format, Frame frame) =>
+            Math.Abs(frame.Stretch - _normalStretch) > 0.001 ? format with { LineSpacing = SingleSpacing * frame.Stretch } : format;
 
         void Empty()
         {
@@ -240,7 +263,7 @@ internal sealed partial class LatexReader
                 {
                     List = starred ? null : name == "part" ? new ListItem(PartList, 0) : level <= _numberedLevels ? new ListItem(_headingList, level - 1) : null,
                     Unlisted = starred,
-                    Format = pageBreak ? new ParagraphFormat { PageBreakBefore = true } : ParagraphFormat.None,
+                    Format = Stretched(pageBreak ? new ParagraphFormat { PageBreakBefore = true } : ParagraphFormat.None, frame),
                 };
             }
 
@@ -252,7 +275,9 @@ internal sealed partial class LatexReader
         void Read(bool label)
         {
             var frame = frames.Peek();
-            var text = ReadInlines(at, end, frame.Format, single: false, label);
+            _stretch = null;
+            var text = ReadInlines(at, end, frame.Format, single: false, label, inBody);
+            frame.Stretch = _stretch ?? frame.Stretch;
             if (text.Inlines.Count > 0)
             {
                 var paragraph = new Paragraph(null, [.. text.Inlines.Select(i => (Inline)i.Node)]);
@@ -301,6 +326,7 @@ internal sealed partial class LatexReader
                     Format = frame.Format,
                     Alignment = frame.Alignment,
                     Indent = frame.Indent,
+                    Stretch = frame.Stretch,
                 });
                 at++;
                 continue;
@@ -309,6 +335,23 @@ internal sealed partial class LatexReader
             if (c == '\\')
             {
                 var name = LatexLexer.Command(_s, at, end, out var next);
+                if (inBody && PageOrder(name, ref next, end, frame))
+                {
+                    pageBreak |= _break is not null;
+                    _pendingCommands.Add(at..next);
+                    extras.Add(at..next);
+                    at = next;
+                    continue;
+                }
+
+                if (StretchOf(name, ref next, end) is { } stretch)
+                {
+                    frame.Stretch = stretch;
+                    extras.Add(at..next);
+                    at = next;
+                    continue;
+                }
+
                 switch (name)
                 {
                     case "begin":
@@ -449,7 +492,15 @@ internal sealed partial class LatexReader
                         continue;
 
                     case "maketitle":
+                        _firstStyle ??= _titlePages ? NoStyle : _class == "article" && _pageStyle.Name != "plain" ? StyleNamed("plain") : null;
                         AddTitle(at, next);
+                        if (_titlePages && inBody)
+                        {
+                            // La portada va sola y, a una cara, el texto vuelve a empezar en la página 1.
+                            (pageBreak, _break) = (true, SectionStart.NextPage);
+                            _numbering = _twoSided ? _numbering : _numbering with { Start = 1 };
+                        }
+
                         at = next;
                         noIndent = true;
                         continue;
@@ -489,10 +540,6 @@ internal sealed partial class LatexReader
                     case "par" or "endgraf" or "\\" or "newline":
                         at = next;
                         continue;
-
-                    case "newpage" or "clearpage" or "cleardoublepage" or "pagebreak":
-                        pageBreak = _depth == 0;
-                        break;
 
                     case "centering":
                         frame.Alignment = ParagraphAlignment.Center;
@@ -712,6 +759,7 @@ internal sealed partial class LatexReader
 
     private Frame OpenEnvironment(string name, int at, int next, Frame outer, Theorem? theorem)
     {
+        var argument = at + "\\begin{}".Length + name.Length;
         ParagraphAlignment? own = name switch
         {
             "center" => ParagraphAlignment.Center,
@@ -740,6 +788,7 @@ internal sealed partial class LatexReader
             Format = format,
             Alignment = own ?? outer.Alignment,
             Indent = indent,
+            Stretch = LatexCommands.Floats.Contains(name) ? _lineSpread : StretchOf(name, ref argument, next) ?? outer.Stretch,
             Numbered = _numbered,
         };
     }
@@ -803,6 +852,7 @@ internal sealed partial class LatexReader
             Format = outer.Format,
             Alignment = outer.Alignment,
             Indent = ParagraphFormat.None with { LeftIndent = left },
+            Stretch = outer.Stretch,
             Numbered = _numbered,
         };
     }

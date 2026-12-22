@@ -71,7 +71,7 @@ internal sealed partial class LatexReader
         other._source.HeadingCommands = _source.HeadingCommands;
         other.ReadDefinitions();
         other._source.Body = new Story { Start = 0, End = tex.Length };
-        other.ReadStory(other._source.Body, new Frame { Name = string.Empty, Scope = null });
+        other.ReadStory(other._source.Body, new Frame { Name = string.Empty, Scope = null, Stretch = 1 });
         _references.UnionWith(other._references);
         foreach (var (id, list) in other._lists)
         {

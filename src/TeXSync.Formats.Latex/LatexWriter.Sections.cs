@@ -67,7 +67,13 @@ internal sealed partial class LatexWriter
     /// <summary>Hay algún encabezado o pie que depende de si la página es par.</summary>
     private bool TwoSided => _document.EvenAndOddHeaders;
 
-    private bool InColumns => Source is null && _page.Columns is not null;
+    private bool InColumns => _page.Columns is not null;
+
+    /// <summary>Se escriben todas las secciones: siempre, salvo en un <c>.tex</c> abierto que conserva las suyas.</summary>
+    public bool WritesSections { get; init; } = true;
+
+    /// <summary>Un solo estilo para todo el documento va sin nombre, como se escribe a mano.</summary>
+    private bool HasSingleStyle => !(Source is not null && WritesSections) && Sections[0].Style != EmptyStyle && Sections.All(s => s.Style == Sections[0].Style);
 
     private ImmutableArray<SectionPlan> Sections => _sections.IsDefault ? _sections = PlanSections() : _sections;
 
@@ -78,7 +84,7 @@ internal sealed partial class LatexWriter
     }
 
     /// <summary>El párrafo que cierra cada sección, con su número.</summary>
-    private int? SectionEndingAt(Block block)
+    public int? SectionEndingAt(Block block)
     {
         _sectionEnds ??= _document.Blocks.OfType<Paragraph>().Where(p => p.Section is not null).Select((p, i) => ((Block)p, i))
             .ToDictionary(p => p.Item1, p => p.i, (IEqualityComparer<Block>)ReferenceEqualityComparer.Instance);
@@ -95,6 +101,10 @@ internal sealed partial class LatexWriter
             shown = headers.Inherit(shown);
             plans.Add(new SectionPlan(page ?? PageSetup.Default, shown, start));
         }
+
+        // Lo que no cambió de un .tex sigue con el estilo que ya tenía.
+        string? Known(HeaderFooter? header, HeaderFooter? footer, HeaderFooter? evenHeader = null, HeaderFooter? evenFooter = null) =>
+            WritesSections && Source?.PageStyles.GetValueOrDefault((header, footer, evenHeader, evenFooter)) is { } name && name != "fancy" ? name : null;
 
         // Cada estilo se escribe una vez aunque lo usen varias secciones.
         var names = new Dictionary<string, string>(StringComparer.Ordinal) { [string.Empty] = EmptyStyle };
@@ -120,14 +130,17 @@ internal sealed partial class LatexWriter
                 : StyleOf((headers.Header, "fancyhead", string.Empty), (headers.Footer, "fancyfoot", string.Empty));
             plans[i] = plans[i] with
             {
-                Style = Name(usual, "seccion" + number),
-                FirstStyle = headers.TitlePage ? Name(StyleOf((headers.FirstHeader, "fancyhead", string.Empty), (headers.FirstFooter, "fancyfoot", string.Empty)), "primera" + number) : null,
+                Style = Known(headers.Header, headers.Footer, headers.EvenHeader, headers.EvenFooter) ?? Name(usual, "seccion" + number),
+                FirstStyle = headers.TitlePage ? Known(headers.FirstHeader, headers.FirstFooter) ?? Name(StyleOf((headers.FirstHeader, "fancyhead", string.Empty), (headers.FirstFooter, "fancyfoot", string.Empty)), "primera" + number) : null,
             };
         }
 
         Enter(current, plans[Math.Min(current, plans.Count - 1)].Page);
         return [.. plans];
     }
+
+    /// <summary>Empieza una sección que ya está escrita en el <c>.tex</c>.</summary>
+    public void EnterSection(int section) => Enter(section, Sections[section].Page);
 
     private void Enter(int section, PageSetup page)
     {
@@ -147,12 +160,17 @@ internal sealed partial class LatexWriter
         var sections = Sections;
         if (_pageStyles.Count == 0)
         {
-            return "\\pagestyle{empty}\n";
+            return "\\pagestyle{" + sections[0].Style + "}\n";
         }
 
         // Se carga después del cuerpo: el preámbulo ya está escrito, así que se añade el paquete aquí.
         var tex = new StringBuilder("\\usepackage{fancyhdr}\n");
-        var single = sections.All(s => s.Style == sections[0].Style) && sections[0].Style != EmptyStyle;
+        if (TwoSided && Source is { Original.EvenAndOddHeaders: false })
+        {
+            tex.Append("\\makeatletter\\@twosidetrue\\makeatother\n"); // Lo que en un documento nuevo es la opción twoside.
+        }
+
+        var single = HasSingleStyle;
         if (single)
         {
             // Uno para todo el documento: sin nombre, como se escribe a mano.
@@ -256,7 +274,7 @@ internal sealed partial class LatexWriter
 
     // ---------------------------------------------------------------- Página
 
-    public string Geometry() => Geometry(Sections[Source is null ? 0 : ^1], paper: true);
+    public string Geometry() => Geometry(Sections[0], paper: true);
 
     private string Geometry(SectionPlan section, bool paper)
     {
@@ -303,7 +321,7 @@ internal sealed partial class LatexWriter
             options.Add("footskip=" + Number(footSkip) + "pt");
         }
 
-        if (TwoSided && Source is null)
+        if (TwoSided)
         {
             options.Add("asymmetric"); // Los márgenes no se intercambian en las páginas pares.
         }
@@ -396,7 +414,7 @@ internal sealed partial class LatexWriter
     // ---------------------------------------------------------------- Paso de una sección a otra
 
     /// <summary>Cómo empieza el cuerpo: la numeración, la primera página y las columnas de la primera sección.</summary>
-    private string OpenDocument()
+    public string OpenDocument()
     {
         var first = Sections[0];
         Enter(0, first.Page);
@@ -409,17 +427,12 @@ internal sealed partial class LatexWriter
             + (first.FirstStyle is { } style ? "\\thispagestyle{" + style + "}\n" : string.Empty) + OpenColumns(0);
     }
 
-    private string CloseDocument() => SectionMark("end") + CloseColumns(Sections.Length - 1);
+    public string CloseDocument() => SectionMark("end") + CloseColumns(Sections.Length - 1);
 
     /// <summary>Lo que va entre la sección <paramref name="index"/> y la siguiente.</summary>
-    private string NextSection(int index)
+    public string NextSection(int index)
     {
         var (before, next) = (Sections[index], Sections[index + 1]);
-        if (Source is not null)
-        {
-            return next.Start switch { SectionStart.Continuous => string.Empty, SectionStart.NextPage => "\\clearpage\n\n", _ => "\\cleardoublepage\n\n" };
-        }
-
         var continuous = next.Start == SectionStart.Continuous;
         var tex = new StringBuilder(SectionMark("end")).Append(CloseColumns(index));
         var start = next.Page.Numbering.Start;
@@ -474,7 +487,7 @@ internal sealed partial class LatexWriter
         if (next.Style != before.Style || (moved && next.Style != EmptyStyle))
         {
             // Tras cambiar los márgenes se repite: así toma el ancho nuevo. Con un solo estilo, es «fancy».
-            tex.Append("\\pagestyle{").Append(Sections.All(s => s.Style == next.Style) ? "fancy" : next.Style).Append("}\n");
+            tex.Append("\\pagestyle{").Append(HasSingleStyle ? "fancy" : next.Style).Append("}\n");
         }
 
         if (next.FirstStyle is { } first)

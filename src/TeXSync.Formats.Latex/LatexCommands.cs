@@ -32,7 +32,7 @@ internal static class LatexCommands
         ["textonehalf"] = "½", ["textonequarter"] = "¼", ["textthreequarters"] = "¾", ["textperthousand"] = "‰", ["textasteriskcentered"] = "*",
         ["textrightarrow"] = "→", ["textleftarrow"] = "←", ["textuparrow"] = "↑", ["textdownarrow"] = "↓",
         ["TeX"] = "TeX", ["LaTeX"] = "LaTeX", ["LaTeXe"] = "LaTeX2ε", ["LuaLaTeX"] = "LuaLaTeX", ["XeLaTeX"] = "XeLaTeX", ["BibTeX"] = "BibTeX", ["pdfLaTeX"] = "pdfLaTeX",
-        ["newline"] = "\n", ["linebreak"] = "\n",
+        ["newline"] = "\n", ["linebreak"] = "\n", ["columnbreak"] = "\v",
         ["leavevmode"] = "", ["relax"] = "", ["unskip"] = "", ["ignorespaces"] = "", ["protect"] = "", ["xspace"] = "", ["sloppy"] = "", ["strut"] = "",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
@@ -62,6 +62,8 @@ internal static class LatexCommands
         ["newcommand"] = "*moom", ["renewcommand"] = "*moom", ["providecommand"] = "*moom", ["DeclareRobustCommand"] = "*moom", ["newenvironment"] = "*moomm", ["renewenvironment"] = "*moomm",
         ["clearpage"] = "", ["cleardoublepage"] = "", ["newpage"] = "", ["pagebreak"] = "o", ["nobibliography"] = "m", ["boldmath"] = "", ["unboldmath"] = "",
         ["fancyhead"] = "om", ["fancyfoot"] = "om", ["fancyhf"] = "om", ["lhead"] = "om", ["chead"] = "om", ["rhead"] = "om", ["lfoot"] = "om", ["cfoot"] = "om", ["rfoot"] = "om",
+        ["newgeometry"] = "m", ["restoregeometry"] = "", ["fancypagestyle"] = "mom", ["setstretch"] = "m", ["AddToHookNext"] = "mm", ["columnsep"] = "d", ["columnseprule"] = "d",
+        ["newpapersize"] = "mm", ["nextpagestyle"] = "mm", ["cleartoevenpage"] = "", ["sectionpage"] = "m", // Las que define TeXSync al exportar.
         ["newblock"] = "", ["penalty"] = "d", ["BibitemOpen"] = "", ["BibitemShut"] = "m",
         ["looseness"] = "d", ["parskip"] = "d", ["parindent"] = "d", ["baselineskip"] = "d", ["tabcolsep"] = "d", ["hbadness"] = "d", ["rowcolors"] = "mmm",
     }.ToFrozenDictionary(StringComparer.Ordinal);
@@ -71,7 +73,8 @@ internal static class LatexCommands
     {
         "par", "endgraf", "item", "bibitem", "end", "maketitle", "caption", "captionof", "newpage", "clearpage", "cleardoublepage", "tableofcontents", "listoffigures", "listoftables", "starttoc",
         "bibliography", "printbibliography", "input", "include", "appendix", "smallskip", "medskip", "bigskip", "vfill", "part", "chapter", "section", "subsection",
-        "subsubsection", "paragraph", "subparagraph", "hrule",
+        "subsubsection", "paragraph", "subparagraph", "hrule", "newgeometry", "restoregeometry", "newpapersize", "nextpagestyle", "cleartoevenpage", "onecolumn", "twocolumn",
+        "frontmatter", "mainmatter", "backmatter",
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>Bloques que LaTeX genera o trae de otro archivo: se conservan y se ve su orden.</summary>

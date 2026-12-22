@@ -332,7 +332,7 @@ internal sealed partial class LatexReader
 
         var story = new Story { Start = Math.Min(at, end), End = end };
         _depth++;
-        ReadStory(story, new Frame { Name = string.Empty, Scope = null, Format = frame.Format, Alignment = alignment });
+        ReadStory(story, new Frame { Name = string.Empty, Scope = null, Format = frame.Format, Alignment = alignment, Stretch = _lineSpread });
         _depth--;
         if (story.Blocks.Count == 0)
         {
@@ -447,7 +447,7 @@ internal sealed partial class LatexReader
             widths[i] = (columns[i].Width ?? Math.Max(12, widths[i])) + (2 * CellPadding);
         }
 
-        var limit = total ?? _textWidth;
+        var limit = total ?? LineWidth;
         var flexible = columns.Count(c => c.Flexible);
         var rest = limit - widths.Where((_, i) => !columns[i].Flexible).Sum();
         if (flexible > 0 && rest > 0)

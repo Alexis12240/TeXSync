@@ -21,6 +21,15 @@ internal sealed class LatexSource
     /// <summary>Ruta del archivo; <c>null</c> si no se abrió desde el disco.</summary>
     public string? Path { get; set; }
 
+    /// <summary>
+    /// Órdenes que forman las secciones (página, encabezados, numeración, columnas): si las secciones cambian, se quitan
+    /// y se escriben las nuevas.
+    /// </summary>
+    public List<Range> SectionCommands { get; } = [];
+
+    /// <summary>El estilo de página del archivo que da cada juego de encabezados y pies: los normales y pares, o los de primera página.</summary>
+    public Dictionary<(HeaderFooter? Header, HeaderFooter? Footer, HeaderFooter? EvenHeader, HeaderFooter? EvenFooter), string> PageStyles { get; } = [];
+
     /// <summary>Archivos que trae con <c>\input</c>, por el número de su marca.</summary>
     public List<LatexInclude> Includes { get; init; } = [];
 

@@ -280,7 +280,7 @@ internal sealed partial class LatexWriter
         {
             for (; written < end; written++)
             {
-                if (!inTable && SectionEndingAt(blocks[written]) is { } section)
+                if (Source is null && !inTable && SectionEndingAt(blocks[written]) is { } section)
                 {
                     Close(0);
                     tex.Append(NextSection(section));

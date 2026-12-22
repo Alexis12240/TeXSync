@@ -30,10 +30,11 @@ internal sealed partial class LatexReader
     private int _numberedLevels = 3;
     private double _parIndent = 15;
     private double _parSkip;
-    private double _textWidth = 345;
-    private double _textHeight = 550;
     private string? _language;
-    private PageSetup _page = PageSetup.Default;
+
+    /// <summary>La clase, y si <c>\maketitle</c> hace una portada aparte.</summary>
+    private string _class = string.Empty;
+    private bool _titlePages;
 
     private (string ContentType, ReadOnlyMemory<byte> Bytes)? FindFigure(string path) => LatexFigures.Find(_source.Directory, _figureFolders, path);
 
@@ -232,52 +233,6 @@ internal sealed partial class LatexReader
 
     private void ReadPreamble(int end)
     {
-        var paper = (Width: 612d, Height: 792d);
-        var margins = new Dictionary<string, double>(StringComparer.Ordinal);
-        var landscape = false;
-
-        void Paper(string option)
-        {
-            paper = option switch
-            {
-                "a4paper" or "a4" => (595.3, 841.9),
-                "letterpaper" or "letter" => (612, 792),
-                "legalpaper" => (612, 1008),
-                "a5paper" => (419.5, 595.3),
-                "b5paper" => (498.9, 708.7),
-                "executivepaper" => (522, 756),
-                _ => paper,
-            };
-            landscape |= option == "landscape";
-        }
-
-        void Geometry(string options)
-        {
-            foreach (var (key, value) in SplitOptions(options))
-            {
-                Paper(key == "paper" ? value : key);
-                if (Measure(value) is { } points && value.Length > 0)
-                {
-                    foreach (var side in key switch
-                    {
-                        "margin" => ["left", "right", "top", "bottom"],
-                        "hmargin" => ["left", "right"],
-                        "vmargin" => ["top", "bottom"],
-                        "lmargin" or "inner" => ["left"],
-                        "rmargin" or "outer" => ["right"],
-                        "tmargin" => ["top"],
-                        "bmargin" => ["bottom"],
-                        "textwidth" => ["width"],
-                        "textheight" => ["height"],
-                        _ => (string[])[key],
-                    })
-                    {
-                        margins[side] = points;
-                    }
-                }
-            }
-        }
-
         for (var at = 0; at < end;)
         {
             if (_s[at] == '%')
@@ -297,14 +252,19 @@ internal sealed partial class LatexReader
             {
                 case "documentclass" or "documentstyle":
                     var declared = LatexLexer.Arguments(_s, ref at, end, "om");
+                    var documentClass = _class = declared[1] is { } c ? _s[c].Trim() : string.Empty;
+                    _twoSided = documentClass is "book" or "memoir" or "scrbook" or "extbook";
+                    _titlePages = documentClass is "book" or "report";
                     foreach (var (option, _) in SplitOptions(declared[0] is { } o ? _s[o] : string.Empty))
                     {
+                        _twoColumn |= option == "twocolumn";
+                        _twoSided = option == "twoside" || (_twoSided && option != "oneside");
+                        _titlePages = option == "titlepage" || (_titlePages && option != "notitlepage");
                         _fontSize = option switch { "10pt" => 10, "11pt" => 11, "12pt" => 12, _ => _fontSize };
-                        Paper(option);
+                        _paper.ApplyPaper(option);
                         _language ??= Language(option);
                     }
 
-                    var documentClass = declared[1] is { } c ? _s[c].Trim() : string.Empty;
                     if (documentClass is "book" or "report" or "memoir" or "scrbook" or "scrreprt" or "extbook" or "extreport")
                     {
                         _source.HeadingCommands = LatexCommands.BookHeadings;
@@ -314,7 +274,7 @@ internal sealed partial class LatexReader
                         _contentsDepth += _s.Contains("{tocdepth}", StringComparison.Ordinal) ? 1 : 0;
                     }
 
-                    (_textWidth, _textHeight) = _fontSize switch { 10 => (345, 550), 11 => (360, 541), _ => (390, 548) };
+                    Turn(PageOf(_paper)); // Lo que mida en \textwidth antes de geometry.
                     break;
 
                 case "usepackage" or "RequirePackage":
@@ -323,12 +283,12 @@ internal sealed partial class LatexReader
                     var packageOptions = package[0] is { } given ? _s[given] : string.Empty;
                     if (names.Contains("geometry"))
                     {
-                        Geometry(packageOptions);
+                        _paper.With(packageOptions, this);
                     }
 
                     if (names.Contains("fullpage"))
                     {
-                        Geometry("margin=1in");
+                        _paper.With("margin=1in", this);
                     }
 
                     if (names.Contains("natbib"))
@@ -340,6 +300,14 @@ internal sealed partial class LatexReader
                     if (names.Contains("parskip"))
                     {
                         (_parIndent, _parSkip) = (0, 6);
+                    }
+
+                    if (names.Contains("setspace"))
+                    {
+                        foreach (var (key, _) in SplitOptions(packageOptions).Where(o => o.Key.EndsWith("spacing", StringComparison.Ordinal)))
+                        {
+                            _normalStretch = Spacing(key);
+                        }
                     }
 
                     if (names.Contains("babel"))
@@ -354,7 +322,7 @@ internal sealed partial class LatexReader
                     break;
 
                 case "geometry":
-                    Geometry(LatexLexer.Arguments(_s, ref at, end, "m")[0] is { } options ? _s[options] : string.Empty);
+                    _paper.With(LatexLexer.Arguments(_s, ref at, end, "m")[0] is { } options ? _s[options] : string.Empty, this);
                     break;
 
                 case "setmainlanguage" or "setdefaultlanguage":
@@ -365,43 +333,27 @@ internal sealed partial class LatexReader
                     var length = LatexLexer.Arguments(_s, ref at, end, "mm");
                     if (length[0] is { } target && length[1] is { } amount)
                     {
-                        SetLength(_s[target].Trim('\\', ' '), _s[amount], margins);
+                        SetLength(_s[target].Trim('\\', ' '), _s[amount], _paper.Sides);
                     }
 
+                    break;
+
+                case "onehalfspacing" or "doublespacing" or "singlespacing" or "setstretch" or "linespread" or "renewcommand":
+                    _normalStretch = StretchOf(name, ref at, end) ?? _normalStretch;
                     break;
 
                 case "parindent" or "parskip" or "textwidth" or "textheight":
                     if (LatexLexer.Arguments(_s, ref at, end, "d")[0] is { } dimension)
                     {
-                        SetLength(name, _s[dimension].TrimStart('=', ' '), margins);
+                        SetLength(name, _s[dimension].TrimStart('=', ' '), _paper.Sides);
                     }
 
                     break;
             }
         }
 
-        if (landscape)
-        {
-            paper = (Math.Max(paper.Width, paper.Height), Math.Min(paper.Width, paper.Height));
-        }
-
-        (paper.Width, paper.Height) = (margins.GetValueOrDefault("paperwidth", paper.Width), margins.GetValueOrDefault("paperheight", paper.Height));
-        var width = margins.GetValueOrDefault("width", _textWidth);
-        var height = margins.GetValueOrDefault("height", _textHeight);
-        double? Side(string side) => margins.TryGetValue(side, out var value) ? value : null;
-        // LaTeX centra la caja de texto de las clases estándar; geometry manda si da los márgenes.
-        var left = Side("left") ?? (Side("right") is { } r ? paper.Width - width - r : (paper.Width - width) / 2);
-        var right = Side("right") ?? paper.Width - width - left;
-        var top = Side("top") ?? (Side("bottom") is { } b ? paper.Height - height - b : (paper.Height - height) / 2);
-        var bottom = Side("bottom") ?? paper.Height - height - top;
-        (left, right, top, bottom) = (Math.Max(0, left), Math.Max(0, right), Math.Max(0, top), Math.Max(0, bottom));
-        var header = Side("headsep") is { } headSep ? top - headSep - margins.GetValueOrDefault("headheight", 12) : Math.Min(36, top / 2);
-        var footer = Side("footskip") is { } footSkip ? bottom - footSkip : Math.Max(Math.Min(36, bottom / 2), bottom - 30);
-        _textWidth = Math.Max(72, paper.Width - left - right);
-        _textHeight = Math.Max(72, paper.Height - top - bottom);
-        _page = new PageSetup(
-            Length.FromPoints(paper.Width), Length.FromPoints(paper.Height), paper.Width > paper.Height ? PageOrientation.Landscape : PageOrientation.Portrait,
-            new PageMargins(Length.FromPoints(top), Length.FromPoints(right), Length.FromPoints(bottom), Length.FromPoints(left), Length.FromPoints(Math.Max(0, header)), Length.FromPoints(Math.Max(0, footer)), Length.Zero));
+        Turn(PageOf(_paper));
+        _preamblePage = _page;
     }
 
     private void SetLength(string name, string value, Dictionary<string, double> margins)
@@ -455,7 +407,7 @@ internal sealed partial class LatexReader
             Alignment = ParagraphAlignment.Justify,
             FirstLineIndent = _parIndent,
             SpaceAfter = _parSkip,
-            LineSpacing = 1.05,
+            LineSpacing = SingleSpacing * _normalStretch,
             Language = _language ?? "en-US",
             Quick = true,
             Priority = 1,
@@ -485,7 +437,7 @@ internal sealed partial class LatexReader
         var centered = normal with { Alignment = ParagraphAlignment.Center, FirstLineIndent = 0 };
         styles["Title"] = centered with { Id = "Title", Name = "Title", FontSize = LatexCommands.FontSize("LARGE", _fontSize)!.Value, SpaceBefore = 24, SpaceAfter = 14, Priority = 20 };
         styles["Subtitle"] = centered with { Id = "Subtitle", Name = "Subtitle", FontSize = LatexCommands.FontSize("large", _fontSize)!.Value, SpaceAfter = 10, Priority = 21 };
-        styles["Caption"] = centered with { Id = "Caption", Name = "caption", SpaceBefore = 8, SpaceAfter = 8, Priority = 35 };
+        styles["Caption"] = centered with { Id = "Caption", Name = "caption", LineSpacing = SingleSpacing * _lineSpread, SpaceBefore = 8, SpaceAfter = 8, Priority = 35 };
 
         // El índice: cada nivel más adentro, la página a la derecha y puntos hasta ella salvo en el primero.
         double[] numberWidths = [18, 26, 34, 42, 50];
@@ -519,7 +471,7 @@ internal sealed partial class LatexReader
             Priority = 99,
         };
         styles[Fields.ContentsHeading] = styles["Heading1"] with { Id = Fields.ContentsHeading, Name = "TOC Heading", HeadingLevel = null, Priority = 39 };
-        styles["FootnoteText"] = normal with { Id = "FootnoteText", Name = "footnote text", FontSize = LatexCommands.FontSize("footnotesize", _fontSize)!.Value, FirstLineIndent = 0, SpaceAfter = 0, Priority = 99 };
+        styles["FootnoteText"] = normal with { Id = "FootnoteText", Name = "footnote text", LineSpacing = SingleSpacing * _lineSpread, FontSize = LatexCommands.FontSize("footnotesize", _fontSize)!.Value, FirstLineIndent = 0, SpaceAfter = 0, Priority = 99 };
 
         var numbers = Enumerable.Range(0, 9).Select(level => new ListLevel(NumberFormat.Arabic, string.Join('.', Enumerable.Range(1, level + 1).Select(i => "%" + i.ToString(CultureInfo.InvariantCulture))))
         {
@@ -583,78 +535,5 @@ internal sealed partial class LatexReader
         }
 
         return null;
-    }
-
-    /// <summary>Encabezado y pie: los de <c>fancyhdr</c>, o el número de página al pie de las clases estándar.</summary>
-    private HeaderSet ReadHeaders(int end)
-    {
-        var style = LastArgument("\\pagestyle", end) is { } range ? _s[range].Trim() : "plain";
-        if (style == "fancy")
-        {
-            var slots = new Dictionary<(bool Footer, char Side), Range>();
-            for (var at = 0; at < end;)
-            {
-                if (_s[at] != '\\')
-                {
-                    at = _s[at] == '%' ? LatexLexer.Comment(_s, at, end) : at + 1;
-                    continue;
-                }
-
-                var name = LatexLexer.Command(_s, at, end, out at);
-                if (name is "fancyhead" or "fancyfoot")
-                {
-                    var arguments = LatexLexer.Arguments(_s, ref at, end, "om");
-                    var where = arguments[0] is { } w ? _s[w] : "LCR";
-                    foreach (var side in "LCR".Where(s => where.Contains(s, StringComparison.Ordinal)))
-                    {
-                        if (arguments[1] is { } content)
-                        {
-                            slots[(name == "fancyfoot", side)] = content;
-                        }
-                    }
-                }
-                else if (name is "lhead" or "chead" or "rhead" or "lfoot" or "cfoot" or "rfoot" && LatexLexer.Arguments(_s, ref at, end, "om")[1] is { } content)
-                {
-                    slots[(name.EndsWith("foot", StringComparison.Ordinal), char.ToUpperInvariant(name[0]))] = content;
-                }
-            }
-
-            return new HeaderSet(Header: Slot(slots, footer: false), Footer: Slot(slots, footer: true));
-        }
-
-        if (style is "empty" or "headings" or "myheadings")
-        {
-            return HeaderSet.Empty;
-        }
-
-        var number = new Paragraph(null, [new TextRun("1") { Field = "PAGE" }]) { Alignment = ParagraphAlignment.Center, Format = new ParagraphFormat(FirstLineIndent: 0) };
-        return new HeaderSet(Footer: new HeaderFooter([number]) { Source = _source });
-    }
-
-    private HeaderFooter? Slot(Dictionary<(bool Footer, char Side), Range> slots, bool footer)
-    {
-        var sides = "LCR".Select(side => slots.TryGetValue((footer, side), out var range)
-            ? ReadInlines(LatexLexer.Blank(_s, range.Start.Value, range.End.Value), range.End.Value, default, single: true).Inlines.ConvertAll(i => (Inline)i.Node with { Origin = null })
-            : []).ToList();
-        if (sides.TrueForAll(s => s.Count == 0))
-        {
-            return null;
-        }
-
-        var tabs = new ParagraphFormat(FirstLineIndent: 0) { Tabs = [new TabStop(_textWidth / 2, TabAlignment.Center), new TabStop(_textWidth, TabAlignment.Right)] };
-        var inlines = new List<Inline>(sides[0]);
-        if (sides[1].Count + sides[2].Count > 0)
-        {
-            inlines.Add(new TextRun("\t"));
-            inlines.AddRange(sides[1]);
-        }
-
-        if (sides[2].Count > 0)
-        {
-            inlines.Add(new TextRun("\t"));
-            inlines.AddRange(sides[2]);
-        }
-
-        return new HeaderFooter([new Paragraph(null, [.. inlines]) { Alignment = ParagraphAlignment.Left, Format = tabs }]) { Source = _source };
     }
 }

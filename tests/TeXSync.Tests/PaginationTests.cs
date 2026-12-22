@@ -238,12 +238,132 @@ public sealed class PaginationTests
 
     // ---- Etapa 5: LaTeX de entrada.
 
-    [Fact(Skip = "Etapa 5: secciones, numeración, encabezados y columnas al abrir un .tex.")]
+    [Fact]
     public void Handwritten_thesis_opens_with_its_sections()
     {
         var pages = PageLayout.Paginate(LatexFile.Load(Sample("tesis.tex")));
         Assert.Equal(["", "i", "1", "2", "3", "4", "5", "Página 6", "Página 7"], pages.Select(p => Text(p.Footer)));
         Assert.Equal(WordHeaders, pages.Select(p => Text(p.Header)));
+    }
+
+    [Fact(Skip = "Etapa 6: sin el interlineado de Word el cuerpo ocupa una página menos.")]
+    public void Exported_thesis_opens_with_the_pages_of_Word()
+    {
+        var pages = PageLayout.Paginate(Reopen(Thesis()));
+        Assert.Equal(WordFooters, pages.Select(p => Text(p.Footer)));
+        Assert.Equal(WordHeaders, pages.Select(p => Text(p.Header)));
+        Assert.True(pages[6].Size.Width > pages[6].Size.Height);
+    }
+
+    [Fact]
+    public void Exported_thesis_opens_with_its_sections()
+    {
+        var (word, latex) = (Thesis(), Reopen(Thesis()));
+        static IEnumerable<(int, int, NumberFormat, int?, int?, SectionStart)> Sections(Document d) => d.SectionHeaders().Select(s => (d.PageOf(s.Section), Start: s.Section is { } at ? ((Paragraph)d.Blocks[at]).Section!.Start : d.LastSectionStart))
+            .Select(s => ((int)s.Item1.Width.Points, (int)s.Item1.Height.Points, s.Item1.Numbering.Format, s.Item1.Numbering.Start, s.Item1.Columns?.Count, s.Start));
+        Assert.Equal(Sections(word), Sections(latex));
+        Assert.Equal(WordHeaders.Distinct(), PageLayout.Paginate(latex).Select(p => Text(p.Header)).Distinct());
+    }
+
+    private static Document Reopen(Document document)
+    {
+        var folder = Directory.CreateTempSubdirectory("texsync-pag").FullName;
+        try
+        {
+            LatexFile.Save(document, Path.Combine(folder, "a.tex"));
+            return LatexFile.Load(Path.Combine(folder, "a.tex"));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static Document Open(string tex) => LatexFile.Load(System.Text.Encoding.UTF8.GetBytes(tex), Path.GetDirectoryName(Sample("tesis.tex")));
+
+    /// <summary>Páginas «encabezado|pie» de un <c>.tex</c> con el preámbulo y el cuerpo dados.</summary>
+    private static string Pages(string options, string preamble, string body) =>
+        string.Join(' ', PageLayout.Paginate(Open($"\\documentclass{options}\n{preamble}\n\\begin{{document}}\n{body}\n\\end{{document}}\n")).Select(p => Text(p.Header).Replace("\t", string.Empty) + "|" + Text(p.Footer).Trim('\t')));
+
+    [Theory]
+    [InlineData("{article}", "", "a\n\n\\newpage b", "|1 |2")]
+    [InlineData("{article}", "\\pagestyle{empty}", "a\n\n\\newpage b", "| |")]
+    [InlineData("{article}", "", "a\n\n\\clearpage\\pagenumbering{Roman}\\setcounter{page}{4} b\n\n\\newpage c", "|1 |IV |V")]
+    [InlineData("{article}", "\\pagenumbering{roman}", "a\n\n\\clearpage\\pagenumbering{arabic} b", "|i |1")]
+    [InlineData("{article}", "\\renewcommand{\\thepage}{- \\arabic{page} -}", "a", "|- 1 -")]
+    [InlineData("{article}", "\\usepackage{fancyhdr}\\pagestyle{fancy}\\fancyhf{}\\fancyfoot[C]{\\roman{page} de \\pageref{LastPage}}", "a\n\n\\newpage b", "|i de 2 |ii de 2")]
+    [InlineData("[twoside]{article}", "\\usepackage{fancyhdr}\\pagestyle{fancy}\\fancyhf{}\\fancyhead[LE,RO]{\\thepage}\\fancyhead[RE]{par}\\fancyhead[LO]{impar}", "a\n\n\\newpage b\n\n\\newpage c", "impar1| 2par| impar3|")]
+    [InlineData("{article}", "\\usepackage{fancyhdr}\\pagestyle{fancy}\\fancyhf{}\\fancyhead[LE]{par}\\fancyhead[LO]{impar}", "a\n\n\\newpage b", "impar| impar|")]
+    [InlineData("{article}", "\\usepackage{fancyhdr}\\pagestyle{fancy}\\fancyhf{}\\lhead{x}\\title{T}", "\\maketitle a\n\n\\newpage b", "|1 x|")]
+    [InlineData("{article}", "\\title{T}", "\\maketitle\\thispagestyle{empty} a\n\n\\newpage b", "| |2")]
+    [InlineData("{article}", "", "a\n\n\\newpage\\thispagestyle{empty} b\n\n\\newpage c", "|1 | |3")]
+    [InlineData("{article}", "", "\\begin{titlepage}a\\end{titlepage} b\n\n\\newpage c", "| |1 |2")]
+    [InlineData("{report}", "\\title{T}", "\\maketitle b", "| |1")]
+    [InlineData("[oneside]{book}", "", "\\frontmatter a\n\n\\mainmatter b", "|i |1")]
+    [InlineData("{article}", "\\usepackage{fancyhdr}\\fancypagestyle{x}{\\fancyhf{}\\fancyhead[C]{X}}", "a\n\n\\clearpage\\pagestyle{x} b\n\n\\clearpage\\pagestyle{plain} c", "|1 X| |3")]
+    public void Page_orders_of_Latex_number_the_pages(string options, string preamble, string body, string expected) => Assert.Equal(expected, Pages(options, preamble, body));
+
+    [Fact]
+    public void Columns_and_geometry_of_Latex_make_sections()
+    {
+        var document = Open("\\documentclass{article}\n\\usepackage[a4paper,margin=2cm]{geometry}\n\\usepackage{multicol,lscape}\n\\setlength{\\columnsep}{20bp}\\setlength{\\columnseprule}{1pt}\n\\begin{document}\nuno\n\n\\begin{multicols}{3}\ndos\n\ntres\n\\end{multicols}\ncuatro\n\n\\begin{landscape}\ncinco\n\\end{landscape}\n\\newgeometry{left=3cm,right=1cm,top=2cm,bottom=2cm}\nseis\n\\end{document}\n");
+        var sections = document.Blocks.OfType<Paragraph>().Select(p => p.Section).OfType<Section>().Select(s => (Page: s.Page!, Start: s.Start)).Append((Page: document.Page!, Start: document.LastSectionStart)).ToList();
+        Assert.Equal([SectionStart.NextPage, SectionStart.Continuous, SectionStart.Continuous, SectionStart.NextPage, SectionStart.NextPage], sections.Select(s => s.Start));
+        Assert.Equal(new TextColumns(3, Length.FromPoints(20), true), sections[1].Page.Columns);
+        Assert.Null(sections[2].Page.Columns);
+        Assert.Equal([false, false, false, true, false], sections.Select(s => s.Page.Width > s.Page.Height));
+        Assert.Equal(3 * 72 / 2.54, sections[4].Page.Margins.Left.Points, 1);
+        Assert.Equal(["uno", "dos", "tres", "cuatro", "cinco", "seis"], document.Blocks.OfType<Paragraph>().Select(p => string.Concat(p.Inlines.OfType<TextRun>().Select(r => r.Text))));
+    }
+
+    [Theory]
+    [InlineData("\\linespread{1.5}", "a", 1.5)]
+    [InlineData("\\renewcommand{\\baselinestretch}{1.3}", "a", 1.3)]
+    [InlineData("\\usepackage[doublespacing]{setspace}", "a", 1.667)]
+    [InlineData("\\usepackage{setspace}\\onehalfspacing", "a", 1.25)]
+    [InlineData("\\usepackage{setspace}", "\\setstretch{1.4}a", 1.4)]
+    [InlineData("\\usepackage{setspace}", "\\begin{spacing}{2}a\\end{spacing}", 2)]
+    [InlineData("\\usepackage{setspace}\\doublespacing", "\\begin{singlespace}a\\end{singlespace}", 1)]
+    public void Line_spacing_of_Latex_is_read(string preamble, string body, double expected)
+    {
+        var document = Open($"\\documentclass{{article}}\n{preamble}\n\\begin{{document}}\n{body}\n\\end{{document}}\n");
+        Assert.Equal(1.05 * expected, document.Styles.Resolve((Paragraph)document.Blocks[0]).LineSpacing, 3);
+    }
+
+    [Fact]
+    public void Editing_the_text_of_a_tex_keeps_its_sections()
+    {
+        var document = LatexFile.Load(Sample("tesis.tex"));
+        var before = Tex(document);
+        Assert.Equal(File.ReadAllText(Sample("tesis.tex")), before);
+        var at = document.Blocks.ToList().FindIndex(b => b is Paragraph { Section: not null } p && p.Inlines.OfType<TextRun>().Any(r => r.Text.StartsWith("El esquema", StringComparison.Ordinal)));
+        var edited = (Paragraph)document.Blocks[at];
+        document = document with { Blocks = document.Blocks.SetItem(at, edited with { Inlines = [((TextRun)edited.Inlines[0]) with { Text = "El dibujo resume el recorrido del documento." }] }) };
+        Assert.Equal(before.Replace("El esquema resume", "El dibujo resume", StringComparison.Ordinal), Tex(document));
+    }
+
+    [Fact]
+    public void Changing_a_section_of_a_tex_rewrites_the_sections()
+    {
+        var document = LatexFile.Load(Sample("tesis.tex"));
+        document = document.SetPageNumbering(document.SectionHeaders().ElementAt(1).Section, new PageNumbering(NumberFormat.UpperLetter, 3));
+        var tex = Tex(document);
+        Assert.Contains("\\pagestyle{indice}", tex, StringComparison.Ordinal);
+        Assert.DoesNotContain("\\end{multicols}\n", tex.Replace("\r\n", "\n", StringComparison.Ordinal), StringComparison.Ordinal);
+        string[] footers = ["", "C", "1", "2", "3", "4", "5", "Página 6", "Página 7"];
+        Assert.Equal(footers, PageLayout.Paginate(Open(tex)).Select(p => Text(p.Footer)));
+        Assert.Equal(WordHeaders, PageLayout.Paginate(Open(tex)).Select(p => Text(p.Header)));
+        var again = Open(tex);
+        Assert.Equal(tex, Tex(again));
+        Assert.Equal(1, Tex(again.SetPageNumbering(again.SectionHeaders().ElementAt(1).Section, new PageNumbering(NumberFormat.LowerRoman, 1))).Split("% TeXSync: encabezado y pie").Length - 1);
+    }
+
+    [Fact]
+    public void A_new_section_break_in_a_tex_compiles()
+    {
+        var document = Open("\\documentclass{article}\n\\begin{document}\nuno\n\n\\begin{itemize}\n\\item dos\n\\item tres\n\\end{itemize}\n\ncuatro\n\\end{document}\n");
+        document = document.InsertSectionBreak(new TextPosition(BlockPath.Top(1), 3), SectionStart.NextPage).Document.SetPageNumbering(null, new PageNumbering(NumberFormat.UpperRoman, 7));
+        Assert.Equal(["1", "VII"], Compile(document).Select(p => string.Concat(p.Text.Where(char.IsAsciiLetterUpper)) is { Length: > 0 } roman ? roman : p.Text.Trim()[^1..]));
     }
 
     // ---- Etapa 6: espaciado y fuentes.

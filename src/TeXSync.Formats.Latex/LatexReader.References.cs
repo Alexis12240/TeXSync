@@ -198,6 +198,22 @@ internal sealed partial class LatexReader
                 next += "{LastPage}".Length;
                 return [new TextRun("1", format) { Field = "NUMPAGES" }];
 
+            case "PreviousTotalPages":
+                next = AfterCommand(next, end);
+                return [new TextRun("1", format) { Field = "NUMPAGES" }];
+
+            case "sectionpages":
+                LatexLexer.Arguments(_s, ref next, end, "m");
+                return [new TextRun("1", format) { Field = "SECTIONPAGES" }];
+
+            case "romannumeral" when LatexLexer.Is(_s, next, end, "\\PreviousTotalPages") || LatexLexer.Is(_s, next, end, "\\sectionpages"):
+                var total = LatexLexer.Command(_s, next, end, out next);
+                return [Fielded(total, ref next, end, format, out _)[0] with { Field = (total == "sectionpages" ? "SECTIONPAGES" : "NUMPAGES") + " \\* roman" }];
+
+            case "arabic" or "roman" or "Roman" or "alph" or "Alph" when LatexLexer.Is(_s, next, end, "{page}"):
+                next += "{page}".Length;
+                return [new TextRun("1", format) { Field = "PAGE \\* " + name switch { "arabic" => "Arabic", "roman" => "roman", "Roman" => "ROMAN", "alph" => "alphabetic", _ => "ALPHABETIC" } }];
+
             case "ref" or "pageref" or "nameref" or "eqref" or "autoref" or "cref" or "Cref" or "vref" or "cpageref" or "autopageref":
                 var keys = Keys(LatexLexer.Arguments(_s, ref next, end, "*m")[1]);
                 var clever = name is "cref" or "Cref";

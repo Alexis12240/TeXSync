@@ -23,15 +23,25 @@ internal sealed partial class LatexSourceWriter
     private readonly List<(int Start, int End, string Text)> _patches = [];
     private bool _titleWritten;
 
+    /// <summary>Las secciones cambiaron: las órdenes que las forman se quitan del original y se escriben de nuevo.</summary>
+    private readonly bool _newSections;
+
     private LatexSourceWriter(Document document, LatexSource source, string figureFolder)
     {
         _document = document;
         _source = source;
         _s = source.Text;
         _line = source.NewLine;
+        _newSections = HasSections(document, source) && !SectionsOf(document).SequenceEqual(SectionsOf(source.Original!));
+        if (_newSections)
+        {
+            _patches.AddRange(source.SectionCommands.Select(c => (c.Start.Value, c.End.Value, string.Empty)));
+        }
+
         _writer = new LatexWriter(document, figureFolder)
         {
             Source = source,
+            WritesSections = _newSections,
             SourceInlines = (inlines, style, heading, available) => Content(inlines, null, default, 0, 0, new Target(style, heading, available)),
             SourceBlock = block => block is PreservedBlock { IsUnchanged: true } && _source.Find<SourceBlock>(block) is { } own ? Slice(own.Start, own.End) : null,
         };
@@ -43,17 +53,36 @@ internal sealed partial class LatexSourceWriter
     public static LatexExport Write(Document document, LatexSource source, string figureFolder)
     {
         var original = source.Original!;
-        var samePage = document.Page == original.Page;
-        var sameHeaders = document.Headers == original.Headers;
-        return document.Blocks == original.Blocks && samePage && sameHeaders
+        return document.Blocks == original.Blocks && SectionsOf(document).SequenceEqual(SectionsOf(original))
             ? new LatexExport(source.Text, [], [])
-            : new LatexSourceWriter(document, source, figureFolder).Write(samePage, sameHeaders);
+            : new LatexSourceWriter(document, source, figureFolder).Write();
     }
 
-    private LatexExport Write(bool samePage, bool sameHeaders)
+    /// <summary>Las secciones del documento; la última es la suya. Los encabezados pares cuentan en todas.</summary>
+    private static IEnumerable<(PageSetup? Page, HeaderSet Headers, SectionStart Start, bool EvenAndOdd)> SectionsOf(Document document) =>
+        document.Blocks.OfType<Paragraph>().Select(p => p.Section).OfType<Section>().Select(s => (s.Page, s.Headers, s.Start, document.EvenAndOddHeaders))
+            .Append((document.Page, document.Headers, document.LastSectionStart, document.EvenAndOddHeaders));
+
+    /// <summary>
+    /// Hay secciones que escribir en el cuerpo, o las hubo. Un documento de una sola, sin órdenes en el cuerpo, tiene su
+    /// página y sus encabezados en el preámbulo.
+    /// </summary>
+    private static bool HasSections(Document document, LatexSource source) =>
+        !source.IsFragment && (source.SectionCommands.Exists(c => c.Start.Value >= source.Body.Start) || SectionsOf(document).Skip(1).Any()
+            || document.Page?.Numbering != source.Original!.Page?.Numbering || document.Page?.Columns != source.Original!.Page?.Columns);
+
+    private LatexExport Write()
     {
+        var first = SectionsOf(_document).First();
+        var before = SectionsOf(_source.Original!).First();
+        // Las páginas de las demás secciones se dan con \newgeometry, que necesita geometry desde el principio.
+        var samePage = first.Page == before.Page && first.EvenAndOdd == before.EvenAndOdd
+            && (!_newSections || LatexWriter.IsLoaded(Slice(0, _source.Body.Start), "geometry") || SectionsOf(_document).All(s => s.Page is { } page && page with { Columns = null, Numbering = PageNumbering.Default } == first.Page! with { Columns = null, Numbering = PageNumbering.Default }));
+        var sameHeaders = !_newSections && first.Headers == before.Headers && first.EvenAndOdd == before.EvenAndOdd;
         PatchTitle();
+        var opening = _newSections ? New("\n" + _writer.OpenDocument()).TrimEnd() : string.Empty;
         var body = Story(_document.Blocks, _source.Body, inCell: false);
+        var closing = _newSections ? New(_writer.CloseDocument()) : string.Empty;
         var tex = new StringBuilder();
         if (_source.IsFragment)
         {
@@ -68,7 +97,7 @@ internal sealed partial class LatexSourceWriter
             var preamble = Slice(0, begin);
             if (!sameHeaders)
             {
-                preamble = Section(preamble, "encabezado y pie", _ => _writer.PageStyle());
+                preamble = Section(preamble, "encabezado y pie", rest => _writer.PageStyle() + _writer.Definitions(rest));
             }
 
             if (!samePage)
@@ -83,13 +112,20 @@ internal sealed partial class LatexSourceWriter
                 preamble = EndLine(preamble) + package + _line;
             }
 
-            tex.Append(preamble).Append(BeginDocument);
+            tex.Append(preamble).Append(BeginDocument).Append(opening);
         }
 
         body = SidedFigure().Replace(body, m => m.Groups["side"].Value == "{}{}"
             ? "\\begin{figure}" + m.Groups["before"].Value + m.Groups["after"].Value + "\\end{figure}"
             : "\\begin{wrapfigure}" + m.Groups["side"].Value + m.Groups["before"].Value + m.Groups["after"].Value + "\\end{wrapfigure}");
-        tex.Append(LostSide().Replace(body, string.Empty)).Append(Slice(_source.Body.End, _s.Length));
+        tex.Append(LostSide().Replace(body, string.Empty));
+        if (closing.Length > 0)
+        {
+            NewLine(tex);
+            tex.Append(closing);
+        }
+
+        tex.Append(Slice(_source.Body.End, _s.Length));
         return new LatexExport(Encodable(tex.ToString()), _writer.Figures, _writer.Warnings);
     }
 
@@ -215,7 +251,7 @@ internal sealed partial class LatexSourceWriter
             var left = new List<Range>();
             for (; gone is not null && !(present ??= [.. blocks.Select(b => _source.Find<SourceBlock>(b)).OfType<SourceBlock>()]).Contains(gone); gone = gone.Previous)
             {
-                left.InsertRange(0, gone.Extras.Where(e => Lasting().IsMatch(_s[e])));
+                left.InsertRange(0, gone.Extras.Where(e => _source.SectionCommands.Contains(e) || Lasting().IsMatch(_s[e])));
             }
 
             return left;
@@ -238,9 +274,27 @@ internal sealed partial class LatexSourceWriter
         }
 
         string? inside = null; // Campo del índice que se está pasando.
+        int? ended = null;
 
         foreach (var block in blocks)
         {
+            if (ended is { } section)
+            {
+                if (_newSections)
+                {
+                    // Entre dos secciones no queda abierto ningún entorno: el que siga se vuelve a abrir.
+                    Close(text, scope, null);
+                    scope = null;
+                    NewLine(text);
+                    text.Append(_line).Append(New(_writer.NextSection(section)).TrimEnd()).Append(_line);
+                }
+                else
+                {
+                    _writer.EnterSection(section + 1);
+                }
+            }
+
+            ended = ReferenceEquals(story, _source.Body) ? _writer.SectionEndingAt(block) : null;
             var own = _source.Find<SourceBlock>(block);
             if (own is null && block.Field == FieldCode.Bibliography && _source.HasBibliographyFiles)
             {
@@ -415,7 +469,7 @@ internal sealed partial class LatexSourceWriter
 
     private static bool SameShape(Block block, Node original) => (block, original) switch
     {
-        (Paragraph a, Paragraph b) => a.StyleId == b.StyleId && a.Alignment == b.Alignment && a.Format == b.Format && a.List == b.List && a.Section == b.Section,
+        (Paragraph a, Paragraph b) => a.StyleId == b.StyleId && a.Alignment == b.Alignment && a.Format == b.Format && a.List == b.List,
         (Table, Table) => true,
         _ => block.IsUnchanged,
     };
@@ -495,7 +549,7 @@ internal sealed partial class LatexSourceWriter
             }
         }
 
-        var waiting = new Queue<Range>(extras.Where(e => !_placed.Contains(e.Start.Value) && !IsOrphan(_s[e])));
+        var waiting = new Queue<Range>(extras.Where(e => !_placed.Contains(e.Start.Value) && !IsOrphan(_s[e]) && !(_newSections && _source.SectionCommands.Contains(e))));
         void Extras(int before)
         {
             while (waiting.TryPeek(out var extra) && extra.Start.Value < before)

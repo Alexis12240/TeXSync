@@ -201,7 +201,7 @@ internal sealed partial class LatexWriter
                 return code.Format is { } format ? PageCounter(format) : "\\thepage{}";
             case "NUMPAGES":
                 return PageTotal(section: false, code.Format);
-            case "SECTIONPAGES" when Source is null:
+            case "SECTIONPAGES" when WritesSections:
                 return PageTotal(section: true, code.Format);
             case "PAGEREF" when Index.Targets.ContainsKey(code.Argument):
                 return "\\pageref{" + LabelName(code.Argument) + "}";
@@ -506,6 +506,13 @@ internal sealed partial class LatexWriter
 
     [GeneratedRegex(@"^\s*[:.–—-]?\s*")]
     private static partial Regex CaptionSeparator();
+
+    /// <summary>Las órdenes propias que se usan y no están ya en <paramref name="preamble"/>.</summary>
+    public string Definitions(string preamble)
+    {
+        preamble = preamble.Replace("\r\n", "\n", StringComparison.Ordinal);
+        return string.Concat(_definitions.Where(d => !preamble.Contains(d, StringComparison.Ordinal)).Select(d => d + "\n"));
+    }
 
     private void Define(string definition)
     {
