@@ -42,6 +42,9 @@ public static class PdfExport
             // Skia escala el contenido por 72 / RasterDpi: con 96, una unidad de página (1/96 in) es justo su tamaño.
             // Las imágenes van incrustadas con su resolución; solo los efectos que no son vectores se rasterizan a 96 ppp.
             RasterDpi = 96,
+
+            // Sin decirlo sería 0, y las fotos saldrían a cuadros. A 95 no se distinguen de las originales y no pesan de más.
+            EncodingQuality = 95,
         };
 
         var headings = new List<PdfOutline.Entry>();

@@ -4,6 +4,7 @@ using TeXSync.Formats.Docx;
 using TeXSync.Formats.Latex;
 using TeXSync.Formats.Pdf;
 using TeXSync.Model;
+using TeXSync.Pdfium;
 using TeXSync.Rendering;
 
 namespace TeXSync.Tests;
@@ -102,6 +103,96 @@ public sealed class PdfImportTests
         var table = Assert.Single(read.Blocks.OfType<Table>());
         Assert.Equal(cells, table.Rows.Select(r => r.Cells.Select(c => c.PlainText).ToArray()));
         Assert.Equal(["Antes.", "Después."], read.Blocks.OfType<Paragraph>().Select(p => p.PlainText));
+    }
+
+    private static Paragraph Text(string text, ParagraphFormat format, string? style = null) => Text(text, style) with { Format = format };
+
+    [Fact]
+    public async Task Headers_and_footers_stay_out_of_the_text_and_keep_the_page_number()
+    {
+        var none = ParagraphFormat.None;
+        var pages = Enumerable.Range(1, 4).SelectMany(i => new Block[] { Text($"Parte {(char)('A' + i)}", none with { PageBreakBefore = i > 1 }, "Heading1"), Text(Filler) });
+        var document = New([.. pages]) with
+        {
+            Headers = new HeaderSet(
+                Header: new HeaderFooter([Text("Memoria del proyecto")]),
+                Footer: new HeaderFooter([new Paragraph(null, [new TextRun("Versión 3 "), new TextRun("1") { Field = "PAGE" }])])),
+        };
+        var read = PdfImport.Load(await Export(document));
+
+        Assert.DoesNotContain(read.Blocks, b => b.PlainText.Contains("Memoria", StringComparison.Ordinal) || b.PlainText.Contains("Versión", StringComparison.Ordinal));
+        Assert.Equal("Memoria del proyecto", read.Headers.Header!.Blocks[0].PlainText.Trim());
+        Assert.Equal("PAGE", Assert.Single(read.Headers.Footer!.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<TextRun>(), r => r.Field is not null).Field);
+        Assert.False(read.Headers.TitlePage);
+    }
+
+    [Fact]
+    public async Task A_page_left_half_empty_is_a_page_break_and_a_large_gap_is_kept()
+    {
+        var read = await RoundTrip(Text("Uno", "Heading1"), Text(Filler), Text(Filler, ParagraphFormat.None with { SpaceBefore = 90 }), Text("Dos", ParagraphFormat.None with { PageBreakBefore = true }, "Heading1"), Text(Filler));
+
+        var paragraphs = read.Blocks.OfType<Paragraph>().ToList();
+        Assert.Same(paragraphs[3], Assert.Single(paragraphs, p => p.Format.PageBreakBefore == true));
+        Assert.InRange(paragraphs[2].Format.SpaceBefore ?? 0, 75, 105);
+        Assert.Null(paragraphs[4].Format.SpaceBefore);
+    }
+
+    [Fact]
+    public async Task Portrait_and_landscape_pages_are_two_sections()
+    {
+        var page = PageSetup.ForRegion("ES");
+        var wide = page with { Width = page.Height, Height = page.Width, Orientation = PageOrientation.Landscape };
+        var read = PdfImport.Load(await Export(New(Text("Vertical. " + Filler) with { Section = new Section(page, HeaderSet.Empty) }, Text("Apaisada. " + Filler)) with { Page = wide }));
+
+        Assert.Equal(PageOrientation.Portrait, Assert.IsType<Paragraph>(read.Blocks[0]).Section!.Page!.Orientation);
+        Assert.Equal(PageOrientation.Landscape, read.Page!.Orientation);
+        Assert.Equal(2, read.Blocks.Length);
+        Assert.NotEqual(true, ((Paragraph)read.Blocks[1]).Format.PageBreakBefore);
+    }
+
+    [Fact]
+    public async Task A_contents_list_comes_back_as_one_and_not_as_a_table()
+    {
+        var page = PageSetup.ForRegion("ES");
+        string[] entries = ["Introducción\t3", "Resultados\t12", "Final\t20"];
+        ImmutableArray<TabStop> tabs = [new TabStop((page.Width - page.Margins.Left - page.Margins.Right).Points, TabAlignment.Right, TabLeader.Dot)];
+        var read = await RoundTrip([Text("Índice", "Heading1"), .. entries.Select(t => Text(t, ParagraphFormat.None with { Tabs = tabs })), Text("Introducción", "Heading1"), Text(Filler)]);
+
+        Assert.Empty(read.Blocks.OfType<Table>());
+        var found = read.Blocks.OfType<Paragraph>().Where(p => p.Field is not null).ToList();
+        Assert.Equal(entries, found.Select(p => p.PlainText));
+        Assert.All(found, e => Assert.Equal(TabLeader.Dot, e.Format.Tabs[^1].Leader));
+    }
+
+    [Fact]
+    public async Task A_table_with_three_rules_does_not_get_a_grid()
+    {
+        var line = new Border(BorderStyle.Solid);
+        string[][] cells = [["Método", "Error"], ["PID", "0,32"], ["LQR", "0,21"], ["Red", "0,11"]];
+        var rows = cells.Select((row, i) => new TableRow([.. row.Select(c => new TableCell([Text(c)], Borders: new BorderSet(Top: i < 2 ? line : null, Bottom: i == 3 ? line : null)))]));
+        var read = await RoundTrip(Text("Antes. " + Filler), new Table(null, [Length.FromPoints(180), Length.FromPoints(90)], default, [.. rows]), Text("Después."));
+
+        var table = Assert.Single(read.Blocks.OfType<Table>());
+        Assert.Equal(cells, table.Rows.Select(r => r.Cells.Select(c => c.PlainText).ToArray()));
+        Assert.Null(table.Borders.InsideHorizontal);
+        Assert.All(table.Rows.Index(), r => Assert.Equal(r.Index < 2, r.Item.Cells[0].Borders.Top is not null));
+        Assert.NotNull(table.Rows[^1].Cells[0].Borders.Bottom);
+        Assert.All(table.Rows.SelectMany(r => r.Cells), c => Assert.Null(c.Borders.Left));
+    }
+
+    [Fact]
+    public async Task Justified_lines_stretch_their_spaces_and_not_the_place_after_a_hyphen_or_a_slash()
+    {
+        var text = string.Concat(Enumerable.Repeat("El propulsor Hidro-boil alcanza una velocidad de 40 km/h en todas las pruebas extraordinariamente cortas. ", 8));
+        using var file = PdfFile.Open(await Export(New(Text(text) with { Alignment = ParagraphAlignment.Justify })), out _)!;
+        using var page = file.Page(1)!;
+
+        var glyphs = page.Glyphs();
+        var after = glyphs.Zip(glyphs.Skip(1)).Where(p => p.First.Text is "-" or "/" && p.Second.Baseline == p.First.Baseline).ToList();
+        Assert.True(after.Count > 8);
+        Assert.All(after, p => Assert.InRange(p.Second.Left - p.First.Right, -1, 1));
+        var rights = glyphs.GroupBy(g => Math.Round(g.Baseline)).Select(l => l.Max(g => g.Right)).SkipLast(1).ToList();
+        Assert.InRange(rights.Max() - rights.Min(), 0, 1.5);
     }
 
     [Fact]

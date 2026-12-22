@@ -3,8 +3,16 @@ using TeXSync.Pdfium;
 
 namespace TeXSync.Formats.Pdf;
 
-/// <summary>Una letra con su vínculo, si lo tiene.</summary>
-internal readonly record struct Letter(PdfGlyph Glyph, string? Link);
+/// <summary>Una letra con su vínculo y el color que tiene detrás, si los tiene.</summary>
+internal readonly record struct Letter(PdfGlyph Glyph, string? Link, string? Back = null);
+
+/// <summary>Una raya horizontal o vertical.</summary>
+/// <param name="Thickness">El grosor de una línea; 0 en un rectángulo relleno, que es tan grueso como alto.</param>
+internal readonly record struct Rule(PdfBox Box, string Color, double Thickness)
+{
+    /// <summary>El grosor como lo guarda Word, en octavos de punto.</summary>
+    public double Width => Math.Round(Math.Clamp(Thickness > 0 ? Thickness : Math.Min(Box.Width, Box.Height), 0.25, 3) * 8) / 8;
+}
 
 /// <summary>Letras seguidas en un renglón, sin espacios.</summary>
 internal sealed record Word(IReadOnlyList<Letter> Letters)
@@ -28,7 +36,9 @@ internal sealed class Row
     public Row(IEnumerable<Word> words)
     {
         Words = [.. words.OrderBy(w => w.Left)];
-        var main = Words.MaxBy(w => w.Main.Size)!.Main;
+
+        // Manda el tamaño con más letras: ni un índice ni una palabra de otro tipo de letra algo mayor cambian el renglón.
+        var main = Words.SelectMany(w => w.Letters).Select(l => l.Glyph).GroupBy(g => Math.Round(g.Size * 2)).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key).First().First();
         (Size, Baseline) = (main.Size, main.Baseline);
         (Left, Right) = (Words[0].Left, Words.Max(w => w.Right));
     }
@@ -81,7 +91,16 @@ internal sealed class Row
 internal sealed record Column(IReadOnlyList<Row> Rows, double Left, double Right);
 
 /// <summary>Lo que hay en una página, ya en renglones. Sin <see cref="Rows"/>, no tiene texto que se pueda leer.</summary>
-internal sealed record PageContent(double Width, double Height, List<Row> Rows, bool IsPicture);
+internal sealed record PageContent(double Width, double Height, List<Row> Rows, bool IsPicture)
+{
+    /// <summary>Los recuadros de color con texto dentro.</summary>
+    public IReadOnlyList<(PdfBox Box, string Color)> Fills { get; init; } = [];
+
+    /// <summary>Lo que se repite en el margen de arriba, que es el encabezado, y en el de abajo.</summary>
+    public List<Row> Header { get; } = [];
+
+    public List<Row> Footer { get; } = [];
+}
 
 /// <summary>Junta las letras de una página en palabras y renglones, y separa sus figuras.</summary>
 internal static class PageReader
@@ -101,12 +120,24 @@ internal static class PageReader
         }
 
         var figures = Figures(file, number, page, objects, glyphs);
+        var shapes = objects.Where(o => o.Kind == PdfObjectKind.Path && !figures.Exists(f => f.Box.Touches(o.Box))).ToList();
+        var fills = shapes.Where(o => o.Fill is not (null or "FFFFFF") && o.Box is { Width: > 6, Height: > 5 } && Area(o.Box) < area * 0.85).Select(o => (o.Box, Color: o.Fill!)).ToList();
         var words = Words(glyphs.Where(g => !figures.Exists(f => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))))
-            .Select(g => new Letter(g, links.FirstOrDefault(l => l.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Target)));
-        var tables = TableFinder.Find(page, [.. objects.Where(o => !figures.Exists(f => f.Box.Touches(o.Box)))], words);
+            .Select(g => new Letter(g, links.FirstOrDefault(l => l.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Target,
+                fills.LastOrDefault(f => f.Box.Height < g.Size * 2 && f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Color)));
+        var rules = shapes.Where(o => (o.Fill ?? o.Stroke) is not (null or "FFFFFF")).Select(o => new Rule(o.Box, (o.Fill ?? o.Stroke)!, o.Fill is null ? o.LineWidth : 0)).ToList();
+        var tables = TableFinder.Find(page, rules, fills, words);
         words.RemoveAll(w => tables.Exists(t => t.Box.Contains((w.Left + w.Right) / 2, w.Main.Baseline)));
+        var rows = Rows(words);
         return new PageContent(page.Width, page.Height,
-            [.. Rows(words).Concat(figures.Select(f => new Row(f.Box, new FigurePiece(f)))).Concat(tables.Select(t => new Row(t.Box, t.Table))).OrderBy(r => r.Top)], IsPicture: false);
+            [
+                .. rows.Concat(figures.Select(f => new Row(f.Box, new FigurePiece(f)))).Concat(tables.Select(t => new Row(t.Box, t.Table)))
+                    .Concat(TableFinder.Join(rules.Where(r => IsLoose(r.Box))).Where(r => r.Box.Width > 60).Select(r => new Row(r.Box, new RulePiece(r)))).OrderBy(r => r.Top),
+            ], IsPicture: false) { Fills = fills };
+
+        // Una raya suelta: ni de una tabla, ni el borde de un recuadro, ni el subrayado de un renglón.
+        bool IsLoose(PdfBox rule) => rule.Height < TableFinder.Thin && rule.Width > 6 && !tables.Exists(t => t.Box.Touches(rule, 2)) && !fills.Exists(f => f.Box.Touches(rule, 1))
+            && !rows.Exists(r => rule.Top - r.Baseline is > -1 and < 3.5 && rule.Left > r.Left - 2 && rule.Right < r.Right + 2);
     }
 
     private static double Area(PdfBox box) => Math.Max(0, box.Width) * Math.Max(0, box.Height);
@@ -172,7 +203,7 @@ internal static class PageReader
                 var (last, next) = (current[^1].Glyph, letter.Glyph);
                 var size = Math.Max(last.Size, next.Size);
                 var gap = next.Left - last.Right;
-                if (next.AfterSpace || gap > size * 0.16 || gap < -size * 0.5 || Math.Abs(next.Baseline - last.Baseline) > size * 0.6)
+                if (next.AfterSpace || AfterDots(letter) || gap > size * 0.16 || gap < -size * 0.5 || Math.Abs(next.Baseline - last.Baseline) > size * 0.6)
                 {
                     words.Add(new Word([.. current]));
                     current.Clear();
@@ -188,6 +219,9 @@ internal static class PageReader
         }
 
         return words;
+
+        // Los puntos de un índice llegan casi hasta el número de página.
+        bool AfterDots(Letter letter) => letter.Glyph.Text != "." && current.Count > 3 && current.TakeLast(4).All(l => l.Glyph.Text == ".");
     }
 
     /// <summary>Palabras a la misma altura; un índice o un exponente va en el renglón de su base.</summary>
@@ -236,10 +270,22 @@ internal static class PageReader
         }
 
         var figures = new List<Figure>();
-        foreach (var (box, items) in groups)
+        foreach (var (box, items) in Plots(page, groups))
         {
+            // Una matriz o una gráfica con rótulos girados: se corta entera, con los rótulos de alrededor.
+            if (items.Count == 0)
+            {
+                if (file.Extract(number, box) is { } plot)
+                {
+                    figures.Add(new Figure(box, plot, "application/pdf"));
+                }
+
+                continue;
+            }
+
             var pictures = items.Count(i => i.Kind != PdfObjectKind.Path);
             var curves = items.Count(i => i.Curved);
+            curves += items.Count(i => i.Box is { Width: < 4, Height: < 4 }) / 20; // Una curva hecha de trazos muy cortos.
             if (box.Width < 12 || box.Height < 12 || (pictures == 0 && (curves < 3 || box.Width < 40 || box.Height < 40)))
             {
                 continue;
@@ -266,6 +312,36 @@ internal static class PageReader
         }
 
         return figures;
+    }
+
+    /// <summary>
+    /// Junta en un solo recorte, sin trazos, los dibujos con letras giradas al lado, que no son una tabla: el recorte llega
+    /// de lado a lado para que entren sus rótulos. Los demás quedan como estaban.
+    /// </summary>
+    private static IEnumerable<(PdfBox Box, List<PdfObject> Items)> Plots(PdfPage page, List<(PdfBox Box, List<PdfObject> Items)> groups)
+    {
+        const double near = 30, close = 14;
+        var plots = new List<PdfBox>();
+        foreach (var (box, items) in groups.Where(g => g.Items.Count >= 6 && g.Box is { Width: > 60, Height: > 40 }))
+        {
+            var labels = page.Turned.Where(t => t.Touches(box, near)).ToList();
+            if (labels.Count < 3)
+            {
+                continue;
+            }
+
+            // Los rótulos seguidos y los dibujos pequeños pegados, como los cuadros de la leyenda.
+            var plot = box;
+            for (var before = default(PdfBox); before != plot;)
+            {
+                before = plot;
+                plot = page.Turned.Where(t => t.Touches(before, close)).Concat(groups.Select(g => g.Box).Where(g => g.Height < 40 && g.Height > 3 && g.Touches(before, close))).Aggregate(plot, (a, b) => a.Union(b));
+            }
+
+            plots.Add(new PdfBox(page.Width * 0.08, Math.Max(0, plot.Top - 2), page.Width * 0.92, Math.Min(page.Height, plot.Bottom + 2)));
+        }
+
+        return plots.Select(p => (p, new List<PdfObject>())).Concat(groups.Where(g => !plots.Exists(p => p.Touches(g.Box))));
     }
 
     // ---------------------------------------------------------------- Columnas
@@ -322,9 +398,12 @@ internal static class PageReader
         // Con frases a los dos lados: en una tabla casi todas las celdas tienen una o dos palabras.
         static bool IsAisle(List<Row> rows, int from, int to, double x)
         {
-            var both = rows[from..to].Where(r => r.Left < x && r.Right > x && r.Block is null).ToList();
-            var phrases = both.Count(r => r.Words.Count(w => w.Left < x) >= 3 && r.Words.Count(w => w.Left > x) >= 3);
-            return phrases >= least && phrases > both.Count * 0.35;
+            // Los renglones de dos columnas no siempre caen a la misma altura: se cuentan los de cada lado.
+            var texts = rows[from..to].Where(r => r.Block is null).Select(r => (Left: r.Words.Count(w => w.Left < x), Right: r.Words.Count(w => w.Left > x))).ToList();
+            var (lefts, rights) = (texts.Count(t => t.Left >= 3), texts.Count(t => t.Right >= 3));
+            var both = texts.Where(t => t is { Left: > 0, Right: > 0 }).ToList();
+            return Math.Min(lefts, rights) >= least && lefts > texts.Count(t => t.Left > 0) * 0.35 && rights > texts.Count(t => t.Right > 0) * 0.35
+                && (both.Count < least || both.Count(t => t is { Left: >= 3, Right: >= 3 }) > both.Count * 0.35);
         }
     }
 }

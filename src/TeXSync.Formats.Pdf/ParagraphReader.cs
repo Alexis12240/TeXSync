@@ -6,22 +6,53 @@ using TeXSync.Pdfium;
 namespace TeXSync.Formats.Pdf;
 
 /// <summary>Algo que va en el documento, aún con las medidas del PDF.</summary>
-internal abstract record Piece;
+internal abstract record Piece
+{
+    /// <summary>La columna de la página en la que está, contando desde 0.</summary>
+    public int Column { get; init; }
+}
 
-internal sealed record FigurePiece(Figure Figure) : Piece;
+/// <param name="IsFormula">Es una fórmula en su renglón: va en medio del texto, no donde quepa.</param>
+internal sealed record FigurePiece(Figure Figure, bool IsFormula = false) : Piece;
+
+/// <summary>Una raya de lado a lado, entre dos párrafos.</summary>
+internal sealed record RulePiece(Rule Rule) : Piece;
+
+/// <summary>Una entrada de un índice: su texto y su página, que va a la derecha tras unos puntos.</summary>
+internal sealed record ContentsPiece(Row Row, IReadOnlyList<Word> Words, string Page, bool HasDots, double Left, double Right) : Piece;
 
 /// <summary>Una tabla: por cada fila, los renglones de cada celda.</summary>
-internal sealed record TablePiece(IReadOnlyList<(double Left, double Right)> Columns, IReadOnlyList<IReadOnlyList<List<Row>>> Rows) : Piece;
+internal sealed record TablePiece(IReadOnlyList<(double Left, double Right)> Columns, IReadOnlyList<IReadOnlyList<List<Row>>> Rows) : Piece
+{
+    public required PdfBox Box { get; init; }
+
+    /// <summary>La raya de encima de cada fila y, al final, la de debajo de la última; vacío en una tabla sin rayas.</summary>
+    public IReadOnlyList<Rule?> Lines { get; init; } = [];
+
+    /// <summary>Las rayas verticales.</summary>
+    public IReadOnlyList<Rule> Sides { get; init; } = [];
+
+    public IReadOnlyList<(PdfBox Box, string Color)> Fills { get; init; } = [];
+}
 
 /// <summary>Unos renglones que forman un párrafo.</summary>
-internal sealed record TextPiece(List<Row> Rows, double Left, double Right) : Piece
+internal sealed partial record TextPiece(List<Row> Rows, double Left, double Right) : Piece
 {
+    [GeneratedRegex(@"^(Figura|Fig\.|Tabla|Cuadro|Figure|Table)\s*\d", RegexOptions.IgnoreCase)]
+    private static partial Regex Caption { get; }
+
+    /// <summary>El pie de una figura o el título de una tabla, que van con ella a donde quepa.</summary>
+    public bool IsCaption => Caption.IsMatch(Rows[0].Text);
+
+    /// <summary>El borde derecho de su columna; <see cref="Right"/> es donde acaban sus renglones.</summary>
+    public double Edge { get; init; } = Right;
+
     public double Size => Rows.Max(r => r.Size);
 
     /// <summary>Viñeta o número con el que empieza un elemento de lista.</summary>
     public Marker? Marker { get; init; }
 
-    /// <summary>Espacio que lo separa de lo anterior, en renglones de su letra; negativo si empieza columna.</summary>
+    /// <summary>Espacio que lo separa de lo anterior, en renglones de su letra; negativo si es lo primero de su columna.</summary>
     public double Gap { get; init; } = -1;
 
     public bool IsBold => Rows.SelectMany(r => r.Words).SelectMany(w => w.Letters).All(l => l.Glyph.Font.Bold || !char.IsLetterOrDigit(l.Glyph.Text[0]));
@@ -90,6 +121,11 @@ internal sealed partial class ParagraphReader(double pitch, Func<PdfBox, byte[]?
                 pieces.Add(block);
                 i++;
             }
+            else if (Contents(rows, i, column) is { Count: > 0 } entries)
+            {
+                pieces.AddRange(entries);
+                i += entries.Count;
+            }
             else if (Table(rows, i) is { } table)
             {
                 pieces.Add(table.Piece);
@@ -97,8 +133,9 @@ internal sealed partial class ParagraphReader(double pitch, Func<PdfBox, byte[]?
             }
             else
             {
-                var gap = i > 0 && rows[i - 1].Block is null ? ((rows[i].Baseline - rows[i - 1].Baseline) / rows[i].Size) - pitch : -1;
-                var text = new TextPiece([rows[i]], column.Left, RightOf(rows, i, column)) { Marker = Marker.Of(rows[i]), Gap = gap };
+                var isFirst = pieces.TrueForAll(p => p is FigurePiece { IsFormula: false } or TablePiece or TextPiece { IsCaption: true });
+                var gap = isFirst ? -1 : rows[i - 1].Block is null ? Math.Max(0, ((rows[i].Baseline - rows[i - 1].Baseline) / rows[i].Size) - pitch) : 0;
+                var text = new TextPiece([rows[i]], column.Left, RightOf(rows, i, column)) { Marker = Marker.Of(rows[i]), Gap = gap, Edge = column.Right };
                 for (i++; i < rows.Count && rows[i].Block is null && Continues(text, rows[i]) && Table(rows, i) is null; i++)
                 {
                     text.Rows.Add(rows[i]);
@@ -124,10 +161,54 @@ internal sealed partial class ParagraphReader(double pitch, Func<PdfBox, byte[]?
         return block.Count >= least && block.Max() is var own && block.Take(least).All(r => own - r < 2) ? own : column.Right;
     }
 
+    // ---------------------------------------------------------------- Índices
+
+    /// <summary>
+    /// Las entradas de un índice que empiezan en este renglón: acaban en un número de página pegado al borde derecho y la
+    /// mayoría lo une con puntos. Las de los capítulos no suelen llevarlos.
+    /// </summary>
+    private static List<ContentsPiece> Contents(List<Row> rows, int start, Column column)
+    {
+        var entries = new List<ContentsPiece>();
+        for (var i = start; i < rows.Count && Entry(rows[i]) is { } entry; i++)
+        {
+            entries.Add(entry);
+        }
+
+        while (entries.Count > 0 && !entries.Exists(e => e.HasDots))
+        {
+            entries.RemoveAt(entries.Count - 1);
+        }
+
+        return entries.Count(e => e.HasDots) >= 2 || (entries.Count == 1 && entries[0].HasDots) ? entries : [];
+
+        ContentsPiece? Entry(Row row)
+        {
+            if (row.Block is not null || row.Words.Count < 2 || row.Right < column.Right - 4 || !PageNumber.IsMatch(row.Words[^1].Text))
+            {
+                return null;
+            }
+
+            var words = row.Words.SkipLast(1).ToList();
+            var all = words.Count;
+            while (words.Count > 0 && words[^1].Text.All(c => c is '.' or '·' or '…'))
+            {
+                words.RemoveAt(words.Count - 1);
+            }
+
+            var hasDots = all - words.Count >= 3 || (all > words.Count && string.Concat(row.Words.Skip(words.Count).SkipLast(1).Select(w => w.Text)).Length >= 3);
+            return words.Count > 0 && (hasDots || row.Words[^1].Left - words[^1].Right > row.Size * 2)
+                ? new ContentsPiece(row, words, row.Words[^1].Text, hasDots, column.Left, column.Right) : null;
+        }
+    }
+
+    [GeneratedRegex(@"^(\d{1,4}|[ivxlc]{1,7})$")]
+    private static partial Regex PageNumber { get; }
+
     // ---------------------------------------------------------------- Fórmulas
 
     [GeneratedRegex("^(CMMI|CMSY|CMEX|CMBSY|CMMIB|MSBM|MSAM|LMMath|KaTeX|EUFM)|Math|Symbol", RegexOptions.IgnoreCase)]
-    private static partial Regex MathFont { get; }
+    internal static partial Regex MathFont { get; }
 
     /// <summary>
     /// Las fórmulas en su propio renglón, como figuras: un PDF no dice qué es fracción, raíz o matriz, y con las letras
@@ -164,7 +245,7 @@ internal sealed partial class ParagraphReader(double pitch, Func<PdfBox, byte[]?
             if (box.Height > 4 && cut(box) is { } bytes)
             {
                 rows.RemoveRange(from, to - from + 1);
-                rows.Insert(from, new Row(box, new FigurePiece(new Figure(box, bytes, "application/pdf"))));
+                rows.Insert(from, new Row(box, new FigurePiece(new Figure(box, bytes, "application/pdf"), IsFormula: true)));
                 i = from;
             }
         }
@@ -296,6 +377,7 @@ internal sealed partial class ParagraphReader(double pitch, Func<PdfBox, byte[]?
             }
         }
 
-        return (new TablePiece(columns, read), start + body.Count);
+        var box = new PdfBox(columns[0].Left, body[0].Top, columns[^1].Right, body[^1].Baseline + (body[^1].Size * 0.22));
+        return (new TablePiece(columns, read) { Box = box }, start + body.Count);
     }
 }

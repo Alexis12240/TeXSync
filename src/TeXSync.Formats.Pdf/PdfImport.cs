@@ -34,7 +34,7 @@ public static partial class PdfImport
         // La forma de la página no dice si es una presentación (ADR-0033): lo dice el programa que lo hizo.
         var maker = file.Info("Creator") + " " + file.Info("Producer");
         var kind = SlideMakers.Any(m => maker.Contains(m, StringComparison.OrdinalIgnoreCase)) ? DocumentKind.Presentation : DocumentKind.Article;
-        RemoveRunningText(pages, kind);
+        SeparateRunningText(pages, kind);
         return new DocumentBuilder(file, pages, kind).Build();
     }
 
@@ -42,10 +42,10 @@ public static partial class PdfImport
     private static partial Regex Digits { get; }
 
     /// <summary>
-    /// Quita encabezados, pies y números de página: se repiten en los márgenes de varias páginas y en un texto seguido
+    /// Aparta encabezados, pies y números de página: se repiten en los márgenes de varias páginas y en un texto seguido
     /// quedarían en medio de los párrafos. En una presentación, arriba está el título, que se queda.
     /// </summary>
-    private static void RemoveRunningText(List<PageContent> pages, DocumentKind kind)
+    private static void SeparateRunningText(List<PageContent> pages, DocumentKind kind)
     {
         bool InMargin(PageContent page, Row row) => row.Block is null && (row.Baseline > page.Height * 0.88 || (kind == DocumentKind.Article && row.Baseline < page.Height * 0.1));
         static string Shape(Row row) => Digits.Replace(row.Text, "#");
@@ -53,14 +53,32 @@ public static partial class PdfImport
         var repeated = pages.SelectMany(p => p.Rows.Where(r => InMargin(p, r)).Select(Shape).Distinct()).GroupBy(t => t).Where(IsRepeated)
             .Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
 
-        // Los logotipos de un encabezado, siempre en el mismo sitio.
+        // Los logotipos y las rayas de un encabezado, siempre en el mismo sitio.
         static (double, double, double)? Place(PageContent page, Row row) =>
-            row.Block is FigurePiece && (row.Baseline < page.Height * 0.16 || row.Top > page.Height * 0.88) ? (Math.Round(row.Left / 4), Math.Round(row.Right / 4), Math.Round(row.Baseline / 4)) : null;
+            row.Block is FigurePiece or RulePiece && (row.Baseline < page.Height * 0.16 || row.Top > page.Height * 0.88) ? (Math.Round(row.Left / 4), Math.Round(row.Right / 4), Math.Round(row.Baseline / 4)) : null;
         var logos = pages.SelectMany(p => p.Rows.Select(r => Place(p, r)).Where(b => b is not null).Distinct()).GroupBy(b => b).Where(IsRepeated).Select(g => g.Key).ToHashSet();
         foreach (var page in pages)
         {
-            page.Rows.RemoveAll(r => kind == DocumentKind.Article && Place(page, r) is { } place && logos.Contains(place));
-            page.Rows.RemoveAll(r => InMargin(page, r) && Shape(r) is var text && (text == "#" || repeated.Contains(text)));
+            var (last, isBody) = (double.MinValue, true); // Dónde acaba el texto, y si aún no ha empezado el pie.
+            page.Rows.RemoveAll(r =>
+            {
+                var isRunning = (kind == DocumentKind.Article && Place(page, r) is { } place && logos.Contains(place)) || (InMargin(page, r) && Shape(r) is var text && (text == "#" || repeated.Contains(text)));
+
+                // Pegado al texto de encima es su último renglón, como los de unas tablas que se repiten.
+                if (isRunning && isBody && r.Block is null && r.Baseline > page.Height / 2 && r.Top - last < r.Size * 0.6 && Shape(r) != "#")
+                {
+                    isRunning = false;
+                }
+
+                isBody = !isRunning || r.Baseline < page.Height / 2;
+                last = r.Baseline;
+                if (isRunning)
+                {
+                    (r.Baseline < page.Height / 2 ? page.Header : page.Footer).Add(r);
+                }
+
+                return isRunning;
+            });
         }
     }
 }

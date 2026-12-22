@@ -307,6 +307,7 @@ internal sealed class PageLayout
         var y = 0d;
         var empty = true;
         var breakPending = false;
+        var spacing = 0d; // El espacio de antes del párrafo que espera a un salto de página.
 
         // La línea anterior acabó en un salto de columna: lo que sigue va en la columna siguiente (o en otra página).
         var columnPending = false;
@@ -453,9 +454,11 @@ internal sealed class PageLayout
         {
             sheet = NewSheet(sections[section], sheets.Count + 1, firstOfSection);
             firstOfSection = false;
-            y = sheet.Content.Top;
+            // Tras un salto pedido, el espacio de antes del párrafo se conserva; al pasar de página sin más, no.
+            y = sheet.Content.Top + (breakPending ? spacing : 0);
             empty = true;
             breakPending = false;
+            spacing = 0;
             column = 0;
             columnTop = lowest = sheet.Content.Top;
             columnPending = false;
@@ -553,6 +556,7 @@ internal sealed class PageLayout
                 {
                     // El espacio entre párrafos no se arrastra al principio de una página.
                     y += empty || breakPending ? 0 : chunk.Height;
+                    spacing = breakPending && c == 0 ? chunk.Height : spacing;
                     gap = chunk.Height;
                     continue;
                 }
@@ -2442,18 +2446,19 @@ internal sealed class PageLayout
                 var dash = new TextLayout("-", properties.Typeface, properties.FontRenderingEmSize, properties.ForegroundBrush ?? _foreground);
                 var room = width - dash.WidthIncludingTrailingWhitespace;
 
-                // Acabando el texto en el corte, la línea sería la última del párrafo, que no se justifica. Si va
-                // justificado, detrás del corte se pone un espacio de ancho cero y una palabra que no cabe (y que se parte en varias): la
-                // línea se parte ahí y se justifica como las demás. Ese carácter de más no es del documento.
-                var justify = alignment == ParagraphAlignment.Justify;
-                var extra = justify ? 1 : 0;
-                var lines = Layout(justify ? string.Concat(text.AsSpan(0, cut), "​", new string('M', 400)) : text[..cut], offset, room, left).TextLines;
-                if ((justify ? lines.Count < 2 : lines.Count != 1) || lines[0].Length != cut - offset + extra)
+                var lines = Layout(text[..cut], offset, room, left, ragged: true).TextLines;
+                if (lines.Count != 1 || lines[0].Length != cut - offset)
                 {
                     continue;
                 }
 
                 var shown = lines[0];
+                var justify = alignment == ParagraphAlignment.Justify;
+                if (justify)
+                {
+                    shown.Justify(new SpaceJustification(room));
+                }
+
                 var x = justify ? room : shown.Start + shown.Width;
                 return (shown, cut - offset, new LabelPrimitive(new Rect(left + x, shown.Baseline - dash.Baseline, dash.WidthIncludingTrailingWhitespace, dash.Height), dash));
             }
@@ -2470,16 +2475,20 @@ internal sealed class PageLayout
         /// <param name="ragged">Sin justificar, aunque el párrafo vaya justificado: para medir el ancho natural.</param>
         private TextLayout Layout(string text, int offset, double maxWidth, double left, bool ragged = false)
         {
-            var layout = Build(text, offset, maxWidth, ragged);
-            if (text.IndexOf('\t', offset) < 0)
-            {
-                return layout;
-            }
-
-            for (var pass = 0; pass < 4 && ResolveTabs(layout, text, offset, maxWidth, left); pass++)
+            var layout = Build(text, offset, maxWidth);
+            for (var pass = 0; pass < 4 && text.IndexOf('\t', offset) >= 0 && ResolveTabs(layout, text, offset, maxWidth, left); pass++)
             {
                 layout.Dispose();
-                layout = Build(text, offset, maxWidth, ragged);
+                layout = Build(text, offset, maxWidth);
+            }
+
+            if (alignment == ParagraphAlignment.Justify && !ragged)
+            {
+                // La última línea y las que acaban en un salto no se estiran.
+                foreach (var line in layout.TextLines.SkipLast(1).Where(l => text[offset + l.FirstTextSourceIndex + l.Length - 1] != '\n'))
+                {
+                    line.Justify(new SpaceJustification(maxWidth));
+                }
             }
 
             return layout;
@@ -2568,7 +2577,7 @@ internal sealed class PageLayout
         }
 
         /// <summary>Una maquetación con los anchos de tabulación que haya en ese momento.</summary>
-        private TextLayout Build(string text, int offset, double maxWidth, bool ragged = false)
+        private TextLayout Build(string text, int offset, double maxWidth)
         {
             var defaults = new GenericTextRunProperties(Typeface(_family, style.Bold, style.Italic), _size, null, _foreground);
 
@@ -2580,7 +2589,6 @@ internal sealed class PageLayout
                 {
                     ParagraphAlignment.Center => TextAlignment.Center,
                     ParagraphAlignment.Right => TextAlignment.Right,
-                    ParagraphAlignment.Justify when !ragged => TextAlignment.Justify,
                     _ => TextAlignment.Left,
                 },
                 true,

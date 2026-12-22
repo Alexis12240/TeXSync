@@ -136,6 +136,18 @@ internal static unsafe partial class Native
     public static partial int FPDFPath_CountSegments(nint path);
 
     [LibraryImport(Library)]
+    public static partial int FPDFPath_GetDrawMode(nint path, int* fill, int* stroke);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFPageObj_GetFillColor(nint item, uint* red, uint* green, uint* blue, uint* alpha);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFPageObj_GetStrokeColor(nint item, uint* red, uint* green, uint* blue, uint* alpha);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFPageObj_GetStrokeWidth(nint item, float* width);
+
+    [LibraryImport(Library)]
     public static partial int FPDFFormObj_CountObjects(nint form);
 
     [LibraryImport(Library)]

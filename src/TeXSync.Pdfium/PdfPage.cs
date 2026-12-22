@@ -39,7 +39,13 @@ public enum PdfObjectKind
 
 /// <param name="Jpeg">El archivo JPEG de una imagen que se ve tal cual; <c>null</c> si no lo es.</param>
 /// <param name="Curved">El trazo tiene más que un segmento recto o un rectángulo.</param>
-public sealed record PdfObject(PdfObjectKind Kind, PdfBox Box, byte[]? Jpeg = null, bool Curved = false);
+/// <param name="Fill">Color de relleno de un trazo en <c>RRGGBB</c>; <c>null</c> si no se rellena o casi no se ve.</param>
+/// <param name="Stroke">Color de la línea de un trazo; <c>null</c> si no la tiene.</param>
+public sealed record PdfObject(PdfObjectKind Kind, PdfBox Box, byte[]? Jpeg = null, bool Curved = false, string? Fill = null, string? Stroke = null)
+{
+    /// <summary>Grosor de la línea, en puntos.</summary>
+    public double LineWidth { get; init; }
+}
 
 /// <summary>Una página abierta de un <see cref="PdfFile"/>.</summary>
 public sealed unsafe class PdfPage : IDisposable
@@ -78,6 +84,11 @@ public sealed unsafe class PdfPage : IDisposable
         Native.FPDFBitmap_Destroy(target);
         return true;
     }
+
+    /// <summary>Dónde hay letras que no se leen por estar giradas, como los rótulos de un eje; las llena <see cref="Glyphs"/>.</summary>
+    public IReadOnlyList<PdfBox> Turned => _turned;
+
+    private readonly List<PdfBox> _turned = [];
 
     /// <summary>Las letras en el orden del archivo, sin espacios: quien las lee los deduce del hueco. Solo el texto horizontal.</summary>
     public IReadOnlyList<PdfGlyph> Glyphs()
@@ -144,6 +155,7 @@ public sealed unsafe class PdfPage : IDisposable
                 var (dx, dy) = Turn(matrix.A, matrix.B);
                 if (dx <= 0 || Math.Abs(dy) > dx * 0.1)
                 {
+                    _turned.Add(FromUser(loose));
                     continue;
                 }
 
@@ -207,7 +219,8 @@ public sealed unsafe class PdfPage : IDisposable
             (flags & forceBold) != 0 || (!isNamed && Native.FPDFText_GetFontWeight(text, index) >= 600) || Has("bold", "black", "heavy", "cmbx", "sfbx", "cmssbx", "-demi"),
             (flags & italic) != 0 || Has("italic", "oblique", "cmti", "sfti", "cmmi", "cmsl", "sfsl", "cmbxti"),
             (flags & fixedPitch) != 0 || Has("mono", "courier", "consolas", "cmtt", "sftt", "typewriter"),
-            (flags & serif) != 0 || Has("times", "cmr", "sfrm", "lmroman", "cmbx", "cmti", "serif", "garamond", "cambria", "georgia"));
+            (flags & serif) != 0 || Has("times", "cmr", "sfrm", "lmroman", "cmbx", "cmti", "serif", "garamond", "cambria", "georgia", "charter", "palatino", "pagella", "palladio", "termes", "nimbusrom", "schola", "schoolbook", "schlbk", "bookman", "bonum", "utopia",
+                "libertin", "minion", "baskerville", "caslon", "stix", "tinos", "crimson", "merriweather", "lora"));
     }
 
     /// <summary>Trazos, imágenes y dibujos de la página, en el orden en que se pintan.</summary>
@@ -229,7 +242,8 @@ public sealed unsafe class PdfPage : IDisposable
             {
                 case 2:
                     // Mover, tres lados y cerrar: hasta cinco segmentos es un rectángulo o una raya.
-                    objects.Add(new PdfObject(PdfObjectKind.Path, box, Curved: Native.FPDFPath_CountSegments(item) > 5));
+                    var (fill, stroke) = Colors(item);
+                    objects.Add(new PdfObject(PdfObjectKind.Path, box, Curved: Native.FPDFPath_CountSegments(item) > 5, Fill: fill, Stroke: stroke) { LineWidth = stroke is null ? 0 : LineWidth(item) });
                     break;
                 case 3:
                     objects.Add(new PdfObject(PdfObjectKind.Image, box, Jpeg(item)));
@@ -241,6 +255,31 @@ public sealed unsafe class PdfPage : IDisposable
         }
 
         return objects;
+    }
+
+    private static double LineWidth(nint path)
+    {
+        float width;
+        Native.Matrix matrix;
+        return Native.FPDFPageObj_GetStrokeWidth(path, &width) != 0 && Native.FPDFPageObj_GetMatrix(path, &matrix) != 0 ? width * Math.Sqrt(Math.Abs((matrix.A * matrix.D) - (matrix.B * matrix.C))) : 0;
+    }
+
+    private static (string? Fill, string? Stroke) Colors(nint path)
+    {
+        const uint visible = 13; // De 255: menos de un 5 % no se distingue del papel.
+        int fills, strokes;
+        uint r, g, b, a;
+        if (Native.FPDFPath_GetDrawMode(path, &fills, &strokes) == 0)
+        {
+            return default;
+        }
+
+        var fill = fills != 0 && Native.FPDFPageObj_GetFillColor(path, &r, &g, &b, &a) != 0 && a >= visible ? OnPaper(r, g, b, a) : null;
+        var stroke = strokes != 0 && Native.FPDFPageObj_GetStrokeColor(path, &r, &g, &b, &a) != 0 && a >= visible ? OnPaper(r, g, b, a) : null;
+        return (fill, stroke);
+
+        static string OnPaper(uint r, uint g, uint b, uint a) => $"{Mix(r, a):X2}{Mix(g, a):X2}{Mix(b, a):X2}";
+        static uint Mix(uint color, uint alpha) => ((color * alpha) + (255 * (255 - alpha))) / 255;
     }
 
     /// <summary>¿Es este objeto agrupado sobre todo texto? Algunos programas meten así la página entera.</summary>
