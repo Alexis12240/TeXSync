@@ -308,7 +308,8 @@ internal sealed partial class LatexReader
             }
 
             owner = i == 0 ? nodes.Count : owner;
-            nodes.Add(_references.Contains(cited[i]) ? Run($"REF {cited[i]} \\r \\h") : Text(PreservedInline.Citation, cited[i]));
+            // Con lista propia, una clave que no está en ella se ve «??» como en LaTeX, y se escribe igual.
+            nodes.Add(_references.Contains(cited[i]) || _references.Count > 0 ? Run($"REF {cited[i]} \\r \\h") : Text(PreservedInline.Citation, cited[i]));
         }
 
         if ((cite[2] ?? cite[1]) is { } detail)
