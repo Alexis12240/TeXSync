@@ -2,8 +2,11 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Avalonia;
+using Avalonia.Headless;
 using TeXSync.Formats.Docx;
 using TeXSync.Formats.Latex;
+using TeXSync.Rendering;
 
 namespace TeXSync.Fidelity;
 
@@ -13,13 +16,17 @@ namespace TeXSync.Fidelity;
 /// </summary>
 internal static class LatexCheck
 {
+    private static readonly LatexPainter Painter = new(Pictures.ToPng, Pictures.Draw);
+
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(2);
 
     public static string Run(IReadOnlyList<string> files, string output, string? engine)
     {
+        AppBuilder.Configure<Application>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
         Directory.CreateDirectory(output);
         var results = new ConcurrentBag<(string Name, int Warnings, string? Error, bool Compiled)>();
-        Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, file =>
+        var exported = new List<(string Name, string Folder, int Warnings)>();
+        foreach (var file in files) // Avalonia dibuja en un solo hilo; lo lento, compilar, va en paralelo.
         {
             var name = Path.GetFileNameWithoutExtension(file);
             try
@@ -27,14 +34,18 @@ internal static class LatexCheck
                 var document = DocxFile.Load(file);
                 var folder = Path.Combine(output, name);
                 Directory.CreateDirectory(folder);
-                var warnings = LatexFile.Save(document, Path.Combine(folder, name + ".tex"));
-                var error = engine is null ? null : Compile(engine, folder, name);
-                results.Add((name, warnings.Length, error, engine is not null && error is null));
+                exported.Add((name, folder, LatexFile.Save(document, Path.Combine(folder, name + ".tex"), Painter).Length));
             }
             catch (Exception exception) when (exception is InvalidDataException or System.Xml.XmlException or NotSupportedException or InvalidOperationException)
             {
                 results.Add((name, 0, "no se abre: " + exception.GetType().Name, false));
             }
+        }
+
+        Parallel.ForEach(exported, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, document =>
+        {
+            var error = engine is null ? null : Compile(engine, document.Folder, document.Name);
+            results.Add((document.Name, document.Warnings, error, engine is not null && error is null));
         });
 
         var c = CultureInfo.InvariantCulture;

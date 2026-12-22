@@ -596,19 +596,7 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
                 return new RectangleGeometry(Box);
         }
 
-        // Flechas: el cuerpo ocupa la mitad del alto y la punta tanto como la mitad del lado corto.
-        var head = Math.Min(Box.Width, Box.Height) / 2;
-        var (hx, hy) = (head / Math.Max(Box.Width, 1), head / Math.Max(Box.Height, 1));
-        (double X, double Y)[] points = Geometry switch
-        {
-            ShapeGeometry.Triangle => [(0.5, 0), (1, 1), (0, 1)],
-            ShapeGeometry.RightTriangle => [(0, 0), (1, 1), (0, 1)],
-            ShapeGeometry.Diamond => [(0.5, 0), (1, 0.5), (0.5, 1), (0, 0.5)],
-            ShapeGeometry.RightArrow => [(0, 0.25), (1 - hx, 0.25), (1 - hx, 0), (1, 0.5), (1 - hx, 1), (1 - hx, 0.75), (0, 0.75)],
-            ShapeGeometry.LeftArrow => [(1, 0.25), (hx, 0.25), (hx, 0), (0, 0.5), (hx, 1), (hx, 0.75), (1, 0.75)],
-            ShapeGeometry.DownArrow => [(0.25, 0), (0.25, 1 - hy), (0, 1 - hy), (0.5, 1), (1, 1 - hy), (0.75, 1 - hy), (0.75, 0)],
-            _ => [(0.25, 1), (0.25, hy), (0, hy), (0.5, 0), (1, hy), (0.75, hy), (0.75, 1)],
-        };
+        var points = ShapeOutlines.Corners(Geometry, Box.Width, Box.Height);
         var geometry = new StreamGeometry();
         using (var figure = geometry.Open())
         {

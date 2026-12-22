@@ -16,6 +16,27 @@ public static class ShapeOutlines
         return !shape.Paths.IsEmpty ? shape.Paths : Preset(shape.Geometry, shape.Width.Emu, shape.Height.Emu);
     }
 
+    /// <summary>
+    /// Esquinas de un triángulo, un rombo o una flecha, en fracciones de su caja; vacío si es otra forma. En las flechas
+    /// el cuerpo ocupa la mitad del alto y la punta tanto como la mitad del lado corto.
+    /// </summary>
+    public static ImmutableArray<(double X, double Y)> Corners(ShapeGeometry geometry, double width, double height)
+    {
+        var head = Math.Min(width, height) / 2;
+        var (hx, hy) = (head / Math.Max(width, 1), head / Math.Max(height, 1));
+        return geometry switch
+        {
+            ShapeGeometry.Triangle => [(0.5, 0), (1, 1), (0, 1)],
+            ShapeGeometry.RightTriangle => [(0, 0), (1, 1), (0, 1)],
+            ShapeGeometry.Diamond => [(0.5, 0), (1, 0.5), (0.5, 1), (0, 0.5)],
+            ShapeGeometry.RightArrow => [(0, 0.25), (1 - hx, 0.25), (1 - hx, 0), (1, 0.5), (1 - hx, 1), (1 - hx, 0.75), (0, 0.75)],
+            ShapeGeometry.LeftArrow => [(1, 0.25), (hx, 0.25), (hx, 0), (0, 0.5), (hx, 1), (hx, 0.75), (1, 0.75)],
+            ShapeGeometry.DownArrow => [(0.25, 0), (0.25, 1 - hy), (0, 1 - hy), (0.5, 1), (1, 1 - hy), (0.75, 1 - hy), (0.75, 0)],
+            ShapeGeometry.UpArrow => [(0.25, 1), (0.25, hy), (0, hy), (0.5, 0), (1, hy), (0.75, hy), (0.75, 1)],
+            _ => [],
+        };
+    }
+
     /// <summary>Contorno de una forma predefinida en una caja de <paramref name="width"/> × <paramref name="height"/>; vacío si es de las sencillas.</summary>
     public static ImmutableArray<ShapePath> Preset(ShapeGeometry geometry, double width, double height)
     {

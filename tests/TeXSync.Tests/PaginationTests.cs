@@ -36,6 +36,9 @@ public sealed class PaginationTests
 
     private static Document Thesis() => DocxFile.Load(Sample("tesis.docx"));
 
+    /// <summary>Dibuja los gráficos y las imágenes que LaTeX no admite, como la aplicación.</summary>
+    private static readonly LatexPainter Painter = new(Pictures.ToPng, Pictures.Draw);
+
     private static string Tex(Document document) => LatexFile.Export(document).Tex;
 
     private static string Text(PageStory story) =>
@@ -270,7 +273,7 @@ public sealed class PaginationTests
         var folder = Directory.CreateTempSubdirectory("texsync-pag").FullName;
         try
         {
-            LatexFile.Save(document, Path.Combine(folder, "a.tex"));
+            LatexFile.Save(document, Path.Combine(folder, "a.tex"), Painter);
             return LatexFile.Load(Path.Combine(folder, "a.tex"));
         }
         finally
@@ -453,7 +456,7 @@ public sealed class PaginationTests
 
     // ---- Etapa 7: objetos.
 
-    [Fact(Skip = "Etapa 7: imágenes detrás del texto.")]
+    [Fact]
     public void Latex_puts_the_picture_behind_the_text()
     {
         var export = LatexFile.Export(Thesis());
@@ -461,16 +464,61 @@ public sealed class PaginationTests
         Assert.Contains("overlay", export.Tex, StringComparison.Ordinal);
     }
 
-    [Fact(Skip = "Etapa 7: grupos con líneas y flechas.")]
+    [Fact]
     public void Latex_draws_the_arrow_of_the_group() => Assert.Matches(@"\\draw\[[^\]]*->", Tex(Thesis()));
 
-    [Fact(Skip = "Etapa 7: gráficos como imagen.")]
+    [Fact]
     public void Latex_shows_the_charts()
     {
         var shape = new Shape(Length.FromInches(4), Length.FromInches(2), []) { Chart = Chart.Sample(ChartKind.Column) };
-        var export = LatexFile.Export(DocxFile.New(PageSetup.Default, "es-MX") with { Blocks = [new Paragraph(null, [new PreservedInline("gráfico", "") { Shape = shape }])] });
+        var export = LatexFile.Export(DocxFile.New(PageSetup.Default, "es-MX") with { Blocks = [new Paragraph(null, [new PreservedInline("gráfico", "") { Shape = shape }])] }, painter: Painter);
         Assert.Contains("\\includegraphics", export.Tex, StringComparison.Ordinal);
         Assert.Single(export.Figures);
+    }
+
+    [Fact]
+    public void Pictures_over_the_page_come_back_from_Latex()
+    {
+        var (word, latex) = (Thesis(), Reopen(Thesis()));
+        static IEnumerable<Image> Loose(IEnumerable<Block> blocks) => blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<Image>().Where(i => i.Floating?.Wrap is TextWrap.BehindText or TextWrap.InFrontOfText);
+        var (before, after) = (Loose(word.Blocks).ToList(), Loose(latex.Blocks).ToList());
+        Assert.NotEmpty(before);
+        Assert.Equal(before.Select(i => i.Floating!.Wrap), after.Select(i => i.Floating!.Wrap));
+        Assert.Equal(before.Select(i => Math.Round(i.Width.Points)), after.Select(i => Math.Round(i.Width.Points)));
+    }
+
+    [Fact]
+    public void Repeated_header_rows_go_to_Latex_and_back()
+    {
+        static TableRow Row(string text, bool head = false) => new([new TableCell([new Paragraph(null, [new TextRun(text)])])]) { RepeatHeader = head };
+        var table = new Table(null, [Length.FromPoints(200)], default, [Row("Título", head: true), .. Enumerable.Range(1, 80).Select(i => Row("fila " + i))]);
+        var document = DocxFile.New(PageSetup.Default, "es-MX") with { Blocks = [table, new Paragraph(null, [])] };
+        Assert.Contains("\\endhead", Tex(document), StringComparison.Ordinal);
+        var pages = Compile(document);
+        Assert.True(pages.Count > 1);
+        Assert.All(pages, p => Assert.Contains("Título", p.Text, StringComparison.Ordinal));
+
+        var latex = Reopen(document);
+        var again = latex.Blocks.OfType<Table>().Single();
+        Assert.Equal([true, false], again.Rows.Take(2).Select(r => r.RepeatHeader));
+        var index = latex.Blocks.IndexOf(again);
+        var without = latex.ReplaceBlock(index, again with { Rows = [.. again.Rows.Select(r => r with { RepeatHeader = false })] });
+        Assert.DoesNotContain("\\endhead", Tex(without), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Shapes_of_every_kind_compile()
+    {
+        Shape Of(ShapeGeometry geometry, int i) => new(Length.FromPoints(60), Length.FromPoints(40), i % 3 == 0 ? [new Paragraph(null, [new TextRun("a & b")])] : [])
+        {
+            Geometry = geometry, Fill = "DDEEFF", Line = "FF0000", Rotation = i % 2 * 30, X = Length.FromPoints(i % 6 * 70), Y = Length.FromPoints(i / 6 * 60),
+            FlipHorizontal = i % 4 == 0, TailArrow = true, Gradient = i % 5 == 0 ? new ShapeGradient([new GradientStop(0, "FFFFFF"), new GradientStop(1, "0000FF")], 45) : null,
+        };
+        var group = new Shape(Length.FromPoints(420), Length.FromPoints(400), []) { Children = [.. Enum.GetValues<ShapeGeometry>().Select(Of)] };
+        var floating = new FloatingPlacement(AnchorFrame.Column, Length.FromPoints(40), PositionAlignment.None, AnchorFrame.Paragraph, Length.FromPoints(10), PositionAlignment.None, TextWrap.InFrontOfText);
+        Paragraph P(Shape shape) => new(null, [new TextRun("texto "), new PreservedInline("forma", string.Empty) { Shape = shape }]);
+        var pages = Compile(DocxFile.New(PageSetup.Default, "es-MX") with { Blocks = [P(group), P(Of(ShapeGeometry.Rectangle, 0) with { Floating = floating })] });
+        Assert.Contains("a & b", string.Concat(pages.Select(p => p.Text)), StringComparison.Ordinal);
     }
 
     /// <summary>Compila con LuaLaTeX en una carpeta temporal; se salta la prueba si no está instalado.</summary>
@@ -479,7 +527,7 @@ public sealed class PaginationTests
         var folder = Directory.CreateTempSubdirectory("texsync-pag").FullName;
         try
         {
-            LatexFile.Save(document, Path.Combine(folder, "a.tex"));
+            LatexFile.Save(document, Path.Combine(folder, "a.tex"), Painter);
             for (var pass = 0; pass < 3; pass++)
             {
                 Process process;

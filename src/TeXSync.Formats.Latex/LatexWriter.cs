@@ -42,8 +42,11 @@ internal sealed partial class LatexWriter
     private readonly SortedDictionary<string, int> _warnings = new(StringComparer.Ordinal);
     private readonly Dictionary<(int Sequence, int Level), int> _counters = [];
 
-    public LatexWriter(Document document, string figureFolder)
+    private readonly LatexPainter? _painter;
+
+    public LatexWriter(Document document, string figureFolder, LatexPainter? painter = null)
     {
+        _painter = painter;
         _document = document;
         _styles = document.Styles;
         _figureFolder = figureFolder.TrimEnd('/', '\\');
@@ -678,6 +681,7 @@ internal sealed partial class LatexWriter
             tex.Append("\\hline\n");
         }
 
+        var heads = whole ? 0 : table.Rows.TakeWhile(r => r.RepeatHeader).Count();
         for (var r = 0; r < table.Rows.Length; r++)
         {
             var texts = new List<string>();
@@ -715,6 +719,11 @@ internal sealed partial class LatexWriter
             else if (Visible(borders.Bottom))
             {
                 tex.Append("\\hline\n");
+            }
+
+            if (r == heads - 1 && heads < table.Rows.Length)
+            {
+                tex.Append("\\endhead\n"); // Estas filas se repiten arriba de cada página.
             }
         }
 
@@ -926,7 +935,7 @@ internal sealed partial class LatexWriter
                 case Image image:
                     Flush();
                     var picture = Picture(image.ResourceId, image.Width, image.Height, image.Crop, available);
-                    tex.Append(image.Floating is { } placement && picture.Length > 0 && !heading ? Placed(picture, image, placement, available) : picture);
+                    tex.Append(picture.Length > 0 && !heading ? Placed(picture, PictureNode(picture, 0, 0), image.Width, image.Height, image.Floating, available) : picture);
                     break;
                 case PreservedInline { Shape: { } shape }:
                     Flush();
@@ -1052,34 +1061,6 @@ internal sealed partial class LatexWriter
     /// <summary>Marca delante de una imagen que cambia el lado de su figura; la sigue <c>{lado}{ancho}</c>, o <c>{}{}</c> si ya no va a un lado.</summary>
     public const char FigureSide = '\uE002';
 
-    /// <summary>Una imagen flotante: con el texto alrededor es un <c>wrapfigure</c>; si no, va en su propio renglón.</summary>
-    private string Placed(string picture, Image image, FloatingPlacement placement, double available)
-    {
-        var width = image.Width.Points;
-        if (InColumns || available < _textWidth * 0.9 || width > available * 0.85 || placement.Wrap is TextWrap.InFrontOfText or TextWrap.BehindText)
-        {
-            Warn("imagen suelta sobre el texto o dentro de una tabla: en LaTeX va en línea");
-            return picture;
-        }
-
-        var left = placement.OffsetX is { } x ? x.Points - (placement.HorizontalFrame == AnchorFrame.Page ? _page.Margins.Left.Points : 0) : 0;
-        var side = placement.OffsetX is null ? placement.AlignX : Math.Abs(left + (width / 2) - (_textWidth / 2)) < _textWidth * 0.08 ? PositionAlignment.Center
-            : left + (width / 2) < _textWidth / 2 ? PositionAlignment.Start : PositionAlignment.End;
-        if (placement.Wrap == TextWrap.TopAndBottom || side == PositionAlignment.Center)
-        {
-            var environment = side switch { PositionAlignment.Center => "center", PositionAlignment.End or PositionAlignment.Outside => "flushright", _ => "flushleft" };
-            return "\\begin{" + environment + "}\n" + picture + "\n\\end{" + environment + "}\n";
-        }
-
-        Use("wrapfig");
-        if (InFigure)
-        {
-            return FigureSide + (side is PositionAlignment.End or PositionAlignment.Outside ? "{r}{" : "{l}{") + Number(width) + "bp}" + picture;
-        }
-
-        return "\\begin{wrapfigure}{" + (side is PositionAlignment.End or PositionAlignment.Outside ? "r" : "l") + "}{" + Number(width) + "bp}\n" + picture + "\n\\end{wrapfigure}\n";
-    }
-
     private string Picture(string resourceId, Length width, Length height, ImageCrop? crop, double available)
     {
         var path = FigurePath(resourceId);
@@ -1120,6 +1101,21 @@ internal sealed partial class LatexWriter
         return "\\includegraphics[" + size + "]{" + path + "}";
     }
 
+    /// <summary>Añade una figura a la exportación con el siguiente número libre.</summary>
+    private string NextFigure(string extension, ReadOnlyMemory<byte> bytes)
+    {
+        string path;
+        var number = _figures.Count;
+        do
+        {
+            path = Invariant($"{_figureFolder}/imagen{++number}.{extension}");
+        }
+        while (Source?.Text.Contains($"{_figureFolder}/imagen{number}.", StringComparison.Ordinal) ?? false); // Una imagen guardada antes no se pisa.
+
+        _figures.Add(new LatexFigure(path, bytes));
+        return path;
+    }
+
     /// <summary>Ruta de la imagen dentro de la carpeta de figuras; la primera vez la añade a la exportación.</summary>
     private string? FigurePath(string resourceId)
     {
@@ -1151,14 +1147,13 @@ internal sealed partial class LatexWriter
                 "image/svg+xml" => "svg",
                 _ => "bin",
             };
-            var number = _figures.Count;
-            do
+            var bytes = resource.Bytes;
+            if (extension is not ("png" or "jpg" or "pdf") && _painter?.ToPng(resource) is { } png)
             {
-                path = Invariant($"{_figureFolder}/imagen{++number}.{extension}");
+                (extension, bytes) = ("png", png);
             }
-            while (Source?.Text.Contains($"{_figureFolder}/imagen{number}.", StringComparison.Ordinal) ?? false); // Una imagen guardada antes no se pisa.
 
-            _figures.Add(new LatexFigure(path, resource.Bytes));
+            path = NextFigure(extension, bytes);
         }
         else
         {
@@ -1170,35 +1165,6 @@ internal sealed partial class LatexWriter
     }
 
     /// <summary>Cuadro de texto, forma con imagen o grupo: su texto en un recuadro del mismo ancho.</summary>
-    private string ShapeContent(Shape shape, double available)
-    {
-        var tex = new StringBuilder();
-        if (shape.Picture is { } picture)
-        {
-            tex.Append(Picture(picture, shape.Width, shape.Height, shape.Crop, available));
-        }
-
-        if (shape.Blocks.Any(b => b.PlainText.Trim().Length > 0))
-        {
-            var width = Math.Max(36, Math.Min(shape.Width.Points, available) - 12);
-            var inner = new StringBuilder();
-            WriteBlocks(inner, shape.Blocks, inTable: true, width);
-            tex.Append("\\fbox{\\begin{minipage}{").Append(Number(width)).Append("pt}\n").Append(inner.ToString().Trim()).Append("\n\\end{minipage}}");
-        }
-
-        foreach (var child in shape.Children)
-        {
-            tex.Append(ShapeContent(child, available));
-        }
-
-        if (tex.Length == 0)
-        {
-            Warn("forma de dibujo sin texto ni imagen: se omite");
-        }
-
-        return tex.ToString();
-    }
-
     // ---------------------------------------------------------------- Utilidades
 
     /// <summary>Texto con los caracteres especiales de LaTeX escapados, tabulaciones y saltos de línea.</summary>

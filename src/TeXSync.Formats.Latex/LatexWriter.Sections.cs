@@ -214,6 +214,14 @@ internal sealed partial class LatexWriter
     /// <summary>Lo que un encabezado o pie pone a la izquierda, en el centro y a la derecha.</summary>
     private List<(char At, string Content)> Positions(HeaderFooter story, bool footer)
     {
+        (_inStory, _inFooter) = (true, footer);
+        var positions = StoryPositions(story, footer);
+        _inStory = false;
+        return positions;
+    }
+
+    private List<(char At, string Content)> StoryPositions(HeaderFooter story, bool footer)
+    {
         if (story.Blocks.Any(b => b is not Paragraph))
         {
             // Con tablas ocupa todo el ancho, como en Word.

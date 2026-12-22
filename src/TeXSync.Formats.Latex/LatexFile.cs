@@ -8,6 +8,12 @@ namespace TeXSync.Formats.Latex;
 public sealed record LatexFigure(string Path, ReadOnlyMemory<byte> Bytes);
 
 /// <summary>
+/// Quien dibuja lo que LaTeX no admite, que este módulo no sabe dibujar: una imagen en otro formato (SVG, EMF, WMF, GIF,
+/// TIFF...) o un gráfico con su ancho y su alto, como PNG; <c>null</c> si no se puede.
+/// </summary>
+public sealed record LatexPainter(Func<Resource, byte[]?> ToPng, Func<Chart, Length, Length, byte[]?> Draw);
+
+/// <summary>
 /// Resultado de exportar a LaTeX: el texto del <c>.tex</c>, las imágenes que usa y los avisos sobre lo que no tiene
 /// equivalente en LaTeX (contenido conservado de Word, imágenes en formatos que LaTeX no admite...).
 /// </summary>
@@ -45,15 +51,15 @@ public static class LatexFile
     }
 
     /// <summary>Traduce el documento a LaTeX. Las imágenes se nombran dentro de <paramref name="figureFolder"/>.</summary>
-    public static LatexExport Export(Document document, string figureFolder = "figuras")
+    public static LatexExport Export(Document document, string figureFolder = "figuras", LatexPainter? painter = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         if (document.Source is not LatexSource source)
         {
-            return new LatexWriter(document, figureFolder).Write();
+            return new LatexWriter(document, figureFolder, painter).Write();
         }
 
-        var export = WithSources(document, source, LatexSourceWriter.Write(document, source, figureFolder));
+        var export = WithSources(document, source, LatexSourceWriter.Write(document, source, figureFolder, painter));
         if (source.Includes.Count == 0)
         {
             return export;
@@ -115,11 +121,11 @@ public static class LatexFile
     /// Guarda el documento como <paramref name="path"/> y sus imágenes en una carpeta junto a él
     /// (<c>nombre-figuras</c>). Devuelve los avisos.
     /// </summary>
-    public static ImmutableArray<string> Save(Document document, string path)
+    public static ImmutableArray<string> Save(Document document, string path, LatexPainter? painter = null)
     {
         ArgumentNullException.ThrowIfNull(path);
         var folder = Path.GetFileNameWithoutExtension(path) + "-figuras";
-        var export = Export(document, folder);
+        var export = Export(document, folder, painter);
         var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
         var source = document.Source as LatexSource;
         var figures = export.Figures.AsEnumerable();
@@ -172,10 +178,10 @@ public static class LatexFile
     }
 
     /// <summary>Guarda solo el <c>.tex</c>, donde no hay una carpeta para sus imágenes. Devuelve los avisos.</summary>
-    public static ImmutableArray<string> Save(Document document, Stream output)
+    public static ImmutableArray<string> Save(Document document, Stream output, LatexPainter? painter = null)
     {
         ArgumentNullException.ThrowIfNull(output);
-        var export = Export(document);
+        var export = Export(document, painter: painter);
         using var writer = new StreamWriter(output, EncodingOf(document.Source as LatexSource, export.Tex), leaveOpen: true);
         writer.Write(export.Tex);
         return export.Figures.IsEmpty ? export.Warnings : export.Warnings.Add($"{export.Figures.Length} imágenes no se guardaron: aquí solo cabe el .tex");

@@ -58,7 +58,7 @@ internal static class DocumentFile
     {
         if (FormatOf(path) == Latex)
         {
-            return LatexFile.Save(document, path);
+            return LatexFile.Save(document, path, Painter);
         }
 
         DocxFile.Save(ForWord(document), path);
@@ -69,12 +69,15 @@ internal static class DocumentFile
     {
         if (FormatOf(name) == Latex)
         {
-            return LatexFile.Save(document, stream);
+            return LatexFile.Save(document, stream, Painter);
         }
 
         DocxFile.Save(ForWord(document), stream);
         return [];
     }
+
+    /// <summary>LaTeX no admite gráficos ni imágenes SVG, EMF, GIF...: las lleva dibujadas.</summary>
+    private static readonly LatexPainter Painter = new(Pictures.ToPng, Pictures.Draw);
 
     /// <summary>Word no entiende las figuras en PDF de LaTeX: lleva su copia en PNG.</summary>
     private static Document ForWord(Document document) => Pictures.WithPixels(document);

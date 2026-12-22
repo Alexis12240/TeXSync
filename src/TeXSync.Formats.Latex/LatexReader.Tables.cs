@@ -50,7 +50,7 @@ internal sealed partial class LatexReader
         }
 
         source.Rows.AddRange(rows.Select(r => r.Source));
-        var table = new Table(null, Grid(columns, rows.Select(r => r.Cells), total), Borders(columns, rows.ConvertAll(r => r.Ruled), tailRule), Rows(rows, columns, count, tailRule))
+        var table = new Table(null, Grid(columns, rows.Select(r => r.Cells), total), Borders(columns, rows.ConvertAll(r => r.Ruled), tailRule), Rows(rows, columns, count, source.HeaderRows))
         {
             Alignment = frame.Alignment ?? (environment == "longtable" ? ParagraphAlignment.Center : ParagraphAlignment.Left),
         };
@@ -122,6 +122,11 @@ internal sealed partial class LatexReader
                 {
                     start = rows[headStart].Source.Start;
                     rows.RemoveRange(headStart, rows.Count - headStart);
+                }
+
+                if (headStart < 0 && mark is "endfirsthead" or "endhead" && source.HeaderRows == 0)
+                {
+                    source.HeaderRows = rows.Count;
                 }
 
                 headStart = rows.Count;
@@ -354,7 +359,7 @@ internal sealed partial class LatexReader
         return Math.Min(at, end);
     }
 
-    private ImmutableArray<TableRow> Rows(List<(SourceRow Source, List<Cell> Cells, bool Ruled)> rows, List<Column> columns, int count, bool tailRule)
+    private ImmutableArray<TableRow> Rows(List<(SourceRow Source, List<Cell> Cells, bool Ruled)> rows, List<Column> columns, int count, int headers)
     {
         var merged = new int[count]; // Filas que le quedan a la combinación vertical de cada columna.
         var insideRules = InsideRules(rows.ConvertAll(r => r.Ruled));
@@ -399,7 +404,7 @@ internal sealed partial class LatexReader
                 merged[c] = Math.Max(0, merged[c] - 1);
             }
 
-            result.Add(_source.Register(new TableRow(cells.ToImmutable()), rows[r].Source));
+            result.Add(_source.Register(new TableRow(cells.ToImmutable()) { RepeatHeader = r < headers }, rows[r].Source));
         }
 
         return result.ToImmutable();

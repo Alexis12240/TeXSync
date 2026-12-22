@@ -30,6 +30,30 @@ public static class Pictures
         return output.ToArray();
     }
 
+    /// <summary>Un gráfico como PNG a 300 puntos por pulgada, para los formatos que no tienen gráficos.</summary>
+    public static byte[]? Draw(Chart chart, Length width, Length height)
+    {
+        ArgumentNullException.ThrowIfNull(chart);
+        const double Scale = 300 / 96d;
+        var box = new Rect(0, 0, Units.Dip(width), Units.Dip(height));
+        if (box.Width < 1 || box.Height < 1)
+        {
+            return null;
+        }
+
+        using var bitmap = new RenderTargetBitmap(new PixelSize((int)Math.Min(Math.Ceiling(box.Width * Scale), 8000), (int)Math.Min(Math.Ceiling(box.Height * Scale), 8000)));
+        using (var context = bitmap.CreateDrawingContext())
+        using (context.PushTextOptions(SmoothText))
+        using (context.PushTransform(Matrix.CreateScale(Scale, Scale)))
+        {
+            new ChartPrimitive(chart, box).Draw(context);
+        }
+
+        using var output = new MemoryStream();
+        bitmap.Save(output, PngBitmapEncoderOptions.Default);
+        return output.ToArray();
+    }
+
     /// <summary>
     /// Un SVG o un PDF, como su copia en PNG con el dibujo al lado: así lo ven también los programas que no lo entienden. Las
     /// demás imágenes, y un dibujo que no se sabe leer, quedan como están.

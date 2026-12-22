@@ -7,6 +7,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\TeXSync.Formats.Docx\TeXSync.Formats.Docx.csproj" />
     <ProjectReference Include="..\..\src\TeXSync.Formats.Latex\TeXSync.Formats.Latex.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.Rendering\TeXSync.Rendering.csproj" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
     <PackageReference Include="DocumentFormat.OpenXml" />
   </ItemGroup>
 </Project>

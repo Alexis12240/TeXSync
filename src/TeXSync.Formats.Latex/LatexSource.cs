@@ -246,6 +246,9 @@ internal sealed class SourceTable
     public required int End { get; init; }
 
     public List<SourceRow> Rows { get; } = [];
+
+    /// <summary>Filas del principio que <c>longtable</c> repite en cada página.</summary>
+    public int HeaderRows { get; set; }
 }
 
 /// <summary>Fila: el rango incluye las líneas que la preceden (<c>\hline</c>) y su <c>\\</c>.</summary>

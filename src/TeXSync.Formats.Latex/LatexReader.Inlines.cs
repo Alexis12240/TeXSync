@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using TeXSync.Model;
 
 namespace TeXSync.Formats.Latex;
@@ -181,6 +182,14 @@ internal sealed partial class LatexReader
 
                 AddFormula(at, next, stop, stop + 2, name == "[", null, null);
                 at = stop + 2;
+                continue;
+            }
+
+            if (name is "begin" or "DetrasDelTexto" or "DelanteDelTexto" && Layer(at, end) is { } layer)
+            {
+                Flush();
+                Keep(layer.Node, at, layer.End);
+                at = layer.End;
                 continue;
             }
 
@@ -746,6 +755,46 @@ internal sealed partial class LatexReader
 
         return image is null ? null : (image with { Floating = Beside(_s[side]) }, close);
     }
+
+    /// <summary>Un objeto delante o detrás del texto, como lo escribe TeXSync: una imagen en su sitio de la página, o un dibujo que se conserva.</summary>
+    private (Inline Node, int End)? Layer(int at, int end)
+    {
+        if (LayerDrawing().Match(_s, at, end - at) is not { Success: true } match || match.Index != at)
+        {
+            return null;
+        }
+
+        var (picture, close) = (match.Groups["picture"], match.Index + match.Length);
+        if (!picture.Success)
+        {
+            var (_, stop) = EnvironmentEnd("tikzpicture", close, end);
+            stop = match.Groups["kind"].Success ? LatexLexer.CloseBrace(_s, _s.IndexOf('{', at), end) + 1 : stop;
+            return stop > at ? (new PreservedInline("tikzpicture", string.Empty), stop) : null;
+        }
+
+        if (match.Groups["kind"].Success != match.Groups["close"].Success)
+        {
+            return null;
+        }
+
+        var next = picture.Index;
+        var name = LatexLexer.Command(_s, next, close, out next);
+        double Value(string group) => double.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
+        var anchored = match.Groups["anchor"].Success;
+        return Command(name, picture.Index, ref next, close) switch
+        {
+            Image image => (image with
+            {
+                Floating = new FloatingPlacement(AnchorFrame.Page, Length.FromPoints(Value("x")), PositionAlignment.None,
+                    anchored ? AnchorFrame.Paragraph : AnchorFrame.Page, Length.FromPoints((anchored ? LatexWriter.AnchorAscent : 0) - Value("y")), PositionAlignment.None,
+                    match.Groups["kind"].Value == "DelanteDelTexto" ? TextWrap.InFrontOfText : TextWrap.BehindText),
+            }, close),
+            var other => (other, close),
+        };
+    }
+
+    [GeneratedRegex(@"\G(?:\\(?<kind>DetrasDelTexto|DelanteDelTexto)\s*\{%?\s*)?\\begin\{tikzpicture\}\[remember picture,overlay,shift=\{\(\[xshift=(?<x>-?[\d.]+)bp,yshift=(?<y>-?[\d.]+)bp\]current page\.north west(?<anchor> \|- \\Ancla)?\)\},x=1bp,y=-1bp\]\s*(?:\\node\[anchor=north west,inner sep=0pt\] at \(0,0\) \{(?<picture>\\includegraphics\[[^\]]*\]\{[^{}]*\})\};\s*\\end\{tikzpicture\}(?<close>\})?)?")]
+    private static partial Regex LayerDrawing();
 
     /// <summary>Lado del <c>wrapfigure</c> que se está leyendo, si lleva leyenda.</summary>
     private string? _wrapSide;

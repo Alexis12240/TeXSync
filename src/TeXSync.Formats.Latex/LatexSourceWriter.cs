@@ -26,7 +26,7 @@ internal sealed partial class LatexSourceWriter
     /// <summary>Las secciones cambiaron: las órdenes que las forman se quitan del original y se escriben de nuevo.</summary>
     private readonly bool _newSections;
 
-    private LatexSourceWriter(Document document, LatexSource source, string figureFolder)
+    private LatexSourceWriter(Document document, LatexSource source, string figureFolder, LatexPainter? painter)
     {
         _document = document;
         _source = source;
@@ -38,7 +38,7 @@ internal sealed partial class LatexSourceWriter
             _patches.AddRange(source.SectionCommands.Select(c => (c.Start.Value, c.End.Value, string.Empty)));
         }
 
-        _writer = new LatexWriter(document, figureFolder)
+        _writer = new LatexWriter(document, figureFolder, painter)
         {
             Source = source,
             WritesSections = _newSections,
@@ -50,12 +50,12 @@ internal sealed partial class LatexSourceWriter
     /// <summary>Dónde va el texto generado: su estilo, si es un título y el ancho disponible.</summary>
     private readonly record struct Target(ParagraphStyle Style, bool Heading, double Available);
 
-    public static LatexExport Write(Document document, LatexSource source, string figureFolder)
+    public static LatexExport Write(Document document, LatexSource source, string figureFolder, LatexPainter? painter)
     {
         var original = source.Original!;
         return document.Blocks == original.Blocks && SectionsOf(document).SequenceEqual(SectionsOf(original))
             ? new LatexExport(source.Text, [], [])
-            : new LatexSourceWriter(document, source, figureFolder).Write();
+            : new LatexSourceWriter(document, source, figureFolder, painter).Write();
     }
 
     /// <summary>Las secciones del documento; la última es la suya. Los encabezados pares cuentan en todas.</summary>
@@ -1001,11 +1001,12 @@ internal sealed partial class LatexSourceWriter
         var original = (Table)own.Node;
         var source = own.Table!;
         var columns = original.Grid.Length;
-        var patched = table.StyleId == original.StyleId && table.Grid.SequenceEqual(original.Grid) && table.Borders == original.Borders && table.Alignment == original.Alignment
+        var patched = !table.Rows.IsEmpty && table.StyleId == original.StyleId && table.Grid.SequenceEqual(original.Grid) && table.Borders == original.Borders && table.Alignment == original.Alignment
+            && (!original.Rows.Any(r => r.RepeatHeader) && !table.Rows.Any(r => r.RepeatHeader) || original.Rows.Count(r => r.RepeatHeader) == table.Rows.TakeWhile(r => r.RepeatHeader).Count())
             && table.Rows.All(row => _source.Find<SourceRow>(row) is { } known && source.Rows.IndexOf(known) is >= 0 and var i ? SameCells(row, original.Rows[i], known) : IsPlain(row, columns));
-        if (!patched || table.Rows.IsEmpty)
+        if (!patched)
         {
-            return New(_writer.BlockText(table, inTable: InFloat(own.Scope) || !_s.AsSpan(own.Start).StartsWith("\\begin{longtable}"))).Trim();
+            return New(_writer.BlockText(table, inTable: InFloat(own.Scope) || (!_s.AsSpan(own.Start).StartsWith("\\begin{longtable}") && !table.Rows[0].RepeatHeader))).Trim();
         }
 
         var text = new StringBuilder(Slice(own.Start, source.Start));
