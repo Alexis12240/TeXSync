@@ -415,6 +415,7 @@ public sealed record PreservedInline(string Kind, string Text) : Inline
             }
 
             hash = hash.Add((ulong)s.Width.Emu).Add((ulong)s.Height.Emu).Add(s.TextFingerprint);
+            hash = s.Chart is { } chart ? hash.Add(chart.Fingerprint) : hash;
             return FloatingPlacement.Add(s.Warp == TextWarp.None ? hash : hash.Add("warp").Add((ulong)s.Warp), s.Floating).Value;
         }
     }

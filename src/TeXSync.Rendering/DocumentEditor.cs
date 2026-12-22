@@ -618,6 +618,19 @@ internal sealed partial class DocumentEditor
         }
     }
 
+    /// <summary>Datos del gráfico seleccionado, o <c>null</c> si lo seleccionado no es un gráfico.</summary>
+    public Chart? CurrentChart => CurrentDrawing is PreservedInline { Shape.Chart: { } chart } ? chart : null;
+
+    /// <summary>Cambia los datos, la clase o el título del gráfico seleccionado.</summary>
+    public void SetChart(Chart chart)
+    {
+        ArgumentNullException.ThrowIfNull(chart);
+        if (CurrentChart?.Fingerprint != chart.Fingerprint)
+        {
+            ChangeSelectedShape(shape => shape with { Chart = chart });
+        }
+    }
+
     /// <summary>Curvado del texto de la forma seleccionada (Transformar de WordArt).</summary>
     public void SetTextWarp(TextWarp warp) => ChangeSelectedShape(shape => shape with { Warp = warp });
 

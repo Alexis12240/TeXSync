@@ -67,6 +67,7 @@ public sealed partial class MainWindow : Window
         BuildShapeControls();
         EquationButton.Click += async (_, _) => await Pages.InsertEquationAsync();
         Pages.EditEquation = latex => new EquationDialog(latex).ShowDialog<string?>(this);
+        Pages.EditChart = chart => new ChartDialog(chart).ShowDialog<Chart?>(this);
         UndoButton.Click += (_, _) => Act(Pages.Undo);
         RedoButton.Click += (_, _) => Act(Pages.Redo);
         BoldButton.Click += (_, _) => Act(() => Pages.ToggleFormat(FormatToggle.Bold));
@@ -626,7 +627,7 @@ public sealed partial class MainWindow : Window
         SaveAsButton.IsEnabled = true;
         ExportPdfButton.IsEnabled = PrintButton.IsEnabled = true;
         LinkButton.IsEnabled = BookmarkButton.IsEnabled = CrossReferenceButton.IsEnabled = CitationButton.IsEnabled = SourcesButton.IsEnabled = CitationStyleBox.IsEnabled = BibliographyButton.IsEnabled = FootnoteButton.IsEnabled = EndnoteButton.IsEnabled = ContentsButton.IsEnabled = UpdateContentsButton.IsEnabled = NewCommentButton.IsEnabled = PreviousCommentButton.IsEnabled = NextCommentButton.IsEnabled = true;
-        ImageButton.IsEnabled = ShapesButton.IsEnabled = TextBoxButton.IsEnabled = WordArtButton.IsEnabled = DropCapButton.IsEnabled = true;
+        ImageButton.IsEnabled = ShapesButton.IsEnabled = TextBoxButton.IsEnabled = WordArtButton.IsEnabled = ChartButton.IsEnabled = DropCapButton.IsEnabled = true;
         TableButton.IsEnabled = true;
         HeaderButton.IsEnabled = FooterButton.IsEnabled = PageNumberButton.IsEnabled = true;
         EquationButton.IsEnabled = SymbolButton.IsEnabled = DateTimeButton.IsEnabled = true;

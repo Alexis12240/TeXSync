@@ -50,6 +50,9 @@ internal sealed partial class DocxWriter
             }
         }
 
+        /// <summary>Gráficos del archivo con los datos editados, por la parte que los tiene y su relación.</summary>
+        public Dictionary<(string Owner, string Id), Chart> Charts { get; } = [];
+
         /// <summary>Notas nuevas, al pie y al final.</summary>
         public List<(long Id, Inline Note)>[] Notes { get; } = [[], [], []];
 

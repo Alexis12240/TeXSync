@@ -51,6 +51,10 @@ public static partial class Editing
             Floating = Floating(TextWrap.InFrontOfText),
         };
 
+    /// <summary>Un gráfico nuevo de la clase dada, en línea con el texto y con los datos de ejemplo de Word.</summary>
+    public static Shape NewChart(ChartKind kind) =>
+        new(Length.FromInches(6), Length.FromInches(3.5), []) { Chart = Chart.Sample(kind), Line = null, Fill = null };
+
     /// <summary>Los estilos de la galería de WordArt: relleno, contorno y degradado de las letras, en negrita de 36 puntos.</summary>
     public static IReadOnlyList<(string Name, RunFormat Format)> WordArtStyles { get; } =
     [

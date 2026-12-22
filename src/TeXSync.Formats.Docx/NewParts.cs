@@ -27,6 +27,9 @@ internal sealed class NewParts
     private readonly List<(string Id, string Part, Resource Resource)> _added = [];
     private readonly List<(string Id, string Type, string Part, string ContentType, byte[] Content)> _parts = [];
 
+    /// <summary>Partes que cuelgan de una parte nueva (la hoja de datos de un gráfico), con la parte de la que cuelgan.</summary>
+    private readonly List<(string Owner, string Type, string Part, string ContentType, byte[] Content)> _children = [];
+
     private NewParts(string mainPart, HashSet<string> entries)
     {
         _entries = entries;
@@ -84,6 +87,42 @@ internal sealed class NewParts
         _entries.Add(part);
         _parts.Add((id, relationshipType, part, contentType, content));
         return (id, part);
+    }
+
+    /// <summary>
+    /// Añade una parte nueva en una carpeta junto a la principal (<c>charts/chart.xml</c>) con las suyas propias (su
+    /// hoja de datos): las relaciones de la nueva hacia ellas son <c>rId1</c>, <c>rId2</c>..., en su orden. Los nombres
+    /// que ya existen se numeran.
+    /// </summary>
+    public (string Id, string Part) AddPart(string relationshipType, string path, string contentType, byte[] content,
+        IReadOnlyList<(string Type, string Path, string ContentType, byte[] Content)> children)
+    {
+        ArgumentNullException.ThrowIfNull(children);
+        var part = Unique(path);
+        var id = NewId();
+        _parts.Add((id, relationshipType, part, contentType, content));
+        foreach (var (type, childPath, childType, bytes) in children)
+        {
+            _children.Add((part, type, Unique(childPath), childType, bytes));
+        }
+
+        return (id, part);
+    }
+
+    /// <summary>Nombre libre para una parte en <paramref name="path"/>, relativo a la carpeta de la principal: con un número si hace falta.</summary>
+    private string Unique(string path)
+    {
+        var folder = _folder.Length == 0 ? string.Empty : _folder + "/";
+        var directory = Path.GetDirectoryName(path)?.Replace('\\', '/') is { Length: > 0 } inner ? inner + "/" : string.Empty;
+        var (stem, extension) = (Path.GetFileNameWithoutExtension(path), Path.GetExtension(path));
+        var part = folder + directory + stem + extension;
+        for (var n = 1; _entries.Contains(part); n++)
+        {
+            part = $"{folder}{directory}{stem}{n}{extension}";
+        }
+
+        _entries.Add(part);
+        return part;
     }
 
     /// <summary>Contenido de una parte añadida con <see cref="AddPart"/>.</summary>
@@ -157,6 +196,27 @@ internal sealed class NewParts
             using var stream = zip.CreateEntry(part, CompressionLevel.Optimal).Open();
             stream.Write(content);
         }
+
+        foreach (var (_, _, part, _, content) in _children)
+        {
+            using var stream = zip.CreateEntry(part, CompressionLevel.NoCompression).Open();
+            stream.Write(content);
+        }
+
+        // Las relaciones de cada parte nueva con las suyas: rId1, rId2..., en su orden.
+        foreach (var owner in _children.Select(c => c.Owner).Distinct(StringComparer.Ordinal))
+        {
+            var relationships = new StringBuilder($"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<Relationships xmlns=\"{RelationshipsNamespace}\">");
+            var n = 0;
+            foreach (var (_, type, part, _, _) in _children.Where(c => c.Owner == owner))
+            {
+                relationships.Append(CultureInfo.InvariantCulture, $"<Relationship Id=\"rId{++n}\" Type=\"{type}\" Target=\"/{Escape.Attribute(part)}\"/>");
+            }
+
+            var folder = Path.GetDirectoryName(owner)?.Replace('\\', '/') is { Length: > 0 } inner ? inner + "/" : string.Empty;
+            using var stream = zip.CreateEntry($"{folder}_rels/{Path.GetFileName(owner)}.rels", CompressionLevel.Optimal).Open();
+            stream.Write(Encoding.UTF8.GetBytes(relationships.Append("</Relationships>").ToString()));
+        }
     }
 
     /// <summary>Relaciones con las nuevas añadidas antes del cierre (o un archivo de relaciones nuevo).</summary>
@@ -219,7 +279,7 @@ internal sealed class NewParts
             }
         }
 
-        foreach (var (_, _, part, contentType, _) in _parts)
+        foreach (var (_, _, part, contentType, _) in _parts.Select(p => (p.Id, p.Type, p.Part, p.ContentType, p.Content)).Concat(_children))
         {
             added.Append(CultureInfo.InvariantCulture, $"<Override PartName=\"/{Escape.Attribute(part)}\" ContentType=\"{Escape.Attribute(contentType)}\"/>");
         }

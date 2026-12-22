@@ -112,6 +112,7 @@ internal sealed partial class DocxWriter
 
         allMedia.AddRange(written.Select(w => w.Media));
         var pending = allMedia.Where(m => !m.IsEmpty).ToList();
+        var charts = EditedCharts(input, shared);
 
         using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
         foreach (var entry in input.Entries)
@@ -159,6 +160,10 @@ internal sealed partial class DocxWriter
             else if (entry.FullName == "[Content_Types].xml" && allMedia.Any(m => !m.IsEmpty))
             {
                 WriteText(target, allMedia.Aggregate(PackageIndex.ReadText(input, entry), (types, m) => m.ContentTypes(types)));
+            }
+            else if (charts.TryGetValue(entry.FullName, out var chart))
+            {
+                target.Write(chart);
             }
             else
             {
@@ -790,6 +795,7 @@ internal sealed partial class DocxWriter
     /// </summary>
     private void WriteShape(Origin origin, Fragment fragment, Range drawing, Shape before, Shape after)
     {
+        NoteChart(_source.Slice(drawing).ToString(), before, after);
         var texts = new Dictionary<int, string>();
         var leaves = after.Leaves();
         for (var i = 0; i < leaves.Length; i++)
@@ -840,6 +846,12 @@ internal sealed partial class DocxWriter
     /// </summary>
     private void WriteNewShape(Shape shape)
     {
+        if (shape.Chart is { } chart)
+        {
+            WriteNewChart(shape, chart);
+            return;
+        }
+
         _nextDrawingId ??= DocPrIds().DefaultIfEmpty(0).Max();
         var id = ++_nextDrawingId;
         var (uri, graphic) = Shapes.Graphic(shape, StoryText, Relationship, Home);

@@ -37,6 +37,16 @@ public sealed partial class MainWindow
             }
         };
         WrapTextButton.Flyout = wrap;
+        EditChartButton.Click += (_, _) => Act(() => _ = Pages.EditChartAsync());
+        var charts = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        foreach (var (name, kind) in ChartDialog.Kinds)
+        {
+            var item = new MenuItem { Header = name };
+            item.Click += (_, _) => Act(() => _ = Pages.InsertChartAsync(kind));
+            charts.Items.Add(item);
+        }
+
+        ChartButton.Flyout = charts;
 
         BringForwardButton.Flyout = Menu(
             Item(null, "Traer adelante", null, () => Pages.Arrange(Arrangement.BringForward)),
@@ -69,7 +79,9 @@ public sealed partial class MainWindow
     {
         var drawing = Pages.CurrentDrawing;
         PictureTab.IsVisible = drawing is not null;
-        PictureTab.Header = drawing is TeXSync.Model.Image ? "Formato de imagen" : "Formato de forma";
+        var chart = Pages.CurrentChart is not null;
+        PictureTab.Header = drawing is TeXSync.Model.Image ? "Formato de imagen" : chart ? "Formato de gráfico" : "Formato de forma";
+        ChartDataGroup.IsVisible = ChartDataSeparator.IsVisible = chart;
         if (drawing is null && Ribbon.SelectedItem == PictureTab)
         {
             Ribbon.SelectedIndex = 1;

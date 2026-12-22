@@ -456,6 +456,31 @@ public sealed class DocumentView : UserControl
         Focus();
     }
 
+    /// <summary>Edita los datos de un gráfico: devuelve el gráfico cambiado o <c>null</c> si se cancela.</summary>
+    public Func<Chart, Task<Chart?>>? EditChart { get; set; }
+
+    /// <summary>Datos del gráfico seleccionado, o <c>null</c>.</summary>
+    public Chart? CurrentChart => _editor?.CurrentChart;
+
+    /// <summary>Inserta un gráfico de la clase dada con los datos de ejemplo y abre sus datos para cambiarlos, como Word.</summary>
+    public async Task InsertChartAsync(ChartKind kind)
+    {
+        InsertShape(Editing.NewChart(kind));
+        await EditChartAsync();
+    }
+
+    /// <summary>Abre los datos del gráfico seleccionado para cambiarlos.</summary>
+    public async Task EditChartAsync()
+    {
+        if (_editor?.CurrentChart is { } chart && EditChart is { } edit && await edit(chart) is { } changed && _editor is { } editor)
+        {
+            editor.SetChart(changed);
+            InvalidateVisual();
+        }
+
+        Focus();
+    }
+
     public async Task InsertEquationAsync()
     {
         if (_editor is { } editor && EditEquation is { } edit && await edit(string.Empty) is { Length: > 0 } latex)
@@ -1210,6 +1235,14 @@ public sealed class DocumentView : UserControl
         {
             e.Handled = true;
             RestartBlink();
+            return;
+        }
+
+        // Doble clic en un gráfico seleccionado: se editan sus datos.
+        if (e.ClickCount == 2 && _editor.CurrentChart is not null && EditChart is not null)
+        {
+            e.Handled = true;
+            Dispatcher.UIThread.Post(async () => await EditChartAsync());
             return;
         }
 
