@@ -1389,6 +1389,7 @@ internal sealed class DocxReader
             Borders = PageBorders(sectPr.GetFirstChild<W.PageBorders>()),
             LineNumbers = LineNumbers(sectPr.GetFirstChild<W.LineNumberType>()),
             Columns = Columns(sectPr.GetFirstChild<W.Columns>()),
+            Numbering = Numbering(sectPr.GetFirstChild<W.PageNumberType>()),
         };
 
         var headers = HeaderSet.Empty;
@@ -1400,6 +1401,8 @@ internal sealed class DocxReader
                 {
                     continue;
                 }
+
+                _source.StoryParts[id] = part;
 
                 var footer = reference is W.FooterReference;
                 headers = reference.Type?.InnerText switch
@@ -1450,6 +1453,21 @@ internal sealed class DocxReader
             Widths = unequal ? [.. own.Select(c => (c.Width!.Value, c.Space))] : [],
         };
     }
+
+    /// <summary>Números de página de la sección: formato, comienzo y capítulo (<c>w:chapStyle</c> es el nivel del título).</summary>
+    private static PageNumbering Numbering(W.PageNumberType? element) =>
+        element is null ? PageNumbering.Default : new PageNumbering(
+            NumberingReader.Format(element.Format?.InnerText),
+            (int?)Measures.Integer(element.Start?.InnerText),
+            Measures.Integer(element.ChapterStyle?.InnerText) is { } level and >= 1 and <= 9 ? (int)level : null,
+            element.ChapterSeparator?.InnerText switch
+            {
+                "period" => ChapterSeparator.Period,
+                "colon" => ChapterSeparator.Colon,
+                "emDash" => ChapterSeparator.EmDash,
+                "enDash" => ChapterSeparator.EnDash,
+                _ => ChapterSeparator.Hyphen,
+            });
 
     /// <summary>
     /// Números de línea de la sección. Sin <c>w:countBy</c> no se muestran, como en Word; <c>w:start</c> cuenta

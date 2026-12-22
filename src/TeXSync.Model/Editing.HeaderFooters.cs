@@ -55,15 +55,97 @@ public static partial class Editing
         // El nombre interno de los estilos integrados de Word es siempre el inglés ("header", "footer"), aunque el id cambie con el idioma.
         var style = document.Styles.Paragraphs.Values.FirstOrDefault(s => string.Equals(s.Name, footer ? "footer" : "header", StringComparison.OrdinalIgnoreCase))?.Id;
         var story = new HeaderFooter([new Paragraph(style, [])]);
-        if (section is not { } index)
+        return (document.WithHeaders(section, document.HeadersOf(section).With(slot, story)), story);
+    }
+
+    /// <summary>
+    /// Lo que una sección muestra en una posición si la hereda: lo de la sección anterior más cercana que la define.
+    /// <c>null</c> si no hay sección anterior o ninguna la define.
+    /// </summary>
+    public static HeaderFooter? InheritedStory(this Document document, int? section, HeaderSlot slot) =>
+        document.SectionHeaders().TakeWhile(s => s.Section != section).Select(s => s.Headers[slot]).LastOrDefault(s => s is not null);
+
+    /// <summary>La sección no es la primera, así que puede vincularse a la anterior.</summary>
+    public static bool HasPreviousSection(this Document document, int? section) => document.SectionHeaders().First().Section != section;
+
+    /// <summary>
+    /// La posición está vinculada a la sección anterior: no la define o muestra el mismo encabezado o pie que ella.
+    /// </summary>
+    public static bool IsLinkedToPrevious(this Document document, int? section, HeaderSlot slot) =>
+        document.HasPreviousSection(section)
+        && (document.HeadersOf(section)[slot] is not { } own || ReferenceEquals(own, document.InheritedStory(section, slot)));
+
+    /// <summary>
+    /// Vincular al anterior. Al desvincular, la sección se queda con una copia de lo que mostraba, que ya se edita
+    /// aparte; al vincular, pierde lo suyo y vuelve a mostrar lo de la anterior.
+    /// </summary>
+    public static Document SetLinkedToPrevious(this Document document, int? section, HeaderSlot slot, bool linked)
+    {
+        if (!document.HasPreviousSection(section) || document.IsLinkedToPrevious(section, slot) == linked)
         {
-            return (document with { Headers = document.Headers.With(slot, story) }, story);
+            return document;
         }
 
-        var paragraph = (Paragraph)document.Blocks[index];
-        var updated = paragraph.Section! with { Headers = paragraph.Section.Headers.With(slot, story) };
-        return (document with { Blocks = document.Blocks.SetItem(index, paragraph with { Section = updated }) }, story);
+        if (linked)
+        {
+            return document.WithHeaders(section, document.HeadersOf(section).With(slot, null));
+        }
+
+        // La copia es otro objeto con la misma instantánea: el formato le da una parte propia.
+        return document.InheritedStory(section, slot) is { } shown
+            ? document.WithHeaders(section, document.HeadersOf(section).With(slot, shown with { }))
+            : document.AddStory(section, slot).Document;
     }
+
+    /// <summary>
+    /// Quita el encabezado o pie que se ve en una posición: el de la sección que lo define, con lo que también
+    /// desaparece de las que lo heredan. Si una anterior tiene otro, queda uno vacío para no volver a mostrarlo.
+    /// </summary>
+    public static Document RemoveStory(this Document document, int? section, HeaderSlot slot)
+    {
+        var shown = document.HeadersOf(section)[slot] ?? document.InheritedStory(section, slot);
+        if (shown is null)
+        {
+            return document;
+        }
+
+        HeaderFooter? blank = null;
+        foreach (var owner in document.SectionHeaders().Where(s => ReferenceEquals(s.Headers[slot], shown)).Select(s => s.Section).ToList())
+        {
+            if (document.InheritedStory(owner, slot) is { } inherited && !ReferenceEquals(inherited, blank))
+            {
+                (document, blank) = document.AddStory(owner, slot);
+            }
+            else
+            {
+                document = document.WithHeaders(owner, document.HeadersOf(owner).With(slot, null));
+            }
+        }
+
+        return document;
+    }
+
+    /// <summary>Encabezados y pies propios de una sección (<c>null</c>, la última).</summary>
+    public static HeaderSet HeadersOf(this Document document, int? section) =>
+        section is { } index && document.Blocks[index] is Paragraph { Section: { } closing } ? closing.Headers : document.Headers;
+
+    /// <summary>La página de una sección (<c>null</c>, la última).</summary>
+    public static PageSetup PageOf(this Document document, int? section) =>
+        (section is { } index && document.Blocks[index] is Paragraph { Section: { } closing } ? closing.Page : null) ?? document.Page ?? PageSetup.Default;
+
+    /// <summary>Formato de los números de página de una sección (<c>null</c>, la última).</summary>
+    public static Document SetPageNumbering(this Document document, int? section, PageNumbering numbering)
+    {
+        var page = document.PageOf(section) with { Numbering = numbering };
+        return section is { } index && document.Blocks[index] is Paragraph { Section: { } closing } paragraph
+            ? document.ReplaceBlock(index, paragraph with { Section = closing with { Page = page } })
+            : document with { Page = page };
+    }
+
+    private static Document WithHeaders(this Document document, int? section, HeaderSet headers) =>
+        section is { } index && document.Blocks[index] is Paragraph { Section: { } closing } paragraph
+            ? document.ReplaceBlock(index, paragraph with { Section = closing with { Headers = headers } })
+            : document with { Headers = headers };
 
     /// <summary>Encabezados y pies de cada sección, en orden: el párrafo que la cierra (<c>null</c> la última) y su conjunto.</summary>
     public static IEnumerable<(int? Section, HeaderSet Headers)> SectionHeaders(this Document document)
@@ -80,15 +162,6 @@ public static partial class Editing
     }
 
     /// <summary>Activa o desactiva Primera página diferente en una sección (<c>null</c>, la última).</summary>
-    public static Document SetTitlePage(this Document document, int? section, bool on)
-    {
-        if (section is not { } index)
-        {
-            return document with { Headers = document.Headers with { TitlePage = on } };
-        }
-
-        var paragraph = (Paragraph)document.Blocks[index];
-        var updated = paragraph.Section! with { Headers = paragraph.Section.Headers with { TitlePage = on } };
-        return document with { Blocks = document.Blocks.SetItem(index, paragraph with { Section = updated }) };
-    }
+    public static Document SetTitlePage(this Document document, int? section, bool on) =>
+        document.WithHeaders(section, document.HeadersOf(section) with { TitlePage = on });
 }

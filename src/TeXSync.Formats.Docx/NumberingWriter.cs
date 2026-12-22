@@ -72,19 +72,23 @@ internal static partial class NumberingWriter
         return (abstracts.ToString(), nums.ToString());
     }
 
+    /// <summary>El valor de <c>w:numFmt</c>, <c>w:pgNumType</c> y demás.</summary>
+    internal static string Format(NumberFormat format) => format switch
+    {
+        NumberFormat.Bullet => "bullet",
+        NumberFormat.DecimalZero => "decimalZero",
+        NumberFormat.LowerLetter => "lowerLetter",
+        NumberFormat.UpperLetter => "upperLetter",
+        NumberFormat.LowerRoman => "lowerRoman",
+        NumberFormat.UpperRoman => "upperRoman",
+        NumberFormat.Dashed => "numberInDash",
+        NumberFormat.None => "none",
+        _ => "decimal",
+    };
+
     private static void Level(StringBuilder xml, string p, int index, ListLevel level)
     {
-        var format = level.Format switch
-        {
-            NumberFormat.Bullet => "bullet",
-            NumberFormat.DecimalZero => "decimalZero",
-            NumberFormat.LowerLetter => "lowerLetter",
-            NumberFormat.UpperLetter => "upperLetter",
-            NumberFormat.LowerRoman => "lowerRoman",
-            NumberFormat.UpperRoman => "upperRoman",
-            NumberFormat.None => "none",
-            _ => "decimal",
-        };
+        var format = Format(level.Format);
         var alignment = level.Alignment switch { ParagraphAlignment.Center => "center", ParagraphAlignment.Right => "right", _ => "left" };
         xml.Append(CultureInfo.InvariantCulture, $"<{p}lvl {p}ilvl=\"{index}\"><{p}start {p}val=\"{level.Start}\"/><{p}numFmt {p}val=\"{format}\"/>");
         if (level.Suffix != ListSuffix.Tab)

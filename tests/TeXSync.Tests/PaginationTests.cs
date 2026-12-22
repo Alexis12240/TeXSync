@@ -53,6 +53,86 @@ public sealed class PaginationTests
 
     // ---- Etapas 1 y 2: numeración por sección en el modelo, en Word y en la página.
 
+    /// <summary>Sin errores de esquema para el Word de ahora (el validador de 2007 no admite los atributos de <c>w:tblLook</c> que Word escribe).</summary>
+    private static void AssertValid(byte[] package)
+    {
+        using var word = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(new MemoryStream(package), false);
+        Assert.Empty(new DocumentFormat.OpenXml.Validation.OpenXmlValidator(DocumentFormat.OpenXml.FileFormatVersions.Microsoft365)
+            .Validate(word, TestContext.Current.CancellationToken).Select(e => $"{e.Part?.Uri} {e.Path?.XPath}: {e.Description}"));
+    }
+
+    /// <summary>Los párrafos que cierran las secciones de la tesis; la última es <c>null</c>.</summary>
+    private static int?[] Sections(Document document) => [.. document.SectionHeaders().Select(s => s.Section)];
+
+    [Fact]
+    public void Page_numbering_is_read_and_written_per_section()
+    {
+        var document = Thesis();
+        var sections = Sections(document);
+        Assert.Equal(
+            [PageNumbering.Default, new(NumberFormat.LowerRoman, 1), new(NumberFormat.Arabic, 1), PageNumbering.Default, PageNumbering.Default],
+            sections.Select(s => document.PageOf(s).Numbering));
+
+        var chapters = new PageNumbering(NumberFormat.UpperLetter, 4, 1, ChapterSeparator.EnDash);
+        var edited = document.SetPageNumbering(sections[1], new PageNumbering(NumberFormat.Dashed)).SetPageNumbering(sections[2], PageNumbering.Default).SetPageNumbering(null, chapters);
+        var saved = Save(edited);
+        AssertValid(saved);
+        var xml = DocumentXml(saved);
+        Assert.Contains("<w:pgNumType w:fmt=\"numberInDash\"", xml, StringComparison.Ordinal);
+        Assert.Equal(2, xml.Split("<w:pgNumType").Length - 1);
+        var reloaded = Load(saved);
+        Assert.Equal([PageNumbering.Default, new(NumberFormat.Dashed), PageNumbering.Default, PageNumbering.Default, chapters], sections.Select(s => reloaded.PageOf(s).Numbering));
+        Assert.Equal("2\u2013D", chapters.Text(4, "2"));
+    }
+
+    [Fact]
+    public void Unlinking_a_section_gives_it_a_copy_with_its_table_and_logo()
+    {
+        // La tercera sección se vincula a la del índice (tabla con el logo) y se desvincula: su copia se edita aparte.
+        var document = Thesis();
+        var sections = Sections(document);
+        Assert.All(sections, s => Assert.False(document.IsLinkedToPrevious(s, HeaderSlot.Header)));
+        var linked = document.SetLinkedToPrevious(sections[2], HeaderSlot.Header, true);
+        Assert.True(linked.IsLinkedToPrevious(sections[2], HeaderSlot.Header));
+        Assert.Contains("Índice general", Text(PageLayout.Paginate(linked)[2].Header), StringComparison.Ordinal);
+        var reloaded = Load(Save(linked));
+        Assert.Null(reloaded.HeadersOf(sections[2]).Header);
+
+        foreach (var from in (Document[])[linked, reloaded])
+        {
+            var apart = from.SetLinkedToPrevious(sections[2], HeaderSlot.Header, false);
+            var own = apart.HeadersOf(sections[2]).Header!;
+            var table = Assert.IsType<Table>(own.Blocks[0]);
+            var cell = table.Rows[0].Cells[1];
+            var changed = table.ReplaceRow(0, table.Rows[0].ReplaceCell(1, cell with { Blocks = [((Paragraph)cell.Blocks[0]) with { Inlines = [new TextRun("Cuerpo")] }] }));
+            apart = apart.WithStory(own, apart.StoryDocument(own).ReplaceBlock(0, changed)).Document;
+
+            var saved = Save(apart);
+            AssertValid(saved);
+            var pages = PageLayout.Paginate(Load(saved));
+            Assert.Contains("Índice general", Text(pages[1].Header), StringComparison.Ordinal);
+            Assert.Contains("Cuerpo", Text(pages[2].Header), StringComparison.Ordinal);
+            Assert.Equal(2, Load(saved).SectionHeaders().Count(s => s.Headers.Header is { } h && h.Blocks.OfType<Table>().Any(t => t.Rows[0].Cells[0].Blocks.OfType<Paragraph>().Any(p => p.Inlines.Any(i => i is Image)))));
+        }
+    }
+
+    [Fact]
+    public void Removing_a_header_does_not_bring_back_the_previous_one()
+    {
+        var document = Thesis();
+        var sections = Sections(document);
+        var removed = document.RemoveStory(sections[2], HeaderSlot.Header);
+        var saved = Save(removed);
+        AssertValid(saved);
+        Assert.All((Document[])[removed, Load(saved)], d => Assert.Equal(
+            ["", "Índice general", "", "", "", "", "Resultados en horizontal", "Anexo a dos columnas", "Anexo a dos columnas"],
+            PageLayout.Paginate(d).Select(p => Text(p.Header).Trim('\n', '\r'))));
+
+        // El de la primera sección desaparece del todo.
+        var first = document.RemoveStory(sections[0], HeaderSlot.Footer);
+        Assert.Null(Load(Save(first)).HeadersOf(sections[0]).Footer);
+    }
+
     [Fact(Skip = "Etapa 2: PAGE con el formato y el comienzo de cada sección, y SECTIONPAGES de la sección.")]
     public void Footers_show_the_numbers_of_Word() =>
         Assert.Equal(WordFooters, PageLayout.Paginate(Thesis()).Select(p => Text(p.Footer)));

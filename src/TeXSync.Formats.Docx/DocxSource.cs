@@ -44,6 +44,9 @@ internal sealed class DocxSource
 
     public List<Fragment> Fragments { get; } = [];
 
+    /// <summary>Parte de cada encabezado o pie leído, por la relación con que lo cita su sección. Los ilegibles no están.</summary>
+    public Dictionary<string, string> StoryParts { get; } = new(StringComparer.Ordinal);
+
     /// <summary>División con guiones de <c>settings.xml</c> al importar: si cambia, se reescribe esa parte.</summary>
     public TeXSync.Model.Hyphenation Hyphenation { get; set; } = TeXSync.Model.Hyphenation.Off;
 

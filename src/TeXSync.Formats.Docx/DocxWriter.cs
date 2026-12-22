@@ -1713,6 +1713,29 @@ internal sealed partial class DocxWriter
             Set<W.SectionProperties>(sectPr, "cols", after.Columns is { } columns ? ColumnsElement(columns) : null);
         }
 
+        if (before.Numbering != after.Numbering)
+        {
+            // Lo que el modelo no conoce del original (un formato raro) se conserva si no se cambió.
+            var (was, now) = (before.Numbering, after.Numbering);
+            var numbering = sectPr.Element(Ns + "pgNumType") ?? new XElement(Ns + "pgNumType");
+            if (was.Format != now.Format)
+            {
+                numbering.SetAttributeValue(Ns + "fmt", now.Format == NumberFormat.Arabic ? null : NumberingWriter.Format(now.Format));
+            }
+
+            numbering.SetAttributeValue(Ns + "start", now.Start?.ToString(CultureInfo.InvariantCulture));
+            numbering.SetAttributeValue(Ns + "chapStyle", now.ChapterLevel?.ToString(CultureInfo.InvariantCulture));
+            numbering.SetAttributeValue(Ns + "chapSep", now.ChapterLevel is null ? null : now.Separator switch
+            {
+                ChapterSeparator.Period => "period",
+                ChapterSeparator.Colon => "colon",
+                ChapterSeparator.EmDash => "emDash",
+                ChapterSeparator.EnDash => "enDash",
+                _ => null,
+            });
+            Set<W.SectionProperties>(sectPr, "pgNumType", numbering.HasAttributes ? new XElement(numbering) : null);
+        }
+
         return sectPr;
     }
 

@@ -40,7 +40,10 @@ internal sealed class NewParts
     /// <summary>Parte de relaciones de la parte principal (<c>word/_rels/document.xml.rels</c>).</summary>
     public string RelationshipsPart { get; }
 
-    public bool IsEmpty => _added.Count == 0 && _parts.Count == 0 && _links.Count == 0;
+    /// <summary>Relaciones de la parte de la que se copió esta.</summary>
+    private string? _copied;
+
+    public bool IsEmpty => _copied is null && _added.Count == 0 && _parts.Count == 0 && _links.Count == 0;
 
     /// <summary>Vínculos nuevos: su dirección y su relación.</summary>
     private readonly Dictionary<string, string> _links = new(StringComparer.Ordinal);
@@ -159,6 +162,24 @@ internal sealed class NewParts
         return media;
     }
 
+    /// <summary>
+    /// Partes de una parte nueva que copia a otra de su misma carpeta (el encabezado de una sección que se desvincula):
+    /// empieza con las mismas relaciones.
+    /// </summary>
+    public static NewParts Copy(ZipArchive zip, string original, string part, HashSet<string> entries)
+    {
+        var from = Read(zip, original, entries);
+        var copy = new NewParts(part, entries);
+        copy._ids.UnionWith(from._ids);
+        foreach (var (target, id) in from._byTarget)
+        {
+            copy._byTarget[target] = id;
+        }
+
+        copy._copied = PackageIndex.Entry(zip, from.RelationshipsPart) is { } entry ? PackageIndex.ReadText(zip, entry) : null;
+        return copy;
+    }
+
     /// <summary>Relación de imagen hacia un recurso: la existente si ya es una parte del paquete o una nueva.</summary>
     public string RelationshipFor(string resourceId, Resource resource)
     {
@@ -222,6 +243,7 @@ internal sealed class NewParts
     /// <summary>Relaciones con las nuevas añadidas antes del cierre (o un archivo de relaciones nuevo).</summary>
     public string Relationships(string? original)
     {
+        original ??= _copied;
         var added = new StringBuilder();
         foreach (var (id, part, _) in _added)
         {

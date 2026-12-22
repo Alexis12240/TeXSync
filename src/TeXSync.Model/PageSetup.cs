@@ -51,6 +51,34 @@ public sealed record TextColumns(int Count, Length Spacing, bool Separator = fal
     public override int GetHashCode() => HashCode.Combine(Count, Spacing, Separator, Widths.Length);
 }
 
+/// <summary>Lo que separa el número del capítulo del de la página.</summary>
+public enum ChapterSeparator
+{
+    Hyphen,
+    Period,
+    Colon,
+    EmDash,
+    EnDash,
+}
+
+/// <summary>
+/// Numeración de las páginas de una sección (<c>w:pgNumType</c>), como Formato de los números de página de Word.
+/// </summary>
+/// <param name="Format">Cómo se escribe el número.</param>
+/// <param name="Start">Número de su primera página; <c>null</c> continúa desde la sección anterior.</param>
+/// <param name="ChapterLevel">Nivel del título (1 a 9) cuyo número va delante, como 2-1; <c>null</c> si no se incluye el capítulo.</param>
+public sealed record PageNumbering(NumberFormat Format = NumberFormat.Arabic, int? Start = null, int? ChapterLevel = null, ChapterSeparator Separator = ChapterSeparator.Hyphen)
+{
+    /// <summary>La de Word si la sección no dice nada: 1, 2, 3..., a continuación de la anterior.</summary>
+    public static PageNumbering Default { get; } = new();
+
+    /// <summary>El número de una página con su formato y, si se incluye, el del capítulo.</summary>
+    public string Text(int page, string? chapter = null) =>
+        ChapterLevel is not null && !string.IsNullOrEmpty(chapter)
+            ? chapter + Separator switch { ChapterSeparator.Period => ".", ChapterSeparator.Colon => ":", ChapterSeparator.EmDash => "\u2014", ChapterSeparator.EnDash => "\u2013", _ => "-" } + ListCounter.Format(Format, page)
+            : ListCounter.Format(Format, page);
+}
+
 /// <summary>Configuración de la página del documento (la de su última sección).</summary>
 public sealed record PageSetup(Length Width, Length Height, PageOrientation Orientation, PageMargins Margins) : Node
 {
@@ -62,6 +90,9 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
 
     /// <summary>Columnas de texto de la sección; <c>null</c> si tiene una sola.</summary>
     public TextColumns? Columns { get; init; }
+
+    /// <summary>Formato y comienzo de los números de página de la sección.</summary>
+    public PageNumbering Numbering { get; init; } = PageNumbering.Default;
 
     /// <summary>Carta (8,5 × 11 in) con márgenes de 1 in: lo que usa Word si el archivo no dice nada.</summary>
     public static PageSetup Default { get; } = new(
@@ -144,6 +175,11 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
                 {
                     hash = hash.Add((ulong)width.Emu).Add((ulong)space.Emu);
                 }
+            }
+
+            if (Numbering != PageNumbering.Default)
+            {
+                hash = hash.Add("pgNum").Add((ulong)Numbering.Format).Add((ulong)(Numbering.Start ?? -1)).Add((ulong)(Numbering.ChapterLevel ?? 0)).Add((ulong)Numbering.Separator);
             }
 
             return hash.Value;

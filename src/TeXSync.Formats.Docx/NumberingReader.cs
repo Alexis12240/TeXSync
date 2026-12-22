@@ -84,19 +84,23 @@ internal static class NumberingReader
         return lists.ToImmutable();
     }
 
+    /// <summary>Formato de <c>w:numFmt</c>, <c>w:pgNumType</c> y demás; uno que el modelo no conoce se cuenta con cifras.</summary>
+    internal static NumberFormat Format(string? value) => value switch
+    {
+        "bullet" => NumberFormat.Bullet,
+        "decimalZero" => NumberFormat.DecimalZero,
+        "lowerLetter" => NumberFormat.LowerLetter,
+        "upperLetter" => NumberFormat.UpperLetter,
+        "lowerRoman" => NumberFormat.LowerRoman,
+        "upperRoman" => NumberFormat.UpperRoman,
+        "numberInDash" => NumberFormat.Dashed,
+        "none" => NumberFormat.None,
+        _ => NumberFormat.Arabic,
+    };
+
     private static ListLevel Level(W.Level level)
     {
-        var format = level.NumberingFormat?.Val?.InnerText switch
-        {
-            "bullet" => NumberFormat.Bullet,
-            "decimalZero" => NumberFormat.DecimalZero,
-            "lowerLetter" => NumberFormat.LowerLetter,
-            "upperLetter" => NumberFormat.UpperLetter,
-            "lowerRoman" => NumberFormat.LowerRoman,
-            "upperRoman" => NumberFormat.UpperRoman,
-            "none" => NumberFormat.None,
-            _ => NumberFormat.Arabic,
-        };
+        var format = Format(level.NumberingFormat?.Val?.InnerText);
         var fonts = level.NumberingSymbolRunProperties?.GetFirstChild<W.RunFonts>();
         var font = fonts?.Ascii?.Value ?? fonts?.HighAnsi?.Value;
         var text = level.LevelText?.Val?.Value ?? (format == NumberFormat.Bullet ? "•" : string.Empty);

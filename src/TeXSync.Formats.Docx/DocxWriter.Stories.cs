@@ -37,18 +37,13 @@ internal sealed partial class DocxWriter
     }
 
     /// <summary>
-    /// Referencias de la sección a sus encabezados y pies nuevos (sustituyen a la del mismo tipo) y Primera página
-    /// diferente. Las referencias existentes no se tocan: un encabezado ilegible sigue en su sitio.
+    /// Referencias de la sección a sus encabezados y pies, y Primera página diferente. Solo cambian las que ya no citan
+    /// el suyo: una sección vinculada a la anterior se queda sin ella, y un encabezado ilegible sigue en su sitio.
     /// </summary>
     private void HeaderReferences(XElement sectPr, HeaderSet headers)
     {
         foreach (var slot in Enum.GetValues<HeaderSlot>())
         {
-            if (headers[slot] is not { } story || !_storyIds.TryGetValue(story, out var id))
-            {
-                continue;
-            }
-
             var name = Ns + (IsFooter(slot) ? "footerReference" : "headerReference");
             var type = slot switch
             {
@@ -56,8 +51,29 @@ internal sealed partial class DocxWriter
                 HeaderSlot.EvenHeader or HeaderSlot.EvenFooter => "even",
                 _ => "default",
             };
-            sectPr.Elements(name).Where(e => (e.Attribute(Ns + "type")?.Value ?? "default") == type).Remove();
-            sectPr.AddFirst(new XElement(name, new XAttribute(Ns + "type", type), new XAttribute(R + "id", id)));
+            var current = sectPr.Elements(name).Where(e => (e.Attribute(Ns + "type")?.Value ?? "default") == type).ToList();
+            var part = current.Select(e => e.Attribute(R + "id")?.Value).OfType<string>().Select(id => _source.StoryParts.GetValueOrDefault(id)).FirstOrDefault(p => p is not null);
+            if (headers[slot] is not { } story)
+            {
+                if (part is not null)
+                {
+                    current.Remove();
+                }
+
+                continue;
+            }
+
+            var wanted = _storyIds.GetValueOrDefault(story);
+            if (wanted is null && story.Source is DocxSource own && own.DocumentPartName != part)
+            {
+                wanted = _source.StoryParts.FirstOrDefault(p => p.Value == own.DocumentPartName).Key;
+            }
+
+            if (wanted is not null)
+            {
+                current.Remove();
+                sectPr.AddFirst(new XElement(name, new XAttribute(Ns + "type", type), new XAttribute(R + "id", wanted)));
+            }
         }
 
         var titlePage = sectPr.Element(Ns + "titlePg") is { } on && on.Attribute(Ns + "val")?.Value is not ("0" or "false" or "off");
@@ -72,7 +88,7 @@ internal sealed partial class DocxWriter
     /// <summary>Encabezados y pies que hay que escribir al guardar: los editados y los nuevos.</summary>
     private sealed class Stories
     {
-        private readonly List<(HeaderFooter Story, DocxSource Source, NewParts Media, bool Created)> _changed = [];
+        private readonly List<(HeaderFooter Story, DocxSource Source, string Part, NewParts Media, bool Created)> _changed = [];
         private NewParts _main = null!;
 
         /// <summary>Relación de cada encabezado o pie nuevo desde la parte principal.</summary>
@@ -86,6 +102,7 @@ internal sealed partial class DocxWriter
         {
             var stories = new Stories { _main = main };
             var seen = new HashSet<HeaderFooter>(ReferenceEqualityComparer.Instance);
+            var parts = new HashSet<DocxSource>(ReferenceEqualityComparer.Instance);
             foreach (var (_, headers) in document.SectionHeaders())
             {
                 foreach (var slot in Enum.GetValues<HeaderSlot>())
@@ -95,23 +112,31 @@ internal sealed partial class DocxWriter
                         continue;
                     }
 
+                    var footer = IsFooter(slot);
+                    (string Id, string Part) New() => main.AddPart(
+                        footer ? WordNames.FooterRelationship : WordNames.HeaderRelationship,
+                        footer ? "footer.xml" : "header.xml",
+                        footer ? WordNames.FooterContentType : WordNames.HeaderContentType,
+                        []);
                     if (story.Source is DocxSource original)
                     {
-                        if (!Untouched(story, original))
+                        if (!parts.Add(original))
                         {
-                            stories._changed.Add((story, original, NewParts.Read(input, original.DocumentPartName, entries), false));
+                            // Copia de otro (al desvincular una sección): su parte es nueva, con las relaciones del original.
+                            var (id, part) = New();
+                            stories.Ids[story] = id;
+                            stories._changed.Add((story, original, part, NewParts.Copy(input, original.DocumentPartName, part, entries), true));
+                        }
+                        else if (!Untouched(story, original))
+                        {
+                            stories._changed.Add((story, original, original.DocumentPartName, NewParts.Read(input, original.DocumentPartName, entries), false));
                         }
                     }
                     else if (story.Source is null)
                     {
-                        var footer = IsFooter(slot);
-                        var (id, part) = main.AddPart(
-                            footer ? WordNames.FooterRelationship : WordNames.HeaderRelationship,
-                            footer ? "footer.xml" : "header.xml",
-                            footer ? WordNames.FooterContentType : WordNames.HeaderContentType,
-                            []);
+                        var (id, part) = New();
                         stories.Ids[story] = id;
-                        stories._changed.Add((story, DocxReader.NewStorySource(source.Package, part, footer), NewParts.Read(input, part, entries), true));
+                        stories._changed.Add((story, DocxReader.NewStorySource(source.Package, part, footer), part, NewParts.Read(input, part, entries), true));
                     }
                 }
             }
@@ -126,20 +151,20 @@ internal sealed partial class DocxWriter
         public List<(string Part, string Xml, NewParts Media)> Write(Document document, long drawingIds, Shared shared)
         {
             var written = new List<(string Part, string Xml, NewParts Media)>();
-            foreach (var (story, source, media, created) in _changed)
+            foreach (var (story, source, part, media, created) in _changed)
             {
                 using var text = new StringWriter(new StringBuilder(source.Xml.Length + 256), CultureInfo.InvariantCulture);
                 var writer = new DocxWriter(source, text) { _media = media, _resources = document.Resources, _shared = shared };
                 writer._nextDrawingId = Math.Max(drawingIds, writer.DocPrIds().DefaultIfEmpty(0).Max());
                 writer.WriteStory(story);
                 drawingIds = writer._nextDrawingId.Value;
-                var xml = DocxRepair.Text(source.DocumentPartName, text.ToString());
+                var xml = DocxRepair.Text(part, text.ToString());
                 if (created)
                 {
-                    _main.SetContent(source.DocumentPartName, new UTF8Encoding(false).GetBytes(xml));
+                    _main.SetContent(part, new UTF8Encoding(false).GetBytes(xml));
                 }
 
-                written.Add((source.DocumentPartName, xml, media));
+                written.Add((part, xml, media));
             }
 
             return written;

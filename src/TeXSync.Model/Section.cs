@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 
 namespace TeXSync.Model;
 
@@ -93,8 +94,9 @@ public sealed record HeaderSet(
     };
 
     /// <summary>
-    /// Huella de qué posiciones tienen encabezado o pie y de cuáles son nuevos (sin <see cref="HeaderFooter.Source"/>):
-    /// si cambia, el formato reescribe las referencias de la sección. El contenido de cada uno va aparte.
+    /// Huella de qué posiciones tienen encabezado o pie y de qué parte viene cada uno (o que es nuevo, sin
+    /// <see cref="HeaderFooter.Source"/>): si cambia, el formato reescribe las referencias de la sección. El contenido
+    /// de cada uno va aparte. Solo vale mientras el documento está abierto.
     /// </summary>
     public ulong Fingerprint
     {
@@ -103,7 +105,7 @@ public sealed record HeaderSet(
             var hash = new Fnv64().Add("hdr").Add(TitlePage ? 1UL : 0UL);
             foreach (var slot in Enum.GetValues<HeaderSlot>())
             {
-                hash = hash.Add(this[slot] is not { } story ? 0UL : story.Source is null ? 2UL : 1UL);
+                hash = hash.Add(this[slot] is not { } story ? 0UL : story.Source is null ? 2UL : 3UL + (uint)RuntimeHelpers.GetHashCode(story.Source));
             }
 
             return hash.Value;

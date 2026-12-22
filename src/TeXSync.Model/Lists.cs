@@ -20,6 +20,9 @@ public enum NumberFormat
     LowerRoman,
     UpperRoman,
 
+    /// <summary>Entre guiones: - 1 -, - 2 -...</summary>
+    Dashed,
+
     /// <summary>El nivel no muestra nada.</summary>
     None,
 }
@@ -179,6 +182,7 @@ public sealed class ListCounter(StyleSheet styles)
         NumberFormat.UpperLetter => Letters(value),
         NumberFormat.LowerRoman => Roman(value).ToLowerInvariant(),
         NumberFormat.UpperRoman => Roman(value),
+        NumberFormat.Dashed => string.Create(CultureInfo.InvariantCulture, $"- {value} -"),
         NumberFormat.Bullet or NumberFormat.None => string.Empty,
         _ => value.ToString(CultureInfo.InvariantCulture),
     };
