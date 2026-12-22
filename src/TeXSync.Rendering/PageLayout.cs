@@ -408,6 +408,21 @@ internal sealed class PageLayout
                     }
                 }
 
+                // Una tabla que sigue en otra página repite antes sus filas de encabezado.
+                if (empty && !chunk.Repeat.IsDefaultOrEmpty && c > 0)
+                {
+                    foreach (var header in chunk.Repeat)
+                    {
+                        var at = new Vector(Area().X, y);
+                        foreach (var item in header.Items)
+                        {
+                            items.Add(item.Place(at, path));
+                        }
+
+                        y += header.Height;
+                    }
+                }
+
                 if (called.Count > 0)
                 {
                     notes.AddRange(called);
@@ -894,6 +909,9 @@ internal sealed class PageLayout
         /// <summary>Nota cuyo texto es este trozo, para editarla en la página.</summary>
         public Note? Note { get; init; }
 
+        /// <summary>Filas de encabezado de su tabla, que se repiten si este trozo empieza página.</summary>
+        public ImmutableArray<Chunk> Repeat { get; init; } = [];
+
         public static Chunk Gap(double height) => new(height, [], [], IsGap: true);
     }
 
@@ -1352,6 +1370,18 @@ internal sealed class PageLayout
             }
 
             chunks.Add(new Chunk(height, primitives.ToImmutable(), [], KeepWithNext: KeepsRow(table, rows, r)));
+        }
+
+        // Las primeras filas marcadas como encabezado se repiten arriba de cada página por la que sigue la tabla, como en Word.
+        var headers = table.Rows.TakeWhile(r => r.RepeatHeader).Count();
+        if (headers > 0 && headers < table.Rows.Length)
+        {
+            var first = chunks.Count - table.Rows.Length;
+            ImmutableArray<Chunk> repeat = [.. chunks.Skip(first).Take(headers).Select(c => new Chunk(c.Height, [new RepeatedPrimitive(c.Items)], []))];
+            for (var r = first + headers; r < chunks.Count; r++)
+            {
+                chunks[r] = chunks[r] with { Repeat = repeat };
+            }
         }
     }
 

@@ -55,11 +55,19 @@ public sealed record TableRow(ImmutableArray<TableCell> Cells) : Node
     /// <summary>Alto mínimo de la fila; cero si crece solo con su contenido. Se cambia arrastrando su borde inferior.</summary>
     public Length MinHeight { get; init; }
 
+    /// <summary>Fila de encabezado que se repite arriba de cada página por la que sigue la tabla.</summary>
+    public bool RepeatHeader { get; init; }
+
     protected override ulong ContentFingerprint
     {
         get
         {
             var hash = new Fnv64().Add("tr").Add((ulong)MinHeight.Emu);
+            if (RepeatHeader)
+            {
+                hash = hash.Add("th");
+            }
+
             foreach (var cell in Cells)
             {
                 hash = hash.Add(cell.Fingerprint);

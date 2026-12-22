@@ -249,6 +249,22 @@ public sealed class DocumentView : UserControl
 
     public void ShadeCells(string? color) => _editor?.ShadeCells(color);
 
+    /// <summary>La tabla del cursor repite su primera fila en cada página.</summary>
+    public bool HeaderRowsRepeated => _editor?.HeaderRowsRepeated ?? false;
+
+    public void ToggleHeaderRows() => _editor?.ToggleHeaderRows();
+
+    /// <summary>Columnas por las que se puede ordenar la tabla del cursor (vacío si no se puede).</summary>
+    public IReadOnlyList<string> SortColumns => _editor?.SortColumns ?? [];
+
+    public void SortTable(int column, bool descending, bool header) => _editor?.SortTable(column, descending, header, System.Globalization.CultureInfo.CurrentCulture);
+
+    public string? FormulaPreview(TableFunction function, TableDirection direction, string? picture) =>
+        _editor?.FormulaPreview(function, direction, picture, System.Globalization.CultureInfo.CurrentCulture);
+
+    public void InsertFormula(TableFunction function, TableDirection direction, string? picture) =>
+        _editor?.InsertFormula(function, direction, picture, System.Globalization.CultureInfo.CurrentCulture);
+
     public void SetCellBorders(BorderPreset preset) => _editor?.SetCellBorders(preset);
 
     public void DistributeColumns() => _editor?.DistributeColumns();

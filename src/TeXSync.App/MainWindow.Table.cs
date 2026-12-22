@@ -76,6 +76,28 @@ public sealed partial class MainWindow
         split.Content = SplitForm(split);
         SplitCellsButton.Flyout = split;
         DistributeColumnsButton.Click += (_, _) => Act(Pages.DistributeColumns);
+        HeaderRowsButton.Click += (_, _) => Act(Pages.ToggleHeaderRows);
+        SortTableButton.Click += async (_, _) =>
+        {
+            var columns = Pages.SortColumns;
+            if (columns.Count == 0)
+            {
+                Status.Text = "Esta tabla no se puede ordenar: tiene celdas combinadas en vertical o filas con columnas distintas.";
+                return;
+            }
+
+            if (await new SortDialog(columns).ShowDialog<SortChoice?>(this) is { } sort)
+            {
+                Act(() => Pages.SortTable(sort.Column, sort.Descending, sort.Header));
+            }
+        };
+        FormulaButton.Click += async (_, _) =>
+        {
+            if (await new FormulaDialog(Pages.FormulaPreview).ShowDialog<FormulaChoice?>(this) is { } formula)
+            {
+                Act(() => Pages.InsertFormula(formula.Function, formula.Direction, formula.Picture));
+            }
+        };
 
         foreach (var vertical in new[] { CellAlignment.Top, CellAlignment.Center, CellAlignment.Bottom })
         {
@@ -100,6 +122,7 @@ public sealed partial class MainWindow
         }
 
         MergeCellsButton.IsEnabled = Pages.CanMergeCells;
+        HeaderRowsButton.IsChecked = inTable && Pages.HeaderRowsRepeated;
     }
 
     /// <summary>

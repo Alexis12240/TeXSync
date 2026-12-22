@@ -652,3 +652,22 @@ internal sealed record ImagePrimitive(Lazy<Bitmap?>? Picture, Rect Box, Image So
         context.DrawImage(Bitmap, source, target);
     }
 }
+
+/// <summary>
+/// Copia que solo se ve de lo maquetado en otro sitio: las filas de encabezado de una tabla repetidas arriba de cada
+/// página. No es texto ni celda, así que el cursor y los clics van siempre a las originales.
+/// </summary>
+internal sealed record RepeatedPrimitive(ImmutableArray<Primitive> Items) : Primitive
+{
+    public override Rect Bounds => Items.Select(i => i.Bounds).DefaultIfEmpty().Aggregate((a, b) => a.Union(b));
+
+    public override Primitive Offset(Vector by) => this with { Items = [.. Items.Select(i => i.Offset(by))] };
+
+    public override void Draw(DrawingContext context)
+    {
+        foreach (var item in Items)
+        {
+            item.Draw(context);
+        }
+    }
+}

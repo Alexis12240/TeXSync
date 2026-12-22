@@ -1037,6 +1037,30 @@
               <TextBlock Classes="groupName" Text="Alineación" />
               <UniformGrid x:Name="CellAlignmentGrid" Rows="3" Columns="3" VerticalAlignment="Center" />
             </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Datos" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="SortTableButton" Classes="ribbon large" ToolTip.Tip="Ordenar las filas por una columna">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe164;" />
+                    <TextBlock Classes="label" Text="Ordenar" />
+                  </StackPanel>
+                </Button>
+                <ToggleButton x:Name="HeaderRowsButton" Classes="ribbon large" ToolTip.Tip="Repetir filas de título: la primera fila (o las seleccionadas desde ella) se repite arriba de cada página">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe8ee;" />
+                    <TextBlock Classes="label" Text="Repetir filas&#x0a;de título" />
+                  </StackPanel>
+                </ToggleButton>
+                <Button x:Name="FormulaButton" Classes="ribbon large" ToolTip.Tip="Fórmula: suma, promedio, mínimo... de las celdas de arriba o de la izquierda">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe429;" />
+                    <TextBlock Classes="label" Text="Fórmula" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
           </StackPanel>
         </Border>
       </TabItem>

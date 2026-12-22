@@ -1195,6 +1195,7 @@ internal sealed class DocxReader
         var previous = openEnd;
         var cells = ImmutableArray.CreateBuilder<TableCell>();
         var minHeight = Length.Zero;
+        var repeat = false;
         Range? properties = null;
         Namespaces? propertiesScope = null;
 
@@ -1216,6 +1217,7 @@ internal sealed class DocxReader
                 var trPr = new W.TableRowProperties(scope.Inject(_source.Slice(childStart..Position())));
                 var height = trPr.GetFirstChild<W.TableRowHeight>();
                 minHeight = Measures.Twips(height?.Val?.InnerText) is { } h && height?.HeightType?.InnerText != "auto" ? h : Length.Zero;
+                repeat = trPr.GetFirstChild<W.TableHeader>() is { } header && header.Val?.InnerText is null or "1" or "true" or "on";
             }
             else if (IsWord("tblPrEx") && cells.Count == 0)
             {
@@ -1233,11 +1235,11 @@ internal sealed class DocxReader
         var closeStart = previous;
         _reader.Read();
         var end = Position();
-        return Register(new TableRow(cells.ToImmutable()) { Wrapper = wrapper, MinHeight = minHeight }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
+        return Register(new TableRow(cells.ToImmutable()) { Wrapper = wrapper, MinHeight = minHeight, RepeatHeader = repeat }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
             Scope = propertiesScope,
-            Snapshot = minHeight,
+            Snapshot = (minHeight, repeat),
         });
     }
 

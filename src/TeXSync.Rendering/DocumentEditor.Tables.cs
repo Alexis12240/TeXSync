@@ -23,6 +23,41 @@ internal sealed partial class DocumentEditor
             ? CurrentCells
             : null;
 
+    /// <summary>La tabla del cursor repite su primera fila arriba de cada página.</summary>
+    public bool HeaderRowsRepeated => CurrentCells is { } range && ((Table)Document.BlockAt(range.Table)).Rows[0].RepeatHeader;
+
+    /// <summary>Repetir filas de título: marca o desmarca las filas desde la primera hasta la de la selección.</summary>
+    public void ToggleHeaderRows() => ChangeCells(range => Document.SetHeaderRows(range, !HeaderRowsRepeated));
+
+    /// <summary>Textos de la primera fila de la tabla del cursor, para elegir la columna por la que ordenar.</summary>
+    public IReadOnlyList<string> SortColumns => CurrentCells is { } range && (Table)Document.BlockAt(range.Table) is var table && Editing.CanSort(table)
+        ? [.. Enumerable.Range(0, table.Rows[0].Cells.Sum(c => Math.Max(c.GridSpan, 1))).Select(c => table.Rows[0].Cells.ElementAtOrDefault(Editing.CellIndexOf(table.Rows[0], c))?.PlainText.Trim() ?? string.Empty)]
+        : [];
+
+    /// <summary>Ordena las filas de la tabla del cursor por una columna de la rejilla.</summary>
+    public void SortTable(int column, bool descending, bool header, System.Globalization.CultureInfo culture)
+    {
+        if (CurrentCells is { } range)
+        {
+            Commit(null, Document.SortTable(range.Table, column, descending, header, culture), Caret, Anchor, null);
+        }
+    }
+
+    /// <summary>Resultado que tendría una fórmula en la celda del cursor; <c>null</c> fuera de una tabla.</summary>
+    public string? FormulaPreview(TableFunction function, TableDirection direction, string? picture, System.Globalization.CultureInfo culture) =>
+        CurrentCells is { } range && Caret is { } caret && Document.CellAt(caret.Paragraph) is var (path, row, cell)
+            ? Editing.EvaluateFormula((Table)Document.BlockAt(path), row, Editing.StartColumnOf(((Table)Document.BlockAt(path)).Rows[row], cell), function, direction, picture, culture)
+            : null;
+
+    /// <summary>Fórmula: pone en el cursor el campo de Word con su resultado (se recalcula con F9 en Word).</summary>
+    public void InsertFormula(TableFunction function, TableDirection direction, string? picture, System.Globalization.CultureInfo culture)
+    {
+        if (FormulaPreview(function, direction, picture, culture) is { } result)
+        {
+            Edit(null, (document, at) => document.InsertInline(at, new TextRun(result, document.FormatAt(at)) { Field = Editing.FormulaField(function, direction, picture) }));
+        }
+    }
+
     /// <summary>Hay más de una celda seleccionada: se pueden combinar.</summary>
     public bool CanMergeCells => CurrentCells is { } range && !range.IsSingleCell((Table)Document.BlockAt(range.Table));
 

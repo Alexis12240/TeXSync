@@ -88,7 +88,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Sombreado y bordes de celdas | ✅ |
 | Estilos de tabla (galería) | ✅ | Ocho diseños propios con sus opciones (encabezado, totales, bandas, primera columna), aplicados como formato de las celdas: se ven igual en Word y en LaTeX. |
 | Arrastrar el ancho de columnas y el alto de filas | ✅ | La columna de al lado cede lo que gana la arrastrada, como en Word. El alto de fila llega a Word; en LaTeX la fila crece con su contenido. |
-| Repetir la fila de encabezado, ordenar y fórmulas | ⬜ |
+| Repetir la fila de encabezado, ordenar y fórmulas | ✅ | Disposición de tabla › Datos. Repetir filas de título: se ven arriba de cada página por la que sigue la tabla y se guardan en Word (w:tblHeader; en LaTeX la tabla aún no se parte con longtable). Ordenar por una columna, como números si todas lo son, dejando arriba el encabezado. Fórmula: suma, promedio, mínimo, máximo, contar y producto de las celdas de arriba, abajo o a los lados, con formato de número; va como el campo de Word, que Word recalcula con F9. |
 
 ## Orden propuesto
 

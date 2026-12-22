@@ -987,11 +987,12 @@ internal sealed partial class DocxWriter
         var (fragment, copy) = Claim(row);
         var selfClosing = WriteOpenTag(fragment, copy, "tr");
 
-        // El alto de la fila (w:trHeight) es lo único que se edita de sus propiedades; el resto sigue igual.
-        var height = fragment?.Snapshot is Length original ? original : Length.Zero;
+        // El alto de la fila (w:trHeight) y si se repite como encabezado (w:tblHeader) es lo único que se edita de sus
+        // propiedades; el resto sigue igual.
+        var (height, repeat) = fragment?.Snapshot is (Length original, bool header) ? (original, header) : (Length.Zero, false);
         if (fragment?.Properties is { } properties)
         {
-            WriteSpan(fragment.Header, height == row.MinHeight ? [] : [(properties, EditProperties(properties, fragment.Scope, e => ApplyRowHeight(e, row.MinHeight)))]);
+            WriteSpan(fragment.Header, height == row.MinHeight && repeat == row.RepeatHeader ? [] : [(properties, EditProperties(properties, fragment.Scope, e => ApplyRow(e, row, height != row.MinHeight, repeat != row.RepeatHeader)))]);
         }
         else
         {
@@ -1000,9 +1001,9 @@ internal sealed partial class DocxWriter
                 Write(fragment.Header);
             }
 
-            if (row.MinHeight.Emu > 0)
+            if (row.MinHeight.Emu > 0 || row.RepeatHeader)
             {
-                WriteIfNotEmpty(ApplyRowHeight(new XElement(Ns + "trPr"), row.MinHeight));
+                WriteIfNotEmpty(ApplyRow(new XElement(Ns + "trPr"), row, height: true, header: true));
             }
         }
 
@@ -1011,13 +1012,22 @@ internal sealed partial class DocxWriter
         WriteClose(fragment, copy || selfClosing, "tr");
     }
 
-    /// <summary>Alto mínimo de la fila en <c>w:trPr</c>; cero lo quita, para que la fila crezca con su contenido.</summary>
-    private static XElement ApplyRowHeight(XElement trPr, Length height)
+    /// <summary>
+    /// Alto mínimo de la fila en <c>w:trPr</c> (cero lo quita, para que la fila crezca con su contenido) y la marca de
+    /// encabezado que se repite, en el orden del esquema.
+    /// </summary>
+    private static XElement ApplyRow(XElement trPr, TableRow row, bool height, bool header)
     {
-        trPr.Elements(Ns + "trHeight").Remove();
-        if (height.Emu > 0)
+        if (height)
         {
-            trPr.Add(new XElement(Ns + "trHeight", new XAttribute(Ns + "val", Measures.ToTwips(height)), new XAttribute(Ns + "hRule", "atLeast")));
+            Set<W.TableRowProperties>(trPr, "trHeight", row.MinHeight.Emu > 0
+                ? new XElement(Ns + "trHeight", new XAttribute(Ns + "val", Measures.ToTwips(row.MinHeight)), new XAttribute(Ns + "hRule", "atLeast"))
+                : null);
+        }
+
+        if (header)
+        {
+            Set<W.TableRowProperties>(trPr, "tblHeader", row.RepeatHeader ? new XElement(Ns + "tblHeader") : null);
         }
 
         return trPr;
