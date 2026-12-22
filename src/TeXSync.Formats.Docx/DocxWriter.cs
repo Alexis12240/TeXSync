@@ -986,14 +986,41 @@ internal sealed partial class DocxWriter
 
         var (fragment, copy) = Claim(row);
         var selfClosing = WriteOpenTag(fragment, copy, "tr");
-        if (fragment is not null)
+
+        // El alto de la fila (w:trHeight) es lo único que se edita de sus propiedades; el resto sigue igual.
+        var height = fragment?.Snapshot is Length original ? original : Length.Zero;
+        if (fragment?.Properties is { } properties)
         {
-            Write(fragment.Header);
+            WriteSpan(fragment.Header, height == row.MinHeight ? [] : [(properties, EditProperties(properties, fragment.Scope, e => ApplyRowHeight(e, row.MinHeight)))]);
+        }
+        else
+        {
+            if (fragment is not null)
+            {
+                Write(fragment.Header);
+            }
+
+            if (row.MinHeight.Emu > 0)
+            {
+                WriteIfNotEmpty(ApplyRowHeight(new XElement(Ns + "trPr"), row.MinHeight));
+            }
         }
 
         WriteGrouped(row.Cells, 0, row.Cells.Length, null, WriteCell);
 
         WriteClose(fragment, copy || selfClosing, "tr");
+    }
+
+    /// <summary>Alto mínimo de la fila en <c>w:trPr</c>; cero lo quita, para que la fila crezca con su contenido.</summary>
+    private static XElement ApplyRowHeight(XElement trPr, Length height)
+    {
+        trPr.Elements(Ns + "trHeight").Remove();
+        if (height.Emu > 0)
+        {
+            trPr.Add(new XElement(Ns + "trHeight", new XAttribute(Ns + "val", Measures.ToTwips(height)), new XAttribute(Ns + "hRule", "atLeast")));
+        }
+
+        return trPr;
     }
 
     private void WriteCell(TableCell cell)

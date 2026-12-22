@@ -770,6 +770,11 @@ internal sealed partial class DocumentEditor
     public ImageHandle? Press(int page, Point point, bool extend, int clicks = 1)
     {
         _unit = null;
+        if (!extend && PressEdge(page, point))
+        {
+            return null;
+        }
+
         if (!extend)
         {
             SwitchNoteAt(page, point);
@@ -898,6 +903,12 @@ internal sealed partial class DocumentEditor
     /// <summary>Arrastre con el botón pulsado: mueve o redimensiona la imagen, o extiende la selección.</summary>
     public void Drag(int page, Point point)
     {
+        if (_edgeDrag is not null)
+        {
+            DragEdge(point);
+            return;
+        }
+
         if (_drag is { } drag)
         {
             DragImage(drag.Start, drag.Image, drag.Handle, point - drag.From);
@@ -936,7 +947,7 @@ internal sealed partial class DocumentEditor
     /// </summary>
     public void Release()
     {
-        var onImage = _drag is not null;
+        var onImage = _drag is not null || _edgeDrag is not null;
         EndDrag();
         if (_brush is not ({ } format, var sticky) || onImage || Caret is not { } caret)
         {
@@ -1011,6 +1022,13 @@ internal sealed partial class DocumentEditor
             _lastEdit = null;
         }
 
+        if (_edgeDrag is { } edge && !ReferenceEquals(edge.Start.Document, Whole))
+        {
+            PushUndo(edge.Start);
+            _lastEdit = null;
+        }
+
+        _edgeDrag = null;
         _drag = null;
         _unit = null;
     }

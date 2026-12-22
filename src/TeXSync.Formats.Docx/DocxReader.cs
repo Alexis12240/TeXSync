@@ -1195,6 +1195,8 @@ internal sealed class DocxReader
         var previous = openEnd;
         var cells = ImmutableArray.CreateBuilder<TableCell>();
         var minHeight = Length.Zero;
+        Range? properties = null;
+        Namespaces? propertiesScope = null;
 
         while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
         {
@@ -1210,6 +1212,7 @@ internal sealed class DocxReader
                 var scope = Namespaces.Capture(_reader);
                 ConsumeElement();
                 headerEnd = previous = Position();
+                (properties, propertiesScope) = (childStart..Position(), scope);
                 var trPr = new W.TableRowProperties(scope.Inject(_source.Slice(childStart..Position())));
                 var height = trPr.GetFirstChild<W.TableRowHeight>();
                 minHeight = Measures.Twips(height?.Val?.InnerText) is { } h && height?.HeightType?.InnerText != "auto" ? h : Length.Zero;
@@ -1230,7 +1233,12 @@ internal sealed class DocxReader
         var closeStart = previous;
         _reader.Read();
         var end = Position();
-        return Register(new TableRow(cells.ToImmutable()) { Wrapper = wrapper, MinHeight = minHeight }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end));
+        return Register(new TableRow(cells.ToImmutable()) { Wrapper = wrapper, MinHeight = minHeight }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
+        {
+            Properties = properties,
+            Scope = propertiesScope,
+            Snapshot = minHeight,
+        });
     }
 
     private TableCell ReadCell(int previousEnd, int start, Wrapper? wrapper)

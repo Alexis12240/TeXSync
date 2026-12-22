@@ -253,6 +253,9 @@ public sealed class DocumentView : UserControl
 
     public void DistributeColumns() => _editor?.DistributeColumns();
 
+    /// <summary>Da a la tabla del cursor un diseño de la galería de estilos de tabla.</summary>
+    public void ApplyTableDesign(TableDesign design, TableLook look) => _editor?.ApplyTableDesign(design, look);
+
     public void SelectTable() => _editor?.SelectTable();
 
     /// <summary>Se está editando un encabezado o pie: se muestra su pestaña en la cinta.</summary>
@@ -1136,6 +1139,7 @@ public sealed class DocumentView : UserControl
             ImageHandle.TopLeft or ImageHandle.BottomRight => new Cursor(StandardCursorType.TopLeftCorner),
             ImageHandle.TopRight or ImageHandle.BottomLeft => new Cursor(StandardCursorType.TopRightCorner),
             ImageHandle.Body => new Cursor(StandardCursorType.SizeAll),
+            _ when _editor.EdgeAt(view.Slot.Index, point) is { } edge => new Cursor(edge.Column ? StandardCursorType.SizeWestEast : StandardCursorType.SizeNorthSouth),
             _ when link is not null && e.KeyModifiers.HasFlag(KeyModifiers.Control) => new Cursor(StandardCursorType.Hand),
             _ when _editor.CommentMarkers(view.Slot.Index).Any(m => m.Box.Contains(point)) => new Cursor(StandardCursorType.Hand),
             _ => new Cursor(StandardCursorType.Ibeam),

@@ -85,8 +85,8 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Combinar y dividir celdas | ✅ |
 | Alineación en la celda (las nueve posiciones) | ✅ |
 | Sombreado y bordes de celdas | ✅ |
-| Estilos de tabla (galería) | ⬜ |
-| Arrastrar el ancho de columnas y el alto de filas | ⬜ |
+| Estilos de tabla (galería) | ✅ | Ocho diseños propios con sus opciones (encabezado, totales, bandas, primera columna), aplicados como formato de las celdas: se ven igual en Word y en LaTeX. |
+| Arrastrar el ancho de columnas y el alto de filas | ✅ | La columna de al lado cede lo que gana la arrastrada, como en Word. El alto de fila llega a Word; en LaTeX la fila crece con su contenido. |
 | Repetir la fila de encabezado, ordenar y fórmulas | ⬜ |
 
 ## Orden propuesto
@@ -101,5 +101,5 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 8. ~~Citas y bibliografía con estilos, fuentes importadas y por DOI~~ (hecho).
 9. ~~Marcadores y referencias cruzadas~~ (hecho).
 10. ~~Documentos recientes y autoguardado~~ (hecho).
-11. Estilos de tabla y redimensionar columnas y filas.
+11. ~~Estilos de tabla y redimensionar columnas y filas~~ (hecho).
 12. Sombreado y bordes de párrafo.

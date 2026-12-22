@@ -880,8 +880,20 @@
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
             <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Opciones de estilo de tabla" />
+              <Grid ColumnDefinitions="Auto,12,Auto" RowDefinitions="Auto,Auto,Auto" VerticalAlignment="Center">
+                <CheckBox x:Name="HeaderRowBox" Content="Fila de encabezado" IsChecked="True" FontSize="12" />
+                <CheckBox x:Name="LastRowBox" Grid.Row="1" Content="Fila de totales" FontSize="12" />
+                <CheckBox x:Name="BandedRowsBox" Grid.Row="2" Content="Filas con bandas" IsChecked="True" FontSize="12" />
+                <CheckBox x:Name="FirstColumnBox" Grid.Column="2" Content="Primera columna" FontSize="12" />
+                <CheckBox x:Name="BandedColumnsBox" Grid.Row="1" Grid.Column="2" Content="Columnas con bandas" FontSize="12" />
+              </Grid>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Estilos de tabla" />
               <StackPanel Orientation="Horizontal">
+                <WrapPanel x:Name="TableDesignGallery" Orientation="Horizontal" MaxWidth="440" VerticalAlignment="Center" />
                 <Button x:Name="ShadingButton" Classes="ribbon large" ToolTip.Tip="Sombreado: color de fondo de las celdas seleccionadas">
                   <StackPanel>
                     <TextBlock Classes="bigIcon" Text="&#xe23a;" />

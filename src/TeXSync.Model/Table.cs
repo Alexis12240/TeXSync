@@ -52,7 +52,7 @@ public sealed record TableRow(ImmutableArray<TableCell> Cells) : Node
 {
     public string PlainText => string.Join('\t', Cells.Select(c => c.PlainText));
 
-    /// <summary>Alto mínimo de la fila; cero si crece solo con su contenido. Aún no se edita.</summary>
+    /// <summary>Alto mínimo de la fila; cero si crece solo con su contenido. Se cambia arrastrando su borde inferior.</summary>
     public Length MinHeight { get; init; }
 
     protected override ulong ContentFingerprint
@@ -102,10 +102,10 @@ public sealed record TableCell(ImmutableArray<Block> Blocks, int GridSpan = 1, V
 {
     public string PlainText => string.Join('\n', Blocks.Select(b => b.PlainText));
 
-    /// <summary>Posición vertical del contenido cuando la celda es más alta que él. Aún no se edita.</summary>
+    /// <summary>Posición vertical del contenido cuando la celda es más alta que él.</summary>
     public CellAlignment VerticalAlignment { get; init; }
 
-    /// <summary>Color de fondo en RGB hexadecimal; <c>null</c> si no tiene. Aún no se edita.</summary>
+    /// <summary>Color de fondo en RGB hexadecimal; <c>null</c> si no tiene.</summary>
     public string? Shading { get; init; }
 
     protected override ulong ContentFingerprint
