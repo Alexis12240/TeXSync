@@ -1,0 +1,162 @@
+% La misma tesis que tesis.docx, escrita a mano como la haría un usuario de LaTeX.
+\documentclass[12pt]{article}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\usepackage[spanish,es-noshorthands]{babel}
+\usepackage[paperwidth=612bp,paperheight=792bp,top=90bp,bottom=72bp,left=85bp,right=72bp,headheight=40pt,headsep=14pt,footskip=36pt]{geometry}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{setspace}
+\usepackage{multicol}
+\IfFileExists{pdflscape.sty}{\usepackage{pdflscape}}{\usepackage{lscape}}
+\usepackage{fancyhdr}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlength{\columnsep}{24pt}
+\setcounter{secnumdepth}{0}
+\setcounter{tocdepth}{2}
+\renewcommand{\headrulewidth}{0pt}
+
+\fancypagestyle{indice}{%
+  \fancyhf{}%
+  \fancyhead[L]{\includegraphics[width=52bp,height=26bp]{figuras/logo.png}}%
+  \fancyhead[R]{Índice general}%
+  \fancyfoot[C]{\thepage}}
+\fancypagestyle{cuerpo}{%
+  \fancyhf{}%
+  \fancyhead[L]{Paginación por secciones}%
+  \fancyhead[R]{\includegraphics[width=40bp,height=40bp]{figuras/sello.png}}%
+  \fancyfoot[C]{\thepage}}
+\fancypagestyle{resultados}{%
+  \fancyhf{}%
+  \fancyhead[L]{Resultados en horizontal}%
+  \fancyfoot[C]{\thepage}}
+\fancypagestyle{anexo}{%
+  \fancyhf{}%
+  \fancyhead[L]{Anexo a dos columnas}%
+  \fancyfoot[C]{Página \thepage}}
+
+\begin{document}
+
+\pagestyle{empty}
+\begin{center}
+  \vspace*{120pt}
+  {\fontsize{16}{19}\selectfont Universidad de Ejemplo\par}
+  {\LARGE Paginación por secciones en documentos largos\par}
+  Tesis de prueba de TeXSync
+\end{center}
+\clearpage
+
+\pagenumbering{roman}
+\pagestyle{indice}
+\tableofcontents
+\clearpage
+
+\pagenumbering{arabic}
+\pagestyle{cuerpo}
+\onehalfspacing
+\section{Capítulo 1}
+
+\begin{tikzpicture}[remember picture,overlay]
+  \node[anchor=north west,inner sep=0] at ([xshift=126bp,yshift=-260bp]current page.north west) {\includegraphics[width=360bp,height=180bp]{figuras/marca.png}};
+\end{tikzpicture}%
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan. La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan. La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+\subsection{Apartado 1.1}
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan. La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan. La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+\section{Capítulo 2}
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan. La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan. La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+\subsection{Apartado 2.1}
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan. La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan. La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+\section{Capítulo 3}
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan. La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan. La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+\subsection{Apartado 3.1}
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan. La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan. La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[draw,fill=black!5,minimum width=110bp,minimum height=40bp] (a) at (0,0) {Modelo};
+  \node[draw,fill=black!5,rounded corners,minimum width=110bp,minimum height=40bp] (b) at (220bp,0) {LaTeX};
+  \draw[->,line width=1.5bp] (a) -- (b);
+\end{tikzpicture}
+\end{center}
+\singlespacing
+El esquema resume el recorrido del documento.
+\clearpage
+
+\newgeometry{top=85bp,bottom=72bp,left=72bp,right=90bp,headheight=12pt,headsep=37pt,footskip=36pt}
+\pagestyle{resultados}
+\begin{landscape}
+\section{Resultados}
+\begin{tabular}{|l|l|l|l|l|}
+\hline
+\textbf{Columna 1} & \textbf{Columna 2} & \textbf{Columna 3} & \textbf{Columna 4} & \textbf{Columna 5} \\ \hline
+1.1 & 1.2 & 1.3 & 1.4 & 1.5 \\ \hline
+2.1 & 2.2 & 2.3 & 2.4 & 2.5 \\ \hline
+3.1 & 3.2 & 3.3 & 3.4 & 3.5 \\ \hline
+4.1 & 4.2 & 4.3 & 4.4 & 4.5 \\ \hline
+5.1 & 5.2 & 5.3 & 5.4 & 5.5 \\ \hline
+\end{tabular}
+\end{landscape}
+\restoregeometry
+
+\pagestyle{anexo}
+\begin{multicols}{2}
+\section{Anexo}
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+La numeración de las páginas cambia de una sección a otra: la portada no la muestra, el índice la lleva en romanos y el cuerpo vuelve a empezar desde uno. Cada sección tiene además su propio encabezado, y el texto debe ocupar las mismas líneas en Word, en TeXSync y en LaTeX para que los saltos de página coincidan.
+
+\end{multicols}
+
+\end{document}

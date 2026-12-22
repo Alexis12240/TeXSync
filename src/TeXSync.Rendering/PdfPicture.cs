@@ -14,7 +14,7 @@ internal static partial class PdfPicture
     private const int Bgra = 4;
 
     /// <summary>PDFium no admite dos hilos a la vez.</summary>
-    private static readonly Lock Gate = new();
+    internal static readonly Lock Gate = new();
 
     private static bool _started;
 
