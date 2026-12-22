@@ -186,6 +186,14 @@ internal static class LatexLexer
                     }
 
                     break;
+                case 'a':
+                    if (s[start] == '<' && s.IndexOf('>', start, end - start) is > 0 and var angle)
+                    {
+                        found[i] = (start + 1)..angle;
+                        at = angle + 1;
+                    }
+
+                    break;
                 case 'f' when s[start] != '{': // \input archivo, hasta el primer espacio.
                     at = start;
                     while (at < end && !IsSpace(s[at]) && s[at] is not ('\\' or '}' or '%'))

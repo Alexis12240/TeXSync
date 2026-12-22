@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Avalonia.Platform.Storage;
 using TeXSync.Formats.Docx;
 using TeXSync.Formats.Latex;
@@ -38,9 +39,9 @@ internal static class DocumentFile
     /// <summary>Formatos para guardar, con el del documento primero.</summary>
     public static IReadOnlyList<FilePickerFileType> SaveTypes(string format) => format switch
     {
-        PowerPoint => [PowerPointFiles],
-        Latex => [LatexFiles, WordFiles],
-        _ => [WordFiles, LatexFiles],
+        PowerPoint => [PowerPointFiles, LatexFiles, WordFiles],
+        Latex => [LatexFiles, WordFiles, PowerPointFiles],
+        _ => [WordFiles, LatexFiles, PowerPointFiles],
     };
 
     public static Document Load(string path) => FormatOf(path) switch
@@ -73,10 +74,10 @@ internal static class DocumentFile
             case Latex:
                 return LatexFile.Save(document, path);
             case PowerPoint:
-                PptxFile.Save(ForOffice(document), path);
+                PptxFile.Save(ForOffice(document, PowerPoint), path);
                 return [];
             default:
-                DocxFile.Save(ForOffice(document), path);
+                DocxFile.Save(ForOffice(document, Word), path);
                 return [];
         }
     }
@@ -88,14 +89,49 @@ internal static class DocumentFile
             case Latex:
                 return LatexFile.Save(document, stream);
             case PowerPoint:
-                PptxFile.Save(ForOffice(document), stream);
+                PptxFile.Save(ForOffice(document, PowerPoint), stream);
                 return [];
             default:
-                DocxFile.Save(ForOffice(document), stream);
+                DocxFile.Save(ForOffice(document, Word), stream);
                 return [];
         }
     }
 
-    /// <summary>Office no entiende las figuras en PDF de LaTeX: lleva su copia en PNG.</summary>
-    private static Document ForOffice(Document document) => Pictures.WithPixels(document);
+    /// <summary>
+    /// El documento convertido al otro tipo, como quedaría guardado y vuelto a abrir: un artículo pasa a presentación de
+    /// PowerPoint, y una presentación, a artículo de Word (ADR-0033).
+    /// </summary>
+    public static Document Converted(Document document)
+    {
+        var format = document.Kind == DocumentKind.Article ? PowerPoint : Word;
+        using var buffer = new MemoryStream();
+        Save(document, buffer, format);
+        return Load(buffer.ToArray(), format, null);
+    }
+
+    /// <summary>Página de un documento nuevo en la región del sistema.</summary>
+    public static PageSetup RegionalPage => PageSetup.ForRegion(RegionInfo.CurrentRegion.TwoLetterISORegionName);
+
+    /// <summary>Idioma de un documento nuevo.</summary>
+    public static string Language => CultureInfo.CurrentCulture.Name is { Length: > 0 } name ? name : "es-ES";
+
+    /// <summary>
+    /// Con el tipo que guarda su formato (en Word todo es un artículo, y en PowerPoint, una presentación) y las figuras en
+    /// PDF de LaTeX, que Office no entiende, con su copia en PNG.
+    /// </summary>
+    private static Document ForOffice(Document document, string format)
+    {
+        if (format == Word)
+        {
+            document = document.AsArticle(RegionalPage);
+        }
+        else if (!document.ArePlaced())
+        {
+            // Una de Beamer conserva su proporción; un artículo estrena una panorámica.
+            var width = document is { Kind: DocumentKind.Presentation, Page: { } page } ? Slides.WideHeight * (page.Width.Emu / (double)page.Height.Emu) : Slides.WideWidth;
+            document = document.AsSlides(PptxFile.New(width, Slides.WideHeight, document.Styles.DefaultParagraph.Language ?? Language));
+        }
+
+        return Pictures.WithPixels(document);
+    }
 }

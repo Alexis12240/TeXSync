@@ -28,6 +28,8 @@ internal sealed partial class PptxReader
     private readonly ImmutableDictionary<string, Resource>.Builder _resources = ImmutableDictionary.CreateBuilder<string, Resource>(StringComparer.Ordinal);
     private readonly Dictionary<string, ThemePart> _themes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DesignPart> _designs = new(StringComparer.Ordinal);
+    /// <summary>Letras escritas en cada idioma: el que más tiene es el del documento.</summary>
+    private readonly Dictionary<string, int> _languages = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, SlideSheet> _sheets = new(StringComparer.Ordinal);
     private XElement? _tableStyles;
 
@@ -98,9 +100,14 @@ internal sealed partial class PptxReader
             slides.Add(layouts.Count > 0 ? document.Create(layouts[0]) : (Slides.Anchor([], null), page));
         }
 
-        var styles = _source.Sheet = _styles.Build(_source.Levels[0]);
+        var styles = _source.Sheet = _styles.Build(_source.Levels[0], Language());
         return document.WithSlides(slides) with { Styles = styles, Resources = new ResourceSet(_resources.ToImmutable()) };
     }
+
+    /// <summary>El idioma en el que está escrito casi todo o, si ningún texto lo dice, el que la presentación da por defecto.</summary>
+    private string? Language() => _languages.Count > 0
+        ? _languages.MaxBy(l => l.Value).Key
+        : (string?)_presentation.Element(P + "defaultTextStyle")?.Element(A + "defPPr")?.Element(A + "defRPr")?.Attribute("lang");
 
     private static string? Target(PackageIndex index, XElement element) => (string?)element.Attribute(R + "id") is { } id ? index.Target(id) : null;
 
@@ -222,6 +229,14 @@ internal sealed partial class PptxReader
         }
 
         var root = XmlSpans.LoadWithSpans(xml);
+        foreach (var run in root.Descendants(A + "r"))
+        {
+            if ((string?)run.Element(A + "rPr")?.Attribute("lang") is { Length: > 0 } language)
+            {
+                _languages[language] = _languages.GetValueOrDefault(language) + ((string?)run.Element(A + "t") ?? string.Empty).Length;
+            }
+        }
+
         var index = IndexOf(name);
         var layout = index.PartOfType("/slideLayout") is { } part ? Layout(part) : null;
         var master = layout?.Master ?? (_index.PartOfType("/slideMaster") is { } first ? Master(first) : null)

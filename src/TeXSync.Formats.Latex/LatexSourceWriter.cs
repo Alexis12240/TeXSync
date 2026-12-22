@@ -250,6 +250,14 @@ internal sealed partial class LatexSourceWriter
 
             if (own is { IsGenerated: true })
             {
+                if (block is Paragraph { StyleId: Slides.TitleStyle, IsUnchanged: false } titled && titled.PlainText.Trim().Length > 0)
+                {
+                    // El título que le faltaba a la diapositiva.
+                    Move(text, scope, own.Scope, item: null, [], any, inCell);
+                    text.Append("\\frametitle{").Append(Content(titled.Inlines, null, default, 0, 0, Generated(titled, single: true))).Append('}');
+                    (scope, previous, any) = (own.Scope, null, true);
+                }
+
                 if (block.Field == FieldCode.Bibliography && !block.IsUnchanged && _document.Works.IsEmpty)
                 {
                     _writer.Warn("la bibliografía se edita en su archivo .bib: los cambios en ella no se guardan");
@@ -343,6 +351,13 @@ internal sealed partial class LatexSourceWriter
                 continue;
             }
 
+            if (_document.Kind == DocumentKind.Presentation && !inCell && block is Paragraph slide && Slides.StartsSlide(slide))
+            {
+                scope = NewSlide(text, scope, slide, any);
+                (previous, any) = (null, true);
+                continue;
+            }
+
             var generated = New(_writer.BlockText(block, inCell || InFloat(scope))).Trim();
             if (generated.Length == 0)
             {
@@ -388,6 +403,38 @@ internal sealed partial class LatexSourceWriter
         }
 
         return text.ToString();
+    }
+
+    /// <summary>
+    /// Empieza una diapositiva nueva. En medio de otra, la parte en dos: lo que seguía queda en la nueva, dentro del mismo
+    /// ámbito. Devuelve el ámbito donde sigue el texto.
+    /// </summary>
+    private Scope NewSlide(StringBuilder text, Scope? scope, Paragraph first, bool any)
+    {
+        var content = Content(first.Inlines, null, default, 0, 0, Generated(first, single: first.StyleId == Slides.TitleStyle));
+        var titled = first.StyleId == Slides.TitleStyle;
+        while (scope is not null && scope.Name != "frame")
+        {
+            Close(text, scope, scope.Outer);
+            scope = scope.Outer;
+        }
+
+        var braces = scope?.Close == "}";
+        // Con \frametitle y no como argumento: así un grupo al principio de lo que sigue no se toma por el subtítulo.
+        var open = (braces ? "\\frame{" : "\\begin{frame}") + _line + "\\frametitle{" + (titled ? content : string.Empty) + "}";
+        if (scope is null)
+        {
+            scope = new Scope(null, "frame") { Open = open, Close = "\\end{frame}", IsEnvironment = true };
+            Move(text, null, scope, item: null, [], any, inCell: false);
+        }
+        else
+        {
+            NewLine(text);
+            text.Append(scope.Close).Append(_line).Append(_line).Append(open).Append(_line);
+        }
+
+        text.Append(titled ? string.Empty : content);
+        return scope;
     }
 
     /// <summary>Órdenes que cambian lo que viene después, no el párrafo que tienen delante.</summary>

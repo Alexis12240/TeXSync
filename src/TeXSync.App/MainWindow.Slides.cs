@@ -1,4 +1,3 @@
-using System.Globalization;
 using Avalonia.Controls;
 using TeXSync.Formats.Pptx;
 
@@ -12,8 +11,21 @@ public sealed partial class MainWindow
     /// <summary>Presentación nueva con una diapositiva de título.</summary>
     public void NewPresentation()
     {
-        var language = CultureInfo.CurrentCulture.Name is { Length: > 0 } name ? name : "es-ES";
-        ShowNew(PptxFile.New(language), $"Presentación{++_newPresentations}");
+        ShowNew(PptxFile.New(DocumentFile.Language), $"Presentación{++_newPresentations}");
+    }
+
+    /// <summary>Abre en otra ventana una copia sin guardar del documento convertida al otro tipo; este no cambia.</summary>
+    public void ConvertKind()
+    {
+        if (Pages.Document is not { } document)
+        {
+            return;
+        }
+
+        var window = OpenWindow();
+        window.Show(DocumentFile.Converted(document), null, Path.GetFileNameWithoutExtension(_name));
+        window._saved = null; // Aún no está en ningún archivo.
+        window.ShowStatus();
     }
 
     private void BuildSlideControls()

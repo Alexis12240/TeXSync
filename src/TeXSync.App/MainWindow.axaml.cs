@@ -46,6 +46,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         NewButton.Click += (_, _) => New();
         NewPresentationButton.Click += (_, _) => NewPresentation();
+        ConvertKindButton.Click += (_, _) => ConvertKind();
         OpenButton.Click += OnOpen;
         SaveButton.Click += async (_, _) => await SaveAsync();
         SaveAsButton.Click += async (_, _) => await SaveAsAsync();
@@ -413,9 +414,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     public void New()
     {
-        var region = System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName;
-        var language = System.Globalization.CultureInfo.CurrentCulture.Name is { Length: > 0 } name ? name : "es-ES";
-        var document = DocxFile.New(PageSetup.ForRegion(region), language);
+        var document = DocxFile.New(DocumentFile.RegionalPage, DocumentFile.Language);
         ShowNew(document, $"Documento{++_newDocuments}");
     }
 
@@ -628,6 +627,11 @@ public sealed partial class MainWindow : Window
         CountWords();
         SaveButton.IsEnabled = true;
         SaveAsButton.IsEnabled = true;
+        ConvertKindButton.IsEnabled = true;
+        ConvertKindLabel.Text = document.Kind == DocumentKind.Article ? "A presentación" : "A artículo";
+        ToolTip.SetTip(ConvertKindButton, document.Kind == DocumentKind.Article
+            ? "Convertir en presentación: abre una copia con una diapositiva por sección"
+            : "Convertir en artículo: abre una copia en texto seguido, con los títulos de las diapositivas como secciones");
         ExportPdfButton.IsEnabled = PrintButton.IsEnabled = true;
         LinkButton.IsEnabled = BookmarkButton.IsEnabled = CrossReferenceButton.IsEnabled = CitationButton.IsEnabled = SourcesButton.IsEnabled = CitationStyleBox.IsEnabled = BibliographyButton.IsEnabled = FootnoteButton.IsEnabled = EndnoteButton.IsEnabled = ContentsButton.IsEnabled = UpdateContentsButton.IsEnabled = NewCommentButton.IsEnabled = PreviousCommentButton.IsEnabled = NextCommentButton.IsEnabled = true;
         ImageButton.IsEnabled = ShapesButton.IsEnabled = TextBoxButton.IsEnabled = WordArtButton.IsEnabled = ChartButton.IsEnabled = SmartArtButton.IsEnabled = DropCapButton.IsEnabled = true;

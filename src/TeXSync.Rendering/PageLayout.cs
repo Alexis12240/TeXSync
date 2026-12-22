@@ -1211,6 +1211,7 @@ internal sealed class PageLayout
         {
             Band = band is null ? null : height => band(chunks.Skip(first).Sum(c => c.Height), height),
             Scale = _context.Scale,
+            FitsText = _placed,
             Hyphenation = _document.Hyphenation.Automatic && !style.SuppressHyphenation ? _document.Hyphenation : null,
         };
         if (_labels.TryGetValue(paragraph, out var label))
@@ -1940,6 +1941,9 @@ internal sealed class PageLayout
         /// <summary>Escala del texto con tamaño propio; la del estilo ya viene en él.</summary>
         public double Scale { get; init; } = 1;
 
+        /// <summary>Las líneas miden lo que sus letras, aunque sean menores que las del estilo.</summary>
+        public bool FitsText { get; init; }
+
         private readonly double _size = Units.FromPoints(style.FontSize);
         private readonly IBrush _foreground = Units.Brush(style.Color) ?? Brushes.Black;
         private readonly FontFamily _family = new(style.FontFamily ?? DefaultFont);
@@ -2567,6 +2571,9 @@ internal sealed class PageLayout
         private TextLayout Build(string text, int offset, double maxWidth, bool ragged = false)
         {
             var defaults = new GenericTextRunProperties(Typeface(_family, style.Bold, style.Italic), _size, null, _foreground);
+
+            // En PowerPoint el alto de una línea lo dan sus letras: el tamaño del estilo no la agranda.
+            var smallest = FitsText && _spans.Count > 0 ? Math.Min(_size, _spans.Min(s => s.Value.FontRenderingEmSize)) : _size;
             var paragraph = new GenericTextParagraphProperties(
                 FlowDirection.LeftToRight,
                 alignment switch
@@ -2578,7 +2585,7 @@ internal sealed class PageLayout
                 },
                 true,
                 false,
-                defaults,
+                smallest < _size ? new GenericTextRunProperties(Typeface(_family, style.Bold, style.Italic), smallest, null, _foreground) : defaults,
                 TextWrapping.Wrap,
                 LineHeight(),
                 0,

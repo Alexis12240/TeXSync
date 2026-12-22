@@ -1,10 +1,37 @@
+using System.Collections.Frozen;
 using TeXSync.Model;
 
 namespace TeXSync.Formats.Latex;
 
-/// <summary>Las medidas de la clase <c>beamer</c>, que comparten el lector y el escritor.</summary>
+/// <summary>Lo que se sabe de la clase <c>beamer</c>: sus medidas, que comparten el lector y el escritor, y sus órdenes.</summary>
 internal static class Beamer
 {
+    /// <summary>Órdenes que no se ven, con su firma (véase <see cref="LatexCommands.Invisible"/>).</summary>
+    public static readonly FrozenDictionary<string, string> Invisible = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["pause"] = "o", ["onslide"] = "a", ["note"] = "aom", ["column"] = "aom", ["framebreak"] = "", ["noframebreak"] = "", ["transfade"] = "ao", ["transdissolve"] = "ao", ["transition"] = "m",
+        ["usetheme"] = "om", ["usecolortheme"] = "om", ["usefonttheme"] = "om", ["useinnertheme"] = "om", ["useoutertheme"] = "om", ["usebeamercolor"] = "*om", ["usebeamerfont"] = "*m",
+        ["setbeamertemplate"] = "mom", ["setbeamercolor"] = "*mm", ["setbeamerfont"] = "*mm", ["setbeamercovered"] = "m", ["setbeameroption"] = "m", ["setbeamersize"] = "m", ["beamertemplatenavigationsymbolsempty"] = "",
+        ["subtitle"] = "om", ["institute"] = "om", ["titlegraphic"] = "m", ["logo"] = "m", ["subject"] = "m", ["keywords"] = "m", ["AtBeginSection"] = "om", ["AtBeginSubsection"] = "om",
+        ["resetcounteronoverlays"] = "m", ["beamerdefaultoverlayspecification"] = "m", ["animate"] = "a", ["movie"] = "omm",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    /// <summary>Órdenes con un argumento de texto que se edita. De lo que sale por capas se ve todo.</summary>
+    public static readonly FrozenSet<string> TextArguments = new[] { "alert", "structure", "only", "uncover", "visible", "invisible", "onslide" }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Entornos con párrafos dentro y la firma de sus argumentos.</summary>
+    public static readonly FrozenDictionary<string, string> Transparent = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["columns"] = "o", ["column"] = "om", ["block"] = "", ["alertblock"] = "", ["exampleblock"] = "", ["onlyenv"] = "", ["uncoverenv"] = "", ["visibleenv"] = "", ["alertenv"] = "", ["structureenv"] = "",
+        ["overlayarea"] = "mm", ["overprint"] = "o", ["beamercolorbox"] = "om",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    public static readonly (string Environment, string English, string Spanish)[] Theorems =
+    [
+        ("theorem", "Theorem", "Teorema"), ("corollary", "Corollary", "Corolario"), ("definition", "Definition", "Definición"), ("definitions", "Definitions", "Definiciones"),
+        ("fact", "Fact", "Hecho"), ("example", "Example", "Ejemplo"), ("examples", "Examples", "Ejemplos"), ("lemma", "Lemma", "Lema"), ("problem", "Problem", "Problema"), ("solution", "Solution", "Solución"),
+    ];
+
     /// <summary>Tamaño de la diapositiva de cada <c>aspectratio</c>, en milímetros.</summary>
     private static readonly (string Ratio, double Width, double Height)[] Ratios =
     [

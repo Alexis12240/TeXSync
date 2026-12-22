@@ -61,7 +61,11 @@ internal sealed class StyleBook(PptxSource source)
     }
 
     /// <param name="normal">El texto sin más: el de un cuadro de texto nuevo.</param>
-    public StyleSheet Build(TextLevel normal) => new(_styles.ToImmutable(), ImmutableDictionary<string, BorderSet>.Empty, normal.ToStyle(null, "Texto", null, null))
+    /// <param name="language">Idioma del texto, para el corrector y la conversión a otros formatos.</param>
+    public StyleSheet Build(TextLevel normal, string? language) => new(
+        _styles.ToImmutableDictionary(s => s.Key, s => s.Value with { Language = language }, StringComparer.Ordinal),
+        ImmutableDictionary<string, BorderSet>.Empty,
+        normal.ToStyle(null, "Texto", null, null) with { Language = language })
     {
         Lists = _definitions.ToImmutable(),
         DefaultTabStop = 72,

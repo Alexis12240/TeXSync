@@ -42,7 +42,9 @@ internal sealed partial class LatexWriter
 
     public LatexWriter(Document document, string figureFolder)
     {
+        document = document.AsFlow(); // LaTeX no coloca objetos: una presentación de PowerPoint se escribe seguida.
         _document = document;
+        _isBeamer = document.Kind == DocumentKind.Presentation;
         _styles = document.Styles;
         _figureFolder = figureFolder.TrimEnd('/', '\\');
         _page = document.Blocks.OfType<Paragraph>().Select(p => p.Section?.Page).FirstOrDefault(p => p is not null) ?? document.Page ?? PageSetup.Default;
@@ -80,7 +82,8 @@ internal sealed partial class LatexWriter
         Survey();
         var body = new StringBuilder();
         WriteBlocks(body, _document.Blocks, inTable: false, _textWidth);
-        var pageStyle = PageStyle();
+        CloseSlide(body);
+        var pageStyle = _isBeamer ? string.Empty : PageStyle();
 
         var tex = new StringBuilder();
         WritePreamble(tex);
@@ -190,7 +193,7 @@ internal sealed partial class LatexWriter
         var normal = _styles.Resolve("Normal");
         var size = normal.FontSize switch { <= 10.5 => 10, <= 11.5 => 11, _ => 12 };
         tex.Append("% Generado por TeXSync. Compila con LuaLaTeX o XeLaTeX; pdfLaTeX también sirve con texto latino.\n");
-        tex.Append(Invariant($"\\documentclass[{size}pt]{{article}}\n"));
+        tex.Append(_isBeamer ? BeamerClass(normal.FontSize) : Invariant($"\\documentclass[{size}pt]{{article}}\n"));
         tex.Append("\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n  \\usepackage{lmodern}\n\\else\n  \\usepackage{fontspec}\n\\fi\n");
         // El idioma solo afecta a la división en sílabas y a las palabras fijas: si la instalación de TeX no lo trae,
         // el documento compila igual sin él.
@@ -199,10 +202,15 @@ internal sealed partial class LatexWriter
             tex.Append("\\IfFileExists{").Append(babel.File).Append(".ldf}{\\usepackage[").Append(babel.Options).Append("]{babel}}{}\n");
         }
 
-        tex.Append("\\usepackage[").Append(Geometry()).Append("]{geometry}\n");
+        tex.Append(_isBeamer ? BeamerSetup() : "\\usepackage[" + Geometry() + "]{geometry}\n");
         // hyperref redefine órdenes de los demás: va el último.
         foreach (var (name, options) in _packages.OrderBy(p => p.Name == "hyperref"))
         {
+            if (_isBeamer && (name is "hyperref" or "graphicx" || (name == "xcolor" && !options.Contains("table"))))
+            {
+                continue; // Los carga la clase.
+            }
+
             if (name == "xcolor" && options.Contains("table"))
             {
                 // El sombreado de celdas necesita colortbl; sin él, las celdas salen sin color pero el documento compila.
@@ -226,7 +234,7 @@ internal sealed partial class LatexWriter
         }
 
         // Word no sangra la primera línea y separa los párrafos con espacio; LaTeX hace lo contrario.
-        if (normal.FirstLineIndent == 0)
+        if (normal.FirstLineIndent == 0 && !_isBeamer)
         {
             tex.Append("\\setlength{\\parindent}{0pt}\n");
             tex.Append(Invariant($"\\setlength{{\\parskip}}{{{Number(Math.Max(0, normal.SpaceAfter))}pt}}\n"));
@@ -377,6 +385,16 @@ internal sealed partial class LatexWriter
         for (var at = 0; at < blocks.Count; at++)
         {
             var block = blocks[at];
+            if (_isBeamer && Source is null && !inTable && (!_inSlide || Slides.StartsSlide(block)))
+            {
+                Close(0);
+                OpenSlide(tex, block);
+                if (block is Paragraph { StyleId: Slides.TitleStyle })
+                {
+                    continue;
+                }
+            }
+
             if (Source is null && !inTable && IsContents(block))
             {
                 Close(0);
@@ -424,6 +442,7 @@ internal sealed partial class LatexWriter
                     var opensItem = depth < level;
                     var isNumbered = depth == level ? numbered : definition?.IsNumbered(depth) ?? false;
                     tex.Append(isNumbered ? "\\begin{enumerate}" + EnumerateOptions(definition, item.List, depth) + "\n" : "\\begin{itemize}\n");
+                    tex.Append(isNumbered ? BeamerStart(definition, item.List, depth) : string.Empty);
                     open.Add(isNumbered);
                     if (opensItem)
                     {
@@ -487,6 +506,11 @@ internal sealed partial class LatexWriter
     /// <summary>Opciones de <c>enumerate</c> (enumitem): la etiqueta si no es la de LaTeX y el número inicial.</summary>
     private string EnumerateOptions(ListDefinition? definition, int list, int depth)
     {
+        if (_isBeamer)
+        {
+            return BeamerLabel(definition, depth);
+        }
+
         var options = new List<string>();
         if (definition is not null && Label(definition, depth) is { } label && label != DefaultLabels[depth])
         {
@@ -568,6 +592,11 @@ internal sealed partial class LatexWriter
     private void WriteParagraph(StringBuilder tex, Paragraph paragraph, bool inTable, double available)
     {
         var style = _styles.Resolve(paragraph);
+        if (_isBeamer && !inTable && WriteSlideText(tex, paragraph, style, available))
+        {
+            return;
+        }
+
         if (style.Shading is not null || style.Borders.Top is { IsVisible: true } || style.Borders.Bottom is { IsVisible: true }
             || style.Borders.Left is { IsVisible: true } || style.Borders.Right is { IsVisible: true })
         {
@@ -643,6 +672,14 @@ internal sealed partial class LatexWriter
                 + (start + span == columns ? Visible(borders.Right) ? "|" : string.Empty : Visible(borders.InsideVertical) ? "|" : string.Empty);
         }
 
+        // En una diapositiva no hay salto de página que partir, y longtable no compila.
+        var centered = _isBeamer && !inTable;
+        if (centered)
+        {
+            tex.Append("\\begin{center}\n");
+            inTable = true;
+        }
+
         var environment = inTable ? "tabular" : "longtable";
         var spec = string.Concat(Enumerable.Range(0, columns).Select(c => Spec(c, 1)));
         if (inTable)
@@ -701,7 +738,7 @@ internal sealed partial class LatexWriter
             }
         }
 
-        tex.Append("\\end{").Append(environment).Append("}\n\n");
+        tex.Append("\\end{").Append(environment).Append(centered ? "}\n\\end{center}\n\n" : "}\n\n");
     }
 
     /// <summary>

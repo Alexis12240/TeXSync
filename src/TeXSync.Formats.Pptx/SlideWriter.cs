@@ -667,7 +667,7 @@ internal sealed partial class SlideWriter
             var index = placeholder.Index is null ? string.Empty : $" idx=\"{placeholder.Index}\"";
             var box = (x, y, shape.Width, shape.Height) == placeholder.Box ? "<p:spPr/>" : $"<p:spPr>{DrawingWriter.Transform(shape, x, y)}</p:spPr>";
             var name = Escape.Attribute(placeholder.Name);
-            return $"<p:sp><p:nvSpPr><p:cNvPr id=\"{id}\" name=\"{name}\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph{type}{index}/></p:nvPr></p:nvSpPr>{box}{NewBody(shape, placeholder.Levels, "<a:bodyPr/>")}</p:sp>";
+            return $"<p:sp><p:nvSpPr><p:cNvPr id=\"{id}\" name=\"{name}\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph{type}{index}/></p:nvPr></p:nvSpPr>{box}{NewBody(shape, placeholder.Levels, Fit(shape) is { Length: > 0 } fit ? $"<a:bodyPr>{fit}</a:bodyPr>" : "<a:bodyPr/>")}</p:sp>";
         }
 
         if (DrawingWriter.IsLine(shape))
@@ -679,11 +679,15 @@ internal sealed partial class SlideWriter
         return $"<p:sp><p:nvSpPr>{Names(plain ? "CuadroTexto" : "Forma")}<p:cNvSpPr{(plain ? " txBox=\"1\"" : string.Empty)}/><p:nvPr/></p:nvSpPr><p:spPr>{DrawingWriter.Properties(shape, x, y, PictureLink)}</p:spPr>{NewBody(shape, _source.Levels, null)}</p:sp>";
     }
 
+    /// <summary>El ajuste que reduce el texto para que quepa en su forma, si lo tiene.</summary>
+    private static string Fit(Shape shape) =>
+        shape.TextScale < 1 ? string.Create(CultureInfo.InvariantCulture, $"<a:normAutofit fontScale=\"{Math.Round(shape.TextScale * 100_000)}\"/>") : string.Empty;
+
     private string NewBody(Shape shape, TextLevel[] levels, string? settings)
     {
         settings ??= string.Create(CultureInfo.InvariantCulture,
             $"<a:bodyPr wrap=\"{(shape.NoWrap ? "none" : "square")}\" lIns=\"{shape.PaddingLeft.Emu}\" tIns=\"{shape.PaddingTop.Emu}\" rIns=\"{shape.PaddingRight.Emu}\" bIns=\"{shape.PaddingBottom.Emu}\" anchor=\"{DrawingWriter.Anchor(shape.TextAnchor)}\"")
-            + (shape.Warp == TextWarp.None ? "/>" : $"><a:prstTxWarp prst=\"{WarpPreset(shape.Warp)}\"><a:avLst/></a:prstTxWarp></a:bodyPr>");
+            + $">{(shape.Warp == TextWarp.None ? string.Empty : $"<a:prstTxWarp prst=\"{WarpPreset(shape.Warp)}\"><a:avLst/></a:prstTxWarp>")}{Fit(shape)}</a:bodyPr>";
         var blocks = shape.TextColor is { } own ? shape.RestyleText(f => f.Color is null ? f with { Color = own } : f).Blocks : shape.Blocks;
         return $"<p:txBody>{settings}<a:lstStyle/>{string.Concat(Paragraphs(blocks).Select(p => ParagraphXml(p, levels, Fragments.NewScope)))}</p:txBody>";
     }

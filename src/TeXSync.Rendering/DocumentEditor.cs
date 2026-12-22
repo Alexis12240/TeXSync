@@ -317,7 +317,7 @@ internal sealed partial class DocumentEditor
         // En un encabezado o pie no hay saltos de página ni de sección, como en Word.
         if (_story is null && _note is null && !HasSlides)
         {
-            Edit(null, (document, at) => document.InsertText(at, "\f"));
+            Edit(null, (document, at) => document.Kind == DocumentKind.Presentation ? document.InsertSlide(at) : document.InsertText(at, "\f"));
         }
     }
 
