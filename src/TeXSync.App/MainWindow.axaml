@@ -357,6 +357,18 @@
                     <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
+                <Button x:Name="ParagraphShadingButton" Classes="ribbon" Margin="8,0,0,0" ToolTip.Tip="Sombreado: color de fondo de los párrafos seleccionados">
+                  <StackPanel Orientation="Horizontal" Spacing="2">
+                    <TextBlock Classes="icon" Text="&#xe23a;" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="ParagraphBordersButton" Classes="ribbon" ToolTip.Tip="Bordes: rodea los párrafos seleccionados o pone una raya encima o debajo">
+                  <StackPanel Orientation="Horizontal" Spacing="2">
+                    <TextBlock Classes="icon" Text="&#xe229;" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
               </StackPanel>
             </DockPanel>
             <Rectangle Classes="separator" />

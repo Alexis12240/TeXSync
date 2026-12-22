@@ -80,6 +80,12 @@ internal sealed class PageLayout
     private int _footnotes;
     private int _endnotes;
 
+    /// <summary>
+    /// Párrafos con bordes que se unen al anterior o al siguiente porque tienen los mismos bordes y sangrías: Word los
+    /// rodea con un solo marco, con el borde de entre párrafos en medio.
+    /// </summary>
+    private readonly Dictionary<Paragraph, (bool Previous, bool Next)> _joins = new(ReferenceEqualityComparer.Instance);
+
     private PageLayout(Document document, LayoutCache cache)
     {
         _document = document;
@@ -90,7 +96,40 @@ internal sealed class PageLayout
         }
 
         CountNotes(document.Blocks);
+        Join(document.Blocks);
     }
+
+    /// <summary>Busca los párrafos con bordes seguidos que van en un mismo marco, también en las celdas.</summary>
+    private void Join(ImmutableArray<Block> blocks)
+    {
+        ParagraphStyle? previous = null;
+        Paragraph? before = null;
+        foreach (var block in blocks)
+        {
+            if (block is Table table)
+            {
+                foreach (var cell in table.Rows.SelectMany(r => r.Cells))
+                {
+                    Join(cell.Blocks);
+                }
+            }
+
+            var style = block is Paragraph paragraph ? _document.Styles.Resolve(paragraph) : null;
+            if (block is Paragraph current && style is not null && before is not null && previous is not null && Framed(style)
+                && style.Borders == previous.Borders && style.LeftIndent == previous.LeftIndent && style.RightIndent == previous.RightIndent)
+            {
+                _joins[before] = (_joins.GetValueOrDefault(before).Previous, true);
+                _joins[current] = (true, false);
+            }
+
+            (before, previous) = block is Paragraph each && style is not null && Framed(style) ? (each, style) : (null, null);
+        }
+    }
+
+    /// <summary>El párrafo lleva algún borde visible o sombreado.</summary>
+    private static bool Framed(ParagraphStyle style) =>
+        style.Shading is not null || style.Borders.Top is { IsVisible: true } || style.Borders.Bottom is { IsVisible: true }
+        || style.Borders.Left is { IsVisible: true } || style.Borders.Right is { IsVisible: true };
 
     /// <summary>Numera las notas en el orden del documento: las del pie con cifras y las del final con romanos, como Word.</summary>
     private void CountNotes(ImmutableArray<Block> blocks)
@@ -149,12 +188,16 @@ internal sealed class PageLayout
     /// <summary>Números de lista y de nota que salen en un bloque: si cambian, el bloque se vuelve a maquetar.</summary>
     private string? LabelsOf(Block block)
     {
-        if (_labels.Count == 0 && _notes.Count == 0)
+        if (_labels.Count == 0 && _notes.Count == 0 && _joins.Count == 0)
         {
             return null;
         }
 
-        return block switch
+        // Un párrafo con bordes se vuelve a maquetar si se une o se separa de sus vecinos.
+        var joined = block is Paragraph framed && _joins.TryGetValue(framed, out var join)
+            ? (join.Previous ? "\u0003<" : "\u0003") + (join.Next ? ">" : string.Empty)
+            : null;
+        return joined + block switch
         {
             Paragraph paragraph when _notes.Count > 0 && (_openings.ContainsKey(paragraph) || paragraph.Inlines.Any(i => i is Note)) =>
                 string.Join('\u0002', paragraph.Inlines.OfType<Note>().Select(n => _notes.GetValueOrDefault(n))
@@ -958,10 +1001,77 @@ internal sealed class PageLayout
         }
 
         Keep(chunks, first, style);
+        Frame(paragraph, style, width, chunks, first);
 
         if (style.SpaceAfter > 0)
         {
             chunks.Add(Chunk.Gap(Units.FromPoints(style.SpaceAfter)));
+        }
+    }
+
+    /// <summary>
+    /// Sombreado y bordes del párrafo, detrás de sus líneas: de la sangría izquierda a la derecha, con un poco de aire
+    /// (4 pt a los lados y 1 pt arriba y abajo, como Word). Los párrafos unidos a sus vecinos comparten el marco.
+    /// </summary>
+    private void Frame(Paragraph paragraph, ParagraphStyle style, double width, List<Chunk> chunks, int first)
+    {
+        if (!Framed(style) || chunks.Count == first)
+        {
+            return;
+        }
+
+        var (joinedBefore, joinedAfter) = _joins.GetValueOrDefault(paragraph);
+        var borders = style.Borders;
+        var air = Units.FromPoints(4);
+        var left = Units.FromPoints(Math.Min(style.LeftIndent, style.LeftIndent + style.FirstLineIndent)) - air;
+        var right = width - Units.FromPoints(style.RightIndent) + air;
+        var fill = Units.Brush(style.Shading);
+        static double Thick(Border? border) => border is { IsVisible: true } b ? Units.FromPoints(b.WidthPoints) : 0;
+
+        // Aire arriba y abajo: un trozo más, pegado a la línea de al lado para que no se separen entre páginas.
+        var top = joinedBefore ? borders.InsideHorizontal : borders.Top;
+        if (top is { IsVisible: true } || (!joinedBefore && fill is not null))
+        {
+            chunks.Insert(first, new Chunk(Units.FromPoints(1) + Thick(top), [], [], KeepWithNext: true));
+        }
+
+        if (!joinedAfter && (borders.Bottom is { IsVisible: true } || fill is not null))
+        {
+            chunks[^1] = chunks[^1] with { KeepWithNext = true };
+            chunks.Add(new Chunk(Units.FromPoints(1) + Thick(borders.Bottom), [], []));
+        }
+
+        for (var i = first; i < chunks.Count; i++)
+        {
+            var chunk = chunks[i];
+            var height = chunk.Height;
+            var drawn = ImmutableArray.CreateBuilder<Primitive>();
+            if (fill is not null)
+            {
+                drawn.Add(new FillPrimitive(new Rect(left, 0, right - left, height), fill));
+            }
+
+            if (borders.Left is { IsVisible: true } l)
+            {
+                drawn.Add(new LinePrimitive(new Point(left, 0), new Point(left, height), l));
+            }
+
+            if (borders.Right is { IsVisible: true } r)
+            {
+                drawn.Add(new LinePrimitive(new Point(right, 0), new Point(right, height), r));
+            }
+
+            if (i == first && top is { IsVisible: true } t)
+            {
+                drawn.Add(new LinePrimitive(new Point(left, Thick(t) / 2), new Point(right, Thick(t) / 2), t));
+            }
+
+            if (i == chunks.Count - 1 && !joinedAfter && borders.Bottom is { IsVisible: true } b)
+            {
+                drawn.Add(new LinePrimitive(new Point(left, height - (Thick(b) / 2)), new Point(right, height - (Thick(b) / 2)), b));
+            }
+
+            chunks[i] = chunk with { Items = drawn.ToImmutable().AddRange(chunk.Items) };
         }
     }
 

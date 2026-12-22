@@ -253,6 +253,12 @@ public sealed class DocumentView : UserControl
 
     public void DistributeColumns() => _editor?.DistributeColumns();
 
+    /// <summary>Bordes de los párrafos seleccionados.</summary>
+    public void SetParagraphBorders(BorderPreset preset) => _editor?.SetParagraphBorders(preset);
+
+    /// <summary>Sombreado de los párrafos seleccionados; <c>null</c> lo quita.</summary>
+    public void SetParagraphShading(string? color) => _editor?.SetParagraphShading(color);
+
     /// <summary>Da a la tabla del cursor un diseño de la galería de estilos de tabla.</summary>
     public void ApplyTableDesign(TableDesign design, TableLook look) => _editor?.ApplyTableDesign(design, look);
 

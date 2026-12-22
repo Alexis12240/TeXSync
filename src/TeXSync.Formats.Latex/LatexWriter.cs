@@ -568,6 +568,12 @@ internal sealed partial class LatexWriter
     private void WriteParagraph(StringBuilder tex, Paragraph paragraph, bool inTable, double available)
     {
         var style = _styles.Resolve(paragraph);
+        if (style.Shading is not null || style.Borders.Top is { IsVisible: true } || style.Borders.Bottom is { IsVisible: true }
+            || style.Borders.Left is { IsVisible: true } || style.Borders.Right is { IsVisible: true })
+        {
+            Warn("sombreado o bordes de párrafo: en LaTeX el párrafo va sin ellos");
+        }
+
         if (!inTable && (paragraph.Format.PageBreakBefore ?? style.PageBreakBefore))
         {
             tex.Append("\\clearpage\n");

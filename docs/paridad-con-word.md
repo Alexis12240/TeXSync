@@ -54,7 +54,7 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 | Cuadro Fuente | ⬜ | |
 | Alineación, sangrías, espaciado e interlineado, cuadro Párrafo | ✅ | |
 | Viñetas y numeración | ✅ | Falta elegir el símbolo y el formato de número. |
-| Sombreado y bordes de párrafo | ⬜ | |
+| Sombreado y bordes de párrafo | ✅ | Botones Sombreado y Bordes del grupo Párrafo. Los párrafos seguidos con los mismos bordes van en un solo marco, como en Word. Se leen y guardan en Word (también los del estilo); en LaTeX el párrafo va sin ellos y se avisa. |
 | Galería de estilos | ✅ | Falta crear y modificar estilos. |
 | Regla con sangrías y tabulaciones | ✅ | Vista › Regla. Muestra márgenes, escala en centímetros desde el margen, sangrías (primera línea, francesa, izquierda y derecha) y tabulaciones del párrafo; todo se arrastra, también los márgenes de la página. Un clic pone una tabulación del tipo elegido en el cuadro de la izquierda (izquierda, centro, derecha, decimal) y arrastrarla fuera la quita; las del estilo se anulan como en Word. En columnas va de borde a borde de la columna. Las tabulaciones propias del párrafo ya se guardan en Word. Faltan la regla vertical, los bordes de celda de tabla en la regla y el doble clic para abrir el cuadro Párrafo. |
 | Mostrar marcas de formato (¶) | ✅ | Vista › Marcas de formato (Ctrl+Mayús+8): punto en los espacios, flecha en las tabulaciones, ↵ en los saltos de línea y ¶ al final de cada párrafo. No se imprimen. |
@@ -102,4 +102,4 @@ Leyenda: ✅ hecho · 🟡 a medias · ⬜ falta.
 9. ~~Marcadores y referencias cruzadas~~ (hecho).
 10. ~~Documentos recientes y autoguardado~~ (hecho).
 11. ~~Estilos de tabla y redimensionar columnas y filas~~ (hecho).
-12. Sombreado y bordes de párrafo.
+12. ~~Sombreado y bordes de párrafo~~ (hecho).

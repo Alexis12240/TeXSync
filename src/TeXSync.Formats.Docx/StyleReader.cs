@@ -183,6 +183,16 @@ internal static partial class StyleReader
                 NoHyphens = Toggle(paragraph.GetFirstChild<W.SuppressAutoHyphens>()) ?? props.NoHyphens,
             };
 
+            if (paragraph.GetFirstChild<W.ParagraphBorders>() is { } pBdr)
+            {
+                props = props with { Borders = Measures.Borders(pBdr).Or(props.Borders) };
+            }
+
+            if (Measures.Shading(paragraph.GetFirstChild<W.Shading>()?.Fill?.InnerText) is { } shading)
+            {
+                props = props with { Shading = shading };
+            }
+
             if (paragraph.GetFirstChild<W.Justification>()?.Val?.InnerText is { } jc)
             {
                 props = props with { Alignment = Alignment(jc) ?? props.Alignment };
@@ -381,7 +391,9 @@ internal static partial class StyleReader
         bool NoNumbers = false,
         bool NoHyphens = false,
         string? Language = null,
-        int? Unlisted = null)
+        int? Unlisted = null,
+        BorderSet Borders = default,
+        string? Shading = null)
     {
         public static Props Empty { get; } = new(null, null, false, false, null, null, ParagraphAlignment.Left, 0, 0, null, null);
 
@@ -413,6 +425,8 @@ internal static partial class StyleReader
                 SuppressLineNumbers = NoNumbers,
                 SuppressHyphenation = NoHyphens,
                 Language = Language,
+                Borders = Borders,
+                Shading = Shading is ParagraphFormat.NoShading ? null : Shading,
             };
         }
     }

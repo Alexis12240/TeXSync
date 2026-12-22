@@ -1183,6 +1183,18 @@ internal sealed partial class DocxWriter
         Toggle(properties, "suppressAutoHyphens", before.Format.SuppressHyphenation, after.Format.SuppressHyphenation);
         ApplySpacing(properties, before.Format, after.Format);
         ApplyIndent(properties, before.Format, after.Format);
+        if (before.Format.Borders != after.Format.Borders)
+        {
+            ApplyBorders<W.ParagraphProperties, W.ParagraphBorders>(properties, "pBdr", before.Format.Borders ?? default, after.Format.Borders ?? default, paragraph: true);
+        }
+
+        if (before.Format.Shading != after.Format.Shading)
+        {
+            Set<W.ParagraphProperties>(properties, "shd", after.Format.Shading is { } fill
+                ? new XElement(Ns + "shd", new XAttribute(Ns + "val", "clear"), new XAttribute(Ns + "color", "auto"), new XAttribute(Ns + "fill", fill))
+                : null);
+        }
+
         if (!before.Format.Tabs.SequenceEqual(after.Format.Tabs))
         {
             Set<W.ParagraphProperties>(properties, "tabs", after.Format.Tabs.IsEmpty ? null : new XElement(Ns + "tabs", after.Format.Tabs.Select(TabElement)));
@@ -1581,7 +1593,8 @@ internal sealed partial class DocxWriter
     }
 
     /// <summary>Cambia solo los lados de un conjunto de bordes que difieren entre <paramref name="before"/> y <paramref name="after"/>.</summary>
-    private static void ApplyBorders<TProperties, TBorders>(XElement properties, string name, BorderSet before, BorderSet after)
+    /// <param name="paragraph">Bordes de párrafo: el de entre párrafos es <c>w:between</c> y llevan su separación del texto.</param>
+    private static void ApplyBorders<TProperties, TBorders>(XElement properties, string name, BorderSet before, BorderSet after, bool paragraph = false)
         where TProperties : OpenXmlCompositeElement, new()
         where TBorders : OpenXmlCompositeElement, new()
     {
@@ -1597,19 +1610,23 @@ internal sealed partial class DocxWriter
             Set<TProperties>(properties, name, borders);
         }
 
-        Side<TBorders>(borders, ["top"], before.Top, after.Top);
-        Side<TBorders>(borders, ["left", "start"], before.Left, after.Left);
-        Side<TBorders>(borders, ["bottom"], before.Bottom, after.Bottom);
-        Side<TBorders>(borders, ["right", "end"], before.Right, after.Right);
-        Side<TBorders>(borders, ["insideH"], before.InsideHorizontal, after.InsideHorizontal);
-        Side<TBorders>(borders, ["insideV"], before.InsideVertical, after.InsideVertical);
+        Side<TBorders>(borders, ["top"], before.Top, after.Top, paragraph ? 1 : 0);
+        Side<TBorders>(borders, ["left", "start"], before.Left, after.Left, paragraph ? 4 : 0);
+        Side<TBorders>(borders, ["bottom"], before.Bottom, after.Bottom, paragraph ? 1 : 0);
+        Side<TBorders>(borders, ["right", "end"], before.Right, after.Right, paragraph ? 4 : 0);
+        Side<TBorders>(borders, [paragraph ? "between" : "insideH"], before.InsideHorizontal, after.InsideHorizontal, paragraph ? 1 : 0);
+        if (!paragraph)
+        {
+            Side<TBorders>(borders, ["insideV"], before.InsideVertical, after.InsideVertical, 0);
+        }
         if (!borders.HasElements)
         {
             borders.Remove();
         }
     }
 
-    private static void Side<TBorders>(XElement borders, string[] names, Border? before, Border? after)
+    /// <param name="space">Separación del texto, en puntos (<c>w:space</c>).</param>
+    private static void Side<TBorders>(XElement borders, string[] names, Border? before, Border? after, int space)
         where TBorders : OpenXmlCompositeElement, new()
     {
         if (before == after)
@@ -1625,7 +1642,7 @@ internal sealed partial class DocxWriter
             Set<TBorders>(borders, localName, new XElement(Ns + localName,
                 new XAttribute(Ns + "val", Measures.BorderValue(border.Style)),
                 new XAttribute(Ns + "sz", ((int)Math.Round(border.WidthPoints * 8)).ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                new XAttribute(Ns + "space", "0"),
+                new XAttribute(Ns + "space", space.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 new XAttribute(Ns + "color", border.Color ?? "auto")));
         }
     }

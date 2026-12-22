@@ -48,6 +48,10 @@ internal static class Measures
         long.TryParse(value?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : null;
 
     /// <summary>Lee un conjunto de bordes (<c>w:tblBorders</c>, <c>w:tcBorders</c>) interpretado por el SDK.</summary>
+    /// <summary>Sombreado de <c>w:shd</c>: su relleno, o <see cref="ParagraphFormat.NoShading"/> si es automático.</summary>
+    public static string? Shading(string? fill) =>
+        fill is null ? null : fill.Length == 6 && !fill.Equals("auto", StringComparison.OrdinalIgnoreCase) ? fill.ToUpperInvariant() : ParagraphFormat.NoShading;
+
     public static BorderSet Borders(OpenXmlCompositeElement? borders)
     {
         if (borders is null)
@@ -65,7 +69,7 @@ internal static class Measures
                 "bottom" => set with { Bottom = border },
                 "left" or "start" => set with { Left = border },
                 "right" or "end" => set with { Right = border },
-                "insideH" => set with { InsideHorizontal = border },
+                "insideH" or "between" => set with { InsideHorizontal = border },
                 "insideV" => set with { InsideVertical = border },
                 _ => set,
             };

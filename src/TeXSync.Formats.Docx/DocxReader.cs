@@ -1505,9 +1505,20 @@ internal sealed class DocxReader
                     continue;
                 }
 
+                if (IsWord("pBdr"))
+                {
+                    // Los bordes se leen enteros con el SDK, como un fragmento suelto, y el lector queda tras ellos.
+                    format = format with { Borders = Measures.Borders(new W.ParagraphBorders(_reader.ReadOuterXml())) };
+                    continue;
+                }
+
                 if (IsWord("pStyle"))
                 {
                     style = _reader.GetAttribute("val", WordNames.Main);
+                }
+                else if (IsWord("shd"))
+                {
+                    format = format with { Shading = Measures.Shading(WordAttribute("fill")) };
                 }
                 else if (IsWord("jc") && _reader.GetAttribute("val", WordNames.Main) is { } jc)
                 {

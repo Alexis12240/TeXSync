@@ -88,6 +88,15 @@ public sealed record ParagraphStyle(
     /// <summary>Lista a la que pertenecen los párrafos de este estilo (títulos numerados), si la hay.</summary>
     public ListItem? List { get; init; }
 
+    /// <summary>
+    /// Bordes del párrafo (<c>w:pBdr</c>); <see cref="BorderSet.InsideHorizontal"/> es el de entre párrafos seguidos con
+    /// los mismos bordes, que Word dibuja como uno solo.
+    /// </summary>
+    public BorderSet Borders { get; init; }
+
+    /// <summary>Sombreado del párrafo en RGB hexadecimal; <c>null</c> sin sombreado.</summary>
+    public string? Shading { get; init; }
+
     /// <summary>Lo que aplica Word cuando el documento no define estilos.</summary>
     public static ParagraphStyle Default { get; } =
         new(null, null, null, 10, false, false, null, null, ParagraphAlignment.Left, 0, 0, 1, null);

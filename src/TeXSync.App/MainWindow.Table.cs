@@ -33,8 +33,22 @@ public sealed partial class MainWindow
         TableButton.Flyout = TablePicker();
 
         var shading = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        shading.Content = ShadingPalette(shading);
+        shading.Content = ShadingPalette(shading, Pages.ShadeCells);
         ShadingButton.Flyout = shading;
+
+        // Los mismos colores y bordes, para los párrafos (grupo Párrafo de Inicio).
+        var paragraphShading = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        paragraphShading.Content = ShadingPalette(paragraphShading, Pages.SetParagraphShading);
+        ParagraphShadingButton.Flyout = paragraphShading;
+        ParagraphBordersButton.Flyout = Menu(
+            Item("\ue229", "Borde inferior", null, () => Pages.SetParagraphBorders(BorderPreset.Bottom)),
+            Item("\ue232", "Borde superior", null, () => Pages.SetParagraphBorders(BorderPreset.Top)),
+            Item("\ue22e", "Borde izquierdo", null, () => Pages.SetParagraphBorders(BorderPreset.Left)),
+            Item("\ue230", "Borde derecho", null, () => Pages.SetParagraphBorders(BorderPreset.Right)),
+            Item("\ue22a", "Sin borde", null, () => Pages.SetParagraphBorders(BorderPreset.None)),
+            Item("\ue228", "Todos los bordes", null, () => Pages.SetParagraphBorders(BorderPreset.All)),
+            Item("\ue22f", "Bordes externos", null, () => Pages.SetParagraphBorders(BorderPreset.Outside)),
+            Item("\ue22c", "Borde entre párrafos", null, () => Pages.SetParagraphBorders(BorderPreset.InsideHorizontal)));
 
         BordersButton.Flyout = Menu(
             Item("\ue229", "Borde inferior", null, () => Pages.SetCellBorders(BorderPreset.Bottom)),
@@ -168,13 +182,13 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Paleta de Sombreado con "Sin color" arriba, como en Word.</summary>
-    private StackPanel ShadingPalette(Flyout flyout)
+    private StackPanel ShadingPalette(Flyout flyout, Action<string?> apply)
     {
         var none = new Button { Classes = { "ribbon" }, Content = "Sin color", HorizontalAlignment = HorizontalAlignment.Stretch };
         none.Click += (_, _) =>
         {
             flyout.Hide();
-            Act(() => Pages.ShadeCells(null));
+            Act(() => apply(null));
         };
         var swatches = new UniformGrid { Columns = 10 };
         foreach (var color in ShadingColors)
@@ -194,7 +208,7 @@ public sealed partial class MainWindow
             swatch.Click += (_, _) =>
             {
                 flyout.Hide();
-                Act(() => Pages.ShadeCells(color));
+                Act(() => apply(color));
             };
             swatches.Children.Add(swatch);
         }

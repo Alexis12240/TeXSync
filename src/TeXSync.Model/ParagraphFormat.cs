@@ -52,6 +52,18 @@ public sealed record ParagraphFormat(
     /// <summary>No dividir con guiones: la división automática de palabras no se aplica al párrafo.</summary>
     public bool? SuppressHyphenation { get; init; }
 
+    /// <summary>
+    /// Bordes propios del párrafo, que se suman a los del estilo lado por lado; un lado con <see cref="BorderStyle.None"/>
+    /// quita el del estilo. <c>null</c> deja los del estilo.
+    /// </summary>
+    public BorderSet? Borders { get; init; }
+
+    /// <summary>Sombreado propio en RGB hexadecimal; <see cref="NoShading"/> lo quita y <c>null</c> deja el del estilo.</summary>
+    public string? Shading { get; init; }
+
+    /// <summary>Valor de <see cref="Shading"/> que quita el sombreado del estilo (<c>w:shd w:fill="auto"</c>).</summary>
+    public const string NoShading = "auto";
+
     /// <summary>Sin formato directo: todo sale del estilo.</summary>
     public static ParagraphFormat None { get; } = new();
 
@@ -82,6 +94,8 @@ public sealed record ParagraphFormat(
             RightIndent = RightIndent ?? style.RightIndent,
             FirstLineIndent = FirstLineIndent ?? style.FirstLineIndent,
             Tabs = Tabs.IsEmpty ? style.Tabs : MergeTabs(style.Tabs, Tabs),
+            Borders = Borders is { } own ? own.Or(style.Borders) : style.Borders,
+            Shading = Shading is NoShading ? null : Shading ?? style.Shading,
         };
     }
 
@@ -109,6 +123,8 @@ public sealed record ParagraphFormat(
             {
                 hash = hash.Add(toggle is { } on ? (on ? 1UL : 2UL) : 0UL);
             }
+            hash = Borders is { } borders ? borders.AddTo(hash.Add(1UL)) : hash.Add(0UL);
+            hash = hash.Add(Shading);
             foreach (var tab in Tabs)
             {
                 hash = hash.Add((ulong)BitConverter.DoubleToInt64Bits(tab.Position)).Add(((ulong)tab.Alignment << 8) | (ulong)tab.Leader);
