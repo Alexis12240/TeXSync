@@ -265,6 +265,22 @@ public sealed class PresentationConversionTests
     }
 
     [Fact]
+    public void A_shaded_table_compiles_without_colortbl_and_its_cells_stay_on_the_same_line()
+    {
+        var talk = Beamer("\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{Datos}\n\\begin{tabular}{lr} PID & 0,32 \\\\ Red & 0,11 \\end{tabular}\n\\end{frame}\n\\end{document}\n");
+        var tex = Tex(ToPowerPoint(talk).AsFlow());
+
+        Assert.DoesNotContain("xcolor=table", tex, StringComparison.Ordinal);
+        Assert.Contains("\\IfFileExists{colortbl.sty}{\\PassOptionsToPackage{table}{xcolor}}{}\n\\documentclass[", tex, StringComparison.Ordinal);
+        Assert.Contains("\\raggedleft 0,32 \\tabularnewline", tex, StringComparison.Ordinal);
+        Assert.DoesNotContain("flushright", tex, StringComparison.Ordinal);
+
+        var table = Assert.Single(Beamer(tex).Blocks.OfType<Table>());
+        Assert.Equal(["PID", "0,32", "Red", "0,11"], table.Rows.SelectMany(r => r.Cells).Select(c => c.PlainText.Trim()));
+        Assert.All(table.Rows, r => Assert.Equal(ParagraphAlignment.Right, ((Paragraph)r.Cells[1].Blocks[0]).Alignment));
+    }
+
+    [Fact]
     public void Converting_does_not_touch_what_is_already_of_that_kind()
     {
         var article = Beamer("\\documentclass{article}\n\\begin{document}\nHola.\n\\end{document}\n");

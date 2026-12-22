@@ -26,12 +26,9 @@ internal sealed partial class LatexWriter
             options.Add("aspectratio=" + ratio);
         }
 
-        if (_packages.Exists(p => p.Name == "xcolor" && p.Options.Contains("table")))
-        {
-            options.Add("xcolor=table");
-        }
-
-        return "\\documentclass[" + string.Join(',', options) + "]{beamer}\n";
+        // La clase carga xcolor: su opción va antes. Con «xcolor=table» no compilaría donde falta colortbl.
+        var before = _packages.Exists(p => p.Name == "xcolor" && p.Options.Contains("table")) ? "\\IfFileExists{colortbl.sty}{\\PassOptionsToPackage{table}{xcolor}}{}\n" : string.Empty;
+        return before + "\\documentclass[" + string.Join(',', options) + "]{beamer}\n";
     }
 
     /// <summary>Sin los botones de navegación, que no estaban en el original, y con su página si no es una de la clase.</summary>

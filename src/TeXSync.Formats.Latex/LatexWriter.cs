@@ -724,7 +724,9 @@ internal sealed partial class LatexWriter
                 column += span;
             }
 
-            tex.Append(string.Join(" & ", cells)).Append(" \\\\\n");
+            // Las declaraciones de alineación cambian lo que hace «\\», que ya no acabaría la fila.
+            var isDeclared = cells.Count > 0 && (cells[^1].Contains("\\raggedleft ", StringComparison.Ordinal) || cells[^1].Contains("\\centering ", StringComparison.Ordinal));
+            tex.Append(string.Join(" & ", cells)).Append(isDeclared ? " \\tabularnewline\n" : " \\\\\n");
             if (r < table.Rows.Length - 1)
             {
                 if (Visible(borders.InsideHorizontal))
@@ -788,11 +790,20 @@ internal sealed partial class LatexWriter
 
     private string CellContent(TableCell cell, double width)
     {
+        // Una celda de un párrafo se alinea con una declaración: el entorno deja un renglón en blanco encima.
+        var side = cell.Blocks is [Paragraph only] ? only.Alignment ?? _styles.Resolve(only).Alignment : ParagraphAlignment.Left;
+        var declaration = side == ParagraphAlignment.Right ? "\\raggedleft " : side == ParagraphAlignment.Center ? "\\centering " : null;
+        if (declaration is not null)
+        {
+            var paragraph = (Paragraph)cell.Blocks[0];
+            cell = cell with { Blocks = [paragraph with { Alignment = ParagraphAlignment.Left }] };
+        }
+
         var inner = new StringBuilder();
         WriteBlocks(inner, cell.Blocks, inTable: true, Math.Max(10, width));
         var paragraphs = inner.ToString().Trim().Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         // \endgraf es \par con otro nombre: \multicolumn no admite \par en su argumento.
-        return string.Join("\\endgraf\n", paragraphs);
+        return paragraphs.Length == 0 ? string.Empty : declaration + string.Join("\\endgraf\n", paragraphs);
     }
 
     // ---------------------------------------------------------------- Texto en línea
