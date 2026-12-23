@@ -276,9 +276,15 @@ internal sealed partial class SlideWriter
                     edits.Replace(open, open, changed);
                 }
 
+                // El número de una diapositiva movida.
+                if (field.Text != (snapshot as PreservedInline)?.Text && element.Element(A + "t") is { } shown)
+                {
+                    edits.Replace(shown, $"<a:t>{Escape.Text(field.Text)}</a:t>");
+                }
+
                 var span = XmlSpans.Of(element);
                 return edits.Apply(span.Start, span.End);
-            case PreservedInline { Kind: "slidenum" } number:
+            case PreservedInline { Kind: Slides.NumberField } number:
                 return $"<a:fld id=\"{{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}}\" type=\"slidenum\"><a:rPr/><a:t>{Escape.Text(number.Text)}</a:t></a:fld>";
             default:
                 return inline.PlainText.Length == 0 ? string.Empty : $"<a:r><a:t>{Escape.Text(Clean(inline.PlainText))}</a:t></a:r>";

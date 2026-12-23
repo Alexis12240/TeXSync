@@ -93,6 +93,9 @@ internal sealed partial class DocumentEditor
     /// <summary>Mueve la diapositiva del cursor hacia el principio (-1) o hacia el final (1).</summary>
     public void MoveSlide(int direction) => ChangeSlides((document, slide) => (document.MoveSlide(slide, slide + direction), slide + direction));
 
+    /// <summary>Oculta al presentar la diapositiva del cursor, o la vuelve a mostrar.</summary>
+    public void HideSlide(bool hidden) => ChangeSlides((document, slide) => (document.HideSlide(slide, hidden), slide));
+
     private void ChangeSlides(Func<Document, int, (Document Document, int Slide)> change)
     {
         if (!HasSlides)

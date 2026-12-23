@@ -6,7 +6,11 @@ namespace TeXSync.Model;
 /// <param name="Layout">Maqueta que usa (<see cref="SlideLayout.Id"/>); <c>null</c> si no se sabe.</param>
 /// <param name="Background">Relleno de toda la página, como una forma; <c>null</c> = blanco.</param>
 /// <param name="Objects">Dibujos fijos, con su posición en la página (<see cref="Shape.X"/>, <see cref="Shape.Y"/>).</param>
-public sealed record SlideSheet(string? Layout, Shape? Background, ImmutableArray<Shape> Objects);
+public sealed record SlideSheet(string? Layout, Shape? Background, ImmutableArray<Shape> Objects)
+{
+    /// <summary>La diapositiva está oculta: se edita y se imprime, pero se salta al presentar.</summary>
+    public bool Hidden { get; init; }
+}
 
 /// <summary>Maqueta para crear diapositivas: su fondo y sus marcadores de posición vacíos.</summary>
 /// <param name="Id">Identificador opaco del formato.</param>
@@ -88,7 +92,7 @@ public static partial class Slides
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(slides);
-        return document with
+        return (document with
         {
             Kind = DocumentKind.Presentation,
             Page = slides.Count > 0 ? slides[^1].Page : document.Page,
@@ -96,7 +100,7 @@ public static partial class Slides
             {
                 Section = i == slides.Count - 1 ? null : s.Anchor.Section is { } own && ReferenceEquals(own.Page, s.Page) ? own : new Section(s.Page, HeaderSet.Empty),
             }))],
-        };
+        }).Renumbered(document);
     }
 
     /// <summary>Las diapositivas con su página.</summary>
@@ -132,6 +136,23 @@ public static partial class Slides
             ? own
             : document.SlideLayouts.FirstOrDefault(l => l.Placeholders.Any(p => p.Role == SlideRole.Title) && l.Placeholders.Count(p => p.Role == SlideRole.Body) == 1 && l.Placeholders.All(p => p.Role != SlideRole.Subtitle))
                 ?? own ?? document.SlideLayouts.FirstOrDefault();
+    }
+
+    /// <summary>¿Se salta esta diapositiva al presentar?</summary>
+    public static bool IsHidden(this Document document, int index) =>
+        document.ArePlaced() && index >= 0 && index < document.Blocks.Length && document.PageOf(index).Slide?.Hidden == true;
+
+    /// <summary>Oculta la diapositiva <paramref name="index"/> al presentar, o la vuelve a mostrar.</summary>
+    public static Document HideSlide(this Document document, int index, bool hidden)
+    {
+        var slides = document.SlidesOf();
+        if (document.IsHidden(index) == hidden || slides[index].Page is not { Slide: { } sheet } page)
+        {
+            return document;
+        }
+
+        slides[index] = (slides[index].Anchor, page with { Slide = sheet with { Hidden = hidden } });
+        return document.WithSlides(slides);
     }
 
     /// <summary>Copia la diapositiva <paramref name="index"/> justo detrás.</summary>

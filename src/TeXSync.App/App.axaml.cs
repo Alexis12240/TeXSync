@@ -16,7 +16,7 @@ public sealed class App : Application
             var window = new MainWindow();
             if (desktop.Args is [var path, ..])
             {
-                window.OpenPath(path);
+                window.OpenFile(path);
             }
             else
             {

@@ -21,7 +21,7 @@ namespace TeXSync.Rendering;
 /// con ratón y teclado, escritura, deshacer y rehacer, formato rápido y mover o redimensionar imágenes. Solo se
 /// crean los controles de las páginas visibles, así que un documento de mil páginas se desplaza con fluidez.
 /// </summary>
-public sealed class DocumentView : UserControl
+public sealed partial class DocumentView : UserControl
 {
     private static readonly BoxShadows PaperShadow = BoxShadows.Parse("0 2 8 0 #40000000");
 
@@ -62,7 +62,11 @@ public sealed class DocumentView : UserControl
         _ruler = new Ruler(this) { IsVisible = false };
         DockPanel.SetDock(_ruler, Dock.Top);
         Content = new DockPanel { Children = { _ruler, _scroll } };
-        _scroll.ScrollChanged += (_, _) => _ruler.InvalidateVisual();
+        _scroll.ScrollChanged += (_, e) =>
+        {
+            _ruler.InvalidateVisual();
+            OnScrolled(e);
+        };
         LayoutUpdated += (_, _) => _ruler.InvalidateVisual();
         Focusable = true;
         Cursor = new Cursor(StandardCursorType.Ibeam);
@@ -179,6 +183,7 @@ public sealed class DocumentView : UserControl
             }
 
             _slots.Clear();
+            FollowCaret();
             SyncPages();
             RestartBlink();
         }
@@ -191,6 +196,12 @@ public sealed class DocumentView : UserControl
         { HasSlides: true } slides => slides.CurrentSlide + 1,
         _ => _editor.CaretBox() is (var page, _) ? page + 1 : 0,
     };
+
+    /// <summary>Lleva el cursor a una diapositiva, desde 0, y la muestra.</summary>
+    public void GoToSlide(int slide) => ChangeSlides(e => e.GoToSlide(slide));
+
+    /// <summary>Oculta al presentar la diapositiva del cursor, o la vuelve a mostrar.</summary>
+    public void HideSlide(bool hidden) => ChangeSlides(e => e.HideSlide(hidden));
 
     /// <summary>El documento es una presentación con diapositivas de PowerPoint.</summary>
     public bool HasSlides => _editor?.HasSlides ?? false;
@@ -1501,6 +1512,7 @@ public sealed class DocumentView : UserControl
     private void OnDocumentChanged(object? sender, EventArgs e)
     {
         _ruler.InvalidateVisual();
+        FollowCaret();
         SyncPages();
         DocumentChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -1508,6 +1520,7 @@ public sealed class DocumentView : UserControl
     private void OnSelectionChanged(object? sender, EventArgs e)
     {
         _ruler.InvalidateVisual();
+        FollowCaret();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
         _input.CaretMoved();
         RestartBlink();
@@ -1562,6 +1575,7 @@ public sealed class DocumentView : UserControl
     /// <summary>Desplaza la vista para que se vea el cursor tras una acción del teclado.</summary>
     private void RevealCaret()
     {
+        FollowCaret();
         if (_editor?.CaretBox() is not (var page, var box))
         {
             // En una diapositiva sin escribir en ella no hay cursor: se muestra entera.

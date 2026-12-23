@@ -116,15 +116,7 @@ public sealed class PrintSheet
             using (context.PushTransform(transform))
             using (context.PushClip(new Rect(page.Size)))
             {
-                foreach (var item in page.Backdrop.Concat(page.Decorations))
-                {
-                    item.Draw(context);
-                }
-
-                foreach (var item in page.Items)
-                {
-                    item.Draw(context);
-                }
+                page.Draw(context);
             }
 
             if (Pages.Length > 1)

@@ -29,6 +29,10 @@ TeXSync abre documentos de texto (Word, LaTeX) y va a abrir presentaciones (Beam
    | Artículo | Presentación | Una diapositiva de título y otra por sección o subsección. Lo que no cabe con letra legible sigue en otra con el mismo título; las tablas largas repiten su cabecera |
    | Presentación | Artículo | Texto seguido en la página de la región. Los títulos de diapositiva son secciones, y los iguales seguidos, una sola |
 
+6. **Una plantilla se abre como documento nuevo.** `.dotx`, `.dotm`, `.potx` y `.potm` se abren sin nombre ni archivo, y no se guarda en ellos. Al guardar en `.docx` o `.pptx`, la parte principal pasa a ser la de un documento normal.
+7. **Las macros no se ejecutan nunca.** Se conservan tal cual al guardar en `.docm` o `.pptm`, que es lo que se propone si el documento las trae. En otro formato no caben: se quita su proyecto del paquete, porque Office no abre un `.docx` con macros, y se avisa.
+8. **Una diapositiva oculta se edita y se imprime, pero se salta al presentar.** Presentar (F5) muestra las páginas ya maquetadas, sin animaciones ni transiciones.
+
 ## Límites
 
 - Las capas de Beamer (`\pause`, `<2->`) se conservan al guardar en `.tex`, pero se ve todo a la vez y no pasan a PowerPoint. Tampoco los temas, los nombres de sección ni las notas del orador.

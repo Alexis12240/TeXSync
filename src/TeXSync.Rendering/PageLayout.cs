@@ -41,6 +41,15 @@ internal sealed record LaidOutPage(Size Size, Rect Content, ImmutableArray<Primi
     /// <summary>Encabezado y pie juntos, para dibujarlos.</summary>
     public IEnumerable<Primitive> Decorations => Header.Items.Concat(Footer.Items);
 
+    /// <summary>Dibuja la página como sale impresa: sin el papel ni nada de la edición.</summary>
+    public void Draw(DrawingContext context)
+    {
+        foreach (var item in Backdrop.Concat(Decorations).Concat(Items))
+        {
+            item.Draw(context);
+        }
+    }
+
     /// <summary>Zona del encabezado (sobre el texto) o del pie (bajo él), donde un doble clic los edita, como en Word.</summary>
     public Rect AreaOf(bool footer) => footer
         ? new Rect(0, Content.Bottom, Size.Width, Math.Max(0, Size.Height - Content.Bottom))

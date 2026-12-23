@@ -1,5 +1,7 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using TeXSync.Formats.Pptx;
+using TeXSync.Model;
 
 namespace TeXSync.App;
 
@@ -53,9 +55,36 @@ public sealed partial class MainWindow
             menu.Items.Add(Command("\ue14d", "Duplicar esta", Pages.DuplicateSlide));
             menu.Items.Add(Command("\ue5d8", "Mover hacia el principio", () => Pages.MoveSlide(-1), Pages.CaretPage > 1));
             menu.Items.Add(Command("\ue5db", "Mover hacia el final", () => Pages.MoveSlide(1), Pages.CaretPage < Pages.PageCount));
+            var hidden = Pages.Document?.IsHidden(Pages.CaretPage - 1) == true;
+            menu.Items.Add(Command(hidden ? "\ue8f4" : "\ue8f5", hidden ? "Mostrar al presentar" : "Ocultar al presentar", () => Pages.HideSlide(!hidden)));
             menu.Items.Add(Command("\ue872", "Eliminar esta", Pages.RemoveSlide, Pages.PageCount > 1));
         };
         SlideMenuButton.Flyout = menu;
+        PresentButton.Click += (_, _) => Present(fromStart: true);
+        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F5), Command = new Command(() => Present(fromStart: true)) });
+        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F5, KeyModifiers.Shift), Command = new Command(() => Present(fromStart: false)) });
+    }
+
+    /// <summary>
+    /// Presenta a pantalla completa desde la primera diapositiva (F5) o desde la que se ve (Mayús+F5). Al salir, el cursor
+    /// queda en la última que se mostró. Un artículo no se presenta.
+    /// </summary>
+    internal SlideShowWindow? Present(bool fromStart)
+    {
+        if (Pages.Document is not { Kind: DocumentKind.Presentation } document)
+        {
+            return null;
+        }
+
+        var show = new SlideShowWindow(document, fromStart ? 0 : Math.Max(Pages.ShownPage - 1, 0)) { Position = Position, WindowStartupLocation = WindowStartupLocation.Manual };
+        show.Closed += (_, _) =>
+        {
+            Pages.GoToSlide(show.Slides.Page);
+            Activate();
+            Pages.Focus();
+        };
+        show.Show(this);
+        return show;
     }
 
     private void SyncSlideControls()

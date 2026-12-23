@@ -151,7 +151,7 @@ public sealed partial class MainWindow
     /// Abre un archivo del disco: si ya está abierto, va a su ventana; si esta ventana tiene un documento en blanco sin
     /// tocar, en esta; si no, en otra, para no perder lo que hay en esta.
     /// </summary>
-    private void OpenFile(string path)
+    public void OpenFile(string path)
     {
         var windows = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Windows.OfType<MainWindow>() ?? [this];
         if (windows.FirstOrDefault(w => w._path is { } open && string.Equals(Path.GetFullPath(open), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)) is { } already)
@@ -165,9 +165,9 @@ public sealed partial class MainWindow
         {
             document = DocumentFile.Load(path);
         }
-        catch (Exception exception) when (exception is InvalidDataException or System.Xml.XmlException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsOpening(exception))
         {
-            Status.Text = $"No se pudo abrir: {exception.Message}";
+            Status.Text = $"No se pudo abrir {Path.GetFileName(path)}: {FileErrors.ExplainOpening(exception)}";
             return;
         }
 
@@ -225,8 +225,8 @@ public sealed partial class MainWindow
         {
             Directory.CreateDirectory(RecoveryFolder);
             _recoveryLock ??= new FileStream(Path.Combine(RecoveryFolder, _recoveryId + ".lock"), FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
-            var name = Path.GetExtension(_name).Length > 0 ? _name : _name + DocumentFile.FormatOf(_name, document);
-            var target = Path.Combine(RecoveryFolder, _recoveryId + DocumentFile.FormatOf(name));
+            var name = Path.GetExtension(_name).Length > 0 ? _name : _name + DocumentFile.ExtensionFor(DocumentFile.FormatOf(_name, document), document);
+            var target = Path.Combine(RecoveryFolder, _recoveryId + Path.GetExtension(name));
             using (var stream = File.Create(target + ".tmp"))
             {
                 DocumentFile.Save(document, stream, name);
@@ -297,9 +297,9 @@ public sealed partial class MainWindow
                     window.Status.Text = $"Recuperado: {name}. Tenía cambios sin guardar cuando TeXSync se cerró; guárdalo para conservarlos.";
                 }
             }
-            catch (Exception exception) when (exception is InvalidDataException or System.Xml.XmlException or IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (FileErrors.IsOpening(exception))
             {
-                Status.Text = $"No se pudo recuperar un documento: {exception.Message}";
+                Status.Text = $"No se pudo recuperar un documento: {FileErrors.ExplainOpening(exception)}";
             }
 
             foreach (var file in Directory.EnumerateFiles(RecoveryFolder, id + ".*").ToList())

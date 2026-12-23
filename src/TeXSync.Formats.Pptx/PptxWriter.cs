@@ -61,7 +61,7 @@ internal sealed partial class PptxWriter
         {
             var part = anchor.Origin is null ? null : _source.Find(anchor) is { } node && node.Element == node.Part.Root ? node.Part : null;
             order.Add(part is not null && kept.Add(part)
-                ? Existing(part, anchor, index, restyled)
+                ? Existing(part, anchor, page, index, restyled)
                 : Added(part, anchor, page, main, restyled));
         }
 
@@ -76,11 +76,33 @@ internal sealed partial class PptxWriter
         Save(output, removed);
     }
 
-    private string Existing(SlidePart part, Paragraph anchor, PackageIndex index, HashSet<string> restyled)
+    /// <summary>La diapositiva oculta o visible, en su atributo; si ya está así, sin tocarla.</summary>
+    private static string Shown(string xml, PageSetup page)
+    {
+        var root = XmlSpans.LoadWithSpans(xml);
+        var hidden = page.Slide?.Hidden == true;
+        if ((string?)root.Attribute("show") is "0" or "false" == hidden)
+        {
+            return xml;
+        }
+
+        var start = XmlSpans.Of(root).Start;
+        var tag = xml[start..(xml.IndexOf('>', start) + 1)];
+        var without = ShowAttribute().Replace(tag, string.Empty);
+        return xml[..start] + (hidden ? without.Insert(TagName().Match(without).Length, " show=\"0\"") : without) + xml[(start + tag.Length)..];
+    }
+
+    [GeneratedRegex("\\sshow\\s*=\\s*(\"[^\"]*\"|'[^']*')")]
+    private static partial Regex ShowAttribute();
+
+    [GeneratedRegex("^<[^\\s/>]+")]
+    private static partial Regex TagName();
+
+    private string Existing(SlidePart part, Paragraph anchor, PageSetup page, PackageIndex index, HashSet<string> restyled)
     {
         var parts = NewParts.Read(_input, part.Name, _entries);
         var writer = new SlideWriter(_document, _source, _input, parts, part, copy: false, restyled);
-        var xml = writer.Write(anchor);
+        var xml = Shown(writer.Write(anchor), page);
         if (xml != part.Xml)
         {
             _changed[part.Name] = Bytes(xml, part.HadBom);
@@ -119,7 +141,7 @@ internal sealed partial class PptxWriter
         relations?.Elements().Where(r => ((string?)r.Attribute("Type"))?.EndsWith("/notesSlide", StringComparison.Ordinal) == true
             || ((string?)r.Attribute("Type"))?.EndsWith("/comments", StringComparison.Ordinal) == true).Remove();
         var writer = new SlideWriter(_document, _source, _input, parts, original, copy: original is not null, restyled);
-        main.SetContent(name, Bytes(writer.Write(anchor), bom: false));
+        main.SetContent(name, Bytes(Shown(writer.Write(anchor), page), bom: false));
         _added[$"{Path.GetDirectoryName(name)!.Replace('\\', '/')}/_rels/{Path.GetFileName(name)}.rels"] =
             Bytes(parts.Relationships(relations is null ? null : "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n" + relations.ToString(SaveOptions.DisableFormatting)), bom: false);
         _pages.Add(parts);

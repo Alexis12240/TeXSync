@@ -309,8 +309,14 @@
                     <TextBlock Classes="label" Text="Nueva" />
                   </StackPanel>
                 </Button>
-                <Button x:Name="SlideMenuButton" Classes="ribbon" Padding="2" VerticalAlignment="Stretch" ToolTip.Tip="Elegir la maqueta de la nueva diapositiva, o duplicar, mover o eliminar esta">
+                <Button x:Name="SlideMenuButton" Classes="ribbon" Padding="2" VerticalAlignment="Stretch" ToolTip.Tip="Elegir la maqueta de la nueva diapositiva, o duplicar, mover, ocultar o eliminar esta">
                   <TextBlock Classes="chevron" />
+                </Button>
+                <Button x:Name="PresentButton" Classes="ribbon large" ToolTip.Tip="Presentar a pantalla completa desde el principio (F5) o desde la diapositiva que se ve (Mayús+F5)">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="bigIcon" Text="&#xe41b;" />
+                    <TextBlock Classes="label" Text="Presentar" />
+                  </StackPanel>
                 </Button>
               </StackPanel>
             </DockPanel>

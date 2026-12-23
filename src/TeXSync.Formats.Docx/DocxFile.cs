@@ -8,7 +8,17 @@ namespace TeXSync.Formats.Docx;
 /// </summary>
 public static class DocxFile
 {
-    public static Document Load(string path) => DocxReader.Import(File.ReadAllBytes(path));
+    /// <exception cref="InvalidDataException">No es un documento de Word que se pueda abrir: el mensaje dice por qué.</exception>
+    public static Document Load(string path) => Open(File.ReadAllBytes(path));
+
+    private static Document Open(byte[] package)
+    {
+        OfficePackage.Check(package, presentation: false);
+        return DocxReader.Import(package);
+    }
+
+    /// <summary>¿Viene de un archivo con macros? No se ejecutan nunca; se conservan si se guarda con ellas.</summary>
+    public static bool HasMacros(Document document) => document?.Source is DocxSource source && OfficePackage.HasMacros(source.Package);
 
     /// <summary>
     /// Documento nuevo en blanco con la página y el idioma dados y los estilos integrados de Word. Se guarda como
@@ -30,10 +40,22 @@ public static class DocxFile
     {
         using var buffer = new MemoryStream();
         stream.CopyTo(buffer);
-        return DocxReader.Import(buffer.ToArray());
+        return Open(buffer.ToArray());
     }
 
     public static void Save(Document document, Stream output) => DocxWriter.Export(document, output);
+
+    /// <summary>
+    /// Guarda un documento normal (<c>.docx</c>) o con macros (<c>.docm</c>), aunque viniera de una plantilla o de la otra
+    /// clase. Sin <paramref name="macros"/>, las que hubiera no se guardan.
+    /// </summary>
+    public static void Save(Document document, Stream output, bool macros)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        using var buffer = new MemoryStream();
+        DocxWriter.Export(document, buffer);
+        output.Write(OfficePackage.AsDocument(buffer.ToArray(), macros));
+    }
 
     /// <summary>
     /// Parte del paquete tal como queda al guardar un documento editado: igual, salvo los elementos que
@@ -47,7 +69,7 @@ public static class DocxFile
         var temp = path + ".tmp";
         using (var stream = File.Create(temp))
         {
-            DocxWriter.Export(document, stream);
+            Save(document, stream, Path.GetExtension(path).Equals(".docm", StringComparison.OrdinalIgnoreCase));
         }
 
         File.Move(temp, path, overwrite: true);

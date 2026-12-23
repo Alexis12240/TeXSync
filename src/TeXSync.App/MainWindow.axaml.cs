@@ -145,6 +145,8 @@ public sealed partial class MainWindow : Window
             SyncRibbon();
             ShowStatus();
         };
+        Pages.ShownPageChanged += (_, _) => ShowStatus();
+
         // Zoom: la barra de estado y la pestaña Vista mueven el mismo valor que Ctrl + rueda.
         ZoomSlider.ValueChanged += (_, e) =>
         {
@@ -465,22 +467,9 @@ public sealed partial class MainWindow : Window
                 Show(DocumentFile.Load(stream, files[0].Name), null, files[0].Name);
             }
         }
-        catch (Exception exception) when (exception is InvalidDataException or System.Xml.XmlException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsOpening(exception))
         {
-            Status.Text = $"No se pudo abrir: {exception.Message}";
-        }
-    }
-
-    /// <summary>Abre un archivo pasado al iniciar (por ejemplo, con "Abrir con" desde el explorador).</summary>
-    public void OpenPath(string path)
-    {
-        try
-        {
-            Show(DocumentFile.Load(path), path);
-        }
-        catch (Exception exception) when (exception is InvalidDataException or System.Xml.XmlException or IOException or UnauthorizedAccessException)
-        {
-            Status.Text = $"No se pudo abrir: {exception.Message}";
+            Status.Text = $"No se pudo abrir {files[0].Name}: {FileErrors.ExplainOpening(exception)}";
         }
     }
 
@@ -521,12 +510,18 @@ public sealed partial class MainWindow : Window
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Guardar como",
-            DefaultExtension = format[1..],
+            DefaultExtension = DocumentFile.ExtensionFor(format, document)[1..],
             SuggestedFileName = Path.GetFileNameWithoutExtension(_name),
-            FileTypeChoices = DocumentFile.SaveTypes(format),
+            FileTypeChoices = DocumentFile.SaveTypes(format, document),
         });
         if (file is null)
         {
+            return false;
+        }
+
+        if (DocumentFile.IsTemplate(file.Name))
+        {
+            Status.Text = "No se guardó: TeXSync no cambia plantillas. Elige otro nombre, terminado en .docx o .pptx.";
             return false;
         }
 
@@ -618,7 +613,7 @@ public sealed partial class MainWindow : Window
 
     /// <param name="path">Archivo en el disco, si se abrió de uno.</param>
     /// <param name="name">Nombre que se muestra; por defecto, el del archivo.</param>
-    private void Show(Document document, string? path, string? name = null)
+    internal void Show(Document document, string? path, string? name = null)
     {
         _name = name ?? Path.GetFileName(path) ?? "Documento";
         if (path is not null)
@@ -626,10 +621,13 @@ public sealed partial class MainWindow : Window
             Remember(path);
         }
 
-        // De un PDF se guarda en otro archivo: aún no tiene el suyo.
+        // De un PDF o de una plantilla se guarda en otro archivo: aún no tiene el suyo.
         var isReadOnly = DocumentFile.IsReadOnly(_name);
+        var template = DocumentFile.IsTemplate(_name) ? _name : null;
         _path = isReadOnly ? null : path;
-        _name = isReadOnly ? Path.GetFileNameWithoutExtension(_name) : _name;
+        _name = !isReadOnly ? _name
+            : template is null ? Path.GetFileNameWithoutExtension(_name)
+            : document.Kind == DocumentKind.Presentation ? $"Presentación{++_newPresentations}" : $"Documento{++_newDocuments}";
 
         Pages.Document = document;
         _saved = Pages.Document; // Con sus números de página ya puestos.
@@ -651,9 +649,14 @@ public sealed partial class MainWindow : Window
         ShowStatus();
         SyncRibbon();
         Pages.Focus();
-        if (isReadOnly)
+        if (isReadOnly && template is null)
         {
             Status.Text = "Texto deducido del PDF, que no cambia: revísalo y guárdalo en Word, PowerPoint o LaTeX.";
+        }
+        else if (template is not null || DocumentFile.HasMacros(document))
+        {
+            Status.Text = (template is null ? string.Empty : $"Documento nuevo a partir de {template}, que no cambia. ")
+                + (DocumentFile.HasMacros(document) ? "Tiene macros: no se ejecutan, y solo se conservan al guardar en un archivo .docm o .pptm." : string.Empty);
         }
     }
 
@@ -661,7 +664,7 @@ public sealed partial class MainWindow : Window
     {
         var edited = Edited;
         Title = $"{(edited ? "• " : string.Empty)}{_name} - TeXSync";
-        Status.Text = $"{(Pages.HasSlides ? "Diapositiva" : "Página")} {Math.Max(Pages.CaretPage, 1)} de {Pages.PageCount}   ·   {_words} palabras{(edited ? "   ·   cambios sin guardar" : string.Empty)}";
+        Status.Text = $"{(Pages.HasSlides ? "Diapositiva" : "Página")} {Math.Max(Pages.ShownPage, 1)} de {Pages.PageCount}{(Pages.Document?.IsHidden(Pages.ShownPage - 1) == true ? " (oculta)" : string.Empty)}   ·   {_words} palabras{(edited ? "   ·   cambios sin guardar" : string.Empty)}";
     }
 
     /// <summary>Orden mínima para los atajos de teclado de la ventana.</summary>

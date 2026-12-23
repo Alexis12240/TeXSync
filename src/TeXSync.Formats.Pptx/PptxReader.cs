@@ -260,6 +260,11 @@ internal sealed partial class PptxReader
             sheet = sheet with { Objects = [] };
         }
 
+        if ((string?)root.Attribute("show") is "0" or "false")
+        {
+            sheet = sheet with { Hidden = true };
+        }
+
         var context = new Context(slide, index, look, layout, master, number, sheet.Background is { Gradient: null, FillPicture: null } plain ? plain.Fill : null);
         var objects = new List<Inline>();
         foreach (var element in root.Element(P + "cSld")?.Element(P + "spTree")?.Elements() ?? [])

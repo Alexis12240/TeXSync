@@ -142,7 +142,7 @@ internal sealed partial class PptxReader
                 return new TextRun("\n", format);
             case "fld" when element.Name.Namespace == A:
                 var type = (string?)element.Attribute("type") ?? "fld";
-                var text = type == "slidenum" && context.Slide is not null ? context.Number.ToString(CultureInfo.InvariantCulture) : element.Element(A + "t")?.Value ?? string.Empty;
+                var text = type == Slides.NumberField && context.Slide is not null ? context.Number.ToString(CultureInfo.InvariantCulture) : element.Element(A + "t")?.Value ?? string.Empty;
                 return new PreservedInline(type, text) { Format = format };
             case "pPr" or "endParaRPr":
                 return null;
