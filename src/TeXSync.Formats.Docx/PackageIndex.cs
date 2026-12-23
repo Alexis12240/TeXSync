@@ -115,12 +115,12 @@ internal sealed class PackageIndex
     /// Formas del dibujo de un SmartArt a partir de la relación de sus datos (<c>dgm:relIds/@r:dm</c>): los datos dicen
     /// en <c>dsp:dataModelExt/@relId</c> qué relación de esta parte lleva al dibujo. Vacío si no lo hay.
     /// </summary>
-    public ImmutableArray<TeXSync.Model.Shape> Diagram(string dataRelationshipId)
+    public (ImmutableArray<TeXSync.Model.Shape> Shapes, ImmutableArray<TeXSync.Model.DiagramNode> Outline) Diagram(string dataRelationshipId)
     {
         if (_package is not { } package || !_relationships.TryGetValue(dataRelationshipId, out var data)
             || ReadBytes(package, data.Target) is not { Length: > 0 } bytes)
         {
-            return [];
+            return ([], []);
         }
 
         var model = System.Text.Encoding.UTF8.GetString(bytes);
@@ -128,7 +128,7 @@ internal sealed class PackageIndex
         var match = at < 0 ? null : System.Text.RegularExpressions.Regex.Match(model[at..], "relId=\"([^\"]+)\"");
         return match is { Success: true } && _relationships.TryGetValue(match.Groups[1].Value, out var drawing) && ReadBytes(package, drawing.Target) is { Length: > 0 } part
             ? Shapes.Diagram(part, Theme, bytes)
-            : [];
+            : ([], []);
     }
 
     public static ZipArchiveEntry? Entry(ZipArchive zip, string part) =>

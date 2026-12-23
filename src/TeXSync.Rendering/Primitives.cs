@@ -50,6 +50,25 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
     /// <summary>Caracteres del final de la línea maquetada que no son del documento (el corte de una palabra dividida).</summary>
     public int Extra { get; init; }
 
+    /// <summary>Los vínculos de la línea, en posiciones del texto maquetado, y a dónde llevan.</summary>
+    public ImmutableArray<(int From, int To, string Target)> Links { get; init; } = [];
+
+    /// <summary>En la primera línea de un título, su nivel y su texto: los marcadores del PDF exportado.</summary>
+    public (int Level, string Title)? Heading { get; init; }
+
+    /// <summary>Los marcadores de la línea, en posiciones del texto maquetado.</summary>
+    public ImmutableArray<(int At, string Name)> Anchors { get; init; } = [];
+
+    /// <summary>Lo que ocupa cada vínculo de la línea en la página (para el PDF exportado).</summary>
+    public IEnumerable<(Rect Box, string Target)> LinkBoxes() =>
+        Links.SelectMany(l => Line.GetTextBounds(l.From - TextStart, l.To - l.From)
+            .Where(b => b.Rectangle.Width > 0)
+            .Select(b => (new Rect(Origin.X + b.Rectangle.X, Origin.Y, b.Rectangle.Width, Line.Height), l.Target)));
+
+    /// <summary>Dónde está cada marcador de la línea en la página: arriba de la línea, en su posición.</summary>
+    public IEnumerable<(Point At, string Name)> AnchorPoints() =>
+        Anchors.Select(a => (new Point(Origin.X + Line.GetDistanceFromCharacterHit(new CharacterHit(a.At - TextStart)), Origin.Y), a.Name));
+
     /// <summary>Franja de la línea a todo el ancho de su columna (con la sangría incluida).</summary>
     public Rect Box => new(Origin.X - Indent, Origin.Y, BoxWidth, Line.Height);
 

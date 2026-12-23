@@ -10,7 +10,7 @@ namespace TeXSync.Formats.Docx;
 /// texto) y lo dibuja en otra parte (<c>dsp:drawing</c>): cada forma dice qué punto de presentación es y las conexiones
 /// <c>presOf</c> de los datos dicen de qué elementos sale su texto, en su orden. Cambiar un texto es cambiarlo en los dos.
 /// </summary>
-internal static class Diagrams
+internal static partial class Diagrams
 {
     private static readonly XNamespace Dgm = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
     private static readonly XNamespace Dsp = "http://schemas.microsoft.com/office/drawing/2008/diagram";
@@ -451,6 +451,20 @@ internal static class Diagrams
         off.SetAttributeValue("y", Text(shape.Y.Emu));
         ext.SetAttributeValue("cx", Text(shape.Width.Emu));
         ext.SetAttributeValue("cy", Text(shape.Height.Emu));
+        transform.SetAttributeValue("rot", shape.Rotation == 0 ? null : Text(shape.Rotation * 60_000));
+        transform.SetAttributeValue("flipH", shape.FlipHorizontal ? "1" : null);
+
+        // El trazo de un conector, que el modelo rehace al recolocarlo (recto o en codo), en EMU de su caja.
+        if (shape.DiagramConnector && shape.Paths is [{ } path] && sp.Element(Dsp + "spPr")?.Element(A + "custGeom")?.Element(A + "pathLst") is { } paths)
+        {
+            var steps = path.Steps.Where(step => step.Command is PathCommand.Move or PathCommand.Line)
+                .Select(step => new XElement(A + (step.Command == PathCommand.Move ? "moveTo" : "lnTo"),
+                    new XElement(A + "pt", new XAttribute("x", Text(step.X * shape.Width.Emu)), new XAttribute("y", Text(step.Y * shape.Height.Emu)))));
+            if (path.Steps.All(step => step.Command is PathCommand.Move or PathCommand.Line))
+            {
+                paths.ReplaceNodes(new XElement(A + "path", steps));
+            }
+        }
         if (shape.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<TextRun>().FirstOrDefault()?.Format.Size is { } size)
         {
             foreach (var properties in sp.Descendants(A + "rPr").Concat(sp.Descendants(A + "endParaRPr")).Where(r => r.Attribute("sz") is not null))

@@ -1244,8 +1244,17 @@ internal sealed class PageLayout
             switch (paragraph.Inlines[i])
             {
                 case TextRun run:
+                    var linkStart = text.Length;
                     text.Append(FieldText(run, i > 0 ? paragraph.Inlines[i - 1] : null) ?? run.Text, run.Format,
                         KindOf(run.Wrapper) is var kind && contents && kind == "hyperlink" ? null : kind); // Un índice no se ve como un enlace.
+                    if (LinkTarget(run.Wrapper) is { Length: > 0 } target)
+                    {
+                        text.AddLink(linkStart, target);
+                    }
+
+                    break;
+                case Bookmark { IsEnd: false } mark:
+                    text.AddAnchor(mark.Name);
                     break;
                 case PreservedInline { Shape.Floating: not null } preserved:
                     floating.Add(new Floating(preserved, i, []));
@@ -1272,6 +1281,20 @@ internal sealed class PageLayout
         }
 
         text.Flush(chunks);
+        if (style.HeadingLevel is >= 1 and <= 9 and var level && !paragraph.Unlisted && paragraph.PlainText.Trim() is { Length: > 0 } title)
+        {
+            // La primera línea del título lo lleva, para los marcadores del PDF.
+            for (var c = first; c < chunks.Count; c++)
+            {
+                var k = chunks[c].Items.IndexOf(chunks[c].Items.FirstOrDefault(i => i is TextPrimitive)!);
+                if (k >= 0)
+                {
+                    chunks[c] = chunks[c] with { Items = chunks[c].Items.SetItem(k, (TextPrimitive)chunks[c].Items[k] with { Heading = (level, title) }) };
+                    break;
+                }
+            }
+        }
+
         if (floating.Count > 0)
         {
             chunks[first] = chunks[first] with { Floating = chunks[first].Floating.AddRange(floating) };
@@ -1377,6 +1400,20 @@ internal sealed class PageLayout
     /// Forma o cuadro de texto en línea: ocupa en la línea su tamaño, como una imagen, y dentro se maquetan sus
     /// párrafos con su margen interior. Lo que no cabe en su alto queda recortado, como en Word.
     /// </summary>
+    /// <summary>A dónde lleva el vínculo de la cadena de envoltorios, si hay uno.</summary>
+    private static string? LinkTarget(Wrapper? wrapper)
+    {
+        for (; wrapper is not null; wrapper = wrapper.Outer)
+        {
+            if (wrapper.Kind == Wrapper.Link)
+            {
+                return wrapper.Target;
+            }
+        }
+
+        return null;
+    }
+
     private void AppendShape(TextBuilder text, Shape shape, int inline, int length) =>
         text.AppendObject(length, new Size(Units.Dip(shape.Width), Units.Dip(shape.Height)), frame => Draw(shape, frame, inline) with { Inline = inline });
 
@@ -1845,6 +1882,36 @@ internal sealed class PageLayout
         private readonly List<ValueSpan<TextRunProperties>> _spans = [];
         private readonly List<InlineObject> _objects = [];
 
+        /// <summary>Los vínculos del texto acumulado: de dónde a dónde y a dónde llevan.</summary>
+        private readonly List<(int From, int To, string Target)> _links = [];
+
+        /// <summary>Los marcadores del texto acumulado, por su posición.</summary>
+        private readonly List<(int At, string Name)> _anchors = [];
+
+        /// <summary>Caracteres del texto acumulado.</summary>
+        public int Length => _text.Length;
+
+        /// <summary>Lo añadido desde <paramref name="from"/> es un vínculo; se une al anterior si lleva al mismo sitio y lo toca.</summary>
+        public void AddLink(int from, string target)
+        {
+            if (_text.Length <= from)
+            {
+                return;
+            }
+
+            if (_links.Count > 0 && _links[^1].To == from && _links[^1].Target == target)
+            {
+                _links[^1] = (_links[^1].From, _text.Length, target);
+            }
+            else
+            {
+                _links.Add((from, _text.Length, target));
+            }
+        }
+
+        /// <summary>Un marcador en la posición actual del texto acumulado.</summary>
+        public void AddAnchor(string name) => _anchors.Add((_text.Length, name));
+
         /// <summary>Saltos de línea del texto acumulado que no están en el documento: los que aíslan una ecuación de bloque.</summary>
         private readonly List<int> _breaks = [];
 
@@ -2257,7 +2324,14 @@ internal sealed class PageLayout
             var breakAfter = _pageBreaks.Exists(b => b >= start && b < end);
             var columnAfter = _columnBreaks.Exists(b => b >= start && b < end);
             var items = ImmutableArray.CreateBuilder<Primitive>();
-            items.Add(new TextPrimitive(line, new Point(left, 0), offset, width, objects) { Indent = left, Extra = line.Length - (end - start) });
+            var last = end >= _text.Length;
+            items.Add(new TextPrimitive(line, new Point(left, 0), offset, width, objects)
+            {
+                Indent = left,
+                Extra = line.Length - (end - start),
+                Links = [.. _links.Where(l => l.To > start && l.From < end).Select(l => (Math.Max(l.From, start), Math.Min(l.To, end), l.Target))],
+                Anchors = [.. _anchors.Where(a => a.At >= start && (a.At < end || last))],
+            });
             foreach (var item in _objects)
             {
                 if (item.Position >= start && item.Position < end)

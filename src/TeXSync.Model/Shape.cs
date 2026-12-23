@@ -133,28 +133,33 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
     public bool TextLocked { get; init; }
 
     /// <summary>
-    /// En una forma de un diagrama, el elemento de primer nivel del que es (su forma o la flecha que lo sigue), si el
-    /// formato sabe añadir y quitar elementos en ese diagrama; <c>null</c> si no.
+    /// En una forma de un diagrama, el elemento del que es (su forma, su fondo, su conector o la flecha que lo sigue),
+    /// en el orden de <see cref="DiagramOutline"/>, si el formato sabe añadir y quitar elementos; <c>null</c> si no.
     /// </summary>
     public int? DiagramItem { get; init; }
 
-    /// <summary>
-    /// Se pueden añadir y quitar elementos del diagrama: cada forma es de un elemento y cada elemento tiene una sola
-    /// forma con texto, de un párrafo.
-    /// </summary>
-    public bool CanChangeDiagramItems => DiagramItems.CanChange(Diagram);
+    /// <summary>En una forma de un diagrama, la línea que une su elemento con el de encima (en las jerarquías).</summary>
+    public bool DiagramConnector { get; init; }
 
     /// <summary>
-    /// El diagrama con estos textos, uno por elemento. Con otro número de elementos (si <see cref="CanChangeDiagramItems"/>)
-    /// los nuevos copian el aspecto del último y las formas se recolocan en el marco, como Word.
+    /// Los elementos del diagrama en el orden de su panel de texto de Word (cada uno tras el de encima), con su nivel;
+    /// vacío si el formato no sabe añadirlos ni quitarlos.
     /// </summary>
-    public Shape WithDiagramItems(IReadOnlyList<string> texts)
-    {
-        ArgumentNullException.ThrowIfNull(texts);
-        return texts.Count == DiagramText.Length || texts.Count == 0 || !CanChangeDiagramItems
-            ? WithDiagramText(texts)
-            : this with { Diagram = DiagramItems.Resize(Diagram, texts, Width, Height) };
-    }
+    public ImmutableArray<DiagramNode> DiagramOutline { get; init; } = [];
+
+    /// <summary>Se pueden añadir, quitar y cambiar de nivel elementos del diagrama: cada uno tiene una sola forma con texto, de un párrafo.</summary>
+    public bool CanChangeDiagramItems => DiagramItems.CanChange(this);
+
+    /// <summary>Los elementos del diagrama como en su panel de texto: su texto y su nivel. Vacío si no se pueden cambiar.</summary>
+    public ImmutableArray<DiagramLine> DiagramLines => DiagramItems.Lines(this);
+
+    /// <summary>
+    /// El diagrama con estos elementos (<see cref="DiagramLine.Item"/> dice cuál era; <c>null</c> en uno nuevo). Los
+    /// nuevos copian el aspecto de otro de su nivel y las formas se recolocan en el marco, como Word. Si no se pueden
+    /// cambiar (o las líneas no forman un esquema: la primera de nivel 0 y cada una a lo más un nivel bajo la anterior),
+    /// queda igual.
+    /// </summary>
+    public Shape WithDiagramLines(IReadOnlyList<DiagramLine> lines) => DiagramItems.Change(this, lines);
 
     /// <summary>Los textos de un diagrama que se pueden cambiar: un párrafo de sus formas cada uno, en su orden.</summary>
     public ImmutableArray<string> DiagramText =>

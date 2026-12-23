@@ -105,9 +105,9 @@ internal static class Drawings
             {
                 shape = shape with { Chart = chart };
             }
-            else if (data.Uri?.Value == DiagramUri && attributes.FirstOrDefault(a => a.LocalName == "dm").Value is { } model && package.Diagram(model) is { IsEmpty: false } parts)
+            else if (data.Uri?.Value == DiagramUri && attributes.FirstOrDefault(a => a.LocalName == "dm").Value is { } model && package.Diagram(model) is { Shapes.IsEmpty: false } parts)
             {
-                shape = shape with { Diagram = parts };
+                shape = shape with { Diagram = parts.Shapes, DiagramOutline = parts.Outline };
             }
             else
             {

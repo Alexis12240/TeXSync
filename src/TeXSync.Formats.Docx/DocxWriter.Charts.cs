@@ -23,6 +23,40 @@ internal sealed partial class DocxWriter
         _out.Write($"<{Tag("r")}><{Tag("drawing")}>{drawing}</{Tag("drawing")}></{Tag("r")}>");
     }
 
+    /// <summary>
+    /// Un SmartArt nuevo: las partes de los de su clase en Word (datos, diseño, estilo, colores y dibujo) con sus
+    /// elementos y su sitio. Falso si no es uno insertado.
+    /// </summary>
+    private bool WriteNewDiagram(Shape shape)
+    {
+        if (shape.Source is not SmartArtTemplates.Source { Kind: var kind })
+        {
+            return false;
+        }
+
+        // Si sus elementos no se pudieran pasar a las partes, va como el de Word: mejor eso que perderlo.
+        var (data, picture) = (shape.CanChangeDiagramItems
+            ? Diagrams.Restructure(SmartArtTemplates.Part(kind, "data"), SmartArtTemplates.Part(kind, "drawing"), shape.Diagram, shape.DiagramOutline)
+            : null) ?? (SmartArtTemplates.Part(kind, "data"), SmartArtTemplates.Part(kind, "drawing"));
+
+        _nextDrawingId ??= DocPrIds().DefaultIfEmpty(0).Max();
+        var id = ++_nextDrawingId;
+        const string Types = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+        const string Contents = "application/vnd.openxmlformats-officedocument.drawingml.";
+        var (drawingId, _) = _media.AddPart("http://schemas.microsoft.com/office/2007/relationships/diagramDrawing", "diagrams/drawing.xml", "application/vnd.ms-office.drawingml.diagramDrawing+xml", picture, []);
+        var model = System.Text.Encoding.UTF8.GetBytes(DataModelExtension().Replace(System.Text.Encoding.UTF8.GetString(data), $"$1{drawingId}$2", 1));
+        var (dm, _) = _media.AddPart(Types + "diagramData", "diagrams/data.xml", Contents + "diagramData+xml", model, []);
+        var (lo, _) = _media.AddPart(Types + "diagramLayout", "diagrams/layout.xml", Contents + "diagramLayout+xml", SmartArtTemplates.Part(kind, "layout"), []);
+        var (qs, _) = _media.AddPart(Types + "diagramQuickStyle", "diagrams/quickStyle.xml", Contents + "diagramStyle+xml", SmartArtTemplates.Part(kind, "quickStyle"), []);
+        var (cs, _) = _media.AddPart(Types + "diagramColors", "diagrams/colors.xml", Contents + "diagramColors+xml", SmartArtTemplates.Part(kind, "colors"), []);
+        var graphic = $"<dgm:relIds xmlns:dgm=\"{DiagramUri}\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" r:dm=\"{dm}\" r:lo=\"{lo}\" r:qs=\"{qs}\" r:cs=\"{cs}\"/>";
+        var drawing = Drawings.CreateShape(Drawings.Extent.Of(shape), DiagramUri, graphic, id.Value, "Diagrama " + id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        _out.Write($"<{Tag("r")}><{Tag("drawing")}>{drawing}</{Tag("drawing")}></{Tag("r")}>");
+        return true;
+    }
+
+    private const string DiagramUri = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
+
     /// <summary>Anota los datos editados de un gráfico del archivo para reescribir su parte al copiar el paquete.</summary>
     private void NoteChart(string drawing, Shape before, Shape after)
     {
@@ -41,11 +75,11 @@ internal sealed partial class DocxWriter
         }
 
         var key = (_source.DocumentPartName, System.Net.WebUtility.HtmlDecode(match.Groups[1].Value));
-        if (after.DiagramText.Length != before.DiagramText.Length || after.Diagram.Length != before.Diagram.Length)
+        if (!after.DiagramOutline.SequenceEqual(before.DiagramOutline) || after.DiagramText.Length != before.DiagramText.Length || after.Diagram.Length != before.Diagram.Length)
         {
             if (before.CanChangeDiagramItems && after.CanChangeDiagramItems)
             {
-                _shared.Diagrams[key] = ([], after.Diagram);
+                _shared.Diagrams[key] = ([], after);
             }
 
             return;
@@ -76,6 +110,9 @@ internal sealed partial class DocxWriter
 
     [GeneratedRegex("<(?:[\\w.-]+:)?dataModelExt\\b[^>]*?\\brelId=\"([^\"]+)\"", RegexOptions.CultureInvariant)]
     private static partial Regex DiagramDrawingReference();
+
+    [GeneratedRegex("(<(?:[\\w.-]+:)?dataModelExt\\b[^>]*?\\brelId=\")[^\"]+(\")", RegexOptions.CultureInvariant)]
+    private static partial Regex DataModelExtension();
 
     [GeneratedRegex("<(?:[\\w.-]+:)?chart\\b[^>]*?\\b(?:[\\w.-]+:)?id=\"([^\"]+)\"", RegexOptions.CultureInvariant)]
     private static partial Regex ChartReference();
@@ -117,7 +154,7 @@ internal sealed partial class DocxWriter
             var model = PackageIndex.ReadBytes(input, entry);
             if (DiagramDrawingReference().Match(System.Text.Encoding.UTF8.GetString(model)) is { Success: true } reference
                 && Target(input, owner, System.Net.WebUtility.HtmlDecode(reference.Groups[1].Value)) is { } drawing && PackageIndex.Entry(input, drawing) is { } picture
-                && (items is null ? Diagrams.Rewrite(model, PackageIndex.ReadBytes(input, picture), changes) : Diagrams.Resize(model, PackageIndex.ReadBytes(input, picture), items)) is var (newData, newDrawing))
+                && (items is null ? Diagrams.Rewrite(model, PackageIndex.ReadBytes(input, picture), changes) : Diagrams.Restructure(model, PackageIndex.ReadBytes(input, picture), items.Diagram, items.DiagramOutline)) is var (newData, newDrawing))
             {
                 parts[data] = newData;
                 parts[drawing] = newDrawing;

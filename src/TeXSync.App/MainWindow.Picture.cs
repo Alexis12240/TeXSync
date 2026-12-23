@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using TeXSync.Formats.Docx;
 using TeXSync.Model;
 using TeXSync.Rendering;
 
@@ -48,6 +49,15 @@ public sealed partial class MainWindow
         }
 
         ChartButton.Flyout = charts;
+        var smartArts = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        foreach (var (name, kind) in DocxFile.SmartArtKinds)
+        {
+            var item = new MenuItem { Header = name };
+            item.Click += (_, _) => Act(() => _ = Pages.InsertSmartArtAsync(DocxFile.NewSmartArt(kind)));
+            smartArts.Items.Add(item);
+        }
+
+        SmartArtButton.Flyout = smartArts;
 
         BringForwardButton.Flyout = Menu(
             Item(null, "Traer adelante", null, () => Pages.Arrange(Arrangement.BringForward)),

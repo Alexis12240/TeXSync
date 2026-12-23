@@ -485,6 +485,13 @@ public sealed class DocumentView : UserControl
         await EditChartAsync();
     }
 
+    /// <summary>Inserta un SmartArt y abre sus elementos para escribirlos, como el panel de texto de Word.</summary>
+    public async Task InsertSmartArtAsync(Shape smartArt)
+    {
+        InsertShape(smartArt);
+        await EditDiagramTextAsync();
+    }
+
     /// <summary>Abre los datos del gráfico seleccionado para cambiarlos.</summary>
     public async Task EditChartAsync()
     {
@@ -498,10 +505,10 @@ public sealed class DocumentView : UserControl
     }
 
     /// <summary>
-    /// Edita los textos de un SmartArt (y si se pueden añadir y quitar elementos): devuelve los textos cambiados o
-    /// <c>null</c> si se cancela.
+    /// Edita los elementos de un SmartArt: sus líneas, si se pueden añadir, quitar y cambiar de nivel, y el nivel más
+    /// hondo. Devuelve las líneas cambiadas o <c>null</c> si se cancela.
     /// </summary>
-    public Func<IReadOnlyList<string>, bool, Task<IReadOnlyList<string>?>>? EditDiagramText { get; set; }
+    public Func<IReadOnlyList<DiagramLine>, bool, int, Task<IReadOnlyList<DiagramLine>?>>? EditDiagramText { get; set; }
 
     /// <summary>Los textos que se pueden cambiar del SmartArt seleccionado, o <c>null</c>.</summary>
     public ImmutableArray<string>? CurrentDiagramText => _editor?.CurrentDiagramText;
@@ -509,9 +516,10 @@ public sealed class DocumentView : UserControl
     /// <summary>Abre los textos del SmartArt seleccionado para cambiarlos.</summary>
     public async Task EditDiagramTextAsync()
     {
-        if (_editor?.CurrentDiagramText is { IsEmpty: false } texts && EditDiagramText is { } edit && await edit(texts, _editor.CanChangeDiagramItems) is { } changed && _editor is { } editor)
+        if (_editor?.CurrentDiagramLines is { IsEmpty: false } lines && EditDiagramText is { } edit
+            && await edit(lines, _editor.CanChangeDiagramItems, _editor.CurrentDiagramDepth) is { } changed && _editor is { } editor)
         {
-            editor.SetDiagramText(changed);
+            editor.SetDiagramLines(changed);
             InvalidateVisual();
         }
 

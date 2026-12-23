@@ -28,13 +28,21 @@ internal static partial class Shapes
     /// <summary>Grosor de contorno de cada estilo de línea del tema de Office (<c>a:lnRef idx</c> 1, 2 y 3), en EMU.</summary>
     private static readonly long[] ThemeLineWidths = [6350, 12700, 19050];
 
-    /// <summary>Colores del tema (<c>a:clrScheme</c>): <c>dk1</c>, <c>lt1</c>, <c>accent1</c>... en RGB.</summary>
+    /// <summary>Los colores del tema de Office de Word, el que usa en un documento sin tema propio.</summary>
+    public static ImmutableDictionary<string, string> OfficeTheme { get; } = new Dictionary<string, string>
+    {
+        ["dk1"] = "000000", ["lt1"] = "FFFFFF", ["dk2"] = "0E2841", ["lt2"] = "E8E8E8",
+        ["accent1"] = "156082", ["accent2"] = "E97132", ["accent3"] = "196B24", ["accent4"] = "0F9ED5",
+        ["accent5"] = "A02B93", ["accent6"] = "4EA72E", ["hlink"] = "467886", ["folHlink"] = "96607D",
+    }.ToImmutableDictionary(StringComparer.Ordinal);
+
+    /// <summary>Colores del tema (<c>a:clrScheme</c>): <c>dk1</c>, <c>lt1</c>, <c>accent1</c>... en RGB; sin tema, los de <see cref="OfficeTheme"/>.</summary>
     public static ImmutableDictionary<string, string> ThemeColors(ZipArchive zip, PackageIndex index)
     {
         var colors = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
         if (index.PartOfType("/theme") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
         {
-            return colors.ToImmutable();
+            return OfficeTheme;
         }
 
         try
@@ -77,7 +85,7 @@ internal static partial class Shapes
     /// diagrama y con su texto, para mostrarlo; vacío si no se entiende. El diagrama mismo queda en el archivo. Con sus
     /// datos (<paramref name="data"/>), el texto de las formas que sale de ellos se puede cambiar; el de las demás no.
     /// </summary>
-    public static ImmutableArray<Shape> Diagram(byte[] part, IReadOnlyDictionary<string, string> theme, byte[]? data = null)
+    public static (ImmutableArray<Shape> Shapes, ImmutableArray<DiagramNode> Outline) Diagram(byte[] part, IReadOnlyDictionary<string, string> theme, byte[]? data = null)
     {
         XNamespace dsp = "http://schemas.microsoft.com/office/drawing/2008/diagram";
         XElement root;
@@ -88,7 +96,7 @@ internal static partial class Shapes
         }
         catch (XmlException)
         {
-            return [];
+            return ([], []);
         }
 
         XElement? model = null;
@@ -106,7 +114,9 @@ internal static partial class Shapes
         }
 
         var links = Diagrams.Links(root, model);
-        var items = Diagrams.Items(root, model);
+        // De qué elemento es cada forma: en una lista de un nivel con sus formas por orden, o en un esquema.
+        var tree = Diagrams.Tree(root, model);
+        var items = Diagrams.Items(root, model) ?? tree?.Shapes.Select(s => s.Item).ToList();
         var read = new Reader(theme, _ => ([], null), (_, _) => null);
         var shapes = ImmutableArray.CreateBuilder<Shape>();
         foreach (var (sp, index) in Diagrams.Shapes(root).Select((sp, index) => (sp, index)))
@@ -144,10 +154,11 @@ internal static partial class Shapes
                 TextAnchor = blocks.IsEmpty ? shape.TextAnchor : ShapeTextAnchor.Center,
                 TextLocked = links[index] is null,
                 DiagramItem = items?[index],
+                DiagramConnector = items is not null && tree is { } outline && outline.Shapes[index].Connector,
             });
         }
 
-        return shapes.ToImmutable();
+        return (shapes.ToImmutable(), items is null || tree is null ? [] : [.. tree.Value.Nodes.Select((node, i) => new DiagramNode(node.Level, i) { Side = node.Side })]);
     }
 
     public static Shape? Read(

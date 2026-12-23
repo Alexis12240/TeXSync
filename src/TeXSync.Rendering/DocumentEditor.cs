@@ -653,24 +653,56 @@ internal sealed partial class DocumentEditor
     /// <summary>Los textos que se pueden cambiar del SmartArt seleccionado, o <c>null</c> si lo seleccionado no es uno.</summary>
     public ImmutableArray<string>? CurrentDiagramText => CurrentDrawing is PreservedInline { Shape: { Diagram.IsEmpty: false } shape } ? shape.DiagramText : null;
 
-    /// <summary>Se pueden añadir y quitar elementos del SmartArt seleccionado.</summary>
+    /// <summary>Se pueden añadir, quitar y cambiar de nivel elementos del SmartArt seleccionado.</summary>
     public bool CanChangeDiagramItems => CurrentDrawing is PreservedInline { Shape: { Diagram.IsEmpty: false } shape } && shape.CanChangeDiagramItems;
 
     /// <summary>
+    /// Los elementos del SmartArt seleccionado como en su panel de texto (con su nivel), o <c>null</c> si lo
+    /// seleccionado no es uno. Si no se pueden cambiar, una línea por texto, de nivel 0.
+    /// </summary>
+    public ImmutableArray<DiagramLine>? CurrentDiagramLines => CurrentDrawing is PreservedInline { Shape: { Diagram.IsEmpty: false } shape }
+        ? shape.CanChangeDiagramItems ? shape.DiagramLines : [.. shape.DiagramText.Select((t, i) => new DiagramLine(i, 0, t))]
+        : null;
+
+    /// <summary>El nivel más hondo de los elementos del SmartArt seleccionado (0 si son de uno solo).</summary>
+    public int CurrentDiagramDepth => CurrentDrawing is PreservedInline { Shape: { DiagramOutline.IsEmpty: false } shape } ? shape.DiagramOutline.Max(n => n.Level) : 0;
+
+    /// <summary>
     /// Cambia los textos del SmartArt seleccionado, en el orden de <see cref="CurrentDiagramText"/>. Si se pueden añadir
-    /// y quitar elementos (<see cref="CanChangeDiagramItems"/>), uno por texto: los vacíos se quitan, como en Word.
+    /// y quitar elementos (<see cref="CanChangeDiagramItems"/>) y son de un nivel, uno por texto: los vacíos se quitan.
     /// </summary>
     public void SetDiagramText(IReadOnlyList<string> texts)
     {
         ArgumentNullException.ThrowIfNull(texts);
-        if (CanChangeDiagramItems)
+        var current = CurrentDiagramLines ?? [];
+        SetDiagramLines(texts.Count == current.Length || !current.All(l => l.Level == 0)
+            ? [.. texts.Select((t, i) => new DiagramLine(i < current.Length ? i : null, i < current.Length ? current[i].Level : 0, t))]
+            : [.. texts.Where(t => t.Length > 0).Select((t, i) => new DiagramLine(i < current.Length ? i : null, 0, t))]);
+    }
+
+    /// <summary>
+    /// Cambia los elementos del SmartArt seleccionado, como en su panel de texto de Word: si se pueden cambiar, los vacíos
+    /// se quitan y los demás quedan con su nivel; si no, solo cambia el texto de cada uno.
+    /// </summary>
+    public void SetDiagramLines(IReadOnlyList<DiagramLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        if (CurrentDiagramLines is not { } current || current.SequenceEqual(lines))
         {
-            texts = [.. texts.Where(t => t.Length > 0)];
+            return;
         }
 
-        if (CurrentDiagramText is { } current && !current.SequenceEqual(texts) && texts.Count > 0)
+        if (CanChangeDiagramItems)
         {
-            ChangeSelectedShape(shape => shape.WithDiagramItems(texts));
+            var kept = lines.Where(l => l.Text.Length > 0).ToList();
+            if (kept.Count > 0)
+            {
+                ChangeSelectedShape(shape => shape.WithDiagramLines(kept));
+            }
+        }
+        else if (lines.Count == current.Length)
+        {
+            ChangeSelectedShape(shape => shape.WithDiagramText([.. lines.Select(l => l.Text)]));
         }
     }
 
