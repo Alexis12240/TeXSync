@@ -1607,6 +1607,7 @@ internal sealed partial class DocxWriter
             });
         }
 
+        ApplyLetterMetrics(properties, before, after);
         return properties;
     }
 

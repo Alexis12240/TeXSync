@@ -16,6 +16,22 @@ internal static class FontAscent
 
     public static (double Above, double Below, double Share) Of(GlyphTypeface typeface) => Known.GetValue(typeface, static t => new StrongBox<(double, double, double)>(Read(t))).Value;
 
+    /// <summary>
+    /// Lo que sube un superíndice (o baja un subíndice, negativo) respecto al tamaño de la letra. Medido en Word: lo que dice la
+    /// fuente, con un tope que casi todas pasan.
+    /// </summary>
+    public static double ScriptOffset(GlyphTypeface typeface, Model.ScriptPosition script)
+    {
+        var (super, sub) = (0.35, 0.085);
+        if (typeface.PlatformTypeface.TryGetTable(OpenTypeTag.Parse("OS/2"), out var table) && table.Length >= 78)
+        {
+            double Offset(int at, double most) => BinaryPrimitives.ReadInt16BigEndian(table.Span[at..]) is > 0 and var own ? Math.Min(own / (double)typeface.Metrics.DesignEmHeight, most) : most;
+            (super, sub) = (Offset(24, super), Offset(16, sub));
+        }
+
+        return script switch { Model.ScriptPosition.Superscript => super, Model.ScriptPosition.Subscript => -sub, _ => 0 };
+    }
+
     private static (double Above, double Below, double Share) Read(GlyphTypeface typeface)
     {
         var metrics = typeface.Metrics;

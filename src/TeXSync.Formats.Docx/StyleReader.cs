@@ -104,7 +104,7 @@ internal static partial class StyleReader
                     Priority = style.UIPriority?.Val?.Value ?? 99,
                     BasedOn = style.BasedOn?.Val?.Value,
                     Own = Own(style),
-                    Text = Look(Chain(style, byId), theme) is { } look && (look.Underline is not null || look.Strike == true || look.SmallCaps == true || look.AllCaps == true || look.Hidden == true) ? look : null,
+                    Text = Look(Chain(style, byId), theme) is { } look && (look.Underline is not null || look.Strike == true || look.SmallCaps == true || look.AllCaps == true || look.Hidden == true || (look.LetterSpacing ?? look.LetterScale ?? look.Raise) is not null) ? look : null,
                 };
                 paragraphs[id] = resolved;
                 if (style.Default?.Value == true && type is "paragraph")
@@ -346,6 +346,10 @@ internal static partial class StyleReader
                     "baseline" => ScriptPosition.Normal,
                     _ => look.Script,
                 },
+                LetterSpacing = Measures.Twips(run.GetFirstChild<W.Spacing>()?.Val?.InnerText)?.Points ?? look.LetterSpacing,
+                LetterScale = Measures.LetterScale(run.GetFirstChild<W.CharacterScale>()?.Val?.InnerText) ?? look.LetterScale,
+                Raise = Measures.HalfPoints(run.GetFirstChild<W.Position>()?.Val?.InnerText) ?? look.Raise,
+                KernFrom = Measures.HalfPoints(run.GetFirstChild<W.Kern>()?.Val?.InnerText) ?? look.KernFrom,
             };
         }
 

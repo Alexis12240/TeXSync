@@ -299,6 +299,24 @@ public readonly record struct RunFormat(
     /// <summary>Atributos que quita aunque los dé su estilo.</summary>
     public RunToggles Off { get; init; }
 
+    /// <summary>
+    /// Espacio en puntos que se añade detrás de cada letra (<c>w:spacing</c>); negativo las junta; <c>null</c> = el del
+    /// estilo.
+    /// </summary>
+    public double? LetterSpacing { get; init; }
+
+    /// <summary>Ancho de las letras respecto al suyo (<c>w:w</c>; 1 = sin cambiar); <c>null</c> = el del estilo.</summary>
+    public double? LetterScale { get; init; }
+
+    /// <summary>Puntos que el texto sube de la línea base, o baja si es negativo (<c>w:position</c>); <c>null</c> = los del estilo.</summary>
+    public double? Raise { get; init; }
+
+    /// <summary>
+    /// Tamaño en puntos desde el que se ajusta el espacio entre pares de letras (<c>w:kern</c>); 0 no lo ajusta; <c>null</c> = el
+    /// del estilo.
+    /// </summary>
+    public double? KernFrom { get; init; }
+
     /// <summary>Huella del formato. Los atributos sin valor no cuentan, para que no cambie la de lo ya existente.</summary>
     internal Fnv64 AddTo(Fnv64 hash)
     {
@@ -366,6 +384,11 @@ public readonly record struct RunFormat(
         if (Off != RunToggles.None)
         {
             hash = hash.Add("off").Add((ulong)Off);
+        }
+
+        foreach (var (name, value) in new[] { ("ls", LetterSpacing), ("lw", LetterScale), ("up", Raise), ("kf", KernFrom) })
+        {
+            hash = value is { } own ? hash.Add(name).Add(BitConverter.DoubleToUInt64Bits(own)) : hash;
         }
 
         return Script == ScriptPosition.Normal ? hash : hash.Add("v").Add((ulong)Script);

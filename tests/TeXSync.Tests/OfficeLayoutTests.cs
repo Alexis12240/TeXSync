@@ -14,7 +14,7 @@ public sealed class OfficeLayoutTests
 
     private const string W = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
 
-    private static Document Load(string body, string styles = "", int mode = 15)
+    internal static Document Load(string body, string styles = "", int mode = 15)
     {
         var stream = new MemoryStream();
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -41,7 +41,7 @@ public sealed class OfficeLayoutTests
         return DocxFile.Load(stream);
     }
 
-    private static string P(string text, string properties = "") => $"<w:p><w:pPr>{properties}</w:pPr>{(text.Length == 0 ? "" : $"<w:r><w:t>{text}</w:t></w:r>")}</w:p>";
+    internal static string P(string text, string properties = "") => $"<w:p><w:pPr>{properties}</w:pPr>{(text.Length == 0 ? "" : $"<w:r><w:t>{text}</w:t></w:r>")}</w:p>";
 
     private static string Table(string properties, params string[] rows) =>
         $"<w:tbl><w:tblPr>{properties}</w:tblPr><w:tblGrid><w:gridCol w:w=\"4000\"/></w:tblGrid>{string.Concat(rows.Select(r => $"<w:tr><w:tc><w:tcPr><w:tcW w:w=\"4000\" w:type=\"dxa\"/></w:tcPr>{r}</w:tc></w:tr>"))}</w:tbl>";

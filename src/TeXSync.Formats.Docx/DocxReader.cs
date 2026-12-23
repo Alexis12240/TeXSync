@@ -1888,6 +1888,18 @@ internal sealed class DocxReader
                         },
                     };
                     break;
+                case "spacing":
+                    format = format with { LetterSpacing = Measures.Twips(value)?.Points };
+                    break;
+                case "w":
+                    format = format with { LetterScale = Measures.LetterScale(value) };
+                    break;
+                case "position":
+                    format = format with { Raise = Measures.HalfPoints(value) };
+                    break;
+                case "kern":
+                    format = format with { KernFrom = Measures.HalfPoints(value) };
+                    break;
                 case "highlight":
                     highlight = Highlights.ToRgb(value);
                     break;

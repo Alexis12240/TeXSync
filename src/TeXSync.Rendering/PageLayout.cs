@@ -2638,15 +2638,35 @@ internal sealed class PageLayout
                 ScriptPosition.Subscript => (ScriptScale(size), BaselineAlignment.Subscript),
                 _ => (1d, BaselineAlignment.Baseline),
             };
+            var lift = Units.FromPoints(format.Raise ?? 0);
+            var raise = lift;
+            if (!FitsText && format.Script != ScriptPosition.Normal && LetterMetrics.Shapes(text))
+            {
+                // Avalonia lo mide desde el borde de la línea y Word, desde la línea base, según la letra.
+                baseline = BaselineAlignment.Baseline;
+                raise += size * FontAscent.ScriptOffset(Typeface(family, bold, italic).GlyphTypeface, format.Script);
+            }
+
             var words = format.Underline && format.UnderlineKind == UnderlineKind.Words && kind is null;
             var spaced = words ? Decorations(format, underline: false) : decorations;
             var outline = kind is null && Units.Brush(format.Outline) is { } stroke ? new Pen(stroke, Math.Max(size / 40, 0.75)) : null;
             var effects = kind is null ? format.Effects : TextEffects.None;
-            var features = Units.FeaturesOf(text, kerns: size >= Units.FromPoints(KernFrom) - 0.01);
+            var features = Units.FeaturesOf(text, kerns: (format.KernFrom ?? KernFrom) is var kern && (format.KernFrom != 0 && size >= Units.FromPoints(kern) - 0.01));
+            var letters = new LetterMetrics(Units.FromPoints((format.LetterSpacing ?? 0) * Scale), format.LetterScale is > 0 and var wide ? wide : 1, raise);
+            var ink = brush;
+            if (letters.Scale != 1)
+            {
+                // Las letras se dibujan aparte (LetterMetrics.DrawScaled): la línea solo pinta su fondo y sus rayas.
+                brush = Brushes.Transparent;
+                static TextDecorationCollection? Inked(TextDecorationCollection? decorations, IBrush ink) => decorations is null ? null
+                    : [.. decorations.Select(d => new TextDecoration { Location = d.Location, Stroke = d.Stroke ?? ink, StrokeOffset = d.StrokeOffset, StrokeThickness = d.StrokeThickness, StrokeThicknessUnit = d.StrokeThicknessUnit, StrokeDashArray = d.StrokeDashArray, StrokeLineCap = d.StrokeLineCap })];
+                (decorations, spaced) = (Inked(decorations, ink), Inked(spaced, ink));
+            }
+
             var glow = kind is null ? Units.Brush(format.Glow) : null;
             ScaledRunProperties Properties(double factor, bool space) => outline is null && effects == TextEffects.None && glow is null
-                ? new ScaledRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, size * factor, features)
-                : new EffectRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, outline, effects, glow, size * factor, features);
+                ? new ScaledRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, size * factor, features) { Letters = letters, Lift = lift, Ink = ink }
+                : new EffectRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, outline, effects, glow, size * factor, features) { Letters = letters, Lift = lift, Ink = ink };
             var smallCaps = format.SmallCaps && !format.AllCaps;
             if (smallCaps || words)
             {
@@ -2729,7 +2749,7 @@ internal sealed class PageLayout
             {
                 foreach (var line in Layout(text, 0, _body, _left).TextLines)
                 {
-                    AddLine(chunks, line, 0, _left, objects);
+                    AddLine(chunks, line, 0, _left, objects, box: _body);
                 }
             }
             else
@@ -2777,12 +2797,12 @@ internal sealed class PageLayout
                         if (Refit(text, offset, rest, boxWidth, left) is { } tight)
                         {
                             offset += rest.FirstTextSourceIndex;
-                            AddLine(chunks, tight, offset, left, objects);
+                            AddLine(chunks, tight, offset, left, objects, box: boxWidth);
                             offset += tight.Length;
                             break;
                         }
 
-                        AddLine(chunks, rest, from, left, objects);
+                        AddLine(chunks, rest, from, left, objects, box: boxWidth);
                     }
 
                     if (offset == from || offset >= text.Length)
@@ -2804,7 +2824,7 @@ internal sealed class PageLayout
                 }
 
                 hyphenated = hyphen is null ? 0 : hyphenated + 1;
-                AddLine(chunks, line, offset, left, objects, first ? left - advance : null, length, hyphen);
+                AddLine(chunks, line, offset, left, objects, first ? left - advance : null, length, hyphen, hyphen is null ? boxWidth : null);
                 offset += length;
                 var (whole, _, written) = Natural(line);
                 estimate = Spread(whole, written).Height;
@@ -2823,9 +2843,12 @@ internal sealed class PageLayout
         /// <param name="label">Dónde va el número o la viñeta de lista, si esta es la primera línea.</param>
         /// <param name="length">Caracteres de la línea, si no son los de <paramref name="line"/>.</param>
         /// <param name="extra">Lo que se dibuja además en la línea: el guion de una palabra dividida.</param>
+        /// <param name="box">Ancho de su caja: alineada a la derecha, los espacios del final quedan fuera, como en Word.</param>
         private void AddLine(
-            List<Chunk> chunks, TextLine line, int offset, double left, ImmutableArray<(int Position, int Length)> objects, double? label = null, int? length = null, Primitive? extra = null)
+            List<Chunk> chunks, TextLine line, int offset, double left, ImmutableArray<(int Position, int Length)> objects, double? label = null, int? length = null, Primitive? extra = null, double? box = null)
         {
+            left += alignment == ParagraphAlignment.Right && box is { } room ? Math.Max(room - line.Width, 0) - line.Start : 0;
+
             // La línea ya lleva su desplazamiento por alineación (Start): se dibuja desde el borde de la caja.
             var start = offset + line.FirstTextSourceIndex;
             var end = start + (length ?? line.Length);
@@ -3272,7 +3295,9 @@ internal sealed class PageLayout
                     }
                 }
 
-                return new TextCharacters(text.AsMemory(at, end - at), properties);
+                return properties is ScaledRunProperties { Letters: var letters } && letters != LetterMetrics.None && letters.Shape(text.AsMemory(at, end - at), properties) is { } shaped
+                    ? shaped
+                    : new TextCharacters(text.AsMemory(at, end - at), properties);
             }
         }
 
@@ -3350,8 +3375,9 @@ internal sealed class PageLayout
                         var (above, below, share) = FontAscent.Of(shaped.ShapedBuffer.GlyphTypeface);
                         // Un subíndice o un superíndice pide el sitio de su letra entera, sin reducir, como en Word.
                         var size = shaped.Properties is ScaledRunProperties { FullSize: var full } ? full : shaped.ShapedBuffer.FontRenderingEmSize;
-                        ascent = Math.Max(ascent, (FitsText ? share * SlideLine : above) * size);
-                        descent = Math.Max(descent, below * size);
+                        var raise = shaped.Properties is ScaledRunProperties { Lift: var up } ? up : 0;
+                        ascent = Math.Max(ascent, ((FitsText ? share * SlideLine : above) * size) + raise);
+                        descent = Math.Max(descent, (below * size) - raise);
                         (over, under) = (Math.Max(over, above * size), Math.Max(under, below * size));
                         tallest = Math.Max(tallest, size);
                         break;

@@ -44,6 +44,12 @@ internal static class Measures
     public static string ToTwips(Length length) =>
         ((long)Math.Round(length.Emu / (double)EmuPerTwip)).ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>Medio puntos (<c>w:kern</c>, <c>w:position</c>) en puntos; también admite una medida con unidad.</summary>
+    public static double? HalfPoints(string? value) => Integer(value) is { } half ? half / 2d : Twips(value)?.Points;
+
+    /// <summary>Ancho de las letras de <c>w:w</c>, un porcentaje; <c>null</c> si no es válido.</summary>
+    public static double? LetterScale(string? value) => Integer(value?.TrimEnd('%')) is >= 1 and <= 600 and var percent ? percent / 100d : null;
+
     public static long? Integer(string? value) =>
         long.TryParse(value?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : null;
 

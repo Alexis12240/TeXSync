@@ -127,6 +127,7 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
         }
 
         Line.Draw(context, Origin);
+        LetterMetrics.DrawScaled(context, Line, Origin);
 
         // Encima, el contorno y el bisel: un brillo dentro del borde de arriba a la izquierda y una sombra en el de abajo.
         foreach (var (properties, letters, at) in effects)
@@ -926,6 +927,15 @@ internal class ScaledRunProperties(
 {
     /// <summary>Tamaño de la letra sin reducir: el que cuenta para el alto de la línea.</summary>
     public double FullSize { get; } = fullSize;
+
+    /// <summary>Espaciado, ancho y altura de sus letras.</summary>
+    public LetterMetrics Letters { get; init; } = LetterMetrics.None;
+
+    /// <summary>Lo que sube de la línea base sin contar el superíndice, que no hace más alta la línea.</summary>
+    public double Lift { get; init; }
+
+    /// <summary>Con qué se pintan las letras que cambian de ancho, que se dibujan aparte de su línea.</summary>
+    public IBrush? Ink { get; init; }
 }
 
 /// <summary>
