@@ -92,6 +92,8 @@ public sealed partial class StyleDialog : Window
             Alignment = (ParagraphAlignment)Math.Max(AlignmentBox.SelectedIndex, 0),
             SpaceBefore = (double)(BeforeBox.Value ?? 0),
             SpaceAfter = (double)(AfterBox.Value ?? 0),
+            SpaceBeforeShare = null,
+            SpaceAfterShare = null,
             LeftIndent = Points(LeftBox.Value),
             RightIndent = Points(RightBox.Value),
             FirstLineIndent = Points(FirstBox.Value),
@@ -107,6 +109,8 @@ public sealed partial class StyleDialog : Window
             LeftIndent = Centimeters(_style.LeftIndent) == LeftBox.Value ? _style.LeftIndent : style.LeftIndent,
             RightIndent = Centimeters(_style.RightIndent) == RightBox.Value ? _style.RightIndent : style.RightIndent,
             FirstLineIndent = Centimeters(_style.FirstLineIndent) == FirstBox.Value ? _style.FirstLineIndent : style.FirstLineIndent,
+            SpaceBeforeShare = Math.Abs(_style.SpaceBefore - style.SpaceBefore) < 0.001 ? _style.SpaceBeforeShare : null,
+            SpaceAfterShare = Math.Abs(_style.SpaceAfter - style.SpaceAfter) < 0.001 ? _style.SpaceAfterShare : null,
         };
         Close(style);
     }

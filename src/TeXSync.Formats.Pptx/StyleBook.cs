@@ -40,6 +40,7 @@ internal sealed class StyleBook(PptxSource source)
         _styles[id] = level.ToStyle(id, name, role == SlideRole.Title ? 1 : null, list) with
         {
             // En la galería, solo el primero de cada papel y nivel.
+            Depth = number,
             Quick = number < 5 && role is not SlideRole.Footer && _offered.Add((role, number)),
             Priority = role switch { SlideRole.Title => 1, SlideRole.Subtitle => 2, SlideRole.Body => 10 + number, _ => 20 + number },
         };

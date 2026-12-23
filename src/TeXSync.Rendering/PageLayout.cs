@@ -69,7 +69,7 @@ internal sealed record PageStory(HeaderFooter? Story, HeaderSlot Slot, Immutable
 /// en el margen. Las líneas que deben ir juntas (viudas y huérfanas, conservar
 /// líneas juntas o con el siguiente) pasan juntas a la página siguiente. Aún no hace columnas.
 /// </remarks>
-internal sealed class PageLayout
+internal sealed partial class PageLayout
 {
     /// <summary>Margen izquierdo y derecho de celda por defecto en Word (0,08 in).</summary>
     private const double CellPadding = 0.08 * Units.DipPerInch;
@@ -108,7 +108,7 @@ internal sealed class PageLayout
         _placed = document.ArePlaced();
         if (!document.Styles.Lists.IsEmpty)
         {
-            Count(document.Blocks, new ListCounter(document.Styles));
+            Count(document.Blocks, new ListCounter(document.Styles) { OnSlides = _placed });
             foreach (var setup in _placed ? document.SlidesOf().Select(s => s.Page.Slide).OfType<SlideSheet>().Distinct() : [])
             {
                 CountShapes(setup.Objects);
@@ -236,8 +236,8 @@ internal sealed class PageLayout
             Color = _context.Color ?? style.Color,
             FontSize = Scaled(style.FontSize, _context.Scale),
             LineSpacing = Math.Max(style.LineSpacing - _context.Tighter, 0.1),
-            SpaceBefore = style.SpaceBefore * _context.Scale,
-            SpaceAfter = style.SpaceAfter * _context.Scale,
+            SpaceBefore = style.SpaceBefore * (_placed ? 1 : _context.Scale), // PowerPoint no encoge los espacios en puntos.
+            SpaceAfter = style.SpaceAfter * (_placed ? 1 : _context.Scale),
         };
     }
 
@@ -248,7 +248,7 @@ internal sealed class PageLayout
         {
             if (!shape.Blocks.IsEmpty)
             {
-                Count(shape.Blocks, new ListCounter(_document.Styles));
+                Count(shape.Blocks, new ListCounter(_document.Styles) { OnSlides = _placed });
             }
 
             CountShapes(shape.Children);
@@ -262,8 +262,7 @@ internal sealed class PageLayout
         {
             if (block is Paragraph paragraph)
             {
-                // PowerPoint no pone viñeta ni número a un párrafo vacío.
-                if (!(_placed && paragraph.Inlines.IsEmpty) && counter.Next(paragraph) is { } label)
+                if (counter.Next(paragraph) is { } label)
                 {
                     _labels[paragraph] = label;
                 }
@@ -1332,6 +1331,12 @@ internal sealed class PageLayout
         /// </summary>
         public double Hang { get; init; }
 
+        /// <summary>Lo que cambia el alto del texto si este trozo es el último: una línea de PowerPoint baja entonces lo que baja su letra.</summary>
+        public double Foot { get; init; }
+
+        /// <summary>Alto de una línea sencilla de su letra más alta, con el que PowerPoint mide los espacios que van en líneas.</summary>
+        public double Letters { get; init; }
+
         /// <summary>Nota cuyo texto es este trozo, para editarla en la página.</summary>
         public Note? Note { get; init; }
 
@@ -1399,27 +1404,34 @@ internal sealed class PageLayout
         }
 
         var alignment = paragraph.Alignment ?? style.Alignment;
-        if (style.SpaceBefore > 0)
+        if (style.SpaceBefore > 0 && !_placed)
         {
             chunks.Add(Chunk.Gap(Units.FromPoints(style.SpaceBefore)));
         }
 
         var first = chunks.Count;
-        var text = new TextBuilder(style, alignment, width, Units.FromPoints(_document.Styles.DefaultTabStop), _document.Styles.FontSubstitutes)
+        var text = new TextBuilder(style, alignment, width, Units.FromPoints(style.DefaultTabStop ?? _document.Styles.DefaultTabStop), _document.Styles.FontSubstitutes)
         {
             Band = band is null ? null : height => band(chunks.Skip(first).Sum(c => c.Height), height),
             Scale = _context.Scale,
             FitsText = _placed,
             KeepsSlashes = !_placed,
             StretchesBreaks = !_placed && _document.Styles.KernsOnRequest && !_document.Styles.KeepsBrokenLines,
-            KernFrom = _placed || !_document.Styles.KernsOnRequest ? 0 : style.KernFrom ?? double.PositiveInfinity,
+            MarkSize = _placed && paragraph.Mark.Size is { } ending ? Units.FromPoints(Scaled(ending, _context.Scale)) : null,
+            KernFrom = _placed ? style.KernFrom ?? 0 : !_document.Styles.KernsOnRequest ? 0 : style.KernFrom ?? double.PositiveInfinity,
             Shrinks = !_placed && alignment == ParagraphAlignment.Justify && !_document.Styles.OnlyStretchesSpaces,
             Hyphenation = _document.Hyphenation.Automatic && !style.SuppressHyphenation ? _document.Hyphenation : null,
         };
         if (_labels.TryGetValue(paragraph, out var label))
         {
-            // En una diapositiva el número va al tamaño de la primera letra; en Word, al de la marca de párrafo.
-            text.SetLabel(label.Text, label.Level, _placed && paragraph.Inlines.OfType<TextRun>().FirstOrDefault()?.Format.Size is { } own ? Scaled(own, _context.Scale) : null, _placed);
+            if (_placed)
+            {
+                text.SetSlideLabel(label.Text, label.Level, paragraph.Inlines.OfType<TextRun>().FirstOrDefault()?.Format ?? default);
+            }
+            else
+            {
+                text.SetLabel(label.Text, label.Level);
+            }
         }
 
         if (_openings.TryGetValue(paragraph, out var opening))
@@ -1485,6 +1497,11 @@ internal sealed class PageLayout
         }
 
         text.Flush(chunks);
+        if (_placed)
+        {
+            SpaceOut(chunks, first, style);
+        }
+
         if (style.HeadingLevel is >= 1 and <= 9 and var level && !paragraph.Unlisted && paragraph.PlainText.Trim() is { Length: > 0 } title)
         {
             // La primera línea del título lo lleva, para los marcadores del PDF.
@@ -1519,7 +1536,7 @@ internal sealed class PageLayout
         Keep(chunks, first, style);
         Frame(paragraph, style, width, chunks, first);
 
-        if (style.SpaceAfter > 0)
+        if (style.SpaceAfter > 0 && !_placed)
         {
             chunks.Add(Chunk.Gap(Units.FromPoints(style.SpaceAfter)));
         }
@@ -1709,6 +1726,7 @@ internal sealed class PageLayout
                 width = Math.Max(width, wide.OfType<TextPrimitive>().Select(t => t.Line.WidthIncludingTrailingWhitespace + 1).DefaultIfEmpty(0).Max());
             }
 
+            var room = area.Height - padding.Top - padding.Bottom;
             var shift = 0d;
             if (shape.NoWrap && shape.Warp == TextWarp.None)
             {
@@ -1719,6 +1737,7 @@ internal sealed class PageLayout
                 {
                     shift = (first.Alignment ?? StyleOf(first).Alignment) switch
                     {
+                        _ when shape.CentersText => (width - needed) / 2,
                         ParagraphAlignment.Center => (width - needed) / 2,
                         ParagraphAlignment.Right => width - needed,
                         _ => 0,
@@ -1727,9 +1746,8 @@ internal sealed class PageLayout
                 }
             }
 
-            var (text, height) = Compose(blocks, width, [inline, child]);
+            var (text, height) = _placed ? ComposeSlideText(shape, ref width, ref shift, room, [inline, child]) : Compose(blocks, width, [inline, child]);
             _context = outer;
-            var room = area.Height - padding.Top - padding.Bottom;
             var top = shape.TextAnchor switch
             {
                 ShapeTextAnchor.Center => (room - height) / 2,
@@ -1933,7 +1951,7 @@ internal sealed class PageLayout
                 _cell = part is null ? null : (part, "\u0005" + part);
                 var lines = cell.Merge == VerticalMerge.Continue ? [] : Lines(cell.Blocks, Math.Max(w - padding.Left - padding.Right, 1), [r, c]);
                 _cell = outer;
-                var h = lines.Sum(l => l.Chunk.Height) + padding.Top + padding.Bottom;
+                var h = lines.Sum(l => l.Chunk.Height) + (lines.Count > 0 ? lines[^1].Chunk.Foot : 0) + padding.Top + padding.Bottom;
                 var merged = cell.Merge == VerticalMerge.Restart ? 1 + MergedBelow(table, r, column) : 1;
                 cells.Add(new LaidOutCell(cell, column, span, x, w, lines, h, merged, padding, part));
                 column += span;
@@ -2203,6 +2221,11 @@ internal sealed class PageLayout
             return chunks;
         }
 
+        if (_placed)
+        {
+            return SpacedOnSlide(chunks, index == 0, index == blocks.Length - 1);
+        }
+
         var hasBefore = chunks[0].IsGap;
         var before = hasBefore ? SpaceBefore(blocks, index) : 0;
         var ends = index == blocks.Length - 1 && !_placed && blocks != _document.Blocks && _document.Styles.Resolve(paragraph, _cell?.Part).SpaceAfter == ParagraphFormat.WebSpace;
@@ -2218,7 +2241,7 @@ internal sealed class PageLayout
         return OfficeFonts.Family(font is not null && substitutes?.GetValueOrDefault(font) is { } other ? names.Concat(Fonts.WithSubstitutes(other)) : names);
     }
 
-    private double SpaceBefore(ImmutableArray<Block> blocks, int index) => index == 0 && (_placed || _document.Styles.Resolve((Paragraph)blocks[0], _cell?.Part).SpaceBefore == ParagraphFormat.WebSpace) ? 0 // PowerPoint no lo pone en el primer párrafo de un cuadro.
+    private double SpaceBefore(ImmutableArray<Block> blocks, int index) => index == 0 && (_document.Styles.Resolve((Paragraph)blocks[0], _cell?.Part).SpaceBefore == ParagraphFormat.WebSpace) ? 0
         : _context.Scale * Units.FromPoints(_document.Styles.SpaceAbove(index > 0 ? blocks[index - 1] as Paragraph : null, (Paragraph)blocks[index], _cell?.Part));
 
     /// <summary>
@@ -2271,7 +2294,7 @@ internal sealed class PageLayout
             y += chunk.Height;
         }
 
-        return (items.ToImmutable(), y);
+        return (items.ToImmutable(), y + (lines.Count > 0 ? lines[^1].Chunk.Foot : 0));
     }
 
     /// <summary>
@@ -2319,7 +2342,7 @@ internal sealed class PageLayout
     /// ocupa un carácter de relleno y se maqueta como un objeto del tamaño de la imagen apoyado en la línea base,
     /// igual que en Word: comparte línea con el texto y con otras imágenes y salta de línea si no cabe.
     /// </summary>
-    private sealed class TextBuilder(
+    private sealed partial class TextBuilder(
         ParagraphStyle style, ParagraphAlignment alignment, double width, double defaultTab, ImmutableDictionary<string, string> substitutes)
     {
         private static readonly IBrush Link = new ImmutableSolidColorBrush(Color.FromRgb(0x05, 0x63, 0xC1));
@@ -2493,15 +2516,12 @@ internal sealed class PageLayout
         /// empieza tras él en la tabulación siguiente (o tras un espacio), como en Word. No forma parte del texto:
         /// el cursor no puede ponerse en él.
         /// </summary>
-        /// <param name="points">Tamaño del texto al que acompaña; <c>null</c> = el del estilo.</param>
-        /// <param name="tight">Si el número no cabe en la sangría, el texto va justo detrás y no en la tabulación siguiente.</param>
-        public void SetLabel(string text, ListLevel level, double? points = null, bool tight = false)
+        public void SetLabel(string text, ListLevel level)
         {
             var family = level.Font is { } font ? Family(font, substitutes) : _family;
             var typeface = Typeface(family, style.Bold || level.Bold, style.Italic);
-            var size = (points is { } own ? Units.FromPoints(own) : _size) * level.Scale;
+            var size = _size * level.Scale;
             _label = (new TextLayout(text, typeface, size, _foreground), level.Suffix, level.Alignment);
-            _tight = tight;
         }
 
         /// <summary>Borde izquierdo del número: empieza, se centra o termina en la sangría de primera línea.</summary>
@@ -2512,8 +2532,6 @@ internal sealed class PageLayout
             _ => start,
         };
 
-        private bool _tight;
-
         /// <summary>Lo que el número o la viñeta empuja el comienzo de la primera línea.</summary>
         private double LabelAdvance()
         {
@@ -2522,11 +2540,15 @@ internal sealed class PageLayout
                 return 0;
             }
 
+            if (_tight)
+            {
+                return SlideLabelAdvance(label.Layout);
+            }
+
             var start = _left + _first;
             var end = LabelLeft(start) + label.Layout.WidthIncludingTrailingWhitespace;
             return label.Suffix switch
             {
-                ListSuffix.Tab when _tight => Math.Max(_left, end) - start,
                 ListSuffix.Tab => NextStop(end).Position - start,
                 ListSuffix.Space => end - start + (_size * 0.25),
                 _ => end - start,
@@ -2809,6 +2831,11 @@ internal sealed class PageLayout
                 var (whole, _, written) = Natural(line);
                 estimate = Spread(whole, written).Height;
                 first = false;
+                if (FitsText && offset == text.Length && lines is [_, { Length: 0 } empty])
+                {
+                    AddLine(chunks, empty, offset - empty.FirstTextSourceIndex, _left, objects); // La línea vacía que deja un salto al final.
+                }
+
                 if (lines.Count == 1 || line.Length == 0 || offset >= text.Length)
                 {
                     return;
@@ -2868,7 +2895,13 @@ internal sealed class PageLayout
             if (label is { } at && _label is { } mark)
             {
                 var layout = mark.Layout;
-                items.Add(new LabelPrimitive(new Rect(LabelLeft(at), line.Baseline - layout.Baseline, layout.WidthIncludingTrailingWhitespace, layout.Height), layout));
+                items.Add(new LabelPrimitive(new Rect(LabelLeft(_tight ? Math.Min(at, _left) + line.Start : at), line.Baseline - layout.Baseline, layout.WidthIncludingTrailingWhitespace, layout.Height), layout));
+            }
+
+            if (FitsText)
+            {
+                chunks.Add(SlideLine(line, start, items) with { BreakAfter = breakAfter, ColumnBreakAfter = columnAfter });
+                return;
             }
 
             var (natural, lead, letters) = Natural(line);
@@ -3196,7 +3229,7 @@ internal sealed class PageLayout
 
             // El alto de una línea lo dan sus letras: ni el tamaño ni la fuente del estilo la agrandan. Sí la de una que solo
             // tiene una imagen y la vacía que deja un salto al final.
-            var smallest = _spans.Count > 0 && (FitsText || _objects.Count == 0) && !text.EndsWith('\n') ? 0.1 : _size;
+            var smallest = _spans.Count > 0 && (FitsText || _objects.Count == 0) && !text.EndsWith('\n') ? 0.1 : MarkSize ?? _size;
             var paragraph = new GenericTextParagraphProperties(
                 FlowDirection.LeftToRight,
                 alignment switch
@@ -3207,7 +3240,7 @@ internal sealed class PageLayout
                 },
                 true,
                 false,
-                smallest < _size ? new GenericTextRunProperties(Typeface(_family, style.Bold, style.Italic), smallest, null, _foreground) : defaults,
+                smallest != _size ? new GenericTextRunProperties(Typeface(_family, style.Bold, style.Italic), smallest, null, _foreground) : defaults,
                 TextWrapping.Wrap,
                 LineHeight(),
                 0,
@@ -3305,7 +3338,7 @@ internal sealed class PageLayout
         /// <summary>
         /// Alto de una línea según el interlineado y cuánto baja el texto dentro de ella. El múltiple multiplica el
         /// alto natural de la línea (el de su letra más alta) y deja el espacio de más debajo del texto; "Como mínimo"
-        /// solo agranda las más bajas y lo deja encima, como en Word. En PowerPoint, lo que falta o sobra va encima.
+        /// solo agranda las más bajas y lo deja encima, como en Word.
         /// </summary>
         /// <param name="natural">Lo que mide la línea sencilla.</param>
         /// <param name="letters">Lo que miden sus letras, lo único que multiplica el interlineado de Word: el alto de una imagen, no.</param>
@@ -3323,13 +3356,12 @@ internal sealed class PageLayout
             }
 
             var height = Math.Max(natural + (letters * (Math.Max(style.LineSpacing, 0.06) - 1)), 0.1);
-            return (height, FitsText || height < natural ? height - natural : 0);
+            return (height, height < natural ? height - natural : 0);
         }
 
         /// <summary>
         /// Alto de una línea sencilla y cuánto baja (o sube) su línea base para quedar donde la pone Word: toda la
-        /// interlínea de la letra va encima, no repartida arriba y abajo. En PowerPoint una línea mide 1,2 veces su
-        /// letra, sea cual sea la fuente, y la línea base la parte como la ascendente y la descendente.
+        /// interlínea de la letra va encima, no repartida arriba y abajo.
         /// </summary>
         /// <returns>Además, lo que miden sus letras (o las de la marca del párrafo, si no tiene).</returns>
         private (double Height, double Lead, double Letters) Natural(TextLine line)
@@ -3339,21 +3371,20 @@ internal sealed class PageLayout
                 return (line.Height, 0, line.Height);
             }
 
-            var (ascent, descent, tallest) = (0.0, 0.0, 0.0);
+            var (ascent, descent) = (0.0, 0.0);
             var (over, under, picture) = (0.0, 0.0, false);
             var written = line.TextRuns.Any(r => r is ShapedTextRun);
             foreach (var run in line.TextRuns)
             {
                 switch (run)
                 {
-                    case ShapedTextRun { Properties.BaselineAlignment: var place } shaped when place == BaselineAlignment.Baseline || !FitsText:
-                        var (above, below, share) = FontAscent.Of(shaped.ShapedBuffer.GlyphTypeface);
+                    case ShapedTextRun shaped:
+                        var (above, below, _) = FontAscent.Of(shaped.ShapedBuffer.GlyphTypeface);
                         // Un subíndice o un superíndice pide el sitio de su letra entera, sin reducir, como en Word.
                         var size = shaped.Properties is ScaledRunProperties { FullSize: var full } ? full : shaped.ShapedBuffer.FontRenderingEmSize;
-                        ascent = Math.Max(ascent, (FitsText ? share * SlideLine : above) * size);
+                        ascent = Math.Max(ascent, above * size);
                         descent = Math.Max(descent, below * size);
                         (over, under) = (Math.Max(over, above * size), Math.Max(under, below * size));
-                        tallest = Math.Max(tallest, size);
                         break;
                     case ObjectRun { Size.Height: > 0 } item when !item.IsTab || !written:
                         ascent = Math.Max(ascent, item.Baseline);
@@ -3363,7 +3394,7 @@ internal sealed class PageLayout
                 }
             }
 
-            if (picture && !FitsText)
+            if (picture)
             {
                 if (!written)
                 {
@@ -3375,7 +3406,7 @@ internal sealed class PageLayout
                 return (ascent + descent, ascent - line.Baseline, over + under);
             }
 
-            var natural = ascent == 0 ? line.Height : FitsText && tallest > 0 ? tallest * SlideLine : ascent + descent;
+            var natural = ascent == 0 ? line.Height : ascent + descent;
             return (natural, ascent == 0 ? 0 : ascent - line.Baseline, natural);
         }
 
@@ -3384,9 +3415,6 @@ internal sealed class PageLayout
 
         /// <summary>Lo que baja de la línea base la letra de la marca del párrafo.</summary>
         public double Below => Mark.Below;
-
-        /// <summary>Alto de una línea sencilla de PowerPoint respecto al tamaño de su letra.</summary>
-        private const double SlideLine = 1.2;
     }
 }
 

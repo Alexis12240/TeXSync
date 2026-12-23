@@ -217,7 +217,8 @@ internal sealed partial class PptxReader
     /// <summary>De dónde se lee un objeto: su parte y de quién hereda.</summary>
     /// <param name="Slide">Diapositiva, o <c>null</c> en un patrón o maqueta: sus objetos no se editan.</param>
     /// <param name="Number">Número que muestra la diapositiva.</param>
-    private sealed record Context(SlidePart? Slide, PackageIndex Index, SlideLook Look, DesignPart? Layout, DesignPart Master, int Number = 0);
+    /// <param name="Paper">Color del fondo, si es de uno solo.</param>
+    private sealed record Context(SlidePart? Slide, PackageIndex Index, SlideLook Look, DesignPart? Layout, DesignPart Master, int Number = 0, string? Paper = null);
 
     private (Paragraph, PageSetup) ReadSlide(string name, int position)
     {
@@ -248,7 +249,18 @@ internal sealed partial class PptxReader
         var own = _source.Add(new SlideNode(slide, root));
 
         var number = position + (int)(Measures.Integer((string?)_presentation.Attribute("firstSlideNum")) ?? 1);
-        var context = new Context(slide, index, look, layout, master, number);
+        var sheet = layout is null ? new SlideSheet(null, null, []) : Sheet(layout);
+        if (root.Element(P + "cSld")?.Element(P + "bg") is { } background)
+        {
+            sheet = sheet with { Background = look.Background(background, index, _source.Size.Width, _source.Size.Height) };
+        }
+
+        if ((string?)root.Attribute("showMasterSp") is "0" or "false")
+        {
+            sheet = sheet with { Objects = [] };
+        }
+
+        var context = new Context(slide, index, look, layout, master, number, sheet.Background is { Gradient: null, FillPicture: null } plain ? plain.Fill : null);
         var objects = new List<Inline>();
         foreach (var element in root.Element(P + "cSld")?.Element(P + "spTree")?.Elements() ?? [])
         {
@@ -268,17 +280,6 @@ internal sealed partial class PptxReader
                 ? new Image(picture, shape.Width, shape.Height, shape.Floating, shape.Crop)
                 : Slides.Place(shape);
             objects.Add(inline with { Origin = new Origin(node.Key, inline.Fingerprint) });
-        }
-
-        var sheet = layout is null ? new SlideSheet(null, null, []) : Sheet(layout);
-        if (root.Element(P + "cSld")?.Element(P + "bg") is { } background)
-        {
-            sheet = sheet with { Background = look.Background(background, index, _source.Size.Width, _source.Size.Height) };
-        }
-
-        if ((string?)root.Attribute("showMasterSp") is "0" or "false")
-        {
-            sheet = sheet with { Objects = [] };
         }
 
         return (Slides.Anchor(objects, null) with { Origin = new Origin(own.Key, 0) }, Slides.Page(_source.Size.Width, _source.Size.Height, sheet));
@@ -359,6 +360,17 @@ internal sealed partial class PptxReader
                 {
                     body.Add(new XAttribute(attribute));
                 }
+
+                static bool Fits(XElement e) => e.Name.LocalName is "noAutofit" or "normAutofit" or "spAutoFit";
+                if (!body.Elements().Any(Fits) && from.Elements().FirstOrDefault(Fits) is { } fit)
+                {
+                    body.Add(new XElement(fit));
+                }
+            }
+
+            if (merged.Element(P + "style") is null && ancestor.Element(P + "style") is { } style)
+            {
+                properties.AddAfterSelf(new XElement(style));
             }
         }
 
@@ -425,6 +437,10 @@ internal sealed partial class PptxReader
             Blocks = body is null ? [] : ReadBody(body, levels, role, context),
             TextScale = (Measures.Integer((string?)settings?.Element(A + "normAutofit")?.Attribute("fontScale")) ?? 100_000) / 100_000.0,
             LineReduction = (Measures.Integer((string?)settings?.Element(A + "normAutofit")?.Attribute("lnSpcReduction")) ?? 0) / 100_000.0,
+            Columns = (int)Math.Clamp(Measures.Integer((string?)settings?.Attribute("numCol")) ?? 1, 1, 16),
+            ColumnGap = DrawingReader.Emu(settings, "spcCol") ?? default,
+            CentersText = (string?)settings?.Attribute("anchorCtr") is "1" or "true",
+            KeepsOuterSpacing = (string?)settings?.Attribute("spcFirstLastPara") is "1" or "true",
             NoWrap = (string?)settings?.Attribute("wrap") == "none",
             TextAngle = ((string?)settings?.Attribute("vert") switch { "vert" or "eaVert" => 90, "vert270" => 270, _ => 0 })
                 + ((Measures.Integer((string?)settings?.Attribute("rot")) ?? 0) / 60_000.0),

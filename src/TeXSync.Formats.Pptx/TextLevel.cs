@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Xml.Linq;
 using TeXSync.Model;
@@ -47,6 +48,24 @@ internal sealed record TextLevel
     /// <summary>Tamaño de la viñeta respecto al del texto.</summary>
     public double? BulletScale { get; init; }
 
+    /// <summary>Tamaño de la viñeta en puntos; excluye <see cref="BulletScale"/>.</summary>
+    public double? BulletSize { get; init; }
+
+    /// <summary>Color propio de la viñeta; <c>null</c> si lleva el del texto.</summary>
+    public string? BulletColor { get; init; }
+
+    /// <summary>
+    /// Tabulaciones propias, como <c>1270000 l|2540000 r</c> (en EMU): una lista del archivo sustituye entera a la heredada. Va en
+    /// texto para que dos niveles iguales lo sean.
+    /// </summary>
+    public string? Tabs { get; init; }
+
+    /// <summary>Distancia entre las tabulaciones predeterminadas.</summary>
+    public double? DefaultTab { get; init; }
+
+    /// <summary>Tamaño desde el que se ajusta el espacio entre pares de letras; 0 si nunca.</summary>
+    public double? Kern { get; init; }
+
     public double? Size { get; init; }
 
     public bool? Bold { get; init; }
@@ -77,6 +96,10 @@ internal sealed record TextLevel
 
     public double SpaceAfter => After ?? ((AfterShare ?? 0) * (Size ?? 18) * 1.2);
 
+    /// <summary>La viñeta se ve igual que la de otro nivel.</summary>
+    public bool HasSameBullet(TextLevel other) => Bullet == other.Bullet && (Bullet is not { Format: not NumberFormat.None }
+        || (BulletFont, BulletColor, BulletScale, BulletSize) == (other.BulletFont, other.BulletColor, other.BulletScale, other.BulletSize));
+
     /// <summary>Estos valores con los de unas propiedades de párrafo (<c>a:pPr</c>, <c>a:lvlNpPr</c>) encima.</summary>
     public TextLevel With(XElement? properties, TextLook look)
     {
@@ -91,6 +114,10 @@ internal sealed record TextLevel
             Left = Points(properties, "marL") ?? Left,
             Indent = Points(properties, "indent") ?? Indent,
             Right = Points(properties, "marR") ?? Right,
+            DefaultTab = Points(properties, "defTabSz") ?? DefaultTab,
+            Tabs = properties.Element(A + "tabLst") is { } tabs
+                ? string.Join('|', tabs.Elements(A + "tab").Select(t => $"{(string?)t.Attribute("pos") ?? "0"} {(string?)t.Attribute("algn") ?? "l"}"))
+                : Tabs,
         };
         if (Spacing(properties.Element(A + "lnSpc")) is var (lineShare, linePoints))
         {
@@ -114,11 +141,29 @@ internal sealed record TextLevel
 
         if (Measures.Integer((string?)properties.Element(A + "buSzPct")?.Attribute("val")) is { } percent)
         {
-            level = level with { BulletScale = percent / 100_000.0 };
+            level = level with { BulletScale = percent / 100_000.0, BulletSize = null };
+        }
+        else if (Measures.Integer((string?)properties.Element(A + "buSzPts")?.Attribute("val")) is { } points)
+        {
+            level = level with { BulletScale = null, BulletSize = points / 100.0 };
         }
         else if (properties.Element(A + "buSzTx") is not null)
         {
-            level = level with { BulletScale = null };
+            level = level with { BulletScale = null, BulletSize = null };
+        }
+
+        if (properties.Element(A + "buClr") is { } color)
+        {
+            level = level with { BulletColor = look.Color(color.Elements().FirstOrDefault()) };
+        }
+        else if (properties.Element(A + "buClrTx") is not null)
+        {
+            level = level with { BulletColor = null };
+        }
+
+        if (properties.Element(A + "buFontTx") is not null)
+        {
+            level = level with { BulletFont = null };
         }
 
         level = level with { Bullet = BulletOf(properties) ?? level.Bullet };
@@ -154,6 +199,7 @@ internal sealed record TextLevel
                 ?? look.Color(properties.Element(A + "gradFill")?.Descendants(A + "gs").FirstOrDefault()?.Elements().FirstOrDefault()) ?? Color,
             Highlight = look.Color(properties.Element(A + "highlight")?.Elements().FirstOrDefault()) ?? Highlight,
             Font = look.Font((string?)properties.Element(A + "latin")?.Attribute("typeface")) ?? Font,
+            Kern = Measures.Integer((string?)properties.Attribute("kern")) is { } kern ? kern / 100.0 : Kern,
         };
     }
 
@@ -219,6 +265,11 @@ internal sealed record TextLevel
         Alignment = Alignment ?? ParagraphAlignment.Left,
         SpaceBefore = SpaceBefore,
         SpaceAfter = SpaceAfter,
+        SpaceBeforeShare = Before is null && BeforeShare > 0 ? BeforeShare : null,
+        SpaceAfterShare = After is null && AfterShare > 0 ? AfterShare : null,
+        Tabs = TabStops(),
+        DefaultTabStop = DefaultTab,
+        KernFrom = Kern switch { null => 12, 0 => double.PositiveInfinity, var kern => kern },
         LineSpacing = LineSpacing ?? 1,
         ExactLineHeight = LineHeight,
         LeftIndent = Left ?? 0,
@@ -227,6 +278,17 @@ internal sealed record TextLevel
         List = list,
         WidowControl = false,
     };
+
+    private ImmutableArray<TabStop> TabStops() => Tabs is not { Length: > 0 } ? [] :
+    [
+        .. Tabs.Split('|').Select(t => t.Split(' ')).Select(t => new TabStop(new Length(Measures.Integer(t[0]) ?? 0).Points, t[1] switch
+        {
+            "r" => TabAlignment.Right,
+            "ctr" => TabAlignment.Center,
+            "dec" => TabAlignment.DecimalPoint,
+            _ => TabAlignment.Left,
+        })).OrderBy(t => t.Position),
+    ];
 
     /// <summary>Los valores de un estilo de párrafo que no viene de PowerPoint.</summary>
     public static TextLevel Of(ParagraphStyle style) => new()
@@ -257,7 +319,8 @@ internal sealed record TextLevel
             FirstLineIndent = Indent ?? 0,
             Font = symbol is null && bullet.Format == NumberFormat.Bullet && BulletFont is { } font && !font.StartsWith('+') ? font : null,
             Scale = BulletScale ?? 1,
-            Suffix = (Indent ?? 0) < 0 ? ListSuffix.Tab : ListSuffix.Space,
+            Size = BulletSize,
+            Color = BulletColor,
         };
     }
 

@@ -62,6 +62,12 @@ public sealed record ListLevel(NumberFormat Format, string Text, int Start = 1)
     /// <summary>Tamaño del número o la viñeta respecto al del texto.</summary>
     public double Scale { get; init; } = 1;
 
+    /// <summary>Tamaño propio del número o la viñeta, en puntos; <c>null</c> si va con el del texto.</summary>
+    public double? Size { get; init; }
+
+    /// <summary>Color propio del número o la viñeta en RGB hexadecimal; <c>null</c> usa el del texto.</summary>
+    public string? Color { get; init; }
+
     public ListSuffix Suffix { get; init; } = ListSuffix.Tab;
 
     /// <summary>Alineación del número respecto a la sangría de primera línea (<c>w:lvlJc</c>).</summary>
@@ -119,6 +125,40 @@ public readonly record struct ListItem(int List, int Level)
 /// </summary>
 public sealed class ListCounter(StyleSheet styles)
 {
+    /// <summary>
+    /// Cuenta como PowerPoint: cada nivel sigue mientras no cambie su numeración ni lo corte un párrafo sin ella de su nivel
+    /// o de uno superior.
+    /// </summary>
+    public bool OnSlides { get; init; }
+
+    /// <summary>La numeración en curso de cada nivel de una diapositiva: su aspecto, y su último número.</summary>
+    private readonly ((NumberFormat Format, string Text, int Start) Kind, int Count)?[] _slide = new ((NumberFormat, string, int), int)?[9];
+
+    private (string Label, ListLevel Level)? NextOnSlide(Paragraph paragraph)
+    {
+        var item = styles.ListOf(paragraph);
+        var level = item is { } own ? styles.Lists.GetValueOrDefault(own.List)?.Level(own.Level) : null;
+        if (level is not null && paragraph.Inlines.IsEmpty)
+        {
+            return null; // A un párrafo vacío no se le pone viñeta ni número, y no cuenta.
+        }
+
+        var at = Math.Clamp(level is null ? styles.Resolve(paragraph.StyleId).Depth : item!.Value.Level, 0, 8);
+        Array.Clear(_slide, at + 1, _slide.Length - at - 1);
+        if (level is null or { Format: NumberFormat.Bullet or NumberFormat.None })
+        {
+            _slide[at] = null;
+            return level is null ? null : (level.Format == NumberFormat.None ? string.Empty : level.Text, level);
+        }
+
+        var kind = (level.Format, level.Text, level.Start);
+        var count = _slide[at] is var (current, last) && current == kind ? last + 1 : level.Start;
+        _slide[at] = (kind, count);
+        var counts = new int[9];
+        counts[at] = count;
+        return (Label(styles.Lists[item!.Value.List], level, counts), level);
+    }
+
     private readonly Dictionary<int, int[]> _counters = [];
 
     /// <summary>
@@ -127,6 +167,11 @@ public sealed class ListCounter(StyleSheet styles)
     /// </summary>
     public (string Label, ListLevel Level)? Next(Paragraph paragraph)
     {
+        if (OnSlides)
+        {
+            return NextOnSlide(paragraph);
+        }
+
         if (styles.ListOf(paragraph) is not { } item || styles.Lists.GetValueOrDefault(item.List) is not { } list
             || list.Level(item.Level) is not { } level)
         {

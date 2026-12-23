@@ -92,6 +92,8 @@ public sealed record ParagraphFormat(
         {
             SpaceBefore = SpaceBefore ?? style.SpaceBefore,
             SpaceAfter = SpaceAfter ?? style.SpaceAfter,
+            SpaceBeforeShare = SpaceBefore is null ? style.SpaceBeforeShare : null,
+            SpaceAfterShare = SpaceAfter is null ? style.SpaceAfterShare : null,
             LineSpacing = line ? LineSpacing ?? 1 : style.LineSpacing,
             ExactLineHeight = line ? ExactLineHeight : style.ExactLineHeight,
             MinimumLineHeight = line ? MinimumLineHeight : style.MinimumLineHeight,

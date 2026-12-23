@@ -53,7 +53,7 @@ internal sealed partial class PptxReader
         bool On(string name) => PptxNames.IsOn(properties?.Attribute(name));
 
         // Las partes del estilo que tocan a una celda, de la más general a la más concreta.
-        IEnumerable<XElement> StyleOf(int row, int column)
+        IEnumerable<(string Part, XElement Style)> StyleOf(int row, int column)
         {
             var (first, last) = (On("firstRow") && row == 0, On("lastRow") && row == rows.Count - 1);
             var band = On("bandRow") && !first && !last ? (row - (On("firstRow") ? 1 : 0)) % 2 == 0 ? "band1H" : "band2H" : null;
@@ -62,8 +62,10 @@ internal sealed partial class PptxReader
             [
                 "wholeTbl", stripe, band, On("lastCol") && column == grid.Length - 1 ? "lastCol" : null,
                 On("firstCol") && column == 0 ? "firstCol" : null, last ? "lastRow" : null, first ? "firstRow" : null,
+                last && On("lastCol") && column == grid.Length - 1 ? "seCell" : null, last && On("firstCol") && column == 0 ? "swCell" : null,
+                first && On("lastCol") && column == grid.Length - 1 ? "neCell" : null, first && On("firstCol") && column == 0 ? "nwCell" : null,
             ];
-            return names.Where(n => n is not null).Select(n => style?.Element(A + n!)).OfType<XElement>();
+            return names.OfType<string>().Where(n => style?.Element(A + n) is not null).Select(n => (n, style!.Element(A + n)!));
         }
 
         var read = ImmutableArray.CreateBuilder<TableRow>();
@@ -88,7 +90,7 @@ internal sealed partial class PptxReader
     }
 
     /// <param name="at">Está en la primera o en la última fila, en la primera columna, y cuántas quedan hasta el borde.</param>
-    private TableCell ReadCell(XElement cell, IEnumerable<XElement> styles, (bool Top, bool Bottom, bool Left, int Remaining) at, Context context)
+    private TableCell ReadCell(XElement cell, IEnumerable<(string Part, XElement Style)> styles, (bool Top, bool Bottom, bool Left, int Remaining) at, Context context)
     {
         var look = context.Look.Text;
         var levels = Defaults(context.Look);
@@ -96,7 +98,7 @@ internal sealed partial class PptxReader
         string? fill = null;
         var borders = default(BorderSet);
         var span = (int)(Measures.Integer((string?)cell.Attribute("gridSpan")) ?? 1);
-        foreach (var style in styles)
+        foreach (var (part, style) in styles)
         {
             if (style.Element(A + "tcTxStyle") is { } text)
             {
@@ -106,18 +108,21 @@ internal sealed partial class PptxReader
             }
 
             var aspect = style.Element(A + "tcStyle");
-            fill = aspect?.Element(A + "fill") is { } own ? drawing.Fill(own, null)
+            fill = aspect?.Element(A + "fill") is { } own ? Fill(own)
                 : aspect?.Element(A + "fillRef") is { } reference ? look.Color(reference.Elements().FirstOrDefault()) : fill;
             var sides = aspect?.Element(A + "tcBdr");
-            borders = new BorderSet(Side(sides, at.Top ? "top" : "insideH"), Side(sides, at.Bottom ? "bottom" : "insideH"),
-                Side(sides, at.Left ? "left" : "insideV"), Side(sides, span >= at.Remaining ? "right" : "insideV")).Or(borders);
+            // Los bordes de fuera de una parte son los suyos: una fila de encabezado tiene debajo el de abajo, aunque la tabla siga.
+            var row = part is "firstRow" or "lastRow" or "band1H" or "band2H" || part.EndsWith("Cell", StringComparison.Ordinal);
+            var file = part is "firstCol" or "lastCol" or "band1V" or "band2V" || part.EndsWith("Cell", StringComparison.Ordinal);
+            borders = new BorderSet(Side(sides, at.Top || row ? "top" : "insideH"), Side(sides, at.Bottom || row ? "bottom" : "insideH"),
+                Side(sides, at.Left || file ? "left" : "insideV"), Side(sides, span >= at.Remaining || file ? "right" : "insideV")).Or(borders);
         }
 
         var properties = cell.Element(A + "tcPr");
         borders = new BorderSet(Line(properties?.Element(A + "lnT")), Line(properties?.Element(A + "lnB")), Line(properties?.Element(A + "lnL")), Line(properties?.Element(A + "lnR"))).Or(borders);
         if (properties?.Elements().Any(e => e.Name.LocalName.EndsWith("Fill", StringComparison.Ordinal)) == true)
         {
-            fill = drawing.Fill(properties, null);
+            fill = Fill(properties);
         }
 
         var body = cell.Element(A + "txBody");
@@ -131,6 +136,11 @@ internal sealed partial class PptxReader
             Padding = (Inset("marL", 91_440), Inset("marT", 45_720), Inset("marR", 91_440), Inset("marB", 45_720)),
             VerticalAlignment = (string?)properties?.Attribute("anchor") switch { "ctr" => CellAlignment.Center, "b" => CellAlignment.Bottom, _ => CellAlignment.Top },
         }, cell, context, levels);
+
+        // Un relleno translúcido deja ver el fondo de la diapositiva.
+        string? Fill(XElement holder) => drawing.Fill(holder, null) is { } color
+            && Measures.Integer((string?)holder.Element(A + "solidFill")?.Descendants(A + "alpha").FirstOrDefault()?.Attribute("val")) is { } alpha
+            ? LinearColor.Over(color, context.Paper ?? context.Look.Colors.GetValueOrDefault("bg1") ?? "FFFFFF", alpha / 100_000.0) : drawing.Fill(holder, null);
 
         Length Inset(string name, long usual) => new(Measures.Integer((string?)properties?.Attribute(name)) ?? usual);
 

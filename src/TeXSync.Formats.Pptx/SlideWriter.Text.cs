@@ -186,6 +186,18 @@ internal sealed partial class SlideWriter
             }
         }
 
+        if (original is null)
+        {
+            // Un párrafo nuevo con el aspecto de otro lleva también lo que el modelo no edita.
+            if (after.Tabs != inherited.Tabs)
+            {
+                SchemaOrder.Set<D.ParagraphProperties>(element, A + "tabLst", new XElement(A + "tabLst", (after.Tabs ?? string.Empty).Split('|', StringSplitOptions.RemoveEmptyEntries).Select(t => t.Split(' '))
+                    .Select(t => new XElement(A + "tab", new XAttribute("pos", t[0]), new XAttribute("algn", t[1])))));
+            }
+
+            Attribute("defTabSz", inherited.DefaultTab, after.DefaultTab, inherited.DefaultTab, v => v is { } tab ? Emu(tab) : null);
+        }
+
         return Written(element, original, scope);
 
         static object Emu(double points) => Length.FromPoints(points).Emu;

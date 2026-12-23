@@ -308,16 +308,26 @@ internal sealed class DrawingReader(
             switch (modifier.Name.LocalName)
             {
                 case "shade":
-                    (r, g, b) = (r * amount, g * amount, b * amount);
+                    (r, g, b) = (LinearColor.Shade(r, amount), LinearColor.Shade(g, amount), LinearColor.Shade(b, amount));
                     break;
                 case "tint":
-                    (r, g, b) = (1 - ((1 - r) * amount), 1 - ((1 - g) * amount), 1 - ((1 - b) * amount));
+                    (r, g, b) = (LinearColor.Tint(r, amount), LinearColor.Tint(g, amount), LinearColor.Tint(b, amount));
                     break;
                 case "alpha" when amount <= 0:
                     return null; // Transparente del todo.
                 case "satMod":
                     var (hue, saturation, light) = Hsl(r, g, b);
                     (r, g, b) = Rgb(hue, Math.Clamp(saturation * amount, 0, 1), light);
+                    break;
+                case "satOff":
+                    var (tone, strength, glow) = Hsl(r, g, b);
+                    (r, g, b) = Rgb(tone, Math.Clamp(strength + amount, 0, 1), glow);
+                    break;
+                case "hueOff":
+                    // En sesentamilésimas de grado.
+                    var (from, chroma, level) = Hsl(r, g, b);
+                    var turned = from + (amount * 100_000 / 60_000 / 360);
+                    (r, g, b) = Rgb(turned - Math.Floor(turned), chroma, level);
                     break;
                 case "lumMod" or "lumOff":
                     var (h, s, l) = Hsl(r, g, b);

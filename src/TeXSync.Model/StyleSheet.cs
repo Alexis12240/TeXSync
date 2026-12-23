@@ -109,6 +109,21 @@ public sealed record ParagraphStyle(
     /// <summary>Tamaño en puntos desde el que se ajusta el espacio entre pares de letras como «AV» (<c>w:kern</c>); <c>null</c> si no se ajusta.</summary>
     public double? KernFrom { get; init; }
 
+    /// <summary>
+    /// Espacio antes en líneas de la letra más alta de la primera, como lo da PowerPoint; manda sobre <see cref="SpaceBefore"/>,
+    /// que guarda lo que mide con la letra del estilo. <c>null</c> si va en puntos.
+    /// </summary>
+    public double? SpaceBeforeShare { get; init; }
+
+    /// <summary>Espacio después en líneas de la letra más alta de la última; como <see cref="SpaceBeforeShare"/>.</summary>
+    public double? SpaceAfterShare { get; init; }
+
+    /// <summary>Distancia entre las tabulaciones predeterminadas del párrafo, en puntos; <c>null</c> usa la del documento.</summary>
+    public double? DefaultTabStop { get; init; }
+
+    /// <summary>Nivel del texto en una diapositiva, de 0 a 8: uno sin número corta la numeración del suyo y de los inferiores.</summary>
+    public int Depth { get; init; }
+
     /// <summary>Subrayado, tachado, versalitas y mayúsculas del estilo; <c>null</c> si no tiene.</summary>
     public CharacterLook? Text { get; init; }
 

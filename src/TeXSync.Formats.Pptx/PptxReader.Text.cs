@@ -14,7 +14,7 @@ internal sealed partial class PptxReader
     private TextLevel[] Defaults(SlideLook look)
     {
         var plain = new TextLevel { Size = 18, Font = look.Text.Minor, Color = look.Colors.GetValueOrDefault("tx1") };
-        return Over([.. Enumerable.Repeat(plain, 9)], _presentation.Element(P + "defaultTextStyle"), look.Text);
+        return Over([.. Enumerable.Range(0, 9).Select(i => plain with { Left = 36 * i })], _presentation.Element(P + "defaultTextStyle"), look.Text);
     }
 
     /// <summary>Unos niveles con una lista de estilos (<c>a:lstStyle</c>, <c>p:bodyStyle</c>...) encima.</summary>
@@ -40,18 +40,24 @@ internal sealed partial class PptxReader
             }), look);
             foreach (var ancestor in Enumerable.Reverse(Ancestors(placeholder, context)))
             {
-                levels = Over(levels, ancestor.Element(P + "txBody")?.Element(A + "lstStyle"), look);
+                levels = Over(Referenced(levels, ancestor, look), ancestor.Element(P + "txBody")?.Element(A + "lstStyle"), look);
             }
         }
 
-        if (shape.Element(P + "style")?.Element(A + "fontRef") is { } reference)
+        return Over(Referenced(levels, shape, look), shape.Element(P + "txBody")?.Element(A + "lstStyle"), look);
+    }
+
+    /// <summary>Unos niveles con el color y la fuente que da el estilo de una forma (<c>a:fontRef</c>).</summary>
+    private static TextLevel[] Referenced(TextLevel[] levels, XElement shape, TextLook look)
+    {
+        if (shape.Element(P + "style")?.Element(A + "fontRef") is not { } reference)
         {
-            var color = look.Color(reference.Elements().FirstOrDefault());
-            var font = (string?)reference.Attribute("idx") switch { "major" => look.Major, "minor" => look.Minor, _ => null };
-            levels = [.. levels.Select(l => l with { Color = color ?? l.Color, Font = font ?? l.Font })];
+            return levels;
         }
 
-        return Over(levels, shape.Element(P + "txBody")?.Element(A + "lstStyle"), look);
+        var color = look.Color(reference.Elements().FirstOrDefault());
+        var font = (string?)reference.Attribute("idx") switch { "major" => look.Major, "minor" => look.Minor, _ => null };
+        return [.. levels.Select(l => l with { Color = color ?? l.Color, Font = font ?? l.Font })];
     }
 
     private ImmutableArray<Block> ReadBody(XElement body, TextLevel[] levels, SlideRole role, Context context) =>
@@ -64,9 +70,22 @@ internal sealed partial class PptxReader
         var style = levels[number];
         // Un tramo no puede quitar la negrita de su estilo: si el archivo lo hace, el estilo es el mismo sin ella.
         bool Off(string name) => element.Elements(A + "r").Any(r => (string?)r.Element(A + "rPr")?.Attribute(name) is "0" or "false");
-        var plain = style with { Bold = style.Bold == true && Off("b") ? false : style.Bold, Italic = style.Italic == true && Off("i") ? false : style.Italic };
-        var own = plain == style ? levels : [.. levels.Select((l, i) => i == number ? plain : l)];
         var shown = style.With(properties, context.Look.Text);
+        var kern = element.Elements().Select(r => (string?)r.Element(A + "rPr")?.Attribute("kern")).FirstOrDefault(k => k is not null);
+        // Lo mismo con lo que el formato directo del modelo no tiene: tabulaciones, ajuste entre letras y espacios en líneas.
+        var plain = style with
+        {
+            Bold = style.Bold == true && Off("b") ? false : style.Bold,
+            Italic = style.Italic == true && Off("i") ? false : style.Italic,
+            Tabs = shown.Tabs,
+            DefaultTab = shown.DefaultTab,
+            Kern = Measures.Integer(kern) is { } from ? from / 100.0 : shown.Kern,
+            Before = shown.BeforeShare is null ? style.Before : null,
+            BeforeShare = shown.BeforeShare ?? style.BeforeShare,
+            After = shown.AfterShare is null ? style.After : null,
+            AfterShare = shown.AfterShare ?? style.AfterShare,
+        };
+        var own = plain == style ? levels : [.. levels.Select((l, i) => i == number ? plain : l)];
 
         var inlines = ImmutableArray.CreateBuilder<Inline>();
         foreach (var child in element.Elements())
@@ -80,10 +99,11 @@ internal sealed partial class PptxReader
         var paragraph = new Paragraph(_styles.Style(own, number, role), inlines.ToImmutable())
         {
             Alignment = shown.Alignment == style.Alignment ? null : shown.Alignment,
-            List = shown.Bullet == style.Bullet && shown.BulletFont == style.BulletFont ? null
+            List = shown.HasSameBullet(style) ? null
                 : shown.Bullet is not { Format: not NumberFormat.None } ? ListItem.None
                 : new ListItem(_styles.List([.. levels.Select((l, i) => i == number ? shown : l)]), number),
-            Format = shown.FormatOver(style),
+            Format = shown.FormatOver(plain),
+            Mark = element.Element(A + "endParaRPr") is { } end ? shown.WithRun(end, context.Look.Text).Over(plain) : default,
         };
         return Remember(paragraph, element, context);
     }

@@ -258,6 +258,18 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
     /// <summary>El texto no se parte al llegar al borde: solo en sus saltos.</summary>
     public bool NoWrap { get; init; }
 
+    /// <summary>Columnas en las que corre el texto dentro de la forma.</summary>
+    public int Columns { get; init; } = 1;
+
+    /// <summary>Separación entre las columnas del texto.</summary>
+    public Length ColumnGap { get; init; }
+
+    /// <summary>El bloque de texto se centra a lo ancho de la forma, sin cambiar la alineación de sus líneas.</summary>
+    public bool CentersText { get; init; }
+
+    /// <summary>El espacio antes del primer párrafo y el de después del último también se dejan.</summary>
+    public bool KeepsOuterSpacing { get; init; }
+
     public Length PaddingLeft { get; init; } = Length.FromInches(0.1);
 
     public Length PaddingTop { get; init; } = Length.FromInches(0.05);
