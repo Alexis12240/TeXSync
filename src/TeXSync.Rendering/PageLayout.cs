@@ -690,6 +690,14 @@ internal sealed class PageLayout
                         Start();
                         y += carried;
                     }
+
+                    if (chunk.Split is not null && y + chunk.Height - chunk.Hang > sheet.Content.Bottom + 0.01)
+                    {
+                        // La fila no pudo empezar en la página anterior y tampoco cabe entera en esta: ahora se parte aquí.
+                        carried = 0;
+                        c--;
+                        continue;
+                    }
                 }
 
                 carried = 0;

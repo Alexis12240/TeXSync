@@ -208,6 +208,12 @@ public sealed class OfficeLayoutTests
         Assert.Equal(100, pages.Sum(p => p.Items.OfType<TextPrimitive>().Count()));
         Assert.All(pages.SelectMany(p => p.Items.OfType<TextPrimitive>()), l => Assert.InRange(l.Origin.Y, 95, 960));
 
+        // También si no pudo empezar en el hueco que quedaba en la página anterior.
+        var full = string.Concat(Enumerable.Range(0, 55).Select(i => P("texto")));
+        var moved = PageLayout.Paginate(Load(full + Table("", tall + tall)));
+        Assert.Equal(255, moved.Sum(p => p.Items.OfType<TextPrimitive>().Count()));
+        Assert.All(moved.SelectMany(p => p.Items.OfType<TextPrimitive>()), l => Assert.InRange(l.Origin.Y, 95, 960));
+
         var start = string.Concat(Enumerable.Range(0, 50).Select(i => P("texto")));
         var row = string.Concat(Enumerable.Range(0, 10).Select(i => P("texto")));
         string Whole(string flag) => start + Table("", row).Replace("<w:tr>", $"<w:tr><w:trPr>{flag}</w:trPr>", StringComparison.Ordinal);
