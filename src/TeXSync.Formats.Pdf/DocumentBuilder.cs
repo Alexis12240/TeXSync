@@ -159,14 +159,28 @@ internal sealed partial class DocumentBuilder
         if (_kind == DocumentKind.Article)
         {
             normal = Space(normal);
+            LowerPageStarts();
         }
 
-        var styles = _kind == DocumentKind.Presentation ? Slides.FlowStyles(normal) : StyleSheet.Headings.SetItems(_headings);
+        var styles = _kind == DocumentKind.Presentation ? Slides.FlowStyles(normal) : StyleSheet.Headings.SetItems(_headings).SetItem("Normal", normal);
         var (setup, headers) = _kind == DocumentKind.Article ? WithRunningText(_page, isFirst: _sections.Count == 0) : (_page, HeaderSet.Empty);
         foreach (var (end, own) in _sections)
         {
             var (page, story) = WithRunningText(own, isFirst: end == _sections[0].End);
             _blocks[end] = (Paragraph)_blocks[end] with { Section = new Section(page, story) };
+        }
+
+        // Una portada sin contar, o un capítulo suelto: la numeración empieza donde en el PDF.
+        if (_firstNumber is { } start and not 1)
+        {
+            if (_sections.Count == 0)
+            {
+                setup = setup with { Numbering = setup.Numbering with { Start = start } };
+            }
+            else if (_blocks[_sections[0].End] is Paragraph { Section: { Page: { } own } part } end)
+            {
+                _blocks[_sections[0].End] = end with { Section = part with { Page = own with { Numbering = own.Numbering with { Start = start } } } };
+            }
         }
 
         return new Document(_blocks.Count > 0 ? _blocks.ToImmutable() : [new Paragraph(null, [])])
@@ -423,6 +437,29 @@ internal sealed partial class DocumentBuilder
         }
 
         return normal;
+    }
+
+    /// <summary>
+    /// Baja lo que empieza página por debajo del margen, como el título de un capítulo. Word no respeta el espacio anterior de un
+    /// párrafo con salto de página: ese sitio lo ocupa un párrafo vacío de la misma altura, que es el que lleva el salto.
+    /// </summary>
+    private void LowerPageStarts()
+    {
+        for (var i = _blocks.Count - 1; i > 0; i--)
+        {
+            if (_blocks[i] is not Paragraph { Format: { PageBreakBefore: true } format } paragraph
+                || (format.SpaceBefore ?? (paragraph.StyleId is { } id ? _headings[id].SpaceBefore : 0)) is not (> 3 and var space))
+            {
+                continue;
+            }
+
+            _blocks[i] = paragraph with { Format = format with { PageBreakBefore = null, SpaceBefore = 0 } };
+            _blocks.Insert(i, new Paragraph(null, []) { Format = ParagraphFormat.None with { PageBreakBefore = true, ExactLineHeight = space, SpaceBefore = 0, SpaceAfter = 0 } });
+            for (var s = 0; s < _sections.Count; s++)
+            {
+                _sections[s] = _sections[s].End >= i ? _sections[s] with { End = _sections[s].End + 1 } : _sections[s];
+            }
+        }
     }
 
     private void Close()

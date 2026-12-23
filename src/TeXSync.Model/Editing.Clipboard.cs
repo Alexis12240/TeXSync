@@ -164,7 +164,8 @@ public static partial class Editing
     /// <summary>
     /// Pasa todo el contenido de un documento de otro formato a uno en blanco de este: cuerpo, encabezados y pies, con las
     /// reglas de <see cref="Paste"/> (los estilos que ya existen aquí toman su aspecto de aquí; lo que solo entiende el
-    /// otro formato se queda en su texto). La página es la del documento en blanco.
+    /// otro formato se queda en su texto). El papel y los márgenes son los del documento en blanco; la numeración, las columnas
+    /// y el comienzo de la última sección, los del contenido.
     /// </summary>
     public static Document Receive(this Document blank, Document content)
     {
@@ -185,6 +186,10 @@ public static partial class Editing
         return document with
         {
             Blocks = body is [.., Paragraph] ? body : body.Add(new Paragraph(null, [])), // Tras una tabla final hace falta un párrafo.
+            Page = content.Page is { } page && document.Page is { } paper
+                ? paper with { Columns = page.Columns, LineNumbers = page.LineNumbers, Numbering = page.Numbering, Footnotes = page.Footnotes, Endnotes = page.Endnotes }
+                : document.Page,
+            LastSectionStart = content.LastSectionStart,
             Headers = headers,
             EvenAndOddHeaders = content.EvenAndOddHeaders,
             Hyphenation = content.Hyphenation,

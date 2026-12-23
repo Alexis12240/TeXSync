@@ -137,7 +137,7 @@ internal sealed partial class DocxWriter
             else if (entry.FullName == styles)
             {
                 var text = PackageIndex.ReadText(input, entry);
-                text = shared.LinkStyleUsed ? AddLinkStyle(text) : text;
+                text = shared.LinkStyleUsed ? AddLinkStyle(text, entries.Any(e => e.Contains("/theme/", StringComparison.Ordinal))) : text;
                 WriteText(target, stylesChanged ? WriteStyles(text, source.Styles!, document.Styles) : text);
             }
             else if (entry.FullName == sourcesPart)

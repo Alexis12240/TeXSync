@@ -161,9 +161,10 @@ internal sealed partial class DocxWriter
 
     /// <summary>
     /// <c>styles.xml</c> con el estilo Hyperlink, si no lo tenía. Sin el estilo base, el vínculo se basa en el de
-    /// párrafo por defecto igual: Word lo admite.
+    /// párrafo por defecto igual: Word lo admite. En un documento sin tema, el color va sin decir que es el del tema: Word
+    /// pondría otro.
     /// </summary>
-    private static string AddLinkStyle(string styles)
+    private static string AddLinkStyle(string styles, bool hasTheme)
     {
         // El estilo va escrito con el prefijo w: habitual; con otro, se deja como estaba.
         if (!styles.Contains("xmlns:w=\"" + WordNames.Main + "\"", StringComparison.Ordinal)
@@ -172,7 +173,7 @@ internal sealed partial class DocxWriter
             return styles;
         }
 
-        return styles.Insert(end, LinkStyleXml);
+        return styles.Insert(end, hasTheme ? LinkStyleXml : LinkStyleXml.Replace(" w:themeColor=\"hyperlink\"", string.Empty, StringComparison.Ordinal));
     }
 
     /// <summary>Verdadero si el vínculo de la cadena es nuevo: no viene del archivo.</summary>

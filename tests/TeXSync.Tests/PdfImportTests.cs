@@ -137,6 +137,56 @@ public sealed class PdfImportTests
         Assert.Null(paragraphs[4].Format.SpaceBefore);
     }
 
+    /// <summary>Lo que Word lee del archivo: sus estilos, el sitio de un capítulo y el número de cada página.</summary>
+    [Fact]
+    public async Task Saved_as_Word_it_keeps_the_look_the_chapter_starts_and_the_page_numbers()
+    {
+        var none = ParagraphFormat.None;
+        var chapters = Enumerable.Range(1, 4).SelectMany(i => new Block[]
+        {
+            new Paragraph(null, []) { Format = none with { PageBreakBefore = i > 1, ExactLineHeight = i == 1 ? 1 : 80, SpaceAfter = 0 } },
+            Text($"Resultados {(char)('A' + i)}", none with { SpaceBefore = 0 }, "Heading1"),
+            Text(Filler), Text(Filler + Filler), Text(Filler),
+        });
+        var document = New([.. chapters]);
+        document = document with
+        {
+            Page = document.Page! with { Numbering = new PageNumbering(Start: 0) },
+            Headers = new HeaderSet(Footer: new HeaderFooter([new Paragraph(null, [new TextRun("Hoja "), new TextRun("1") { Field = "PAGE" }])])),
+        };
+        var read = PdfImport.Load(await Export(document));
+        using var file = new MemoryStream();
+        DocxFile.Save(read, file);
+        file.Position = 0;
+        var word = DocxFile.Load(file);
+
+        Assert.Equal(0, word.Page!.Numbering.Start);
+        var title = word.Blocks.OfType<Paragraph>().Last(p => p.StyleId is not null);
+        Assert.Equal(read.Styles.Paragraphs[title.StyleId!].FontSize, word.Styles.Resolve(title).FontSize);
+        Assert.Equal(read.Styles.DefaultParagraph.FontSize, word.Styles.DefaultParagraph.FontSize);
+        Assert.Equal(read.Styles.DefaultParagraph.FontFamily, word.Styles.DefaultParagraph.FontFamily);
+
+        // El salto y el sitio van en un párrafo vacío: Word quita el espacio anterior de un título con salto de página.
+        Assert.Null(title.Format.PageBreakBefore);
+        var above = (Paragraph)word.Blocks[word.Blocks.IndexOf(title) - 1];
+        Assert.True(above.Format.PageBreakBefore);
+        Assert.Equal(document.Page.Margins.Top.Points + 80, word.Page.Margins.Top.Points + above.Format.ExactLineHeight!.Value, 5.0);
+    }
+
+    [Fact]
+    public void A_document_of_another_format_keeps_its_last_section_in_Word()
+    {
+        var page = PageSetup.ForRegion("ES") with { Columns = new TextColumns(2, Length.FromPoints(20)), Numbering = new PageNumbering(NumberFormat.LowerRoman, 5) };
+        using var file = new MemoryStream();
+        DocxFile.Save(new Document([Text(Filler)]) { Page = page, Styles = New().Styles, LastSectionStart = SectionStart.OddPage }, file);
+        file.Position = 0;
+        var word = DocxFile.Load(file);
+
+        Assert.Equal(2, word.Page!.Columns!.Count);
+        Assert.Equal(page.Numbering, word.Page.Numbering);
+        Assert.Equal(SectionStart.OddPage, word.LastSectionStart);
+    }
+
     [Fact]
     public async Task Portrait_and_landscape_pages_are_two_sections()
     {

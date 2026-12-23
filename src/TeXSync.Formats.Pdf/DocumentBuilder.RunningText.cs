@@ -7,6 +7,9 @@ namespace TeXSync.Formats.Pdf;
 /// <summary>El encabezado y el pie: lo que se repite en los márgenes de las páginas.</summary>
 internal sealed partial class DocumentBuilder
 {
+    /// <summary>El número de la primera página del PDF, contando hacia atrás desde las que lo llevan; <c>null</c> si ninguna.</summary>
+    private int? _firstNumber;
+
     /// <summary>
     /// El encabezado y el pie de la mayoría de las páginas de una sección, y la suya con el sitio que ocupan. Si la
     /// primera no los lleva, como una portada, se quedan fuera de ella.
@@ -142,6 +145,12 @@ internal sealed partial class DocumentBuilder
 
         var offset = _pages.ToList().IndexOf(page) - number;
         var others = _pages.Select((p, i) => (Rows: isHeader ? p.Header : p.Footer, Number: (i - offset).ToString(CultureInfo.InvariantCulture))).Where(p => p.Rows.Count > 0).ToList();
-        return others.Count(p => p.Rows.Exists(r => r.Words.Any(w => w.Text == p.Number))) > others.Count * 0.6;
+        if (others.Count(p => p.Rows.Exists(r => r.Words.Any(w => w.Text == p.Number))) <= others.Count * 0.6)
+        {
+            return false;
+        }
+
+        _firstNumber = Math.Max(0, -offset);
+        return true;
     }
 }
