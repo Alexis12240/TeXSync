@@ -176,18 +176,18 @@ internal sealed partial class DocxWriter
         return styles.Insert(end, hasTheme ? LinkStyleXml : LinkStyleXml.Replace(" w:themeColor=\"hyperlink\"", string.Empty, StringComparison.Ordinal));
     }
 
-    /// <summary>Verdadero si el vínculo de la cadena es nuevo: no viene del archivo.</summary>
-    private static bool NewLink(Wrapper? wrapper)
+    /// <summary>El vínculo de la cadena si es nuevo, que no viene del archivo; si no, <c>null</c>.</summary>
+    private static Wrapper? NewLink(Wrapper? wrapper)
     {
         for (; wrapper is not null; wrapper = wrapper.Outer)
         {
             if (wrapper.Kind == Wrapper.Link)
             {
-                return wrapper.Origin is null;
+                return wrapper.Origin is null ? wrapper : null;
             }
         }
 
-        return false;
+        return null;
     }
 
     /// <summary>Apertura de un vínculo nuevo; <c>null</c> si no se sabe a dónde lleva.</summary>

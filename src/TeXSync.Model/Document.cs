@@ -239,6 +239,9 @@ public sealed record Wrapper(string Kind, Wrapper? Outer = null) : Node
     /// </summary>
     public string? Target { get; init; }
 
+    /// <summary>Un vínculo que se ve como el texto de al lado, sin color ni subrayado. No forma parte de la huella.</summary>
+    public bool IsPlain { get; init; }
+
     /// <summary>Autor de una inserción o eliminación controlada. No forma parte de la huella.</summary>
     public string? Author { get; init; }
 

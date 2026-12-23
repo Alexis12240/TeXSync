@@ -4,7 +4,8 @@ using TeXSync.Pdfium;
 namespace TeXSync.Formats.Pdf;
 
 /// <summary>Una letra con su vínculo y el color que tiene detrás, si los tiene.</summary>
-internal readonly record struct Letter(PdfGlyph Glyph, string? Link, string? Back = null);
+/// <param name="IsUnderlined">Un vínculo con una raya debajo, como los de Word.</param>
+internal readonly record struct Letter(PdfGlyph Glyph, string? Link, string? Back = null, bool IsUnderlined = false);
 
 /// <summary>Una raya horizontal o vertical.</summary>
 /// <param name="Thickness">El grosor de una línea; 0 en un rectángulo relleno, que es tan grueso como alto.</param>
@@ -122,10 +123,12 @@ internal static class PageReader
         var figures = Figures(file, number, page, objects, glyphs);
         var shapes = objects.Where(o => o.Kind == PdfObjectKind.Path && !figures.Exists(f => f.Box.Touches(o.Box))).ToList();
         var fills = shapes.Where(o => o.Fill is not (null or "FFFFFF") && o.Box is { Width: > 6, Height: > 5 } && Area(o.Box) < area * 0.85).Select(o => (o.Box, Color: o.Fill!)).ToList();
+        var rules = shapes.Where(o => (o.Fill ?? o.Stroke) is not (null or "FFFFFF")).Select(o => new Rule(o.Box, (o.Fill ?? o.Stroke)!, o.Fill is null ? o.LineWidth : 0)).ToList();
         var words = Words(glyphs.Where(g => !figures.Exists(f => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))))
             .Select(g => new Letter(g, links.FirstOrDefault(l => l.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Target,
-                fills.LastOrDefault(f => f.Box.Height < g.Size * 2 && f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Color)));
-        var rules = shapes.Where(o => (o.Fill ?? o.Stroke) is not (null or "FFFFFF")).Select(o => new Rule(o.Box, (o.Fill ?? o.Stroke)!, o.Fill is null ? o.LineWidth : 0)).ToList();
+                fills.LastOrDefault(f => f.Box.Height < g.Size * 2 && f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Color)))
+            // La raya se corta en las letras que bajan, como la «g»: cuenta la palabra entera.
+            .Select(w => w.Letters.Any(l => l.Link is not null && rules.Exists(r => IsUnder(r.Box, l.Glyph))) ? new Word([.. w.Letters.Select(l => l with { IsUnderlined = true })]) : w).ToList();
         var tables = TableFinder.Find(page, rules, fills, words);
         words.RemoveAll(w => tables.Exists(t => t.Box.Contains((w.Left + w.Right) / 2, w.Main.Baseline)));
         var rows = Rows(words);
@@ -134,6 +137,8 @@ internal static class PageReader
                 .. rows.Concat(figures.Select(f => new Row(f.Box, new FigurePiece(f)))).Concat(tables.Select(t => new Row(t.Box, t.Table)))
                     .Concat(TableFinder.Join(rules.Where(r => IsLoose(r.Box))).Where(r => r.Box.Width > 60).Select(r => new Row(r.Box, new RulePiece(r)))).OrderBy(r => r.Top),
             ], IsPicture: false) { Fills = fills };
+
+        static bool IsUnder(PdfBox rule, PdfGlyph glyph) => rule.Height < TableFinder.Thin && rule.Top - glyph.Baseline is > -1 and < 3.5 && (glyph.Left + glyph.Right) / 2 is var middle && rule.Left < middle && middle < rule.Right;
 
         // Una raya suelta: ni de una tabla, ni el borde de un recuadro, ni el subrayado de un renglón.
         bool IsLoose(PdfBox rule) => rule.Height < TableFinder.Thin && rule.Width > 6 && !tables.Exists(t => t.Box.Touches(rule, 2)) && !fills.Exists(f => f.Box.Touches(rule, 1))

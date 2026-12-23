@@ -495,10 +495,14 @@ internal sealed partial class DocumentBuilder
 
                 (_resources, var id) = _resources.Add(new Resource(figure.ContentType, figure.Bytes), figure.ContentType == "image/jpeg" ? "jpg" : "pdf");
                 var fit = Math.Min(1, _textWidth / (figure.Box.Width * _scale)) * _scale;
+
+                // Una fórmula con su número al margen no está centrada: el recorte llega hasta el borde del texto.
+                var (start, end) = ((figure.Box.Left * _scale) - _page.Margins.Left.Points, _page.Margins.Left.Points + _textWidth - (figure.Box.Right * _scale));
+                var isNumbered = isFormula && Math.Abs(end) < 5 && start > 10;
                 Put(new Paragraph(null, [new Image(id, Length.FromPoints(figure.Box.Width * fit), Length.FromPoints(figure.Box.Height * fit))])
                 {
-                    Alignment = ParagraphAlignment.Center,
-                    Format = ParagraphFormat.None with { LineSpacing = 1 }, // El interlineado también estira el renglón de una imagen.
+                    Alignment = isNumbered ? ParagraphAlignment.Right : ParagraphAlignment.Center,
+                    Format = ParagraphFormat.None with { LineSpacing = 1, RightIndent = isNumbered ? Indent(end) : null }, // El interlineado también estira el renglón de una imagen.
                 });
                 break;
             case RulePiece { Rule: var rule }:
@@ -625,6 +629,13 @@ internal sealed partial class DocumentBuilder
             Close();
         }
 
+        if (Numbered(text) is { } equation)
+        {
+            Close();
+            Put(equation);
+            return;
+        }
+
         // Más estrecho que su columna, como una cita o un resumen, lleva sangría a los dos lados.
         var isPlain = !text.IsCentered && !text.IsRight;
         var left = isPlain ? text.Rows.Min(r => r.Left) - text.Left : 0;
@@ -649,6 +660,24 @@ internal sealed partial class DocumentBuilder
             },
         });
         (_open, _openAt) = (text, _blocks.Count - 1);
+    }
+
+    [GeneratedRegex(@"^\([\w.]{1,10}\)$")]
+    private static partial Regex EquationNumber { get; }
+
+    /// <summary>Una ecuación en un renglón con su número pegado al margen, cada uno en su tabulación; <c>null</c> si no lo es.</summary>
+    private Paragraph? Numbered(TextPiece text)
+    {
+        if (text.Rows is not [var row] || text.Edge - row.Right > 2 || row.Left - text.Left < row.Size * 2 || row.Cells(1.5) is not [var equation, [var number]] || !EquationNumber.IsMatch(number.Text))
+        {
+            return null;
+        }
+
+        var middle = ((equation[0].Left + equation[^1].Right) / 2) - text.Left;
+        return new Paragraph(null, [new TextRun("\t"), .. Inlines([new Row(equation)]), new TextRun("\t"), .. Inlines([new Row([number])])])
+        {
+            Format = ParagraphFormat.None with { Tabs = [new TabStop(Math.Round(middle * _scale, 1), TabAlignment.Center), new TabStop(Math.Round((text.Edge - text.Left) * _scale, 1), TabAlignment.Right)] },
+        };
     }
 
     /// <summary>El nivel de un elemento según su sangría; <c>null</c> si su número no sigue a ninguno: entonces es texto.</summary>
@@ -843,13 +872,13 @@ internal sealed partial class DocumentBuilder
         {
             var line = ImmutableArray.CreateBuilder<Inline>();
             var text = new StringBuilder();
-            (RunFormat Format, string? Link) current = default;
+            (RunFormat Format, string? Link, bool IsPlain) current = default;
             Word? previous = null;
             void Flush()
             {
                 if (text.Length > 0)
                 {
-                    line.Add(new TextRun(text.ToString(), current.Format) { Wrapper = current.Link is { } link ? new Wrapper(Wrapper.Link) { Target = link } : null });
+                    line.Add(new TextRun(text.ToString(), current.Format) { Wrapper = current.Link is { } link ? new Wrapper(Wrapper.Link) { Target = link, IsPlain = current.IsPlain } : null });
                     text.Clear();
                 }
             }
@@ -857,12 +886,21 @@ internal sealed partial class DocumentBuilder
             foreach (var word in row.Words)
             {
                 var space = previous is not null;
-                foreach (var letter in word.Letters)
+                foreach (var (at, letter) in word.Letters.Index())
                 {
-                    var next = (FormatOf(letter.Glyph, row, plain) with { Highlight = plain || letter.Back == back ? null : letter.Back }, letter.Link);
+                    // TeX escribe el grado con el círculo pequeño de las matemáticas, subido.
+                    var glyph = letter.Glyph;
+                    if (glyph.Text is "◦" or "∘" && glyph.Size < row.Size * 0.85 && row.Baseline - glyph.Baseline > row.Size * 0.08)
+                    {
+                        var beside = at + 1 < word.Letters.Count ? word.Letters[at + 1].Glyph : at > 0 ? word.Letters[at - 1].Glyph : glyph with { Font = _font };
+                        glyph = glyph with { Text = "°", Size = row.Size, Baseline = row.Baseline, Font = beside.Font };
+                    }
+
+                    var next = (FormatOf(glyph, row, plain) with { Highlight = plain || letter.Back == back ? null : letter.Back }, letter.Link, letter.Link is not null && !letter.IsUnderlined);
                     if (next != current)
                     {
-                        if (space && text.Length > 0 && current.Format.Script == ScriptPosition.Normal && !current.Format.Underline)
+                        // El espacio de una letra de ancho fijo es más ancho: va con la que sigue.
+                        if (space && text.Length > 0 && (current.Format.Font != _monospaced || next.Item1.Font == _monospaced) && current.Format.Script == ScriptPosition.Normal && !current.Format.Underline)
                         {
                             text.Append(' ');
                             space = false;
@@ -872,7 +910,7 @@ internal sealed partial class DocumentBuilder
                         current = next;
                     }
 
-                    text.Append(space ? " " : string.Empty).Append(letter.Glyph.Text);
+                    text.Append(space ? " " : string.Empty).Append(glyph.Text);
                     space = false;
                 }
 

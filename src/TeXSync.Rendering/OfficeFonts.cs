@@ -13,7 +13,7 @@ public static class OfficeFonts
     private static readonly string Folder =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "FontCache", "4", "CloudFonts");
 
-    private static readonly ConcurrentDictionary<string, bool> Loaded = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, Lazy<bool>> Loaded = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Familias que hay en este equipo.</summary>
     public static IEnumerable<string> Families
@@ -31,8 +31,22 @@ public static class OfficeFonts
         }
     }
 
+    /// <summary>
+    /// La primera de esas familias que haya. Toda letra se pide por aquí: Avalonia recuerda la que puso en lugar de una que
+    /// no encontró, y cargarla después ya no la cambia.
+    /// </summary>
+    public static FontFamily Family(params IEnumerable<string> names)
+    {
+        var all = names.ToList();
+        all.ForEach(Load);
+        return new FontFamily(string.Join(", ", all));
+    }
+
     /// <summary>Deja la familia disponible como si estuviera instalada, si Office la tiene y el sistema no.</summary>
-    internal static void Load(string family) => Loaded.GetOrAdd(family, static name =>
+    /// <remarks>Quien la pide mientras otro hilo la carga espera a que esté entera: con solo la negrita leída, el texto mediría otra cosa.</remarks>
+    private static void Load(string family) => _ = Loaded.GetOrAdd(family, static name => new Lazy<bool>(() => Read(name))).Value;
+
+    private static bool Read(string name)
     {
         if (!OperatingSystem.IsWindows() || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Trim('.', ' ').Length == 0
             || FontManager.Current.SystemFonts is not FontCollectionBase fonts
@@ -56,5 +70,5 @@ public static class OfficeFonts
         {
             return false;
         }
-    });
+    }
 }

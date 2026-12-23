@@ -455,7 +455,7 @@ internal sealed partial class MetafilePlayer
 
         // El alto negativo es el de la letra; el positivo, el de la línea.
         var em = font.Height < 0 ? -font.Height : font.Height > 0 ? font.Height / 1.15 : 12;
-        var typeface = new Typeface(font.Family, font.Italic ? FontStyle.Italic : FontStyle.Normal, font.Bold ? FontWeight.Bold : FontWeight.Normal);
+        var typeface = new Typeface(OfficeFonts.Family(font.Family), font.Italic ? FontStyle.Italic : FontStyle.Normal, font.Bold ? FontWeight.Bold : FontWeight.Normal);
         FormattedText Layout(string part)
         {
             var formatted = new FormattedText(part, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, em, new SolidColorBrush(_state.TextColor));

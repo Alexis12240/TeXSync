@@ -252,7 +252,7 @@ internal sealed partial class ParagraphReader(double pitch, Func<PdfBox, byte[]?
 
         return rows;
 
-        static bool HasWords(Row row) => row.Block is not null || row.Words.Any(w => w.Letters.Count(l => char.IsLetter(l.Glyph.Text[0])) > 3 && !MathFont.IsMatch(w.Main.Font.Name));
+        static bool HasWords(Row row) => row.Block is not null || row.Words.Any(w => w.Letters.Count(l => char.IsLetter(l.Glyph.Text[0]) && !MathFont.IsMatch(l.Glyph.Font.Name)) > 3);
         static bool IsPart(Row row, Row other) => !HasWords(row) && Marker.Of(row) is null && Math.Abs(row.Baseline - other.Baseline) < Math.Max(row.Size, other.Size) * 1.9;
         static bool IsFormula(Row row)
         {

@@ -471,7 +471,7 @@ public static partial class Editing
             {
                 if (wrapper is { Kind: Wrapper.Link, Target: { } target } && (whole || !target.StartsWith('#')))
                 {
-                    return new Wrapper(Wrapper.Link) { Target = target };
+                    return new Wrapper(Wrapper.Link) { Target = target, IsPlain = wrapper.IsPlain };
                 }
             }
 

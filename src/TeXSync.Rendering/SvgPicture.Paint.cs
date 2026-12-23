@@ -706,6 +706,6 @@ internal sealed partial class SvgPicture
         });
         var names = string.Join(", ", families);
         return new FormattedText(piece.Text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            new Typeface(names.Length == 0 ? FontFamily.Default : new FontFamily(names), style.Slant, style.Weight), Math.Clamp(style.FontSize, 0.01, 10_000), Brushes.Black);
+            new Typeface(names.Length == 0 ? FontFamily.Default : OfficeFonts.Family(names.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)), style.Slant, style.Weight), Math.Clamp(style.FontSize, 0.01, 10_000), Brushes.Black);
     }
 }

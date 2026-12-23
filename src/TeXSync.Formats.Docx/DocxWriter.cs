@@ -732,7 +732,7 @@ internal sealed partial class DocxWriter
         // El texto de un vínculo nuevo lleva el estilo de carácter Hyperlink, como el que crea Word. El de un vínculo
         // quitado lo pierde.
         var linked = run.Wrapper?.Is(Wrapper.Link) ?? false;
-        var styled = linked && NewLink(run.Wrapper);
+        var styled = linked && NewLink(run.Wrapper) is { IsPlain: false };
         _shared.LinkStyleUsed |= styled;
         if (fragment?.Properties is { } properties)
         {

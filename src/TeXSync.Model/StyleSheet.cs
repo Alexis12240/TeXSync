@@ -232,6 +232,9 @@ public sealed record StyleSheet(
     /// </summary>
     public bool SplitsRowsAnywhere { get; init; }
 
+    /// <summary>Los vínculos del archivo solo se ven como tales si su texto lleva un estilo de carácter, como en Word.</summary>
+    public bool StylesLinks { get; init; }
+
     /// <summary>Con qué fuente se ve el texto de una que no está en el equipo, según el documento.</summary>
     public ImmutableDictionary<string, string> FontSubstitutes { get; init; } = ImmutableDictionary<string, string>.Empty;
 

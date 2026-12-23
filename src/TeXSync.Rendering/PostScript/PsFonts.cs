@@ -154,7 +154,7 @@ internal static class PsFonts
             || lower.StartsWith("cmb", StringComparison.Ordinal);
         var italic = lower.Contains("italic", StringComparison.Ordinal) || lower.Contains("oblique", StringComparison.Ordinal) || lower.StartsWith("cmti", StringComparison.Ordinal)
             || lower.StartsWith("cmmi", StringComparison.Ordinal);
-        return new Typeface(new FontFamily(family), italic ? FontStyle.Italic : FontStyle.Normal, bold ? FontWeight.Bold : FontWeight.Normal);
+        return new Typeface(OfficeFonts.Family(family), italic ? FontStyle.Italic : FontStyle.Normal, bold ? FontWeight.Bold : FontWeight.Normal);
     }
 
     public static bool IsSymbol(string name) => name.Contains("Symbol", StringComparison.OrdinalIgnoreCase);

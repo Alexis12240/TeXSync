@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Media;
 using TeXSync.Model;
+using TeXSync.Rendering;
 
 namespace TeXSync.App;
 
@@ -143,7 +144,7 @@ public sealed partial class FontDialog : Window
             var sample = Chosen(FontName.Text) ?? font;
             var preview = sample.Length > 24 ? sample[..24] : sample;
             Preview.Text = allCaps || smallCaps ? preview.ToUpperInvariant() : preview;
-            Preview.FontFamily = new FontFamily(sample);
+            Preview.FontFamily = OfficeFonts.Family(sample);
             Preview.FontWeight = StyleBox.SelectedIndex >= 2 ? FontWeight.Bold : FontWeight.Normal;
             Preview.FontStyle = StyleBox.SelectedIndex % 2 == 1 ? Avalonia.Media.FontStyle.Italic : Avalonia.Media.FontStyle.Normal;
             Preview.FontSize = Math.Clamp((double)(SizeBox.Value ?? 11), 6, 36) * (script == ScriptPosition.Normal ? 1 : 0.66) * 96 / 72;

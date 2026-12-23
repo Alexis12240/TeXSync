@@ -1440,7 +1440,7 @@ internal sealed class PageLayout
                 case TextRun run:
                     var linkStart = text.Length;
                     text.Append(FieldText(run, i > 0 ? paragraph.Inlines[i - 1] : null) ?? run.Text, _placed ? run.Format : _document.Styles.Shown(run.Format, style),
-                        KindOf(run.Wrapper) is var kind && contents && kind == "hyperlink" ? null : kind); // Un índice no se ve como un enlace.
+                        KindOf(run.Wrapper) is var kind && kind == "hyperlink" && (contents || IsPlainLink(run)) ? null : kind); // Un índice no se ve como un enlace.
                     if (LinkTarget(run.Wrapper) is { Length: > 0 } target)
                     {
                         text.AddLink(linkStart, target);
@@ -1628,6 +1628,18 @@ internal sealed class PageLayout
         }
 
         return null;
+    }
+
+    /// <summary>El vínculo no se distingue del texto: lo dice él o, en un archivo de Word, la falta de un estilo de carácter.</summary>
+    private bool IsPlainLink(TextRun run)
+    {
+        var link = run.Wrapper;
+        while (link is not null && link.Kind != Wrapper.Link)
+        {
+            link = link.Outer;
+        }
+
+        return link is not null && (link.IsPlain || (_document.Styles.StylesLinks && link.Origin is not null && run.Format.Style is null));
     }
 
     private void AppendShape(TextBuilder text, Shape shape, int inline, int length) =>
@@ -2202,9 +2214,8 @@ internal sealed class PageLayout
     /// <summary>La fuente o, si el equipo no la tiene, otra que mida lo mismo.</summary>
     private static FontFamily Family(string? font, ImmutableDictionary<string, string>? substitutes = null)
     {
-        OfficeFonts.Load(font ?? Fonts.Default);
         var names = Fonts.WithSubstitutes(font ?? Fonts.Default);
-        return new(string.Join(", ", font is not null && substitutes?.GetValueOrDefault(font) is { } other ? names.Concat(Fonts.WithSubstitutes(other)) : names));
+        return OfficeFonts.Family(font is not null && substitutes?.GetValueOrDefault(font) is { } other ? names.Concat(Fonts.WithSubstitutes(other)) : names);
     }
 
     private double SpaceBefore(ImmutableArray<Block> blocks, int index) => index == 0 && (_placed || _document.Styles.Resolve((Paragraph)blocks[0], _cell?.Part).SpaceBefore == ParagraphFormat.WebSpace) ? 0 // PowerPoint no lo pone en el primer párrafo de un cuadro.

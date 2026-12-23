@@ -150,6 +150,7 @@ internal sealed class DocxReader
                 TablesHangOutside = !settings.Modern,
                 OnlyStretchesSpaces = !settings.Modern,
                 SplitsRowsAnywhere = !settings.Modern,
+                StylesLinks = true,
                 KernsOnRequest = true,
                 KeepsBrokenLines = settings.KeepsBrokenLines,
                 FontSubstitutes = StyleReader.FontSubstitutes(zip, index),

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text;
+using Avalonia.Threading;
 using TeXSync.Formats.Docx;
 using TeXSync.Formats.Latex;
 using TeXSync.Formats.Pdf;
@@ -260,6 +261,76 @@ public sealed class PdfImportTests
         Assert.Equal(DocumentKind.Presentation, read.Kind);
         Assert.Equal(["Resultados", "Final"], read.Blocks.OfType<Paragraph>().Where(p => p.StyleId == Slides.TitleStyle).Select(p => p.PlainText));
         Assert.Contains("\\begin{frame}", LatexFile.Export(read).Tex, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_degree_sign_of_TeX_is_a_letter_and_not_a_raised_circle()
+    {
+        var circle = new RunFormat(Font: "Cambria Math", Script: ScriptPosition.Superscript);
+        var read = await RoundTrip(new Paragraph(null, [new TextRun("Agua a 25 "), new TextRun("∘", circle), new TextRun("C y nada más.")]));
+
+        var run = Assert.IsType<TextRun>(Assert.Single(Assert.IsType<Paragraph>(Assert.Single(read.Blocks)).Inlines));
+        Assert.Equal("Agua a 25 °C y nada más.", run.Text);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_link_without_a_line_below_looks_like_the_text(bool isPlain)
+    {
+        var link = new Wrapper(Wrapper.Link) { Target = "https://example.org/a", IsPlain = isPlain };
+        var written = New(new Paragraph(null, [new TextRun("Ver el "), new TextRun("archivo original") { Wrapper = link }, new TextRun(" en la red.")]));
+        var read = PdfImport.Load(await Dispatcher.UIThread.InvokeAsync(() => Export(written)));
+
+        var run = Assert.Single(((Paragraph)Assert.Single(read.Blocks)).Inlines.OfType<TextRun>(), r => r.Wrapper is not null);
+        Assert.Equal("https://example.org/a", run.Wrapper!.Target);
+        Assert.True(isPlain == run.Wrapper.IsPlain, "leído " + run);
+        using var word = new MemoryStream();
+        DocxFile.Save(read, word);
+        word.Position = 0;
+        var saved = Assert.Single(((Paragraph)DocxFile.Load(word).Blocks[0]).Inlines.OfType<TextRun>(), r => r.Wrapper is not null);
+        Assert.True(isPlain == saved.Format.Style is null, "guardado " + saved);
+    }
+
+    [Fact]
+    public async Task A_numbered_equation_stays_in_the_middle_with_its_number_at_the_margin()
+    {
+        var page = PageSetup.ForRegion("ES");
+        var width = (page.Width - page.Margins.Left - page.Margins.Right).Points;
+        var read = await RoundTrip(Text(Filler), new Paragraph(null, [new TextRun("\tCátodo: a + b = c\t(III.1)")])
+        {
+            Format = ParagraphFormat.None with { Tabs = [new TabStop(width / 2, TabAlignment.Center), new TabStop(width, TabAlignment.Right)] },
+        }, Text(Filler));
+
+        var equation = Assert.IsType<Paragraph>(read.Blocks[1]);
+        Assert.Equal("\tCátodo: a + b = c\t(III.1)", equation.PlainText);
+        Assert.Equal([TabAlignment.Center, TabAlignment.Right], equation.Format.Tabs.Select(t => t.Alignment));
+        Assert.Equal(width / 2, equation.Format.Tabs[0].Position, 1.5);
+        Assert.Equal(width, equation.Format.Tabs[1].Position, 1.5);
+    }
+
+    [Fact]
+    public void A_formula_with_accented_letters_is_cut_whole()
+    {
+        // El punto de «V̇» viene en la letra del texto y no en la de las fórmulas.
+        var roman = new PdfFont("LMRoman10-Regular", false, false, false, true);
+        var math = new PdfFont("LMMathItalic10-Regular", false, true, false, true);
+        static Word Of(string text, double left, double baseline, double size, params PdfFont[] fonts) =>
+            new([.. text.Select((c, i) => new Letter(new PdfGlyph(c.ToString(), left + (i * 5), left + (i * 5) + 5, baseline, size, fonts[Math.Min(i, fonts.Length - 1)], "000000"), null))]);
+        var rows = PageReader.Rows(
+        [
+            Of("caudal", 62, 250, 11, roman), Of("húmedo:", 100, 250, 11, roman),
+            Of("Pabs", 291, 285.8, 11, math), Of("Tref", 373, 285.8, 11, math),
+            Of("˙Vrefseco", 215, 293.2, 11, roman, math), Of("=", 262, 293.2, 11, roman), Of("(8)", 520, 293.2, 11, roman),
+            Of("Pref", 320, 300.7, 11, math), Of("Tmed", 372, 300.7, 11, math),
+            Of("Se", 62, 323.8, 11, roman), Of("presupone", 80, 323.8, 11, roman),
+        ]);
+        PdfBox? box = null;
+        var pieces = new ParagraphReader(1.2, b => (box = b) is null ? null : [1]).Read(new Column(rows, 62, 550));
+
+        Assert.IsType<FigurePiece>(pieces[1]);
+        Assert.Equal(3, pieces.Count);
+        Assert.True(box is { Left: < 216, Right: > 534, Top: < 278, Bottom: > 301 });
     }
 
     [Fact]
