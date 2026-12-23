@@ -249,6 +249,9 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
     /// </summary>
     public double TextScale { get; init; } = 1;
 
+    /// <summary>Lo que ese mismo ajuste quita al interlineado: 0,2 deja uno sencillo en 0,8.</summary>
+    public double LineReduction { get; init; }
+
     /// <summary>Giro del texto dentro de la forma, en grados en el sentido del reloj: 90 y 270 si va en vertical.</summary>
     public double TextAngle { get; init; }
 

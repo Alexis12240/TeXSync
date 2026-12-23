@@ -140,7 +140,7 @@ public sealed class ParagraphFormatTests
     }
 
     [Fact]
-    public void Multiple_spacing_scales_the_natural_height_and_puts_the_extra_above()
+    public void Multiple_spacing_scales_the_natural_height_and_puts_the_extra_below()
     {
         Paragraph P(ParagraphFormat format) => new(null, [new TextRun("Línea")]) { Format = format };
         var single = PageLayout.Paginate(new Document([P(ParagraphFormat.None), P(ParagraphFormat.None)]))[0].Items.OfType<TextPrimitive>().ToList();
@@ -149,7 +149,7 @@ public sealed class ParagraphFormatTests
         var natural = single[1].Origin.Y - single[0].Origin.Y;
         Assert.Equal(natural, single[0].Line.Height, 1);
         Assert.Equal(2 * natural, doubled[1].Origin.Y - doubled[0].Origin.Y, 1);
-        Assert.Equal(single[0].Origin.Y + natural, doubled[0].Origin.Y, 1); // El espacio de más va encima.
+        Assert.Equal(single[0].Origin.Y, doubled[0].Origin.Y, 1); // El espacio de más va debajo, como en Word.
     }
 
     [Fact]

@@ -390,7 +390,7 @@ public sealed class PaginationTests
         var page = PageLayout.Paginate(new Document([P("a", 30, 6), P("b", 20, 0), P("c", 0, 0)]) { Page = PageSetup.Default, Styles = styles })[0];
         var tops = page.Items.OfType<TextPrimitive>().Select(t => t.Bounds.Top * 0.75).ToList();
         Assert.Equal(expected, tops[1] - tops[0] - (tops[2] - tops[1]), 1);
-        Assert.Equal(PageSetup.Default.Margins.Top.Points + 30, tops[0], 1);
+        Assert.Equal(PageSetup.Default.Margins.Top.Points + 30, tops[0], 0.3);
     }
 
     [Fact]

@@ -81,7 +81,7 @@ public sealed partial class MainWindow : Window
         AlignRightButton.Click += (_, _) => Act(() => Pages.SetAlignment(ParagraphAlignment.Right));
         JustifyButton.Click += (_, _) => Act(() => Pages.SetAlignment(ParagraphAlignment.Justify));
 
-        FontBox.ItemsSource = FontManager.Current.SystemFonts.Select(f => f.Name).Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+        FontBox.ItemsSource = FontManager.Current.SystemFonts.Select(f => f.Name).Concat(OfficeFonts.Families).Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList();
         SizeBox.ItemsSource = Sizes.Select(Points).ToList();
 
         // Al escribir con la lista abierta se busca en ella: se aplica al cerrarla (Intro o clic), no con cada letra.

@@ -681,7 +681,9 @@ internal sealed partial class SlideWriter
 
     /// <summary>El ajuste que reduce el texto para que quepa en su forma, si lo tiene.</summary>
     private static string Fit(Shape shape) =>
-        shape.TextScale < 1 ? string.Create(CultureInfo.InvariantCulture, $"<a:normAutofit fontScale=\"{Math.Round(shape.TextScale * 100_000)}\"/>") : string.Empty;
+        shape is { TextScale: < 1 } or { LineReduction: > 0 }
+            ? string.Create(CultureInfo.InvariantCulture, $"<a:normAutofit fontScale=\"{Math.Round(shape.TextScale * 100_000)}\"{(shape.LineReduction > 0 ? $" lnSpcReduction=\"{Math.Round(shape.LineReduction * 100_000)}\"" : string.Empty)}/>")
+            : string.Empty;
 
     private string NewBody(Shape shape, TextLevel[] levels, string? settings)
     {

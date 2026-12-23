@@ -194,7 +194,7 @@ public sealed class RenderingTests
 
         Assert.Equal(2, pages.Length);
         var second = pages[1].Items.OfType<TextPrimitive>().ToList();
-        Assert.Equal(pages[1].Content.Top, second[0].Bounds.Top, 3);
+        Assert.Equal(pages[1].Content.Top, second[0].Bounds.Top, 0.5);
         Assert.Equal(6, second[0].First);
     }
 

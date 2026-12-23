@@ -47,6 +47,11 @@ internal static partial class StyleReader
             styles.DocDefaults?.ParagraphPropertiesDefault?.ParagraphPropertiesBaseStyle,
             styles.DocDefaults?.RunPropertiesDefault?.RunPropertiesBaseStyle,
             theme);
+        if (styles.DocDefaults is null)
+        {
+            // Sin valores por defecto, Word pone los de un documento nuevo: el mismo que deja este hueco se ve igual que allí.
+            defaults = defaults with { Font = "Aptos", Size = 12, After = 8, Line = 278 };
+        }
 
         var paragraphs = ImmutableDictionary.CreateBuilder<string, ParagraphStyle>(StringComparer.Ordinal);
         var tables = ImmutableDictionary.CreateBuilder<string, BorderSet>(StringComparer.Ordinal);

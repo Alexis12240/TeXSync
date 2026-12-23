@@ -424,6 +424,7 @@ internal sealed partial class PptxReader
             TextColor = null, // Ya está en sus estilos.
             Blocks = body is null ? [] : ReadBody(body, levels, role, context),
             TextScale = (Measures.Integer((string?)settings?.Element(A + "normAutofit")?.Attribute("fontScale")) ?? 100_000) / 100_000.0,
+            LineReduction = (Measures.Integer((string?)settings?.Element(A + "normAutofit")?.Attribute("lnSpcReduction")) ?? 0) / 100_000.0,
             NoWrap = (string?)settings?.Attribute("wrap") == "none",
             TextAngle = ((string?)settings?.Attribute("vert") switch { "vert" or "eaVert" => 90, "vert270" => 270, _ => 0 })
                 + ((Measures.Integer((string?)settings?.Attribute("rot")) ?? 0) / 60_000.0),

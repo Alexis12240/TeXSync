@@ -63,7 +63,8 @@ public sealed class ShapeTests
     [Fact]
     public void Floating_shapes_are_drawn_in_place_above_the_text_and_push_it_aside()
     {
-        var page = PageLayout.Paginate(Packages.Load(Package))[0];
+        var document = Packages.Load(Package);
+        var page = PageLayout.Paginate(document)[0];
         var shapes = page.Items.OfType<ShapePrimitive>().ToList();
 
         Assert.Equal(5, shapes.Count);
@@ -76,9 +77,11 @@ public sealed class ShapeTests
         var first = page.Items.OfType<TextPrimitive>().First();
         Assert.True(first.Origin.X >= box.Box.Right, $"{first.Origin.X} >= {box.Box.Right}");
 
-        // La elipse lleva su texto en medio.
+        // La elipse lleva su texto en medio, con el espacio que deja debajo: el del párrafo y el de su interlineado.
         var label = shapes[1].Items.OfType<TextPrimitive>().Single();
-        Assert.Equal(shapes[1].Box.Center.Y, label.Origin.Y + (label.Line.Height / 2), 1);
+        var style = document.Styles.DefaultParagraph;
+        var below = (label.Line.Height * (style.LineSpacing - 1)) + (style.SpaceAfter * 96 / 72);
+        Assert.Equal(shapes[1].Box.Center.Y, label.Origin.Y + ((label.Line.Height + below) / 2), 1.0);
     }
 
     [Fact]
@@ -303,7 +306,8 @@ public sealed class ShapeTests
         Assert.Equal(2, group.Children.Length);
         Assert.True(editor.CanUngroup);
         var box = editor.SelectedImageBox(0)!.Value;
-        Assert.Equal(arrow.Box.Union(connector.Box), box);
+        var union = arrow.Box.Union(connector.Box);
+        Assert.Equal(new[] { union.X, union.Y, union.Right, union.Bottom }.Select(v => Math.Round(v, 6)), new[] { box.X, box.Y, box.Right, box.Bottom }.Select(v => Math.Round(v, 6)));
         Assert.Equal(4, Read(editor.Document).Count);
 
         // El grupo se mueve entero: su posición (medida desde el párrafo) baja media pulgada.

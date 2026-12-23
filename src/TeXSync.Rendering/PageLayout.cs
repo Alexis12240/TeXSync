@@ -218,17 +218,21 @@ internal sealed class PageLayout
     /// <summary>El documento es una presentación con objetos en posición fija.</summary>
     private readonly bool _placed;
 
-    /// <summary>Color y escala del texto de la forma que se maqueta: los da la forma y no el estilo del párrafo.</summary>
-    private (string? Color, double Scale) _context = (null, 1);
+    /// <summary>Color, escala y recorte del interlineado del texto de la forma que se maqueta: los da la forma y no el estilo del párrafo.</summary>
+    private (string? Color, double Scale, double Tighter) _context = (null, 1, 0);
+
+    /// <summary>Tamaño de una letra reducida para que quepa en su forma: PowerPoint lo redondea a puntos enteros.</summary>
+    private static double Scaled(double points, double scale) => scale == 1 ? points : Math.Max(Math.Round(points * scale, MidpointRounding.AwayFromZero), 1);
 
     /// <summary>Estilo del párrafo con el color y la escala de su forma.</summary>
     private ParagraphStyle StyleOf(Paragraph paragraph)
     {
         var style = _document.Styles.Resolve(paragraph);
-        return _context == (null, 1) ? style : style with
+        return _context == (null, 1, 0) ? style : style with
         {
             Color = _context.Color ?? style.Color,
-            FontSize = style.FontSize * _context.Scale,
+            FontSize = Scaled(style.FontSize, _context.Scale),
+            LineSpacing = Math.Max(style.LineSpacing - _context.Tighter, 0.1),
             SpaceBefore = style.SpaceBefore * _context.Scale,
             SpaceAfter = style.SpaceAfter * _context.Scale,
         };
@@ -1287,9 +1291,9 @@ internal sealed class PageLayout
     {
         // Los encabezados y pies se maquetan por página: sus campos cambian de una a otra.
         var labels = LabelsOf(block);
-        if (_context != (null, 1))
+        if (_context != (null, 1, 0))
         {
-            labels += string.Create(System.Globalization.CultureInfo.InvariantCulture, $"\u0004{_context.Color}\u0004{_context.Scale}");
+            labels += string.Create(System.Globalization.CultureInfo.InvariantCulture, $"\u0004{_context.Color}\u0004{_context.Scale}\u0004{_context.Tighter}");
         }
 
         if (_fields is null && _cache.Find(block, width, _document, labels) is { } cached)
@@ -1344,7 +1348,7 @@ internal sealed class PageLayout
         if (_labels.TryGetValue(paragraph, out var label))
         {
             // En una diapositiva el número va al tamaño de la primera letra; en Word, al de la marca de párrafo.
-            text.SetLabel(label.Text, label.Level, _placed ? paragraph.Inlines.OfType<TextRun>().FirstOrDefault()?.Format.Size * _context.Scale : null, _placed);
+            text.SetLabel(label.Text, label.Level, _placed && paragraph.Inlines.OfType<TextRun>().FirstOrDefault()?.Format.Size is { } own ? Scaled(own, _context.Scale) : null, _placed);
         }
 
         if (_openings.TryGetValue(paragraph, out var opening))
@@ -1577,7 +1581,7 @@ internal sealed class PageLayout
             var padding = new Thickness(Units.Dip(shape.PaddingLeft) + ix, Units.Dip(shape.PaddingTop) + iy, Units.Dip(shape.PaddingRight) + ix, Units.Dip(shape.PaddingBottom) + iy);
             var blocks = shape.Blocks;
             var outer = _context;
-            _context = (shape.TextColor, shape.TextScale);
+            _context = (shape.TextColor, shape.TextScale, shape.LineReduction);
             // El texto girado se maqueta en su propia caja, derecha y centrada en la de la forma, y luego se gira.
             var turn = ((shape.TextAngle % 360) + 360) % 360;
             var area = frame;
@@ -1978,10 +1982,14 @@ internal sealed class PageLayout
     }
 
     /// <summary>La fuente o, si el equipo no la tiene, otra que mida lo mismo.</summary>
-    private static FontFamily Family(string? font) => new(string.Join(", ", Fonts.WithSubstitutes(font ?? Fonts.Default)));
+    private static FontFamily Family(string? font)
+    {
+        OfficeFonts.Load(font ?? Fonts.Default);
+        return new(string.Join(", ", Fonts.WithSubstitutes(font ?? Fonts.Default)));
+    }
 
-    private double SpaceBefore(ImmutableArray<Block> blocks, int index) =>
-        Units.FromPoints(_document.Styles.SpaceAbove(index > 0 ? blocks[index - 1] as Paragraph : null, (Paragraph)blocks[index]));
+    private double SpaceBefore(ImmutableArray<Block> blocks, int index) => _placed && index == 0 ? 0 // PowerPoint no lo pone en el primer párrafo de un cuadro.
+        : _context.Scale * Units.FromPoints(_document.Styles.SpaceAbove(index > 0 ? blocks[index - 1] as Paragraph : null, (Paragraph)blocks[index]));
 
     /// <summary>
     /// Maqueta los bloques de una celda en un solo bloque, con rutas <c>[fila, celda, bloque, ...]</c>; las
@@ -2317,7 +2325,7 @@ internal sealed class PageLayout
                 _ => (format.Gradient is { } end ? Gradient(format.Color, end) : Units.Brush(format.Color) ?? _foreground, Decorations(format)),
             };
             var family = format.Font is { } font ? Family(font) : _family;
-            var size = format.Size is { } points ? Units.FromPoints(points * Scale) : _size;
+            var size = format.Size is { } points ? Units.FromPoints(Scaled(points, Scale)) : _size;
 
             // Subíndice y superíndice: a unos dos tercios del tamaño, como en Word, y desplazados de la línea base.
             var (scale, baseline) = format.Script switch
@@ -2467,7 +2475,7 @@ internal sealed class PageLayout
                 hyphenated = hyphen is null ? 0 : hyphenated + 1;
                 AddLine(chunks, line, offset, left, objects, first ? left - advance : null, length, hyphen);
                 offset += length;
-                estimate = Spread(line.Height).Height;
+                estimate = Spread(Natural(line).Height).Height;
                 first = false;
                 if (lines.Count == 1 || line.Length == 0 || offset >= text.Length)
                 {
@@ -2531,8 +2539,10 @@ internal sealed class PageLayout
                 items.Add(new LabelPrimitive(new Rect(LabelLeft(at), line.Baseline - layout.Baseline, layout.WidthIncludingTrailingWhitespace, layout.Height), layout));
             }
 
-            var (height, top) = Spread(line.Height);
-            chunks.Add(new Chunk(height, top > 0 ? [.. items.Select(i => i.Offset(new Vector(0, top)))] : items.ToImmutable(), [], BreakAfter: breakAfter) { ColumnBreakAfter = columnAfter });
+            var (natural, lead) = Natural(line);
+            var (height, top) = Spread(natural);
+            top += lead;
+            chunks.Add(new Chunk(height, top != 0 ? [.. items.Select(i => i.Offset(new Vector(0, top)))] : items.ToImmutable(), [], BreakAfter: breakAfter) { ColumnBreakAfter = columnAfter });
         }
 
         /// <summary>
@@ -2711,8 +2721,9 @@ internal sealed class PageLayout
         {
             var defaults = new GenericTextRunProperties(Typeface(_family, style.Bold, style.Italic), _size, null, _foreground);
 
-            // En PowerPoint el alto de una línea lo dan sus letras: el tamaño del estilo no la agranda.
-            var smallest = FitsText && _spans.Count > 0 ? Math.Min(_size, _spans.Min(s => s.Value.FontRenderingEmSize)) : _size;
+            // El alto de una línea lo dan sus letras: ni el tamaño ni la fuente del estilo la agrandan. Sí la de una que solo
+            // tiene una imagen y la vacía que deja un salto al final.
+            var smallest = _spans.Count > 0 && (FitsText || _objects.Count == 0) && !text.EndsWith('\n') ? 0.1 : _size;
             var paragraph = new GenericTextParagraphProperties(
                 FlowDirection.LeftToRight,
                 alignment switch
@@ -2817,8 +2828,8 @@ internal sealed class PageLayout
 
         /// <summary>
         /// Alto de una línea según el interlineado y cuánto baja el texto dentro de ella. El múltiple multiplica el
-        /// alto natural de la línea (el de su letra más alta) y "Como mínimo" solo agranda las más bajas; en los
-        /// dos, el espacio de más queda encima del texto, como en Word.
+        /// alto natural de la línea (el de su letra más alta) y deja el espacio de más debajo del texto; "Como mínimo"
+        /// solo agranda las más bajas y lo deja encima, como en Word. En PowerPoint, lo que falta o sobra va encima.
         /// </summary>
         private (double Height, double Top) Spread(double natural)
         {
@@ -2827,11 +2838,50 @@ internal sealed class PageLayout
                 return (natural, 0);
             }
 
-            var height = style.MinimumLineHeight is { } minimum
-                ? Math.Max(natural, Units.FromPoints(minimum))
-                : natural * Math.Max(style.LineSpacing, 0.06);
-            return (height, Math.Max(height - natural, 0));
+            if (style.MinimumLineHeight is { } minimum)
+            {
+                var least = Math.Max(natural, Units.FromPoints(minimum));
+                return (least, least - natural);
+            }
+
+            var height = natural * Math.Max(style.LineSpacing, 0.06);
+            return (height, FitsText || height < natural ? height - natural : 0);
         }
+
+        /// <summary>
+        /// Alto de una línea sencilla y cuánto baja (o sube) su línea base para quedar donde la pone Word: toda la
+        /// interlínea de la letra va encima, no repartida arriba y abajo. En PowerPoint una línea mide 1,2 veces su
+        /// letra, sea cual sea la fuente, y la línea base la parte como la ascendente y la descendente.
+        /// </summary>
+        private (double Height, double Lead) Natural(TextLine line)
+        {
+            if (style.ExactLineHeight is not null)
+            {
+                return (line.Height, 0);
+            }
+
+            var (ascent, tallest) = (0.0, 0.0);
+            foreach (var run in line.TextRuns)
+            {
+                switch (run)
+                {
+                    case ShapedTextRun { Properties.BaselineAlignment: BaselineAlignment.Baseline } shaped:
+                        var (above, share) = FontAscent.Of(shaped.ShapedBuffer.GlyphTypeface);
+                        var size = shaped.ShapedBuffer.FontRenderingEmSize;
+                        ascent = Math.Max(ascent, (FitsText ? share * SlideLine : above) * size);
+                        tallest = Math.Max(tallest, size);
+                        break;
+                    case ObjectRun { Size.Height: > 0 } item when item.Baseline > ascent:
+                        ascent = item.Baseline;
+                        break;
+                }
+            }
+
+            return ascent == 0 ? (line.Height, 0) : (FitsText && tallest > 0 ? tallest * SlideLine : line.Height, ascent - line.Baseline);
+        }
+
+        /// <summary>Alto de una línea sencilla de PowerPoint respecto al tamaño de su letra.</summary>
+        private const double SlideLine = 1.2;
     }
 }
 
