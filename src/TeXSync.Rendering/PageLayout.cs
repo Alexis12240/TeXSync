@@ -654,7 +654,7 @@ internal sealed class PageLayout
                 }
 
                 // Un grupo que debe ir junto empieza página nueva si no cabe en esta; si no cabe ni en una entera, se parte.
-                var need = chunk.Height;
+                var need = chunk.Height - chunk.Hang;
                 if (!kept && chunk.KeepWithNext && Kept(index, spaced, c, content.Width) is var group && group <= sheet.Content.Height)
                 {
                     need = group;
@@ -663,13 +663,13 @@ internal sealed class PageLayout
                 // Las notas a las que llama van en la misma página y le quitan sitio.
                 var called = _notes.Count > 0 ? NotesOf(chunk, content.Width, endnotes) : [];
                 var total = called.Count > 0 ? NotesHeight([.. notes, .. called]) : reserved;
-                if (chunk.Split is { } split && need == chunk.Height && !breakPending && !columnPending
+                if (chunk.Split is { } split && need == chunk.Height - chunk.Hang && !breakPending && !columnPending
                     && y + need > sheet.Content.Bottom - Math.Max(total, reserved) + 0.01 && split(sheet.Content.Bottom - Math.Max(total, reserved) - y) is var (start, rest))
                 {
                     // La fila empieza aquí y sigue en la página siguiente.
                     spaced[c] = chunk = start with { Repeat = chunk.Repeat };
                     spaced.Insert(c + 1, rest with { Repeat = chunk.Repeat, KeepWithNext = false });
-                    need = chunk.Height;
+                    need = chunk.Height - chunk.Hang;
                     called = _notes.Count > 0 ? NotesOf(chunk, content.Width, endnotes) : [];
                     total = called.Count > 0 ? NotesHeight([.. notes, .. called]) : reserved;
                 }
@@ -1013,7 +1013,7 @@ internal sealed class PageLayout
                 gaps = 0;
                 if (!chunk.KeepWithNext)
                 {
-                    return height;
+                    return height - chunk.Hang;
                 }
             }
 
@@ -1291,6 +1291,11 @@ internal sealed class PageLayout
         /// <summary>La línea termina en un salto de columna: lo que sigue va en la columna siguiente.</summary>
         public bool ColumnBreakAfter { get; init; }
 
+        /// <summary>
+        /// Lo que el interlineado múltiple deja vacío debajo del texto. Al final de la página puede salirse del margen, como en Word.
+        /// </summary>
+        public double Hang { get; init; }
+
         /// <summary>Nota cuyo texto es este trozo, para editarla en la página.</summary>
         public Note? Note { get; init; }
 
@@ -1369,6 +1374,9 @@ internal sealed class PageLayout
             Band = band is null ? null : height => band(chunks.Skip(first).Sum(c => c.Height), height),
             Scale = _context.Scale,
             FitsText = _placed,
+            KeepsSlashes = !_placed,
+            KernFrom = _placed || !_document.Styles.KernsOnRequest ? 0 : style.KernFrom ?? double.PositiveInfinity,
+            Shrinks = !_placed && alignment == ParagraphAlignment.Justify && !_document.Styles.OnlyStretchesSpaces,
             Hyphenation = _document.Hyphenation.Automatic && !style.SuppressHyphenation ? _document.Hyphenation : null,
         };
         if (_labels.TryGetValue(paragraph, out var label))
@@ -1799,7 +1807,11 @@ internal sealed class PageLayout
     /// </summary>
     private void LayoutTable(Table table, double width, List<Chunk> chunks)
     {
-        var columns = Columns(table, width);
+        var look = _document.Styles.StyleOf(table);
+        var margins = table.Margins.Or(look?.Margins ?? default);
+        var hangs = _document.Styles.TablesHangOutside && !_placed && table.Alignment == ParagraphAlignment.Left && table.Rows is [{ Cells: [_, ..] }, ..];
+        var beyond = hangs ? PaddingOf(table.Rows[0].Cells[0], margins) : default;
+        var columns = Columns(table, width + beyond.Left + beyond.Right, table.FitsText && !_placed);
         var borders = _document.Styles.BordersOf(table);
         var total = columns.Sum();
         var indent = table.Alignment switch
@@ -1808,11 +1820,9 @@ internal sealed class PageLayout
             ParagraphAlignment.Right => width - total,
             _ => Units.Dip(table.Indent),
         };
-        var look = _document.Styles.StyleOf(table);
-        var margins = table.Margins.Or(look?.Margins ?? default);
-        if (_document.Styles.TablesHangOutside && !_placed && table.Alignment == ParagraphAlignment.Left && table.Rows is [{ Cells: [var corner, ..] }, ..])
+        if (hangs)
         {
-            indent -= PaddingOf(corner, margins).Left;
+            indent -= beyond.Left;
         }
         else if (!_placed && table.Alignment == ParagraphAlignment.Left && table.Rows is [{ Cells: [var edge, ..] }, ..]
             && (edge.Borders.Left ?? table.Borders.Left ?? look?.PartOf(table.Look, 0, table.Rows.Length, 0, Math.Max(edge.GridSpan, 1), columns.Length).Borders.Left ?? borders.Left) is { IsVisible: true } side)
@@ -2042,8 +2052,11 @@ internal sealed class PageLayout
         return false;
     }
 
-    /// <summary>Anchos de columna: los de la rejilla o, si no hay, el ancho disponible repartido por igual.</summary>
-    private static double[] Columns(Table table, double width)
+    /// <summary>
+    /// Anchos de columna: los de la rejilla o, si no hay, el ancho disponible repartido por igual. Si se ajusta al texto
+    /// (<paramref name="fit"/>), una rejilla más ancha se encoge en proporción.
+    /// </summary>
+    private static double[] Columns(Table table, double width, bool fit = false)
     {
         var count = table.Rows.Select(r => r.Cells.Sum(c => Math.Max(c.GridSpan, 1))).DefaultIfEmpty(1).Max();
         var grid = table.Grid.Select(Units.Dip).ToList();
@@ -2058,7 +2071,8 @@ internal sealed class PageLayout
             grid.Add(average);
         }
 
-        return [.. grid];
+        var scale = fit && grid.Sum() > width ? width / grid.Sum() : 1;
+        return [.. grid.Select(c => c * scale)];
     }
 
     private static double ColumnsWidth(double[] columns, int start, int span)
@@ -2416,8 +2430,11 @@ internal sealed class PageLayout
             _text.Append(ObjectMark);
         }
 
-        /// <summary>Tamaño del subíndice y el superíndice respecto al del texto.</summary>
-        private const double ScriptScale = 2d / 3;
+        /// <summary>
+        /// Tamaño del subíndice y el superíndice respecto al del texto. Medido en Word: el 65 %, redondeado al medio punto. En
+        /// PowerPoint, dos tercios.
+        /// </summary>
+        private double ScriptScale(double size) => FitsText ? 2d / 3 : Units.FromPoints(Math.Round(size * 72 / Units.DipPerInch * 1.3) / 2) / size;
 
         /// <summary>Tamaño de las minúsculas en versalitas respecto al del texto, como las sintetiza Word.</summary>
         private const double SmallCapsScale = 0.8;
@@ -2492,21 +2509,22 @@ internal sealed class PageLayout
             var family = format.Font is { } font ? Family(font) : _family;
             var size = format.Size is { } points ? Units.FromPoints(Scaled(points, Scale)) : _size;
 
-            // Subíndice y superíndice: a unos dos tercios del tamaño, como en Word, y desplazados de la línea base.
+            // Subíndice y superíndice: más pequeños y desplazados de la línea base.
             var (scale, baseline) = format.Script switch
             {
-                ScriptPosition.Superscript => (ScriptScale, BaselineAlignment.Superscript),
-                ScriptPosition.Subscript => (ScriptScale, BaselineAlignment.Subscript),
+                ScriptPosition.Superscript => (ScriptScale(size), BaselineAlignment.Superscript),
+                ScriptPosition.Subscript => (ScriptScale(size), BaselineAlignment.Subscript),
                 _ => (1d, BaselineAlignment.Baseline),
             };
             var words = format.Underline && format.UnderlineKind == UnderlineKind.Words && kind is null;
             var spaced = words ? Decorations(format, underline: false) : decorations;
             var outline = kind is null && Units.Brush(format.Outline) is { } stroke ? new Pen(stroke, Math.Max(size / 40, 0.75)) : null;
             var effects = kind is null ? format.Effects : TextEffects.None;
+            var features = Units.FeaturesOf(text, kerns: size >= Units.FromPoints(KernFrom) - 0.01);
             var glow = kind is null ? Units.Brush(format.Glow) : null;
-            GenericTextRunProperties Properties(double factor, bool space) => outline is null && effects == TextEffects.None && glow is null
-                ? new GenericTextRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, fontFeatures: Units.NoLigatures)
-                : new EffectRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, outline, effects, glow);
+            ScaledRunProperties Properties(double factor, bool space) => outline is null && effects == TextEffects.None && glow is null
+                ? new ScaledRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, size * factor, features)
+                : new EffectRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, outline, effects, glow, size * factor, features);
             var smallCaps = format.SmallCaps && !format.AllCaps;
             if (smallCaps || words)
             {
@@ -2565,6 +2583,15 @@ internal sealed class PageLayout
         /// </summary>
         public Func<double, Band>? Band { get; init; }
 
+        /// <summary>Tamaño en puntos desde el que se ajusta el espacio entre pares de letras.</summary>
+        public double KernFrom { get; init; }
+
+        /// <summary>Una línea no se corta detrás de una barra: «V/I» va entero, como en Word.</summary>
+        public bool KeepsSlashes { get; init; }
+
+        /// <summary>El párrafo va justificado y encoge sus espacios si así cabe una palabra más.</summary>
+        public bool Shrinks { get; init; }
+
         /// <summary>División con guiones al final de línea; <c>null</c> si el párrafo no se divide.</summary>
         public Hyphenation? Hyphenation { get; init; }
 
@@ -2573,7 +2600,7 @@ internal sealed class PageLayout
         {
             var text = _text.ToString();
             ImmutableArray<(int Position, int Length)> objects = [.. _objects.Select(o => (o.Position, o.Length)).Concat(_breaks.Select(b => (b, 0))).OrderBy(o => o.Item1)];
-            if (Band is null && Hyphenation is null && _first == 0 && _label is null)
+            if (Band is null && Hyphenation is null && _first == 0 && _label is null && !Shrinks && !(KeepsSlashes && (text.Contains('/', StringComparison.Ordinal) || text.Contains(" .", StringComparison.Ordinal))))
             {
                 foreach (var line in Layout(text, 0, _body, _left).TextLines)
                 {
@@ -2619,18 +2646,32 @@ internal sealed class PageLayout
                 if (Band is null && Hyphenation is null && !first)
                 {
                     // Sin nada flotante, las líneas tras la primera comparten caja: se añaden de una vez.
+                    var from = offset;
                     foreach (var rest in lines)
                     {
-                        AddLine(chunks, rest, offset, left, objects);
+                        if (Refit(text, offset, rest, boxWidth, left) is { } tight)
+                        {
+                            offset += rest.FirstTextSourceIndex;
+                            AddLine(chunks, tight, offset, left, objects);
+                            offset += tight.Length;
+                            break;
+                        }
+
+                        AddLine(chunks, rest, from, left, objects);
                     }
 
-                    return;
+                    if (offset == from || offset >= text.Length)
+                    {
+                        return;
+                    }
+
+                    continue; // Tras una línea cortada en otro sitio, lo que sigue se parte de otro modo.
                 }
 
-                var line = lines[0];
+                var line = Refit(text, offset, lines[0], boxWidth, left) ?? lines[0];
                 var length = line.Length;
                 Primitive? hyphen = null;
-                if (lines.Count > 1 && Hyphenation is { } hyphenation
+                if (lines.Count > 1 && line == lines[0] && Hyphenation is { } hyphenation
                     && (hyphenation.ConsecutiveLimit == 0 || hyphenated < hyphenation.ConsecutiveLimit)
                     && Divide(text, offset, line, boxWidth, left, hyphenation) is { } divided)
                 {
@@ -2707,7 +2748,146 @@ internal sealed class PageLayout
             var (natural, lead) = Natural(line);
             var (height, top) = Spread(natural);
             top += lead;
-            chunks.Add(new Chunk(height, top != 0 ? [.. items.Select(i => i.Offset(new Vector(0, top)))] : items.ToImmutable(), [], BreakAfter: breakAfter) { ColumnBreakAfter = columnAfter });
+            chunks.Add(new Chunk(height, top != 0 ? [.. items.Select(i => i.Offset(new Vector(0, top)))] : items.ToImmutable(), [], BreakAfter: breakAfter) { ColumnBreakAfter = columnAfter, Hang = top == lead ? Math.Max(height - natural, 0) : 0 });
+        }
+
+        /// <summary>Lo más que se encoge un espacio, medido en Word: casi una cuarta parte.</summary>
+        private const double TightestSpace = 0.24;
+
+        /// <summary>La línea cortada donde la corta Word, o <c>null</c> si ya lo está.</summary>
+        private TextLine? Refit(string text, int offset, TextLine line, double width, double left)
+        {
+            var start = offset + line.FirstTextSourceIndex;
+            var next = start + line.Length;
+            TextLine? longest = null;
+            while (KeepsSlashes && Longer(text, start, next, width, left) is { } longer)
+            {
+                longest = longer;
+                next = start + longer.Length;
+            }
+
+            if (longest is not null)
+            {
+                return longest;
+            }
+
+            if (!KeepsSlashes || next >= text.Length || next - start < 2 || text[next - 1] != '/' || char.IsWhiteSpace(text[next]))
+            {
+                return Shrink(text, start, next, width, left);
+            }
+
+            var cut = next - 1;
+            while (cut > start && text[cut - 1] != ' ')
+            {
+                cut--;
+            }
+
+            if (cut == start)
+            {
+                return null; // Una dirección larga sí se corta: no cabe entera en ninguna línea.
+            }
+
+            if (Shrink(text, start, cut, width, left) is { } tight)
+            {
+                return tight;
+            }
+
+            var shorter = Layout(text[..cut], start, width, left, ragged: true).TextLines[0];
+            if (alignment == ParagraphAlignment.Justify)
+            {
+                shorter.Justify(new SpaceJustification(width));
+            }
+
+            return shorter;
+        }
+
+        /// <summary>
+        /// La línea con la palabra siguiente, si cabe: no se había puesto porque detrás de su espacio hay un punto u otro signo
+        /// («archivos .docx») y Avalonia no corta ahí, aunque Word sí.
+        /// </summary>
+        private TextLine? Longer(string text, int start, int next, double width, double left)
+        {
+            var end = next;
+            while (end < text.Length && !char.IsWhiteSpace(text[end]))
+            {
+                end++;
+            }
+
+            while (end < text.Length && text[end] == ' ')
+            {
+                end++;
+            }
+
+            if (next == start || text[next - 1] != ' ' || end >= text.Length || text[end - 1] != ' ' || text[end] is not ('.' or ',' or ':' or ';' or '!' or '?' or '/' or ')' or ']' or '}' or '»')
+                || Layout(text[..end], start, width, left, ragged: true).TextLines is not [var line])
+            {
+                return null;
+            }
+
+            if (alignment == ParagraphAlignment.Justify)
+            {
+                line.Justify(new SpaceJustification(width));
+            }
+
+            return line;
+        }
+
+        /// <summary>
+        /// La línea con una palabra más, encogiendo sus espacios, si Word lo haría: cuando ensancharlos sin ella costaría más del
+        /// doble que encogerlos con ella. <c>null</c> si se queda como está.
+        /// </summary>
+        private TextLine? Shrink(string text, int start, int next, double width, double left)
+        {
+            if (!Shrinks || next >= text.Length || next == start || text[next - 1] is not (' ' or '-' or '–') || text.IndexOf('\t', start, next - start) >= 0)
+            {
+                return null;
+            }
+
+            var end = next;
+            while (end < text.Length && !char.IsWhiteSpace(text[end]) && !(end > next && text[end - 1] is '-' or '–' && char.IsLetterOrDigit(text[end])))
+            {
+                end++;
+            }
+
+            var word = end;
+            while (end < text.Length && text[end] == ' ')
+            {
+                end++;
+            }
+
+            // Un salto de línea justo detrás es de esta línea.
+            var closes = end < text.Length && text[end] == '\n';
+            if (word == next || Layout(text[..end], start, 100_000, left, ragged: true).TextLines is not [var longer])
+            {
+                return null;
+            }
+
+            double X(int position) => longer.GetDistanceFromCharacterHit(new CharacterHit(position - start));
+            var last = next;
+            while (last > start && text[last - 1] == ' ')
+            {
+                last--;
+            }
+
+            var (spaces, inside) = (0.0, 0.0);
+            for (var i = start; i < word; i++)
+            {
+                if (text[i] == ' ')
+                {
+                    var size = X(i + 1) - X(i);
+                    spaces += size;
+                    inside += i < last ? size : 0;
+                }
+            }
+
+            var (shrink, stretch) = ((longer.Width - width) / spaces, (width - X(last)) / inside);
+            if (closes || !(shrink is > 0 and <= TightestSpace) || !(stretch > 2 * shrink))
+            {
+                return null;
+            }
+
+            longer.Justify(new SpaceJustification(width));
+            return longer;
         }
 
         /// <summary>
@@ -2931,7 +3111,7 @@ internal sealed class PageLayout
 
                     if (item.Position > at)
                     {
-                        end = item.Position;
+                        end = Math.Min(item.Position, text.Length); // El texto puede venir recortado para probar una línea.
                         break;
                     }
                 }
@@ -2939,7 +3119,7 @@ internal sealed class PageLayout
                 // Cada tabulación es un hueco del ancho que le tocó; el texto se corta antes de la siguiente.
                 if (text[at] == '\t')
                 {
-                    return new ObjectRun(new Size(tabs.GetValueOrDefault(at), size), size * 0.8, defaults);
+                    return new ObjectRun(new Size(tabs.GetValueOrDefault(at), size), size * 0.8, defaults) { IsTab = true };
                 }
 
                 if (text.IndexOf('\t', at, end - at) is > 0 and var tab)
@@ -2971,6 +3151,9 @@ internal sealed class PageLayout
         /// <summary>Hueco del tamaño de una imagen en la línea; la imagen la dibuja su <see cref="ImagePrimitive"/>.</summary>
         private sealed class ObjectRun(Size size, double ascent, TextRunProperties properties) : DrawableTextRun
         {
+            /// <summary>Es una tabulación: no cuenta para el alto de una línea con texto, como en Word.</summary>
+            public bool IsTab { get; init; }
+
             public override Size Size => size;
 
             public override double Baseline => ascent;
@@ -3026,18 +3209,20 @@ internal sealed class PageLayout
             }
 
             var (ascent, descent, tallest) = (0.0, 0.0, 0.0);
+            var written = line.TextRuns.Any(r => r is ShapedTextRun);
             foreach (var run in line.TextRuns)
             {
                 switch (run)
                 {
-                    case ShapedTextRun { Properties.BaselineAlignment: BaselineAlignment.Baseline } shaped:
+                    case ShapedTextRun { Properties.BaselineAlignment: var place } shaped when place == BaselineAlignment.Baseline || !FitsText:
                         var (above, below, share) = FontAscent.Of(shaped.ShapedBuffer.GlyphTypeface);
-                        var size = shaped.ShapedBuffer.FontRenderingEmSize;
+                        // Un subíndice o un superíndice pide el sitio de su letra entera, sin reducir, como en Word.
+                        var size = shaped.Properties is ScaledRunProperties { FullSize: var full } ? full : shaped.ShapedBuffer.FontRenderingEmSize;
                         ascent = Math.Max(ascent, (FitsText ? share * SlideLine : above) * size);
                         descent = Math.Max(descent, below * size);
                         tallest = Math.Max(tallest, size);
                         break;
-                    case ObjectRun { Size.Height: > 0 } item:
+                    case ObjectRun { Size.Height: > 0 } item when !item.IsTab || !written:
                         ascent = Math.Max(ascent, item.Baseline);
                         descent = Math.Max(descent, item.Size.Height - item.Baseline);
                         break;

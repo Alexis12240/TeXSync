@@ -919,14 +919,23 @@ internal sealed record RepeatedPrimitive(ImmutableArray<Primitive> Items) : Prim
     }
 }
 
+/// <summary>Propiedades de un tramo de texto que puede ir reducido por ser subíndice o superíndice.</summary>
+internal class ScaledRunProperties(
+    Typeface typeface, double size, TextDecorationCollection? decorations, IBrush? foreground, IBrush? background, BaselineAlignment baseline, double fullSize, FontFeatureCollection features)
+    : GenericTextRunProperties(typeface, size, decorations, foreground, background, baseline, fontFeatures: features)
+{
+    /// <summary>Tamaño de la letra sin reducir: el que cuenta para el alto de la línea.</summary>
+    public double FullSize { get; } = fullSize;
+}
+
 /// <summary>
 /// Propiedades de un tramo de texto con efectos en las letras (WordArt): el contorno y el bisel se dibujan sobre ellas;
 /// el iluminado, la sombra y el reflejo, debajo.
 /// </summary>
 internal sealed class EffectRunProperties(
     Typeface typeface, double size, TextDecorationCollection? decorations, IBrush? foreground, IBrush? background, BaselineAlignment baseline,
-    IPen? outline, TextEffects effects, IBrush? glow)
-    : GenericTextRunProperties(typeface, size, decorations, foreground, background, baseline)
+    IPen? outline, TextEffects effects, IBrush? glow, double fullSize, FontFeatureCollection features)
+    : ScaledRunProperties(typeface, size, decorations, foreground, background, baseline, fullSize, features)
 {
     public IPen? Outline { get; } = outline;
 

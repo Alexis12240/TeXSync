@@ -106,6 +106,9 @@ public sealed record ParagraphStyle(
     /// </summary>
     public StyleProperties Own { get; init; }
 
+    /// <summary>Tamaño en puntos desde el que se ajusta el espacio entre pares de letras como «AV» (<c>w:kern</c>); <c>null</c> si no se ajusta.</summary>
+    public double? KernFrom { get; init; }
+
     /// <summary>Subrayado, tachado, versalitas y mayúsculas del estilo; <c>null</c> si no tiene.</summary>
     public CharacterLook? Text { get; init; }
 
@@ -216,6 +219,18 @@ public sealed record StyleSheet(
 
     /// <summary>Estilos de tabla, por identificador; con la clave vacía, el de las tablas que no dicen ninguno.</summary>
     public ImmutableDictionary<string, TableStyle> Tables { get; init; } = ImmutableDictionary<string, TableStyle>.Empty;
+
+    /// <summary>
+    /// Los espacios de una línea justificada solo se ensanchan, como en los documentos de Word 2010 y anteriores; desde
+    /// Word 2013 también se encogen para que quepa una palabra más.
+    /// </summary>
+    public bool OnlyStretchesSpaces { get; init; }
+
+    /// <summary>
+    /// El espacio entre pares de letras solo se ajusta en los estilos que lo piden (<see cref="ParagraphStyle.KernFrom"/>), como en
+    /// Word; LaTeX y PowerPoint lo ajustan siempre.
+    /// </summary>
+    public bool KernsOnRequest { get; init; }
 
     /// <summary>Estilos de carácter, por identificador.</summary>
     public ImmutableDictionary<string, CharacterLook> Characters { get; init; } = ImmutableDictionary<string, CharacterLook>.Empty;

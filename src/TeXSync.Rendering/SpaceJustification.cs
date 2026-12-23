@@ -3,7 +3,7 @@ using Avalonia.Media.TextFormatting;
 namespace TeXSync.Rendering;
 
 /// <summary>
-/// Estira una línea hasta un ancho abriendo solo sus espacios, como Word y LaTeX. La de Avalonia reparte el hueco entre
+/// Estira una línea hasta un ancho abriendo solo sus espacios, como Word y LaTeX, o la encoge cerrándolos. La de Avalonia reparte el hueco entre
 /// todos los sitios por donde se puede cortar, también detrás de un guion o de una barra: «Hidro- boil», «km/ h».
 /// </summary>
 internal sealed class SpaceJustification(double width) : JustificationProperties
@@ -39,7 +39,7 @@ internal sealed class SpaceJustification(double width) : JustificationProperties
         }
 
         var room = width - textLine.Width;
-        if (spaces.Count == 0 || !(room > 0))
+        if (spaces.Count == 0 || room == 0 || !double.IsFinite(room))
         {
             return;
         }

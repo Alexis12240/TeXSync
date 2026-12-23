@@ -148,6 +148,8 @@ internal sealed class DocxReader
                 AddsParagraphSpacing = settings.AddsSpacing,
                 KeepsSpaceAfterPageBreak = !settings.Modern,
                 TablesHangOutside = !settings.Modern,
+                OnlyStretchesSpaces = !settings.Modern,
+                KernsOnRequest = true,
             },
             Resources = new ResourceSet(resources.ToImmutable()),
             EvenAndOddHeaders = settings.EvenAndOddHeaders,
@@ -1139,6 +1141,7 @@ internal sealed class DocxReader
         var tableAlignment = ParagraphAlignment.Left;
         var margins = default(CellMargins);
         var look = default(TableOptions);
+        var fitsText = false;
         var columns = ImmutableArray<Length>.Empty;
         var rows = ImmutableArray.CreateBuilder<TableRow>();
         var text = new StringBuilder();
@@ -1163,6 +1166,7 @@ internal sealed class DocxReader
                 borders = Measures.Borders(tblPr.TableBorders);
                 margins = StyleReader.Margins(tblPr.TableCellMarginDefault);
                 look = StyleReader.Look(tblPr.TableLook);
+                fitsText = tblPr.TableWidth?.Type?.InnerText is null or "auto" && tblPr.TableLayout?.Type?.InnerText != "fixed";
                 if (tblPr.TableIndentation is { } indentation && indentation.Type?.InnerText is null or "dxa")
                 {
                     indent = Measures.Twips(indentation.Width?.InnerText) ?? Length.Zero;
@@ -1204,7 +1208,7 @@ internal sealed class DocxReader
             return Register(new PreservedBlock("tbl", text.ToString().TrimEnd('\n')) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, end));
         }
 
-        var table = new Table(styleId, columns, borders, rows.ToImmutable()) { Wrapper = wrapper, Indent = indent, Alignment = tableAlignment, Margins = margins, Look = look };
+        var table = new Table(styleId, columns, borders, rows.ToImmutable()) { Wrapper = wrapper, Indent = indent, Alignment = tableAlignment, Margins = margins, Look = look, FitsText = fitsText };
         return Register(table, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,

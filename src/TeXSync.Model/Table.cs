@@ -27,6 +27,9 @@ public sealed record Table(string? StyleId, ImmutableArray<Length> Grid, BorderS
     /// <summary>Partes de su estilo que enseña.</summary>
     public TableOptions Look { get; init; }
 
+    /// <summary>Si sus columnas suman más que el ancho del texto, se encogen hasta caber (el ancho automático de Word).</summary>
+    public bool FitsText { get; init; }
+
     protected override ulong ContentFingerprint
     {
         get

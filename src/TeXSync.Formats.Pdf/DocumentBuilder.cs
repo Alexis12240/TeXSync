@@ -189,7 +189,7 @@ internal sealed partial class DocumentBuilder
             Page = setup,
             Headers = headers,
             Resources = _resources,
-            Styles = new StyleSheet(styles.ToImmutableDictionary(s => s.Key, s => s.Value with { Language = normal.Language }, StringComparer.Ordinal), ImmutableDictionary<string, BorderSet>.Empty, normal) { Lists = _lists.ToImmutable(), AddsParagraphSpacing = _kind == DocumentKind.Presentation },
+            Styles = new StyleSheet(styles.ToImmutableDictionary(s => s.Key, s => s.Value with { Language = normal.Language }, StringComparer.Ordinal), ImmutableDictionary<string, BorderSet>.Empty, normal) { Lists = _lists.ToImmutable(), AddsParagraphSpacing = _kind == DocumentKind.Presentation, KernsOnRequest = _kind != DocumentKind.Presentation },
         };
     }
 
@@ -772,6 +772,7 @@ internal sealed partial class DocumentBuilder
 
         return new Table(null, [.. edges.Zip(edges.Skip(1), (a, b) => Length.FromPoints(((b - a) * fit) + spare))], new BorderSet(line, line, line, line, line, line), [.. rows])
         {
+            FitsText = true,
             Alignment = isCentered ? ParagraphAlignment.Center : ParagraphAlignment.Left,
             Indent = isCentered ? default : Length.FromPoints(Math.Max(0, before) * _scale),
         };

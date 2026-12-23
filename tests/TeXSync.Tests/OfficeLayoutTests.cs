@@ -14,7 +14,7 @@ public sealed class OfficeLayoutTests
 
     private const string W = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
 
-    private static Document Load(string body, string styles = "")
+    private static Document Load(string body, string styles = "", int mode = 15)
     {
         var stream = new MemoryStream();
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -31,7 +31,7 @@ public sealed class OfficeLayoutTests
                 + $"<Override PartName=\"/word/document.xml\" ContentType=\"{Word}document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"{Word}styles+xml\"/><Override PartName=\"/word/settings.xml\" ContentType=\"{Word}settings+xml\"/></Types>");
             Add("_rels/.rels", $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"r1\" Type=\"{Relation}officeDocument\" Target=\"word/document.xml\"/></Relationships>");
             Add("word/_rels/document.xml.rels", $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"r1\" Type=\"{Relation}styles\" Target=\"styles.xml\"/><Relationship Id=\"r2\" Type=\"{Relation}settings\" Target=\"settings.xml\"/></Relationships>");
-            Add("word/settings.xml", $"<w:settings {W}><w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat></w:settings>");
+            Add("word/settings.xml", $"<w:settings {W}><w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"{mode.ToString(CultureInfo.InvariantCulture)}\"/></w:compat></w:settings>");
             Add("word/styles.xml", $"<w:styles {W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"20\"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults>"
                 + $"<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>{styles}</w:styles>");
             Add("word/document.xml", $"<w:document {W}><w:body>{body}<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\"/></w:sectPr></w:body></w:document>");
@@ -57,6 +57,98 @@ public sealed class OfficeLayoutTests
     {
         var lines = Lines(Load(body, styles)).Where(l => l.Line.TextRuns.Any(r => r.Text.ToString().Contains("texto", StringComparison.Ordinal))).ToList();
         return (Baseline(lines[1]) - Baseline(lines[0])) * 72 / 96;
+    }
+
+    private static string TextOf(TextPrimitive line) => string.Concat(line.Line.TextRuns.Select(r => r.Text.ToString()));
+
+    [Fact]
+    public void Justified_lines_shrink_their_spaces_to_fit_one_more_word_since_Word_2013()
+    {
+        const string Justified = "<w:jc w:val=\"both\"/>";
+        var words = string.Join(' ', Enumerable.Repeat("palabra", 40));
+        var gained = 0;
+        for (var n = 1; n < 20; n++)
+        {
+            var text = new string('i', n) + " " + words;
+            var natural = Lines(Load(P(text)))[0].Line.Length;
+            var line = Lines(Load(P(text, Justified)))[0].Line;
+
+            Assert.Equal(624, line.Width, 1);
+            Assert.Equal(natural, Lines(Load(P(text, Justified), mode: 14))[0].Line.Length);
+            gained += line.Length > natural ? 1 : 0;
+        }
+
+        Assert.InRange(gained, 1, 10);
+    }
+
+    [Fact]
+    public void Lines_break_at_spaces_and_not_after_a_slash()
+    {
+        for (var n = 1; n < 20; n++)
+        {
+            var text = new string('i', n) + " " + string.Join(' ', Enumerable.Repeat("entrada/salida .docx", 20));
+            var lines = Lines(Load(P(text)));
+
+            Assert.All(lines.SkipLast(1), l => Assert.EndsWith(" ", TextOf(l), StringComparison.Ordinal));
+            Assert.Equal(text, string.Concat(lines.Select(TextOf)));
+        }
+    }
+
+    [Fact]
+    public void Justified_text_with_an_equation_further_on_is_laid_out()
+    {
+        const string Math = "<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"><m:r><m:t>x</m:t></m:r></m:oMath>";
+        var words = string.Join(' ', Enumerable.Repeat("palabra entrada/salida", 30));
+        var body = $"<w:p><w:pPr><w:jc w:val=\"both\"/></w:pPr><w:r><w:t xml:space=\"preserve\">{words} </w:t></w:r>{Math}<w:r><w:t xml:space=\"preserve\"> {words}</w:t></w:r></w:p>";
+
+        Assert.InRange(Lines(Load(body)).Count, 8, 14);
+    }
+
+    [Fact]
+    public void Letter_pairs_are_kerned_only_when_the_style_asks()
+    {
+        const string Kerned = "<w:style w:type=\"paragraph\" w:styleId=\"K\"><w:name w:val=\"K\"/><w:rPr><w:kern w:val=\"20\"/></w:rPr></w:style>";
+        double Width(string style) => Lines(Load(P("AVAVAV", style), Kerned))[0].Line.Width;
+
+        Assert.True(Width("<w:pStyle w:val=\"K\"/>") < Width("") - 1);
+    }
+
+    [Fact]
+    public void A_subscript_is_smaller_but_takes_the_height_of_its_whole_letter()
+    {
+        string With(string properties) => P("texto") + $"<w:p><w:r><w:t>texto</w:t></w:r><w:r><w:rPr><w:sz w:val=\"32\"/>{properties}</w:rPr><w:t>2</w:t></w:r></w:p>";
+
+        Assert.Equal(Step(With("")), Step(With("<w:vertAlign w:val=\"subscript\"/>")), 1);
+        Assert.Equal(10.5 * 96 / 72, Lines(Load(With("<w:vertAlign w:val=\"subscript\"/>")))[1].Line.TextRuns[1].Properties!.FontRenderingEmSize, 2);
+    }
+
+    [Fact]
+    public void The_extra_line_spacing_of_the_last_line_can_leave_the_page()
+    {
+        const string Double = "<w:spacing w:line=\"480\" w:lineRule=\"auto\"/>";
+        var body = string.Concat(Enumerable.Repeat(P("texto", Double), 60));
+        var single = Step(P("texto") + P("texto"));
+
+        Assert.Equal((int)((648 + single) / (2 * single)), Lines(Load(body)).Count);
+    }
+
+    [Fact]
+    public void A_tab_does_not_make_its_line_taller()
+    {
+        const string Small = "<w:rPr><w:sz w:val=\"12\"/></w:rPr>";
+        string With(string tab) => $"<w:p><w:r>{Small}<w:t>texto</w:t></w:r>{tab}</w:p><w:p><w:r>{Small}<w:t>texto</w:t></w:r></w:p>";
+
+        Assert.Equal(Step(With("")), Step(With($"<w:r><w:tab/></w:r><w:r>{Small}<w:t>a</w:t></w:r>")), 1);
+    }
+
+    [Fact]
+    public void An_automatic_table_wider_than_the_text_shrinks_to_fit()
+    {
+        double Right(string width) => PageLayout.Paginate(Load(Table(width + "<w:tblBorders><w:top w:val=\"single\" w:sz=\"4\"/></w:tblBorders>", P("texto")).Replace("4000", "12000", StringComparison.Ordinal)))[0]
+            .Items.OfType<LinePrimitive>().Max(l => l.To.X);
+
+        Assert.Equal(96 + 624, Right("<w:tblW w:w=\"0\" w:type=\"auto\"/>"), 0);
+        Assert.Equal(96 + 800, Right("<w:tblW w:w=\"12000\" w:type=\"dxa\"/>"), 0);
     }
 
     [Fact]

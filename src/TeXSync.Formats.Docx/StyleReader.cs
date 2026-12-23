@@ -50,7 +50,7 @@ internal static partial class StyleReader
         if (styles.DocDefaults is null)
         {
             // Sin valores por defecto, Word pone los de un documento nuevo: el mismo que deja este hueco se ve igual que allí.
-            defaults = defaults with { Font = "Aptos", Size = 12, After = 8, Line = 278 };
+            defaults = defaults with { Font = "Aptos", Size = 12, After = 8, Line = 278, Kern = 2 };
         }
 
         var paragraphs = ImmutableDictionary.CreateBuilder<string, ParagraphStyle>(StringComparer.Ordinal);
@@ -257,6 +257,8 @@ internal static partial class StyleReader
             {
                 props = props with { Size = halfPoints / 2.0 };
             }
+
+            props = props with { Kern = Measures.Integer(run.GetFirstChild<W.Kern>()?.Val?.InnerText) ?? props.Kern };
 
             // Una fuente del tema (asciiTheme) manda sobre la explícita: es la mayor (títulos) o la menor (cuerpo).
             if (run.GetFirstChild<W.RunFonts>() is { } fonts
@@ -475,7 +477,8 @@ internal static partial class StyleReader
         string? Language = null,
         int? Unlisted = null,
         BorderSet Borders = default,
-        string? Shading = null)
+        string? Shading = null,
+        long? Kern = null)
     {
         public static Props Empty { get; } = new(null, null, false, false, null, null, ParagraphAlignment.Left, 0, 0, null, null);
 
@@ -509,6 +512,7 @@ internal static partial class StyleReader
                 Language = Language,
                 Borders = Borders,
                 Shading = Shading is ParagraphFormat.NoShading ? null : Shading,
+                KernFrom = Kern is > 0 and var kern ? kern / 2.0 : null,
             };
         }
     }

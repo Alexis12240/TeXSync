@@ -10,8 +10,20 @@ internal static class Units
 {
     public const double DipPerInch = 96;
 
-    /// <summary>Sin ligaduras (ti, fi), como Word si no se piden; en un PDF, además, no se podrían buscar ni copiar.</summary>
-    public static readonly FontFeatureCollection NoLigatures = FontFeatureCollection.Parse("-liga, -clig");
+    private static readonly FontFeatureCollection[] Features =
+    [
+        FontFeatureCollection.Parse("-liga, -clig, -kern"),
+        FontFeatureCollection.Parse("-liga, -clig"),
+        FontFeatureCollection.Parse("-liga, -clig, -kern, -ccmp"),
+        FontFeatureCollection.Parse("-liga, -clig, -ccmp"),
+    ];
+
+    /// <summary>
+    /// Cómo se compone un texto: sin ligaduras (ti, fi), como Word si no se piden, y ajustando o no el espacio entre pares de
+    /// letras. Las letras latinas con acento van enteras: Cambria las parte en letra y acento, y en un PDF no se podrían buscar ni copiar.
+    /// </summary>
+    public static FontFeatureCollection FeaturesOf(string text, bool kerns) =>
+        Features[(kerns ? 1 : 0) + (text.AsSpan().ContainsAnyExceptInRange('\0', '\u024F') ? 0 : 2)];
 
     public static double Dip(Length length) => length.Inches * DipPerInch;
 
