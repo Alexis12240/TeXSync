@@ -15,6 +15,35 @@ internal static partial class StyleReader
 {
     private const int MaxInheritance = 32;
 
+    /// <summary>Con qué se ve cada fuente que falta: la que dice la tabla de fuentes del documento o, si no lo dice, la de su familia.</summary>
+    public static ImmutableDictionary<string, string> FontSubstitutes(ZipArchive zip, PackageIndex index)
+    {
+        if (index.PartOfType("/fontTable") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
+        {
+            return ImmutableDictionary<string, string>.Empty;
+        }
+
+        try
+        {
+            var fonts = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var font in new W.Fonts(WithoutDeclaration(PackageIndex.ReadText(zip, entry))).Elements<W.Font>())
+            {
+                var other = font.AltName?.Val?.Value?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault()
+                    ?? font.FontFamily?.Val?.InnerText switch { "roman" => "Times New Roman", "swiss" => "Arial", "modern" => "Courier New", _ => null };
+                if (font.Name?.Value is { Length: > 0 } name && other is not null && !other.Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    fonts[name] = other;
+                }
+            }
+
+            return fonts.ToImmutable();
+        }
+        catch (Exception exception) when (exception is System.Xml.XmlException or InvalidOperationException or FormatException or ArgumentException)
+        {
+            return ImmutableDictionary<string, string>.Empty;
+        }
+    }
+
     public static StyleSheet Read(ZipArchive zip, PackageIndex index)
     {
         if (index.PartOfType("/styles") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)

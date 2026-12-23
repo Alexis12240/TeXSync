@@ -143,6 +143,12 @@ public sealed record Paragraph(string? StyleId, ImmutableArray<Inline> Inlines) 
     /// </summary>
     public RunFormat Mark { get; init; }
 
+    /// <summary>
+    /// Marco en el que flota el párrafo, al lado del texto que lo sigue, como el número de página de muchos pies de Word;
+    /// <c>null</c> si no lo tiene. No forma parte de la huella: se ve, pero aún no se edita.
+    /// </summary>
+    public ParagraphFrame? Frame { get; init; }
+
     /// <summary>Cambio de formato de párrafo controlado: el estilo y formato de antes, quién y cuándo; <c>null</c> si no lo hay.</summary>
     public ParagraphRevision? FormatChange { get; init; }
 

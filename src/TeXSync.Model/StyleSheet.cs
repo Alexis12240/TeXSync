@@ -226,6 +226,15 @@ public sealed record StyleSheet(
     /// </summary>
     public bool OnlyStretchesSpaces { get; init; }
 
+    /// <summary>
+    /// Una fila que sigue en otra página se corta por donde toque, sin cuidar las líneas viudas y huérfanas, como en los
+    /// documentos de Word 2010 y anteriores.
+    /// </summary>
+    public bool SplitsRowsAnywhere { get; init; }
+
+    /// <summary>Con qué fuente se ve el texto de una que no está en el equipo, según el documento.</summary>
+    public ImmutableDictionary<string, string> FontSubstitutes { get; init; } = ImmutableDictionary<string, string>.Empty;
+
     /// <summary>En un párrafo justificado, un renglón que acaba en un salto de línea no se estira (<c>w:doNotExpandShiftReturn</c>).</summary>
     public bool KeepsBrokenLines { get; init; }
 

@@ -149,8 +149,10 @@ internal sealed class DocxReader
                 KeepsSpaceAfterPageBreak = !settings.Modern,
                 TablesHangOutside = !settings.Modern,
                 OnlyStretchesSpaces = !settings.Modern,
+                SplitsRowsAnywhere = !settings.Modern,
                 KernsOnRequest = true,
                 KeepsBrokenLines = settings.KeepsBrokenLines,
+                FontSubstitutes = StyleReader.FontSubstitutes(zip, index),
             },
             Resources = new ResourceSet(resources.ToImmutable()),
             EvenAndOddHeaders = settings.EvenAndOddHeaders,
@@ -682,6 +684,7 @@ internal sealed class DocxReader
         Wrapper? mark = null;
         ParagraphRevision? change = null;
         var look = default(RunFormat);
+        ParagraphFrame? frame = null;
         var inlines = ImmutableArray.CreateBuilder<Inline>();
 
         while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
@@ -695,9 +698,10 @@ internal sealed class DocxReader
             var childStart = Position();
             if (IsWord("pPr") && properties is null && inlines.Count == 0)
             {
-                _mark = default;
+                (_mark, _frame) = (default, null);
                 (styleId, alignment, format, list, section, mark, change) = ReadParagraphProperties();
                 look = _mark;
+                frame = _frame;
                 properties = childStart..Position();
                 headerEnd = Position();
             }
@@ -713,7 +717,7 @@ internal sealed class DocxReader
         _reader.Read();
         var end = Position();
         MarkFields(inlines);
-        var paragraph = new Paragraph(styleId, inlines.ToImmutable()) { Alignment = alignment, Format = format, List = list, Section = section, Wrapper = wrapper, MarkRevision = mark, FormatChange = change, Mark = look };
+        var paragraph = new Paragraph(styleId, inlines.ToImmutable()) { Alignment = alignment, Format = format, List = list, Section = section, Wrapper = wrapper, MarkRevision = mark, FormatChange = change, Mark = look, Frame = frame };
         return Register(paragraph, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
@@ -1587,6 +1591,23 @@ internal sealed class DocxReader
     /// <summary>Letra de la marca del último <c>w:pPr</c> leído.</summary>
     private RunFormat _mark;
 
+    /// <summary>Marco del párrafo que se lee.</summary>
+    private ParagraphFrame? _frame;
+
+    private ParagraphFrame Frame()
+    {
+        static FrameAnchor Anchor(string? value, FrameAnchor other) => value switch { "text" => FrameAnchor.Text, "margin" => FrameAnchor.Margin, "page" => FrameAnchor.Page, _ => other };
+        Length Of(string name) => Measures.Twips(WordAttribute(name)) ?? Length.Zero;
+        var side = WordAttribute("xAlign") switch
+        {
+            "left" or "inside" => PositionAlignment.Start,
+            "center" => PositionAlignment.Center,
+            "right" or "outside" => PositionAlignment.End,
+            _ => PositionAlignment.None,
+        };
+        return new ParagraphFrame(Measures.Twips(WordAttribute("w")), Anchor(WordAttribute("hAnchor"), FrameAnchor.Page), side, Of("x"), Anchor(WordAttribute("vAnchor"), FrameAnchor.Page), Of("y"));
+    }
+
     private (string? Style, ParagraphAlignment? Alignment, ParagraphFormat Format, ListItem? List, Section? Section, Wrapper? Mark, ParagraphRevision? Change) ReadParagraphProperties()
     {
         ParagraphRevision? change = null;
@@ -1722,6 +1743,10 @@ internal sealed class DocxReader
                 else if (IsWord("framePr") && WordAttribute("dropCap") is "drop" or "margin")
                 {
                     format = format with { DropCap = new DropCap((int)Math.Clamp(Measures.Integer(WordAttribute("lines")) ?? 1, 1, 10), WordAttribute("dropCap") == "margin") };
+                }
+                else if (IsWord("framePr"))
+                {
+                    _frame = Frame();
                 }
                 else if (IsWord("keepNext"))
                 {

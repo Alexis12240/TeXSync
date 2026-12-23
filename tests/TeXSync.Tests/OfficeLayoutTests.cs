@@ -238,6 +238,35 @@ public sealed class OfficeLayoutTests
         Assert.Equal(Letters(Double) - Letters(string.Empty), Below(Double) - Below(string.Empty), 1);
     }
 
+    [Theory]
+    [InlineData(14, 1)]
+    [InlineData(15, 2)]
+    public void Rows_of_old_documents_leave_single_lines_on_the_next_page(int mode, int expected)
+    {
+        // Una celda más alta que la hoja, con párrafos de tres renglones: el corte cae dentro de uno.
+        var counts = Enumerable.Range(0, 3).Select(n => Lines(Load(Table("", string.Concat(Enumerable.Repeat(P("x"), n))
+            + string.Concat(Enumerable.Repeat("<w:p><w:r><w:t>uno</w:t><w:br/><w:t>dos</w:t><w:br/><w:t>tres</w:t></w:r></w:p>", 30))), mode: mode), 1).TakeWhile(l => !TextOf(l).Contains("uno", StringComparison.Ordinal)).Count());
+        Assert.Equal(expected == 1, counts.Contains(1));
+    }
+
+    [Fact]
+    public void The_empty_paragraph_after_a_nested_table_takes_no_room()
+    {
+        double Next(string cell) => Baseline(Lines(Load(Table("", cell) + P("texto"))).Last(l => TextOf(l).Contains("texto", StringComparison.Ordinal)));
+        Assert.Equal(Next(P("a")), Next(Table("", P("a")) + P("", "<w:spacing w:before=\"200\" w:after=\"200\"/>")), 1);
+        Assert.True(Next(Table("", P("a")) + P("") + P("")) > Next(P("a")) + 20);
+    }
+
+    [Fact]
+    public void A_framed_page_number_floats_beside_its_footer()
+    {
+        var paragraph = new Paragraph(null, [new TextRun("pie", default)]);
+        var frame = new ParagraphFrame(null, FrameAnchor.Margin, PositionAlignment.End, Length.Zero, FrameAnchor.Text, Length.Zero);
+        var document = Load(P("texto")) with { Headers = new HeaderSet(Footer: new HeaderFooter([paragraph with { Frame = frame }, paragraph])) };
+        var lines = PageLayout.Paginate(document)[0].Footer.Items.OfType<TextPrimitive>().Select(l => l.Origin.Y).ToList();
+        Assert.Equal(lines[0], lines[1], 1);
+    }
+
     [Fact]
     public void A_margin_tab_ignores_the_tabs_of_its_paragraph()
     {
