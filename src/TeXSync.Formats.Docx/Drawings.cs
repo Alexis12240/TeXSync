@@ -78,6 +78,29 @@ internal static class Drawings
         }
     }
 
+    /// <summary>
+    /// Una imagen en línea con varias versiones (<c>mc:AlternateContent</c>, de Word para Mac) como una forma que solo se ve: la
+    /// última, que es la que entienden todos. <c>null</c> si es otra cosa.
+    /// </summary>
+    public static Shape? ReadAlternate(ReadOnlySpan<char> fragment, Namespaces scope, PackageIndex package)
+    {
+        try
+        {
+            var drawing = new W.Drawing(scope.Inject(fragment));
+            var extent = drawing.Inline?.GetFirstChild<DW.Extent>();
+            return extent?.Cx?.Value is { } cx && extent.Cy?.Value is { } cy
+                && drawing.Descendants<Pic.Picture>().Count() == 1
+                && drawing.Descendants().LastOrDefault(e => e.LocalName == "blip")?.GetAttributes().FirstOrDefault(a => a.LocalName == "embed").Value is { } embed
+                && package.Picture(embed, null) is { } resource
+                ? new Shape(new Length(cx), new Length(cy), []) { Line = null, Fill = null, Picture = resource }
+                : null;
+        }
+        catch (Exception exception) when (exception is XmlException or InvalidOperationException or FormatException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>El <c>a:graphicData/@uri</c> de un SmartArt.</summary>
     public const string DiagramUri = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
 

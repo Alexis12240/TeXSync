@@ -62,6 +62,9 @@ public sealed record CharacterLook
     /// <summary>Mayúsculas.</summary>
     public bool? AllCaps { get; init; }
 
+    /// <summary>Texto oculto.</summary>
+    public bool? Hidden { get; init; }
+
     /// <summary>Subíndice o superíndice.</summary>
     public ScriptPosition? Script { get; init; }
 
@@ -90,6 +93,7 @@ public sealed record CharacterLook
             Strike = On(format.Strike, RunToggles.Strike, character?.Strike ?? text?.Strike ?? false),
             SmallCaps = On(format.SmallCaps, RunToggles.SmallCaps, character?.SmallCaps ?? text?.SmallCaps ?? false),
             AllCaps = On(format.AllCaps, RunToggles.AllCaps, character?.AllCaps ?? text?.AllCaps ?? false),
+            Hidden = format.Hidden || (character?.Hidden ?? text?.Hidden ?? false),
             Script = format.Script != ScriptPosition.Normal ? format.Script : character?.Script ?? ScriptPosition.Normal,
         };
     }

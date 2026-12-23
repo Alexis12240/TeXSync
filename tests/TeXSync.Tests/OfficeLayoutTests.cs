@@ -198,6 +198,63 @@ public sealed class OfficeLayoutTests
     }
 
     [Fact]
+    public void Cells_with_spacing_have_their_own_box()
+    {
+        const string Boxed = "<w:tblBorders><w:insideH w:val=\"single\" w:sz=\"8\"/></w:tblBorders>";
+        double Step(string spacing)
+        {
+            var lines = Lines(Load(Table(spacing, P("texto"), P("texto"))
+                .Replace("w:type=\"dxa\"/></w:tcPr>", "w:type=\"dxa\"/><w:tcBorders><w:top w:val=\"single\" w:sz=\"8\"/><w:bottom w:val=\"single\" w:sz=\"8\"/></w:tcBorders></w:tcPr>", StringComparison.Ordinal)));
+            return (Baseline(lines[1]) - Baseline(lines[0])) * 72 / 96;
+        }
+
+        // Compartido, el borde cuenta una vez; con espacio (aunque sea cero), el de abajo de una celda y el de arriba de la otra.
+        Assert.Equal(1, Step("<w:tblCellSpacing w:w=\"0\" w:type=\"dxa\"/>") - Step(Boxed), 1);
+        Assert.Equal(5, Step("<w:tblCellSpacing w:w=\"40\" w:type=\"dxa\"/>") - Step(Boxed), 1);
+    }
+
+    [Fact]
+    public void Hidden_text_takes_no_room_and_is_kept()
+    {
+        const string Hidden = "<w:r><w:rPr><w:vanish/></w:rPr><w:t>oculto</w:t></w:r>";
+        var plain = Lines(Load(P("texto") + P("texto")));
+        var document = Load(P("texto") + $"<w:p><w:pPr><w:rPr><w:vanish/></w:rPr></w:pPr>{Hidden}</w:p>" + P("texto").Replace("</w:p>", Hidden + "</w:p>", StringComparison.Ordinal));
+        var shown = Lines(document).Where(l => TextOf(l).Contains("texto", StringComparison.Ordinal)).ToList();
+        Assert.Equal(Baseline(plain[1]), Baseline(shown[1]), 1);
+        Assert.DoesNotContain(Lines(document), l => TextOf(l).Contains("oculto", StringComparison.Ordinal));
+
+        var edited = document.InsertText(At(0), "x").Document;
+        var again = Packages.Load(Packages.Save(edited));
+        Assert.True(((Paragraph)again.Blocks[1]).Inlines.OfType<TextRun>().Single().Format.Hidden);
+    }
+
+    [Fact]
+    public void Line_spacing_multiplies_the_letters_and_not_the_drawing_of_their_line()
+    {
+        const string Rule = "<w:r><w:pict xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><v:rect style=\"width:0;height:40pt\" o:hr=\"t\" fillcolor=\"gray\" stroked=\"f\"/></w:pict></w:r>";
+        double Below(string spacing) => Baseline(Lines(Load(P("", spacing).Replace("</w:p>", Rule + "</w:p>", StringComparison.Ordinal) + P("texto"))).Single(l => TextOf(l).Contains("texto", StringComparison.Ordinal))) * 72 / 96;
+        double Letters(string spacing) => Baseline(Lines(Load(P("texto", spacing) + P("texto")))[1]) * 72 / 96;
+        const string Double = "<w:spacing w:line=\"480\" w:lineRule=\"auto\"/>";
+        Assert.Equal(Letters(Double) - Letters(string.Empty), Below(Double) - Below(string.Empty), 1);
+    }
+
+    [Fact]
+    public void A_margin_tab_ignores_the_tabs_of_its_paragraph()
+    {
+        const string Tab = "<w:p><w:pPr><w:tabs><w:tab w:val=\"center\" w:pos=\"4680\"/></w:tabs></w:pPr><w:r><w:t>uno</w:t></w:r><w:r><w:ptab w:relativeTo=\"margin\" w:alignment=\"right\" w:leader=\"none\"/></w:r><w:r><w:t>dos</w:t></w:r></w:p>";
+        Assert.Equal(468 * 96 / 72d, Lines(Load(Tab))[0].Line.Width, 0);
+    }
+
+    [Fact]
+    public void A_justified_line_that_ends_in_a_break_is_stretched()
+    {
+        const string Broken = "<w:p><w:pPr><w:jc w:val=\"both\"/></w:pPr><w:r><w:t>dos palabras</w:t><w:br/><w:t>dos palabras</w:t></w:r></w:p>";
+        var lines = Lines(Load(Broken));
+        Assert.Equal(468 * 96 / 72d, lines[0].Line.Width, 0);
+        Assert.True(lines[1].Line.Width < 200);
+    }
+
+    [Fact]
     public void A_tall_row_continues_on_the_next_page_unless_it_is_kept_together()
     {
         var tall = string.Concat(Enumerable.Range(0, 100).Select(i => P("texto")));

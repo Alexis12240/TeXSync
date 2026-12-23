@@ -284,6 +284,9 @@ public readonly record struct RunFormat(
     /// <summary>Estilo de carácter de Word (<c>w:rStyle</c>); <c>null</c> si no tiene.</summary>
     public string? Style { get; init; }
 
+    /// <summary>Texto oculto (<c>w:vanish</c>): está en el documento, pero no se ve ni ocupa sitio.</summary>
+    public bool Hidden { get; init; }
+
     /// <summary>Atributos que quita aunque los dé su estilo.</summary>
     public RunToggles Off { get; init; }
 
@@ -344,6 +347,11 @@ public readonly record struct RunFormat(
         if (Style is { } style)
         {
             hash = hash.Add("rs").Add(style);
+        }
+
+        if (Hidden)
+        {
+            hash = hash.Add("hid");
         }
 
         if (Off != RunToggles.None)
@@ -457,6 +465,18 @@ public sealed record PreservedInline(string Kind, string Text) : Inline
     /// que se conservan.
     /// </summary>
     public Shape? Shape { get; init; }
+
+    /// <summary>
+    /// Dibujo en línea con el que se ve si no se puede ni mover (la imagen de un objeto incrustado, una línea horizontal, de ancho
+    /// cero porque ocupa el del texto). No forma parte de la huella.
+    /// </summary>
+    public Shape? View { get; init; }
+
+    /// <summary>
+    /// Si es una tabulación que va a un lado o al centro del texto, sin contar las del párrafo (<c>w:ptab</c>), a cuál. No forma
+    /// parte de la huella.
+    /// </summary>
+    public TabAlignment? MarginTab { get; init; }
 
     /// <summary>Formato con el que se ve su texto. No forma parte de la huella.</summary>
     public RunFormat Format { get; init; }

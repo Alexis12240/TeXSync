@@ -27,6 +27,12 @@ public sealed record Table(string? StyleId, ImmutableArray<Length> Grid, BorderS
     /// <summary>Partes de su estilo que enseña.</summary>
     public TableOptions Look { get; init; }
 
+    /// <summary>
+    /// Espacio alrededor de cada celda, que entonces lleva su propio recuadro (las tablas pegadas de una página web); <c>null</c> si
+    /// las celdas comparten los bordes.
+    /// </summary>
+    public Length? CellSpacing { get; init; }
+
     /// <summary>Si sus columnas suman más que el ancho del texto, se encogen hasta caber (el ancho automático de Word).</summary>
     public bool FitsText { get; init; }
 

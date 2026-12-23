@@ -226,6 +226,9 @@ public sealed record StyleSheet(
     /// </summary>
     public bool OnlyStretchesSpaces { get; init; }
 
+    /// <summary>En un párrafo justificado, un renglón que acaba en un salto de línea no se estira (<c>w:doNotExpandShiftReturn</c>).</summary>
+    public bool KeepsBrokenLines { get; init; }
+
     /// <summary>
     /// El espacio entre pares de letras solo se ajusta en los estilos que lo piden (<see cref="ParagraphStyle.KernFrom"/>), como en
     /// Word; LaTeX y PowerPoint lo ajustan siempre.

@@ -1470,6 +1470,11 @@ internal sealed partial class DocxWriter
             Set<W.RunProperties>(properties, "u", after.Underline ? Val("u", Measures.UnderlineValue(after.UnderlineKind)) : after.Off.HasFlag(RunToggles.Underline) ? Val("u", "none") : null);
         }
 
+        if (before.Hidden != after.Hidden)
+        {
+            Set<W.RunProperties>(properties, "vanish", after.Hidden ? new XElement(Ns + "vanish") : null);
+        }
+
         if (before.AllCaps != after.AllCaps || Quits(RunToggles.AllCaps))
         {
             Set<W.RunProperties>(properties, "caps", after.AllCaps ? new XElement(Ns + "caps") : after.Off.HasFlag(RunToggles.AllCaps) ? Val("caps", "0") : null);

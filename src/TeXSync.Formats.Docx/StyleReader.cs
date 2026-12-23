@@ -75,7 +75,7 @@ internal static partial class StyleReader
                     Priority = style.UIPriority?.Val?.Value ?? 99,
                     BasedOn = style.BasedOn?.Val?.Value,
                     Own = Own(style),
-                    Text = Look(Chain(style, byId), theme) is { } look && (look.Underline is not null || look.Strike == true || look.SmallCaps == true || look.AllCaps == true) ? look : null,
+                    Text = Look(Chain(style, byId), theme) is { } look && (look.Underline is not null || look.Strike == true || look.SmallCaps == true || look.AllCaps == true || look.Hidden == true) ? look : null,
                 };
                 paragraphs[id] = resolved;
                 if (style.Default?.Value == true && type is "paragraph")
@@ -309,6 +309,7 @@ internal static partial class StyleReader
                 Strike = Toggle(run.GetFirstChild<W.Strike>()) ?? look.Strike,
                 SmallCaps = Toggle(run.GetFirstChild<W.SmallCaps>()) ?? look.SmallCaps,
                 AllCaps = Toggle(run.GetFirstChild<W.Caps>()) ?? look.AllCaps,
+                Hidden = Toggle(run.GetFirstChild<W.Vanish>()) ?? look.Hidden,
                 Script = run.GetFirstChild<W.VerticalTextAlignment>()?.Val?.InnerText switch
                 {
                     "superscript" => ScriptPosition.Superscript,

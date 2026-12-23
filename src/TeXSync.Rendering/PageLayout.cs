@@ -1383,6 +1383,7 @@ internal sealed class PageLayout
             Scale = _context.Scale,
             FitsText = _placed,
             KeepsSlashes = !_placed,
+            StretchesBreaks = !_placed && _document.Styles.KernsOnRequest && !_document.Styles.KeepsBrokenLines,
             KernFrom = _placed || !_document.Styles.KernsOnRequest ? 0 : style.KernFrom ?? double.PositiveInfinity,
             Shrinks = !_placed && alignment == ParagraphAlignment.Justify && !_document.Styles.OnlyStretchesSpaces,
             Hyphenation = _document.Hyphenation.Automatic && !style.SuppressHyphenation ? _document.Hyphenation : null,
@@ -1405,6 +1406,9 @@ internal sealed class PageLayout
         {
             switch (paragraph.Inlines[i])
             {
+                case TextRun run when !_placed && run.Text.Length > 0 && _document.Styles.Shown(run.Format, style).Hidden:
+                    text.AppendObject(run.Text.Length, default, frame => new PicturePrimitive([], frame));
+                    break;
                 case TextRun run:
                     var linkStart = text.Length;
                     text.Append(FieldText(run, i > 0 ? paragraph.Inlines[i - 1] : null) ?? run.Text, _placed ? run.Format : _document.Styles.Shown(run.Format, style),
@@ -1423,6 +1427,16 @@ internal sealed class PageLayout
                     break;
                 case PreservedInline { Shape: { } shape } preserved:
                     AppendShape(text, shape, i, preserved.Text.Length);
+                    break;
+                case PreservedInline { View: { } view } preserved:
+                    var place = i;
+                    var line = view.Width == Length.Zero; // Una línea horizontal ocupa el ancho del texto y deja aire, como las letras, arriba y abajo.
+                    var air = line ? text.Below : 0;
+                    var size = new Size(line ? Math.Max(width - Units.FromPoints(Math.Max(style.LeftIndent, 0) + Math.Max(style.RightIndent, 0)), 1) : Units.Dip(view.Width), Units.Dip(view.Height) + (2 * air));
+                    text.AppendObject(preserved.Text.Length, size, frame => new PicturePrimitive([Draw(view, frame.Deflate(new Thickness(0, air)), place)], frame));
+                    break;
+                case PreservedInline { MarginTab: { } side } preserved when !_placed:
+                    text.AppendMarginTab(side, _document.Styles.Shown(preserved.Format, style));
                     break;
                 case PreservedInline preserved:
                     text.Append(preserved.Text, _placed ? preserved.Format : _document.Styles.Shown(preserved.Format, style), preserved.Kind);
@@ -1460,6 +1474,18 @@ internal sealed class PageLayout
         if (floating.Count > 0)
         {
             chunks[first] = chunks[first] with { Floating = chunks[first].Floating.AddRange(floating) };
+        }
+
+        if (!_placed && _document.Styles.Shown(paragraph.Mark, style).Hidden
+            && paragraph.Inlines.All(i => i is Bookmark or CommentMark || (i is TextRun run && (run.Text.Length == 0 || _document.Styles.Shown(run.Format, style).Hidden))))
+        {
+            // Un párrafo oculto, con su marca, no ocupa sitio.
+            for (var c = first; c < chunks.Count; c++)
+            {
+                chunks[c] = chunks[c] with { Height = 0, Hang = 0 };
+            }
+
+            return;
         }
 
         Keep(chunks, first, style);
@@ -1838,6 +1864,10 @@ internal sealed class PageLayout
             indent += Units.FromPoints(side.WidthPoints); // El borde va dentro del margen.
         }
 
+        static double Thick(Border? border) => border is { IsVisible: true } line ? Units.FromPoints(line.WidthPoints) : 0;
+        var spacing = !_placed && table.CellSpacing is { } apart ? Units.Dip(apart) : (double?)null;
+        var frame = table.Borders.Or(borders);
+
         // Primero el contenido de cada celda, para conocer el alto de las filas.
         var rows = new List<List<LaidOutCell>>();
         for (var r = 0; r < table.Rows.Length; r++)
@@ -1852,6 +1882,13 @@ internal sealed class PageLayout
                 var w = ColumnsWidth(columns, column, span);
                 var padding = PaddingOf(cell, margins);
                 var part = look?.PartOf(table.Look, r, table.Rows.Length, column, span, columns.Length);
+                if (spacing is { } gap)
+                {
+                    // Con espacio entre celdas, cada una tiene su recuadro dentro de su hueco.
+                    var own = Sides(new LaidOutCell(cell, column, span, x, w, [], 0, 1, padding, part), r);
+                    padding = new Thickness(padding.Left + gap + Thick(own.Left), padding.Top + gap + Thick(own.Top), padding.Right + gap + Thick(own.Right), padding.Bottom + gap + Thick(own.Bottom));
+                }
+
                 var outer = _cell;
                 _cell = part is null ? null : (part, "\u0005" + part);
                 var lines = cell.Merge == VerticalMerge.Continue ? [] : Lines(cell.Blocks, Math.Max(w - padding.Left - padding.Right, 1), [r, c]);
@@ -1874,7 +1911,13 @@ internal sealed class PageLayout
 
         // En Word el borde de arriba de una fila le añade su grosor, y el de abajo, a la última.
         var ruled = new double[heights.Length + 1];
-        if (!_placed)
+        if (spacing is not null)
+        {
+            (ruled[0], ruled[^1]) = (Thick(frame.Top), Thick(frame.Bottom));
+            heights[0] += ruled[0];
+            heights[^1] += ruled[^1];
+        }
+        else if (!_placed)
         {
             for (var r = 0; r < heights.Length; r++)
             {
@@ -1899,7 +1942,7 @@ internal sealed class PageLayout
         // Bordes de una celda: los suyos, los de la tabla, los de la parte del estilo en la que está y los de todo el estilo.
         BorderSet Sides(LaidOutCell cell, int r)
         {
-            var (top, bottom, left, right) = (r == 0, r == table.Rows.Length - 1, cell.Column == 0, cell.Column + cell.Span >= columns.Length);
+            var (top, bottom, left, right) = spacing is null ? (r == 0, r == table.Rows.Length - 1, cell.Column == 0, cell.Column + cell.Span >= columns.Length) : default;
             BorderSet Of(BorderSet set) => new(top ? set.Top : set.InsideHorizontal, bottom ? set.Bottom : set.InsideHorizontal, left ? set.Left : set.InsideVertical, right ? set.Right : set.InsideVertical);
             var all = cell.Cell.Borders.Or(Of(table.Borders)).Or(cell.Part?.Borders ?? default).Or(Of(borders));
             return all with { Top = cell.Cell.Merge == VerticalMerge.Continue ? null : all.Top, Bottom = ContinuesBelow(table, r, cell.Column) ? null : all.Bottom };
@@ -1967,7 +2010,7 @@ internal sealed class PageLayout
                 // El fondo va primero; el de una celda combinada cubre todas sus filas (las que la continúan no pintan).
                 if (cell.Cell.Merge != VerticalMerge.Continue && Units.Brush(cell.Cell.Shading ?? cell.Part?.Shading) is { } fill)
                 {
-                    primitives.Add(new FillPrimitive(new Rect(cx, 0, w, box), fill));
+                    primitives.Add(new FillPrimitive(new Rect(cx, 0, w, box).Deflate(spacing ?? 0), fill));
                 }
 
                 var cellIndex = cells.IndexOf(cell);
@@ -1979,10 +2022,16 @@ internal sealed class PageLayout
                 }
 
                 var sides = Sides(cell, r);
-                AddBorder(primitives, new Point(cx, 0), new Point(cx + w, 0), sides.Top);
-                AddBorder(primitives, new Point(cx, height), new Point(cx + w, height), sides.Bottom);
-                AddBorder(primitives, new Point(cx, 0), new Point(cx, height), sides.Left);
-                AddBorder(primitives, new Point(cx + w, 0), new Point(cx + w, height), sides.Right);
+                if (spacing is { } gap)
+                {
+                    AddBox(primitives, new Rect(cx, r == 0 ? ruled[0] : 0, w, box - (r == 0 ? ruled[0] : 0)).Deflate(gap), sides);
+                    AddBox(primitives, new Rect(cx, 0, w, height), new BorderSet(
+                        r == 0 ? frame.Top : null, r == heights.Length - 1 ? frame.Bottom : null, cell.Column == 0 ? frame.Left : null, cell.Column + cell.Span >= columns.Length ? frame.Right : null));
+                }
+                else
+                {
+                    AddBox(primitives, new Rect(cx, 0, w, height), sides);
+                }
             }
 
             return primitives.ToImmutable();
@@ -2028,6 +2077,14 @@ internal sealed class PageLayout
         }
 
         return count;
+    }
+
+    private static void AddBox(ImmutableArray<Primitive>.Builder items, Rect box, BorderSet sides)
+    {
+        AddBorder(items, box.TopLeft, box.TopRight, sides.Top);
+        AddBorder(items, box.BottomLeft, box.BottomRight, sides.Bottom);
+        AddBorder(items, box.TopLeft, box.BottomLeft, sides.Left);
+        AddBorder(items, box.TopRight, box.BottomRight, sides.Right);
     }
 
     private static void AddBorder(ImmutableArray<Primitive>.Builder items, Point from, Point to, Border? border)
@@ -2281,6 +2338,7 @@ internal sealed class PageLayout
 
         /// <summary>Ancho de cada tabulación del texto acumulado, por posición; se calcula al maquetar.</summary>
         private readonly Dictionary<int, double> _tabWidths = [];
+        private readonly Dictionary<int, TabAlignment> _marginTabs = [];
 
         /// <summary>Relleno de cada tabulación con relleno, por posición.</summary>
         private readonly Dictionary<int, (TabLeader Leader, TextRunProperties Properties)> _leaders = [];
@@ -2427,6 +2485,13 @@ internal sealed class PageLayout
         }
 
         /// <summary>Añade un objeto que ocupa <paramref name="length"/> caracteres del párrafo y se dibuja con <paramref name="draw"/>.</summary>
+        /// <summary>Tabulación que va a un lado o al centro del texto, estén donde estén las del párrafo.</summary>
+        public void AppendMarginTab(TabAlignment side, RunFormat format)
+        {
+            _marginTabs[_text.Length] = side;
+            Append("\t", format, null);
+        }
+
         public void AppendObject(int length, Size size, Func<Rect, Primitive> draw, double? ascent = null)
         {
             if (_afterDisplay)
@@ -2594,6 +2659,9 @@ internal sealed class PageLayout
         /// <summary>Tamaño en puntos desde el que se ajusta el espacio entre pares de letras.</summary>
         public double KernFrom { get; init; }
 
+        /// <summary>En un párrafo justificado también se estira la línea que acaba en un salto.</summary>
+        public bool StretchesBreaks { get; init; }
+
         /// <summary>Una línea no se corta detrás de una barra: «V/I» va entero, como en Word.</summary>
         public bool KeepsSlashes { get; init; }
 
@@ -2631,7 +2699,7 @@ internal sealed class PageLayout
             var offset = 0;
             var first = true;
             var hyphenated = 0;
-            var estimate = double.IsNaN(LineHeight()) ? Spread(_size * 1.2).Height : LineHeight();
+            var estimate = double.IsNaN(LineHeight()) ? Spread(_size * 1.2, _size * 1.2).Height : LineHeight();
             for (var guard = 0; guard < 100_000; guard++)
             {
                 var advance = first ? LabelAdvance() : 0;
@@ -2689,7 +2757,8 @@ internal sealed class PageLayout
                 hyphenated = hyphen is null ? 0 : hyphenated + 1;
                 AddLine(chunks, line, offset, left, objects, first ? left - advance : null, length, hyphen);
                 offset += length;
-                estimate = Spread(Natural(line).Height).Height;
+                var (whole, _, written) = Natural(line);
+                estimate = Spread(whole, written).Height;
                 first = false;
                 if (lines.Count == 1 || line.Length == 0 || offset >= text.Length)
                 {
@@ -2753,8 +2822,8 @@ internal sealed class PageLayout
                 items.Add(new LabelPrimitive(new Rect(LabelLeft(at), line.Baseline - layout.Baseline, layout.WidthIncludingTrailingWhitespace, layout.Height), layout));
             }
 
-            var (natural, lead) = Natural(line);
-            var (height, top) = Spread(natural);
+            var (natural, lead, letters) = Natural(line);
+            var (height, top) = Spread(natural, letters);
             top += lead;
             chunks.Add(new Chunk(height, top != 0 ? [.. items.Select(i => i.Offset(new Vector(0, top)))] : items.ToImmutable(), [], BreakAfter: breakAfter) { ColumnBreakAfter = columnAfter, Hang = top == lead ? Math.Max(height - natural, 0) : 0 });
         }
@@ -2977,8 +3046,8 @@ internal sealed class PageLayout
 
             if (alignment == ParagraphAlignment.Justify && !ragged)
             {
-                // La última línea y las que acaban en un salto no se estiran.
-                foreach (var line in layout.TextLines.SkipLast(1).Where(l => text[offset + l.FirstTextSourceIndex + l.Length - 1] != '\n'))
+                // La última línea no se estira; las que acaban en un salto, solo en Word.
+                foreach (var line in layout.TextLines.SkipLast(1).Where(l => StretchesBreaks || text[offset + l.FirstTextSourceIndex + l.Length - 1] != '\n'))
                 {
                     line.Justify(new SpaceJustification(maxWidth));
                 }
@@ -3004,7 +3073,9 @@ internal sealed class PageLayout
                     var next = tab + 1 < end ? text.IndexOf('\t', tab + 1, end - tab - 1) : -1;
                     var segmentEnd = next < 0 ? end : next;
                     var segment = X(segmentEnd) - X(tab + 1);
-                    var (stop, alignment, leader) = NextStop(left + x);
+                    var (stop, alignment, leader) = _marginTabs.TryGetValue(tab, out var side)
+                        ? (side switch { TabAlignment.Right => width, TabAlignment.Center => width / 2, _ => 0 }, side, TabLeader.None)
+                        : NextStop(left + x);
                     var before = alignment switch
                     {
                         TabAlignment.Right => segment,
@@ -3013,10 +3084,10 @@ internal sealed class PageLayout
                         TabAlignment.DecimalPoint => segment,
                         _ => 0,
                     };
-                    var width = Math.Clamp(stop - left - x - before, 0, Math.Max(maxWidth - x - (before > 0 ? before + 0.01 : 0), 0)); // Lo alineado a la derecha no salta de línea.
-                    if (Math.Abs(width - old) > 0.01)
+                    var room = Math.Clamp(stop - left - x - before, 0, Math.Max(maxWidth - x - (before > 0 ? before + 0.01 : 0), 0)); // Lo alineado a la derecha no salta de línea.
+                    if (Math.Abs(room - old) > 0.01)
                     {
-                        _tabWidths[tab] = width;
+                        _tabWidths[tab] = room;
                         changed = true;
                     }
 
@@ -3025,7 +3096,7 @@ internal sealed class PageLayout
                         _leaders[tab] = (leader, PropertiesAt(tab));
                     }
 
-                    shift += width - old;
+                    shift += room - old;
                 }
             }
 
@@ -3187,7 +3258,9 @@ internal sealed class PageLayout
         /// alto natural de la línea (el de su letra más alta) y deja el espacio de más debajo del texto; "Como mínimo"
         /// solo agranda las más bajas y lo deja encima, como en Word. En PowerPoint, lo que falta o sobra va encima.
         /// </summary>
-        private (double Height, double Top) Spread(double natural)
+        /// <param name="natural">Lo que mide la línea sencilla.</param>
+        /// <param name="letters">Lo que miden sus letras, lo único que multiplica el interlineado de Word: el alto de una imagen, no.</param>
+        private (double Height, double Top) Spread(double natural, double letters)
         {
             if (style.ExactLineHeight is not null)
             {
@@ -3200,7 +3273,7 @@ internal sealed class PageLayout
                 return (least, least - natural);
             }
 
-            var height = natural * Math.Max(style.LineSpacing, 0.06);
+            var height = Math.Max(natural + (letters * (Math.Max(style.LineSpacing, 0.06) - 1)), 0.1);
             return (height, FitsText || height < natural ? height - natural : 0);
         }
 
@@ -3209,14 +3282,16 @@ internal sealed class PageLayout
         /// interlínea de la letra va encima, no repartida arriba y abajo. En PowerPoint una línea mide 1,2 veces su
         /// letra, sea cual sea la fuente, y la línea base la parte como la ascendente y la descendente.
         /// </summary>
-        private (double Height, double Lead) Natural(TextLine line)
+        /// <returns>Además, lo que miden sus letras (o las de la marca del párrafo, si no tiene).</returns>
+        private (double Height, double Lead, double Letters) Natural(TextLine line)
         {
             if (style.ExactLineHeight is not null)
             {
-                return (line.Height, 0);
+                return (line.Height, 0, line.Height);
             }
 
             var (ascent, descent, tallest) = (0.0, 0.0, 0.0);
+            var (over, under, picture) = (0.0, 0.0, false);
             var written = line.TextRuns.Any(r => r is ShapedTextRun);
             foreach (var run in line.TextRuns)
             {
@@ -3228,17 +3303,38 @@ internal sealed class PageLayout
                         var size = shaped.Properties is ScaledRunProperties { FullSize: var full } ? full : shaped.ShapedBuffer.FontRenderingEmSize;
                         ascent = Math.Max(ascent, (FitsText ? share * SlideLine : above) * size);
                         descent = Math.Max(descent, below * size);
+                        (over, under) = (Math.Max(over, above * size), Math.Max(under, below * size));
                         tallest = Math.Max(tallest, size);
                         break;
                     case ObjectRun { Size.Height: > 0 } item when !item.IsTab || !written:
                         ascent = Math.Max(ascent, item.Baseline);
                         descent = Math.Max(descent, item.Size.Height - item.Baseline);
+                        picture |= !item.IsTab && item.Baseline >= item.Size.Height;
                         break;
                 }
             }
 
-            return ascent == 0 ? (line.Height, 0) : (FitsText && tallest > 0 ? tallest * SlideLine : ascent + descent, ascent - line.Baseline);
+            if (picture && !FitsText)
+            {
+                if (!written)
+                {
+                    // Una imagen sola se apoya en el fondo de su línea, que mide al menos lo que una de texto.
+                    (over, under) = Mark;
+                    ascent = Math.Max(ascent, over + under - descent);
+                }
+
+                return (ascent + descent, ascent - line.Baseline, over + under);
+            }
+
+            var natural = ascent == 0 ? line.Height : FitsText && tallest > 0 ? tallest * SlideLine : ascent + descent;
+            return (natural, ascent == 0 ? 0 : ascent - line.Baseline, natural);
         }
+
+        /// <summary>Lo que sube y baja de la línea base la letra de la marca del párrafo.</summary>
+        private (double Above, double Below) Mark => FontAscent.Of(Typeface(_family, style.Bold, style.Italic).GlyphTypeface) is var (above, below, _) ? (above * _size, below * _size) : default;
+
+        /// <summary>Lo que baja de la línea base la letra de la marca del párrafo.</summary>
+        public double Below => Mark.Below;
 
         /// <summary>Alto de una línea sencilla de PowerPoint respecto al tamaño de su letra.</summary>
         private const double SlideLine = 1.2;

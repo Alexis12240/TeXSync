@@ -150,6 +150,7 @@ internal sealed class DocxReader
                 TablesHangOutside = !settings.Modern,
                 OnlyStretchesSpaces = !settings.Modern,
                 KernsOnRequest = true,
+                KeepsBrokenLines = settings.KeepsBrokenLines,
             },
             Resources = new ResourceSet(resources.ToImmutable()),
             EvenAndOddHeaders = settings.EvenAndOddHeaders,
@@ -389,17 +390,18 @@ internal sealed class DocxReader
         return ([], CitationStyle.Apa, null);
     }
 
-    private static (bool EvenAndOddHeaders, double? DefaultTabStop, Hyphenation Hyphenation, bool TrackRevisions, bool AddsSpacing, bool Modern, NoteNumbering Footnotes, NoteNumbering Endnotes) ReadSettings(ZipArchive zip, PackageIndex index)
+    private static (bool EvenAndOddHeaders, double? DefaultTabStop, Hyphenation Hyphenation, bool TrackRevisions, bool AddsSpacing, bool Modern, bool KeepsBrokenLines, NoteNumbering Footnotes, NoteNumbering Endnotes) ReadSettings(ZipArchive zip, PackageIndex index)
     {
         var hyphenation = Hyphenation.Off;
         if (index.PartOfType("/settings") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
         {
-            return (false, null, hyphenation, false, false, false, NoteNumbering.Footnotes, NoteNumbering.Endnotes);
+            return (false, null, hyphenation, false, false, false, false, NoteNumbering.Footnotes, NoteNumbering.Endnotes);
         }
 
         var evenAndOdd = false;
         var track = false;
         var adds = false;
+        var keeps = false;
         var modern = false; // Modo de compatibilidad 15: Word 2013 y posteriores.
         double? tab = null;
         var (footnotes, endnotes, inNotes) = (NoteNumbering.Footnotes, NoteNumbering.Endnotes, string.Empty);
@@ -416,6 +418,10 @@ internal sealed class DocxReader
                 if (reader.Depth == 2 && reader.LocalName == "doNotUseHTMLParagraphAutoSpacing")
                 {
                     adds = IsOn(reader.GetAttribute("val", WordNames.Main));
+                }
+                else if (reader.Depth == 2 && reader.LocalName == "doNotExpandShiftReturn")
+                {
+                    keeps = IsOn(reader.GetAttribute("val", WordNames.Main));
                 }
                 else if (reader.Depth == 2 && reader.LocalName == "compatSetting" && reader.GetAttribute("name", WordNames.Main) == "compatibilityMode")
                 {
@@ -471,7 +477,7 @@ internal sealed class DocxReader
         {
         }
 
-        return (evenAndOdd, tab, hyphenation, track, adds, modern, footnotes, endnotes);
+        return (evenAndOdd, tab, hyphenation, track, adds, modern, keeps, footnotes, endnotes);
     }
 
     /// <summary>Declaraciones xmlns del elemento raíz (el lector queda sobre él).</summary>
@@ -948,6 +954,9 @@ internal sealed class DocxReader
         Namespaces? drawingScope = null;
         Range? shape = null;
         Namespaces? shapeScope = null;
+        Range? vml = null;
+        TabAlignment? marginTab = null;
+        Namespaces? vmlScope = null;
         string? fieldChar = null;
         StringBuilder? instruction = null;
         (bool AtEnd, string Id, bool Custom)? note = null;
@@ -995,6 +1004,9 @@ internal sealed class DocxReader
 
                 fieldChar = IsWord("fldChar") ? _reader.GetAttribute("fldCharType", WordNames.Main) : fieldChar;
                 var isDrawing = IsWord("drawing");
+                marginTab = IsWord("ptab") ? WordAttribute("alignment") switch { "right" => TabAlignment.Right, "center" => TabAlignment.Center, _ => TabAlignment.Left } : marginTab;
+                var isVml = IsWord("object") || IsWord("pict");
+                vmlScope = isVml ? Namespaces.Capture(_reader) : vmlScope;
                 var isShape = isDrawing || (_reader.LocalName == "AlternateContent" && _reader.NamespaceURI == MarkupCompatibility);
                 drawingScope = isDrawing ? Namespaces.Capture(_reader) : drawingScope;
                 shapeScope = isShape && shape is null ? Namespaces.Capture(_reader) : shapeScope;
@@ -1002,6 +1014,7 @@ internal sealed class DocxReader
                 text.Append(ConsumeElement());
                 drawing = isDrawing ? childStart..Position() : drawing;
                 shape = isShape && shape is null ? childStart..Position() : shape;
+                vml = isVml ? childStart..Position() : vml;
             }
         }
 
@@ -1055,9 +1068,12 @@ internal sealed class DocxReader
         }
 
         var drawn = shape is { } shapeRange && otherKinds.Count == 1 ? ReadShape(shapeRange, shapeScope!) : null;
+        var view = drawn is not null || otherKinds.Count != 1 || text.Length > 0 ? null
+            : vml is { } vmlRange ? VmlReader.Read(vmlScope!.Inject(_source.Slice(vmlRange)), _package)
+            : drawing is { } alternate ? Drawings.ReadAlternate(_source.Slice(alternate), drawingScope!, _package) : null;
         var preserved = Register(
             // El texto de una forma es una historia aparte (sus párrafos), no texto del párrafo que la ancla.
-            new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), drawn is null ? text.ToString() : string.Empty) { Wrapper = wrapper, Shape = drawn },
+            new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), drawn is null ? text.ToString() : string.Empty) { Wrapper = wrapper, Shape = drawn, View = view, MarginTab = otherKinds.Count == 1 && text.ToString() == "\t" ? marginTab : null },
             drawn is null ? fragment : fragment with { Inner = shape, Snapshot = drawn, Scope = shapeScope });
         if (fieldChar is not null || instruction is not null)
         {
@@ -1142,6 +1158,7 @@ internal sealed class DocxReader
         var margins = default(CellMargins);
         var look = default(TableOptions);
         var fitsText = false;
+        Length? spacing = null;
         var columns = ImmutableArray<Length>.Empty;
         var rows = ImmutableArray.CreateBuilder<TableRow>();
         var text = new StringBuilder();
@@ -1166,6 +1183,7 @@ internal sealed class DocxReader
                 borders = Measures.Borders(tblPr.TableBorders);
                 margins = StyleReader.Margins(tblPr.TableCellMarginDefault);
                 look = StyleReader.Look(tblPr.TableLook);
+                spacing = tblPr.TableCellSpacing is { } apart && apart.Type?.InnerText is null or "dxa" ? Measures.Twips(tblPr.TableCellSpacing?.Width?.InnerText) : null;
                 fitsText = tblPr.TableWidth?.Type?.InnerText is null or "auto" && tblPr.TableLayout?.Type?.InnerText != "fixed";
                 if (tblPr.TableIndentation is { } indentation && indentation.Type?.InnerText is null or "dxa")
                 {
@@ -1208,7 +1226,7 @@ internal sealed class DocxReader
             return Register(new PreservedBlock("tbl", text.ToString().TrimEnd('\n')) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, end));
         }
 
-        var table = new Table(styleId, columns, borders, rows.ToImmutable()) { Wrapper = wrapper, Indent = indent, Alignment = tableAlignment, Margins = margins, Look = look, FitsText = fitsText };
+        var table = new Table(styleId, columns, borders, rows.ToImmutable()) { Wrapper = wrapper, Indent = indent, Alignment = tableAlignment, Margins = margins, Look = look, FitsText = fitsText, CellSpacing = spacing };
         return Register(table, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
@@ -1615,6 +1633,10 @@ internal sealed class DocxReader
                 {
                     _mark = _mark with { Size = half / 2.0 };
                 }
+                else if (IsWord("vanish"))
+                {
+                    _mark = _mark with { Hidden = IsOn(WordAttribute("val")) };
+                }
                 else if (IsWord("rFonts") && (WordAttribute("ascii") ?? WordAttribute("hAnsi")) is { Length: > 0 } family)
                 {
                     _mark = _mark with { Font = family };
@@ -1797,6 +1819,9 @@ internal sealed class DocxReader
                     break;
                 case "u":
                     format = format with { Underline = value is not null && value != "none", UnderlineKind = Measures.UnderlineKind(value), Off = value == "none" ? format.Off | RunToggles.Underline : format.Off };
+                    break;
+                case "vanish":
+                    format = format with { Hidden = IsOn(value) };
                     break;
                 case "rStyle":
                     format = format with { Style = value };
