@@ -1,24 +1,41 @@
 using System.Diagnostics;
 using TeXSync.Formats.Docx;
+using TeXSync.Formats.Pptx;
 using TeXSync.Model;
 using TeXSync.Rendering;
 
 namespace TeXSync.Render;
 
 /// <summary>
-/// Pasada de robustez: abre un .docx, lo pagina y lo edita como lo haría alguien en la app (escribir, borrar, dar
+/// Pasada de robustez: abre un .docx o un .pptx, lo pagina y lo edita como lo haría alguien en la app (escribir, borrar, dar
 /// formato, copiar y pegar, listas, deshacer y rehacer, al principio, en medio y al final), lo guarda y lo vuelve a
 /// abrir. Cualquier excepción es un fallo; también que al deshacerlo todo no vuelva al documento del principio.
 /// </summary>
 public static class EditSession
 {
+    /// <summary>Abre un documento de Word o de PowerPoint según lo que lleve dentro.</summary>
+    public static Document Load(byte[] package) => IsPresentation(package) ? PptxFile.Load(new MemoryStream(package)) : DocxFile.Load(new MemoryStream(package));
+
+    private static bool IsPresentation(byte[] package)
+    {
+        try
+        {
+            using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(package));
+            return zip.GetEntry("ppt/presentation.xml") is not null;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Lo que salió mal, o <c>null</c> si todo fue bien.</summary>
     public static string? Run(byte[] package)
     {
         var step = "abrir";
         try
         {
-            var document = DocxFile.Load(new MemoryStream(package));
+            var document = Load(package);
             step = "paginar";
             _ = PageLayout.Paginate(document);
 
@@ -39,6 +56,21 @@ public static class EditSession
                 editor.Enter();
                 editor.Type("Párrafo nuevo con ñ y acentos: áéíóú.");
             });
+            if (editor.HasSlides)
+            {
+                Do("añadir, duplicar, mover y quitar diapositivas", () =>
+                {
+                    editor.AddSlide();
+                    editor.Type("Título nuevo");
+                    editor.DuplicateSlide();
+                    editor.MoveSlide(-1);
+                    editor.RemoveSlide();
+                    editor.InsertShape(Editing.NewShape(ShapeGeometry.Rectangle));
+                    editor.InsertTable(2, 2);
+                    editor.GoToSlide(0);
+                });
+            }
+
             Do("ir al principio y escribir", () =>
             {
                 editor.MoveToDocumentEdge(end: false, extend: false);
@@ -89,7 +121,7 @@ public static class EditSession
             step = "guardar lo editado";
             var edited = Save(editor.Whole);
             step = "abrir lo guardado";
-            var reopened = DocxFile.Load(new MemoryStream(edited));
+            var reopened = Load(edited);
             step = "paginar lo guardado";
             _ = PageLayout.Paginate(reopened);
             // El final puede estar en una tabla o un cuadro: se busca en todos los párrafos.
@@ -127,7 +159,15 @@ public static class EditSession
     private static byte[] Save(Document document)
     {
         using var output = new MemoryStream();
-        DocxFile.Save(document, output);
+        if (document.ArePlaced())
+        {
+            PptxFile.Save(document, output);
+        }
+        else
+        {
+            DocxFile.Save(document, output);
+        }
+
         return output.ToArray();
     }
 

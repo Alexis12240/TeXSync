@@ -46,8 +46,10 @@ internal sealed partial class LatexWriter
 
     public LatexWriter(Document document, string figureFolder, LatexPainter? painter = null)
     {
+        document = document.AsFlow(); // LaTeX no coloca objetos: una presentación de PowerPoint se escribe seguida.
         _painter = painter;
         _document = document;
+        _isBeamer = document.Kind == DocumentKind.Presentation;
         _styles = document.Styles;
         _figureFolder = figureFolder.TrimEnd('/', '\\');
         _page = document.Blocks.OfType<Paragraph>().Select(p => p.Section?.Page).FirstOrDefault(p => p is not null) ?? document.Page ?? PageSetup.Default;
@@ -83,11 +85,19 @@ internal sealed partial class LatexWriter
     public LatexExport Write()
     {
         Survey();
-        var stretch = _stretch = Math.Round(LinePitch(Normal) / BaseLine, 3);
-        var body = new StringBuilder(OpenDocument());
+        var stretch = _stretch = _isBeamer ? 1 : Math.Round(LinePitch(Normal) / BaseLine, 3);
+        var body = new StringBuilder(_isBeamer ? string.Empty : OpenDocument());
         WriteBlocks(body, _document.Blocks, inTable: false, _textWidth);
-        body.Append(EndsWithBreak(body) ? "\\null\n\n" : string.Empty).Append(CloseDocument());
-        var pageStyle = PageStyle();
+        if (_isBeamer)
+        {
+            CloseSlide(body);
+        }
+        else
+        {
+            body.Append(EndsWithBreak(body) ? "\\null\n\n" : string.Empty).Append(CloseDocument());
+        }
+
+        var pageStyle = _isBeamer ? string.Empty : PageStyle();
 
         var tex = new StringBuilder();
         WritePreamble(tex, stretch);
@@ -196,14 +206,22 @@ internal sealed partial class LatexWriter
     {
         // Los títulos y el interlineado también piden paquetes y fuentes.
         var headings = new StringBuilder();
-        WriteHeadingStyles(headings);
+        if (!_isBeamer)
+        {
+            WriteHeadingStyles(headings);
+        }
+
         if (headings.Length > 0)
         {
             Use("titlesec");
         }
 
         var lists = headings.Length;
-        WriteListStyles(headings);
+        if (!_isBeamer)
+        {
+            WriteListStyles(headings); // La clase tiene las suyas, y enumitem las rompe.
+        }
+
         if (headings.Length > lists)
         {
             Use("enumitem");
@@ -215,8 +233,17 @@ internal sealed partial class LatexWriter
         }
 
         tex.Append("% Generado por TeXSync. Compila con LuaLaTeX o XeLaTeX; pdfLaTeX también sirve con texto latino.\n");
-        tex.Append(Invariant($"\\documentclass[{ClassSize}pt{(TwoSided ? ",twoside" : string.Empty)}]{{article}}\n"));
-        WriteFonts(tex);
+        if (_isBeamer)
+        {
+            tex.Append(BeamerClass(Normal.FontSize));
+            tex.Append("\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n  \\usepackage{lmodern}\n\\else\n  \\usepackage{fontspec}\n\\fi\n");
+        }
+        else
+        {
+            tex.Append(Invariant($"\\documentclass[{ClassSize}pt{(TwoSided ? ",twoside" : string.Empty)}]{{article}}\n"));
+            WriteFonts(tex);
+        }
+
         // El idioma solo afecta a la división en sílabas y a las palabras fijas: si la instalación de TeX no lo trae,
         // el documento compila igual sin él.
         if (Babel(Normal.Language ?? _styles.DefaultParagraph.Language) is { } babel)
@@ -224,10 +251,15 @@ internal sealed partial class LatexWriter
             tex.Append("\\IfFileExists{").Append(babel.File).Append(".ldf}{\\usepackage[").Append(babel.Options).Append("]{babel}}{}\n");
         }
 
-        tex.Append("\\usepackage[").Append(Geometry()).Append("]{geometry}\n");
+        tex.Append(_isBeamer ? BeamerSetup() : "\\usepackage[" + Geometry() + "]{geometry}\n");
         // hyperref redefine órdenes de los demás: va el último.
         foreach (var (name, options) in _packages.OrderBy(p => p.Name == "hyperref"))
         {
+            if (_isBeamer && (name is "hyperref" or "graphicx" || (name == "xcolor" && !options.Contains("table"))))
+            {
+                continue; // Los carga la clase.
+            }
+
             if (name == "xcolor" && options.Contains("table"))
             {
                 // El sombreado de celdas necesita colortbl; sin él, las celdas salen sin color pero el documento compila.
@@ -250,7 +282,11 @@ internal sealed partial class LatexWriter
             tex.Append('{').Append(name).Append("}\n");
         }
 
-        WriteSpacing(tex, stretch);
+        if (!_isBeamer)
+        {
+            WriteSpacing(tex, stretch);
+        }
+
         tex.Append(headings);
         foreach (var definition in _definitions)
         {
@@ -297,7 +333,7 @@ internal sealed partial class LatexWriter
         {
             for (; written < end; written++)
             {
-                if (Source is null && !inTable && SectionEndingAt(blocks[written]) is { } section)
+                if (ImitatesWord && !inTable && SectionEndingAt(blocks[written]) is { } section)
                 {
                     Close(0);
                     _emptyLines = 0;
@@ -311,13 +347,23 @@ internal sealed partial class LatexWriter
         {
             EndSections(at);
             var block = blocks[at];
-            var spaced = Source is null && !inTable;
+            if (_isBeamer && Source is null && !inTable && (!_inSlide || Slides.StartsSlide(block)))
+            {
+                Close(0);
+                OpenSlide(tex, block);
+                if (block is Paragraph { StyleId: Slides.TitleStyle })
+                {
+                    continue;
+                }
+            }
+
+            var spaced = ImitatesWord && !inTable;
             if (spaced && SkipEmpty(blocks, at))
             {
                 continue;
             }
 
-            if (Source is null && inTable && _lastInCell is { } lastText && !ReferenceEquals(block, lastText) && block is Paragraph { Inlines: var inside } && inside.All(i => i is TextRun { Field: null, Text: var blank } && string.IsNullOrWhiteSpace(blank)))
+            if (ImitatesWord && inTable && _lastInCell is { } lastText && !ReferenceEquals(block, lastText) && block is Paragraph { Inlines: var inside } && inside.All(i => i is TextRun { Field: null, Text: var blank } && string.IsNullOrWhiteSpace(blank)))
             {
                 if (blocks.Skip(at).Contains(lastText, ReferenceEqualityComparer.Instance))
                 {
@@ -379,6 +425,7 @@ internal sealed partial class LatexWriter
                     var opensItem = depth < level;
                     var isNumbered = depth == level ? numbered : definition?.IsNumbered(depth) ?? false;
                     tex.Append(isNumbered ? "\\begin{enumerate}" + EnumerateOptions(definition, item.List, depth) + "\n" : "\\begin{itemize}\n");
+                    tex.Append(isNumbered ? BeamerStart(definition, item.List, depth) : string.Empty);
                     open.Add(isNumbered);
                     if (opensItem)
                     {
@@ -449,6 +496,11 @@ internal sealed partial class LatexWriter
     /// <summary>Opciones de <c>enumerate</c> (enumitem): la etiqueta si no es la de LaTeX y el número inicial.</summary>
     private string EnumerateOptions(ListDefinition? definition, int list, int depth)
     {
+        if (_isBeamer)
+        {
+            return BeamerLabel(definition, depth);
+        }
+
         var options = new List<string>();
         if (definition is not null && Label(definition, depth) is { } label && label != DefaultLabels[depth])
         {
@@ -531,6 +583,11 @@ internal sealed partial class LatexWriter
     {
         var paragraph = (Paragraph)blocks[at];
         var style = _styles.Resolve(paragraph);
+        if (_isBeamer && !inTable && WriteSlideText(tex, paragraph, style, available))
+        {
+            return;
+        }
+
         if (style.Shading is not null || style.Borders.Top is { IsVisible: true } || style.Borders.Bottom is { IsVisible: true }
             || style.Borders.Left is { IsVisible: true } || style.Borders.Right is { IsVisible: true })
         {
@@ -551,7 +608,7 @@ internal sealed partial class LatexWriter
         {
             if (paragraph.Inlines.Any(i => i.PlainText.Trim().Length > 0 || i is not (TextRun or Bookmark or IndexEntry or PreservedInline { Shape: null })))
             {
-                if (Source is null)
+                if (ImitatesWord)
                 {
                     Approach(tex, blocks, at);
                 }
@@ -562,7 +619,7 @@ internal sealed partial class LatexWriter
             return;
         }
 
-        if (Source is null)
+        if (ImitatesWord)
         {
             if (Inlines(paragraph.Inlines, Uniform(paragraph), heading: false, available).Trim() is { Length: > 0 } text)
             {
@@ -609,7 +666,7 @@ internal sealed partial class LatexWriter
             return;
         }
 
-        var (space, declarations) = inTable ? (string.Empty, string.Empty) : OwnSpacing(paragraph.Format);
+        var (space, declarations) = inTable || _isBeamer ? (string.Empty, string.Empty) : OwnSpacing(paragraph.Format);
         tex.Append(space).Append(environment is null ? string.Empty : "\\begin{" + environment + "}\n")
             .Append(declarations.Length > 0 ? "{" + declarations + " " + content + "\\par}" : content)
             .Append(environment is null ? "\n\n" : "\n\\end{" + environment + "}\n\n");
@@ -619,7 +676,7 @@ internal sealed partial class LatexWriter
 
     /// <summary>El texto de un párrafo dentro de lo que lo distingue del texto corriente, si algo lo distingue.</summary>
     private string Declared(Paragraph paragraph, string content, bool inTable) =>
-        Source is null && content.Length > 0 && Declarations(paragraph, Uniform(paragraph), inTable) is { Length: > 0 } declarations
+        ImitatesWord && content.Length > 0 && Declarations(paragraph, Uniform(paragraph), inTable) is { Length: > 0 } declarations
             ? "{" + declarations + " " + content + (inTable ? "\\endgraf}" : "\\par}") : content;
 
     // ---------------------------------------------------------------- Tablas
@@ -662,7 +719,10 @@ internal sealed partial class LatexWriter
                 + (start + span == columns ? Visible(borders.Right) ? "|" : string.Empty : Visible(borders.InsideVertical) ? "|" : string.Empty);
         }
 
-        var whole = inTable || InColumns; // longtable no funciona dentro de multicols.
+        // longtable no funciona dentro de multicols ni en una diapositiva, que no tiene salto de página que partir.
+        var whole = inTable || InColumns || _isBeamer;
+        var centered = _isBeamer && !inTable;
+        tex.Append(centered ? "\\begin{center}\n" : string.Empty);
         var environment = whole ? "tabular" : "longtable";
         var spec = string.Concat(Enumerable.Range(0, columns).Select(c => Spec(c, 1)));
         if (whole)
@@ -727,7 +787,7 @@ internal sealed partial class LatexWriter
             }
         }
 
-        tex.Append("\\end{").Append(environment).Append("}\n\n");
+        tex.Append("\\end{").Append(environment).Append(centered ? "}\n\\end{center}\n\n" : "}\n\n");
     }
 
     /// <summary>

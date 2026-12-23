@@ -261,6 +261,12 @@ internal sealed partial class LatexReader
                     var documentClass = _class = declared[1] is { } c ? _s[c].Trim() : string.Empty;
                     _twoSided = documentClass is "book" or "memoir" or "scrbook" or "extbook";
                     _titlePages = documentClass is "book" or "report";
+                    if (documentClass == "beamer")
+                    {
+                        ReadBeamerClass(SplitOptions(declared[0] is { } beamer ? _s[beamer] : string.Empty), _paper.Sides);
+                        break;
+                    }
+
                     foreach (var (option, _) in SplitOptions(declared[0] is { } o ? _s[o] : string.Empty))
                     {
                         _twoColumn |= option == "twocolumn";
@@ -330,6 +336,10 @@ internal sealed partial class LatexReader
                         }
                     }
 
+                    break;
+
+                case "setbeamersize":
+                    ReadBeamerSize(LatexLexer.Arguments(_s, ref at, end, "m")[0] is { } sizes ? _s[sizes] : string.Empty, _paper.Sides);
                     break;
 
                 case "geometry":
@@ -428,6 +438,7 @@ internal sealed partial class LatexReader
             Priority = 1,
         };
         var styles = ImmutableDictionary.CreateBuilder<string, ParagraphStyle>();
+        normal = _kind == DocumentKind.Presentation ? normal with { Alignment = ParagraphAlignment.Left, FontFamily = LatexWriter.SansFont } : normal;
         styles["Normal"] = normal;
         (string Size, double Before, double After)[] headings = [("Large", 15, 10), ("large", 14, 6), ("", 14, 6), ("", 12, 3), ("", 12, 3)];
         for (var level = 1; level <= headings.Length; level++)
@@ -452,6 +463,14 @@ internal sealed partial class LatexReader
         var centered = normal with { Alignment = ParagraphAlignment.Center, FirstLineIndent = 0 };
         styles["Title"] = centered with { Id = "Title", Name = "Title", FontSize = LatexCommands.FontSize("LARGE", _fontSize)!.Value, SpaceBefore = 24, SpaceAfter = 14, Priority = 20 };
         styles["Subtitle"] = centered with { Id = "Subtitle", Name = "Subtitle", FontSize = LatexCommands.FontSize("large", _fontSize)!.Value, SpaceAfter = 10, Priority = 21 };
+        if (_kind == DocumentKind.Presentation)
+        {
+            foreach (var (id, style) in Slides.FlowStyles(normal))
+            {
+                styles[id] = style;
+            }
+        }
+
         styles["Caption"] = centered with { Id = "Caption", Name = "caption", LineSpacing = LineSpacingOf(_lineSpread), SpaceBefore = 8, SpaceAfter = 8, Priority = 35 };
 
         // El índice: cada nivel más adentro, la página a la derecha y puntos hasta ella salvo en el primero.
@@ -504,7 +523,7 @@ internal sealed partial class LatexReader
         _lists[HeadingList] = new ListDefinition(HeadingList, [.. numbers]);
         _lists[AppendixList] = new ListDefinition(AppendixList, [.. numbers.Select((n, level) => n with { Format = level == 0 ? NumberFormat.UpperLetter : n.Format, Legal = false })]);
         _lists[PartList] = new ListDefinition(PartList, [new ListLevel(NumberFormat.UpperRoman, "%1") { LeftIndent = 0, FirstLineIndent = 0, Suffix = ListSuffix.Space }]);
-        return new StyleSheet(styles.ToImmutable(), ImmutableDictionary<string, BorderSet>.Empty, normal) { Lists = _lists.ToImmutableDictionary() };
+        return new StyleSheet(styles.ToImmutable(), ImmutableDictionary<string, BorderSet>.Empty, normal) { Lists = _lists.ToImmutableDictionary(), AddsParagraphSpacing = _kind == DocumentKind.Presentation };
     }
 
     // ---------------------------------------------------------------- Título y encabezados
@@ -522,10 +541,14 @@ internal sealed partial class LatexReader
         }
 
         Include("Title", LastArgument("\\title", _s.Length));
+        if (_kind == DocumentKind.Presentation)
+        {
+            Include("Subtitle", LastArgument("\\subtitle", _s.Length));
+        }
 
         // Las clases de revista dan cada autor y su centro en una orden aparte.
         var people = new List<Range>();
-        foreach (var command in (ReadOnlySpan<string>)["\\author", "\\affiliation", "\\affil", "\\address"])
+        foreach (var command in (ReadOnlySpan<string>)["\\author", "\\affiliation", "\\affil", "\\address", "\\institute"])
         {
             for (var end = _s.Length; end > 0 && LastArgument(command, end) is { } range; end = _s.LastIndexOf(command, range.Start.Value, StringComparison.Ordinal))
             {

@@ -4,6 +4,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\TeXSync.Model\TeXSync.Model.csproj" />
+    <ProjectReference Include="..\TeXSync.Formats.OpenXml\TeXSync.Formats.OpenXml.csproj" />
+    <Using Include="TeXSync.Formats.OpenXml" />
     <!-- Solo sus clases tipadas, para interpretar fragmentos sueltos; nunca el DOM del documento (ADR-0020). -->
     <PackageReference Include="DocumentFormat.OpenXml" />
     <InternalsVisibleTo Include="TeXSync.Tests" />

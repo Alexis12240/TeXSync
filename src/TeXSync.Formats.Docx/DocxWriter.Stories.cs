@@ -14,7 +14,7 @@ namespace TeXSync.Formats.Docx;
 /// </summary>
 internal sealed partial class DocxWriter
 {
-    private static readonly XNamespace R = WordNames.Relationships;
+    private static readonly XNamespace R = OfficeNames.Relationships;
 
     /// <summary>Relación de cada encabezado o pie nuevo desde la parte principal, por identidad.</summary>
     private Dictionary<HeaderFooter, string> _storyIds = [];

@@ -107,6 +107,7 @@ internal sealed partial class LatexReader
 
         var document = new Document([.. _source.Body.Blocks.Select(b => (Block)b.Node)], _source)
         {
+            Kind = _kind,
             Page = last.Page,
             Headers = last.Headers,
             LastSectionStart = last.Start,
@@ -176,6 +177,13 @@ internal sealed partial class LatexReader
 
         void Add(Block node, int from, int to, Scope? scope, RunFormat ambient = default, List<SourceInline>? inlines = null, SourceTable? table = null, Range? remote = null, bool generated = false, bool numbered = false)
         {
+            if (_slide is { } untitled && ReferenceEquals(story, _source.Body))
+            {
+                // Una diapositiva sin título también empieza en su párrafo, que se puede rellenar.
+                _slide = null;
+                Add(new Paragraph(Slides.TitleStyle, []), untitled.Position, untitled.Position, untitled.Scope, generated: true);
+            }
+
             if (inBody)
             {
                 var starts = _break is not null || _open is null;
@@ -290,6 +298,16 @@ internal sealed partial class LatexReader
             noIndent = level > 0;
         }
 
+        // El texto entre llaves de un título de diapositiva o de recuadro; from es donde empieza su orden, si la tiene.
+        void SlideText(string style, int from, int open, int close, Scope? outer)
+        {
+            _slide = style == Slides.TitleStyle ? null : _slide;
+            var inner = LatexLexer.Blank(_s, open + 1, close);
+            var read = ReadInlines(inner, close, default, single: true);
+            Add(new Paragraph(style, [.. read.Inlines.Select(i => (Inline)i.Node)]), inner, Math.Max(inner, read.End),
+                new Scope(outer, "frametitle") { Open = _s[from..(open + 1)], Close = "}", IsSingle = true }, default, read.Inlines);
+        }
+
         // Un párrafo hasta la línea en blanco o la siguiente construcción de bloque.
         void Read(bool label)
         {
@@ -392,6 +410,24 @@ internal sealed partial class LatexReader
                 {
                     case "begin":
                         var environment = Environment(ref next, end);
+                        next = Overlay(next, end);
+                        if (_kind == DocumentKind.Presentation && environment == "frame")
+                        {
+                            LatexLexer.Arguments(_s, ref next, end, "oo");
+                            var titles = SlideTitles(ref next, end);
+                            var opened = OpenEnvironment(environment, at, next, frame, null);
+                            frames.Push(opened);
+                            _slide = (next, opened.Scope);
+                            at = next;
+                            foreach (var (style, open, stop) in titles)
+                            {
+                                SlideText(style, open, open, stop, opened.Scope);
+                                at = stop + 1;
+                            }
+
+                            continue;
+                        }
+
                         if (LatexCommands.Formulas.ContainsKey(environment))
                         {
                             break; // Una fórmula es parte de un párrafo.
@@ -428,12 +464,19 @@ internal sealed partial class LatexReader
                                 continue;
                             }
                         }
-                        else if (_theorems.GetValueOrDefault(environment) is var theorem && (LatexCommands.Transparent.TryGetValue(environment, out var arguments) || theorem is not null))
+                        else if (_theorems.GetValueOrDefault(environment) is var theorem && (IsTransparent(environment, out var arguments) || theorem is not null))
                         {
                             var given = LatexLexer.Arguments(_s, ref next, end, arguments ?? "o");
                             _wrapSide = environment == "wrapfigure" && given.Length > 1 && given[1] is { } side ? _s[side] : _wrapSide;
+                            var boxed = BoxTitle(environment, ref next, end);
                             frames.Push(OpenEnvironment(environment, at, next, frame, theorem));
                             at = next;
+                            if (boxed is { } heading1)
+                            {
+                                SlideText(Slides.BlockTitleStyle, at, at, heading1, frames.Peek().Scope);
+                                at = heading1 + 1;
+                            }
+
                             var called = given.Length > 0 && given[0] is { } own ? LatexLexer.PlainText(_s, own.Start.Value, own.End.Value) : string.Empty;
                             if (theorem is not null)
                             {
@@ -479,6 +522,12 @@ internal sealed partial class LatexReader
                             Empty();
                         }
 
+                        if (closed == "frame" && _slide is { } empty)
+                        {
+                            _slide = null;
+                            Add(new Paragraph(Slides.TitleStyle, []), empty.Position, empty.Position, empty.Scope, generated: true);
+                        }
+
                         if (frames.SkipLast(1).Any(f => f.Name == closed)) // El marco raíz no lo cierra nadie.
                         {
                             var top = frames.Pop();
@@ -508,6 +557,7 @@ internal sealed partial class LatexReader
                         }
 
                         pendingItem = true;
+                        next = Overlay(next, end);
                         var opening = at;
                         if (name == "bibitem")
                         {
@@ -518,7 +568,7 @@ internal sealed partial class LatexReader
                         }
                         else if (LatexLexer.Spaces(_s, next, end, out _) is var label && label < end && _s[label] == '[')
                         {
-                            itemText = "\\item";
+                            itemText = _s[opening..next];
                             at = label; // La etiqueta propia es el principio del párrafo; \item queda en la separación.
                             break;
                         }
@@ -527,7 +577,13 @@ internal sealed partial class LatexReader
                         at = next;
                         continue;
 
+                    case "titlepage" when _kind == DocumentKind.Presentation:
                     case "maketitle":
+                        if (_kind == DocumentKind.Presentation && !frames.Any(f => f.Scope?.Name == "frame"))
+                        {
+                            _slide = (at, frame.Scope); // Fuera de una diapositiva, \maketitle hace la suya.
+                        }
+
                         _firstStyle ??= _titlePages ? NoStyle : _class == "article" && _pageStyle.Name != "plain" ? StyleNamed("plain") : null;
                         AddTitle(at, next);
                         if (_titlePages && inBody)
@@ -570,6 +626,39 @@ internal sealed partial class LatexReader
                             continue;
                         }
 
+                        at = next;
+                        continue;
+
+                    case "frametitle" or "framesubtitle" when _kind == DocumentKind.Presentation:
+                        LatexLexer.Arguments(_s, ref next, end, "ao");
+                        next = LatexLexer.Blank(_s, next, end);
+                        if (next < end && _s[next] == '{' && LatexLexer.CloseBrace(_s, next, end) is > 0 and var titleEnd)
+                        {
+                            SlideText(name == "frametitle" && _slide is not null ? Slides.TitleStyle : Slides.SubtitleStyle, at, next, titleEnd, frame.Scope);
+                            next = titleEnd + 1;
+                        }
+
+                        at = next;
+                        continue;
+
+                    case "frame" when _kind == DocumentKind.Presentation:
+                        LatexLexer.Arguments(_s, ref next, end, "aoo");
+                        next = LatexLexer.Blank(_s, next, end);
+                        if (next < end && _s[next] == '{')
+                        {
+                            var braces = new Scope(frame.Scope, "frame") { Open = _s[at..(next + 1)], Close = "}", Format = frame.Format };
+                            frames.Push(new Frame { Name = "{", Scope = braces, Format = frame.Format, Stretch = frame.Stretch });
+                            next++;
+                            _slide = (next, braces);
+                        }
+
+                        at = next;
+                        continue;
+
+                    case "part" or "section" or "subsection" or "subsubsection" when _kind == DocumentKind.Presentation:
+                        // En beamer una sección no se ve en la diapositiva: solo cuenta para el índice.
+                        LatexLexer.Arguments(_s, ref next, end, "a*om");
+                        extras.Add(at..next);
                         at = next;
                         continue;
 
@@ -687,7 +776,7 @@ internal sealed partial class LatexReader
                     continue;
                 }
 
-                if (LatexCommands.Invisible.TryGetValue(name, out signature) || IsDefinition(name))
+                if (IsInvisible(name, out signature) || IsDefinition(name))
                 {
                     if (signature is null)
                     {
@@ -796,7 +885,7 @@ internal sealed partial class LatexReader
             else if (_s[i] == '\\')
             {
                 var name = LatexLexer.Command(_s, i, close, out i);
-                if (LatexCommands.EndParagraph.Contains(name) || (name == "begin" && !LatexCommands.Formulas.ContainsKey(Environment(ref i, close))))
+                if (EndsParagraph(name) || (name == "begin" && !LatexCommands.Formulas.ContainsKey(Environment(ref i, close))))
                 {
                     return true;
                 }

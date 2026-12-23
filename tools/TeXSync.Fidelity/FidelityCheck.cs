@@ -5,6 +5,7 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
 using TeXSync.Formats.Docx;
+using TeXSync.Formats.Pptx;
 using TeXSync.Model;
 
 namespace TeXSync.Fidelity;
@@ -35,7 +36,7 @@ public sealed record FidelityReport(
     /// <summary>Imágenes editables.</summary>
     public int Images { get; init; }
 
-    /// <summary>El archivo no es un .docx válido (dañado, cifrado o con DTD) y se rechazó sin abrirlo.</summary>
+    /// <summary>El archivo no es un .docx o .pptx válido (dañado, cifrado o con DTD) y se rechazó sin abrirlo.</summary>
     public bool Rejected { get; init; }
 
     /// <summary>Verdadero si no se perdió nada y la edición no añadió errores de esquema.</summary>
@@ -88,7 +89,7 @@ public static class FidelityCheck
         GC.WaitForPendingFinalizers();
         var before = GC.GetTotalMemory(forceFullCollection: true);
         var watch = Stopwatch.StartNew();
-        var document = DocxFile.Load(new MemoryStream(package));
+        var document = Load(package);
         var load = watch.Elapsed;
         var memory = Math.Max(0, GC.GetTotalMemory(forceFullCollection: true) - before);
 
@@ -101,16 +102,19 @@ public static class FidelityCheck
         // 2. Con ediciones: texto y negritas en párrafos, una celda de tabla y el tamaño y la posición de una imagen.
         var edited = Edit(document);
         var editedBytes = Save(edited);
-        var reloaded = DocxFile.Load(new MemoryStream(editedBytes));
-        var editedTextMatches = reloaded.PlainText == edited.PlainText;
-        var otherParts = OtherPartsIdentical(package, editedBytes, MainPartName(package));
+        var reloaded = Load(editedBytes);
+        var editedTextMatches = Text(reloaded) == Text(edited);
+        var otherParts = document.ArePlaced() ? OnlySlidesChanged(package, editedBytes) : OtherPartsIdentical(package, editedBytes, MainPartName(package));
 
         var originalErrors = validateSchema ? SchemaErrors(package) : 0;
         var editedErrors = validateSchema ? SchemaErrors(editedBytes) : 0;
         var editedReloads = OpensInSdk(editedBytes);
 
-        var paragraphs = document.Blocks.OfType<Paragraph>().ToList();
-        var allBlocks = AllBlocks(document.Blocks).ToList();
+        var content = document.ArePlaced()
+            ? [.. document.Blocks.SelectMany((_, i) => document.ObjectsOf(i)).SelectMany(o => o.Shape.Leaves()).SelectMany(l => l.Blocks)]
+            : document.Blocks;
+        var paragraphs = content.OfType<Paragraph>().ToList();
+        var allBlocks = AllBlocks(content).ToList();
         var inlines = allBlocks.OfType<Paragraph>().SelectMany(p => p.Inlines).ToList();
         var editableChars = inlines.OfType<TextRun>().Sum(r => (long)r.Text.Length);
         var totalChars = allBlocks.Where(b => b is not Table).Sum(b => (long)b.PlainText.Length);
@@ -146,6 +150,11 @@ public static class FidelityCheck
     /// </summary>
     public static Document Edit(Document document)
     {
+        if (document.ArePlaced())
+        {
+            return EditSlides(document);
+        }
+
         var blocks = document.Blocks.ToBuilder();
         for (var i = 0; i < blocks.Count; i += 3)
         {
@@ -168,6 +177,48 @@ public static class FidelityCheck
         var withImage = ResizeFirstImage(blocks.ToImmutable(), ref done);
         return document with { Blocks = withImage };
     }
+
+    /// <summary>En una presentación: las mismas ediciones en el texto de cada objeto, y el primero de cada diapositiva se mueve y crece.</summary>
+    private static Document EditSlides(Document document)
+    {
+        for (var slide = 0; slide < document.Blocks.Length; slide++)
+        {
+            var anchor = (Paragraph)document.Blocks[slide];
+            var first = true;
+            foreach (var (index, _) in document.ObjectsOf(slide).ToList())
+            {
+                if (anchor.Inlines[index] is not PreservedInline { Shape: { } shape } inline)
+                {
+                    continue;
+                }
+
+                var blocks = shape.TextLocked ? shape.Blocks : [.. shape.Blocks.Select(b => b switch
+                {
+                    Paragraph paragraph => EditFirstRun(paragraph, " [editado]", toggleBold: true) ?? b,
+                    Table table => EditFirstCell(table) ?? b,
+                    _ => b,
+                })];
+                var shift = Length.FromPoints(12);
+                shape = shape with { Blocks = blocks };
+                if (first && shape is { Floating: { } f, Children.IsEmpty: true, IsDrawnWhole: false })
+                {
+                    first = false;
+                    shape = shape with { Width = shape.Width + shift, Height = shape.Height + shift, Floating = f with { OffsetX = (f.OffsetX ?? Length.Zero) + shift, OffsetY = (f.OffsetY ?? Length.Zero) + shift } };
+                }
+
+                anchor = anchor.ReplaceInline(index, inline with { Shape = shape });
+            }
+
+            document = document.ReplaceBlock(slide, anchor);
+        }
+
+        return document;
+    }
+
+    /// <summary>Texto del documento con el de sus formas y su sitio, que en una presentación es todo.</summary>
+    private static string Text(Document document) => !document.ArePlaced() ? document.PlainText
+        : string.Join('\n', document.Blocks.SelectMany((_, i) => document.ObjectsOf(i)).Select(o =>
+            $"{o.Shape.Floating?.OffsetX}|{o.Shape.Floating?.OffsetY}|{o.Shape.Width}|{o.Shape.Height}|{string.Join('\n', o.Shape.Leaves().SelectMany(l => l.Blocks).Select(b => b.PlainText))}"));
 
     private static Paragraph? EditFirstRun(Paragraph paragraph, string suffix, bool toggleBold)
     {
@@ -270,14 +321,44 @@ public static class FidelityCheck
     private static byte[] Save(Document document)
     {
         using var output = new MemoryStream();
-        DocxFile.Save(document, output);
+        if (document.ArePlaced())
+        {
+            PptxFile.Save(document, output);
+        }
+        else
+        {
+            DocxFile.Save(document, output);
+        }
+
         return output.ToArray();
     }
+
+    /// <summary>La parte principal es la de una presentación.</summary>
+    private static bool IsPresentation(byte[] package)
+    {
+        try
+        {
+            using var zip = new ZipArchive(new MemoryStream(package), ZipArchiveMode.Read);
+            return zip.GetEntry("ppt/presentation.xml") is not null;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    private static Document Load(byte[] package) => IsPresentation(package) ? PptxFile.Load(new MemoryStream(package)) : DocxFile.Load(new MemoryStream(package));
 
     private static bool OpensInSdk(byte[] package)
     {
         try
         {
+            if (IsPresentation(package))
+            {
+                using var slides = PresentationDocument.Open(new MemoryStream(package), false);
+                return slides.PresentationPart?.Presentation is not null;
+            }
+
             using var doc = WordprocessingDocument.Open(new MemoryStream(package), false);
             return doc.MainDocumentPart?.Document?.Body is not null;
         }
@@ -290,6 +371,12 @@ public static class FidelityCheck
 
     private static int SchemaErrors(byte[] package)
     {
+        if (IsPresentation(package))
+        {
+            using var slides = PresentationDocument.Open(new MemoryStream(package), false);
+            return new OpenXmlValidator(FileFormatVersions.Microsoft365) { MaxNumberOfErrors = 10_000 }.Validate(slides).Count();
+        }
+
         using var doc = WordprocessingDocument.Open(new MemoryStream(package), false);
         var validator = new OpenXmlValidator(FileFormatVersions.Microsoft365) { MaxNumberOfErrors = 10_000 };
         return validator.Validate(doc.MainDocumentPart!).Count();
@@ -313,6 +400,14 @@ public static class FidelityCheck
 
         // Guardar un documento editado solo puede cambiar las demás partes para reparar defectos de esquema.
         return a.Where(kv => kv.Key != mainPart).All(kv => DocxFile.RepairedPart(kv.Key, kv.Value).AsSpan().SequenceEqual(b[kv.Key]));
+    }
+
+    /// <summary>Al editar texto y cajas solo cambian las diapositivas: las demás partes, ni un byte.</summary>
+    private static bool OnlySlidesChanged(byte[] original, byte[] edited)
+    {
+        var (a, b) = (Parts(original), Parts(edited));
+        return a.Keys.ToHashSet().SetEquals(b.Keys)
+            && a.Where(p => !p.Key.StartsWith("ppt/slides/slide", StringComparison.Ordinal)).All(p => p.Value.AsSpan().SequenceEqual(b[p.Key]));
     }
 
     private static Dictionary<string, byte[]> Parts(byte[] package)

@@ -45,6 +45,8 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         NewButton.Click += (_, _) => New();
+        NewPresentationButton.Click += (_, _) => NewPresentation();
+        ConvertKindButton.Click += (_, _) => ConvertKind();
         OpenButton.Click += OnOpen;
         SaveButton.Click += async (_, _) => await SaveAsync();
         SaveAsButton.Click += async (_, _) => await SaveAsAsync();
@@ -97,6 +99,7 @@ public sealed partial class MainWindow : Window
         }
 
         BuildLayoutMenus();
+        BuildSlideControls();
         BuildFontControls();
         BuildSymbolControls();
         BuildPdfControls();
@@ -221,6 +224,7 @@ public sealed partial class MainWindow : Window
             SyncHeaderFooterControls();
             SyncRevisionControls();
             SyncCitationControls();
+            SyncSlideControls();
             if (Pages.CurrentFormat is not { } format || Pages.CurrentParagraphStyle is not { } style)
             {
                 return;
@@ -313,7 +317,8 @@ public sealed partial class MainWindow : Window
     {
         if (Pages.Document is { } document)
         {
-            FillStyleGallery(document.Styles);
+            AllowOnlyInFlow();
+        FillStyleGallery(document.Styles);
             SyncRibbon();
         }
     }
@@ -409,18 +414,12 @@ public sealed partial class MainWindow : Window
     /// </summary>
     public void New()
     {
-        var region = System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName;
-        var language = System.Globalization.CultureInfo.CurrentCulture.Name is { Length: > 0 } name ? name : "es-ES";
-        var document = DocxFile.New(PageSetup.ForRegion(region), language);
-        var title = $"Documento{++_newDocuments}";
-        if (Pages.Document is null)
-        {
-            Show(document, null, title);
-            return;
-        }
-
-        OpenWindow().Show(document, null, title);
+        var document = DocxFile.New(DocumentFile.RegionalPage, DocumentFile.Language);
+        ShowNew(document, $"Documento{++_newDocuments}");
     }
+
+    /// <summary>Muestra un documento nuevo en esta ventana si está vacía o, si no, en otra.</summary>
+    private void ShowNew(Document document, string title) => (Pages.Document is null ? this : OpenWindow()).Show(document, null, title);
 
     /// <summary>Otra ventana un poco desplazada, para que se vea encima de esta.</summary>
     private MainWindow OpenWindow()
@@ -513,7 +512,7 @@ public sealed partial class MainWindow : Window
             return false;
         }
 
-        var format = DocumentFile.FormatOf(_name);
+        var format = DocumentFile.FormatOf(_name, document);
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Guardar como",
@@ -529,7 +528,7 @@ public sealed partial class MainWindow : Window
         try
         {
             var path = file.TryGetLocalPath();
-            if (path is not null && DocumentFile.FormatOf(path) != format)
+            if (path is not null && (DocumentFile.FormatOf(path) != format || document.Source is null))
             {
                 Convert(document, path);
                 return false;
@@ -576,7 +575,9 @@ public sealed partial class MainWindow : Window
     }
 
     private void CountWords() => _words = Pages.Document?.Blocks.Sum(b =>
-        b.PlainText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length) ?? 0;
+        Words(b.PlainText) + (b is Paragraph paragraph && Pages.HasSlides ? paragraph.Inlines.Select(Slides.AsShape).OfType<Shape>().SelectMany(s => s.Leaves()).SelectMany(s => s.Blocks).Sum(t => Words(t.PlainText)) : 0)) ?? 0;
+
+    private static int Words(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
     private void MarkSaved(Document document, ImmutableArray<string> warnings)
     {
@@ -614,18 +615,27 @@ public sealed partial class MainWindow : Window
     /// <param name="name">Nombre que se muestra; por defecto, el del archivo.</param>
     private void Show(Document document, string? path, string? name = null)
     {
-        _path = path;
         _name = name ?? Path.GetFileName(path) ?? "Documento";
         if (path is not null)
         {
             Remember(path);
         }
 
+        // De un PDF se guarda en otro archivo: aún no tiene el suyo.
+        var isReadOnly = DocumentFile.IsReadOnly(_name);
+        _path = isReadOnly ? null : path;
+        _name = isReadOnly ? Path.GetFileNameWithoutExtension(_name) : _name;
+
         Pages.Document = document;
         _saved = Pages.Document; // Con sus números de página ya puestos.
         CountWords();
         SaveButton.IsEnabled = true;
         SaveAsButton.IsEnabled = true;
+        ConvertKindButton.IsEnabled = true;
+        ConvertKindLabel.Text = document.Kind == DocumentKind.Article ? "A presentación" : "A artículo";
+        ToolTip.SetTip(ConvertKindButton, document.Kind == DocumentKind.Article
+            ? "Convertir en presentación: abre una copia con una diapositiva por sección"
+            : "Convertir en artículo: abre una copia en texto seguido, con los títulos de las diapositivas como secciones");
         ExportPdfButton.IsEnabled = PrintButton.IsEnabled = true;
         LinkButton.IsEnabled = BookmarkButton.IsEnabled = CrossReferenceButton.IsEnabled = CitationButton.IsEnabled = SourcesButton.IsEnabled = CitationStyleBox.IsEnabled = BibliographyButton.IsEnabled = FootnoteButton.IsEnabled = EndnoteButton.IsEnabled = NoteFormatButton.IsEnabled = CaptionListButton.IsEnabled = MarkIndexButton.IsEnabled = IndexButton.IsEnabled = ContentsButton.IsEnabled = UpdateContentsButton.IsEnabled = NewCommentButton.IsEnabled = PreviousCommentButton.IsEnabled = NextCommentButton.IsEnabled = true;
         ImageButton.IsEnabled = ShapesButton.IsEnabled = TextBoxButton.IsEnabled = WordArtButton.IsEnabled = ChartButton.IsEnabled = SmartArtButton.IsEnabled = DropCapButton.IsEnabled = true;
@@ -636,13 +646,17 @@ public sealed partial class MainWindow : Window
         ShowStatus();
         SyncRibbon();
         Pages.Focus();
+        if (isReadOnly)
+        {
+            Status.Text = "Texto deducido del PDF, que no cambia: revísalo y guárdalo en Word, PowerPoint o LaTeX.";
+        }
     }
 
     private void ShowStatus()
     {
         var edited = Edited;
         Title = $"{(edited ? "• " : string.Empty)}{_name} - TeXSync";
-        Status.Text = $"Página {Math.Max(Pages.CaretPage, 1)} de {Pages.PageCount}   ·   {_words} palabras{(edited ? "   ·   cambios sin guardar" : string.Empty)}";
+        Status.Text = $"{(Pages.HasSlides ? "Diapositiva" : "Página")} {Math.Max(Pages.CaretPage, 1)} de {Pages.PageCount}   ·   {_words} palabras{(edited ? "   ·   cambios sin guardar" : string.Empty)}";
     }
 
     /// <summary>Orden mínima para los atajos de teclado de la ventana.</summary>

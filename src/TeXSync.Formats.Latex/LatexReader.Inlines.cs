@@ -164,7 +164,8 @@ internal sealed partial class LatexReader
 
             // Una orden.
             var name = LatexLexer.Command(_s, at, end, out next);
-            if (!single && LatexCommands.EndParagraph.Contains(name))
+            next = Overlay(next, end);
+            if (!single && EndsParagraph(name))
             {
                 break;
             }
@@ -240,7 +241,7 @@ internal sealed partial class LatexReader
                 continue;
             }
 
-            if (LatexCommands.TextArguments.Contains(name))
+            if (HasText(name))
             {
                 var arguments = LatexLexer.Arguments(_s, ref next, end, name switch { "textcolor" or "colorbox" or "href" => "om", "hyperref" => "o", "hyperlink" or "hypertarget" or "bibinfo" or "bibfield" => "m", _ => string.Empty });
                 var brace = LatexLexer.Blank(_s, next, end);
@@ -425,7 +426,7 @@ internal sealed partial class LatexReader
             return entry[0] is null && entry[1] is { } given && IndexTerm(_s[given]) is { } term ? term : new PreservedInline(name, string.Empty);
         }
 
-        if (LatexCommands.Invisible.TryGetValue(name, out var signature))
+        if (IsInvisible(name, out var signature))
         {
             LatexLexer.Arguments(_s, ref next, end, signature);
             next = signature.Length == 0 ? AfterCommand(next, end) : next;
@@ -526,6 +527,8 @@ internal sealed partial class LatexReader
         "textsf" => format with { Font = (_sansFont ?? LatexWriter.SansFont) },
         "textrm" => format with { Font = null },
         "textnormal" => format with { Bold = false, Italic = false, Font = null, SmallCaps = false },
+        "alert" => format with { Color = "FF0000" },
+        "structure" => format with { Color = "3333B2" },
         _ => format,
     };
 

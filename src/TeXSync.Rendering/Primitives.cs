@@ -301,6 +301,9 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
 
     public bool FlipVertical { get; init; }
 
+    /// <summary>El texto que no cabe sale de la caja, como en PowerPoint; en Word se corta.</summary>
+    public bool Overflows { get; init; }
+
     /// <summary>Colocación si flota sobre la página.</summary>
     public FloatingPlacement? Placement { get; init; }
 
@@ -390,7 +393,7 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
         {
             // El texto no sale de la caja, salvo el iluminado, la sombra y el reflejo de las letras, como en Word.
             var effects = Items.OfType<TextPrimitive>().Any(l => l.Line.TextRuns.Any(r => r is ShapedTextRun { Properties: EffectRunProperties { Effects: not TextEffects.None } or EffectRunProperties { Glow: not null } }));
-            using (context.PushClip(effects ? Box.Inflate(new Thickness(Box.Height / 4, Box.Height / 4, Box.Height / 4, Box.Height)) : Box))
+            using (context.PushClip(Overflows ? Box.Inflate(100_000) : effects ? Box.Inflate(new Thickness(Box.Height / 4, Box.Height / 4, Box.Height / 4, Box.Height)) : Box))
             {
                 foreach (var item in Items)
                 {

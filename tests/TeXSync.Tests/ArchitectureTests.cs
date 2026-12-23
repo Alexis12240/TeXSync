@@ -3,6 +3,8 @@ using TeXSync.Formats.Docx;
 using TeXSync.Formats.Html;
 using TeXSync.Formats.Latex;
 using TeXSync.Formats.Bibliography;
+using TeXSync.Formats.Pdf;
+using TeXSync.Formats.Pptx;
 using TeXSync.Formats.Rtf;
 using TeXSync.Model;
 using TeXSync.Rendering;
@@ -26,14 +28,36 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
-    public void Docx_format_depends_only_on_the_model_and_the_OpenXml_SDK()
+    public void Docx_format_depends_only_on_the_model_the_shared_OpenXml_module_and_the_SDK()
     {
         var references = References(typeof(DocxFile).Assembly);
 
         Assert.Contains("TeXSync.Model", references);
         Assert.All(references, name => Assert.True(
-            name == "TeXSync.Model" || IsOpenXml(name),
+            name is "TeXSync.Model" or "TeXSync.Formats.OpenXml" || IsOpenXml(name),
             $"TeXSync.Formats.Docx no puede depender de {name}."));
+    }
+
+    [Fact]
+    public void Pptx_format_depends_only_on_the_model_the_shared_OpenXml_module_and_the_SDK()
+    {
+        var references = References(typeof(PptxFile).Assembly);
+
+        Assert.Contains("TeXSync.Model", references);
+        Assert.All(references, name => Assert.True(
+            name is "TeXSync.Model" or "TeXSync.Formats.OpenXml" || IsOpenXml(name),
+            $"TeXSync.Formats.Pptx no puede depender de {name}."));
+    }
+
+    [Fact]
+    public void Shared_OpenXml_module_depends_on_no_format()
+    {
+        var references = References(typeof(PackageIndex).Assembly);
+
+        Assert.Contains("TeXSync.Model", references);
+        Assert.All(references, name => Assert.True(
+            name == "TeXSync.Model" || IsOpenXml(name),
+            $"TeXSync.Formats.OpenXml no puede depender de {name}: lo comparten los formatos de Office."));
     }
 
     [Fact]
@@ -61,13 +85,25 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
+    public void Pdf_format_depends_only_on_the_model_and_PDFium()
+    {
+        Assert.Equal(["TeXSync.Model", "TeXSync.Pdfium"], References(typeof(PdfImport).Assembly));
+    }
+
+    [Fact]
+    public void Pdfium_depends_on_no_other_TeXSync_module()
+    {
+        Assert.Empty(References(typeof(TeXSync.Pdfium.PdfFile).Assembly));
+    }
+
+    [Fact]
     public void Rendering_depends_only_on_the_model_Avalonia_and_the_formula_engine()
     {
         var references = References(typeof(DocumentView).Assembly);
 
         Assert.Contains("TeXSync.Model", references);
         Assert.All(references, name => Assert.True(
-            name is "TeXSync.Model" or "Avalonia" or "RaTeX" or "RaTeX.Avalonia" or "SkiaSharp" || name.StartsWith("Avalonia.", StringComparison.Ordinal),
+            name is "TeXSync.Model" or "TeXSync.Pdfium" or "Avalonia" or "RaTeX" or "RaTeX.Avalonia" or "SkiaSharp" || name.StartsWith("Avalonia.", StringComparison.Ordinal),
             $"TeXSync.Rendering no puede depender de {name}: dibuja solo a partir del modelo."));
     }
 

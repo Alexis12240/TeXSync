@@ -1,7 +1,7 @@
 using System.Text;
 using System.Xml;
 
-namespace TeXSync.Formats.Docx;
+namespace TeXSync.Formats.OpenXml;
 
 /// <summary>
 /// Espacios de nombres en ámbito en un punto del XML original. Un fragmento suelto (una tabla, un dibujo)

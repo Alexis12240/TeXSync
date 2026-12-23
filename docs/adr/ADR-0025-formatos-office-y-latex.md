@@ -1,6 +1,6 @@
 # ADR-0025: Excel, PowerPoint y LaTeX sobre el modelo, con un módulo OOXML compartido
 
-- **Estado:** Propuesta. Amplía la [ADR-0020](ADR-0020-traductor-docx-hibrido.md) y la [ADR-0024](ADR-0024-ecuaciones-latex-y-ratex.md). Cambia las fronteras de `AGENTS.md` § 2.
+- **Estado:** Vigente para PowerPoint y LaTeX, con el punto 4 cambiado (ver «Cambio del 2026-12-22»); Excel sigue como propuesta. Amplía la [ADR-0020](ADR-0020-traductor-docx-hibrido.md) y la [ADR-0024](ADR-0024-ecuaciones-latex-y-ratex.md). Cambia las fronteras de `AGENTS.md` § 2.
 - **Fecha:** 2026-12-20
 - **Estudio:** [estudio-open-xml-sdk.md](../estudio-open-xml-sdk.md)
 
@@ -35,6 +35,21 @@ El modelo (`Document`) es un documento de flujo. Una hoja es una cuadrícula dis
 6. **LaTeX se traduce siempre desde el modelo y hacia el modelo.** Exportar un Word, un PowerPoint (Beamer) o un rango de Excel a LaTeX es `XFile.Open` → modelo → `LatexFile.Write`. LaTeX se lee como un subconjunto; un comando o entorno desconocido se conserva literal.
 7. **`TeXSync.Rendering`** añade una vista de diapositiva y una vista de cuadrícula, siempre desde el modelo.
 8. **`ArchitectureTests`** añade una regla por módulo nuevo y otra que prohíbe a `Formats.OpenXml` referenciar cualquier `TeXSync.Formats.*`. Al aceptarse esta ADR, la tabla de `AGENTS.md` § 2 se actualiza en el mismo cambio.
+
+## Cambio del 2026-12-22: PowerPoint sin otra raíz en el modelo
+
+El punto 4 pedía una raíz `Presentation`. Al hacerlo, cada pieza que ya funciona (editor, historial, cursor, selección, formas, tablas, gráficos, portapapeles, paginado, impresión y PDF) habría necesitado una segunda versión para la otra raíz. Se usa el mismo `Document`:
+
+- Cada diapositiva es un **párrafo ancla** sin texto en su propia sección, y sus objetos son formas que flotan respecto a la página. `Slides` (en `Model`) es la única puerta: crear, añadir, duplicar, mover y quitar diapositivas, y saber si un documento las tiene (`ArePlaced`).
+- La página lleva lo que va detrás de los objetos (`PageSetup.Slide`: el fondo y los dibujos de la maqueta y del patrón), que se ve pero no se edita. El documento lleva sus maquetas (`SlideLayouts`), para crear diapositivas.
+- `Slides.Settle` mantiene la regla «todo está en un objeto» tras cada edición: lo escrito fuera pasa a un cuadro de texto, y una tabla o imagen insertada dentro de un texto sale a la diapositiva.
+- Un nivel de texto de PowerPoint es un estilo de párrafo. Los estilos guardan la herencia ya resuelta (tema, patrón, maqueta, forma), y al guardar solo se escribe lo que difiere de ella.
+
+`Slides.ArePlaced` es la única distinción que hacen el editor, el dibujo y la app. Las hojas de Excel no caben en este modelo y siguen pendientes de su raíz.
+
+**Qué se conserva.** Sin cambios, el archivo sale idéntico. Al editar cambia solo `slideN.xml`, y dentro de él, el fragmento editado. Animaciones, transiciones, notas, comentarios, patrones y maquetas no se tocan. Si se borra un objeto se quitan sus animaciones, y si se quita una diapositiva, las partes que solo usaba ella.
+
+**Límites.** No se editan el patrón, las maquetas ni las notas. Un SmartArt sin su dibujo guardado no se ve, aunque se conserva. Cambiar el tamaño de las diapositivas no reescala lo que hay en ellas. No hay animaciones ni presentación a pantalla completa.
 
 ## Consecuencias
 

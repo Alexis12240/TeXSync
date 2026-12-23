@@ -105,7 +105,7 @@ internal static class NumberingReader
         var fonts = level.NumberingSymbolRunProperties?.GetFirstChild<W.RunFonts>();
         var font = fonts?.Ascii?.Value ?? fonts?.HighAnsi?.Value;
         var text = level.LevelText?.Val?.Value ?? (format == NumberFormat.Bullet ? "•" : string.Empty);
-        var symbol = Symbols(text, font);
+        var symbol = SymbolFonts.Bullet(text, font);
         var indent = level.PreviousParagraphProperties?.GetFirstChild<W.Indentation>() is { } ind
             ? StyleReader.Indent(ind.Left?.Value ?? ind.Start?.Value, ind.Right?.Value ?? ind.End?.Value, ind.FirstLine?.Value, ind.Hanging?.Value)
             : default;
@@ -124,32 +124,6 @@ internal static class NumberingReader
             StyleId = level.ParagraphStyleIdInLevel?.Val?.Value,
             Alignment = level.LevelJustification?.Val?.InnerText is { } jc ? StyleReader.Alignment(jc) ?? ParagraphAlignment.Left : ParagraphAlignment.Left,
             Legal = level.IsLegalNumberingStyle is { } legal && legal.Val?.Value != false,
-        };
-    }
-
-    /// <summary>
-    /// Viñetas de las fuentes de símbolos (Symbol, Wingdings), que usan caracteres privados (U+F0xx), pasadas
-    /// a su carácter Unicode para dibujarlas con cualquier letra; <c>null</c> si no hace falta.
-    /// </summary>
-    private static string? Symbols(string text, string? font)
-    {
-        if (text.Length != 1 || font is null)
-        {
-            return null;
-        }
-
-        var c = text[0];
-        var code = c >= 0xF000 ? c - 0xF000 : c;
-        return font switch
-        {
-            "Symbol" => code switch { 0xB7 => "•", 0xA7 => "♣", 0xA8 => "♦", 0xD8 => "¬", 0x2D => "−", _ => null },
-            "Wingdings" => code switch
-            {
-                0xA7 => "▪", 0xA8 => "◻", 0x6C => "●", 0x6E => "■", 0x71 => "❑", 0x75 => "◆", 0x76 => "❖",
-                0xD8 => "➢", 0xE0 => "➢", 0xFC => "✓", 0xFB => "✗", 0x9F => "•", 0x77 => "⬥",
-                _ => null,
-            },
-            _ => null,
         };
     }
 }

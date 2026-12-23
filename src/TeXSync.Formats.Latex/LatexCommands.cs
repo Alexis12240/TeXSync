@@ -45,7 +45,7 @@ internal static class LatexCommands
 
     /// <summary>
     /// Órdenes que no se ven en la página, con sus argumentos: <c>*</c> asterisco, <c>o</c> opcional entre corchetes,
-    /// <c>p</c> entre paréntesis, <c>m</c> obligatorio, <c>f</c> un nombre de archivo, <c>d</c> una medida de TeX (<c>\vskip 3pt plus 1pt</c>).
+    /// <c>p</c> entre paréntesis, <c>a</c> entre <c>&lt;</c> y <c>&gt;</c> (las capas de beamer), <c>m</c> obligatorio, <c>f</c> un nombre de archivo, <c>d</c> una medida de TeX (<c>\vskip 3pt plus 1pt</c>).
     /// </summary>
     public static readonly FrozenDictionary<string, string> Invisible = new Dictionary<string, string>(StringComparer.Ordinal)
     {

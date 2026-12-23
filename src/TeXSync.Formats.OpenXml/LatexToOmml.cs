@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
-namespace TeXSync.Formats.Docx;
+namespace TeXSync.Formats.OpenXml;
 
 /// <summary>
 /// Traduce LaTeX a una ecuación de Word (OMML) para las ecuaciones nuevas o editadas (ADR-0024). Entiende lo

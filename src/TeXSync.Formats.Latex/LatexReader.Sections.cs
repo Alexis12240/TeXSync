@@ -205,9 +205,9 @@ internal sealed partial class LatexReader
         _break = null;
         _firstStyle = null;
         _columns = _twoColumn ? TwoColumns : null;
-        if (_source.IsFragment)
+        if (_source.IsFragment || _kind == DocumentKind.Presentation)
         {
-            _pageStyle = NoStyle; // Su encabezado es el del archivo que lo incluye.
+            _pageStyle = NoStyle; // El encabezado es el del archivo que lo incluye; en beamer, el del tema.
         }
         else if (_pageStyle.Name == "fancy")
         {
@@ -557,6 +557,12 @@ internal sealed partial class LatexReader
     /// </summary>
     private bool BeginBlock(Story story, bool isTitle)
     {
+        if (_kind == DocumentKind.Presentation)
+        {
+            _open ??= new SectionState(_page, NoStyle, null, SectionStart.NextPage); // Las diapositivas no van en secciones.
+            return false;
+        }
+
         var opened = false;
         var used = true;
         var now = Noted(_break ?? SectionStart.Continuous);

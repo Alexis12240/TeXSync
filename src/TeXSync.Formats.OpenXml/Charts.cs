@@ -1,10 +1,11 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
 using TeXSync.Model;
 
-namespace TeXSync.Formats.Docx;
+namespace TeXSync.Formats.OpenXml;
 
 /// <summary>
 /// Gráficos de Word (<c>c:chartSpace</c>): de su parte se leen la clase, el título, las categorías y las series con
@@ -253,6 +254,27 @@ internal static class Charts
         }
 
         return Bytes(document);
+    }
+
+    /// <summary>
+    /// Las partes que cambian al editar el gráfico de <paramref name="part"/>: la suya y su hoja de datos. El resto de su
+    /// aspecto se conserva.
+    /// </summary>
+    public static IEnumerable<(string Part, byte[] Content)> Edit(ZipArchive zip, string part, Chart chart)
+    {
+        if (PackageIndex.Entry(zip, part) is not { } entry)
+        {
+            yield break;
+        }
+
+        var rewritten = Rewrite(PackageIndex.ReadBytes(zip, entry), chart);
+        yield return (part, rewritten);
+        using var reader = XmlReader.Create(new MemoryStream(rewritten), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+        if ((string?)XElement.Load(reader).Element(C + "externalData")?.Attribute(XName.Get("id", OfficeNames.Relationships)) is { } id
+            && PackageIndex.ForPart(zip, part).Target(id) is { } sheet && sheet.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) && PackageIndex.Entry(zip, sheet) is not null)
+        {
+            yield return (sheet, Workbook(chart));
+        }
     }
 
     /// <summary>La hoja de datos incrustada de un gráfico: las categorías en la columna A y una columna por serie.</summary>

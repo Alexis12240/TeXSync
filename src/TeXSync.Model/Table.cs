@@ -116,6 +116,9 @@ public sealed record TableCell(ImmutableArray<Block> Blocks, int GridSpan = 1, V
     /// <summary>Color de fondo en RGB hexadecimal; <c>null</c> si no tiene.</summary>
     public string? Shading { get; init; }
 
+    /// <summary>Aire entre los bordes y el contenido (izquierda, arriba, derecha y abajo); <c>null</c> = el de siempre.</summary>
+    public (Length Left, Length Top, Length Right, Length Bottom)? Padding { get; init; }
+
     protected override ulong ContentFingerprint
     {
         get

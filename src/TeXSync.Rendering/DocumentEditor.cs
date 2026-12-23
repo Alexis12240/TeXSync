@@ -142,6 +142,8 @@ internal sealed partial class DocumentEditor
             return;
         }
 
+        EnterObject();
+
         var kind = text.Contains('\n', StringComparison.Ordinal) ? null : "type";
         var typedOne = text.Length == 1 && !HasSelection;
         if (Pending is not { } format || Document.FormatAt(Caret.Value) == format)
@@ -261,6 +263,13 @@ internal sealed partial class DocumentEditor
     /// <summary>Intro. En un elemento de lista vacío termina la lista en vez de crear otro, como en Word.</summary>
     public void Enter()
     {
+        if (OnSlide)
+        {
+            // Con un objeto seleccionado, Intro pasa a escribir en él.
+            EnterObject();
+            return;
+        }
+
         if (!HasSelection && Caret is { } caret && Document.ParagraphAt(caret.Paragraph) is var empty
             && empty.Inlines.All(i => i is TextRun { Text.Length: 0 }) && Document.Styles.ListOf(empty) is not null)
         {
@@ -306,16 +315,16 @@ internal sealed partial class DocumentEditor
     public void PageBreak()
     {
         // En un encabezado o pie no hay saltos de página ni de sección, como en Word.
-        if (_story is null && _note is null)
+        if (_story is null && _note is null && !HasSlides)
         {
-            Edit(null, (document, at) => document.InsertText(at, "\f"));
+            Edit(null, (document, at) => document.Kind == DocumentKind.Presentation ? document.InsertSlide(at) : document.InsertText(at, "\f"));
         }
     }
 
     /// <summary>Salto de sección en el cursor: la sección nueva empieza según <paramref name="start"/>.</summary>
     public void SectionBreak(SectionStart start)
     {
-        if (_story is null && _note is null)
+        if (_story is null && _note is null && !HasSlides)
         {
             Edit(null, (document, at) => document.InsertSectionBreak(at, start));
         }
@@ -340,7 +349,8 @@ internal sealed partial class DocumentEditor
             return;
         }
 
-        var (from, to) = wholeDocument
+        // Todas las diapositivas de una presentación tienen el mismo tamaño.
+        var (from, to) = wholeDocument || HasSlides
             ? (new TextPosition(BlockPath.Top(0), 0), new TextPosition(BlockPath.Top(Math.Max(Document.Blocks.Length - 1, 0)), 0))
             : (Anchor ?? caret, caret);
         Commit(null, Document.SetPage(from, to, change), Caret, Anchor, null);
@@ -460,6 +470,12 @@ internal sealed partial class DocumentEditor
             return;
         }
 
+        if (HasSlides && _story is null)
+        {
+            AddObject(shape);
+            return;
+        }
+
         PreservedInline? inserted = null;
         Edit(null, (document, at) =>
         {
@@ -525,6 +541,11 @@ internal sealed partial class DocumentEditor
             return;
         }
 
+        if (OnSlide)
+        {
+            return; // No hay texto que borrar: unir dos anclas uniría sus diapositivas.
+        }
+
         if (ClearCellBlock())
         {
             return;
@@ -548,6 +569,11 @@ internal sealed partial class DocumentEditor
             return;
         }
 
+        if (OnSlide)
+        {
+            return; // No hay texto que borrar: unir dos anclas uniría sus diapositivas.
+        }
+
         if (ClearCellBlock())
         {
             return;
@@ -556,16 +582,8 @@ internal sealed partial class DocumentEditor
         Edit(HasSelection ? null : "delete", (document, at) => HasSelection ? (document, at) : Tracking ? TrackedDeleteForward(document, at) : document.DeleteForward(at), inserts: false);
     }
 
-    public void ToggleFormat(FormatToggle format)
-    {
-        if (Selection() is not ({ } from, { } to) || from == to)
-        {
-            SetPending(f => f.Set(format, !f.Has(format)));
-            return;
-        }
-
-        Commit(null, TrackFormat(Document.ToggleFormat(from, to, format), from, to), Caret, Anchor, null);
-    }
+    public void ToggleFormat(FormatToggle format) =>
+        Restyle(document => (from, to) => document.ToggleFormat(from, to, format), f => f.Set(format, !f.Has(format)));
 
     /// <summary>Aplica un tipo de letra a la selección.</summary>
     public void SetFont(string font) => Restyle(document => (from, to) => document.SetFont(from, to, font), f => f with { Font = font });
@@ -787,6 +805,17 @@ internal sealed partial class DocumentEditor
 
     private void ChangeParagraphs(Func<Document, TextPosition, TextPosition, Document> change)
     {
+        if (OnSlide)
+        {
+            // En una diapositiva se da formato al texto del objeto seleccionado.
+            if (ObjectText() is ({ } first, { } last))
+            {
+                Commit(null, change(Document, first, last), Caret, null, SelectedImage);
+            }
+
+            return;
+        }
+
         if (Caret is { } caret)
         {
             var changed = change(Document, Anchor ?? caret, caret);
@@ -810,6 +839,16 @@ internal sealed partial class DocumentEditor
     /// <param name="pending">Cambio del formato pendiente cuando no hay selección.</param>
     private void Restyle(Func<Document, Func<TextPosition, TextPosition, Document>> change, Func<RunFormat, RunFormat> pending)
     {
+        if (OnSlide)
+        {
+            if (ObjectText() is ({ } first, { } last))
+            {
+                Commit(null, change(Document)(first, last), Caret, null, SelectedImage);
+            }
+
+            return;
+        }
+
         if (Selection() is not ({ } from, { } to) || from == to)
         {
             SetPending(pending);
@@ -887,6 +926,12 @@ internal sealed partial class DocumentEditor
             return;
         }
 
+        if (OnSlide)
+        {
+            SelectObjects();
+            return;
+        }
+
         var container = Document.ContainerOf(caret.Paragraph);
         var paragraphs = Enumerable.Range(0, container.Length).Where(i => container[i] is Paragraph).ToList();
         if (paragraphs.Count == 0)
@@ -946,6 +991,12 @@ internal sealed partial class DocumentEditor
     /// </summary>
     public void MoveVertical(int direction, bool extend)
     {
+        if (OnSlide)
+        {
+            GoToSlide(CurrentSlide + direction);
+            return;
+        }
+
         if (CaretBox() is not (var page, var box))
         {
             return;
@@ -1353,6 +1404,11 @@ internal sealed partial class DocumentEditor
     /// <summary>Página y rectángulo del cursor.</summary>
     public (int Page, Rect Box)? CaretBox()
     {
+        if (OnSlide)
+        {
+            return null;
+        }
+
         if (CaretLine() is not (var page, { } line))
         {
             return null;
@@ -1544,7 +1600,8 @@ internal sealed partial class DocumentEditor
             return;
         }
 
-        Apply(new State(document, null, caret, anchor, image));
+        (document, var settled) = document.Settle(caret);
+        Apply(new State(document, null, settled, settled == caret ? anchor : null, image));
     }
 
     private void PushUndo(State state)
@@ -1631,7 +1688,8 @@ internal sealed partial class DocumentEditor
 
     private void SetCaret(TextPosition position, bool extend)
     {
-        Anchor = extend ? Anchor ?? Caret : null;
+        var slides = Document.ArePlaced() && _story is null && _note is null && (OnSlide || position.Paragraph.Steps.Length == 1);
+        Anchor = extend && !slides ? Anchor ?? Caret : null;
         Caret = Clamp(position);
         SelectedImage = null;
         _lastEdit = null;

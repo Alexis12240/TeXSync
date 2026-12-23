@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using TeXSync.Rendering;
+using TeXSync.Pdfium;
 
 namespace TeXSync.Tests;
 
@@ -8,8 +8,7 @@ internal static partial class PdfText
 {
     public static unsafe List<(double Width, double Height, string Text)> Pages(byte[] pdf)
     {
-        PdfPicture.Draw(pdf); // Inicia PDFium.
-        lock (PdfPicture.Gate)
+        using (PdfFile.Open(pdf, out _)) // Inicia PDFium y lo reserva para este hilo.
         {
             fixed (byte* data = pdf)
             {

@@ -117,9 +117,6 @@ internal sealed partial class DocxWriter
     [GeneratedRegex("<(?:[\\w.-]+:)?chart\\b[^>]*?\\b(?:[\\w.-]+:)?id=\"([^\"]+)\"", RegexOptions.CultureInvariant)]
     private static partial Regex ChartReference();
 
-    [GeneratedRegex("<(?:[\\w.-]+:)?externalData\\b[^>]*?\\b(?:[\\w.-]+:)?id=\"([^\"]+)\"", RegexOptions.CultureInvariant)]
-    private static partial Regex WorkbookReference();
-
     /// <summary>
     /// Las partes de los gráficos editados y sus hojas de datos, rehechas, y las de los SmartArt con el texto cambiado,
     /// por su nombre en el paquete. Una hoja de datos vinculada a un archivo de fuera no se toca.
@@ -129,18 +126,9 @@ internal sealed partial class DocxWriter
         var parts = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var ((owner, id), chart) in shared.Charts)
         {
-            if (Target(input, owner, id) is not { } part || PackageIndex.Entry(input, part) is not { } entry)
+            foreach (var (part, content) in Target(input, owner, id) is { } target ? Charts.Edit(input, target, chart) : [])
             {
-                continue;
-            }
-
-            var rewritten = Charts.Rewrite(PackageIndex.ReadBytes(input, entry), chart);
-            parts[part] = rewritten;
-            if (WorkbookReference().Match(System.Text.Encoding.UTF8.GetString(rewritten)) is { Success: true } workbook
-                && Target(input, part, System.Net.WebUtility.HtmlDecode(workbook.Groups[1].Value)) is { } sheet
-                && sheet.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) && PackageIndex.Entry(input, sheet) is not null)
-            {
-                parts[sheet] = Charts.Workbook(chart);
+                parts[part] = content;
             }
         }
 

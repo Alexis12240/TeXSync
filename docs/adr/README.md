@@ -10,13 +10,15 @@ Registra aquí las decisiones sobre fronteras entre módulos, formatos de almace
 | [0022](ADR-0022-envoltorios-y-reparacion-al-guardar.md) | Vigente | Envoltorios editables (`Node.Wrapper`) en texto, bloques, filas y celdas, y reparación de esquema al guardar un documento editado. |
 | [0023](ADR-0023-secciones-encabezados-y-pies.md) | Vigente | Secciones en la marca de párrafo, encabezados y pies de solo lectura y campos de página calculados al maquetar. |
 | [0024](ADR-0024-ecuaciones-latex-y-ratex.md) | Vigente | Ecuaciones guardadas en LaTeX, traducidas de y hacia OMML en Word y dibujadas con RaTeX en `TeXSync.Rendering`. |
-| [0025](ADR-0025-formatos-office-y-latex.md) | Propuesta | Excel, PowerPoint y LaTeX sobre el modelo, con un módulo OOXML compartido (`Formats.OpenXml`) y raíces `Presentation` y `Workbook`. |
+| [0025](ADR-0025-formatos-office-y-latex.md) | Vigente (Excel, propuesta) | Excel, PowerPoint y LaTeX sobre el modelo, con un módulo OOXML compartido (`Formats.OpenXml`) PowerPoint sobre el mismo `Document` y Excel pendiente de su raíz. |
 | [0026](ADR-0026-portapapeles-con-formato.md) | Vigente | Copiar y pegar con formato: `Clipping` en el modelo, formato en proceso entre ventanas, formas y bloques de celdas, HTML del portapapeles en `TeXSync.Formats.Html` y RTF en `TeXSync.Formats.Rtf`. |
 | [0027](ADR-0027-referencias-y-notas.md) | Vigente | Índice, referencias, citas, notas y números de ecuación en el modelo, con la notación de campos de Word; un solo cálculo (`Fields.Update`) y paso en los dos sentidos. |
-| [0028](ADR-0028-figuras-en-pdf-con-pdfium.md) | Vigente | Figuras en PDF dibujadas con PDFium en `TeXSync.Rendering`; a Word pasan como PNG y en LaTeX sigue el original. |
+| [0028](ADR-0028-figuras-en-pdf-con-pdfium.md) | Vigente | Figuras en PDF dibujadas con PDFium; a Word pasan como PNG y en LaTeX sigue el original. |
 | [0029](ADR-0029-ortografia-con-hunspell.md) | Vigente | Ortografía con los diccionarios Hunspell de LibreOffice y un lector propio en `TeXSync.Spelling`, sin dependencias. |
 | [0030](ADR-0030-exportar-a-pdf-e-imprimir.md) | Vigente | Exportar a PDF con el lienzo PDF de Skia, con las mismas páginas que se ven; imprimir manda ese PDF al sistema. |
 | [0032](ADR-0032-eps-con-interprete-propio.md) | Vigente | Figuras EPS dibujadas con un intérprete propio de PostScript, sin Ghostscript; a Word pasan como PNG y en LaTeX sigue el original. |
+| [0033](ADR-0033-articulos-y-presentaciones.md) | Vigente | Artículo o presentación como dato del documento (`Document.Kind`), que fija el formato o la clase y no la página. Cómo se convierte uno en otro. |
+| [0034](ADR-0034-abrir-pdf.md) | Vigente | Abrir un PDF como documento: se deducen párrafos, títulos, listas, tablas y figuras en `TeXSync.Formats.Pdf`. PDFium pasa a su propio módulo, `TeXSync.Pdfium`. El PDF nunca se sobrescribe. |
 | [0001](ADR-0001-contrato-binario-ffi-v1.md) | Histórica | ABI C v1, mensajes FlatBuffers con identificador `TSV1`, concurrencia por handle y propiedad de los búferes. |
 | [0002](ADR-0002-convergencia-de-texto.md) | Histórica | Convergencia de réplicas Automerge y validación de deltas. WebRTC y SQLite quedan diferidos. |
 | [0003](ADR-0003-contenido-academico.md) | Histórica | Figuras, ecuaciones y citas ancladas al cuerpo del documento. |

@@ -16,6 +16,12 @@ internal sealed partial class LatexWriter
     /// <summary>La misma diferencia junto a un título, que LaTeX separa de otra manera.</summary>
     private const double UnnoticedByHeading = 2.5;
 
+    /// <summary>
+    /// Se escribe un artículo entero que debe ocupar lo mismo que en Word; en un <c>.tex</c> abierto o en beamer mandan su
+    /// clase y su tema.
+    /// </summary>
+    private bool ImitatesWord => Source is null && !_isBeamer;
+
     private readonly Dictionary<string, string> _fontCommands = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Interlineado (<c>\setstretch</c>) que hay donde se escribe.</summary>
@@ -42,7 +48,7 @@ internal sealed partial class LatexWriter
             Table table => Of(table.Rows.SelectMany(r => r.Cells).SelectMany(c => c.Blocks)),
             _ => Enumerable.Empty<Paragraph>(),
         });
-        if (Source is not null)
+        if (!ImitatesWord)
         {
             return normal;
         }
@@ -280,6 +286,11 @@ internal sealed partial class LatexWriter
         if (Source is not null)
         {
             return Source.FontCommands.GetValueOrDefault(font, string.Empty);
+        }
+
+        if (_isBeamer)
+        {
+            return SameFont(font, MonospaceFont) ? "\\ttfamily" : "\\sffamily"; // La del tema.
         }
 
         if (!_fontCommands.TryGetValue(font, out var command))

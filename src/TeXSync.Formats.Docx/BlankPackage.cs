@@ -30,7 +30,7 @@ internal static class BlankPackage
         {
             Add(zip, "[Content_Types].xml", ContentTypes);
             Add(zip, "_rels/.rels", Declaration +
-                $"<Relationships xmlns=\"{PackageRelationships}\"><Relationship Id=\"rId1\" Type=\"{WordNames.OfficeDocumentRelationship}\" Target=\"word/document.xml\"/></Relationships>");
+                $"<Relationships xmlns=\"{PackageRelationships}\"><Relationship Id=\"rId1\" Type=\"{OfficeNames.OfficeDocumentRelationship}\" Target=\"word/document.xml\"/></Relationships>");
             Add(zip, "word/_rels/document.xml.rels", Declaration +
                 $"<Relationships xmlns=\"{PackageRelationships}\">" +
                 $"<Relationship Id=\"rId1\" Type=\"{OfficeRelationships}/styles\" Target=\"styles.xml\"/>" +

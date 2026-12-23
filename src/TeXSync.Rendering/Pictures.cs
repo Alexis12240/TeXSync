@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using TeXSync.Model;
+using TeXSync.Pdfium;
 
 namespace TeXSync.Rendering;
 
@@ -112,7 +113,7 @@ public static class Pictures
                 return GdiPicture.Draw(bytes) ?? MetafilePlayer.Draw(bytes);
             }
 
-            if (PdfPicture.IsPdf(bytes))
+            if (PdfFile.IsPdf(bytes))
             {
                 return PdfPicture.Draw(bytes, page);
             }

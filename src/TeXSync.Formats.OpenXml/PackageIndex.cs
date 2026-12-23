@@ -4,7 +4,7 @@ using System.Text;
 using System.Xml;
 using TeXSync.Model;
 
-namespace TeXSync.Formats.Docx;
+namespace TeXSync.Formats.OpenXml;
 
 /// <summary>
 /// Índice ligero del paquete: parte principal, sus relaciones y los tipos de contenido.
@@ -57,6 +57,15 @@ internal sealed class PackageIndex
 
     /// <summary>Dirección a la que apunta una relación externa (un vínculo).</summary>
     public string? Link(string relationshipId) => _links.GetValueOrDefault(relationshipId);
+
+    /// <summary>Tipo de una relación interna.</summary>
+    public string? TypeOf(string relationshipId) => _relationships.TryGetValue(relationshipId, out var relationship) ? relationship.Type : null;
+
+    /// <summary>Todas las relaciones internas: su identificador, su tipo y la parte a la que llevan.</summary>
+    public IEnumerable<(string Id, string Type, string Target)> Relationships => _relationships.Select(r => (r.Key, r.Value.Type, r.Value.Target));
+
+    /// <summary>Tipo de contenido declarado de una parte del paquete.</summary>
+    public string ContentTypeOf(string part) => ContentType(part);
 
     /// <summary>
     /// Imagen a la que apunta <c>a:blip</c>. Si lleva al lado su dibujo en SVG (<c>asvg:svgBlip</c>), el recurso lo recuerda.
@@ -112,23 +121,23 @@ internal sealed class PackageIndex
     }
 
     /// <summary>
-    /// Formas del dibujo de un SmartArt a partir de la relación de sus datos (<c>dgm:relIds/@r:dm</c>): los datos dicen
-    /// en <c>dsp:dataModelExt/@relId</c> qué relación de esta parte lleva al dibujo. Vacío si no lo hay.
+    /// Los datos y el dibujo de un SmartArt a partir de la relación de sus datos (<c>dgm:relIds/@r:dm</c>): los datos
+    /// dicen en <c>dsp:dataModelExt/@relId</c> qué relación de esta parte lleva al dibujo. <c>null</c> si no lo hay.
     /// </summary>
-    public (ImmutableArray<TeXSync.Model.Shape> Shapes, ImmutableArray<TeXSync.Model.DiagramNode> Outline) Diagram(string dataRelationshipId)
+    public (byte[] Data, byte[] Drawing)? DiagramParts(string dataRelationshipId)
     {
         if (_package is not { } package || !_relationships.TryGetValue(dataRelationshipId, out var data)
             || ReadBytes(package, data.Target) is not { Length: > 0 } bytes)
         {
-            return ([], []);
+            return null;
         }
 
-        var model = System.Text.Encoding.UTF8.GetString(bytes);
+        var model = Encoding.UTF8.GetString(bytes);
         var at = model.IndexOf("dataModelExt", StringComparison.Ordinal);
         var match = at < 0 ? null : System.Text.RegularExpressions.Regex.Match(model[at..], "relId=\"([^\"]+)\"");
         return match is { Success: true } && _relationships.TryGetValue(match.Groups[1].Value, out var drawing) && ReadBytes(package, drawing.Target) is { Length: > 0 } part
-            ? Shapes.Diagram(part, Theme, bytes)
-            : ([], []);
+            ? (bytes, part)
+            : null;
     }
 
     public static ZipArchiveEntry? Entry(ZipArchive zip, string part) =>
@@ -243,7 +252,7 @@ internal sealed class PackageIndex
             if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "Relationship")
             {
                 var type = reader.GetAttribute("Type");
-                if (type is WordNames.OfficeDocumentRelationship or WordNames.StrictOfficeDocumentRelationship)
+                if (type is OfficeNames.OfficeDocumentRelationship or OfficeNames.StrictOfficeDocumentRelationship)
                 {
                     var target = reader.GetAttribute("Target") ?? throw new InvalidDataException("Relación sin destino.");
                     return Uri.UnescapeDataString(target.TrimStart('/'));

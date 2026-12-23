@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Xml.Linq;
 using DocumentFormat.OpenXml;
 
-namespace TeXSync.Formats.Docx;
+namespace TeXSync.Formats.OpenXml;
 
 /// <summary>
 /// Orden de los hijos según el esquema, tomado del SDK de Open XML en lugar de tablas escritas a mano: sirve para
