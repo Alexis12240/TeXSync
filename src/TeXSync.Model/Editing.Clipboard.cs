@@ -504,8 +504,8 @@ public static partial class Editing
     /// <summary>Pasa el formato de letra de un estilo que el documento no tiene al formato directo del texto.</summary>
     private static RunFormat Fold(RunFormat format, ParagraphStyle style) => format with
     {
-        Bold = format.Bold || style.Bold,
-        Italic = format.Italic || style.Italic,
+        Bold = format.Bold || (style.Bold && !format.Off.HasFlag(RunToggles.Bold)),
+        Italic = format.Italic || (style.Italic && !format.Off.HasFlag(RunToggles.Italic)),
         Font = format.Font ?? style.FontFamily,
         Size = format.Size ?? style.FontSize,
         Color = format.Color ?? style.Color,

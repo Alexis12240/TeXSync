@@ -21,6 +21,12 @@ public sealed record Table(string? StyleId, ImmutableArray<Length> Grid, BorderS
     /// <summary>Alineación de la tabla entre los márgenes (izquierda, centro o derecha). Aún no se edita.</summary>
     public ParagraphAlignment Alignment { get; init; }
 
+    /// <summary>Aire de sus celdas. Como <see cref="Look"/>, no forma parte de la huella: se ve, pero aún no se edita.</summary>
+    public CellMargins Margins { get; init; }
+
+    /// <summary>Partes de su estilo que enseña.</summary>
+    public TableOptions Look { get; init; }
+
     protected override ulong ContentFingerprint
     {
         get
@@ -54,6 +60,12 @@ public sealed record TableRow(ImmutableArray<TableCell> Cells) : Node
 
     /// <summary>Alto mínimo de la fila; cero si crece solo con su contenido. Se cambia arrastrando su borde inferior.</summary>
     public Length MinHeight { get; init; }
+
+    /// <summary>El alto es exacto: el contenido que no cabe no la agranda. No forma parte de la huella: se ve, pero aún no se edita.</summary>
+    public bool FixedHeight { get; init; }
+
+    /// <summary>La fila no se parte entre dos páginas. Tampoco forma parte de la huella.</summary>
+    public bool KeepTogether { get; init; }
 
     /// <summary>Fila de encabezado que se repite arriba de cada página por la que sigue la tabla.</summary>
     public bool RepeatHeader { get; init; }
@@ -118,6 +130,9 @@ public sealed record TableCell(ImmutableArray<Block> Blocks, int GridSpan = 1, V
 
     /// <summary>Aire entre los bordes y el contenido (izquierda, arriba, derecha y abajo); <c>null</c> = el de siempre.</summary>
     public (Length Left, Length Top, Length Right, Length Bottom)? Padding { get; init; }
+
+    /// <summary>Los lados de ese aire que la celda define en Word; los demás, de su tabla. Se ve, pero aún no se edita.</summary>
+    public CellMargins Margins { get; init; }
 
     protected override ulong ContentFingerprint
     {

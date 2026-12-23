@@ -1449,24 +1449,30 @@ internal sealed partial class DocxWriter
 
     private static XElement ApplyFormat(XElement properties, RunFormat before, RunFormat after)
     {
-        if (before.Bold != after.Bold)
+        bool Quits(RunToggles toggle) => ((before.Off ^ after.Off) & toggle) != 0;
+        if (before.Style != after.Style)
         {
-            Set<W.RunProperties>(properties, "b", after.Bold ? new XElement(Ns + "b") : null);
+            Set<W.RunProperties>(properties, "rStyle", after.Style is { } style ? Val("rStyle", style) : null);
         }
 
-        if (before.Italic != after.Italic)
+        if (before.Bold != after.Bold || Quits(RunToggles.Bold))
         {
-            Set<W.RunProperties>(properties, "i", after.Italic ? new XElement(Ns + "i") : null);
+            Set<W.RunProperties>(properties, "b", after.Bold ? new XElement(Ns + "b") : after.Off.HasFlag(RunToggles.Bold) ? Val("b", "0") : null);
         }
 
-        if (before.Underline != after.Underline || (after.Underline && before.UnderlineKind != after.UnderlineKind))
+        if (before.Italic != after.Italic || Quits(RunToggles.Italic))
         {
-            Set<W.RunProperties>(properties, "u", after.Underline ? Val("u", Measures.UnderlineValue(after.UnderlineKind)) : null);
+            Set<W.RunProperties>(properties, "i", after.Italic ? new XElement(Ns + "i") : after.Off.HasFlag(RunToggles.Italic) ? Val("i", "0") : null);
         }
 
-        if (before.AllCaps != after.AllCaps)
+        if (before.Underline != after.Underline || Quits(RunToggles.Underline) || (after.Underline && before.UnderlineKind != after.UnderlineKind))
         {
-            Set<W.RunProperties>(properties, "caps", after.AllCaps ? new XElement(Ns + "caps") : null);
+            Set<W.RunProperties>(properties, "u", after.Underline ? Val("u", Measures.UnderlineValue(after.UnderlineKind)) : after.Off.HasFlag(RunToggles.Underline) ? Val("u", "none") : null);
+        }
+
+        if (before.AllCaps != after.AllCaps || Quits(RunToggles.AllCaps))
+        {
+            Set<W.RunProperties>(properties, "caps", after.AllCaps ? new XElement(Ns + "caps") : after.Off.HasFlag(RunToggles.AllCaps) ? Val("caps", "0") : null);
         }
 
         if (before.Font != after.Font)
@@ -1490,9 +1496,9 @@ internal sealed partial class DocxWriter
             Set<W.RunProperties>(properties, "color", after.Color is { } color ? Val("color", color) : null);
         }
 
-        if (before.Strike != after.Strike)
+        if (before.Strike != after.Strike || Quits(RunToggles.Strike))
         {
-            Set<W.RunProperties>(properties, "strike", after.Strike ? new XElement(Ns + "strike") : null);
+            Set<W.RunProperties>(properties, "strike", after.Strike ? new XElement(Ns + "strike") : after.Off.HasFlag(RunToggles.Strike) ? Val("strike", "0") : null);
         }
 
         if (before.DoubleStrike != after.DoubleStrike)
@@ -1581,9 +1587,9 @@ internal sealed partial class DocxWriter
                 : null);
         }
 
-        if (before.SmallCaps != after.SmallCaps)
+        if (before.SmallCaps != after.SmallCaps || Quits(RunToggles.SmallCaps))
         {
-            Set<W.RunProperties>(properties, "smallCaps", after.SmallCaps ? new XElement(Ns + "smallCaps") : null);
+            Set<W.RunProperties>(properties, "smallCaps", after.SmallCaps ? new XElement(Ns + "smallCaps") : after.Off.HasFlag(RunToggles.SmallCaps) ? Val("smallCaps", "0") : null);
         }
 
         if (before.Script != after.Script)

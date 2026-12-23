@@ -224,10 +224,13 @@ internal sealed class PageLayout
     /// <summary>Tamaño de una letra reducida para que quepa en su forma: PowerPoint lo redondea a puntos enteros.</summary>
     private static double Scaled(double points, double scale) => scale == 1 ? points : Math.Max(Math.Round(points * scale, MidpointRounding.AwayFromZero), 1);
 
+    /// <summary>Aspecto que el estilo de su tabla da a la celda que se maqueta, y con qué clave se guarda en la caché.</summary>
+    private (TablePart Part, string Key)? _cell;
+
     /// <summary>Estilo del párrafo con el color y la escala de su forma.</summary>
     private ParagraphStyle StyleOf(Paragraph paragraph)
     {
-        var style = _document.Styles.Resolve(paragraph);
+        var style = _document.Styles.Resolve(paragraph, _cell?.Part);
         return _context == (null, 1, 0) ? style : style with
         {
             Color = _context.Color ?? style.Color,
@@ -660,6 +663,17 @@ internal sealed class PageLayout
                 // Las notas a las que llama van en la misma página y le quitan sitio.
                 var called = _notes.Count > 0 ? NotesOf(chunk, content.Width, endnotes) : [];
                 var total = called.Count > 0 ? NotesHeight([.. notes, .. called]) : reserved;
+                if (chunk.Split is { } split && need == chunk.Height && !breakPending && !columnPending
+                    && y + need > sheet.Content.Bottom - Math.Max(total, reserved) + 0.01 && split(sheet.Content.Bottom - Math.Max(total, reserved) - y) is var (start, rest))
+                {
+                    // La fila empieza aquí y sigue en la página siguiente.
+                    spaced[c] = chunk = start with { Repeat = chunk.Repeat };
+                    spaced.Insert(c + 1, rest with { Repeat = chunk.Repeat, KeepWithNext = false });
+                    need = chunk.Height;
+                    called = _notes.Count > 0 ? NotesOf(chunk, content.Width, endnotes) : [];
+                    total = called.Count > 0 ? NotesHeight([.. notes, .. called]) : reserved;
+                }
+
                 if (!empty && (breakPending || columnPending || y + need > sheet.Content.Bottom - Math.Max(total, reserved) + 0.01))
                 {
                     columnPending = false;
@@ -1283,6 +1297,12 @@ internal sealed class PageLayout
         /// <summary>Filas de encabezado de su tabla, que se repiten si este trozo empieza página.</summary>
         public ImmutableArray<Chunk> Repeat { get; init; } = [];
 
+        /// <summary>
+        /// Parte el trozo, que es una fila de tabla, para que su comienzo quepa en el alto dado; devuelve ese comienzo y lo que
+        /// sigue en la página siguiente, o <c>null</c> si no se puede. Es <c>null</c> en lo que no se parte.
+        /// </summary>
+        public Func<double, (Chunk Head, Chunk Tail)?>? Split { get; init; }
+
         public static Chunk Gap(double height) => new(height, [], [], IsGap: true);
     }
 
@@ -1296,6 +1316,7 @@ internal sealed class PageLayout
             labels += string.Create(System.Globalization.CultureInfo.InvariantCulture, $"\u0004{_context.Color}\u0004{_context.Scale}\u0004{_context.Tighter}");
         }
 
+        labels += _cell?.Key;
         if (_fields is null && _cache.Find(block, width, _document, labels) is { } cached)
         {
             return cached;
@@ -1331,6 +1352,11 @@ internal sealed class PageLayout
     private void LayoutParagraph(Paragraph paragraph, double width, List<Chunk> chunks, Func<double, double, Band>? band = null)
     {
         var style = StyleOf(paragraph);
+        if (!_placed && paragraph.PlainText.Length == 0)
+        {
+            style = style with { FontFamily = paragraph.Mark.Font ?? style.FontFamily, FontSize = paragraph.Mark.Size ?? style.FontSize };
+        }
+
         var alignment = paragraph.Alignment ?? style.Alignment;
         if (style.SpaceBefore > 0)
         {
@@ -1365,7 +1391,7 @@ internal sealed class PageLayout
             {
                 case TextRun run:
                     var linkStart = text.Length;
-                    text.Append(FieldText(run, i > 0 ? paragraph.Inlines[i - 1] : null) ?? run.Text, run.Format,
+                    text.Append(FieldText(run, i > 0 ? paragraph.Inlines[i - 1] : null) ?? run.Text, _placed ? run.Format : _document.Styles.Shown(run.Format, style),
                         KindOf(run.Wrapper) is var kind && contents && kind == "hyperlink" ? null : kind); // Un índice no se ve como un enlace.
                     if (LinkTarget(run.Wrapper) is { Length: > 0 } target)
                     {
@@ -1383,7 +1409,7 @@ internal sealed class PageLayout
                     AppendShape(text, shape, i, preserved.Text.Length);
                     break;
                 case PreservedInline preserved:
-                    text.Append(preserved.Text, preserved.Format, preserved.Kind);
+                    text.Append(preserved.Text, _placed ? preserved.Format : _document.Styles.Shown(preserved.Format, style), preserved.Kind);
                     break;
                 case Image { Floating: not null } image:
                     floating.Add(new Floating(image, i, []));
@@ -1752,12 +1778,18 @@ internal sealed class PageLayout
     };
 
     /// <summary>Celda ya maquetada: su columna, su ancho, su contenido y las filas que abarca si está combinada.</summary>
-    private sealed record LaidOutCell(TableCell Cell, int Column, int Span, double X, double Width, ImmutableArray<Primitive> Items, double Height, int Rows);
+    private sealed record LaidOutCell(TableCell Cell, int Column, int Span, double X, double Width, List<(Chunk Chunk, int[] Path)> Lines, double Height, int Rows, Thickness Padding, TablePart? Part)
+    {
+        /// <summary>Ancho de su contenido.</summary>
+        public double Inside => Math.Max(Width - Padding.Left - Padding.Right, 1);
+    }
 
-    /// <summary>Aire de una celda: el suyo o el de Word o PowerPoint.</summary>
-    private Thickness PaddingOf(TableCell cell) => cell.Padding is { } own
+    /// <summary>Aire de una celda: el suyo, el de su tabla, el del estilo de esta o el de Word o PowerPoint.</summary>
+    private Thickness PaddingOf(TableCell cell, CellMargins table) => cell.Padding is { } own
         ? new Thickness(Units.Dip(own.Left), Units.Dip(own.Top), Units.Dip(own.Right), Units.Dip(own.Bottom))
-        : _placed ? new Thickness(0.1 * Units.DipPerInch, 0.05 * Units.DipPerInch) : new Thickness(CellPadding, 0);
+        : _placed ? new Thickness(0.1 * Units.DipPerInch, 0.05 * Units.DipPerInch) : cell.Margins.Or(table) is var margins ? new Thickness(
+            margins.Left is { } l ? Units.Dip(l) : CellPadding, Units.Dip(margins.Top ?? Length.Zero), margins.Right is { } r ? Units.Dip(r) : CellPadding, Units.Dip(margins.Bottom ?? Length.Zero))
+        : default;
 
     /// <summary>
     /// Maqueta una tabla fila a fila, como Word: cada fila mide lo que su contenido o su alto mínimo, y una celda
@@ -1776,6 +1808,17 @@ internal sealed class PageLayout
             ParagraphAlignment.Right => width - total,
             _ => Units.Dip(table.Indent),
         };
+        var look = _document.Styles.StyleOf(table);
+        var margins = table.Margins.Or(look?.Margins ?? default);
+        if (_document.Styles.TablesHangOutside && !_placed && table.Alignment == ParagraphAlignment.Left && table.Rows is [{ Cells: [var corner, ..] }, ..])
+        {
+            indent -= PaddingOf(corner, margins).Left;
+        }
+        else if (!_placed && table.Alignment == ParagraphAlignment.Left && table.Rows is [{ Cells: [var edge, ..] }, ..]
+            && (edge.Borders.Left ?? table.Borders.Left ?? look?.PartOf(table.Look, 0, table.Rows.Length, 0, Math.Max(edge.GridSpan, 1), columns.Length).Borders.Left ?? borders.Left) is { IsVisible: true } side)
+        {
+            indent += Units.FromPoints(side.WidthPoints); // El borde va dentro del margen.
+        }
 
         // Primero el contenido de cada celda, para conocer el alto de las filas.
         var rows = new List<List<LaidOutCell>>();
@@ -1789,12 +1832,15 @@ internal sealed class PageLayout
                 var cell = row.Cells[c];
                 var span = Math.Max(cell.GridSpan, 1);
                 var w = ColumnsWidth(columns, column, span);
-                var (items, h) = cell.Merge == VerticalMerge.Continue
-                    ? (ImmutableArray<Primitive>.Empty, 0d)
-                    : Compose(cell.Blocks, Math.Max(w - PaddingOf(cell).Left - PaddingOf(cell).Right, 1), [r, c]);
-                h += PaddingOf(cell).Top + PaddingOf(cell).Bottom;
+                var padding = PaddingOf(cell, margins);
+                var part = look?.PartOf(table.Look, r, table.Rows.Length, column, span, columns.Length);
+                var outer = _cell;
+                _cell = part is null ? null : (part, "\u0005" + part);
+                var lines = cell.Merge == VerticalMerge.Continue ? [] : Lines(cell.Blocks, Math.Max(w - padding.Left - padding.Right, 1), [r, c]);
+                _cell = outer;
+                var h = lines.Sum(l => l.Chunk.Height) + padding.Top + padding.Bottom;
                 var merged = cell.Merge == VerticalMerge.Restart ? 1 + MergedBelow(table, r, column) : 1;
-                cells.Add(new LaidOutCell(cell, column, span, x, w, items, h, merged));
+                cells.Add(new LaidOutCell(cell, column, span, x, w, lines, h, merged, padding, part));
                 column += span;
                 x += w;
             }
@@ -1805,7 +1851,40 @@ internal sealed class PageLayout
         var heights = new double[table.Rows.Length];
         for (var r = 0; r < heights.Length; r++)
         {
-            heights[r] = Math.Max(Units.Dip(table.Rows[r].MinHeight), rows[r].Where(c => c.Rows == 1).Select(c => c.Height).DefaultIfEmpty(0).Max());
+            heights[r] = table.Rows[r] is { FixedHeight: true, MinHeight: var exact } ? Units.Dip(exact) : Math.Max(Units.Dip(table.Rows[r].MinHeight), rows[r].Where(c => c.Rows == 1).Select(c => c.Height).DefaultIfEmpty(0).Max());
+        }
+
+        // En Word el borde de arriba de una fila le añade su grosor, y el de abajo, a la última.
+        var ruled = new double[heights.Length + 1];
+        if (!_placed)
+        {
+            for (var r = 0; r < heights.Length; r++)
+            {
+                var (top, bottom) = (0d, 0d);
+                foreach (var cell in rows[r])
+                {
+                    var sides = Sides(cell, r);
+                    top = Math.Max(top, sides.Top is { IsVisible: true } above ? above.WidthPoints : 0);
+                    bottom = Math.Max(bottom, sides.Bottom is { IsVisible: true } below ? below.WidthPoints : 0);
+                }
+
+                ruled[r] = Math.Max(ruled[r], Units.FromPoints(top));
+                ruled[r + 1] = Units.FromPoints(bottom);
+            }
+
+            for (var r = 0; r < heights.Length; r++)
+            {
+                heights[r] += ruled[r] + (r == heights.Length - 1 ? ruled[r + 1] : 0);
+            }
+        }
+
+        // Bordes de una celda: los suyos, los de la tabla, los de la parte del estilo en la que está y los de todo el estilo.
+        BorderSet Sides(LaidOutCell cell, int r)
+        {
+            var (top, bottom, left, right) = (r == 0, r == table.Rows.Length - 1, cell.Column == 0, cell.Column + cell.Span >= columns.Length);
+            BorderSet Of(BorderSet set) => new(top ? set.Top : set.InsideHorizontal, bottom ? set.Bottom : set.InsideHorizontal, left ? set.Left : set.InsideVertical, right ? set.Right : set.InsideVertical);
+            var all = cell.Cell.Borders.Or(Of(table.Borders)).Or(cell.Part?.Borders ?? default).Or(Of(borders));
+            return all with { Top = cell.Cell.Merge == VerticalMerge.Continue ? null : all.Top, Bottom = ContinuesBelow(table, r, cell.Column) ? null : all.Bottom };
         }
 
         // Una celda combinada que no cabe en sus filas agranda la última de ellas.
@@ -1821,43 +1900,74 @@ internal sealed class PageLayout
 
         for (var r = 0; r < table.Rows.Length; r++)
         {
-            var height = heights[r];
-            var primitives = ImmutableArray.CreateBuilder<Primitive>();
-            foreach (var cell in rows[r])
+            var row = r;
+            var splits = !_placed && !table.Rows[r].KeepTogether && !table.Rows[r].RepeatHeader && rows[r].TrueForAll(c => c.Rows == 1 && c.Cell.Merge == VerticalMerge.None);
+            chunks.Add(new Chunk(heights[r], Draw(r, rows[r], heights[r]), [], KeepWithNext: KeepsRow(table, rows, r)) { Split = splits ? room => Break(row, rows[row], room) : null });
+        }
+
+        // Una fila que no cabe sigue en la página siguiente: cada celda se parte por donde le toca, si en todas cabe algo.
+        (Chunk Head, Chunk Tail)? Break(int r, List<LaidOutCell> cells, double room)
+        {
+            var (heads, tails) = (new List<LaidOutCell>(), new List<LaidOutCell>());
+            var more = false;
+            foreach (var cell in cells)
             {
-                var (cx, w, col) = (cell.X, cell.Width, cell.Column);
-                var box = heights.Skip(r).Take(cell.Rows).Sum();
+                var frame = cell.Padding.Top + cell.Padding.Bottom;
+                var (head, tail) = Part(cell.Lines, room - frame - ruled[r]);
+                if (head.Count == 0 && tail.Count > 0)
+                {
+                    return null;
+                }
+
+                more |= tail.Count > 0;
+                heads.Add(cell with { Lines = head, Height = head.Sum(l => l.Chunk.Height) + frame });
+                tails.Add(cell with { Lines = tail, Height = tail.Sum(l => l.Chunk.Height) + frame });
+            }
+
+            if (!more)
+            {
+                return null;
+            }
+
+            var (top, bottom) = (Math.Min(heads.Max(c => c.Height) + ruled[r], room), tails.Max(c => c.Height) + ruled[r] + (r == heights.Length - 1 ? ruled[r + 1] : 0));
+            return (new Chunk(top, Draw(r, heads, top), []), new Chunk(bottom, Draw(r, tails, bottom), []) { Split = left => Break(r, tails, left) });
+        }
+
+        ImmutableArray<Primitive> Draw(int r, List<LaidOutCell> cells, double height)
+        {
+            var primitives = ImmutableArray.CreateBuilder<Primitive>();
+            foreach (var cell in cells)
+            {
+                var (cx, w) = (cell.X, cell.Width);
+                var box = cell.Rows == 1 ? height : heights.Skip(r).Take(cell.Rows).Sum();
                 var top = cell.Cell.VerticalAlignment switch
                 {
-                    CellAlignment.Center => (box - cell.Height) / 2,
+                    CellAlignment.Center => ruled[r] + ((box - ruled[r] - cell.Height) / 2),
                     CellAlignment.Bottom => box - cell.Height,
-                    _ => 0,
+                    _ => ruled[r],
                 };
                 // El fondo va primero; el de una celda combinada cubre todas sus filas (las que la continúan no pintan).
-                if (cell.Cell.Merge != VerticalMerge.Continue && Units.Brush(cell.Cell.Shading) is { } fill)
+                if (cell.Cell.Merge != VerticalMerge.Continue && Units.Brush(cell.Cell.Shading ?? cell.Part?.Shading) is { } fill)
                 {
                     primitives.Add(new FillPrimitive(new Rect(cx, 0, w, box), fill));
                 }
 
-                var cellIndex = rows[r].IndexOf(cell);
+                var cellIndex = cells.IndexOf(cell);
                 primitives.Add(new CellPrimitive(new Rect(cx, 0, w, box)) { Path = [r, cellIndex] });
-                var offset = new Vector(cx + PaddingOf(cell.Cell).Left, Math.Max(top, 0) + PaddingOf(cell.Cell).Top);
-                foreach (var item in cell.Items)
+                var offset = new Vector(cx + cell.Padding.Left, Math.Max(top, 0) + cell.Padding.Top);
+                foreach (var item in Stack(cell.Lines, cell.Inside).Items)
                 {
                     primitives.Add(item.Offset(offset));
                 }
 
-                var last = col + cell.Span >= columns.Length;
-                var own = cell.Cell.Borders;
-                AddBorder(primitives, new Point(cx, 0), new Point(cx + w, 0),
-                    cell.Cell.Merge == VerticalMerge.Continue ? null : own.Top ?? (r == 0 ? borders.Top : borders.InsideHorizontal));
-                AddBorder(primitives, new Point(cx, height), new Point(cx + w, height),
-                    ContinuesBelow(table, r, col) ? null : own.Bottom ?? (r == table.Rows.Length - 1 ? borders.Bottom : borders.InsideHorizontal));
-                AddBorder(primitives, new Point(cx, 0), new Point(cx, height), own.Left ?? (col == 0 ? borders.Left : borders.InsideVertical));
-                AddBorder(primitives, new Point(cx + w, 0), new Point(cx + w, height), own.Right ?? (last ? borders.Right : borders.InsideVertical));
+                var sides = Sides(cell, r);
+                AddBorder(primitives, new Point(cx, 0), new Point(cx + w, 0), sides.Top);
+                AddBorder(primitives, new Point(cx, height), new Point(cx + w, height), sides.Bottom);
+                AddBorder(primitives, new Point(cx, 0), new Point(cx, height), sides.Left);
+                AddBorder(primitives, new Point(cx + w, 0), new Point(cx + w, height), sides.Right);
             }
 
-            chunks.Add(new Chunk(height, primitives.ToImmutable(), [], KeepWithNext: KeepsRow(table, rows, r)));
+            return primitives.ToImmutable();
         }
 
         // Las primeras filas marcadas como encabezado se repiten arriba de cada página por la que sigue la tabla, como en Word.
@@ -1976,7 +2086,7 @@ internal sealed class PageLayout
 
         var hasBefore = chunks[0].IsGap;
         var before = hasBefore ? SpaceBefore(blocks, index) : 0;
-        var skipLast = chunks[^1].IsGap && _document.Styles.SpaceBelow(paragraph, index + 1 < blocks.Length ? blocks[index + 1] as Paragraph : null) == 0;
+        var skipLast = chunks[^1].IsGap && _document.Styles.SpaceBelow(paragraph, index + 1 < blocks.Length ? blocks[index + 1] as Paragraph : null, _cell?.Part) == 0;
         var body = chunks.Skip(hasBefore ? 1 : 0).Take(chunks.Count - (hasBefore ? 1 : 0) - (skipLast ? 1 : 0));
         return before > 0 ? body.Prepend(Chunk.Gap(before)) : body;
     }
@@ -1988,8 +2098,8 @@ internal sealed class PageLayout
         return new(string.Join(", ", Fonts.WithSubstitutes(font ?? Fonts.Default)));
     }
 
-    private double SpaceBefore(ImmutableArray<Block> blocks, int index) => _placed && index == 0 ? 0 // PowerPoint no lo pone en el primer párrafo de un cuadro.
-        : _context.Scale * Units.FromPoints(_document.Styles.SpaceAbove(index > 0 ? blocks[index - 1] as Paragraph : null, (Paragraph)blocks[index]));
+    private double SpaceBefore(ImmutableArray<Block> blocks, int index) => index == 0 && (_placed || _document.Styles.Resolve((Paragraph)blocks[0], _cell?.Part).SpaceBefore == ParagraphFormat.WebSpace) ? 0 // PowerPoint no lo pone en el primer párrafo de un cuadro.
+        : _context.Scale * Units.FromPoints(_document.Styles.SpaceAbove(index > 0 ? blocks[index - 1] as Paragraph : null, (Paragraph)blocks[index], _cell?.Part));
 
     /// <summary>
     /// Maqueta los bloques de una celda en un solo bloque, con rutas <c>[fila, celda, bloque, ...]</c>; las
@@ -1997,29 +2107,84 @@ internal sealed class PageLayout
     /// </summary>
     private (ImmutableArray<Primitive> Items, double Height) Compose(ImmutableArray<Block> blocks, double width, ReadOnlySpan<int> cell)
     {
-        var items = ImmutableArray.CreateBuilder<Primitive>();
-        var y = 0d;
+        return Stack(Lines(blocks, width, cell), width);
+    }
+
+    /// <summary>Los trozos de los bloques de una celda, cada uno con la ruta de su bloque.</summary>
+    private List<(Chunk Chunk, int[] Path)> Lines(ImmutableArray<Block> blocks, double width, ReadOnlySpan<int> cell)
+    {
+        var lines = new List<(Chunk, int[])>();
         for (var b = 0; b < blocks.Length; b++)
         {
             int[] prefix = [.. cell, b];
-            foreach (var chunk in Spaced(blocks, b, LayoutBlock(blocks[b], width)))
+            lines.AddRange(Spaced(blocks, b, LayoutBlock(blocks[b], width)).Select(c => (c, prefix)));
+        }
+
+        return lines;
+    }
+
+    /// <summary>Pone unos trozos uno debajo de otro.</summary>
+    private (ImmutableArray<Primitive> Items, double Height) Stack(List<(Chunk Chunk, int[] Path)> lines, double width)
+    {
+        var items = ImmutableArray.CreateBuilder<Primitive>();
+        var y = 0d;
+        foreach (var (chunk, path) in lines)
+        {
+            foreach (var item in chunk.Items)
             {
-                foreach (var item in chunk.Items)
-                {
-                    items.Add(item.Place(new Vector(0, y), prefix));
-                }
-
-                var frame = new Rect(0, 0, width, y);
-                foreach (var floating in chunk.Floating)
-                {
-                    items.Add(Anchor(floating, frame, frame, y).Place(default, prefix));
-                }
-
-                y += chunk.Height;
+                items.Add(item.Place(new Vector(0, y), path));
             }
+
+            var frame = new Rect(0, 0, width, y);
+            foreach (var floating in chunk.Floating)
+            {
+                items.Add(Anchor(floating, frame, frame, y).Place(default, path));
+            }
+
+            y += chunk.Height;
         }
 
         return (items.ToImmutable(), y);
+    }
+
+    /// <summary>
+    /// Parte los trozos de una celda para que los primeros quepan en <paramref name="room"/>. No separa los que van juntos
+    /// (líneas viudas y huérfanas) y el espacio entre párrafos no pasa a la página siguiente.
+    /// </summary>
+    private static (List<(Chunk Chunk, int[] Path)> Head, List<(Chunk Chunk, int[] Path)> Tail) Part(List<(Chunk Chunk, int[] Path)> lines, double room)
+    {
+        var y = 0d;
+        var n = 0;
+        while (n < lines.Count && y + lines[n].Chunk.Height <= room + 0.01)
+        {
+            y += lines[n++].Chunk.Height;
+        }
+
+        if (n == lines.Count)
+        {
+            return (lines, []);
+        }
+
+        var (head, tail) = (lines[..n], lines[n..]);
+        if (lines[n].Chunk.Split?.Invoke(room - y) is var (start, rest))
+        {
+            head.Add((start, lines[n].Path));
+            tail[0] = (rest, lines[n].Path);
+            return (head, tail);
+        }
+
+        while (head.Count > 0 && (head[^1].Chunk.KeepWithNext || head[^1].Chunk.IsGap))
+        {
+            tail.Insert(0, head[^1]);
+            head.RemoveAt(head.Count - 1);
+        }
+
+        while (tail.Count > 0 && tail[0].Chunk.IsGap)
+        {
+            tail.RemoveAt(0);
+        }
+
+        return (head, tail);
     }
 
     /// <summary>
@@ -2314,8 +2479,8 @@ internal sealed class PageLayout
             }
 
             _afterDisplay = false;
-            var bold = style.Bold || format.Bold;
-            var italic = style.Italic || format.Italic || kind == "preserved";
+            var bold = format.Bold || (style.Bold && !format.Off.HasFlag(RunToggles.Bold));
+            var italic = format.Italic || (style.Italic && !format.Off.HasFlag(RunToggles.Italic)) || kind == "preserved";
             var (brush, decorations) = kind switch
             {
                 "hyperlink" => (Link, TextDecorations.Underline),
@@ -2860,24 +3025,26 @@ internal sealed class PageLayout
                 return (line.Height, 0);
             }
 
-            var (ascent, tallest) = (0.0, 0.0);
+            var (ascent, descent, tallest) = (0.0, 0.0, 0.0);
             foreach (var run in line.TextRuns)
             {
                 switch (run)
                 {
                     case ShapedTextRun { Properties.BaselineAlignment: BaselineAlignment.Baseline } shaped:
-                        var (above, share) = FontAscent.Of(shaped.ShapedBuffer.GlyphTypeface);
+                        var (above, below, share) = FontAscent.Of(shaped.ShapedBuffer.GlyphTypeface);
                         var size = shaped.ShapedBuffer.FontRenderingEmSize;
                         ascent = Math.Max(ascent, (FitsText ? share * SlideLine : above) * size);
+                        descent = Math.Max(descent, below * size);
                         tallest = Math.Max(tallest, size);
                         break;
-                    case ObjectRun { Size.Height: > 0 } item when item.Baseline > ascent:
-                        ascent = item.Baseline;
+                    case ObjectRun { Size.Height: > 0 } item:
+                        ascent = Math.Max(ascent, item.Baseline);
+                        descent = Math.Max(descent, item.Size.Height - item.Baseline);
                         break;
                 }
             }
 
-            return ascent == 0 ? (line.Height, 0) : (FitsText && tallest > 0 ? tallest * SlideLine : line.Height, ascent - line.Baseline);
+            return ascent == 0 ? (line.Height, 0) : (FitsText && tallest > 0 ? tallest * SlideLine : ascent + descent, ascent - line.Baseline);
         }
 
         /// <summary>Alto de una línea sencilla de PowerPoint respecto al tamaño de su letra.</summary>

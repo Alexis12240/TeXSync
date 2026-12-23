@@ -106,6 +106,9 @@ public sealed record ParagraphStyle(
     /// </summary>
     public StyleProperties Own { get; init; }
 
+    /// <summary>Subrayado, tachado, versalitas y mayúsculas del estilo; <c>null</c> si no tiene.</summary>
+    public CharacterLook? Text { get; init; }
+
     /// <summary>Lo que aplica Word cuando el documento no define estilos.</summary>
     public static ParagraphStyle Default { get; } =
         new(null, null, null, 10, false, false, null, null, ParagraphAlignment.Left, 0, 0, 1, null);
@@ -206,26 +209,77 @@ public sealed record StyleSheet(
     public bool KeepsSpaceAfterPageBreak { get; init; }
 
     /// <summary>
+    /// Una tabla alinea con el margen el texto de su primera celda y no su borde, que queda fuera: como en los
+    /// documentos de Word 2010 y anteriores.
+    /// </summary>
+    public bool TablesHangOutside { get; init; }
+
+    /// <summary>Estilos de tabla, por identificador; con la clave vacía, el de las tablas que no dicen ninguno.</summary>
+    public ImmutableDictionary<string, TableStyle> Tables { get; init; } = ImmutableDictionary<string, TableStyle>.Empty;
+
+    /// <summary>Estilos de carácter, por identificador.</summary>
+    public ImmutableDictionary<string, CharacterLook> Characters { get; init; } = ImmutableDictionary<string, CharacterLook>.Empty;
+
+    /// <summary>El formato con el que se ve un texto de un párrafo de estilo <paramref name="style"/>, contando su estilo de carácter.</summary>
+    public RunFormat Shown(RunFormat format, ParagraphStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        return CharacterLook.Shown(format, style, format.Style is { } id ? Characters.GetValueOrDefault(id) : null);
+    }
+
+    /// <summary>Estilo de una tabla: el suyo o el que usan las que no lo dicen; <c>null</c> si no hay.</summary>
+    public TableStyle? StyleOf(Table table) =>
+        (table.StyleId is { } id ? Tables.GetValueOrDefault(id) : null) ?? Tables.GetValueOrDefault(string.Empty);
+
+    /// <summary>Propiedades que un estilo o aquellos de los que hereda definen, en vez de dejar las del documento.</summary>
+    private StyleProperties OwnOf(ParagraphStyle style)
+    {
+        var own = StyleProperties.None;
+        for (var (depth, current) = (0, style); depth < 32; depth++)
+        {
+            own |= current.Own;
+            if (current.BasedOn is not { } parent || !Paragraphs.TryGetValue(parent, out current!))
+            {
+                break;
+            }
+        }
+
+        return own;
+    }
+
+    /// <summary>
     /// Espacio que un párrafo añade encima de él, tras el que ya dejó el anterior (<c>null</c> si no es un párrafo). Word
     /// no suma los dos: deja el mayor, así que solo cuenta lo que lo supera.
     /// </summary>
-    public double SpaceAbove(Paragraph? previous, Paragraph paragraph)
+    public double SpaceAbove(Paragraph? previous, Paragraph paragraph, TablePart? table = null)
     {
-        var style = Resolve(paragraph);
+        var style = Resolve(paragraph, table);
         if (previous is null)
         {
             return style.SpaceBefore;
         }
 
+        if (style.SpaceBefore == ParagraphFormat.WebSpace && Listed(previous, paragraph))
+        {
+            return 0;
+        }
+
         return style.ContextualSpacing && previous.StyleId == paragraph.StyleId ? 0
-            : Math.Max(style.SpaceBefore - (AddsParagraphSpacing ? 0 : Resolve(previous).SpaceAfter), 0);
+            : Math.Max(style.SpaceBefore - (AddsParagraphSpacing ? 0 : Resolve(previous, table).SpaceAfter), 0);
     }
 
     /// <summary>Espacio que un párrafo deja debajo de él: ninguno si no lo quiere entre los de su estilo y le sigue otro.</summary>
-    public double SpaceBelow(Paragraph paragraph, Paragraph? next)
+    public double SpaceBelow(Paragraph paragraph, Paragraph? next, TablePart? table = null)
     {
-        var style = Resolve(paragraph);
-        return style.ContextualSpacing && next is not null && next.StyleId == paragraph.StyleId ? 0 : style.SpaceAfter;
+        var style = Resolve(paragraph, table);
+        return next is not null && ((style.ContextualSpacing && next.StyleId == paragraph.StyleId) || (style.SpaceAfter == ParagraphFormat.WebSpace && Listed(paragraph, next))) ? 0 : style.SpaceAfter;
+    }
+
+    /// <summary>Verdadero si los dos párrafos son elementos de una lista.</summary>
+    private bool Listed(Paragraph first, Paragraph second)
+    {
+        bool Item(Paragraph paragraph) => (paragraph.List ?? Resolve(paragraph.StyleId).List) is { List: not 0 };
+        return Item(first) && Item(second);
     }
 
     public static StyleSheet Empty { get; } = new(
@@ -268,9 +322,15 @@ public sealed record StyleSheet(
     /// Formato efectivo de un párrafo: su estilo, encima la sangría de su nivel de lista y encima el espaciado
     /// y la sangría directos, en el orden de prioridad de Word.
     /// </summary>
-    public ParagraphStyle Resolve(Paragraph paragraph)
+    public ParagraphStyle Resolve(Paragraph paragraph) => Resolve(paragraph, null);
+
+    /// <inheritdoc cref="Resolve(Paragraph)"/>
+    /// <param name="paragraph">El párrafo.</param>
+    /// <param name="table">Aspecto que el estilo de su tabla da a la celda en la que está.</param>
+    public ParagraphStyle Resolve(Paragraph paragraph, TablePart? table)
     {
         var style = Resolve(paragraph.StyleId);
+        style = table?.Under(style, OwnOf(style)) ?? style;
         if (ListOf(paragraph) is { } item && Lists.GetValueOrDefault(item.List)?.Level(item.Level) is { } level)
         {
             style = style with

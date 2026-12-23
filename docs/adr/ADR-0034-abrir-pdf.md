@@ -48,8 +48,6 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
 - Las celdas combinadas quedan en su primera celda.
 - Las notas al pie quedan como párrafos al final de su página.
 - La letra es la de Office que más se parece, así que los renglones y las páginas pueden cortarse en otro sitio.
-- El número de página cuenta desde la primera hoja: el modelo admite otro comienzo, pero aún no se deduce del PDF.
-- El blanco que un título deja arriba de una página que empieza por un salto se pierde: Word lo quita, y el dibujo hace lo mismo.
 - Hay un encabezado y un pie por sección. Si cambian con cada capítulo, queda el más repetido.
 - Un texto en dos columnas queda en una.
 - En una presentación, las viñetas que el tema dibuja como imagen se pierden, y con ellas la lista.

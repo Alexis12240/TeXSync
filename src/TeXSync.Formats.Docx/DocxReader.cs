@@ -147,6 +147,7 @@ internal sealed class DocxReader
                 DefaultTabStop = settings.DefaultTabStop ?? styles.DefaultTabStop,
                 AddsParagraphSpacing = settings.AddsSpacing,
                 KeepsSpaceAfterPageBreak = !settings.Modern,
+                TablesHangOutside = !settings.Modern,
             },
             Resources = new ResourceSet(resources.ToImmutable()),
             EvenAndOddHeaders = settings.EvenAndOddHeaders,
@@ -672,6 +673,7 @@ internal sealed class DocxReader
         Section? section = null;
         Wrapper? mark = null;
         ParagraphRevision? change = null;
+        var look = default(RunFormat);
         var inlines = ImmutableArray.CreateBuilder<Inline>();
 
         while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
@@ -685,7 +687,9 @@ internal sealed class DocxReader
             var childStart = Position();
             if (IsWord("pPr") && properties is null && inlines.Count == 0)
             {
+                _mark = default;
                 (styleId, alignment, format, list, section, mark, change) = ReadParagraphProperties();
+                look = _mark;
                 properties = childStart..Position();
                 headerEnd = Position();
             }
@@ -701,7 +705,7 @@ internal sealed class DocxReader
         _reader.Read();
         var end = Position();
         MarkFields(inlines);
-        var paragraph = new Paragraph(styleId, inlines.ToImmutable()) { Alignment = alignment, Format = format, List = list, Section = section, Wrapper = wrapper, MarkRevision = mark, FormatChange = change };
+        var paragraph = new Paragraph(styleId, inlines.ToImmutable()) { Alignment = alignment, Format = format, List = list, Section = section, Wrapper = wrapper, MarkRevision = mark, FormatChange = change, Mark = look };
         return Register(paragraph, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
@@ -1133,6 +1137,8 @@ internal sealed class DocxReader
         var borders = default(BorderSet);
         var indent = Length.Zero;
         var tableAlignment = ParagraphAlignment.Left;
+        var margins = default(CellMargins);
+        var look = default(TableOptions);
         var columns = ImmutableArray<Length>.Empty;
         var rows = ImmutableArray.CreateBuilder<TableRow>();
         var text = new StringBuilder();
@@ -1155,6 +1161,8 @@ internal sealed class DocxReader
                 var tblPr = new W.TableProperties(scope.Inject(_source.Slice(properties.Value)));
                 styleId = tblPr.TableStyle?.Val?.Value;
                 borders = Measures.Borders(tblPr.TableBorders);
+                margins = StyleReader.Margins(tblPr.TableCellMarginDefault);
+                look = StyleReader.Look(tblPr.TableLook);
                 if (tblPr.TableIndentation is { } indentation && indentation.Type?.InnerText is null or "dxa")
                 {
                     indent = Measures.Twips(indentation.Width?.InnerText) ?? Length.Zero;
@@ -1196,7 +1204,7 @@ internal sealed class DocxReader
             return Register(new PreservedBlock("tbl", text.ToString().TrimEnd('\n')) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, end));
         }
 
-        var table = new Table(styleId, columns, borders, rows.ToImmutable()) { Wrapper = wrapper, Indent = indent, Alignment = tableAlignment };
+        var table = new Table(styleId, columns, borders, rows.ToImmutable()) { Wrapper = wrapper, Indent = indent, Alignment = tableAlignment, Margins = margins, Look = look };
         return Register(table, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
@@ -1266,7 +1274,7 @@ internal sealed class DocxReader
         var previous = openEnd;
         var cells = ImmutableArray.CreateBuilder<TableCell>();
         var minHeight = Length.Zero;
-        var repeat = false;
+        var (repeat, whole, exact) = (false, false, false);
         Range? properties = null;
         Namespaces? propertiesScope = null;
 
@@ -1288,6 +1296,8 @@ internal sealed class DocxReader
                 var trPr = new W.TableRowProperties(scope.Inject(_source.Slice(childStart..Position())));
                 var height = trPr.GetFirstChild<W.TableRowHeight>();
                 minHeight = Measures.Twips(height?.Val?.InnerText) is { } h && height?.HeightType?.InnerText != "auto" ? h : Length.Zero;
+                exact = height?.HeightType?.InnerText == "exact";
+                whole = trPr.GetFirstChild<W.CantSplit>() is { } split && split.Val?.InnerText is null or "1" or "true" or "on";
                 repeat = trPr.GetFirstChild<W.TableHeader>() is { } header && header.Val?.InnerText is null or "1" or "true" or "on";
             }
             else if (IsWord("tblPrEx") && cells.Count == 0)
@@ -1306,7 +1316,7 @@ internal sealed class DocxReader
         var closeStart = previous;
         _reader.Read();
         var end = Position();
-        return Register(new TableRow(cells.ToImmutable()) { Wrapper = wrapper, MinHeight = minHeight, RepeatHeader = repeat }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
+        return Register(new TableRow(cells.ToImmutable()) { Wrapper = wrapper, MinHeight = minHeight, RepeatHeader = repeat, FixedHeight = exact, KeepTogether = whole }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
             Scope = propertiesScope,
@@ -1334,6 +1344,7 @@ internal sealed class DocxReader
         var borders = default(BorderSet);
         var alignment = CellAlignment.Top;
         string? shading = null;
+        var margins = default(CellMargins);
 
         while (_reader.NodeType != XmlNodeType.Element && !(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
         {
@@ -1352,6 +1363,7 @@ internal sealed class DocxReader
             merge = tcPr.VerticalMerge is null ? VerticalMerge.None
                 : tcPr.VerticalMerge.Val?.InnerText == "restart" ? VerticalMerge.Restart : VerticalMerge.Continue;
             borders = Measures.Borders(tcPr.TableCellBorders);
+            margins = StyleReader.Margins(tcPr.TableCellMargin);
             alignment = tcPr.TableCellVerticalAlignment?.Val?.InnerText switch
             {
                 "center" => CellAlignment.Center,
@@ -1367,7 +1379,7 @@ internal sealed class DocxReader
         var closeStart = previous;
         _reader.Read();
         var end = Position();
-        return Register(new TableCell(blocks, span, merge, borders) { Wrapper = wrapper, VerticalAlignment = alignment, Shading = shading }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
+        return Register(new TableCell(blocks, span, merge, borders) { Wrapper = wrapper, VerticalAlignment = alignment, Shading = shading, Margins = margins }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
             Scope = scope,
@@ -1550,6 +1562,9 @@ internal sealed class DocxReader
                 },
                 Measures.Twips(element.Distance?.InnerText));
 
+    /// <summary>Letra de la marca del último <c>w:pPr</c> leído.</summary>
+    private RunFormat _mark;
+
     private (string? Style, ParagraphAlignment? Alignment, ParagraphFormat Format, ListItem? List, Section? Section, Wrapper? Mark, ParagraphRevision? Change) ReadParagraphProperties()
     {
         ParagraphRevision? change = null;
@@ -1588,6 +1603,18 @@ internal sealed class DocxReader
             {
                 // El final de párrafo insertado o eliminado con control de cambios.
                 mark = new Wrapper(IsWord("ins") ? Wrapper.Insertion : Wrapper.Deletion) { Author = WordAttribute("author"), Date = WordAttribute("date") };
+            }
+
+            if (_reader.NodeType == XmlNodeType.Element && _reader.Depth == depth + 2 && inMark)
+            {
+                if (IsWord("sz") && Measures.Integer(WordAttribute("val")) is { } half and > 0)
+                {
+                    _mark = _mark with { Size = half / 2.0 };
+                }
+                else if (IsWord("rFonts") && (WordAttribute("ascii") ?? WordAttribute("hAnsi")) is { Length: > 0 } family)
+                {
+                    _mark = _mark with { Font = family };
+                }
             }
 
             if (_reader.NodeType == XmlNodeType.Element && _reader.Depth == depth + 2 && inNumbering)
@@ -1659,7 +1686,7 @@ internal sealed class DocxReader
                 }
                 else if (IsWord("spacing"))
                 {
-                    var (before, after, line, exact, minimum) = StyleReader.Spacing(WordAttribute("before"), WordAttribute("after"), WordAttribute("line"), WordAttribute("lineRule"));
+                    var (before, after, line, exact, minimum) = StyleReader.Spacing(WordAttribute("before"), WordAttribute("after"), WordAttribute("line"), WordAttribute("lineRule"), WordAttribute("beforeAutospacing"), WordAttribute("afterAutospacing"));
                     format = format with { SpaceBefore = before, SpaceAfter = after, LineSpacing = line, ExactLineHeight = exact, MinimumLineHeight = minimum };
                 }
                 else if (IsWord("contextualSpacing"))
@@ -1759,16 +1786,19 @@ internal sealed class DocxReader
             switch (_reader.LocalName)
             {
                 case "b":
-                    format = format with { Bold = IsOn(value) };
+                    format = format with { Bold = IsOn(value), Off = IsOn(value) ? format.Off & ~RunToggles.Bold : format.Off | RunToggles.Bold };
                     break;
                 case "i":
-                    format = format with { Italic = IsOn(value) };
+                    format = format with { Italic = IsOn(value), Off = IsOn(value) ? format.Off & ~RunToggles.Italic : format.Off | RunToggles.Italic };
                     break;
                 case "u":
-                    format = format with { Underline = value is not null && value != "none", UnderlineKind = Measures.UnderlineKind(value) };
+                    format = format with { Underline = value is not null && value != "none", UnderlineKind = Measures.UnderlineKind(value), Off = value == "none" ? format.Off | RunToggles.Underline : format.Off };
+                    break;
+                case "rStyle":
+                    format = format with { Style = value };
                     break;
                 case "caps":
-                    format = format with { AllCaps = IsOn(value) };
+                    format = format with { AllCaps = IsOn(value), Off = IsOn(value) ? format.Off & ~RunToggles.AllCaps : format.Off | RunToggles.AllCaps };
                     break;
                 case "rFonts":
                     // Un tipo de letra del tema (asciiTheme...) manda sobre el explícito: entonces no hay uno directo.
@@ -1784,10 +1814,10 @@ internal sealed class DocxReader
                     format = format with { Color = value is null || value.Equals("auto", StringComparison.OrdinalIgnoreCase) ? null : value };
                     break;
                 case "strike":
-                    format = format with { Strike = IsOn(value) };
+                    format = format with { Strike = IsOn(value), Off = IsOn(value) ? format.Off & ~RunToggles.Strike : format.Off | RunToggles.Strike };
                     break;
                 case "smallCaps":
-                    format = format with { SmallCaps = IsOn(value) };
+                    format = format with { SmallCaps = IsOn(value), Off = IsOn(value) ? format.Off & ~RunToggles.SmallCaps : format.Off | RunToggles.SmallCaps };
                     break;
                 case "dstrike":
                     format = format with { DoubleStrike = IsOn(value) };

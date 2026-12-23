@@ -70,6 +70,12 @@ public sealed record ParagraphFormat(
     /// </summary>
     public DropCap? DropCap { get; init; }
 
+    /// <summary>
+    /// Espacio automático de las páginas web, 14 pt: Word no lo pone encima del primer párrafo ni entre los elementos de una
+    /// lista. La diezmilésima lo distingue de 14 pt puestos a mano, que siempre se ven.
+    /// </summary>
+    public const double WebSpace = 14.0001;
+
     /// <summary>Sin formato directo: todo sale del estilo.</summary>
     public static ParagraphFormat None { get; } = new();
 

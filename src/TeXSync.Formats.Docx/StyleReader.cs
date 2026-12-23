@@ -55,6 +55,8 @@ internal static partial class StyleReader
 
         var paragraphs = ImmutableDictionary.CreateBuilder<string, ParagraphStyle>(StringComparer.Ordinal);
         var tables = ImmutableDictionary.CreateBuilder<string, BorderSet>(StringComparer.Ordinal);
+        var looks = ImmutableDictionary.CreateBuilder<string, TableStyle>(StringComparer.Ordinal);
+        var characters = ImmutableDictionary.CreateBuilder<string, CharacterLook>(StringComparer.Ordinal);
         ParagraphStyle? defaultParagraph = null;
         foreach (var (id, style) in byId)
         {
@@ -73,12 +75,17 @@ internal static partial class StyleReader
                     Priority = style.UIPriority?.Val?.Value ?? 99,
                     BasedOn = style.BasedOn?.Val?.Value,
                     Own = Own(style),
+                    Text = Look(Chain(style, byId), theme) is { } look && (look.Underline is not null || look.Strike == true || look.SmallCaps == true || look.AllCaps == true) ? look : null,
                 };
                 paragraphs[id] = resolved;
                 if (style.Default?.Value == true && type is "paragraph")
                 {
                     defaultParagraph = resolved;
                 }
+            }
+            else if (type == "character")
+            {
+                characters[id] = Look(Chain(style, byId), theme);
             }
             else if (type == "table")
             {
@@ -93,10 +100,16 @@ internal static partial class StyleReader
                 {
                     tables[id] = borders;
                 }
+
+                looks[id] = ReadTable(Chain(style, byId), theme);
+                if (style.Default?.Value == true)
+                {
+                    looks[string.Empty] = looks[id];
+                }
             }
         }
 
-        return new StyleSheet(paragraphs.ToImmutable(), tables.ToImmutable(), defaultParagraph ?? defaults.ToStyle(null, null));
+        return new StyleSheet(paragraphs.ToImmutable(), tables.ToImmutable(), defaultParagraph ?? defaults.ToStyle(null, null)) { Tables = looks.ToImmutable(), Characters = characters.ToImmutable() };
     }
 
     /// <summary>
@@ -170,8 +183,8 @@ internal static partial class StyleReader
             {
                 props = props with
                 {
-                    Before = Measures.Twips(spacing.Before?.InnerText)?.Points ?? props.Before,
-                    After = Measures.Twips(spacing.After?.InnerText)?.Points ?? props.After,
+                    Before = Spacing(spacing.Before?.InnerText, null, null, null, spacing.BeforeAutoSpacing?.InnerText).Before ?? props.Before,
+                    After = Spacing(null, spacing.After?.InnerText, null, null, null, spacing.AfterAutoSpacing?.InnerText).After ?? props.After,
                     Line = Measures.Integer(spacing.Line?.InnerText) ?? props.Line,
                     LineRule = spacing.LineRule?.InnerText ?? (spacing.Line is null ? props.LineRule : "auto"),
                 };
@@ -269,6 +282,44 @@ internal static partial class StyleReader
         return props;
     }
 
+    /// <summary>Letra que definen un estilo y aquellos de los que hereda, del más general al propio.</summary>
+    private static CharacterLook Look(List<W.Style> chain, (string? Major, string? Minor) theme)
+    {
+        var look = new CharacterLook();
+        foreach (var style in chain)
+        {
+            if (style.StyleRunProperties is not { } run)
+            {
+                continue;
+            }
+
+            var own = Apply(Props.Empty, null, run, theme);
+            var underline = run.GetFirstChild<W.Underline>()?.Val?.InnerText;
+            look = look with
+            {
+                Font = own.Font ?? look.Font,
+                Size = own.Size ?? look.Size,
+                Color = own.Color ?? look.Color,
+                Bold = Toggle(run.GetFirstChild<W.Bold>()) ?? look.Bold,
+                Italic = Toggle(run.GetFirstChild<W.Italic>()) ?? look.Italic,
+                Underline = underline is null ? look.Underline : underline == "none" ? null : Measures.UnderlineKind(underline),
+                NoUnderline = underline is null ? look.NoUnderline : underline == "none",
+                Strike = Toggle(run.GetFirstChild<W.Strike>()) ?? look.Strike,
+                SmallCaps = Toggle(run.GetFirstChild<W.SmallCaps>()) ?? look.SmallCaps,
+                AllCaps = Toggle(run.GetFirstChild<W.Caps>()) ?? look.AllCaps,
+                Script = run.GetFirstChild<W.VerticalTextAlignment>()?.Val?.InnerText switch
+                {
+                    "superscript" => ScriptPosition.Superscript,
+                    "subscript" => ScriptPosition.Subscript,
+                    "baseline" => ScriptPosition.Normal,
+                    _ => look.Script,
+                },
+            };
+        }
+
+        return look;
+    }
+
     /// <summary>Fuentes latinas mayor y menor del tema del documento (<c>a:majorFont</c>, <c>a:minorFont</c>).</summary>
     private static (string? Major, string? Minor) ThemeFonts(ZipArchive zip, PackageIndex index)
     {
@@ -320,7 +371,7 @@ internal static partial class StyleReader
     /// Espaciado directo de <c>w:spacing</c> en puntos. El interlineado <c>auto</c> es proporcional (240 =
     /// sencillo) y el <c>exact</c> o <c>atLeast</c> es una altura fija.
     /// </summary>
-    public static (double? Before, double? After, double? LineSpacing, double? Exact, double? Minimum) Spacing(string? before, string? after, string? line, string? lineRule)
+    public static (double? Before, double? After, double? LineSpacing, double? Exact, double? Minimum) Spacing(string? before, string? after, string? line, string? lineRule, string? beforeAuto = null, string? afterAuto = null)
     {
         double? multiple = null, exact = null, minimum = null;
         if (Measures.Integer(line) is { } value)
@@ -339,7 +390,9 @@ internal static partial class StyleReader
             }
         }
 
-        return (Measures.Twips(before)?.Points, Measures.Twips(after)?.Points, multiple, exact, minimum);
+        // El espaciado automático de las páginas web manda sobre el escrito: 14 pt, como el de un párrafo en un navegador.
+        static double? Space(string? value, string? auto) => auto is "1" or "true" or "on" ? ParagraphFormat.WebSpace : Measures.Twips(value)?.Points;
+        return (Space(before, beforeAuto), Space(after, afterAuto), multiple, exact, minimum);
     }
 
     /// <summary>

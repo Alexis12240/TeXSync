@@ -181,7 +181,7 @@ internal static class HtmlWriter
             }
         }
 
-        Wrap(format.Bold || style.Bold, "b");
+        Wrap(format.Bold || (style.Bold && !format.Off.HasFlag(RunToggles.Bold)), "b");
         Wrap(format.Italic || style.Italic, "i");
         Wrap(format.Underline, "u");
         Wrap(format.Strike || format.DoubleStrike, "s");

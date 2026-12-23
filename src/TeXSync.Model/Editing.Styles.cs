@@ -90,8 +90,8 @@ public static partial class Editing
             {
                 FontFamily = format.Font ?? style.FontFamily,
                 FontSize = format.Size ?? style.FontSize,
-                Bold = format.Bold || style.Bold,
-                Italic = format.Italic || style.Italic,
+                Bold = format.Bold || (style.Bold && !format.Off.HasFlag(RunToggles.Bold)),
+                Italic = format.Italic || (style.Italic && !format.Off.HasFlag(RunToggles.Italic)),
                 Color = format.Color ?? style.Color,
             };
         }

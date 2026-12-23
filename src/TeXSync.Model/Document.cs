@@ -138,6 +138,11 @@ public sealed record Paragraph(string? StyleId, ImmutableArray<Inline> Inlines) 
     /// </summary>
     public Wrapper? MarkRevision { get; init; }
 
+    /// <summary>
+    /// Letra de la marca de párrafo, que da su alto a un párrafo vacío. No forma parte de la huella: se ve, pero aún no se edita.
+    /// </summary>
+    public RunFormat Mark { get; init; }
+
     /// <summary>Cambio de formato de párrafo controlado: el estilo y formato de antes, quién y cuándo; <c>null</c> si no lo hay.</summary>
     public ParagraphRevision? FormatChange { get; init; }
 
@@ -276,6 +281,12 @@ public readonly record struct RunFormat(
     TextEffects Effects = TextEffects.None,
     string? Glow = null)
 {
+    /// <summary>Estilo de carácter de Word (<c>w:rStyle</c>); <c>null</c> si no tiene.</summary>
+    public string? Style { get; init; }
+
+    /// <summary>Atributos que quita aunque los dé su estilo.</summary>
+    public RunToggles Off { get; init; }
+
     /// <summary>Huella del formato. Los atributos sin valor no cuentan, para que no cambie la de lo ya existente.</summary>
     internal Fnv64 AddTo(Fnv64 hash)
     {
@@ -328,6 +339,16 @@ public readonly record struct RunFormat(
         if (Glow is { } glow)
         {
             hash = hash.Add("gl").Add(glow);
+        }
+
+        if (Style is { } style)
+        {
+            hash = hash.Add("rs").Add(style);
+        }
+
+        if (Off != RunToggles.None)
+        {
+            hash = hash.Add("off").Add((ulong)Off);
         }
 
         return Script == ScriptPosition.Normal ? hash : hash.Add("v").Add((ulong)Script);

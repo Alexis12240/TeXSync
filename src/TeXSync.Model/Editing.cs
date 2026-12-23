@@ -911,12 +911,12 @@ public static partial class Editing
     /// <summary>El formato con ese atributo activado o desactivado. Subíndice y superíndice se excluyen entre sí.</summary>
     public static RunFormat Set(this RunFormat format, FormatToggle toggle, bool value) => toggle switch
     {
-        FormatToggle.Bold => format with { Bold = value },
-        FormatToggle.Italic => format with { Italic = value },
-        FormatToggle.Underline => format with { Underline = value },
-        FormatToggle.Strike => format with { Strike = value },
+        FormatToggle.Bold => format with { Bold = value, Off = format.Off & ~RunToggles.Bold },
+        FormatToggle.Italic => format with { Italic = value, Off = format.Off & ~RunToggles.Italic },
+        FormatToggle.Underline => format with { Underline = value, Off = format.Off & ~RunToggles.Underline },
+        FormatToggle.Strike => format with { Strike = value, Off = format.Off & ~RunToggles.Strike },
         FormatToggle.Subscript => format with { Script = value ? ScriptPosition.Subscript : ScriptPosition.Normal },
-        FormatToggle.SmallCaps => format with { SmallCaps = value },
+        FormatToggle.SmallCaps => format with { SmallCaps = value, Off = format.Off & ~RunToggles.SmallCaps },
         _ => format with { Script = value ? ScriptPosition.Superscript : ScriptPosition.Normal },
     };
 }
