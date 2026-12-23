@@ -48,7 +48,7 @@ public sealed partial class MainWindow
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Status.Text = $"No se pudo exportar: {exception.Message}";
+            Status.Text = $"No se pudo exportar: {FileErrors.Explain(exception, file.TryGetLocalPath())}";
         }
     }
 

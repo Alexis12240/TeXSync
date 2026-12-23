@@ -44,6 +44,11 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        foreach (var tab in Ribbon.Items.OfType<TabItem>())
+        {
+            RibbonScroller.Wrap((Avalonia.Controls.Border)tab.Content!);
+        }
+
         NewButton.Click += (_, _) => New();
         NewPresentationButton.Click += (_, _) => NewPresentation();
         ConvertKindButton.Click += (_, _) => ConvertKind();
@@ -499,7 +504,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Status.Text = $"No se pudo guardar: {exception.Message}";
+            Status.Text = $"No se pudo guardar: {FileErrors.Explain(exception, _path)}";
             return false;
         }
     }
@@ -557,7 +562,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Status.Text = $"No se pudo guardar: {exception.Message}";
+            Status.Text = $"No se pudo guardar: {FileErrors.Explain(exception, file.TryGetLocalPath())}";
             return false;
         }
     }

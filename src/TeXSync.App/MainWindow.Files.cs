@@ -201,7 +201,7 @@ public sealed partial class MainWindow
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Status.Text = $"El autoguardado no pudo guardar: {exception.Message}";
+            Status.Text = $"El autoguardado no pudo guardar: {FileErrors.Explain(exception, _path)}";
         }
     }
 

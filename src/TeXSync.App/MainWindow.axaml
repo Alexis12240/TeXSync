@@ -35,8 +35,8 @@
     <!-- Panel de cada pestaña y sus grupos con el nombre debajo, como en Office. -->
     <Style Selector="Border.panel">
       <Setter Property="Background" Value="{DynamicResource RibbonBrush}" />
-      <Setter Property="Height" Value="96" />
-      <Setter Property="Padding" Value="6,4" />
+      <Setter Property="Height" Value="104" />
+      <Setter Property="Padding" Value="6,2" />
       <Setter Property="BorderThickness" Value="0,0,0,1" />
       <Setter Property="BorderBrush" Value="{DynamicResource RibbonSeparatorBrush}" />
     </Style>
@@ -64,6 +64,26 @@
       <Setter Property="Foreground" Value="{DynamicResource RibbonTextBrush}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <!-- Flechas para llegar a los grupos que no caben. -->
+    <Style Selector="RepeatButton.ribbonArrow">
+      <Setter Property="Background" Value="{DynamicResource RibbonBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource RibbonTextBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RibbonSeparatorBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Width" Value="22" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <!-- Las casillas traen aire de sobra arriba y abajo: con tres filas pisarían el nombre del grupo. -->
+    <Style Selector="DockPanel.group Grid > CheckBox">
+      <Setter Property="Margin" Value="0,-3" />
+    </Style>
+    <!-- Tres botones pequeños, uno sobre otro, caben encima del nombre del grupo. -->
+    <Style Selector="StackPanel[Orientation=Vertical] > Button.ribbon, StackPanel[Orientation=Vertical] > ToggleButton.ribbon">
+      <Setter Property="Padding" Value="6,2" />
+    </Style>
     <Style Selector="ToggleButton.ribbon:checked /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource RibbonSeparatorBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource RibbonTextBrush}" />
@@ -89,12 +109,14 @@
     </Style>
     <Style Selector="TextBlock.bigIcon">
       <Setter Property="FontFamily" Value="{StaticResource Icons}" />
-      <Setter Property="FontSize" Value="32" />
+      <Setter Property="FontSize" Value="30" />
+      <Setter Property="LineHeight" Value="32" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
     <Style Selector="Button.large, ToggleButton.large">
       <Setter Property="MinWidth" Value="64" />
+      <Setter Property="Padding" Value="6,2" />
       <Setter Property="VerticalAlignment" Value="Stretch" />
     </Style>
     <Style Selector="Button.large TextBlock.label, ToggleButton.large TextBlock.label">
@@ -118,6 +140,7 @@
       <Setter Property="FontFamily" Value="{StaticResource Icons}" />
       <Setter Property="Text" Value="&#xe5cf;" />
       <Setter Property="FontSize" Value="14" />
+      <Setter Property="LineHeight" Value="10" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
