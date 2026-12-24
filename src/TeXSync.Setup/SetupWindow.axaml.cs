@@ -212,7 +212,7 @@ internal sealed partial class SetupWindow : Window
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             _installing = false;
-            ShowProblem("No se pudo instalar", exception is UnauthorizedAccessException ? $"Windows no deja escribir en {_setup.Folder}. Elige otra carpeta o cierra lo que la esté usando." : exception.Message);
+            ShowProblem("No se pudo instalar", Installation.Explain(exception, _setup.Folder));
             return;
         }
         catch (OperationCanceledException)

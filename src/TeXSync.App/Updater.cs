@@ -180,7 +180,7 @@ internal static class Updater
         {
             try
             {
-                Process.Start(new ProcessStartInfo(installer, ["--actualizar"]) { UseShellExecute = false })?.Dispose();
+                Process.Start(new ProcessStartInfo(installer, ["--actualizar"]) { UseShellExecute = false, WorkingDirectory = Folder })?.Dispose();
             }
             catch (System.ComponentModel.Win32Exception)
             {

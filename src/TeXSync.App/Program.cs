@@ -1,4 +1,5 @@
 using Avalonia;
+using TeXSync.Distribution;
 using TeXSync.Rendering;
 
 namespace TeXSync.App;
@@ -8,6 +9,8 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        Installation.LeaveFolder(AppContext.BaseDirectory);
+
         // Sin preguntar, para quien administra equipos y para las pruebas del instalador.
         if (args is [UninstallWindow.Option, "--silencioso"])
         {

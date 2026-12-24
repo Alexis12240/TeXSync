@@ -48,5 +48,5 @@ internal sealed class Setup
         }
     }
 
-    public void Launch() => Process.Start(new ProcessStartInfo(Target.Program) { UseShellExecute = false, WorkingDirectory = Folder })?.Dispose();
+    public void Launch() => Process.Start(new ProcessStartInfo(Target.Program) { UseShellExecute = false, WorkingDirectory = Installation.Outside })?.Dispose();
 }

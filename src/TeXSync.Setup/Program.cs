@@ -1,4 +1,5 @@
 using Avalonia;
+using TeXSync.Distribution;
 
 namespace TeXSync.Setup;
 
@@ -18,9 +19,9 @@ internal static class Program
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
 
+        var setup = new Setup();
         try
         {
-            var setup = new Setup();
             if (Array.IndexOf(args, "--carpeta") is >= 0 and var at && at + 1 < args.Length)
             {
                 setup.Folder = args[at + 1];
@@ -32,7 +33,7 @@ internal static class Program
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            Console.Error.WriteLine(exception.Message);
+            Console.Error.WriteLine(Installation.Explain(exception, setup.Folder));
             return 1;
         }
     }

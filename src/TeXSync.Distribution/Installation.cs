@@ -17,6 +17,12 @@ public sealed class Installation
     /// <summary>En la carpeta del usuario: no hace falta ser administrador.</summary>
     public static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "TeXSync");
 
+    /// <summary>
+    /// Una carpeta de trabajo que no es la de TeXSync. Windows no deja cambiar de sitio la carpeta de trabajo de ningún programa
+    /// abierto, y la heredan los que se abren desde él: el instalador que abre la app se cerraba el paso a sí mismo.
+    /// </summary>
+    public static string Outside => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
     public string Folder { get; }
 
     public string Program => Path.Combine(Folder, OperatingSystem.IsWindows() ? "TeXSync.exe" : "TeXSync");
@@ -24,6 +30,34 @@ public sealed class Installation
     private string Next => Folder + ".nuevo";
 
     private string Previous => Folder + ".anterior";
+
+    /// <summary>Si la carpeta de trabajo es <paramref name="folder"/> o está dentro, pasa a <see cref="Outside"/>.</summary>
+    public static void LeaveFolder(string folder)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
+        if ((Environment.CurrentDirectory + Path.DirectorySeparatorChar).StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        {
+            Environment.CurrentDirectory = Outside;
+        }
+    }
+
+    /// <summary>Por qué no se pudo instalar y qué hacer: el sistema lo dice en inglés y sin la causa.</summary>
+    public static string Explain(Exception exception, string folder)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        const int accessDenied = 5, sharingViolation = 32, lockViolation = 33, handleDiskFull = 39, diskFull = 112;
+        var windows = exception is IOException && (exception.HResult & 0xFFFF0000) == 0x80070000 ? exception.HResult & 0xFFFF : 0;
+        return windows switch
+        {
+            sharingViolation or lockViolation or accessDenied => $"Algo está usando la carpeta {folder}. Cierra TeXSync, los archivos que abriste desde él y las ventanas que muestren esa carpeta, y pulsa Reintentar. {Kept}",
+            handleDiskFull or diskFull => $"No hay sitio en el disco. Libera espacio y pulsa Reintentar. {Kept}",
+            0 when exception is UnauthorizedAccessException => $"Windows no deja escribir en {folder}. Cierra lo que la esté usando o elige otra carpeta. {Kept}",
+            0 => exception.Message,
+            _ => $"Windows no pudo cambiar los archivos de {folder} (error {windows}). Reinicia el equipo y vuelve a abrir el instalador. {Kept}",
+        };
+    }
+
+    private const string Kept = "Si ya tenías TeXSync, sigue como estaba.";
 
     /// <summary>La versión instalada ahí; <c>null</c> si no hay.</summary>
     public AppVersion? Version =>
@@ -44,6 +78,7 @@ public sealed class Installation
     public void Install(Stream package, AppVersion version, IProgress<double>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(version);
+        LeaveFolder(Folder);
         Recover();
         if (Version is null && Directory.Exists(Folder) && Directory.EnumerateFileSystemEntries(Folder).Any())
         {

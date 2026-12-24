@@ -43,6 +43,18 @@ public sealed class DistributionTests : IDisposable
     }
 
     [Fact]
+    public void The_keys_of_the_app_are_different_and_well_written()
+    {
+        Assert.Equal(ChannelFile.PublicKeys.Length, ChannelFile.PublicKeys.Distinct().Count());
+        foreach (var key in ChannelFile.PublicKeys)
+        {
+            using var ecdsa = ECDsa.Create();
+            ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(key), out _);
+            Assert.Equal(256, ecdsa.KeySize);
+        }
+    }
+
+    [Fact]
     public void The_reserve_key_signs_only_with_its_password_and_never_lands_in_a_repository()
     {
         const string password = "una contraseña larga";
@@ -81,6 +93,18 @@ public sealed class DistributionTests : IDisposable
         Assert.Throws<InvalidDataException>(() => installation.Install(Package(("../fuera.txt", "x")), Parse("0.3.0")));
         Assert.Equal("0.2.0", installation.Version!.ToString());
         Assert.Equal([installation.Folder], Directory.GetFileSystemEntries(_folder));
+    }
+
+    [Theory]
+    [InlineData(32, "Cierra TeXSync")]
+    [InlineData(5, "Cierra TeXSync")]
+    [InlineData(112, "Libera espacio")]
+    [InlineData(1117, "error 1117")]
+    public void A_failed_installation_says_in_plain_words_what_to_do(int error, string advice)
+    {
+        var told = Installation.Explain(new IOException("The process cannot access the file.", unchecked((int)0x80070000) | error), _folder);
+        Assert.Contains(advice, told, StringComparison.Ordinal);
+        Assert.DoesNotContain("process", told, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -14,7 +14,10 @@ internal static class Headless
 {
     private static readonly Lazy<bool> Platform = new(() =>
     {
+        // Nada de lo que escriben las pruebas va con los documentos de quien las corre.
         TeXSync.App.ProjectFile.HistoryFolder = Directory.CreateTempSubdirectory("texsync-historial-").FullName;
+        TeXSync.App.MainWindow.RecoveryFolder = Directory.CreateTempSubdirectory("texsync-recuperacion-").FullName;
+        TeXSync.App.MainWindow.SettingsFolder = Directory.CreateTempSubdirectory("texsync-ajustes-").FullName;
         using var ready = new ManualResetEventSlim();
         var thread = new Thread(() =>
         {

@@ -11,7 +11,7 @@ namespace TeXSync.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private static readonly string ProjectFolderFile = Path.Combine(SettingsFolder, "carpeta.txt");
+    private static string ProjectFolderFile => Path.Combine(SettingsFolder, "carpeta.txt");
 
     private void BuildHome()
     {

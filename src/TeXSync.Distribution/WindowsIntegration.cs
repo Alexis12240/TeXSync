@@ -123,7 +123,7 @@ public static class WindowsIntegration
         {
             var link = (IShellLink)new StrategyBasedComWrappers().GetOrCreateObjectForComInstance(pointer, CreateObjectFlags.None);
             link.SetPath(program);
-            link.SetWorkingDirectory(Path.GetDirectoryName(program)!);
+            link.SetWorkingDirectory(Installation.Outside);
             link.SetDescription("Editor de LaTeX, Word, PowerPoint y PDF");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             ((IPersistFile)link).Save(path, true);
