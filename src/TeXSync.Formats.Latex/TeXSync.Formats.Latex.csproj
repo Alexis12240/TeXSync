@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Traduce solo desde el modelo: las ecuaciones ya están en LaTeX (ADR-0024), no hace falta ningún otro formato. -->
+    <ProjectReference Include="..\TeXSync.Model\TeXSync.Model.csproj" />
+    <InternalsVisibleTo Include="TeXSync.Tests" />
+  </ItemGroup>
+</Project>

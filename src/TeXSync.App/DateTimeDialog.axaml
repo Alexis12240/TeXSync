@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TeXSync.App.DateTimeDialog"
+        Title="Fecha y hora" Width="380" Height="460"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <DockPanel Margin="16">
+    <TextBlock DockPanel.Dock="Top" Text="Formatos disponibles" FontWeight="SemiBold" />
+    <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,10,0,0">
+      <CheckBox x:Name="Automatic" Content="Actualizar automáticamente (campo que Word pone al día al abrir)" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
+        <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      </StackPanel>
+    </StackPanel>
+    <ListBox x:Name="Formats" Margin="0,6,0,0" />
+  </DockPanel>
+</Window>

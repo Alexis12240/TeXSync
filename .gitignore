@@ -1,15 +1,13 @@
-# Rust
-/core/target/
-**/*.rs.bk
-
-# C# / .NET / Visual Studio
-desktop/**/bin/
-desktop/**/obj/
+# .NET (todo el resultado de compilación vive aquí)
+/artifacts/
+bin/
+obj/
 .vs/
 *.user
 *.suo
-*.userosscache
-*.sln.docstates
+
+# Corpus locales de fidelidad (documentos reales que no se suben)
+/corpus/
 
 # LaTeX build artifacts
 *.aux
@@ -27,6 +25,3 @@ desktop/**/obj/
 Thumbs.db
 .vscode/
 .idea/
-/.worktrees/
-/tools/**/bin/
-/tools/**/obj/

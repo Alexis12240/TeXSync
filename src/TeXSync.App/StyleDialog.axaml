@@ -1,0 +1,77 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TeXSync.App.StyleDialog"
+        Title="Modificar estilo" Width="520" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Window.Styles>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,10,0,6" />
+    </Style>
+    <Style Selector="Grid.fields > TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
+    <Style Selector="Grid.fields > NumericUpDown">
+      <Setter Property="Width" Value="120" />
+      <Setter Property="Margin" Value="0,3,16,3" />
+    </Style>
+    <Style Selector="Grid.fields > ComboBox">
+      <Setter Property="Width" Value="140" />
+      <Setter Property="Margin" Value="0,3,16,3" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel Margin="16">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
+      <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+    </StackPanel>
+
+    <StackPanel>
+      <Grid Classes="fields" ColumnDefinitions="Auto,*">
+        <TextBlock Text="Nombre:" />
+        <TextBox x:Name="NameBox" Grid.Column="1" Margin="0,3,0,3" />
+      </Grid>
+      <TextBlock x:Name="BasedOnText" Foreground="Gray" FontSize="12" Margin="0,2,0,0" />
+
+      <TextBlock Classes="heading" Text="Fuente" />
+      <Grid Classes="fields" ColumnDefinitions="Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
+        <TextBlock Text="Fuente:" />
+        <AutoCompleteBox x:Name="FontName" Grid.Column="1" Width="160" Margin="0,3,16,3" FilterMode="StartsWith" />
+        <TextBlock Grid.Column="2" Text="Tamaño:" />
+        <NumericUpDown x:Name="FontSizeBox" Grid.Column="3" FormatString="0.# pt" Increment="1" Minimum="1" Maximum="1638" />
+        <TextBlock Grid.Row="1" Text="Color:" />
+        <ComboBox x:Name="ColorBox" Grid.Row="1" Grid.Column="1" />
+        <StackPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="12">
+          <CheckBox x:Name="BoldBox" Content="Negrita" />
+          <CheckBox x:Name="ItalicBox" Content="Cursiva" />
+        </StackPanel>
+      </Grid>
+
+      <TextBlock Classes="heading" Text="Párrafo" />
+      <Grid Classes="fields" ColumnDefinitions="Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto">
+        <TextBlock Text="Alineación:" />
+        <ComboBox x:Name="AlignmentBox" Grid.Column="1">
+          <ComboBoxItem Content="Izquierda" />
+          <ComboBoxItem Content="Centrada" />
+          <ComboBoxItem Content="Derecha" />
+          <ComboBoxItem Content="Justificada" />
+        </ComboBox>
+        <TextBlock Grid.Column="2" Text="Interlineado:" />
+        <ComboBox x:Name="LineBox" Grid.Column="3" />
+        <TextBlock Grid.Row="1" Text="Anterior:" />
+        <NumericUpDown x:Name="BeforeBox" Grid.Row="1" Grid.Column="1" FormatString="0.# pt" Increment="6" Minimum="0" Maximum="1584" />
+        <TextBlock Grid.Row="1" Grid.Column="2" Text="Posterior:" />
+        <NumericUpDown x:Name="AfterBox" Grid.Row="1" Grid.Column="3" FormatString="0.# pt" Increment="6" Minimum="0" Maximum="1584" />
+        <TextBlock Grid.Row="2" Text="Sangría izquierda:" />
+        <NumericUpDown x:Name="LeftBox" Grid.Row="2" Grid.Column="1" FormatString="0.## cm" Increment="0.1" Minimum="-55.87" Maximum="55.87" />
+        <TextBlock Grid.Row="2" Grid.Column="2" Text="Derecha:" />
+        <NumericUpDown x:Name="RightBox" Grid.Row="2" Grid.Column="3" FormatString="0.## cm" Increment="0.1" Minimum="-55.87" Maximum="55.87" />
+        <TextBlock Grid.Row="3" Text="Primera línea:" />
+        <NumericUpDown x:Name="FirstBox" Grid.Row="3" Grid.Column="1" FormatString="0.## cm" Increment="0.1" Minimum="-55.87" Maximum="55.87" />
+        <TextBlock Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="2" Text="(negativa = francesa)" Foreground="Gray" FontSize="12" />
+      </Grid>
+    </StackPanel>
+  </DockPanel>
+</Window>

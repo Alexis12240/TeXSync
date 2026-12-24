@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- Los nombres de prueba usan guiones bajos para leerse como frases. -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+    <!-- Para leer con PDFium lo que escribe la exportación a PDF (sus marcadores). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="DocumentFormat.OpenXml" />
+    <!-- Plataforma sin ventanas con Skia real: mide texto y decodifica imágenes como la app. -->
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+    <ProjectReference Include="..\..\src\TeXSync.Model\TeXSync.Model.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.Formats.Docx\TeXSync.Formats.Docx.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.Formats.Html\TeXSync.Formats.Html.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.Formats.Latex\TeXSync.Formats.Latex.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.Formats.Bibliography\TeXSync.Formats.Bibliography.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.Formats.Pdf\TeXSync.Formats.Pdf.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.Formats.Pptx\TeXSync.Formats.Pptx.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.Formats.Rtf\TeXSync.Formats.Rtf.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.Rendering\TeXSync.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.Spelling\TeXSync.Spelling.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.App\TeXSync.App.csproj" />
+    <ProjectReference Include="..\..\tools\TeXSync.Fidelity\TeXSync.Fidelity.csproj" />
+    <ProjectReference Include="..\..\tools\TeXSync.Render\TeXSync.Render.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="TeXSync.Formats.OpenXml" />
+  </ItemGroup>
+</Project>

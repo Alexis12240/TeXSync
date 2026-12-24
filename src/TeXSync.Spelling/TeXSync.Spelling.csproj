@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Diccionarios Hunspell de LibreOffice: español (MPL 1.1) e inglés (SCOWL). Ver THIRD_PARTY_NOTICES.md. -->
+    <EmbeddedResource Include="Dictionaries\*.aff;Dictionaries\*.dic" LogicalName="%(Filename)%(Extension)" />
+    <None Include="Dictionaries\*.md;Dictionaries\*.txt" />
+    <InternalsVisibleTo Include="TeXSync.Tests" />
+  </ItemGroup>
+</Project>

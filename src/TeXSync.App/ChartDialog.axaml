@@ -1,0 +1,34 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TeXSync.App.ChartDialog"
+        Title="Datos del gráfico" Width="720" Height="520" MinWidth="520" MinHeight="380"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <DockPanel Margin="16">
+    <StackPanel DockPanel.Dock="Top" Spacing="6">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+        <TextBlock Text="Título" VerticalAlignment="Center" FontWeight="SemiBold" />
+        <TextBox x:Name="TitleBox" Grid.Column="1" PlaceholderText="Sin título" />
+        <TextBlock Text="Tipo" Grid.Column="2" VerticalAlignment="Center" FontWeight="SemiBold" />
+        <ComboBox x:Name="KindBox" Grid.Column="3" MinWidth="150" />
+        <StackPanel Grid.Row="1" Grid.ColumnSpan="4" Orientation="Horizontal" Spacing="16">
+          <CheckBox x:Name="StackedBox" Content="Apilado" />
+          <CheckBox x:Name="PercentBox" Content="Apilado al 100 %" />
+          <CheckBox x:Name="LegendBox" Content="Leyenda" />
+        </StackPanel>
+      </Grid>
+      <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+        <Button x:Name="AddRowButton" Content="Añadir categoría" />
+        <Button x:Name="RemoveRowButton" Content="Quitar la última" />
+        <Button x:Name="AddSeriesButton" Content="Añadir serie" />
+        <Button x:Name="RemoveSeriesButton" Content="Quitar la última" />
+      </StackPanel>
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
+      <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+    </StackPanel>
+    <ScrollViewer Margin="0,8,0,0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+      <Grid x:Name="Table" />
+    </ScrollViewer>
+  </DockPanel>
+</Window>

@@ -1,0 +1,54 @@
+# ADR-0034: Abrir un PDF como documento
+
+- **Estado:** Vigente. Amplía la [ADR-0028](ADR-0028-figuras-en-pdf-con-pdfium.md) y la [ADR-0030](ADR-0030-exportar-a-pdf-e-imprimir.md).
+- **Fecha:** 2026-12-22
+
+## Contexto
+
+TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos ni tablas: guarda letras y trazos en un sitio de la página. Para editarlo como los demás documentos hay que deducir esa estructura.
+
+## Decisión
+
+1. **El PDF se convierte en un documento del modelo**, y desde ahí se edita y se guarda en Word, PowerPoint o LaTeX. No se edita el PDF en su sitio.
+2. **El PDF original no se sobrescribe.** El documento se abre sin archivo propio, así que Guardar pregunta dónde. El PDF sí queda en los recientes.
+3. **`TeXSync.Pdfium`** es la única entrada a PDFium: tiene los binarios, las llamadas nativas y el cerrojo. Lo usan `Rendering` para dibujar figuras y `TeXSync.Formats.Pdf` para leer. Con PDFium en los dos módulos habría dos cerrojos, y PDFium no admite dos hilos a la vez.
+4. **Cómo se deduce** (`TeXSync.Formats.Pdf`):
+
+   | Del PDF | Al documento |
+   | --- | --- |
+   | Letras a la misma altura, con sus huecos | Renglones; las más pequeñas y movidas, índices y exponentes |
+   | Pasillo en blanco con frases a los dos lados | Columnas, que se leen una tras otra |
+   | Renglones a la misma distancia que llegan al borde | Un párrafo, también si sigue en otra columna o página; la palabra partida se une |
+   | Letra mayor que la normal, o renglón corto en negrita | Título; su nivel sale de su tamaño y, a igual tamaño, de su número (2.1) |
+   | Viñeta, o números que siguen la cuenta | Lista, con el nivel de su sangría |
+   | Rayas con texto en columnas, o renglones alineados | Tabla, con las rayas, los fondos y el encabezado repetido que tenga; si sigue en otra página, es una sola |
+   | Entradas que acaban en un número de página tras unos puntos | Tabla de contenido, que se puede actualizar |
+   | Blanco entre bloques | Espacio antes o después: el más corriente va al estilo y lo demás, al párrafo |
+   | Página que empieza habiendo sitio en la anterior | Salto de página |
+   | Páginas verticales y apaisadas | Secciones |
+   | Fotos y dibujos, también las gráficas con rótulos girados | Figura: el JPEG tal cual o ese trozo de página como PDF, sin perder nitidez |
+   | Fórmula en su propio renglón | Ecuación, si se reconocen todas sus letras y rayas; si no, figura. El espacio de encima lo lleva el párrafo anterior: Word baja de más una ecuación con espacio anterior |
+   | Texto, raya o logotipo que se repite en el margen de al menos una cuarta parte de las páginas, número de página | Encabezado y pie, con el número como campo; no salen en la portada si no los tenía |
+   | Palabras más corrientes | Idioma del texto (español o inglés), para el corrector |
+   | Página escaneada o sin texto legible | Una figura de la página entera |
+
+5. **El tipo lo dice el programa que hizo el PDF** (Beamer, PowerPoint, Impress, Keynote, Google Slides), no la forma de la página ([ADR-0033](ADR-0033-articulos-y-presentaciones.md)). TeXSync firma las presentaciones que exporta para reconocerlas. De una diapositiva de Beamer por pasos se toma solo el último.
+6. **El texto se dibuja sin ligaduras** (ti, fi), como Word si no se piden. Además, en el PDF exportado no se podían buscar, copiar ni volver a leer.
+7. **Al justificar solo se ensanchan los espacios.** Avalonia también abría hueco tras los guiones y las barras («km/ h»).
+
+## Consecuencias
+
+- El resultado se parece al original, pero no es idéntico: conviene revisarlo. La app lo avisa al abrirlo.
+- El programa que hizo el PDF puede no estar escrito; entonces una presentación se abre como artículo, y «A presentación» la convierte.
+
+## Límites
+
+- Las matrices y las fórmulas de varios renglones quedan como figura; las que van dentro de un párrafo, como texto.
+- No hay reconocimiento de texto (OCR) en páginas escaneadas.
+- Las celdas combinadas quedan en su primera celda.
+- Las notas al pie quedan como párrafos al final de su página.
+- Un PDF de LaTeX con Computer Modern o Latin Modern conserva su letra, y los renglones se cortan donde en el original mientras no se editen. Con otras, la letra es la de Office que más se parece y los cortes pueden cambiar.
+- Hay un encabezado y un pie por sección. Si cambian con cada capítulo, queda el más repetido.
+- Un texto en dos columnas queda en una.
+- En una presentación, las viñetas que el tema dibuja como imagen se pierden, y con ellas la lista.
+- Un PDF con contraseña no se abre.

@@ -1,0 +1,65 @@
+\documentclass[12pt]{book}
+\usepackage{amsmath}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt plus 2pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Apuntes de \textbf{cálculo}}
+\fancyhead[R]{2026}
+\fancyfoot[C]{\thepage}
+\def\be{\begin{equation}}
+\def\ee{\end{equation}}
+\def\d#1{\mathrm{d}#1}
+\definecolor{marino}{HTML}{1F3864}
+
+\begin{document}
+
+\chapter{Límites}
+\section{Definición}
+
+La definición de límite es
+\be
+  \lim_{x\to a} f(x) = L,
+\ee
+que se lee «el límite de $f$ cuando $x$ tiende a $a$ es $L$».
+
+\begin{enumerate}[label=(\alph*), start=3]
+\item Primero.
+\item Segundo, con $$\int_0^1 x\,\d{x} = \tfrac12$$ en medio.
+\item
+\end{enumerate}
+
+\begin{quote}
+\itshape Una cita larga.
+
+Con dos párrafos.
+\end{quote}
+
+\textcolor{marino}{Texto en azul marino} y \textcolor[rgb]{1,0,0}{en rojo}.
+Una línea\\
+partida en dos\\[2pt]
+y en tres.
+
+\bfseries Todo esto va en negrita
+
+y esto también.
+
+\normalfont Y esto ya no.
+
+\subsubsection{Nivel hondo}
+{\centering Centrado a mano.\par}
+
+\begin{flushright}
+  A la derecha.
+\end{flushright}
+
+\[
+  \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}
+\]
+
+Código \verb|a_b%c| y macros raras: \foo[opt]{con texto} \bar.
+
+\end{document}

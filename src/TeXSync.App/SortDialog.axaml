@@ -1,0 +1,20 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TeXSync.App.SortDialog"
+        Title="Ordenar" Width="380" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <StackPanel Margin="16" Spacing="10">
+    <TextBlock Text="Ordenar por" FontWeight="SemiBold" />
+    <ComboBox x:Name="Column" HorizontalAlignment="Stretch" />
+    <StackPanel Orientation="Horizontal" Spacing="16">
+      <RadioButton x:Name="Ascending" Content="Ascendente" IsChecked="True" GroupName="order" />
+      <RadioButton x:Name="Descending" Content="Descendente" GroupName="order" />
+    </StackPanel>
+    <CheckBox x:Name="Header" Content="La lista tiene fila de encabezado" IsChecked="True" />
+    <TextBlock Text="Si todas las celdas de la columna son números, se ordenan como números." FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+    </StackPanel>
+  </StackPanel>
+</Window>

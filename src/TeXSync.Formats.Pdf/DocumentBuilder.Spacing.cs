@@ -1,0 +1,298 @@
+using System.Collections.Immutable;
+using TeXSync.Model;
+using TeXSync.Pdfium;
+
+namespace TeXSync.Formats.Pdf;
+
+/// <summary>
+/// Dónde cae cada cosa: se calcula lo que medirá cada bloque al componerlo y se le pide justo el espacio que lo deja a la altura
+/// que tiene en el PDF.
+/// </summary>
+internal sealed partial class DocumentBuilder
+{
+    /// <summary>Cuánto puede separarse un bloque de su sitio, en puntos, antes de darle un espacio propio.</summary>
+    private const double Drift = 0.35;
+
+    /// <summary>Lo que se sabe del sitio de un bloque.</summary>
+    /// <param name="Top">La altura a la que empieza en su página, en puntos; <c>null</c> si no se sabe (empieza columna).</param>
+    /// <param name="Height">Lo que medirá.</param>
+    /// <param name="PageTop">Dónde empieza el texto de su página, si es lo primero de ella; <c>null</c> si no lo es.</param>
+    private readonly record struct Place(double? Top, double Height, double? PageTop)
+    {
+        /// <summary>Dónde acabará si sigue en otra página.</summary>
+        public double? End { get; init; }
+    }
+
+    private readonly List<Place> _places = [];
+
+    /// <summary>El sitio del próximo bloque.</summary>
+    private (double? Top, double Height) _next;
+
+    /// <summary>Dónde empieza el texto de la página que se está leyendo, hasta que se pone su primer bloque.</summary>
+    private double? _pageTop;
+
+    // ---------------------------------------------------------------- Lo que mide un renglón
+
+    /// <summary>Interlineado como lo guarda Word: en 240 partes de un renglón sencillo.</summary>
+    private static double Multiple(double value) => Math.Round(Math.Clamp(value, 0.5, 3) * 240) / 240;
+
+    /// <summary>Lo que sube y baja de la línea base un renglón sencillo con estas letras.</summary>
+    private (double Above, double Below) Natural(Row row, ParagraphStyle? title)
+    {
+        var (above, below) = (0.0, 0.0);
+        foreach (var letter in row.Words.SelectMany(w => w.Letters).Select(l => l.Glyph).DistinctBy(g => (g.Font, Math.Round(g.Size, 1), Math.Round(g.Baseline - row.Baseline))))
+        {
+            var format = FormatOf(letter, row, plain: title is not null);
+            var (up, down) = FontMetrics.Of(format.Font ?? title?.FontFamily ?? _family, format.Bold || title?.Bold == true || (title is null && _font.Bold));
+            var size = format.Size ?? title?.FontSize ?? _points;
+            (above, below) = (Math.Max(above, up * size), Math.Max(below, down * size));
+        }
+
+        return above > 0 ? (above, below) : (FontMetrics.Of(_family, _font.Bold).Above * _points, FontMetrics.Of(_family, _font.Bold).Below * _points);
+    }
+
+    /// <summary>
+    /// Lo que un renglón ocupa por encima de su línea base y por debajo con ese interlineado: si es más junto que el sencillo se
+    /// quita de arriba, y si es más suelto se añade abajo, como en Word.
+    /// </summary>
+    private static (double Above, double Below) Spaced((double Above, double Below) natural, double spacing)
+    {
+        var height = (natural.Above + natural.Below) * spacing;
+        return spacing < 1 ? (height - natural.Below, natural.Below) : (natural.Above, height - natural.Above);
+    }
+
+    /// <summary>Los renglones del texto con el que empieza la página que se lee.</summary>
+    private List<Row>? _first;
+
+    /// <summary>Lo que mide un texto y su interlineado, si no es el de su estilo.</summary>
+    private (double Top, double Bottom, double Height, double? Spacing) Measure(List<Row> rows, ParagraphStyle? title = null)
+    {
+        var style = title?.LineSpacing ?? _spacing;
+        var natural = rows.Select(r => Natural(r, title)).ToList();
+        double? own = null;
+        if (rows.Count > 1)
+        {
+            // El interlineado de sus renglones, si con el del estilo el último quedaría en otro sitio.
+            var single = natural.Skip(1).Average(n => n.Above + n.Below);
+            var spacing = Multiple((rows[^1].Baseline - rows[0].Baseline) / (rows.Count - 1) / single);
+            own = Math.Abs(spacing - style) * single * (rows.Count - 1) > Drift ? spacing : null;
+        }
+        else if (ReferenceEquals(rows, _first) && rows[0].Baseline - Spaced(natural[0], style).Above < _page.Margins.Top.Points - Drift)
+        {
+            // Lo primero de una página, con letra mayor: TeX pone su línea base donde la del texto normal y deja que asome arriba.
+            own = Multiple((rows[0].Baseline - _page.Margins.Top.Points + natural[0].Below) / (natural[0].Above + natural[0].Below));
+        }
+
+        var used = own ?? style;
+        var spaced = natural.Select(n => Spaced(n, used)).ToList();
+        return (rows[0].Baseline - spaced[0].Above, rows[^1].Baseline + Math.Min(spaced[^1].Below, natural[^1].Below), spaced.Sum(s => s.Above + s.Below), own);
+    }
+
+    /// <summary>De dónde a dónde llega un renglón en la página, con el interlineado normal.</summary>
+    private double TopOf(Row row) => row.Block is null ? row.Baseline - Spaced(Natural(row, null), _spacing).Above : row.Top;
+
+    private double BottomOf(Row row) => row.Block is null ? row.Baseline + Natural(row, null).Below : row.Baseline;
+
+    private ParagraphStyle? TitleOf(TextPiece text) => _titles.TryGetValue(text, out var id) ? _headings.GetValueOrDefault(id) : null;
+
+    /// <summary>De dónde a dónde llega una pieza.</summary>
+    private (double Top, double Bottom) Extent(Piece piece)
+    {
+        switch (piece)
+        {
+            case TextPiece text:
+                var (top, bottom, _, _) = Measure(text.Rows, TitleOf(text));
+                return (top, bottom);
+            case ContentsPiece { Row: var row }:
+                return (TopOf(row), BottomOf(row));
+            case TablePiece { Box: var box }:
+                return (box.Top, box.Bottom);
+            case RulePiece { Rule.Box: var line }:
+                return (line.Top - 2, line.Bottom);
+            case EquationPiece { Box: var formula }:
+                return (formula.Top - (_points * 0.3), formula.Bottom + (_points * 0.3)); // El aire que se le deja al componerla.
+            case FigurePiece { Figure.Box: var picture }:
+                return (picture.Top, picture.Bottom);
+            default:
+                return default;
+        }
+    }
+
+    /// <summary>Lo que medirá una pieza en el documento.</summary>
+    private double HeightOf(Piece piece) => piece switch
+    {
+        TextPiece text => Measure(text.Rows, TitleOf(text)).Height,
+        ContentsPiece { Row: var row } => Spaced(Natural(row, null), _spacing) is var (above, below) ? above + below : 0,
+
+        FigurePiece { Figure.Box: var picture } => picture.Height * Math.Min(1, _textWidth / picture.Width),
+        _ => Extent(piece).Bottom - Extent(piece).Top,
+    };
+
+    // ---------------------------------------------------------------- Márgenes
+
+    /// <summary>
+    /// El valor más repetido, con tres décimas de margen: los renglones de un texto empiezan, acaban y bajan siempre hasta el mismo
+    /// sitio. <c>null</c> si ninguno se repite lo bastante.
+    /// </summary>
+    private static double? Common(List<double> values, double share)
+    {
+        const double same = 0.3;
+        var best = values.Select(v => (Value: v, Count: values.Count(o => Math.Abs(o - v) <= same))).OrderByDescending(v => v.Count).FirstOrDefault();
+        return best.Count >= Math.Max(2, values.Count * share) ? values.Where(o => Math.Abs(o - best.Value) <= same).Order().ElementAt(best.Count / 2) : null;
+    }
+
+    /// <summary>El margen más estrecho de los que se repiten: una parte del documento puede llevarlos más anchos que otra.</summary>
+    private static double? Narrowest(List<double> values)
+    {
+        const double same = 0.3;
+        var usual = values.Where(v => values.Count(o => Math.Abs(o - v) <= same) >= Math.Max(2, values.Count * 0.15)).ToList();
+        return usual.Count == 0 ? null : usual.Where(v => v - usual.Min() <= same).Order().ToList() is var group ? group[group.Count / 2] : null;
+    }
+
+    // ---------------------------------------------------------------- Espacios
+
+    /// <summary>Pone un bloque y anota su sitio; si toca, empieza página.</summary>
+    private void Put(Block block)
+    {
+        if (_breaks && block is Paragraph paragraph)
+        {
+            block = paragraph with { Format = paragraph.Format with { PageBreakBefore = true } };
+            _breaks = false;
+        }
+
+        _blocks.Add(block);
+        _places.Add(new Place(_next.Top, _next.Height, _pageTop));
+        (_next, _pageTop) = (default, null);
+    }
+
+    /// <summary>
+    /// Acorta el mayor espacio de una página que en el PDF llega más abajo que las demás, como muchas portadas: si no, sus últimos
+    /// renglones pasarían solos a la siguiente.
+    /// </summary>
+    private void Tighten(int from, double excess)
+    {
+        double Gap(int i) => i > from && _places[i].Top is { } top && _places[i - 1] is { Top: { } last, Height: var height } ? top - last - height : i == from && _places[i] is { Top: { } first, PageTop: { } page } ? first - page : 0;
+        var at = Enumerable.Range(from, _blocks.Count - from).DefaultIfEmpty(-1).MaxBy(i => i < 0 ? 0 : Gap(i));
+        if (at < 0 || Gap(at) <= excess * 2)
+        {
+            return;
+        }
+
+        for (var i = at; i < _places.Count; i++)
+        {
+            _places[i] = _places[i] with { Top = _places[i].Top - excess };
+        }
+    }
+
+    /// <summary>
+    /// Lleva a los estilos el espacio más corriente entre párrafos y alrededor de cada clase de título, y deja como formato propio
+    /// solo el que hace falta para que nada se aparte de su sitio. Devuelve el estilo normal con el suyo.
+    /// </summary>
+    private ParagraphStyle Space(ParagraphStyle normal)
+    {
+        static bool IsText(Block block) => block is Paragraph { StyleId: null, List: null, Field: null, Inlines: [TextRun, ..] };
+        // Word baja una fórmula dos veces su espacio anterior y la encima a lo que sigue: el suyo lo deja el párrafo de antes.
+        static bool IsEquation(Paragraph paragraph) => paragraph.Inlines is [Equation { Display: true }];
+        static double Middle(IEnumerable<double> values, double none) => values.Order().ToList() is { Count: > 0 } sorted ? sorted[sorted.Count / 2] : none;
+        static double Twips(double points) => Math.Round(Math.Clamp(points, 0, 700) * 20) / 20;
+        double After(int i) => _blocks[i] is Paragraph p ? p.Format.SpaceAfter ?? (p.StyleId is { } id ? _headings[id].SpaceAfter : normal.SpaceAfter) : 0;
+        double? Gap(int i) => _places[i] is { PageTop: null, Top: { } top } && _places[i - 1] is { Top: { } last, Height: var height, End: var end } ? top - (end ?? (last + height)) : null;
+
+        // Lo más corriente, a los estilos.
+        var pairs = Enumerable.Range(1, Math.Max(0, _blocks.Count - 1)).Where(i => Gap(i) is not null).ToList();
+        normal = normal with { SpaceAfter = Math.Round(Math.Clamp(Middle(pairs.Where(i => IsText(_blocks[i - 1]) && IsText(_blocks[i])).Select(i => Gap(i)!.Value), 6), 0, 18), 1) };
+        foreach (var (id, style) in _headings.ToList())
+        {
+            double Usual(IEnumerable<int> at, double none) => Math.Round(Math.Clamp(Middle(at.Select(i => Gap(i)!.Value), none), 0, 60), 1);
+            _headings[id] = style with
+            {
+                SpaceAfter = Usual(pairs.Where(i => _blocks[i - 1] is Paragraph { StyleId: { } own } && own == id), 6),
+                SpaceBefore = Usual(pairs.Where(i => _blocks[i] is Paragraph { StyleId: { } own } && own == id && IsText(_blocks[i - 1])), 12 + normal.SpaceAfter),
+            };
+        }
+
+        // De arriba abajo, dónde queda cada bloque y cuánto le falta para estar en su sitio.
+        double? cursor = null;
+        for (var i = 0; i < _blocks.Count; i++)
+        {
+            var place = _places[i];
+            var opens = i == 0 || _blocks[i] is Paragraph { Format.PageBreakBefore: true } || _sections.Exists(s => s.End == i - 1);
+            if (place.PageTop is { } page)
+            {
+                cursor = page;
+                if (!opens)
+                {
+                    // Arriba de una página no se deja espacio. El que le falte va detrás, salvo que sea el título de una tabla, que va con ella.
+                    cursor = place.End ?? ((_blocks[i] is Paragraph { Format.KeepWithNext: true } ? place.Top ?? page : page) + place.Height);
+                    continue;
+                }
+            }
+
+            var before = i == 0 || place.PageTop is not null ? 0 : After(i - 1);
+            var own = _blocks[i] is Paragraph { StyleId: { } style } ? _headings[style].SpaceBefore : 0;
+            var usual = Math.Max(before, own);
+            var gap = place.Top is { } top && cursor is { } at ? top - at : usual;
+            if (Math.Abs(gap - usual) <= Drift)
+            {
+                gap = usual;
+            }
+            else if (_blocks[i] is Paragraph paragraph && (gap >= before || own > 0) && !(IsEquation(paragraph) && place.PageTop is null && i > 0 && _blocks[i - 1] is Paragraph))
+            {
+                gap = Twips(gap);
+                _blocks[i] = paragraph with { Format = paragraph.Format with { SpaceBefore = gap } };
+                if (gap < before && _blocks[i - 1] is Paragraph above)
+                {
+                    _blocks[i - 1] = above with { Format = above.Format with { SpaceAfter = gap } };
+                }
+            }
+            else if (i > 0 && place.PageTop is null && _blocks[i - 1] is Paragraph previous)
+            {
+                gap = Twips(gap);
+                _blocks[i - 1] = previous with { Format = previous.Format with { SpaceAfter = gap } };
+            }
+            else
+            {
+                gap = usual;
+            }
+
+            cursor = place.End ?? ((cursor ?? place.Top) + gap + place.Height);
+            cursor = place.Top is null ? null : cursor;
+        }
+
+        return normal;
+    }
+
+    /// <summary>
+    /// Baja lo que empieza página por debajo del margen, como el título de un capítulo. Word no respeta el espacio anterior de un
+    /// párrafo con salto de página: ese sitio lo ocupa un párrafo vacío de la misma altura, que es el que lleva el salto.
+    /// </summary>
+    private void LowerPageStarts()
+    {
+        for (var i = _blocks.Count - 1; i > 0; i--)
+        {
+            if (_blocks[i] is not Paragraph { Format: { PageBreakBefore: true } format } paragraph
+                || (format.SpaceBefore ?? (paragraph.StyleId is { } id ? _headings[id].SpaceBefore : 0)) is not (> 0.5 and var space))
+            {
+                continue;
+            }
+
+            _blocks[i] = paragraph with { Format = format with { PageBreakBefore = null, SpaceBefore = 0 } };
+            _blocks.Insert(i, new Paragraph(null, []) { Format = ParagraphFormat.None with { PageBreakBefore = true, ExactLineHeight = space, SpaceBefore = 0, SpaceAfter = 0 } });
+            for (var s = 0; s < _sections.Count; s++)
+            {
+                _sections[s] = _sections[s].End >= i ? _sections[s] with { End = _sections[s].End + 1 } : _sections[s];
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- Renglones
+
+    /// <summary>Fija los renglones de cada párrafo con el estilo que le quedó: su ancho sin las sangrías y la huella de su texto.</summary>
+    private static Block Seal(Block block, StyleSheet styles) => block switch
+    {
+        Paragraph { Breaks: { } breaks } paragraph when styles.Resolve(paragraph) is var style =>
+            paragraph with { Breaks = (breaks with { Width = Math.Round(breaks.Width - style.LeftIndent - style.RightIndent, 2) }).Sealed(paragraph, style) },
+        Table table => table with { Rows = [.. table.Rows.Select(r => r with { Cells = [.. r.Cells.Select(c => c with { Blocks = [.. c.Blocks.Select(b => Seal(b, styles))] })] })] },
+        _ => block,
+    };
+}

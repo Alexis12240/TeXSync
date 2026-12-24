@@ -1,0 +1,98 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TeXSync.App.PageSetupDialog"
+        Title="Configurar página" Width="520" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Window.Styles>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,10,0,6" />
+    </Style>
+    <Style Selector="NumericUpDown">
+      <Setter Property="Width" Value="128" />
+      <Setter Property="FormatString" Value="0.00" />
+      <Setter Property="Increment" Value="0.1" />
+      <Setter Property="Minimum" Value="0" />
+      <Setter Property="Maximum" Value="55.87" />
+    </Style>
+    <Style Selector="Grid.fields > TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
+    <Style Selector="Grid.fields > NumericUpDown">
+      <Setter Property="Margin" Value="0,3,16,3" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel Margin="16">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
+      <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+    </StackPanel>
+
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+      <TextBlock Text="Aplicar a:" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <ComboBox x:Name="ApplyTo" Width="200" SelectedIndex="0">
+        <ComboBoxItem Content="Esta sección" />
+        <ComboBoxItem Content="Todo el documento" />
+      </ComboBox>
+    </DockPanel>
+
+    <Grid ColumnDefinitions="*,Auto">
+      <TabControl x:Name="Tabs" Grid.Column="0" Padding="0,4,0,0">
+        <TabItem Header="Márgenes">
+          <StackPanel>
+            <TextBlock Classes="heading" Text="Márgenes (cm)" />
+            <Grid Classes="fields" ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+              <TextBlock Text="Superior:" />
+              <NumericUpDown x:Name="TopBox" Grid.Column="1" />
+              <TextBlock Grid.Row="1" Text="Inferior:" />
+              <NumericUpDown x:Name="BottomBox" Grid.Row="1" Grid.Column="1" />
+              <TextBlock Grid.Row="2" Text="Izquierdo:" />
+              <NumericUpDown x:Name="LeftBox" Grid.Row="2" Grid.Column="1" />
+              <TextBlock Grid.Row="3" Text="Derecho:" />
+              <NumericUpDown x:Name="RightBox" Grid.Row="3" Grid.Column="1" />
+              <TextBlock Grid.Row="4" Text="Encuadernación:" />
+              <NumericUpDown x:Name="GutterBox" Grid.Row="4" Grid.Column="1" />
+            </Grid>
+            <TextBlock Classes="heading" Text="Orientación" />
+            <StackPanel Orientation="Horizontal" Spacing="16">
+              <RadioButton x:Name="PortraitButton" GroupName="orientation" Content="Vertical" />
+              <RadioButton x:Name="LandscapeButton" GroupName="orientation" Content="Horizontal" />
+            </StackPanel>
+          </StackPanel>
+        </TabItem>
+        <TabItem Header="Papel">
+          <StackPanel>
+            <TextBlock Classes="heading" Text="Tamaño del papel" />
+            <ComboBox x:Name="PaperBox" Width="220" />
+            <Grid Classes="fields" ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto" Margin="0,8,0,0">
+              <TextBlock Text="Ancho (cm):" />
+              <NumericUpDown x:Name="WidthBox" Grid.Column="1" Minimum="0.3" />
+              <TextBlock Grid.Row="1" Text="Alto (cm):" />
+              <NumericUpDown x:Name="HeightBox" Grid.Row="1" Grid.Column="1" Minimum="0.3" />
+            </Grid>
+          </StackPanel>
+        </TabItem>
+        <TabItem Header="Diseño">
+          <StackPanel>
+            <TextBlock Classes="heading" Text="Desde el borde (cm)" />
+            <Grid Classes="fields" ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto">
+              <TextBlock Text="Encabezado:" />
+              <NumericUpDown x:Name="HeaderBox" Grid.Column="1" />
+              <TextBlock Grid.Row="1" Text="Pie de página:" />
+              <NumericUpDown x:Name="FooterBox" Grid.Row="1" Grid.Column="1" />
+            </Grid>
+          </StackPanel>
+        </TabItem>
+      </TabControl>
+
+      <StackPanel Grid.Column="1" Margin="16,48,0,0" Spacing="6">
+        <TextBlock Text="Vista previa" FontWeight="SemiBold" HorizontalAlignment="Center" />
+        <Border Width="150" Height="150">
+          <Canvas x:Name="Preview" Width="150" Height="150" />
+        </Border>
+      </StackPanel>
+    </Grid>
+  </DockPanel>
+</Window>

@@ -1,0 +1,180 @@
+using Avalonia.Controls;
+using Avalonia.Media;
+using TeXSync.Model;
+using TeXSync.Rendering;
+
+namespace TeXSync.App;
+
+/// <summary>
+/// Cuadro Fuente, como el de Word (Ctrl+D): tipo, estilo, tamaño, color, tipo de subrayado y efectos, con vista previa.
+/// Devuelve solo lo que se cambió, así una selección con formatos distintos conserva el resto.
+/// </summary>
+public sealed partial class FontDialog : Window
+{
+    /// <summary>Tipos de subrayado en el orden de la lista; <c>null</c> es «(ninguno)».</summary>
+    internal static readonly (string Name, UnderlineKind? Kind)[] Underlines =
+    [
+        ("(ninguno)", null), ("Sencillo", UnderlineKind.Line), ("Solo palabras", UnderlineKind.Words), ("Doble", UnderlineKind.DoubleLine),
+        ("Grueso", UnderlineKind.Thick), ("Punteado", UnderlineKind.Dotted), ("Discontinuo", UnderlineKind.Dashed), ("Ondulado", UnderlineKind.Wave),
+    ];
+
+    private static readonly string[] StyleNames = ["Normal", "Cursiva", "Negrita", "Negrita cursiva"];
+
+    private readonly (string Name, string? Rgb)[] _colors;
+
+    public FontDialog()
+        : this([], ParagraphStyle.Default, default)
+    {
+    }
+
+    /// <param name="fonts">Tipos de letra del sistema.</param>
+    /// <param name="style">Estilo del párrafo del cursor, para lo que el texto no tiene propio.</param>
+    /// <param name="format">Formato directo del texto en el cursor.</param>
+    internal FontDialog(IReadOnlyList<string> fonts, ParagraphStyle style, RunFormat format)
+    {
+        InitializeComponent();
+        _colors = [("Automático", null), .. MainWindow.StandardFontColors.Select(c => (c.Name, (string?)c.Rgb))];
+        var font = format.Font ?? style.FontFamily ?? "Times New Roman";
+        var bold = format.Bold || style.Bold;
+        var italic = format.Italic || style.Italic;
+        var size = format.Size ?? style.FontSize;
+        var color = format.Color;
+        var underline = format.Underline ? format.UnderlineKind : (UnderlineKind?)null;
+
+        FontName.ItemsSource = fonts;
+        FontName.Text = font;
+        StyleBox.ItemsSource = StyleNames;
+        StyleBox.SelectedIndex = (bold ? 2 : 0) + (italic ? 1 : 0);
+        SizeBox.Value = (decimal)size;
+        var colors = _colors.Select(c => c.Name).ToList();
+        if (color is not null && !_colors.Any(c => c.Rgb == color))
+        {
+            colors.Add("#" + color);
+        }
+
+        FontColor.ItemsSource = colors;
+        FontColor.SelectedIndex = color is null ? 0 : Array.FindIndex(_colors, c => c.Rgb == color) is >= 0 and var known ? known : colors.Count - 1;
+        Underline.ItemsSource = Underlines.Select(u => u.Name).ToList();
+        Underline.SelectedIndex = Array.FindIndex(Underlines, u => u.Kind == underline);
+        Strike.IsChecked = format.Strike;
+        DoubleStrike.IsChecked = format.DoubleStrike;
+        Superscript.IsChecked = format.Script == ScriptPosition.Superscript;
+        Subscript.IsChecked = format.Script == ScriptPosition.Subscript;
+        SmallCaps.IsChecked = format.SmallCaps;
+        AllCaps.IsChecked = format.AllCaps;
+
+        // Los que se excluyen entre sí, como en Word.
+        Strike.IsCheckedChanged += (_, _) => DoubleStrike.IsChecked = Strike.IsChecked != true && DoubleStrike.IsChecked == true;
+        DoubleStrike.IsCheckedChanged += (_, _) => Strike.IsChecked = DoubleStrike.IsChecked != true && Strike.IsChecked == true;
+        Superscript.IsCheckedChanged += (_, _) => Subscript.IsChecked = Superscript.IsChecked != true && Subscript.IsChecked == true;
+        Subscript.IsCheckedChanged += (_, _) => Superscript.IsChecked = Subscript.IsChecked != true && Superscript.IsChecked == true;
+        SmallCaps.IsCheckedChanged += (_, _) => AllCaps.IsChecked = SmallCaps.IsChecked != true && AllCaps.IsChecked == true;
+        AllCaps.IsCheckedChanged += (_, _) => SmallCaps.IsChecked = AllCaps.IsChecked != true && SmallCaps.IsChecked == true;
+
+        foreach (var box in new[] { Strike, DoubleStrike, Superscript, Subscript, SmallCaps, AllCaps })
+        {
+            box.IsCheckedChanged += (_, _) => Show();
+        }
+
+        FontName.TextChanged += (_, _) => Show();
+        StyleBox.SelectionChanged += (_, _) => Show();
+        SizeBox.ValueChanged += (_, _) => Show();
+        FontColor.SelectionChanged += (_, _) => Show();
+        Underline.SelectionChanged += (_, _) => Show();
+        OkButton.Click += (_, _) => Close(Result());
+        CancelButton.Click += (_, _) => Close(null);
+        Show();
+
+        // Solo lo que cambió respecto a lo que se mostraba al abrir.
+        Func<RunFormat, RunFormat> Result()
+        {
+            var (newFont, newStyle, newSize, newColor, newUnderline) = (Chosen(FontName.Text), StyleBox.SelectedIndex, (double?)SizeBox.Value, ChosenColor(), Underlines[Math.Max(Underline.SelectedIndex, 0)].Kind);
+            var (strike, doubleStrike, script, smallCaps, allCaps) = Effects();
+            var original = format;
+            return f =>
+            {
+                if (newFont is not null && newFont != font)
+                {
+                    f = f with { Font = newFont };
+                }
+
+                if (newStyle != (bold ? 2 : 0) + (italic ? 1 : 0))
+                {
+                    f = f with { Bold = newStyle >= 2, Italic = newStyle % 2 == 1 };
+                }
+
+                if (newSize is { } points && Math.Abs(points - size) > 0.01)
+                {
+                    f = f with { Size = Math.Clamp(points, 1, 1638) };
+                }
+
+                if (newColor != color)
+                {
+                    f = f with { Color = newColor };
+                }
+
+                if (newUnderline != underline)
+                {
+                    f = f with { Underline = newUnderline is not null, UnderlineKind = newUnderline ?? UnderlineKind.Line };
+                }
+
+                if (strike != original.Strike || doubleStrike != original.DoubleStrike)
+                {
+                    f = f with { Strike = strike, DoubleStrike = doubleStrike };
+                }
+
+                if (script != original.Script)
+                {
+                    f = f with { Script = script };
+                }
+
+                if (smallCaps != original.SmallCaps || allCaps != original.AllCaps)
+                {
+                    f = f with { SmallCaps = smallCaps, AllCaps = allCaps };
+                }
+
+                return f;
+            };
+        }
+
+        void Show()
+        {
+            var (strike, doubleStrike, script, smallCaps, allCaps) = Effects();
+            var kind = Underlines[Math.Max(Underline.SelectedIndex, 0)].Kind;
+            var sample = Chosen(FontName.Text) ?? font;
+            var preview = sample.Length > 24 ? sample[..24] : sample;
+            Preview.Text = allCaps || smallCaps ? preview.ToUpperInvariant() : preview;
+            Preview.FontFamily = OfficeFonts.Family(sample);
+            Preview.FontWeight = StyleBox.SelectedIndex >= 2 ? FontWeight.Bold : FontWeight.Normal;
+            Preview.FontStyle = StyleBox.SelectedIndex % 2 == 1 ? Avalonia.Media.FontStyle.Italic : Avalonia.Media.FontStyle.Normal;
+            Preview.FontSize = Math.Clamp((double)(SizeBox.Value ?? 11), 6, 36) * (script == ScriptPosition.Normal ? 1 : 0.66) * 96 / 72;
+            Preview.Foreground = ChosenColor() is { } rgb ? new SolidColorBrush(Color.Parse("#" + rgb)) : Brushes.Black;
+            var decorations = new TextDecorationCollection();
+            if (kind is not null)
+            {
+                decorations.AddRange(TextDecorations.Underline);
+            }
+
+            if (strike || doubleStrike)
+            {
+                decorations.AddRange(TextDecorations.Strikethrough);
+            }
+
+            Preview.TextDecorations = decorations;
+        }
+
+        (bool Strike, bool DoubleStrike, ScriptPosition Script, bool SmallCaps, bool AllCaps) Effects() =>
+            (Strike.IsChecked == true, DoubleStrike.IsChecked == true,
+             Superscript.IsChecked == true ? ScriptPosition.Superscript : Subscript.IsChecked == true ? ScriptPosition.Subscript : ScriptPosition.Normal,
+             SmallCaps.IsChecked == true, AllCaps.IsChecked == true);
+
+        string? ChosenColor() => FontColor.SelectedIndex switch
+        {
+            < 0 => color,
+            var i when i < _colors.Length => _colors[i].Rgb,
+            _ => color,
+        };
+    }
+
+    private static string? Chosen(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+}

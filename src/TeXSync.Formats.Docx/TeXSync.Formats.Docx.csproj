@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TeXSync.Model\TeXSync.Model.csproj" />
+    <ProjectReference Include="..\TeXSync.Formats.OpenXml\TeXSync.Formats.OpenXml.csproj" />
+    <Using Include="TeXSync.Formats.OpenXml" />
+    <!-- Solo sus clases tipadas, para interpretar fragmentos sueltos; nunca el DOM del documento (ADR-0020). -->
+    <PackageReference Include="DocumentFormat.OpenXml" />
+    <InternalsVisibleTo Include="TeXSync.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Las partes de los SmartArt de Word de cada clase, para los SmartArt nuevos. -->
+    <EmbeddedResource Include="SmartArt\**\*.xml" LogicalName="SmartArt.%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

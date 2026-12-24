@@ -1,0 +1,1033 @@
+using System.Collections.Immutable;
+using System.Text;
+using System.Text.RegularExpressions;
+using TeXSync.Model;
+using TeXSync.Pdfium;
+
+namespace TeXSync.Formats.Pdf;
+
+/// <summary>Convierte las piezas de las páginas en un documento con estilos, listas y tablas.</summary>
+internal sealed partial class DocumentBuilder
+{
+    private const double Tolerance = 0.08; // Dos tamaños de letra que se diferencian en menos son el mismo.
+
+    private readonly PdfFile _file;
+    private readonly IReadOnlyList<PageContent> _pages;
+    private readonly DocumentKind _kind;
+
+    /// <summary>La página de la parte que se está leyendo: las verticales y las apaisadas de un PDF tienen cada una la suya.</summary>
+    private PageSetup _page;
+    private readonly double _scale;
+    private double _textWidth;
+
+    /// <summary>Dónde acaba cada sección, menos la última: su último bloque y su página.</summary>
+    private readonly List<(int End, PageSetup Page)> _sections = [];
+
+    /// <summary>El tamaño de letra normal, en puntos del PDF, y con el que queda en el documento.</summary>
+    private readonly double _size, _points;
+
+    /// <summary>Distancia normal entre renglones, en veces su letra, y el interlineado que la da.</summary>
+    private readonly double _pitch, _spacing;
+    private readonly PdfFont _font;
+    private readonly string? _family;
+    private readonly bool _isJustified;
+    private readonly string _color;
+    private readonly string _monospaced;
+    private readonly ImmutableArray<Block>.Builder _blocks = ImmutableArray.CreateBuilder<Block>();
+    private readonly ImmutableDictionary<int, ListDefinition>.Builder _lists = ImmutableDictionary.CreateBuilder<int, ListDefinition>();
+    private readonly Dictionary<string, ParagraphStyle> _headings = new(StringComparer.Ordinal);
+
+    /// <summary>El estilo de cada texto que es un título.</summary>
+    private readonly Dictionary<TextPiece, string> _titles = new(ReferenceEqualityComparer.Instance);
+    private ResourceSet _resources = ResourceSet.Empty;
+
+    // La lista abierta: su número, las sangrías de sus niveles y el último número de cada uno.
+    private int _list;
+    private readonly List<(double Left, int Last)> _levels = [];
+
+    /// <summary>El último párrafo de texto normal, por si sigue en la columna o la página siguiente.</summary>
+    private TextPiece? _open;
+    private int _openAt;
+
+    public DocumentBuilder(PdfFile file, IReadOnlyList<PageContent> pages, DocumentKind kind)
+    {
+        (_file, _pages, _kind) = (file, pages, kind);
+        var letters = pages.SelectMany(p => p.Rows).SelectMany(r => r.Block is TablePiece table ? table.Rows.SelectMany(c => c).SelectMany(c => c) : [r]).SelectMany(r => r.Words).SelectMany(w => w.Letters).Select(l => l.Glyph).ToList();
+        var usual = Most(letters.Select(g => Math.Round(g.Size * 2) / 2), 11);
+        var body = letters.Where(g => Math.Abs(g.Size - usual) < 0.5).ToList();
+        _size = Most(body.Select(g => Math.Round(g.Size, 2)), usual);
+        _font = Most(body.Select(g => g.Font), new PdfFont(string.Empty, false, false, false, true));
+        _color = Most(body.Select(g => g.Color), "000000");
+
+        // Las letras de máquina de TeX son más estrechas que Courier, que no cabría en su sitio.
+        var advances = letters.Where(g => g.Font.Monospaced).Select(g => (g.Right - g.Left) / g.Size).Order().ToList();
+        _monospaced = letters.Where(g => g.Font.Monospaced).Select(g => g.Font).FirstOrDefault(f => TeXFonts.Of(f) is not null) is { } typewriter ? Family(typewriter)! : advances.Count > 0 && advances[advances.Count / 2] < 0.575 ? "Consolas" : "Courier New";
+        _family = Family(_font);
+        var leads = pages.SelectMany(p => p.Rows.Zip(p.Rows.Skip(1))).Where(r => r.First.Block is null && r.Second.Block is null && r.Second.Size > _size * 0.9)
+            .Select(r => (r.Second.Baseline - r.First.Baseline) / r.Second.Size).Where(p => p is > 0.9 and < 2.6).ToList();
+        var lead = Most(leads.Select(p => Math.Round(p * 50) / 50), 1.2);
+        _pitch = Math.Clamp(leads.Where(p => Math.Abs(p - lead) <= 0.02).Order().ToList() is { Count: > 0 } near ? near[near.Count / 2] : lead, 1, 2.5);
+
+        var shape = pages.GroupBy(p => (Math.Round(p.Width), Math.Round(p.Height))).MaxBy(g => g.Count())!.First();
+
+        // Una presentación se lleva al tamaño de las de Beamer, con el que trabaja el texto seguido.
+        _scale = kind == DocumentKind.Presentation ? Length.FromMillimeters(shape.Width >= shape.Height * 1.5 ? 90 : 96).Points / shape.Height : 1;
+        _points = Points(_size, _font);
+        var (above, below) = FontMetrics.Of(_family, _font.Bold);
+        _spacing = kind == DocumentKind.Presentation ? 1 : Multiple(_pitch * _size / ((above + below) * _points));
+
+        // Va justificado si casi todos los renglones a los que sigue otro de su párrafo llegan al mismo borde.
+        var inside = pages.SelectMany(p => p.Rows.Zip(p.Rows.Skip(1)).Where(r => r.First.Block is null && r.Second.Block is null && Math.Abs(r.Second.Left - r.First.Left) < 1 && r.First.Words.Count > 5
+            && Math.Abs((r.Second.Baseline - r.First.Baseline) - (_pitch * _size)) < 0.5).Select(r => p.Width - r.First.Right)).ToList();
+        _isJustified = kind == DocumentKind.Article && Common(inside, 0.6) is not null;
+        _page = SetupOf(shape);
+        _textWidth = (_page.Width - _page.Margins.Left - _page.Margins.Right).Points;
+    }
+
+    private static bool IsWide(PageContent page) => page.Width > page.Height;
+
+    /// <summary>La página de las que son como esta, con los márgenes que deja su texto.</summary>
+    private PageSetup SetupOf(PageContent shape)
+    {
+        var text = _pages.Where(p => p.Rows.Count > 0 && IsWide(p) == IsWide(shape)).Select(p => (Left: LettersOf(p).Min(r => r.Left), Right: p.Width - LettersOf(p).Max(r => r.Right), Top: p.Rows.Min(TopOf), Bottom: p.Height - p.Rows.Max(BottomOf), Rows: p.Rows.Count)).ToList();
+
+        // Las rayas de una tabla pueden asomar un poco: los lados los dice el texto.
+        static IEnumerable<Row> LettersOf(PageContent page) => page.Rows.Exists(r => r.Block is null) ? page.Rows.Where(r => r.Block is null) : page.Rows;
+
+        // Casi todas las páginas empiezan y acaban en el mismo sitio; si no, se toma el de las que más se acercan al borde.
+        Length Margin(Func<(double Left, double Right, double Top, double Bottom, int Rows), double> side, double most)
+        {
+            var filled = text.Where(t => t.Rows > 12).ToList();
+            var own = Narrowest([.. filled.Select(side)]);
+            return Length.FromPoints(Math.Clamp(own ?? (text.Count == 0 ? most : text.Select(side).Order().ElementAt(text.Count / 4)), Math.Min(28, most), own is null ? most : shape.Width * 0.35) * _scale);
+        }
+
+        // El de abajo es el de las más llenas, que muchas acaban antes. Una sola que se pase, como una portada, no cuenta.
+        Length Lowest()
+        {
+            var ends = text.Select(t => t.Bottom).Order().ToList();
+            var at = ends.Count < 3 ? 0 : Enumerable.Range(0, ends.Count - 1).FirstOrDefault(i => ends[i + 1] - ends[i] < 4);
+            return Length.FromPoints(Math.Clamp(ends.Count == 0 ? 72 : ends[at] - Drift, 20, 110) * _scale);
+        }
+
+        var margins = _kind == DocumentKind.Presentation
+            ? new PageMargins(Length.FromMillimeters(4), Length.FromMillimeters(10), Length.FromMillimeters(5), Length.FromMillimeters(10), default, default, default)
+            : PageSetup.Default.Margins with { Left = Margin(t => t.Left, 130), Right = Margin(t => t.Right, 130), Top = Margin(t => t.Top, 110), Bottom = Lowest() };
+        return new PageSetup(Length.FromPoints(shape.Width * _scale), Length.FromPoints(shape.Height * _scale), shape.Width > shape.Height ? PageOrientation.Landscape : PageOrientation.Portrait, margins);
+    }
+
+    /// <summary>El borde derecho del texto de una página. Un renglón suelto que se sale del margen no lo mueve.</summary>
+    private static double RightOf(PageContent page, double margin) =>
+        page.Rows.Count(r => r.Right > margin + 1) is var over && (over == 0 || over < page.Rows.Count * 0.1) ? margin : page.Rows.Max(r => r.Right);
+
+    private static T Most<T>(IEnumerable<T> values, T none)
+        where T : notnull => values.GroupBy(v => v).MaxBy(g => g.Count()) is { } most ? most.Key : none;
+
+    public Document Build()
+    {
+        // Los bordes del texto en casi todas las páginas: en una portada, ningún renglón llega a ellos.
+        var edges = _pages.Where(p => p.Rows.Count > 0).GroupBy(IsWide).ToDictionary(g => g.Key, g => (
+            Left: _kind == DocumentKind.Article ? SetupOf(g.First()).Margins.Left.Points : g.Select(p => p.Rows.Min(r => r.Left)).Order().ElementAt(g.Count() / 5),
+            Right: _kind == DocumentKind.Article ? g.First().Width - SetupOf(g.First()).Margins.Right.Points : g.Select(p => p.Rows.Max(r => r.Right)).Order().ElementAt(g.Count() * 4 / 5)));
+        var pages = _pages.Select((page, i) => (Number: i + 1, page.IsPicture, Page: page, Pieces: PageReader.Columns(page.Rows,
+                page.Rows.Select(r => r.Left).Append(edges.GetValueOrDefault(IsWide(page)).Left).Min(), RightOf(page, edges.GetValueOrDefault(IsWide(page)).Right))
+            .SelectMany((column, at) => new ParagraphReader(_pitch, page, box => _file.Extract(i + 1, box)).Read(column).Select(p => p with { Column = at })).ToList())).ToList();
+        FindHeadings([.. pages.SelectMany(p => p.Pieces.OfType<TextPiece>().Select(t => (t, p.Number)))]);
+        var room = 0d; // Lo que quedó en blanco al final de la página anterior.
+        for (var i = 0; i < pages.Count; i++)
+        {
+            var (number, isPicture, page, pieces) = pages[i];
+            var turns = _kind == DocumentKind.Article && (i == 0 || IsWide(page) != IsWide(_pages[i - 1]));
+            if (turns)
+            {
+                Turn(page);
+            }
+
+            if (_kind == DocumentKind.Presentation)
+            {
+                // Cada paso de una diapositiva por capas es una página: basta con la última, que lo tiene todo.
+                if (i + 1 < pages.Count && !isPicture && IsStepOf(page, pages[i + 1].Page))
+                {
+                    continue;
+                }
+
+                pieces = OpenSlide(pieces);
+            }
+
+            if (isPicture)
+            {
+                AddPicture(number, page);
+                continue;
+            }
+
+            // Una página que empieza habiendo sitio en la anterior es un salto que alguien pidió, como el de un capítulo.
+            if (_kind == DocumentKind.Article && pieces.Count > 0)
+            {
+                _first = (pieces[0] as TextPiece)?.Rows;
+                var (top, bottom) = Extent(pieces[0]);
+                _breaks = !turns && (room > Math.Max(_size * _pitch * 6, bottom - top + (_size * 2)) || (pieces[0] is TextPiece first && (_titles.ContainsKey(first) || ChapterLabel.IsMatch(first.Text)) && top - _page.Margins.Top.Points > _size * 3));
+                room = page.Height - _page.Margins.Bottom.Points - pieces.Max(p => Extent(p).Bottom);
+            }
+
+            var starts = turns || _breaks;
+            var from = _blocks.Count;
+            _fills = page.Fills;
+            _isTop = true;
+            _pageTop = _kind == DocumentKind.Article ? _page.Margins.Top.Points : null;
+            Piece? previous = null;
+            foreach (var piece in pieces)
+            {
+                // Al empezar otra columna no se sabe cuánto la separa de lo anterior.
+                _next = (_kind == DocumentKind.Article && (previous is null || piece.Column == previous.Column) ? Extent(piece).Top : null, HeightOf(piece));
+                _room = _kind == DocumentKind.Article && i + 1 < pages.Count && ReferenceEquals(piece, pieces[^1]) && pieces.TrueForAll(p => p.Column == 0) ? room : null;
+                Add(piece);
+                _isCaption = piece is TextPiece { IsCaption: true };
+                _isTop &= piece is FigurePiece { IsFormula: false } or TablePiece or TextPiece { IsCaption: true };
+                previous = piece;
+            }
+
+            if (starts && room < 0)
+            {
+                Tighten(from, Drift - room);
+            }
+        }
+
+        Close();
+        var normal = Normal();
+        if (_kind == DocumentKind.Article)
+        {
+            normal = Space(normal);
+            LowerPageStarts();
+        }
+
+        var styles = _kind == DocumentKind.Presentation ? Slides.FlowStyles(normal) : StyleSheet.Headings.SetItems(_headings).SetItem("Normal", normal);
+        var (setup, headers) = _kind == DocumentKind.Article ? WithRunningText(_page, isFirst: _sections.Count == 0) : (_page, HeaderSet.Empty);
+        foreach (var (end, own) in _sections)
+        {
+            var (page, story) = WithRunningText(own, isFirst: end == _sections[0].End);
+            _blocks[end] = (Paragraph)_blocks[end] with { Section = new Section(page, story) };
+        }
+
+        // Una portada sin contar, o un capítulo suelto: la numeración empieza donde en el PDF.
+        if (_firstNumber is { } start and not 1)
+        {
+            if (_sections.Count == 0)
+            {
+                setup = setup with { Numbering = setup.Numbering with { Start = start } };
+            }
+            else if (_blocks[_sections[0].End] is Paragraph { Section: { Page: { } own } part } end)
+            {
+                _blocks[_sections[0].End] = end with { Section = part with { Page = own with { Numbering = own.Numbering with { Start = start } } } };
+            }
+        }
+
+        var sheet = new StyleSheet(styles.ToImmutableDictionary(s => s.Key, s => s.Value with { Language = normal.Language }, StringComparer.Ordinal), ImmutableDictionary<string, BorderSet>.Empty, normal) { Lists = _lists.ToImmutable(), AddsParagraphSpacing = _kind == DocumentKind.Presentation, KernsOnRequest = _kind != DocumentKind.Presentation };
+        return new Document(_blocks.Count > 0 ? [.. _blocks.Select(b => Seal(b, sheet))] : [new Paragraph(null, [])])
+        {
+            Kind = _kind,
+            Page = setup,
+            Headers = headers,
+            Resources = _resources,
+            Styles = sheet,
+
+            // Si el original partía palabras, lo que se escriba en él también.
+            Hyphenation = normal.Language is not null && _blocks.OfType<Paragraph>().Sum(p => p.Breaks?.Ends.Count(e => e.IsDivided) ?? 0) > 5 ? Hyphenation.Off with { Automatic = true } : Hyphenation.Off,
+        };
+    }
+
+    /// <summary>Empieza una parte con otra página: lo anterior queda como una sección, que acaba en un párrafo.</summary>
+    private void Turn(PageContent page)
+    {
+        Close();
+        if (_blocks.Count > 0)
+        {
+            if (_blocks[^1] is not Paragraph)
+            {
+                Put(new Paragraph(null, []) { Format = ParagraphFormat.None with { ExactLineHeight = 1, SpaceAfter = 0 } });
+            }
+
+            _sections.Add((_blocks.Count - 1, _page));
+        }
+
+        _page = SetupOf(page);
+        _textWidth = (_page.Width - _page.Margins.Left - _page.Margins.Right).Points;
+    }
+
+    private ParagraphStyle Normal() => ParagraphStyle.Default with
+    {
+        FontFamily = _family,
+        FontSize = _points,
+        KernFrom = IsTeX(_font) ? 1 : null, // TeX ajusta siempre el espacio entre pares de letras.
+        Alignment = _isJustified ? ParagraphAlignment.Justify : ParagraphAlignment.Left,
+        Color = _color == "000000" ? null : _color,
+        SpaceAfter = _kind == DocumentKind.Presentation ? 4 : 6,
+        LineSpacing = _spacing,
+        Language = Language(),
+        Quick = true,
+        Priority = 1,
+    };
+
+    private static readonly string[] Spanish = ["de", "la", "el", "que", "y", "en", "los", "las", "un", "una", "del", "por", "con", "es"];
+    private static readonly string[] English = ["the", "of", "and", "to", "in", "is", "that", "for", "with", "are", "on", "by", "this", "was"];
+
+    /// <summary>El idioma, por sus palabras más corrientes: el PDF casi nunca lo dice. <c>null</c> si no es español ni inglés, los que se revisan.</summary>
+    private string? Language()
+    {
+        var words = _pages.SelectMany(p => p.Rows).SelectMany(r => r.Block is TablePiece table ? table.Rows.SelectMany(c => c).SelectMany(c => c) : [r]).SelectMany(r => r.Words).Select(w => w.Text.ToLowerInvariant()).ToList();
+        var (spanish, english) = (words.Count(Spanish.Contains), words.Count(English.Contains));
+        return spanish > english * 1.5 && spanish > 1 ? "es-ES" : english > spanish * 1.5 && english > 1 ? "en-US" : null;
+    }
+
+    /// <summary>El tamaño de una letra en el documento: el de TeX es justo ese y el de los demás programas va al medio punto.</summary>
+    private double Points(double size, PdfFont font) =>
+        _kind == DocumentKind.Article && (IsTeX(font) || Math.Abs((size * 2) - Math.Round(size * 2)) > 0.12) ? Math.Round(size, 2) : Math.Round(size * _scale * 2) / 2;
+
+    private static bool IsTeX(PdfFont font) => TeXFonts.Of(font) is not null || ParagraphReader.MathFont.IsMatch(font.Name);
+
+    // ---------------------------------------------------------------- Presentaciones
+
+    private static bool IsStepOf(PageContent page, PageContent next)
+    {
+        var lines = page.Rows.Where(r => r.Block is null).Select(r => r.Text).ToList();
+        var after = next.Rows.Where(r => r.Block is null).Select(r => r.Text).ToHashSet();
+        return lines.Count > 1 && after.Count > lines.Count && lines.TrueForAll(after.Contains);
+    }
+
+    /// <summary>Empieza una diapositiva con su título: el texto más grande de la parte de arriba. Devuelve lo demás.</summary>
+    private List<Piece> OpenSlide(List<Piece> pieces)
+    {
+        Close();
+        var height = _page.Height.Points / _scale;
+        var title = pieces.OfType<TextPiece>().Where(p => p.Marker is null && p.Rows[^1].Baseline < height * 0.5).MaxBy(p => p.Size);
+        if (title is not null && title.Size < _size * 1.1 && !title.IsBold)
+        {
+            title = null;
+        }
+
+        Put(new Paragraph(Slides.TitleStyle, title is null ? [] : Inlines(title.Rows, plain: true).Inlines));
+        return [.. pieces.Where(p => !ReferenceEquals(p, title))];
+    }
+
+    // ---------------------------------------------------------------- Títulos
+
+    [GeneratedRegex(@"^((\d{1,2}|[IVXLC]+|[A-Z])(\.\d{1,2})+|\d{1,2}|[IVXLC]+(?=\.))\.?$")]
+    internal static partial Regex SectionNumber { get; }
+
+    [GeneratedRegex(@"^(Cap[ií]tulo|Chapter|Parte|Part|Ap[eé]ndice|Appendix|Anexo)\s+([IVXLC]+|\d{1,2}|[A-Z])$", RegexOptions.IgnoreCase)]
+    private static partial Regex ChapterLabel { get; }
+
+    /// <summary>
+    /// Da su estilo a cada título. El nivel sale del tamaño de letra y, entre los del mismo tamaño, de su número (2.1): un
+    /// «1» en letra pequeña dentro de un capítulo no es un capítulo.
+    /// </summary>
+    private void FindHeadings(List<(TextPiece Piece, int Page)> pieces)
+    {
+        // El título del documento es lo más grande de la primera página: va centrado o es el único de su tamaño.
+        var headings = pieces.Where(p => IsHeading(p.Piece)).ToList();
+        if (_kind == DocumentKind.Article && headings.Where(p => p.Page == 1).Select(p => p.Piece).MaxBy(p => p.Size) is { } title && DepthOf(title) == 0
+            && (title.IsCentered || (headings.Count(p => p.Piece.Size > title.Size * (1 - Tolerance)) == 1 && headings.Count > 1)))
+        {
+            _titles[title] = "Title";
+
+            // Lo de encima, y los autores, el centro y la fecha, que van centrados debajo, no son títulos.
+            var at = pieces.FindIndex(p => ReferenceEquals(p.Piece, title));
+            var front = pieces.Where((p, i) => i <= at || pieces.Skip(at).Take(i - at + 1).All(q => q.Page == 1 && q.Piece.IsCentered)).Select(p => p.Piece).ToHashSet<TextPiece>(ReferenceEqualityComparer.Instance);
+            headings.RemoveAll(p => front.Contains(p.Piece));
+        }
+
+        var sizes = new List<List<TextPiece>>();
+        foreach (var piece in headings.Select(h => h.Piece).OrderByDescending(p => p.Size))
+        {
+            if (sizes.Count == 0 || piece.Size < sizes[^1][0].Size * (1 - Tolerance))
+            {
+                sizes.Add([]);
+            }
+
+            sizes[^1].Add(piece);
+        }
+
+        var level = 0;
+        foreach (var same in sizes)
+        {
+            var depths = same.Select(DepthOf).Where(d => d > 0).Distinct().Order().DefaultIfEmpty(0).ToList();
+            foreach (var piece in same)
+            {
+                _titles[piece] = $"Heading{Math.Min(level + 1 + Math.Max(0, depths.IndexOf(DepthOf(piece))), 6)}";
+            }
+
+            level += depths.Count;
+        }
+
+        // El aspecto de un estilo es el de la mayoría de sus títulos.
+        foreach (var style in _titles.GroupBy(t => t.Value, t => t.Key))
+        {
+            var (font, size, color, isBold, isCentered) = Most(style.Select(t => (Family(LookOf(t).Font), Points(t.Size, LookOf(t).Font), LookOf(t).Color, t.IsBold, t.IsCentered)), default);
+            var (above, below) = FontMetrics.Of(font, isBold);
+            var pitches = style.Where(t => t.Rows.Count > 1).Select(t => (t.Rows[^1].Baseline - t.Rows[0].Baseline) / (t.Rows.Count - 1)).Order().ToList();
+            _headings[style.Key] = StyleSheet.Headings[style.Key] with
+            {
+                FontFamily = font,
+                FontSize = size,
+                Bold = isBold,
+                Italic = TeXFonts.Of(LookOf(style.First()).Font)?.Italic ?? LookOf(style.First()).Font.Italic,
+                KernFrom = IsTeX(LookOf(style.First()).Font) ? 1 : null,
+                LineSpacing = Multiple((pitches.Count > 0 ? pitches[pitches.Count / 2] : size * 1.2) / ((above + below) * size)),
+                Color = color == "000000" ? null : color,
+                Alignment = isCentered ? ParagraphAlignment.Center : ParagraphAlignment.Left,
+                SpaceBefore = 0,
+                KeepWithNext = style.Key != "Title",
+            };
+        }
+
+        static PdfGlyph LookOf(TextPiece piece) => piece.Rows[0].Words[^1].Main;
+        static int DepthOf(TextPiece piece) => SectionNumber.Match(piece.Rows[0].Words[0].Text) is { Success: true, Value: var number } ? number.TrimEnd('.').Count(c => c == '.') + 1 : 0;
+    }
+
+    /// <summary>Un texto corto con letra mayor que la normal, o en negrita y sin punto final.</summary>
+    private bool IsHeading(TextPiece piece)
+    {
+        if (piece.Rows.Count > 3 || piece.IsCaption || ChapterLabel.IsMatch(piece.Text) || piece.Text is not { Length: < 200 } text || !text.Any(char.IsLetter) || (piece.Marker is not null && !piece.IsBold))
+        {
+            return false;
+        }
+
+        return piece.Size > _size * 1.12 || (piece.IsBold && !_font.Bold && piece.Size > _size * 0.95 && text[^1] is not ('.' or ',' or ';' or ':') && !piece.IsCentered);
+    }
+
+    // ---------------------------------------------------------------- Bloques
+
+    [GeneratedRegex(@"^([IÍ]ndice( general| de .{3,20})?|Contenidos?|Tabla de contenidos?|(Table of )?Contents)$", RegexOptions.IgnoreCase)]
+    private static partial Regex ContentsTitle { get; }
+
+    private bool _breaks;
+    private bool _isTop;
+    private bool _isCaption;
+    private IReadOnlyList<(PdfBox Box, string Color)> _fills = [];
+
+    /// <summary>Los puntos que quedan libres en la página debajo de la pieza que se añade, si es la última.</summary>
+    private double? _room;
+
+    private void Close()
+    {
+        _open = null;
+        _list = 0;
+        _levels.Clear();
+    }
+
+    private void Add(Piece piece)
+    {
+        switch (piece)
+        {
+            case FigurePiece { Figure: var figure, IsFormula: var isFormula }:
+                if (isFormula)
+                {
+                    Close();
+                }
+
+                (_resources, var id) = _resources.Add(new Resource(figure.ContentType, figure.Bytes), figure.ContentType == "image/jpeg" ? "jpg" : "pdf");
+                var fit = Math.Min(1, _textWidth / (figure.Box.Width * _scale)) * _scale;
+
+                // Una fórmula con su número al margen no está centrada: el recorte llega hasta el borde del texto.
+                var (start, end) = ((figure.Box.Left * _scale) - _page.Margins.Left.Points, _page.Margins.Left.Points + _textWidth - (figure.Box.Right * _scale));
+                var isNumbered = isFormula && Math.Abs(end) < 5 && start > 10;
+                Put(new Paragraph(null, [new Image(id, Length.FromPoints(figure.Box.Width * fit), Length.FromPoints(figure.Box.Height * fit))])
+                {
+                    Alignment = isNumbered ? ParagraphAlignment.Right : ParagraphAlignment.Center,
+                    Format = ParagraphFormat.None with { LineSpacing = 1, RightIndent = isNumbered ? Indent(end) : null }, // El interlineado también estira el renglón de una imagen.
+                });
+                break;
+            case EquationPiece equation:
+                Close();
+                Put(new Paragraph(null, [new Equation(equation.Latex, Display: true) { Numbers = equation.Number is { } own ? [new EquationNumber(own) { Automatic = false }] : [] }])
+                {
+                    Alignment = ParagraphAlignment.Center,
+                    Format = ParagraphFormat.None with { LineSpacing = 1 },
+                });
+                break;
+            case RulePiece { Rule: var rule }:
+                // Una raya entre párrafos: el borde de uno vacío, con las sangrías que la dejan en su sitio.
+                Close();
+                var left = _page.Margins.Left.Points;
+                Put(new Paragraph(null, [])
+                {
+                    Format = ParagraphFormat.None with
+                    {
+                        ExactLineHeight = 1,
+                        LeftIndent = Indent(rule.Box.Left - left),
+                        RightIndent = Indent(left + _textWidth - rule.Box.Right),
+                        Borders = new BorderSet(Bottom: new Border(BorderStyle.Solid, rule.Width, rule.Color == "000000" ? null : rule.Color)),
+                    },
+                });
+                break;
+            case ContentsPiece entry:
+                Close();
+                Put(EntryOf(entry));
+                break;
+            case TablePiece table:
+                var read = TableOf(table);
+                if (_isTop && _blocks.Count > 0 && _blocks[^1] is Table before)
+                {
+                    var isRepeated = before.Grid.Length == read.Grid.Length && before.Rows[0].PlainText == read.Rows[0].PlainText;
+
+                    // Una primera fila toda en negrita es el encabezado de otra tabla; si no, una fila más de esta.
+                    var isOther = read.Rows[0].Cells.SelectMany(c => c.Blocks).OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<TextRun>().All(t => t.Format.Bold || string.IsNullOrWhiteSpace(t.Text));
+                    read = isRepeated || isOther ? read : TableOf(table, goesOn: true);
+                    if (isRepeated || (!isOther && before.Grid.Length == read.Grid.Length && before.Grid.Zip(read.Grid).All(g => Math.Abs(g.First.Points - g.Second.Points) < 3)))
+                    {
+                        // La misma tabla, que sigue en otra página, con el encabezado repetido o sin él.
+                        _blocks[^1] = before with { Rows = [before.Rows[0] with { RepeatHeader = isRepeated }, .. before.Rows.Skip(1), .. read.Rows.Skip(isRepeated ? 1 : 0)] };
+
+                        // Lo que venga detrás se mide desde donde acaba en esta página.
+                        _places[^1] = _places[^1] with { End = table.Box.Bottom };
+                        (_next, _pageTop, _breaks) = (default, null, false);
+                        break;
+                    }
+                }
+
+                if (_blocks.Count > 0 && _blocks[^1] is Paragraph { StyleId: null } title && _isCaption)
+                {
+                    _blocks[^1] = title with { Format = title.Format with { KeepWithNext = true } };
+                }
+
+                Put(read);
+                break;
+            case TextPiece text when !(_blocks.Count > 0 && _blocks[^1] is Table && Continued.IsMatch(text.Text)):
+                Add(text);
+                break;
+        }
+
+        static double? Indent(double points) => Math.Abs(points) < 2 ? null : Math.Round(points);
+    }
+
+    /// <summary>El aviso de una tabla que sigue en otra página.</summary>
+    [GeneratedRegex(@"^\(?(Contin[uú]a|Viene de|Continued|Continues)\b.{0,40}$", RegexOptions.IgnoreCase)]
+    private static partial Regex Continued { get; }
+
+    private Paragraph EntryOf(ContentsPiece entry)
+    {
+        // El número va aparte de su título, con una tabulación donde este empieza.
+        var at = entry.Words.Count > 1 && SectionNumber.IsMatch(entry.Words[0].Text) && entry.Words[1].Left - entry.Words[0].Right > entry.Row.Size * 0.5 ? 1 : 0;
+        var title = Inlines([new Row(entry.Words.Skip(at))]).Inlines;
+        var last = (TextRun)title[^1];
+        var tabs = ImmutableArray.CreateBuilder<TabStop>();
+        if (at > 0)
+        {
+            title = [.. Inlines([new Row(entry.Words.Take(1))]).Inlines, last with { Text = "\t", Wrapper = null }, .. title];
+            tabs.Add(new TabStop(Math.Round((entry.Words[1].Left - entry.Left) * _scale, 1)));
+        }
+
+        tabs.Add(new TabStop(Math.Round((entry.Right - entry.Left) * _scale, 1), TabAlignment.Right, entry.HasDots ? TabLeader.Dot : TabLeader.None));
+        return new Paragraph(null, [.. title, last with { Text = "\t" + entry.Page, Wrapper = null }])
+        {
+            Field = Editing.DefaultContents,
+            Format = ParagraphFormat.None with { Tabs = tabs.ToImmutable(), LeftIndent = entry.Row.Left - entry.Left > 2 ? Math.Round((entry.Row.Left - entry.Left) * _scale, 1) : null },
+        };
+    }
+
+    private void Add(TextPiece text)
+    {
+        var isPresentation = _kind == DocumentKind.Presentation;
+        if (isPresentation ? IsHeading(text) : _titles.ContainsKey(text))
+        {
+            Close();
+            var words = text.Rows[0].Words;
+            var heading = Inlines(text.Rows, plain: true);
+            if (isPresentation)
+            {
+                Put(new Paragraph(Slides.BlockTitleStyle, heading.Inlines));
+                return;
+            }
+
+            // El hueco entre el número y el título, si es mayor que un espacio, es una tabulación.
+            var format = ParagraphFormat.None;
+            if (words.Count > 1 && SectionNumber.IsMatch(words[0].Text) && words[1].Left - words[0].Right > text.Size * 0.6 && !text.IsCentered)
+            {
+                heading = Inlines([new Row(words.Skip(1)), .. text.Rows.Skip(1)], plain: true).After([.. Inlines([new Row(words.Take(1))], plain: true).Inlines, new TextRun("\t")]);
+                var at = Tenths(words[1].Left - text.Left);
+
+                // Los renglones que siguen empiezan bajo el texto del primero, no bajo el número.
+                format = text.Rows.Count > 1 && Math.Abs(text.Rows[1].Left - words[1].Left) < 2
+                    ? format with { LeftIndent = at, FirstLineIndent = Tenths(words[0].Left - words[1].Left), Tabs = [new TabStop(at)] }
+                    : format with { Tabs = [new TabStop(at)] };
+            }
+
+            Put(new Paragraph(_titles[text], heading.Inlines) { Unlisted = ContentsTitle.IsMatch(text.Text), Format = format with { LineSpacing = SpacingOf(text) }, Breaks = BreaksOf(heading, text) });
+            return;
+        }
+
+        var (box, fill) = _fills.LastOrDefault(f => f.Box.Width > (text.Edge - text.Left) * 0.6 && text.Rows.TrueForAll(r => f.Box.Contains((r.Left + r.Right) / 2, r.Baseline - (r.Size * 0.3))));
+        if (text.IsCaption)
+        {
+            // No interrumpe el párrafo que venía de la página anterior.
+            var caption = Inlines(text.Rows);
+            Put(new Paragraph(null, caption.Inlines) { Alignment = text.IsCentered ? ParagraphAlignment.Center : null, Format = ParagraphFormat.None with { LineSpacing = SpacingOf(text) }, Breaks = BreaksOf(caption, text) });
+            return;
+        }
+
+        if (text.Marker is { } marker && ItemOf(marker, text) is { } item)
+        {
+            var first = text.Rows[0];
+            var words = Inlines([new Row(first.Words.Skip(1)), .. text.Rows.Skip(1)], back: fill);
+            Put(new Paragraph(null, words.Inlines) { List = item, Alignment = AlignmentOf(text), Format = ParagraphFormat.None with { LineSpacing = SpacingOf(text) }, Breaks = BreaksOf(words, text) });
+            (_open, _openAt) = (text, _blocks.Count - 1);
+            return;
+        }
+
+        // Un párrafo cortado por el final de la columna o de la página sigue en lo primero de la siguiente.
+        if (_open is { } open && text.Gap < 0 && _blocks[_openAt] is Paragraph previous && Math.Abs(open.Size - text.Size) < 0.6 && open.Rows.Count > 0
+            && open.Right - open.Rows[^1].Right < open.Size * 4 && open.Text[^1] is not ('.' or ':' or '!' or '?') && (char.IsLower(text.Text[0]) || open.Text[^1] is '-' or ','))
+        {
+            var rest = Inlines(text.Rows, back: fill);
+            var whole = Append(new Written(previous.Inlines, previous.Breaks?.Ends ?? []), rest with { Ends = BreaksOf(rest, text)?.Ends ?? [] });
+            _blocks[_openAt] = previous with { Inlines = whole.Inlines, Breaks = whole.Ends.IsEmpty ? null : new LineBreaks(_textWidth, whole.Ends) };
+
+            // Lo que venga detrás se mide desde aquí, y ya no es lo primero de la página.
+            _places[^1] = _places[^1] with { End = Extent(text).Bottom };
+            (_open, _next, _pageTop, _breaks) = (text, default, null, false);
+            return;
+        }
+
+        if (_list == 0 || text.Rows[0].Left <= _levels[0].Left + 1)
+        {
+            Close();
+        }
+
+        if (Numbered(text) is { } equation)
+        {
+            Close();
+            Put(equation);
+            return;
+        }
+
+        // Más estrecho que su columna, como una cita o un resumen, lleva sangría a los dos lados.
+        var isPlain = !text.IsCentered && !text.IsRight;
+        var left = isPlain ? text.Rows.Min(r => r.Left) - text.Left : 0;
+        var right = isPlain && text.IsJustified ? text.Edge - text.Right : 0;
+        var indent = text.Rows.Count > 1 && !text.IsCentered ? text.Rows[0].Left - text.Rows[1].Left : 0;
+        indent = Math.Abs(indent) > text.Size * 0.6 && Math.Abs(indent) < 60 ? indent : 0;
+        left = (left > 4 ? left : 0) + Math.Max(0, -indent);
+        if (fill is not null && isPlain)
+        {
+            (left, right) = (Math.Max(0, box.Left - text.Left + 4), text.Edge - box.Right + 4); // El sombreado de Word sale 4 pt del texto.
+        }
+
+        var body = Inlines(text.Rows, back: fill);
+        Put(new Paragraph(null, body.Inlines)
+        {
+            Alignment = text.IsCentered ? ParagraphAlignment.Center : text.IsRight ? ParagraphAlignment.Right : AlignmentOf(text),
+            Breaks = BreaksOf(body, text),
+            Format = ParagraphFormat.None with
+            {
+                FirstLineIndent = indent != 0 ? Tenths(indent) : null,
+                LeftIndent = left > 0 ? Tenths(left) : null,
+                RightIndent = right > 4 ? Tenths(right) : null,
+                LineSpacing = SpacingOf(text),
+                Shading = fill,
+            },
+        });
+        (_open, _openAt) = (text, _blocks.Count - 1);
+    }
+
+    /// <summary>Una medida del PDF en el documento, a la décima de punto.</summary>
+    private double Tenths(double points) => Math.Round(points * _scale, 1);
+
+    /// <summary>El interlineado de un texto si no es el de su estilo.</summary>
+    private double? SpacingOf(TextPiece text) => _kind == DocumentKind.Article ? Measure(text.Rows, TitleOf(text)).Spacing : null;
+
+    /// <summary>La alineación de un texto que no va centrado ni a la derecha, si no es la normal.</summary>
+    private ParagraphAlignment? AlignmentOf(TextPiece text) =>
+        !_isJustified ? text.IsJustified ? ParagraphAlignment.Justify : null
+        : text.Rows.Count > 2 && text.Rows.SkipLast(1).Count(r => text.Right - r.Right < 2) * 2 < text.Rows.Count - 1 ? ParagraphAlignment.Left : null;
+
+    [GeneratedRegex(@"^\([\w.]{1,10}\)$")]
+    private static partial Regex EquationNumber { get; }
+
+    /// <summary>Una ecuación en un renglón con su número pegado al margen, cada uno en su tabulación; <c>null</c> si no lo es.</summary>
+    private Paragraph? Numbered(TextPiece text)
+    {
+        if (text.Rows is not [var row] || text.Edge - row.Right > 2 || row.Left - text.Left < row.Size * 2 || row.Cells(1.5) is not [var equation, [var number]] || !EquationNumber.IsMatch(number.Text))
+        {
+            return null;
+        }
+
+        var middle = ((equation[0].Left + equation[^1].Right) / 2) - text.Left;
+        return new Paragraph(null, [new TextRun("\t"), .. Inlines([new Row(equation)]).Inlines, new TextRun("\t"), .. Inlines([new Row([number])]).Inlines])
+        {
+            Format = ParagraphFormat.None with { Tabs = [new TabStop(Math.Round(middle * _scale, 1), TabAlignment.Center), new TabStop(Math.Round((text.Edge - text.Left) * _scale, 1), TabAlignment.Right)] },
+        };
+    }
+
+    /// <summary>El nivel de un elemento según su sangría; <c>null</c> si su número no sigue a ninguno: entonces es texto.</summary>
+    private ListItem? ItemOf(Marker marker, TextPiece text)
+    {
+        var left = text.Rows[0].Left;
+        var level = _list == 0 ? 0 : _levels.FindIndex(l => Math.Abs(l.Left - left) < text.Size * 0.6);
+
+        // En otra columna o página la misma sangría queda en otro sitio.
+        if (level < 0 && text.Gap < 0)
+        {
+            level = Enumerable.Range(0, _levels.Count).Where(l => Look(l) is var look && look.Format == marker.Format && look.Text == TextOf(marker, l)).DefaultIfEmpty(-1).First();
+        }
+
+        if (level < 0)
+        {
+            level = left > _levels[^1].Left ? _levels.Count : _levels.FindLastIndex(l => l.Left <= left + 1);
+        }
+
+        level = Math.Clamp(level, 0, 8);
+        var isKnown = _list != 0 && level < _levels.Count;
+        var changes = isKnown && (Look(level).Format != marker.Format || (marker.Number > 0 && Look(level).Text != TextOf(marker, level)));
+        if (marker.Number > 0 && marker.Number != (isKnown && !changes ? _levels[level].Last + 1 : 1))
+        {
+            return null;
+        }
+
+        if (_list == 0 || (changes && level == 0))
+        {
+            _levels.Clear();
+            level = 0;
+            _list = _lists.Count + 1;
+            _lists[_list] = ListDefinition.Default(numbered: false, _list);
+            isKnown = false;
+        }
+
+        if (!isKnown || changes)
+        {
+            var definition = _lists[_list];
+            var own = marker.Number > 0 ? new ListLevel(marker.Format, TextOf(marker, level)) : definition.Level(level)!;
+            var step = 22 * Math.Min(_scale * _size / 11, 1.2);
+            var words = text.Rows[0].Words;
+            own = _kind == DocumentKind.Article && text.Column == 0
+                ? own with { LeftIndent = Tenths(words[1].Left - text.Left), FirstLineIndent = Tenths(words[0].Left - words[1].Left) }
+                : own with { LeftIndent = step * (level + 1), FirstLineIndent = -step * 0.7 };
+            _lists[_list] = definition with { Levels = definition.Levels.SetItem(level, own) };
+        }
+
+        _levels.RemoveRange(Math.Min(level, _levels.Count), Math.Max(0, _levels.Count - level));
+        _levels.Add((left, marker.Number));
+        return new ListItem(_list, level);
+
+        ListLevel Look(int at) => _lists[_list].Level(at)!;
+        static string TextOf(Marker marker, int level) => marker.Pattern.Replace("#", "%" + (char)('1' + level), StringComparison.Ordinal);
+    }
+
+    /// <summary>El aire a los lados del texto de una celda de Word, entre los dos.</summary>
+    private const double CellAir = 10.8;
+
+    /// <param name="goesOn">Es la continuación de la de otra página, y su primera fila no es un encabezado.</param>
+    private Table TableOf(TablePiece table, bool goesOn = false)
+    {
+        // Con rayas, las columnas llegan de borde a borde; sin ellas, el hueco entre dos se reparte.
+        var isRuled = table.Lines.Count > 0;
+        var isHeaded = !goesOn && isRuled && table.Rows.Count > 2 && table.Lines[1] is not null;
+        var edges = new List<double> { table.Columns[0].Left - (isRuled ? 0 : 6) };
+        edges.AddRange(table.Columns.Zip(table.Columns.Skip(1), (a, b) => (a.Right + b.Left) / 2));
+        edges.Add(table.Columns[^1].Right + (isRuled ? 0 : 6));
+
+        // Cada columna mide lo que en el original: el aire de sus celdas y dónde empieza su texto lo dicen.
+        var isExact = _kind == DocumentKind.Article;
+        var isSameFont = IsTeX(_font);
+        var air = CellAir / 2;
+        if (isExact)
+        {
+            // Entre rayas verticales, el de la celda más llena: el texto de la primera columna puede ir centrado.
+            var gaps = table.Sides.Count == 0 ? table.Rows.SelectMany(r => r[0]).Select(r => r.Left - edges[0])
+                : table.Rows.SelectMany(r => r.SelectMany((cell, c) => cell.Select(row => Math.Min(row.Left - edges[c], edges[c + 1] - row.Right)))).Where(g => g > 0);
+            air = isRuled ? Math.Clamp(gaps.DefaultIfEmpty(air).Min(), 0, table.Sides.Count == 0 ? 12 : CellAir / 2) : air;
+            air = Math.Round(air, 1);
+            Place(edges, air);
+        }
+
+        if (isRuled && !(isExact && isSameFont))
+        {
+            Widen(table, edges, isExact ? air * 2 : 13);
+        }
+
+        var fit = Math.Min(1, (_textWidth + 12) / ((edges[^1] - edges[0]) * _scale)) * _scale;
+        var spare = isRuled ? 0 : Math.Min(4, Math.Max(0, _textWidth - ((edges[^1] - edges[0]) * fit)) / (edges.Count - 1));
+
+        // Centrada en la página, salvo que esté claramente a la izquierda. En dos columnas no se sabe, y va centrada.
+        var (before, after) = (edges[0] - (_page.Margins.Left.Points / _scale), ((_page.Width - _page.Margins.Right).Points / _scale) - edges[^1]);
+        var isCentered = table.Column > 0 || (isExact ? Math.Abs(after - before) < 2 : before > 40 || after - before < 40);
+
+        // Las mismas rayas en todas las celdas son las de la tabla; si no, cada celda lleva las suyas.
+        var isGrid = isRuled && table.Lines.All(l => l is not null) && table.Lines.Select(l => (l!.Value.Width, l.Value.Color)).Distinct().Count() == 1
+            && edges.TrueForAll(e => table.Sides.Any(s => IsAt(s, e)));
+        var line = isGrid ? BorderOf(table.Lines[0]) : null;
+        var tops = table.Rows.Select((row, i) => isRuled && table.Lines[i] is { } rule ? rule.Box.Top : row.Where(c => c.Count > 0).Min(c => Measure(c).Top)).ToList();
+        var isShort = isRuled && table.Box.Height < (_page.Height.Points * 0.3); // No se parte entre dos páginas.
+        var rows = new List<TableRow>();
+        for (var r = 0; r < table.Rows.Count; r++)
+        {
+            var baseline = table.Rows[r].SelectMany(c => c).Min(c => c.Baseline);
+            var rule = isRuled ? table.Lines[r] : null;
+            var cells = new List<TableCell>();
+            for (var c = 0; c < table.Columns.Count; c++)
+            {
+                var (cell, left, right) = (table.Rows[r][c], edges[c], edges[c + 1]);
+                var fill = table.Fills.LastOrDefault(f => f.Box.Width > (right - left) * 0.9 && f.Box.Contains((left + right) / 2, baseline - (_size * 0.3))).Color;
+                var measured = cell.Count > 0 ? Measure(cell) : default;
+                var above = rule is { } over && cell.Count > 0 ? measured.Top - over.Box.Bottom : 0;
+                var words = Inlines(cell, back: fill);
+
+                // El texto que en el original entra en el aire de su celda, aquí también.
+                var beyond = isExact && isSameFont && cell.Count > 0 && AlignmentOf(c) is null or ParagraphAlignment.Left ? cell.Max(l => l.Right) - (right - air) : 0;
+                var text = new Paragraph(null, words.Inlines)
+                {
+                    Alignment = r == 0 && isHeaded ? HeadingOf(c) : AlignmentOf(c),
+                    Breaks = _kind == DocumentKind.Article && cell.Count > 0 ? new LineBreaks(((right - left) * fit) + spare - (air * 2), r == table.Rows.Count - 1 ? WithRoom(words.Ends) : words.Ends) : null,
+                    Format = ParagraphFormat.None with
+                    {
+                        SpaceBefore = above > 0.1 ? Tenths(Math.Min(above, 20)) : null,
+                        SpaceAfter = isRuled && r == table.Rows.Count - 1 && cell.Count > 0 ? Tenths(Math.Clamp(table.Box.Bottom - measured.Bottom, 0, 12)) : 0,
+                        KeepWithNext = (r == 0 && isHeaded) || (isShort && r < table.Rows.Count - 1) ? true : null,
+                        LineSpacing = measured.Spacing,
+                        RightIndent = beyond is > 0.1 and < 12 ? -Tenths(beyond + 0.2) : null,
+                    },
+                };
+                var own = isGrid ? default : new BorderSet(BorderOf(rule), isRuled && r == table.Rows.Count - 1 ? BorderOf(table.Lines[^1]) : null, SideOf(left), SideOf(right));
+                cells.Add(new TableCell([text], Borders: own) { Shading = fill });
+            }
+
+            // De una celda de varios renglones solo se cuenta uno: con otra letra puede necesitar menos. Las rayas miden aparte.
+            var next = r + 1 < tops.Count ? tops[r + 1] : table.Box.Bottom;
+            next -= (rule?.Width ?? 0) + (isRuled && r == tops.Count - 1 ? table.Lines[^1]!.Value.Width : 0);
+            next -= isExact ? 0 : table.Rows[r].Max(c => c.Count < 2 ? 0 : c[^1].Baseline - c[0].Baseline);
+            rows.Add(new TableRow([.. cells])
+            {
+                MinHeight = Length.FromPoints(Tenths(Math.Clamp(next - tops[r], 0, 300))),
+                RepeatHeader = r == 0 && isHeaded,
+            });
+
+            Border? SideOf(double x)
+            {
+                var side = table.Sides.FirstOrDefault(s => IsAt(s, x) && s.Box.Top < baseline && s.Box.Bottom > baseline - 4);
+                return side.Color is null ? null : BorderOf(side);
+            }
+        }
+
+        return new Table(null, [.. edges.Zip(edges.Skip(1), (a, b) => Length.FromPoints(((b - a) * fit) + spare))], new BorderSet(line, line, line, line, line, line), [.. rows])
+        {
+            FitsText = true,
+            Alignment = isCentered ? ParagraphAlignment.Center : ParagraphAlignment.Left,
+            Indent = isCentered ? default : Length.FromPoints(Math.Max(isExact ? -air - 1 : 0, before) * _scale),
+            Margins = isExact ? new CellMargins(Left: Length.FromPoints(air), Right: Length.FromPoints(air)) : default,
+        };
+
+        // La raya que hay entre dos columnas no se ve: va a la izquierda del texto de la segunda o, si este va a la derecha, a la
+        // derecha del de la primera.
+        void Place(List<double> edges, double air)
+        {
+            for (var c = 1; c < table.Columns.Count; c++)
+            {
+                if (table.Sides.Any(s => IsAt(s, edges[c])))
+                {
+                    continue;
+                }
+
+                var (own, before) = (AlignmentOf(c), AlignmentOf(c - 1));
+                var left = table.Rows.SelectMany(r => r[c]).Select(r => r.Left).DefaultIfEmpty(edges[c]).Min() - air;
+                var right = table.Rows.SelectMany(r => r[c - 1]).Select(r => r.Right).DefaultIfEmpty(edges[c]).Max() + air;
+                edges[c] = own is null or ParagraphAlignment.Left ? left : before == ParagraphAlignment.Right ? right : edges[c];
+            }
+        }
+
+        static bool IsAt(Rule side, double x) => Math.Abs(((side.Box.Left + side.Box.Right) / 2) - x) < 4;
+        static Border? BorderOf(Rule? rule) => rule is { } drawn ? new Border(BorderStyle.Solid, drawn.Width, drawn.Color == "000000" ? null : drawn.Color) : null;
+
+        // El texto que casi toca el borde de su columna no cabría con el aire de una celda: se le hace sitio con el de las
+        // columnas de varios renglones.
+        static void Widen(TablePiece table, List<double> edges, double air)
+        {
+            edges[0] = Math.Min(edges[0], table.Rows.SelectMany(r => r[0]).Select(r => r.Left - (air / 2)).DefaultIfEmpty(edges[0]).Min());
+            edges[^1] = Math.Max(edges[^1], table.Rows.SelectMany(r => r[^1]).Select(r => r.Right + (air / 2)).DefaultIfEmpty(edges[^1]).Max());
+            var widths = edges.Zip(edges.Skip(1), (a, b) => b - a).ToList();
+            var needs = widths.Select((w, c) => table.Rows.All(r => r[c].Count < 2) ? table.Rows.SelectMany(r => r[c]).Select(r => ((r.Right - r.Left) * 1.06) + air).DefaultIfEmpty(0).Max() - w : 0).ToList();
+            var lack = needs.Where(n => n > 0).Sum();
+            var wide = widths.Where((w, c) => table.Rows.Any(r => r[c].Count > 1)).Sum();
+            if (lack <= 0 || lack > wide * 0.25)
+            {
+                return;
+            }
+
+            for (var c = 0; c < widths.Count; c++)
+            {
+                edges[c + 1] = edges[c] + widths[c] + Math.Max(0, needs[c]) - (table.Rows.Any(r => r[c].Count > 1) ? lack * widths[c] / wide : 0);
+            }
+        }
+
+        bool IsMiddle(Row row, int column) => row.Left - edges[column] > air + 3 && Math.Abs(row.Left - edges[column] - (edges[column + 1] - row.Right)) < 3;
+
+        // Un rótulo va como su columna, salvo que esté en medio y ella no.
+        ParagraphAlignment? HeadingOf(int column) => table.Rows[0][column] is { Count: > 0 } cell && cell.TrueForAll(r => IsMiddle(r, column)) ? ParagraphAlignment.Center : AlignmentOf(column);
+
+        // Las celdas de una columna comparten el borde izquierdo, el derecho o el centro.
+        ParagraphAlignment? AlignmentOf(int column)
+        {
+            var cells = table.Rows.Skip(isHeaded ? 1 : 0).SelectMany(r => r[column]).ToList(); // El rótulo puede ir de otra manera.
+            double Spread(Func<Row, double> side) => cells.Count < 2 ? 0 : cells.Max(side) - cells.Min(side);
+            var (left, right, middle) = (Spread(r => r.Left), Spread(r => r.Right), Spread(r => (r.Left + r.Right) / 2));
+            var isFilled = _isJustified && table.Rows.Select(r => r[column]).Where(c => c.Count > 2).ToList() is { Count: > 0 } full && full.TrueForAll(c => c.SkipLast(1).Max(r => r.Right) - c.SkipLast(1).Min(r => r.Right) < 2);
+            if (isRuled && !isFilled && Math.Max(left, right) < 1 && cells.Count > 0 && IsMiddle(cells[0], column))
+            {
+                return ParagraphAlignment.Center; // Todas miden lo mismo: lo dice su sitio entre las rayas.
+            }
+
+            return left <= Math.Min(right, middle) + 1 || isFilled ? !_isJustified || isFilled ? null : ParagraphAlignment.Left : right <= middle + 1 ? ParagraphAlignment.Right : ParagraphAlignment.Center;
+        }
+    }
+
+    /// <summary>Una página que no se puede leer, como imagen a todo el ancho del texto.</summary>
+    private void AddPicture(int number, PageContent page)
+    {
+        if (_file.Extract(number) is not { } bytes)
+        {
+            return;
+        }
+
+        (_resources, var id) = _resources.Add(new Resource("application/pdf", bytes), "pdf");
+        var height = (_page.Height - _page.Margins.Top - _page.Margins.Bottom).Points * 0.93;
+        var fit = Math.Min(_textWidth / page.Width, height / page.Height);
+        var starts = _kind == DocumentKind.Article && _blocks.Count > 0 && (_sections.Count == 0 || _sections[^1].End < _blocks.Count - 1);
+        Close();
+        Put(new Paragraph(null, [new Image(id, Length.FromPoints(page.Width * fit), Length.FromPoints(page.Height * fit))])
+        {
+            Alignment = ParagraphAlignment.Center,
+            Format = starts ? ParagraphFormat.None with { PageBreakBefore = true } : ParagraphFormat.None,
+        });
+    }
+
+    // ---------------------------------------------------------------- Texto
+
+    /// <param name="plain">Sin el tamaño, la negrita ni el color, que ya da el estilo.</param>
+    /// <param name="back">El fondo del párrafo o de la celda: el de una letra que tenga otro es un resaltado.</param>
+    private Written Inlines(IEnumerable<Row> rows, bool plain = false, string? back = null)
+    {
+        var written = new Written([], []);
+        foreach (var row in rows)
+        {
+            var line = ImmutableArray.CreateBuilder<Inline>();
+            var text = new StringBuilder();
+            (RunFormat Format, string? Link, bool IsPlain) current = default;
+            Word? previous = null;
+            void Flush()
+            {
+                if (text.Length > 0)
+                {
+                    line.Add(new TextRun(text.ToString(), current.Format) { Wrapper = current.Link is { } link ? new Wrapper(Wrapper.Link) { Target = link, IsPlain = current.IsPlain } : null });
+                    text.Clear();
+                }
+            }
+
+            foreach (var word in row.Words)
+            {
+                var space = previous is not null;
+                foreach (var (at, letter) in word.Letters.Index())
+                {
+                    // TeX escribe el grado con el círculo pequeño de las matemáticas, subido.
+                    var glyph = letter.Glyph;
+                    if (glyph.Text is "◦" or "∘" && glyph.Size < row.Size * 0.85 && row.Baseline - glyph.Baseline > row.Size * 0.08)
+                    {
+                        var beside = at + 1 < word.Letters.Count ? word.Letters[at + 1].Glyph : at > 0 ? word.Letters[at - 1].Glyph : glyph with { Font = _font };
+                        glyph = glyph with { Text = "°", Size = row.Size, Baseline = row.Baseline, Font = beside.Font };
+                    }
+
+                    var next = (FormatOf(glyph, row, plain) with { Highlight = plain || letter.Back == back ? null : letter.Back }, letter.Link, letter.Link is not null && !letter.IsUnderlined);
+                    if (next != current)
+                    {
+                        // El espacio de una letra de ancho fijo es más ancho: va con la que sigue.
+                        if (space && text.Length > 0 && (!IsFixed(current.Format.Font) || IsFixed(next.Item1.Font)) && current.Format.Script == ScriptPosition.Normal && !current.Format.Underline)
+                        {
+                            text.Append(' ');
+                            space = false;
+                        }
+
+                        Flush();
+                        current = next;
+                    }
+
+                    text.Append(space ? " " : string.Empty).Append(glyph.Text);
+                    space = false;
+                }
+
+                previous = word;
+            }
+
+            Flush();
+            written = Append(written, line.ToImmutable());
+        }
+
+        return written;
+    }
+
+    private RunFormat FormatOf(PdfGlyph glyph, Row row, bool plain)
+    {
+        var offset = row.Baseline - glyph.Baseline;
+        var script = glyph.Size < row.Size * 0.85 && Math.Abs(offset) > row.Size * 0.08 ? offset > 0 ? ScriptPosition.Superscript : ScriptPosition.Subscript : ScriptPosition.Normal;
+
+        var family = Family(glyph.Font);
+        var isTeX = IsTeX(glyph.Font) && _kind == DocumentKind.Article;
+
+        // Los símbolos de una fórmula solo están en una letra de matemáticas.
+        var isSymbol = !plain && !char.IsLetterOrDigit(glyph.Text[0]) && glyph.Text[0] > 0x7F && ParagraphReader.MathFont.IsMatch(glyph.Font.Name);
+        return new RunFormat(
+            Bold: !plain && glyph.Font.Bold,
+            Italic: !plain && !isSymbol && (TeXFonts.Of(glyph.Font)?.Italic ?? glyph.Font.Italic),
+            Font: isSymbol ? "Cambria Math" : glyph.Font.Monospaced && !_font.Monospaced ? isTeX && script == ScriptPosition.Normal ? family : _monospaced : !plain && IsOther(glyph.Font) ? family : null,
+            Size: !plain && script == ScriptPosition.Normal && Math.Abs(glyph.Size - _size) > (isTeX ? _size * 0.015 : _kind == DocumentKind.Article ? 0.35 : _size * Tolerance) ? Points(glyph.Size, glyph.Font) : null,
+            Color: !plain && glyph.Color != _color ? glyph.Color : null,
+            Script: script);
+
+        // Otra clase de letra que la del texto, como la de palo seco de un pie, o la que TeX dibuja aparte para otro tamaño. Las de
+        // una fórmula y las de un índice no cuentan.
+        bool IsOther(PdfFont font) => IsTeX(_font) && TeXFonts.Of(font) is not null ? script == ScriptPosition.Normal && family != _family : font.Serif != _font.Serif && !font.Monospaced && font.Name.Length > 4 && !ParagraphReader.MathFont.IsMatch(font.Name);
+    }
+
+    private static bool IsFixed(string? family) => family is "Consolas" or "Courier New" || family?.StartsWith("LM Mono", StringComparison.Ordinal) == true;
+
+    /// <summary>Letras de Windows y de Office, que se quedan como están; el nombre en el PDF no lleva espacios.</summary>
+    private static readonly string[] Families =
+    [
+        "Aptos", "Arial", "Bahnschrift", "Book Antiqua", "Bookman Old Style", "Calibri", "Cambria", "Candara", "Century Gothic", "Century", "Comic Sans MS", "Consolas", "Constantia", "Corbel",
+        "Courier New", "Franklin Gothic Book", "Garamond", "Georgia", "Gill Sans MT", "Impact", "Lucida Console", "Palatino Linotype", "Rockwell", "Segoe UI", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana",
+    ];
+
+    /// <summary>El tipo de letra de Office que es o que más se parece al del PDF, que casi nunca lleva la suya completa.</summary>
+    private static string? Family(PdfFont font)
+    {
+        if (TeXFonts.Of(font) is { } modern)
+        {
+            return modern.Family;
+        }
+
+        var name = font.Name.Replace(" ", string.Empty, StringComparison.Ordinal);
+        if (Families.FirstOrDefault(f => name.StartsWith(f.Replace(" ", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase)) is { } family)
+        {
+            return family;
+        }
+
+        bool Has(params ReadOnlySpan<string> words)
+        {
+            foreach (var word in words)
+            {
+                if (name.Contains(word, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return Has("Charter", "Utopia") ? "Cambria"
+            : Has("Palatino", "Pagella", "Palladio") ? "Palatino Linotype"
+            : Has("Bookman", "Bonum") ? "Bookman Old Style"
+            : name.StartsWith("Carlito", StringComparison.OrdinalIgnoreCase) ? "Calibri"
+            : name.StartsWith("Caladea", StringComparison.OrdinalIgnoreCase) ? "Cambria"
+            : font.Monospaced ? "Courier New"
+            : font.Serif || TeXRoman.IsMatch(name) ? "Times New Roman" : "Arial";
+    }
+
+    [GeneratedRegex("^(CM(?!SS|TT)|LMR|SFR|SFB|KaTeX|NimbusRom)", RegexOptions.IgnoreCase)]
+    private static partial Regex TeXRoman { get; }
+}

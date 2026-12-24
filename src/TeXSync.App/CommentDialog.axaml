@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TeXSync.App.CommentDialog"
+        Title="Comentario" Width="440" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <StackPanel Margin="16" Spacing="6">
+    <TextBlock x:Name="Heading" FontWeight="SemiBold" />
+    <TextBox x:Name="Body" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96" MaxHeight="280" />
+    <ScrollViewer x:Name="RepliesView" IsVisible="False" MaxHeight="220">
+      <StackPanel x:Name="Replies" Spacing="8" Margin="0,6,0,0" />
+    </ScrollViewer>
+    <TextBox x:Name="ReplyBox" IsVisible="False" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" MaxHeight="160" PlaceholderText="Responder" Margin="0,6,0,0" />
+    <DockPanel Margin="0,12,0,0">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button x:Name="RemoveButton" Content="Eliminar" IsVisible="False" MinWidth="72" HorizontalContentAlignment="Center" />
+        <Button x:Name="ResolveButton" Content="Resolver" IsVisible="False" MinWidth="72" HorizontalContentAlignment="Center" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button x:Name="OkButton" Content="Aceptar" MinWidth="88" HorizontalContentAlignment="Center" />
+        <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      </StackPanel>
+    </DockPanel>
+  </StackPanel>
+</Window>

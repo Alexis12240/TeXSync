@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Herramienta de desarrollo: dibuja las páginas a PNG para compararlas con Word sin abrir la app. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TeXSync.Formats.Docx\TeXSync.Formats.Docx.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.Formats.Pptx\TeXSync.Formats.Pptx.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.Rendering\TeXSync.Rendering.csproj" />
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Avalonia.Skia" />
+  </ItemGroup>
+</Project>
