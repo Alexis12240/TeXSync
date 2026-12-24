@@ -50,12 +50,14 @@ public static partial class PdfImport
         bool InMargin(PageContent page, Row row) => row.Block is null && (row.Baseline > page.Height * 0.88 || (kind == DocumentKind.Article && row.Baseline < page.Height * 0.1));
         static string Shape(Row row) => Digits.Replace(row.Text, "#");
         bool IsRepeated<T>(IGrouping<T, T> group) => group.Count() >= (pages.Count > 11 ? 3 : 2);
-        var repeated = pages.SelectMany(p => p.Rows.Where(r => InMargin(p, r)).Select(Shape).Distinct()).GroupBy(t => t).Where(IsRepeated)
-            .Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+
+        // Siempre a la misma altura: los totales de unas tablas también se repiten en los márgenes, pero cada vez en un sitio.
+        var margins = pages.SelectMany((p, i) => p.Rows.Where(r => InMargin(p, r)).Select(r => (Page: i, Text: Shape(r), r.Baseline))).ToLookup(r => r.Text, StringComparer.Ordinal);
+        bool Repeats(Row row) => margins[Shape(row)].Where(r => Math.Abs(r.Baseline - row.Baseline) < 3).Select(r => r.Page).Distinct().Count() >= (pages.Count > 11 ? 3 : 2);
 
         // Un encabezado va por encima del texto: si a su altura casi todas las páginas tienen texto suyo, es el primer renglón de
         // las que lo repiten, como el rótulo de varios anexos.
-        var tops = pages.Select(p => p.Rows.Where(r => r.Block is null).MinBy(r => r.Baseline)).OfType<Row>().Select(r => (r.Baseline, IsRunning: Shape(r) is var text && (text == "#" || repeated.Contains(text)))).ToList();
+        var tops = pages.Select(p => p.Rows.Where(r => r.Block is null).MinBy(r => r.Baseline)).OfType<Row>().Select(r => (r.Baseline, IsRunning: Shape(r) == "#" || Repeats(r))).ToList();
         bool IsAboveText(Row row) => tops.Where(t => Math.Abs(t.Baseline - row.Baseline) < 3).ToList() is var level && level.Count(t => !t.IsRunning) <= level.Count(t => t.IsRunning);
 
         // Los logotipos y las rayas de un encabezado, siempre en el mismo sitio.
@@ -67,7 +69,7 @@ public static partial class PdfImport
             var (last, isBody) = (double.MinValue, true); // Dónde acaba el texto, y si aún no ha empezado el pie.
             page.Rows.RemoveAll(r =>
             {
-                var isRunning = (kind == DocumentKind.Article && Place(page, r) is { } place && logos.Contains(place)) || (InMargin(page, r) && Shape(r) is var text && (text == "#" || repeated.Contains(text)) && (r.Baseline > page.Height / 2 || IsAboveText(r)));
+                var isRunning = (kind == DocumentKind.Article && Place(page, r) is { } place && logos.Contains(place)) || (InMargin(page, r) && (Shape(r) == "#" || Repeats(r)) && (r.Baseline > page.Height / 2 || IsAboveText(r)));
 
                 // Pegado al texto de encima es su último renglón, como los de unas tablas que se repiten.
                 if (isRunning && isBody && r.Block is null && r.Baseline > page.Height / 2 && r.Top - last < r.Size * 0.6 && Shape(r) != "#")

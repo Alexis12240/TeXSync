@@ -3,8 +3,9 @@ using TeXSync.Pdfium;
 namespace TeXSync.Formats.Pdf;
 
 /// <summary>
-/// Encuentra las tablas con rayas: varias horizontales con los mismos extremos y, entre ellas, texto en columnas. Las
-/// que no tienen rayas las deduce <see cref="ParagraphReader"/> de los renglones.
+/// Encuentra las tablas con rayas: las que las tienen verticales, con <see cref="GridFinder"/>, y las que solo tienen varias
+/// horizontales con los mismos extremos y, entre ellas, texto en columnas. Las que no tienen rayas las deduce
+/// <see cref="ParagraphReader"/> de los renglones.
 /// </summary>
 internal static class TableFinder
 {
@@ -15,9 +16,9 @@ internal static class TableFinder
 
     public static List<(PdfBox Box, TablePiece Table)> Find(PdfPage page, IReadOnlyList<Rule> rules, IReadOnlyList<(PdfBox Box, string Color)> fills, IReadOnlyList<Word> words)
     {
-        var across = Join(rules.Where(r => r.Box.Height < Thin && r.Box.Width > 6));
-        var down = rules.Where(r => r.Box.Width < Thin && r.Box.Height > 5).ToList();
-        var found = new List<(PdfBox, TablePiece)>();
+        var found = GridFinder.Find(page, rules, fills, words);
+        var across = Join(rules.Where(r => r.IsAcross && r.Box.Width > 6)).FindAll(r => !found.Exists(g => g.Box.Touches(r.Box)));
+        var down = rules.Where(r => r.IsDown && r.Box.Height > 5).ToList();
         var sets = new List<List<Rule>>();
         foreach (var rule in across.Where(r => r.Box.Width > 60 && r.Box.Top > page.Height * 0.06 && r.Box.Top < page.Height * 0.95).OrderBy(r => r.Box.Top))
         {
@@ -114,39 +115,28 @@ internal static class TableFinder
         isText = false;
         var segments = rules.Zip(rules.Skip(1), (a, b) => (Rule: a, Rows: PageReader.Rows(Segment(words, a.Box, b.Box)))).Where(s => s.Rows.Count > 0).ToList();
         var edges = new List<double> { box.Left };
-        foreach (var x in down.Select(d => (d.Box.Left + d.Box.Right) / 2).Order())
+
+        // Sin rayas verticales, separa las columnas el blanco que las cruza de arriba abajo.
+        var rows = segments.SelectMany(s => s.Rows).ToList();
+        var covered = new List<(double Left, double Right)>();
+        foreach (var cell in rows.SelectMany(r => r.Cells(ColumnGap)).OrderBy(c => c[0].Left))
         {
-            if (x > edges[^1] + 4 && x < box.Right - 4)
+            if (covered.Count > 0 && cell[0].Left < covered[^1].Right + (cell[0].Main.Size * ColumnGap))
             {
-                edges.Add(x);
+                covered[^1] = (covered[^1].Left, Math.Max(covered[^1].Right, cell[^1].Right));
+            }
+            else
+            {
+                covered.Add((cell[0].Left, cell[^1].Right));
             }
         }
 
-        var isGrid = edges.Count > 1;
-        if (!isGrid)
+        covered = [.. covered.SelectMany(c => Split(c, rows))];
+        edges.AddRange(covered.Zip(covered.Skip(1), (a, b) => (a.Right + b.Left) / 2));
+        isText = covered.Count < 2;
+        if (rows.Count < 2 || rows.Count(r => r.Cells().Count > 1) < 2)
         {
-            // Sin rayas verticales, separa las columnas el blanco que las cruza de arriba abajo.
-            var rows = segments.SelectMany(s => s.Rows).ToList();
-            var covered = new List<(double Left, double Right)>();
-            foreach (var cell in rows.SelectMany(r => r.Cells(ColumnGap)).OrderBy(c => c[0].Left))
-            {
-                if (covered.Count > 0 && cell[0].Left < covered[^1].Right + (cell[0].Main.Size * ColumnGap))
-                {
-                    covered[^1] = (covered[^1].Left, Math.Max(covered[^1].Right, cell[^1].Right));
-                }
-                else
-                {
-                    covered.Add((cell[0].Left, cell[^1].Right));
-                }
-            }
-
-            covered = [.. covered.SelectMany(c => Split(c, rows))];
-            edges.AddRange(covered.Zip(covered.Skip(1), (a, b) => (a.Right + b.Left) / 2));
-            isText = covered.Count < 2;
-            if (rows.Count < 2 || rows.Count(r => r.Cells().Count > 1) < 2)
-            {
-                return null;
-            }
+            return null;
         }
 
         if (edges.Count < 2)
@@ -154,8 +144,7 @@ internal static class TableFinder
             return null;
         }
 
-        // Con una raya bajo cada fila, la fila es lo que hay entre dos; si no, cada renglón que empieza en la primera columna.
-        var perRule = isGrid && (segments.Count >= 3 || segments.TrueForAll(s => s.Rows.Count <= 3));
+        // Cada renglón que empieza en la primera columna es una fila.
         var pitch = RowSplitter.Pitch(segments.Select(s => s.Rows));
         var read = new List<IReadOnlyList<List<Row>>>();
         var lines = new List<Rule?>(); // La raya de encima de cada fila.
@@ -167,23 +156,13 @@ internal static class TableFinder
             foreach (var row in segment)
             {
                 var cells = edges.Select(_ => new List<Word>()).ToList();
-                foreach (var chunk in row.Cells())
+                foreach (var word in row.Words)
                 {
-                    var column = -1;
-                    foreach (var word in chunk)
-                    {
-                        var own = Math.Max(0, edges.FindLastIndex(e => e <= (word.Left + word.Right) / 2));
-
-                        // Una celda combinada no tiene raya donde acaba la columna: su texto queda junto en la primera.
-                        var isMerged = isGrid && column >= 0 && own > column
-                            && !down.Exists(d => Math.Abs(((d.Box.Left + d.Box.Right) / 2) - edges[own]) < 4 && d.Box.Top < row.Baseline && d.Box.Bottom > row.Baseline - row.Size);
-                        column = isMerged ? column : own;
-                        cells[column].Add(word);
-                    }
+                    cells[Math.Max(0, edges.FindLastIndex(e => e <= (word.Left + word.Right) / 2))].Add(word);
                 }
 
                 var parts = cells.ConvertAll(c => c.Count == 0 ? [] : new List<Row> { new(c) });
-                if (previous is not null && (perRule || isHeader || RowSplitter.Continues(read[^1], parts, [.. edges, box.Right], row.Baseline - previous.Baseline, pitch)))
+                if (previous is not null && (isHeader || RowSplitter.Continues(read[^1], parts, [.. edges, box.Right], row.Baseline - previous.Baseline, pitch)))
                 {
                     foreach (var (cell, more) in read[^1].Zip(parts))
                     {

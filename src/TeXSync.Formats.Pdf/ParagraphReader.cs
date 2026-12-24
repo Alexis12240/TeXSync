@@ -32,6 +32,35 @@ internal sealed record TablePiece(IReadOnlyList<(double Left, double Right)> Col
     /// <summary>La raya de encima de cada fila y, al final, la de debajo de la última; vacío en una tabla sin rayas.</summary>
     public IReadOnlyList<Rule?> Lines { get; init; } = [];
 
+    /// <summary>Todas las rayas horizontales, también las que solo pasan por algunas columnas.</summary>
+    public IReadOnlyList<Rule> Across { get; init; } = [];
+
+    /// <summary>Lo que ocupa cada celda, si se sabe por las rayas; vacío si cada una ocupa la suya.</summary>
+    public IReadOnlyList<IReadOnlyList<Span>> Spans { get; init; } = [];
+
+    /// <summary>Lo que ocupa una celda.</summary>
+    public Span SpanOf(int row, int column) => Spans.Count == 0 ? Span.One : Spans[row][column];
+
+    /// <summary>La celda que ocupa ese hueco: la suya o una combinada que empieza más arriba o más a la izquierda.</summary>
+    public (int Row, int Column) OwnerOf(int row, int column)
+    {
+        for (var r = row; r >= 0; r--)
+        {
+            for (var c = column; c >= 0; c--)
+            {
+                if (SpanOf(r, c) is var span && r + span.Rows > row && c + span.Columns > column)
+                {
+                    return (r, c);
+                }
+            }
+        }
+
+        throw new InvalidOperationException("La cuadrícula tiene un hueco sin celda.");
+    }
+
+    /// <summary>Los renglones de las celdas que son solo de esa columna: el texto de una más ancha no dice nada de ella.</summary>
+    public IEnumerable<List<Row>> CellsOf(int column, int from = 0) => Rows.Skip(from).Where((_, r) => SpanOf(r + from, column).Columns == 1).Select(r => r[column]);
+
     /// <summary>Las rayas verticales.</summary>
     public IReadOnlyList<Rule> Sides { get; init; } = [];
 

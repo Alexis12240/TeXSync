@@ -22,13 +22,15 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
    | Letra mayor que la normal, o renglón corto en negrita | Título; su nivel sale de su tamaño y, a igual tamaño, de su número (2.1) |
    | Viñeta, o números que siguen la cuenta | Lista, con el nivel de su sangría |
    | Rayas con texto en columnas, o renglones alineados | Tabla, con las rayas, los fondos y el encabezado repetido que tenga; si sigue en otra página, es una sola |
+   | Dos huecos vecinos de una tabla sin raya entre ellos | Una celda combinada, a lo ancho o a lo alto |
+   | Tabla que empieza página con las rayas verticales de la anterior | La misma tabla, sin repetir ninguna fila que el original no repita |
    | Entradas que acaban en un número de página tras unos puntos | Tabla de contenido, que se puede actualizar |
    | Blanco entre bloques | Espacio antes o después: el más corriente va al estilo y lo demás, al párrafo |
    | Página que empieza habiendo sitio en la anterior | Salto de página |
    | Páginas verticales y apaisadas | Secciones |
    | Fotos y dibujos, también las gráficas con rótulos girados | Figura: el JPEG tal cual o ese trozo de página como PDF, sin perder nitidez |
    | Fórmula en su propio renglón | Ecuación, si se reconocen todas sus letras y rayas; si no, figura |
-   | Texto, raya o logotipo que se repite en el margen, número de página | Encabezado y pie, con el número como campo; no salen en la portada si no los tenía |
+   | Texto, raya o logotipo que se repite en el margen a la misma altura, número de página | Encabezado y pie, con el número como campo; no salen en la portada si no los tenía |
    | Palabras más corrientes | Idioma del texto (español o inglés), para el corrector |
    | Página escaneada o sin texto legible | Una figura de la página entera |
 
@@ -45,7 +47,7 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
 
 - Las matrices y las fórmulas de varios renglones quedan como figura; las que van dentro de un párrafo, como texto.
 - No hay reconocimiento de texto (OCR) en páginas escaneadas.
-- Las celdas combinadas quedan en su primera celda.
+- En una tabla sin rayas verticales no se sabe qué celdas están combinadas: cada texto queda en la columna en la que cae.
 - Las notas al pie quedan como párrafos al final de su página.
 - Un PDF de LaTeX con Computer Modern o Latin Modern conserva su letra, y los renglones se cortan donde en el original mientras no se editen. Con otras, la letra es la de Office que más se parece y los cortes pueden cambiar.
 - Hay un encabezado y un pie por sección. Si cambian con cada capítulo, queda el más repetido.

@@ -171,6 +171,39 @@ public sealed class PdfLookTests
         Assert.Equal(Lines(original)[^1].Page, Lines(result)[^1].Page);
     }
 
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(1.5)] // PDFium da para esta raya una caja de 3 pt.
+    public async Task Merged_cells_come_back_merged(double thickness)
+    {
+        TableCell Cell(string text, int span = 1, VerticalMerge merge = VerticalMerge.None) => new([Text(text)], span, merge);
+        var line = new Border(BorderStyle.Solid, thickness);
+        var table = new Table(null, [.. Enumerable.Repeat(Length.FromPoints(90), 4)], new BorderSet(line, line, line, line, line, line),
+        [
+            new([Cell("Obra", merge: VerticalMerge.Restart), Cell("Importe de la obra", 2), Cell("Nota", merge: VerticalMerge.Restart)]),
+            new([Cell(string.Empty, merge: VerticalMerge.Continue), Cell("Mano"), Cell("Total"), Cell(string.Empty, merge: VerticalMerge.Continue)]),
+            new([Cell("Muro"), Cell("12"), Cell("34"), Cell("Hecho")]),
+            new([Cell("Suma de todas las obras", 3), Cell("46")]),
+        ]);
+        var read = Assert.Single(PdfImport.Load(await Export(TeX(Text(Filler), table, Text(Filler)))).Blocks.OfType<Table>());
+
+        static IEnumerable<(string, int, VerticalMerge)> Shape(Table table) => table.Rows.SelectMany(r => r.Cells).Select(c => (c.PlainText, c.GridSpan, c.Merge));
+        Assert.Equal(Shape(table), Shape(read));
+    }
+
+    [Fact]
+    public async Task A_table_that_goes_on_in_the_next_page_does_not_repeat_its_rows()
+    {
+        var line = new Border(BorderStyle.Solid, 0.5);
+        var table = new Table(null, [Length.FromPoints(200), Length.FromPoints(200)], new BorderSet(line, line, line, line, line, line),
+            [.. Enumerable.Range(100, 90).Select(i => new TableRow([new([Text($"Partida {i}")]), new([Text($"Importe {i}")])]))]);
+        var original = await Export(TeX(table));
+        var read = PdfImport.Load(original);
+
+        Assert.Equal(table.Rows.Select(r => r.PlainText), Assert.Single(read.Blocks.OfType<Table>()).Rows.Select(r => r.PlainText));
+        Assert.Equal(Lines(original).Select(l => l.Text), Lines(await Export(read)).Select(l => l.Text));
+    }
+
     [Fact]
     public async Task An_empty_page_is_not_an_error()
     {

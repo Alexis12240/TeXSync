@@ -11,6 +11,12 @@ internal readonly record struct Letter(PdfGlyph Glyph, string? Link, string? Bac
 /// <param name="Thickness">El grosor de una línea; 0 en un rectángulo relleno, que es tan grueso como alto.</param>
 internal readonly record struct Rule(PdfBox Box, string Color, double Thickness)
 {
+    /// <summary>¿Es una raya de lado a lado? PDFium añade a la caja de un trazo el doble de lo que pinta.</summary>
+    public bool IsAcross => Box.Height - Thickness < TableFinder.Thin && Box.Width > Box.Height;
+
+    /// <summary>¿Es una raya de arriba abajo?</summary>
+    public bool IsDown => Box.Width - Thickness < TableFinder.Thin && Box.Height > Box.Width;
+
     /// <summary>El grosor como lo guarda Word, en octavos de punto.</summary>
     public double Width => Math.Round(Math.Clamp(Thickness > 0 ? Thickness : Math.Min(Box.Width, Box.Height), 0.25, 3) * 8) / 8;
 }
