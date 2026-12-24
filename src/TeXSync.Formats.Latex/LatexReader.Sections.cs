@@ -70,7 +70,10 @@ internal sealed partial class LatexReader
     private double? _stretch;
 
     /// <summary>Ancho de una línea: el de la columna, si las hay.</summary>
-    private double LineWidth => _columns is { } columns ? Math.Max(36, (_textWidth - (columns.Spacing.Points * (columns.Count - 1))) / columns.Count) : _textWidth;
+    private double LineWidth => _box ?? (_columns is { } columns ? Math.Max(36, (_textWidth - (columns.Spacing.Points * (columns.Count - 1))) / columns.Count) : _textWidth);
+
+    /// <summary>Ancho de la caja que se está leyendo.</summary>
+    private double? _box;
 
     private TextColumns TwoColumns => new(2, Length.FromPoints(_columnSep), _columnRule > 0);
 

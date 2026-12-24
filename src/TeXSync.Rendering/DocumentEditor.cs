@@ -1632,6 +1632,12 @@ internal sealed partial class DocumentEditor
     }
 
     /// <summary>
+    /// Cambia el documento por <paramref name="document"/>, el mismo con algo que ya se puede ver (un dibujo hecho). No es un
+    /// cambio de quien escribe: no entra en el historial.
+    /// </summary>
+    public void Refresh(Document document) => Apply(new State(document, null, _story is null && _note is null ? Caret : null, null, null));
+
+    /// <summary>
     /// Fija un documento nuevo y apila el anterior en el historial. Las pulsaciones seguidas del mismo tipo
     /// (escribir, borrar) se agrupan en un solo paso, como en Word.
     /// </summary>

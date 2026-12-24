@@ -357,6 +357,12 @@ internal sealed partial class LatexWriter
                 }
             }
 
+            if (_isBeamer && Source is null && !inTable && block.Column != _openColumn)
+            {
+                Close(0);
+                available = EnterColumn(tex, block.Column);
+            }
+
             var spaced = ImitatesWord && !inTable;
             if (spaced && SkipEmpty(blocks, at))
             {
@@ -1131,6 +1137,11 @@ internal sealed partial class LatexWriter
 
     private string Picture(string resourceId, Length width, Length height, ImageCrop? crop, double available)
     {
+        if (crop is null && DrawingOf(resourceId) is { } drawing)
+        {
+            return DrawingCode(drawing, width.Points, height.Points);
+        }
+
         var path = FigurePath(resourceId);
         if (path is null)
         {

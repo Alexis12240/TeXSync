@@ -114,6 +114,7 @@ public sealed partial class MainWindow : Window
         BuildHeaderFooterControls();
         BuildContextMenu();
         BuildFileControls();
+        BuildDrawings();
 
         // Copiar y pegar con formato hacia y desde otros programas: el HTML del portapapeles.
         Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows(), Pictures.ToPng);
@@ -584,6 +585,7 @@ public sealed partial class MainWindow : Window
         SyncFiles();
         SyncRibbon();
         FocusText();
+        ScheduleDrawings();
         if (template is not null || DocumentFile.HasMacros(document))
         {
             Status.Text = (template is null ? string.Empty : $"Documento nuevo a partir de {template}, que no cambia. ")

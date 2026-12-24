@@ -14,6 +14,12 @@ internal sealed partial class LatexWriter
     /// <summary>Dónde empieza el contenido de la diapositiva abierta y si lleva título.</summary>
     private (int Start, bool Titled) _slide;
 
+    /// <summary>La diapositiva abierta lleva un dibujo que beamer tiene que leer tal cual.</summary>
+    private bool _fragileSlide;
+
+    /// <summary>Dónde van las opciones de la diapositiva abierta.</summary>
+    private int _slideOptions;
+
     private bool _hasTitlePage;
 
     private string BeamerClass(double size)
@@ -43,6 +49,8 @@ internal sealed partial class LatexWriter
         _inSlide = true;
         tex.Append("\\begin{frame}");
         _slide = (tex.Length, false);
+        _fragileSlide = false;
+        _slideOptions = tex.Length;
         if (first is Paragraph { StyleId: Slides.TitleStyle } title && Inlines(title.Inlines, _styles.Resolve(title), heading: true, _textWidth).Trim() is { Length: > 0 } text)
         {
             tex.Append('{').Append(text).Append('}');
@@ -50,6 +58,36 @@ internal sealed partial class LatexWriter
         }
 
         tex.Append('\n');
+    }
+
+    /// <summary>La columna de la diapositiva que se está escribiendo.</summary>
+    private SlideColumn? _openColumn;
+
+    /// <summary>Pasa a la columna de un bloque, o fuera de todas; devuelve el ancho que tiene.</summary>
+    private double EnterColumn(StringBuilder tex, SlideColumn? column)
+    {
+        if (column?.Group != _openColumn?.Group)
+        {
+            CloseColumns(tex);
+        }
+
+        if (column is not null)
+        {
+            tex.Append(_openColumn is null ? "\n\\begin{columns}[T]\n" : "\n\\end{column}\n")
+                .Append("\\begin{column}{").Append(Number(column.Width)).Append("\\textwidth}\n");
+        }
+
+        _openColumn = column;
+        return _textWidth * (column?.Width ?? 1);
+    }
+
+    private void CloseColumns(StringBuilder tex)
+    {
+        if (_openColumn is not null)
+        {
+            tex.Append("\n\\end{column}\n\\end{columns}\n\n");
+            _openColumn = null;
+        }
     }
 
     private void CloseSlide(StringBuilder tex)
@@ -66,6 +104,12 @@ internal sealed partial class LatexWriter
             if (first < tex.Length && (tex[first] == '{' || (!_slide.Titled && tex[first] is '[' or '<')))
             {
                 tex.Insert(_slide.Start, _slide.Titled ? "{}" : "{}{}");
+            }
+
+            CloseColumns(tex);
+            if (_fragileSlide)
+            {
+                tex.Insert(_slideOptions, "[fragile]");
             }
 
             var end = tex.Length;

@@ -47,6 +47,14 @@ internal sealed partial class LatexReader
 
         public ParagraphFormat Indent { get; set; } = ParagraphFormat.None;
 
+        /// <summary>Ancho de la caja en la que está (<c>minipage</c>, <c>subfigure</c>, <c>column</c>), en puntos; <c>null</c> = el del texto.</summary>
+        public double? Box { get; set; }
+
+        /// <summary>Las columnas de un <c>columns</c> de Beamer y la que se está leyendo.</summary>
+        public ImmutableArray<SlideColumn> Columns { get; init; } = [];
+
+        public SlideColumn? Column { get; set; }
+
         /// <summary>Lo último numerado al abrirlo, que vuelve a serlo al cerrarlo.</summary>
         public SourceBlock? Numbered { get; init; }
 
@@ -208,6 +216,7 @@ internal sealed partial class LatexReader
                 _pendingCommands.Clear();
             }
 
+            node = frames.Peek().Column is { } column && !generated ? node with { Column = column } : node;
             var block = new SourceBlock
             {
                 Story = story,
@@ -323,6 +332,7 @@ internal sealed partial class LatexReader
             if (text.Inlines.Count > 0)
             {
                 var paragraph = new Paragraph(null, [.. text.Inlines.Select(i => (Inline)i.Node)]);
+                noIndent |= IsBlockDrawing(at);
                 Add(Style(paragraph, frame, text.Alignment), at, text.End, frame.Scope, frame.Format, text.Inlines);
             }
 
@@ -348,6 +358,7 @@ internal sealed partial class LatexReader
             }
 
             var frame = frames.Peek();
+            _box = frame.Box;
             if (c == '}')
             {
                 if (frame.Name == "{")
@@ -369,6 +380,8 @@ internal sealed partial class LatexReader
                     Alignment = frame.Alignment,
                     Indent = frame.Indent,
                     Stretch = frame.Stretch,
+                    Box = frame.Box,
+                    Column = frame.Column,
                 });
                 at++;
                 continue;
@@ -377,6 +390,12 @@ internal sealed partial class LatexReader
             if (c == '\\')
             {
                 var name = LatexLexer.Command(_s, at, end, out var next);
+                if (Drawing(name, at, end) is not null)
+                {
+                    Read(label: false); // Un dibujo es parte de un párrafo, como una imagen.
+                    continue;
+                }
+
                 if (inBody && PageOrder(name, ref next, end, frame))
                 {
                     pageBreak |= _break is not null;
@@ -781,6 +800,11 @@ internal sealed partial class LatexReader
                     continue;
                 }
 
+                if (name == "column" && NextColumn(frame) is { } column)
+                {
+                    frame.Box = column.Width * _textWidth; // \column{0.5\textwidth}, sin entorno.
+                }
+
                 if (IsInvisible(name, out signature) || IsDefinition(name))
                 {
                     if (signature is null)
@@ -947,6 +971,9 @@ internal sealed partial class LatexReader
             Format = format,
             Alignment = own ?? outer.Alignment,
             Indent = indent,
+            Box = BoxWidth(name, at) ?? outer.Box,
+            Columns = name == "columns" ? SlideColumns(next) : outer.Columns,
+            Column = name == "column" ? NextColumn(outer) : outer.Column,
             Stretch = LatexCommands.Floats.Contains(name) ? _lineSpread : StretchOf(name, ref argument, next) ?? outer.Stretch,
             Numbered = _numbered,
         };
@@ -1011,6 +1038,9 @@ internal sealed partial class LatexReader
             Format = outer.Format,
             Alignment = outer.Alignment,
             Indent = ParagraphFormat.None with { LeftIndent = left },
+            Box = (outer.Box ?? _box) - left,
+            Columns = outer.Columns,
+            Column = outer.Column,
             Stretch = outer.Stretch,
             Numbered = _numbered,
         };

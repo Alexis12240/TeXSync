@@ -15,6 +15,7 @@ public sealed class App : Application
             Settings.Load();
             AppTheme.Follow(this);
             ProjectFile.CleanUp();
+            TexDrawings.Start();
             var window = new MainWindow();
             window.ShowHome();
             if (desktop.Args is [var path, ..])

@@ -221,7 +221,7 @@ public sealed class LatexReadTests
     [Fact]
     public void Unknown_and_broken_input_is_preserved()
     {
-        const string body = "\\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture}\n\n\\raro[x]{visto} sigue. } \\end{nada} $sin cerrar\n\n\\begin{itemize}\n\\item uno \\textbf{abierto\n\nOtro";
+        const string body = "\\begin{raro}\\algo (0,0) -- (1,1);\\end{raro}\n\n\\raro[x]{visto} sigue. } \\end{nada} $sin cerrar\n\n\\begin{itemize}\n\\item uno \\textbf{abierto\n\nOtro";
         var document = Body(body);
 
         Assert.IsType<PreservedBlock>(document.Blocks[0]);

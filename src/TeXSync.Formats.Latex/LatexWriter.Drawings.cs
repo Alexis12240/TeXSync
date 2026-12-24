@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using TeXSync.Model;
 
 namespace TeXSync.Formats.Latex;
@@ -321,4 +322,67 @@ internal sealed partial class LatexWriter
             _ => "-- " + At(s.X, s.Y),
         })), path.Filled, path.Stroked)).Where(p => p.Item1.Length > 0)];
     }
+
+    // ---------------------------------------------------------------- Dibujos hechos con código de LaTeX
+
+    /// <summary>El código del que sale una imagen: lo lleva ella, el dibujo del que es copia o, si viene de Word o PowerPoint, su PNG.</summary>
+    private LatexDrawing? DrawingOf(string resourceId) => _document.Resources.Find(resourceId) is { } resource
+        ? resource.Drawing ?? resource.Vector?.Drawing ?? (resource.ContentType == "image/png" ? LatexDrawing.Read(resource.Bytes.Span) : null) : null;
+
+    /// <summary>El código de un dibujo, con otro tamaño si en el documento lo tiene.</summary>
+    private string DrawingCode(LatexDrawing drawing, double width, double height)
+    {
+        foreach (var order in drawing.Preamble)
+        {
+            if (PackageOrder().Match(order) is { Success: true } package)
+            {
+                Use(package.Groups["name"].Value);
+                foreach (var option in package.Groups["options"].Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                {
+                    Use(package.Groups["name"].Value, option);
+                }
+            }
+            else
+            {
+                Define(order);
+            }
+        }
+
+        if (Source is null && drawing.Preamble.Any(o => o.EndsWith("{tikz}", StringComparison.Ordinal) || o.EndsWith("{pgfplots}", StringComparison.Ordinal)))
+        {
+            Define("\\usetikzlibrary{babel}"); // Con babel en español, «<» y «>» cambian dentro de un dibujo.
+        }
+
+        // Dentro de una diapositiva, beamer ya ha leído «&» y «#» cuando llegan al dibujo.
+        _fragileSlide |= drawing.Code.AsSpan().ContainsAny('&', '#');
+
+        // Un cambio de menos del 1 % es el redondeo de las unidades de Office.
+        if (Math.Abs(width - drawing.Width) <= Math.Max(1, drawing.Width * 0.01) && Math.Abs(height - drawing.Height) <= Math.Max(1, drawing.Height * 0.01))
+        {
+            return drawing.Code;
+        }
+
+        Use("graphicx");
+        var code = Resized().Match(drawing.Code) is { Success: true } resized ? resized.Groups["inside"].Value : drawing.Code;
+        if (code.StartsWith("\\[", StringComparison.Ordinal) || (code.StartsWith("\\begin{", StringComparison.Ordinal) && !LatexCommands.DrawingEnvironments.Contains(code["\\begin{".Length..Math.Max(code.IndexOf('}'), 7)])))
+        {
+            // Lo que va en su propio renglón necesita una caja con el ancho que tenía.
+            code = "\\begin{minipage}{" + Number(drawing.Width) + "bp}" + code + "\\end{minipage}";
+        }
+
+        if (code.Contains('&'))
+        {
+            Use("adjustbox"); // Como argumento, el «&» de una matriz de TikZ no compila.
+            return "\\begin{adjustbox}{width=" + Number(width) + "bp,height=" + Number(height) + "bp}" + code + "\\end{adjustbox}";
+        }
+
+        return "\\resizebox{" + Number(width) + "bp}{" + Number(height) + "bp}{" + code + "}";
+    }
+
+    [GeneratedRegex(@"^\\usepackage(?:\[(?<options>[^\]]*)\])?\{(?<name>[^{}]+)\}$")]
+    private static partial Regex PackageOrder();
+
+    /// <summary>Un dibujo que ya tenía otro tamaño: se le cambia, en vez de ponerle uno encima.</summary>
+    [GeneratedRegex(@"^\\resizebox\*?\{[^{}]*\}\{[^{}]*\}\s*\{(?<inside>.*)\}$|^\\begin\{adjustbox\}\{width=[^{}]*\}(?<inside>.*)\\end\{adjustbox\}$", RegexOptions.Singleline)]
+    private static partial Regex Resized();
 }

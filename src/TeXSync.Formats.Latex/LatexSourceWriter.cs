@@ -937,7 +937,7 @@ internal sealed partial class LatexSourceWriter
             case Equation equation when own.Formula is { } formula && equation.Display == ((Equation)own.Node).Display:
                 _writer.UseMath(equation.Latex);
                 return _s[own.Start..formula.Start.Value] + New(Formula(equation.Latex, own)) + _s[formula.End.Value..own.End];
-            case Image image when own.Node is Image { Floating: null } before && before.ResourceId == image.ResourceId && image.Floating is null && image.Crop == before.Crop:
+            case Image image when own.Node is Image { Floating: null } before && before.ResourceId == image.ResourceId && image.Floating is null && image.Crop == before.Crop && _source.Images.ContainsKey(image.ResourceId):
                 return Resize(_s[own.Start..own.End], image);
             default:
                 return New(_writer.InlineText(inline, target.Style, target.Heading, target.Available));

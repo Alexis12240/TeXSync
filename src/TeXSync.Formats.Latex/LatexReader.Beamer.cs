@@ -1,5 +1,7 @@
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using TeXSync.Model;
 
 namespace TeXSync.Formats.Latex;
@@ -39,6 +41,64 @@ internal sealed partial class LatexReader
         }
 
         return stop < end && _s[stop] == '>' ? stop + 1 : at;
+    }
+
+    private int _columnGroups;
+
+    /// <summary>Las columnas de un <c>columns</c>, repartidas a lo ancho como la clase: lo que sobra va entre ellas.</summary>
+    /// <param name="at">Tras <c>\begin{columns}</c>.</param>
+    private ImmutableArray<SlideColumn> SlideColumns(int at)
+    {
+        var (content, _) = EnvironmentEnd("columns", at, _s.Length);
+        if (content < 0)
+        {
+            return [];
+        }
+
+        var widths = ColumnStart().Matches(_s[at..content]).Select(m => (Measure(m.Groups["width"].Value) ?? (LineWidth / 2)) / LineWidth).ToList();
+        if (widths.Count == 0 || widths.Exists(w => w <= 0))
+        {
+            return [];
+        }
+
+        var spare = 1 - widths.Sum();
+        var gap = widths.Count > 1 ? spare / (widths.Count - 1) : 0;
+        if (gap < 0.02 && widths.Count > 1)
+        {
+            // No sobra nada: el texto de una se pegaría al de la siguiente.
+            var fit = (1 - (0.02 * (widths.Count - 1))) / widths.Sum();
+            (widths, gap) = ([.. widths.Select(w => w * fit)], 0.02);
+        }
+
+        var left = widths.Count > 1 ? 0 : Math.Max(spare / 2, 0);
+        var columns = ImmutableArray.CreateBuilder<SlideColumn>();
+        _columnGroups++;
+        foreach (var width in widths)
+        {
+            columns.Add(new SlideColumn(_columnGroups, columns.Count, left, width));
+            left += width + gap;
+        }
+
+        return columns.ToImmutable();
+    }
+
+    [GeneratedRegex(@"\\(?:begin\{column\}|column(?![a-zA-Z]))\s*(?:<[^>]*>)?\s*(?:\[[^\]]*\])?\s*\{(?<width>[^{}]*)\}")]
+    private static partial Regex ColumnStart();
+
+    /// <summary>La columna que empieza dentro de <paramref name="columns"/>.</summary>
+    private static SlideColumn? NextColumn(Frame columns)
+    {
+        var next = (columns.Column?.Index ?? -1) + 1;
+        columns.Column = next < columns.Columns.Length ? columns.Columns[next] : columns.Column;
+        return columns.Column;
+    }
+
+    /// <summary>Lo que mide la caja que abre un entorno; <c>null</c> si no es de los que tienen su ancho.</summary>
+    private double? BoxWidth(string environment, int at)
+    {
+        var next = at + "\\begin{}".Length + environment.Length;
+        var signature = environment switch { "minipage" => "ooom", "subfigure" or "subtable" or "column" => "om", _ => null };
+        return signature is not null && LatexLexer.Arguments(_s, ref next, _s.Length, signature)[^1] is { } width && Measure(_s[width]) is > 10 and var measured ? Math.Min(measured, LineWidth) : null;
     }
 
     /// <summary>El título y el subtítulo que siguen a <c>\\begin{frame}</c>; uno vacío se salta.</summary>

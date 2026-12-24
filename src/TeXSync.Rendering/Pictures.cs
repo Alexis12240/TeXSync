@@ -10,6 +10,13 @@ namespace TeXSync.Rendering;
 /// <summary>Las imágenes del documento como mapas de bits, sea cual sea su formato.</summary>
 public static class Pictures
 {
+    /// <summary>Cada página de un PDF, en un PDF suyo; vacío si no se puede abrir.</summary>
+    public static ImmutableArray<byte[]?> PagesOf(byte[] pdf)
+    {
+        using var file = PdfFile.Open(pdf, out _);
+        return file is null ? [] : [.. Enumerable.Range(1, file.PageCount).Select(page => file.Extract(page))];
+    }
+
     /// <summary>Lado mayor con que se dibuja un metarchivo o un SVG: nítido al ampliar e imprimir, sin gastar memoria de más.</summary>
     internal const int Side = 2000;
 
@@ -60,7 +67,8 @@ public static class Pictures
     /// demás imágenes, y un dibujo que no se sabe leer, quedan como están.
     /// </summary>
     internal static Resource WithPixels(Resource resource) =>
-        IsDrawing(resource) && ToPng(resource) is { } png ? new Resource("image/png", png).WithVector(resource) : resource;
+        IsDrawing(resource) && ToPng(resource) is { } png
+            ? new Resource("image/png", resource.Drawing?.Embed(png) ?? png) { Drawing = resource.Drawing }.WithVector(resource) : resource;
 
     private static bool IsDrawing(Resource resource) => resource.ContentType is "image/svg+xml" or "application/pdf" or "application/postscript";
 

@@ -105,7 +105,16 @@ public abstract record Block : Node
     /// Los bloques seguidos con la misma instrucción son el resultado de un solo campo. No forma parte de la huella.
     /// </summary>
     public string? Field { get; init; }
+
+    /// <summary>La columna de la diapositiva en la que está; <c>null</c> si ocupa todo el ancho. No forma parte de la huella.</summary>
+    public SlideColumn? Column { get; init; }
 }
+
+/// <summary>Una de varias columnas que van una al lado de otra en una diapositiva (<c>columns</c> de Beamer).</summary>
+/// <param name="Group">Las que van juntas llevan el mismo.</param>
+/// <param name="Left">Dónde empieza, en fracciones del ancho del texto.</param>
+/// <param name="Width">Su ancho, igual.</param>
+public sealed record SlideColumn(int Group, int Index, double Left, double Width);
 
 /// <summary>Alineación horizontal de un párrafo.</summary>
 public enum ParagraphAlignment
