@@ -308,12 +308,15 @@ internal sealed record TextLevel
         Indent = style.FirstLineIndent,
     };
 
+    /// <summary>La primera letra: de una viñeta con varias, PowerPoint solo pone esa.</summary>
+    private static string First(string text) => text.Length == 0 ? text : System.Globalization.StringInfo.GetNextTextElement(text);
+
     /// <summary>El nivel de una lista del modelo que corresponde a este nivel.</summary>
     public ListLevel ToListLevel(int level)
     {
         var bullet = Bullet ?? Bullet.None;
-        var symbol = bullet.Format == NumberFormat.Bullet ? SymbolFonts.Bullet(bullet.Text, BulletFont) : null;
-        return new ListLevel(bullet.Format, bullet.Format is NumberFormat.Bullet or NumberFormat.None ? symbol ?? bullet.Text : bullet.Text.Replace("%", $"%{level + 1}", StringComparison.Ordinal), bullet.Start)
+        var symbol = bullet.Format == NumberFormat.Bullet ? SymbolFonts.Bullet(First(bullet.Text), BulletFont) : null;
+        return new ListLevel(bullet.Format, bullet.Format is NumberFormat.Bullet or NumberFormat.None ? symbol ?? First(bullet.Text) : bullet.Text.Replace("%", $"%{level + 1}", StringComparison.Ordinal), bullet.Start)
         {
             LeftIndent = Left ?? 0,
             FirstLineIndent = Indent ?? 0,

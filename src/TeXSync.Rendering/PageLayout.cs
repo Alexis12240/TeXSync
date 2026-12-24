@@ -261,6 +261,7 @@ internal sealed partial class PageLayout
             }
 
             CountShapes(shape.Children);
+            CountShapes(shape.Diagram);
         }
     }
 
@@ -1704,7 +1705,7 @@ internal sealed partial class PageLayout
         if (!shape.Diagram.IsEmpty)
         {
             // Sus formas se dibujan dentro de un dibujo cerrado: su texto se ve, pero no es una historia que editar.
-            var parts = shape.Diagram.Select(p => (Primitive)Draw(p, new Rect(frame.X + Units.Dip(p.X), frame.Y + Units.Dip(p.Y), Units.Dip(p.Width), Units.Dip(p.Height)), inline));
+            var parts = Fitted(shape.Diagram, inline).Select(p => (Primitive)Draw(p, new Rect(frame.X + Units.Dip(p.X), frame.Y + Units.Dip(p.Y), Units.Dip(p.Width), Units.Dip(p.Height)), inline));
             items.Add(new PicturePrimitive([.. parts], frame));
         }
 

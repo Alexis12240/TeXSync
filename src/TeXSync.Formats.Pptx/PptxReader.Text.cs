@@ -50,7 +50,7 @@ internal sealed partial class PptxReader
     /// <summary>Unos niveles con el color y la fuente que da el estilo de una forma (<c>a:fontRef</c>).</summary>
     private static TextLevel[] Referenced(TextLevel[] levels, XElement shape, TextLook look)
     {
-        if (shape.Element(P + "style")?.Element(A + "fontRef") is not { } reference)
+        if (shape.Elements().FirstOrDefault(e => e.Name.LocalName == "style")?.Element(A + "fontRef") is not { } reference)
         {
             return levels;
         }

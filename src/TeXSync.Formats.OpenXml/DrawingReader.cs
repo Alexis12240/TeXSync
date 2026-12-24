@@ -347,6 +347,18 @@ internal sealed class DrawingReader(
         return $"{Part(element, "r"):X2}{Part(element, "g"):X2}{Part(element, "b"):X2}";
     }
 
+    /// <summary>El color a esa parte del camino entre dos, por tono, saturación y luz, como los que recorre un SmartArt.</summary>
+    public static string Between(string from, string to, double share)
+    {
+        var (a, b) = (Of(from), Of(to));
+        var (red, green, blue) = Rgb(a.H + ((b.H - a.H) * share), a.S + ((b.S - a.S) * share), a.L + ((b.L - a.L) * share));
+        return $"{Byte(red):X2}{Byte(green):X2}{Byte(blue):X2}";
+
+        static (double H, double S, double L) Of(string color) => Hsl(Part(color, 0), Part(color, 2), Part(color, 4));
+        static double Part(string color, int at) => int.Parse(color.AsSpan(at, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) / 255.0;
+        static int Byte(double v) => (int)Math.Round(Math.Clamp(v, 0, 1) * 255);
+    }
+
     private static (double H, double S, double L) Hsl(double r, double g, double b)
     {
         var max = Math.Max(r, Math.Max(g, b));

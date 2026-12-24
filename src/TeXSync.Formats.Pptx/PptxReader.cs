@@ -479,8 +479,8 @@ internal sealed partial class PptxReader
             case Charts.Uri when (string?)data!.Elements().FirstOrDefault()?.Attribute(R + "id") is { } id:
                 shape = shape with { Chart = context.Index.Chart(id) };
                 break;
-            case DiagramDrawing.Uri when (string?)data!.Elements().FirstOrDefault()?.Attribute(R + "dm") is { } id:
-                shape = shape with { Diagram = Diagram(id, context) };
+            case DiagramDrawing.Uri when data!.Elements().FirstOrDefault() is { } relations:
+                shape = shape with { Diagram = Diagram(relations, width, height, context) };
                 break;
             default:
                 if (data?.Descendants(P + "pic").FirstOrDefault() is { } picture)
@@ -492,16 +492,5 @@ internal sealed partial class PptxReader
         }
 
         return Remember(shape, frame, context);
-    }
-
-    private static ImmutableArray<Shape> Diagram(string id, Context context)
-    {
-        if (context.Index.DiagramParts(id) is not { } parts)
-        {
-            return [];
-        }
-
-        using var reader = XmlReader.Create(new MemoryStream(parts.Drawing), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-        return DiagramDrawing.Read(XElement.Load(reader), context.Look.Colors);
     }
 }

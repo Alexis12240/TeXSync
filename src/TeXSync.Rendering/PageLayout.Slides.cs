@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using TeXSync.Model;
+using TextRun = TeXSync.Model.TextRun;
 
 namespace TeXSync.Rendering;
 
@@ -42,6 +43,51 @@ internal sealed partial class PageLayout
         var skip = first && !_outerSpacing && chunks[0].IsGap ? 1 : 0;
         var drop = last && !_outerSpacing && chunks[^1].IsGap ? 1 : 0;
         return chunks.Skip(skip).Take(chunks.Count - skip - drop);
+    }
+
+    /// <summary>Las formas de un SmartArt compuesto, con su texto al tamaño que les toca (<see cref="Shape.Fit"/>).</summary>
+    private ImmutableArray<Shape> Fitted(ImmutableArray<Shape> shapes, int inline)
+    {
+        foreach (var group in shapes.Select(s => s.Fit?.Group).OfType<string>().Distinct().ToList())
+        {
+            // Tamaños enteros, como Office: el mayor con el que caben todas, buscado por mitades.
+            var members = shapes.Where(s => s.Fit?.Group == group).ToList();
+            var (fits, over) = (1, (int)members.Min(s => s.Fit!.Largest) + 1);
+            while (over - fits > 1)
+            {
+                var size = (fits + over) / 2;
+                (fits, over) = members.TrueForAll(s => FitsAt(s, size, inline)) ? (size, over) : (fits, size);
+            }
+
+            shapes = [.. shapes.Select(s => s.Fit?.Group == group ? AtSize(s, fits) with { Fit = null } : s)];
+        }
+
+        return shapes;
+    }
+
+    /// <summary>La forma con ese tamaño en el texto que no trae el suyo, y los márgenes que le tocan.</summary>
+    private static Shape AtSize(Shape shape, int size)
+    {
+        var margin = Length.FromPoints(shape.Fit!.Inset + (shape.Fit.Margin * shape.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<TextRun>().Select(r => r.Format.Size ?? size).DefaultIfEmpty(size).Max()));
+        return shape.RestyleText(f => f.Size is null ? f with { Size = size } : f) with { PaddingLeft = margin, PaddingTop = margin, PaddingRight = margin, PaddingBottom = margin };
+    }
+
+    /// <summary>¿Cabe el texto a ese tamaño, sin partir ninguna palabra?</summary>
+    private bool FitsAt(Shape shape, int size, int inline)
+    {
+        var sized = AtSize(shape, size);
+        var inset = shape.Geometry == ShapeGeometry.Ellipse ? 0.2929 : 0;
+        var margin = Units.Dip(sized.PaddingLeft) * 2;
+        var (width, height) = ((Units.Dip(shape.Width) * (1 - inset)) - margin, (Units.Dip(shape.Height) * (1 - inset)) - margin);
+        if (width <= 0 || height <= 0)
+        {
+            return false;
+        }
+
+        var words = sized.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines.OfType<TextRun>().SelectMany(r => r.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(w => (Block)(p with { Inlines = [r with { Text = w }] })))).ToImmutableArray();
+        var longest = Compose(words, 100_000, [inline, 0]).Items.OfType<TextPrimitive>().Select(t => t.Line.Width).DefaultIfEmpty(0).Max();
+        return longest <= width && Compose(sized.Blocks, width, [inline, 0]).Height <= height;
     }
 
     /// <summary>

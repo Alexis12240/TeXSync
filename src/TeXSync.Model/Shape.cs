@@ -249,6 +249,12 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
     /// </summary>
     public double TextScale { get; init; } = 1;
 
+    /// <summary>
+    /// En una forma de un <see cref="Diagram"/> cuyo dibujo no se guardó: su texto toma el mayor tamaño con el que cabe el de
+    /// todas las de su grupo, como en un SmartArt.
+    /// </summary>
+    public TextFit? Fit { get; init; }
+
     /// <summary>Lo que ese mismo ajuste quita al interlineado: 0,2 deja uno sencillo en 0,8.</summary>
     public double LineReduction { get; init; }
 
@@ -332,3 +338,10 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
         }
     }
 }
+
+/// <summary>Cómo se elige el tamaño del texto de un grupo de formas (<see cref="Shape.Fit"/>).</summary>
+/// <param name="Group">Las que llevan el mismo comparten tamaño.</param>
+/// <param name="Largest">El mayor que se prueba, en puntos.</param>
+/// <param name="Margin">Margen del texto a cada lado, por punto de tamaño.</param>
+/// <param name="Inset">Margen fijo que se añade a cada lado, en puntos: el que quitan unas esquinas redondeadas.</param>
+public sealed record TextFit(string Group, double Largest, double Margin, double Inset);
