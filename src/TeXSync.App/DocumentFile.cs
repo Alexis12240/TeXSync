@@ -26,9 +26,10 @@ internal static class DocumentFile
     private const string WordMacros = ".docm";
     private const string PowerPointMacros = ".pptm";
 
-    /// <summary>Extensiones de los formatos que se guardan.</summary>
+    /// <summary>Extensiones de los formatos que se guardan, sin la de los proyectos (<see cref="ProjectFile"/>).</summary>
     public static IReadOnlyList<string> Extensions { get; } = [Word, Latex, PowerPoint, WordMacros, PowerPointMacros];
 
+    private static readonly FilePickerFileType ProjectFiles = new("Proyecto de TeXSync") { Patterns = ["*.tsync"] };
     private static readonly FilePickerFileType WordFiles = new("Documento de Word") { Patterns = ["*.docx"] };
     private static readonly FilePickerFileType LatexFiles = new("Documento de LaTeX") { Patterns = ["*.tex"] };
     private static readonly FilePickerFileType PowerPointFiles = new("Presentación de PowerPoint") { Patterns = ["*.pptx"] };
@@ -41,11 +42,11 @@ internal static class DocumentFile
 
     public static IReadOnlyList<FilePickerFileType> OpenTypes { get; } =
     [
-        new FilePickerFileType("Documentos (Word, PowerPoint, LaTeX y PDF)")
+        new FilePickerFileType("Documentos (TeXSync, Word, PowerPoint, LaTeX y PDF)")
         {
-            Patterns = ["*.docx", "*.docm", "*.dotx", "*.dotm", "*.pptx", "*.pptm", "*.potx", "*.potm", "*.tex", "*.pdf"],
+            Patterns = ["*.tsync", "*.docx", "*.docm", "*.dotx", "*.dotm", "*.pptx", "*.pptm", "*.potx", "*.potm", "*.tex", "*.pdf"],
         },
-        WordFiles, PowerPointFiles, LatexFiles, PdfFiles, TemplateFiles, WordMacroFiles, PowerPointMacroFiles,
+        ProjectFiles, WordFiles, PowerPointFiles, LatexFiles, PdfFiles, TemplateFiles, WordMacroFiles, PowerPointMacroFiles,
     ];
 
     /// <summary>¿Solo se abre, como un PDF o una plantilla? Al guardar hay que elegir otro archivo, para no pisar el original.</summary>
@@ -78,7 +79,7 @@ internal static class DocumentFile
 
     /// <summary>
     /// Extensión del formato de un archivo: la de Word o PowerPoint también para sus plantillas y archivos con macros. Si aún no tiene nombre o no es de los que se conocen, la de su
-    /// <paramref name="document"/>: PowerPoint si es una presentación y, si no, Word.
+    /// <paramref name="document"/>: LaTeX si se leyó de su código, PowerPoint si es una presentación y, si no, Word.
     /// </summary>
     public static string FormatOf(string name, Document? document = null) =>
         TemplateOf(name) ?? Path.GetExtension(name).ToUpperInvariant() switch
@@ -86,10 +87,15 @@ internal static class DocumentFile
             ".DOCX" or ".DOCM" => Word,
             ".PPTX" or ".PPTM" => PowerPoint,
             ".TEX" => Latex,
+            _ when document is not null && LatexFile.IsSourceOf(document) => Latex,
             _ => document?.Kind == DocumentKind.Presentation ? PowerPoint : Word,
         };
 
-    /// <summary>Formatos para guardar, con el del documento primero.</summary>
+    /// <summary>Formatos para Guardar como: el proyecto y los demás; primero <paramref name="project"/> o el del documento.</summary>
+    public static IReadOnlyList<FilePickerFileType> SaveTypes(string format, Document document, bool project) =>
+        project ? [ProjectFiles, .. SaveTypes(format, document)] : [.. SaveTypes(format, document).Take(1), ProjectFiles, .. SaveTypes(format, document).Skip(1)];
+
+    /// <summary>Formatos para exportar, con el del documento primero.</summary>
     public static IReadOnlyList<FilePickerFileType> SaveTypes(string format, Document document) => ExtensionFor(format, document) switch
     {
         WordMacros => [WordMacroFiles, WordFiles, LatexFiles, PowerPointFiles],
@@ -99,7 +105,7 @@ internal static class DocumentFile
         _ => [WordFiles, LatexFiles, PowerPointFiles],
     };
 
-    public static Document Load(string path) => IsPdf(path) ? PdfImport.Load(path) : FormatOf(path) switch
+    public static Document Load(string path) => IsPdf(path) ? PdfImport.Load(path) : ProjectFile.IsProject(path) ? ProjectFile.Read(path) : FormatOf(path) switch
     {
         Latex => LatexFile.Load(path),
         PowerPoint => PptxFile.Load(path),

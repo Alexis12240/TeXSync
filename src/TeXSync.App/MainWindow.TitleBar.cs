@@ -74,6 +74,7 @@ public sealed partial class MainWindow
         }
 
         commands.Children.Add(SettingsControls.Command("\ue3c9", "Cambiar el nombre", "F2", () => Run(EditName)));
+        commands.Children.Add(SettingsControls.Command("\ue889", "Historial de cambios", null, () => Run(() => OpenSidePanel(_history))));
         return new StackPanel
         {
             Width = 296,

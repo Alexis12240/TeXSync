@@ -27,6 +27,7 @@
     <AvaloniaResource Include="Assets\Fonts\STIXTwoText-SemiBold.ttf" />
     <AvaloniaResource Include="Assets\Fonts\OpenMono-Regular.ttf" />
     <AvaloniaResource Include="..\..\texsync-icon-pack\Assets\Square44x44Logo.scale-200.png" Link="Assets\AppIcon.png" />
+    <AvaloniaResource Include="..\..\texsync-icon-pack\FileType\TsyncDocument-256.png" Link="Assets\ProjectIcon.png" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="TeXSync.Tests" />

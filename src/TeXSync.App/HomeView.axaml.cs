@@ -163,7 +163,7 @@ public sealed partial class HomeView : UserControl
         var file = new FileInfo(path);
         var label = new TextBlock();
         var sheet = new Border { Classes = { "sheet" }, Child = label };
-        var format = DocumentFile.IsPdf(path) ? DocumentFile.Pdf : DocumentFile.FormatOf(path);
+        var format = FileSheets.FormatOf(path);
         FileSheets.Set(sheet, label, format);
         var place = $"{FileSheets.KindOf(format)} en {FileSheets.ShortFolder(path)}";
         var when = file.Exists ? Ago(file.LastWriteTime, DateTime.Now) : "Ya no está ahí";

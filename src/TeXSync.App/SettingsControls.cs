@@ -180,17 +180,10 @@ internal static class SettingsControls
     public static Button CodeColor(int index, Action changed)
     {
         var part = index - CodeColors.Levels;
-        var name = part < 0 ? $"Nivel {index + 1}" : CodeColors.Parts[part].Name;
+        var name = part < 0 ? $"Nivel {index + 1}" : CodeColors.Parts[part];
         var color = part < 0 ? CodeColors.Level(index) : CodeColors.Part(part);
         var dot = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10) };
-        if (color is { } own)
-        {
-            dot.Background = new SolidColorBrush(own);
-        }
-        else
-        {
-            dot[!Border.BackgroundProperty] = new DynamicResourceExtension(CodeColors.Parts[part].Brush);
-        }
+        dot.Background = new SolidColorBrush(color);
 
         var button = new Button { Classes = { "line" }, Padding = new Thickness(5), Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { dot, new TextBlock { Text = name, FontSize = 13, VerticalAlignment = VerticalAlignment.Center } } } };
         AutomationProperties.SetName(button, $"Color de {name}");
@@ -226,6 +219,47 @@ internal static class SettingsControls
             button.Flyout!.Hide();
             CodeColors.Set(index, color);
             changed();
+        }
+    }
+
+    /// <summary>Los juegos de colores del código, cada uno con un trozo de código y un cambio pintados con él.</summary>
+    public static Control CodeThemes(Action changed)
+    {
+        var grid = new UniformGrid { Columns = 4, ColumnSpacing = 12, RowSpacing = 12 };
+        var group = Guid.NewGuid().ToString();
+        foreach (var name in new[] { CodeColors.Automatic }.Concat(CodeColors.All.Select(t => t.Name)))
+        {
+            var label = new TextBlock { Text = name, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            grid.Children.Add(Option(new StackPanel { Spacing = 5, Children = { new Border { Classes = { "themeTile" }, Child = Sample(CodeColors.Named(name)) }, label } }, "tile", group, name, Settings.CodePalette == name, () =>
+            {
+                Settings.CodePalette = name;
+                Settings.CodeOwnColors = string.Empty;
+                changed();
+            }));
+        }
+
+        grid.SizeChanged += (_, e) => grid.Columns = Math.Clamp((int)(e.NewSize.Width / 132), 2, 5);
+        return grid;
+
+        static Border Sample(CodeTheme theme)
+        {
+            (string Text, Color Color)[][] lines =
+            [
+                [("\\section", CodeColors.Level(0, theme)), ("{Nivel}", CodeColors.Level(0, theme))],
+                [("\\textbf", CodeColors.Part(0, theme)), ("{42 s}", theme.Ink), (" $h_0$", CodeColors.Part(1, theme))],
+                [("- PI ", theme.Ink), ("% antes", CodeColors.Part(2, theme))],
+                [("+ PID ", theme.Ink), ("% ahora", CodeColors.Part(2, theme))],
+            ];
+            var stack = new StackPanel { Margin = new Thickness(0, 6) };
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var text = new TextBlock { FontSize = 10.5, Padding = new Thickness(8, 1), Background = i switch { 2 => new SolidColorBrush(theme.Removed), 3 => new SolidColorBrush(theme.Added), _ => null } };
+                text[!TextBlock.FontFamilyProperty] = new DynamicResourceExtension("Code");
+                text.Inlines!.AddRange(lines[i].Select(p => new Avalonia.Controls.Documents.Run(p.Text) { Foreground = new SolidColorBrush(p.Color) }));
+                stack.Children.Add(text);
+            }
+
+            return new Border { Background = new SolidColorBrush(theme.Ground), Child = stack };
         }
     }
 

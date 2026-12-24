@@ -26,6 +26,29 @@ internal sealed partial class CodeOutline
     /// <summary>De cuántos espacios es la sangría: la de la primera línea que la tiene.</summary>
     public required int IndentUnit { get; init; }
 
+    /// <summary>El entorno más interior que rodea una línea: su primera y última líneas de dentro, y qué entorno es, contando desde fuera.</summary>
+    public (int First, int Last, int Environment) Around(int line)
+    {
+        var inside = Environments.ElementAtOrDefault(line);
+        if (inside == 0)
+        {
+            return (0, -1, -1);
+        }
+
+        var (first, last) = (line, line);
+        while (first > 0 && Environments[first - 1] >= inside)
+        {
+            first--;
+        }
+
+        while (last < Environments.Count - 1 && Environments[last + 1] >= inside)
+        {
+            last++;
+        }
+
+        return (first, last, inside - 1);
+    }
+
     public static CodeOutline Of(string code)
     {
         var marks = new List<Mark>();

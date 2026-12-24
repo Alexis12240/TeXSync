@@ -342,6 +342,108 @@
       <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
     </Style>
 
+    <Style Selector="Button.primary.short">
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="14,0" />
+    </Style>
+
+    <!-- Los paneles de la derecha: sus botones, sus comentarios y sus versiones. -->
+    <Style Selector="Button.side, ToggleButton.side, Button.sideTab">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource BlueBrush}" />
+    </Style>
+    <Style Selector="Button.sideTab">
+      <Setter Property="FontWeight" Value="Normal" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.side:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource BlueBrush}" />
+    </Style>
+    <Style Selector="Button.side:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.side:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource BlueBrush}" />
+    </Style>
+    <Style Selector="Button.sideTab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="Button.sideTab.on">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.sideTab.on /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
+    </Style>
+    <Style Selector="StackPanel.narrow TextBlock.wide">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Border.comment">
+      <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="12" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Border.comment:pointerover">
+      <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+    </Style>
+    <Style Selector="Border.comment.current">
+      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BlueBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="Padding" Value="11" />
+      <Setter Property="Cursor" Value="Arrow" />
+    </Style>
+    <Style Selector="Border.quote">
+      <Setter Property="BorderBrush" Value="#F5B301" />
+      <Setter Property="BorderThickness" Value="3,0,0,0" />
+      <Setter Property="Padding" Value="8,0,0,0" />
+    </Style>
+    <Style Selector="Border.quote > TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource Serif}" />
+      <Setter Property="Foreground" Value="{DynamicResource SubBrush}" />
+    </Style>
+    <Style Selector="Border.reply">
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="0,8,0,0" />
+    </Style>
+    <Style Selector="Border.thumbnail">
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="ClipToBounds" Value="True" />
+      <Setter Property="Background" Value="White" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.picture">
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="ClipToBounds" Value="True" />
+      <Setter Property="Background" Value="White" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.fileCard">
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="12" />
+    </Style>
+    <Style Selector="TextBox.note">
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="10,8" />
+    </Style>
+    <Style Selector="Button.row.picked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
+    </Style>
+
     <!-- Icono de un archivo: una hoja con la franja de su formato. -->
     <Style Selector="Border.sheet">
       <Setter Property="Width" Value="32" />
@@ -352,6 +454,10 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="ClipToBounds" Value="True" />
       <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.sheet.project">
+      <Setter Property="Background"><ImageBrush Source="avares://TeXSync.App/Assets/ProjectIcon.png" Stretch="Uniform" /></Setter>
+      <Setter Property="BorderThickness" Value="0" />
     </Style>
     <Style Selector="Border.sheet.big">
       <Setter Property="Width" Value="46" />
@@ -2149,6 +2255,29 @@
         </Border>
       </TabItem>
     </TabControl>
+    <StackPanel x:Name="SideButtons" Orientation="Horizontal" Spacing="4" Margin="0,3,50,0" HorizontalAlignment="Right" VerticalAlignment="Top">
+      <Button x:Name="FilesButton" Classes="sideTab" ToolTip.Tip="Archivos e imágenes del documento" AutomationProperties.Name="Archivos">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <TextBlock Classes="icon" Text="&#xe2c7;" />
+          <TextBlock Classes="wide" Text="Archivos" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <Button x:Name="CommentsButton" Classes="sideTab" ToolTip.Tip="Comentarios del documento" AutomationProperties.Name="Comentarios">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <TextBlock Classes="icon" Text="&#xe0b9;" />
+          <TextBlock Classes="wide" Text="Comentarios" VerticalAlignment="Center" />
+          <Border x:Name="CommentBadge" Background="{DynamicResource BlueBrush}" CornerRadius="9" MinWidth="18" Height="18" Padding="5,0" VerticalAlignment="Center" IsVisible="False">
+            <TextBlock x:Name="CommentCount" Foreground="{DynamicResource CardBrush}" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+        </StackPanel>
+      </Button>
+      <Button x:Name="HistoryButton" Classes="sideTab" ToolTip.Tip="Versiones del documento: ver qué cambió y volver a una" AutomationProperties.Name="Historial">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <TextBlock Classes="icon" Text="&#xe889;" />
+          <TextBlock Classes="wide" Text="Historial" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </StackPanel>
     <Button x:Name="RibbonModeButton" Classes="ribbon" Height="32" Margin="0,3,12,0" HorizontalAlignment="Right" VerticalAlignment="Top" ToolTip.Tip="Forma de la cinta (Ctrl+F1 la recoge)" AutomationProperties.Name="Forma de la cinta">
       <TextBlock Classes="icon" Text="&#xe316;" />
     </Button>
@@ -2191,9 +2320,18 @@
       </DockPanel>
     </Border>
 
+    <!-- El gestor de archivos. -->
+    <Border x:Name="FilesBar" DockPanel.Dock="Left" Width="264" IsVisible="False" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0"
+            TextElement.Foreground="{DynamicResource InkBrush}" />
+
+    <!-- Comentarios o historial. -->
+    <Border x:Name="SideBar" DockPanel.Dock="Right" Width="320" IsVisible="False" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0"
+            TextElement.Foreground="{DynamicResource InkBrush}" />
+
     <app:SlideStrip x:Name="Strip" DockPanel.Dock="Left" Width="186" IsVisible="False" />
 
-    <!-- Un lado para escribir y otro para lo que se elija; el código los coloca. -->
+    <!-- Un lado para escribir y otro para lo que se elija; el código los coloca. Encima, la versión del historial que se mira. -->
+    <Panel>
     <Grid x:Name="Desk" Background="{DynamicResource CanvasBrush}">
       <Border x:Name="MainHost">
         <r:DocumentView x:Name="Pages" Background="{DynamicResource CanvasBrush}" />
@@ -2217,6 +2355,35 @@
       <Border x:Name="SplitGrip" IsHitTestVisible="False" Background="{DynamicResource SubBrush}" Opacity="0.5" CornerRadius="2" HorizontalAlignment="Center" VerticalAlignment="Center"
               IsVisible="{Binding #DeskSplitter.IsVisible}" Grid.Column="{Binding #DeskSplitter.(Grid.Column)}" Grid.Row="{Binding #DeskSplitter.(Grid.Row)}" />
     </Grid>
+    <DockPanel x:Name="VersionPane" IsVisible="False" Background="{DynamicResource CanvasBrush}" TextElement.Foreground="{DynamicResource InkBrush}">
+      <Border DockPanel.Dock="Top" Background="{DynamicResource PickBrush}" CornerRadius="10" Margin="10,8,10,0" Padding="12,7">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="10">
+          <Border x:Name="VersionFace" />
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock x:Name="VersionName" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="VersionDate" Classes="detail" FontSize="12" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <ToggleButton x:Name="VersionChangesButton" Grid.Column="2" Classes="side" IsChecked="True"><TextBlock x:Name="VersionChangesText" Text="Ocultar cambios" /></ToggleButton>
+          <Button x:Name="RestoreVersionButton" Grid.Column="3" Classes="primary short" Content="Restaurar esta versión" />
+          <Button x:Name="CloseVersionButton" Grid.Column="4" Classes="side" ToolTip.Tip="Volver al documento (Esc)" AutomationProperties.Name="Volver al documento"><TextBlock Classes="icon" Text="&#xe5cd;" /></Button>
+        </Grid>
+      </Border>
+      <Border x:Name="VersionHost" />
+    </DockPanel>
+    <DockPanel x:Name="FilePane" IsVisible="False" Background="{DynamicResource CanvasBrush}" TextElement.Foreground="{DynamicResource InkBrush}">
+      <Border DockPanel.Dock="Top" Background="{DynamicResource CardBrush}" CornerRadius="10" Margin="10,8,10,0" Padding="14,7,8,7">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="FileViewName" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="FileViewDetail" Classes="detail" FontSize="12" />
+          </StackPanel>
+          <Button x:Name="SaveFileButton" Grid.Column="1" Classes="primary short" Content="Guardar" />
+          <Button x:Name="CloseFileButton" Grid.Column="2" Classes="side" ToolTip.Tip="Volver al documento (Esc)" AutomationProperties.Name="Volver al documento"><TextBlock Classes="icon" Text="&#xe5cd;" /></Button>
+        </Grid>
+      </Border>
+      <Border x:Name="FileViewHost" />
+    </DockPanel>
+    </Panel>
   </DockPanel>
 
   <!-- Archivo: ocupa la ventana entera, menos sus botones. -->
@@ -2259,6 +2426,12 @@
           <StackPanel Orientation="Horizontal" Spacing="12">
             <TextBlock Classes="icon" Text="&#xeb60;" />
             <TextBlock Text="Guardar como" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="FileHistoryButton" Classes="bar" ToolTip.Tip="Versiones de este documento">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Classes="icon" Text="&#xe889;" />
+            <TextBlock Text="Historial" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
         <Button x:Name="PrintButton" Classes="bar" ToolTip.Tip="Imprimir (Ctrl+P)">

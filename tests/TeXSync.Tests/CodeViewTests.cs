@@ -68,22 +68,29 @@ public sealed class CodeViewTests
         Assert.Equal(4, outline.IndentUnit);
     }
 
-    /// <summary>Los colores del código se leen en todos los temas, también los que elija el usuario.</summary>
+    /// <summary>Todos los presets se leen, también lo que cambió en una comparación y un color propio que no se vería.</summary>
     [Fact]
-    public void Code_colors_are_readable_in_every_theme() => Headless.Run(() =>
+    public void Every_code_preset_is_readable() => Headless.Run(() =>
     {
-        var application = Avalonia.Application.Current!;
-        foreach (var theme in AppTheme.All)
+        foreach (var theme in CodeColors.All)
         {
-            theme.Apply(application);
-            foreach (var color in CodeColors.Palettes.SelectMany(p => theme.IsDark ? p.Dark : p.Light).Select(Avalonia.Media.Color.Parse))
+            var colors = Enumerable.Range(0, CodeColors.Levels).Select(i => CodeColors.Level(i, theme)).Append(CodeColors.Part(0, theme)).Append(CodeColors.Part(1, theme));
+            Assert.All(colors, c => Assert.True(CodeColors.Contrast(c, theme.Ground) >= 4.5, $"{theme.Name}: {c}"));
+            foreach (var ground in new[] { theme.Added, theme.Removed })
             {
-                Assert.True(CodeColors.Readable(color) == color, $"{theme.Name}: {color}");
+                Assert.True(CodeColors.Contrast(theme.Ink, ground) >= 4, $"{theme.Name}: {ground}");
             }
 
-            Assert.NotEqual(theme.Card, CodeColors.Readable(theme.Card));
+            Assert.NotEqual(theme.Ground, CodeColors.Readable(theme.Ground, theme));
         }
-
-        AppTheme.All[0].Apply(application);
     });
+
+    [Fact]
+    public void A_comparison_of_code_marks_what_changed_inside_a_line()
+    {
+        var lines = TeXSync.Model.Comparison.Lines("uno\nllega en 51 segundos\ntres", "uno\nllega en 42 segundos\ntres\ncuatro");
+        Assert.Equal([0, -1, 1, 0, 1], lines.Select(l => l.Kind));
+        Assert.Equal((9, 2), Assert.Single(lines[1].Changed));
+        Assert.Equal((9, 2), Assert.Single(lines[2].Changed));
+    }
 }

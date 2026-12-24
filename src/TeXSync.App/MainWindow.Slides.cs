@@ -109,7 +109,7 @@ public sealed partial class MainWindow
         foreach (var control in new Control[]
         {
             HeaderButton, FooterButton, PageNumberButton, FootnoteButton, EndnoteButton, ContentsButton, UpdateContentsButton, BookmarkButton, CrossReferenceButton,
-            CitationButton, NewCommentButton, PreviousCommentButton, NextCommentButton, DropCapButton, ColumnsButton, HyphenationButton,
+            CitationButton, DropCapButton, ColumnsButton, HyphenationButton,
         })
         {
             control.IsEnabled = flow;

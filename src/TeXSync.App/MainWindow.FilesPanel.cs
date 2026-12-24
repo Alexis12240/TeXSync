@@ -1,0 +1,310 @@
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
+using TeXSync.Model;
+using Border = Avalonia.Controls.Border;
+using Image = Avalonia.Controls.Image;
+
+namespace TeXSync.App;
+
+/// <summary>
+/// El gestor de archivos y lo que se abre desde él, sobre el documento: una imagen en grande o un archivo de texto que se
+/// puede cambiar. En la carpeta de alguien solo se añade; cambiar de nombre y eliminar es cosa de los proyectos.
+/// </summary>
+public sealed partial class MainWindow
+{
+    /// <summary>Con más, la carpeta no es la de un documento: es la de descargas, por ejemplo.</summary>
+    private const int MostFiles = 400;
+
+    private readonly FilesPanel _files = new();
+    private ResourceSet? _filesOf;
+
+    /// <summary>El archivo de texto que se está cambiando, y cómo estaba.</summary>
+    private (FileEntry Entry, CodeEditor Editor, string Text)? _sideText;
+
+    private void BuildFilesPanel()
+    {
+        FilesBar.Child = _files;
+        FilesButton.Click += (_, _) => Settings.Files = !Settings.Files;
+        CloseFileButton.Click += (_, _) => CloseSideFile();
+        SaveFileButton.Click += (_, _) => SaveSideFile();
+        FilePane.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                CloseSideFile();
+                e.Handled = true;
+            }
+        };
+        _files.Close = () => Settings.Files = false;
+        _files.Add = PickFiles;
+        _files.Dropped = AddFiles;
+        _files.Opened = OpenEntry;
+        _files.Inserted = InsertEntry;
+        _files.Renamed = (entry, name) => ChangeFiles(file => file.RenameFile(entry.Relative, name), $"Ahora se llama {name}." + (IsLatex && _code.Text.Contains(Path.ChangeExtension(entry.Relative, null), StringComparison.Ordinal) ? " Cambia también su nombre en el código." : string.Empty));
+        _files.Deleted = entry => ChangeFiles(file => file.DeleteFile(Pages.Document!, entry.Relative, Author), $"Se eliminó {entry.Name}. Sigue en las versiones anteriores del historial.");
+
+        // Las imágenes que se ponen en la página también son archivos del documento.
+        Pages.DocumentChanged += (_, _) =>
+        {
+            if (FilesBar.IsVisible && !ReferenceEquals(Pages.Document?.Resources, _filesOf))
+            {
+                SyncFiles();
+            }
+        };
+        ShowFiles();
+    }
+
+    private void ShowFiles()
+    {
+        if (FilesBar.IsVisible != Settings.Files)
+        {
+            FilesBar.IsVisible = Settings.Files;
+            FitPages(Views.Mode);
+        }
+
+        FilesButton.Classes.Set("on", Settings.Files);
+        SyncFiles();
+    }
+
+    /// <summary>Pone al día la lista, si está a la vista.</summary>
+    private void SyncFiles()
+    {
+        if (!FilesBar.IsVisible || Pages.Document is not { } document)
+        {
+            return;
+        }
+
+        _filesOf = document.Resources;
+        List<FileEntry> entries = [];
+        var owned = _file?.IsOwner == true;
+        if (_file is { } file)
+        {
+            entries.Add(new FileEntry(FileKind.Main, owned ? _name : Path.GetFileName(file.Path), string.Empty, file.DocumentPath, 0, 0, null));
+            if (owned || IsLatex)
+            {
+                AddFolder(entries, file.Home, file.Home, 0, file.DocumentPath);
+            }
+        }
+
+        var inside = IsLatex ? [] : document.Resources.Ids.Where(i => document.Resources.Find(i)!.ContentType.StartsWith("image/", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList();
+        if (inside.Count > 0)
+        {
+            entries.Add(new FileEntry(FileKind.Folder, "Imágenes del documento", "\n", null, 0, 0, null));
+            entries.AddRange(inside.Select(id =>
+            {
+                var resource = document.Resources.Find(id)!;
+                return new FileEntry(FileKind.Image, Path.GetFileName(id), string.Empty, null, resource.Bytes.Length, 1, () => resource.Bytes.ToArray()) { ContentType = resource.ContentType };
+            }));
+        }
+
+        if (!owned && !IsLatex && _file is { } office)
+        {
+            entries.Add(new FileEntry(FileKind.Folder, "En la misma carpeta", "\n\n", null, 0, 0, null));
+            AddFolder(entries, office.Home, office.Home, 1, office.DocumentPath, deep: false);
+        }
+
+        var place = _file is null ? "Guarda el documento para añadirle archivos" : owned ? "Dentro del proyecto" : FileSheets.ShortFolder(_file.Path);
+        _files.Show(entries, place, canAdd: owned || (_file is not null && IsLatex), owned);
+    }
+
+    private void AddFolder(List<FileEntry> entries, string home, string folder, int depth, string main, bool deep = true)
+    {
+        try
+        {
+            if (deep && depth < 4)
+            {
+                foreach (var inner in new DirectoryInfo(folder).EnumerateDirectories().Where(d => !d.Name.StartsWith('.')).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).Take(60))
+                {
+                    if (entries.Count >= MostFiles)
+                    {
+                        return;
+                    }
+
+                    var at = entries.Count;
+                    entries.Add(new FileEntry(FileKind.Folder, inner.Name, Path.GetRelativePath(home, inner.FullName).Replace('\\', '/'), inner.FullName, 0, depth, null));
+                    AddFolder(entries, home, inner.FullName, depth + 1, main);
+                    if (entries.Count == at + 1)
+                    {
+                        entries.RemoveAt(at); // Sin nada que enseñar.
+                    }
+                }
+            }
+
+            foreach (var item in new DirectoryInfo(folder).EnumerateFiles().OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                if (entries.Count >= MostFiles)
+                {
+                    return;
+                }
+
+                if (FileEntry.KindOf(item.Name, IsLatex) is { } kind && !string.Equals(item.FullName, main, StringComparison.OrdinalIgnoreCase) && (deep || kind is FileKind.Document or FileKind.Image))
+                {
+                    entries.Add(new FileEntry(kind, item.Name, Path.GetRelativePath(home, item.FullName).Replace('\\', '/'), item.FullName, item.Length, depth, () => File.ReadAllBytes(item.FullName)));
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Una carpeta que no se deja leer se queda sin enseñar.
+        }
+    }
+
+    private async void PickFiles()
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Añadir archivos", AllowMultiple = true });
+        AddFiles([.. files.Select(f => f.TryGetLocalPath()).OfType<string>()]);
+    }
+
+    internal void AddFiles(IReadOnlyList<string> paths)
+    {
+        if (paths.Count > 0)
+        {
+            ChangeFiles(file =>
+            {
+                foreach (var path in paths)
+                {
+                    file.AddFile(path);
+                }
+            }, paths.Count == 1 ? $"Se añadió {Path.GetFileName(paths[0])}." : $"Se añadieron {paths.Count} archivos.");
+        }
+    }
+
+    private void ChangeFiles(Action<ProjectFile> change, string done)
+    {
+        if (_file is not { } file)
+        {
+            return;
+        }
+
+        try
+        {
+            change(file);
+            RereadFiles();
+            Status.Text = done;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Status.Text = $"No se pudo: {FileErrors.Explain(exception, file.Path)}";
+        }
+
+        SyncFiles();
+    }
+
+    /// <summary>En LaTeX los archivos de al lado son parte del documento: se vuelve a leer con ellos.</summary>
+    private void RereadFiles()
+    {
+        if (IsLatex)
+        {
+            _codePending = true;
+            ReadCode();
+        }
+    }
+
+    private async void OpenEntry(FileEntry entry)
+    {
+        switch (entry.Kind)
+        {
+            case FileKind.Main:
+                CloseSideFile();
+                break;
+            case FileKind.Document when entry.Path is { } path:
+                OpenFile(path);
+                break;
+            case FileKind.Text when entry.Path is { } path:
+                CloseSideFile();
+                try
+                {
+                    var text = await File.ReadAllTextAsync(path);
+                    var editor = new CodeEditor { LetterSize = _code.LetterSize, LetterFamily = CodeLetter };
+                    editor.Show(text, fresh: true);
+                    editor.Written += (_, _) => SaveFileButton.IsEnabled = true;
+                    _sideText = (entry, editor, text);
+                    ShowSideFile(entry, editor, entry.SizeText);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    Status.Text = $"No se pudo abrir {entry.Name}: {FileErrors.ExplainOpening(exception)}";
+                }
+
+                break;
+            case FileKind.Image:
+                CloseSideFile();
+                if (await Task.Run(() => entry.Draw(4000)) is { } drawn)
+                {
+                    var image = new Image { Source = drawn.Picture, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Margin = new Avalonia.Thickness(24) };
+                    RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.HighQuality);
+                    ShowSideFile(entry, new Border { Classes = { "picture" }, Margin = new Avalonia.Thickness(10), Child = image }, $"{drawn.Size.Width} × {drawn.Size.Height}, {entry.SizeText}");
+                }
+                else
+                {
+                    Status.Text = $"No se pudo dibujar {entry.Name}.";
+                }
+
+                break;
+        }
+    }
+
+    private void ShowSideFile(FileEntry entry, Control view, string detail)
+    {
+        FileViewName.Text = entry.Name;
+        FileViewDetail.Text = detail;
+        SaveFileButton.IsVisible = _sideText is not null;
+        SaveFileButton.IsEnabled = false;
+        FileViewHost.Child = view;
+        FilePane.IsVisible = true;
+        CloseFileButton.Focus();
+    }
+
+    /// <summary>Cierra el archivo abierto sobre el documento; lo cambiado en él se guarda.</summary>
+    private void CloseSideFile()
+    {
+        if (!FilePane.IsVisible)
+        {
+            return;
+        }
+
+        SaveSideFile();
+        _sideText = null;
+        FilePane.IsVisible = false;
+        FileViewHost.Child = null;
+        FocusText();
+    }
+
+    private void SaveSideFile()
+    {
+        if (_sideText is not { } open || open.Editor.Text == open.Text)
+        {
+            return;
+        }
+
+        var text = open.Editor.Text;
+        ChangeFiles(file => file.WriteFile(open.Entry.Relative, text), $"Se guardó {open.Entry.Name}.");
+        _sideText = open with { Text = text };
+        SaveFileButton.IsEnabled = false;
+    }
+
+    /// <summary>Pone una imagen donde está el cursor: en la página o, en LaTeX, como una figura con su código.</summary>
+    private void InsertEntry(FileEntry entry)
+    {
+        CloseSideFile();
+        if (!IsLatex)
+        {
+            if (entry.Load?.Invoke() is { } bytes && !Pages.InsertImage(bytes, entry.Name))
+            {
+                Status.Text = $"No se pudo leer la imagen {entry.Name}.";
+            }
+
+            return;
+        }
+
+        _code.InsertBlock($"\\begin{{figure}}[ht]\n  \\centering\n  \\includegraphics[width=0.7\\linewidth]{{{entry.Relative}}}\n  \\caption{{|}}\n\\end{{figure}}");
+        if (!UsesPackage("graphicx"))
+        {
+            AddPackage("graphicx");
+        }
+    }
+}

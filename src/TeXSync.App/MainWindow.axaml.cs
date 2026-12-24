@@ -30,6 +30,12 @@ public sealed partial class MainWindow : Window
     /// <summary>Archivo abierto, para guardar en él con Ctrl+S; <c>null</c> si aún no tiene uno.</summary>
     private string? _path;
 
+    /// <summary>El archivo de <see cref="_path"/>, con sus versiones; <c>null</c> si aún no tiene.</summary>
+    private ProjectFile? _file;
+
+    /// <summary>Un documento en blanco sin archivo: se hace proyecto al escribir.</summary>
+    private bool _isBlank;
+
     /// <summary>Palabras del documento; se cuentan al cambiar el texto, no al mover el cursor.</summary>
     private int _words;
 
@@ -96,6 +102,8 @@ public sealed partial class MainWindow : Window
         BuildCitationControls();
         BuildBookmarkControls();
         BuildCommentControls();
+        BuildSidePanel();
+        BuildFilesPanel();
         BuildRevisionControls();
         BuildParagraphControls();
         BuildPictureControls();
@@ -299,7 +307,12 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Muestra un documento nuevo en esta ventana si está vacía o, si no, en otra.</summary>
-    private void ShowNew(Document document, string title) => (Pages.Document is null ? this : OpenWindow()).Show(document, null, title);
+    private void ShowNew(Document document, string title)
+    {
+        var window = Pages.Document is null ? this : OpenWindow();
+        window.Show(document, null, title);
+        window._isBlank = true;
+    }
 
     /// <summary>Otra ventana un poco desplazada, para que se vea encima de esta.</summary>
     private MainWindow OpenWindow()
@@ -358,7 +371,7 @@ public sealed partial class MainWindow : Window
             return false;
         }
 
-        if (_path is null)
+        if (_file is null)
         {
             return await SaveAsAsync();
         }
@@ -366,7 +379,7 @@ public sealed partial class MainWindow : Window
         try
         {
             await WaitForAutoSaveAsync();
-            MarkSaved(document, DocumentFile.Save(document, _path));
+            MarkSaved(document, _file.Save(document, _comments, Author));
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -394,13 +407,15 @@ public sealed partial class MainWindow : Window
             return false;
         }
 
+        // Lo que nace en TeXSync se guarda como proyecto; un archivo de otro formato sigue en el suyo.
         var format = DocumentFile.FormatOf(_name, document);
+        var project = _path is null || ProjectFile.IsProject(_path);
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Guardar como",
-            DefaultExtension = DocumentFile.ExtensionFor(format, document)[1..],
+            DefaultExtension = (project ? ProjectFile.Extension : DocumentFile.ExtensionFor(format, document))[1..],
             SuggestedFileName = Path.GetFileNameWithoutExtension(_name),
-            FileTypeChoices = DocumentFile.SaveTypes(format, document),
+            FileTypeChoices = DocumentFile.SaveTypes(format, document, project),
         });
         if (file is null)
         {
@@ -416,7 +431,7 @@ public sealed partial class MainWindow : Window
         try
         {
             var path = file.TryGetLocalPath();
-            if (path is not null && (DocumentFile.FormatOf(path) != format || document.Source is null))
+            if (path is not null && (DocumentFile.FormatOf(path, document) != format || document.Source is null))
             {
                 Convert(document, path);
                 return false;
@@ -424,9 +439,10 @@ public sealed partial class MainWindow : Window
 
             if (path is not null)
             {
-                var warnings = DocumentFile.Save(document, path);
-                (_path, _name) = (path, Path.GetFileName(path));
-                Remember(path);
+                await WaitForAutoSaveAsync();
+                var target = _file is { } open && string.Equals(open.Path, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase) ? open : ProjectFile.New(path, _file);
+                var warnings = target.Save(document, _comments, Author);
+                Attach(target);
                 MarkSaved(document, warnings);
                 return true;
             }
@@ -456,9 +472,10 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void Convert(Document document, string path)
     {
-        var warnings = DocumentFile.Save(document, path);
+        var file = ProjectFile.New(path);
+        var warnings = file.Save(document, [], Author);
         var window = _path is null ? this : OpenWindow();
-        window.Show(DocumentFile.Load(path), path);
+        window.Show(file.Load(), path, file: file);
         window.Status.Text = SavedText(window._name, warnings);
     }
 
@@ -473,6 +490,8 @@ public sealed partial class MainWindow : Window
         _hasFile = true;
         DeleteRecovery();
         ShowStatus();
+        SyncSidePanel();
+        SyncFiles();
         Status.Text = SavedText(_name, warnings);
     }
 
@@ -502,7 +521,8 @@ public sealed partial class MainWindow : Window
 
     /// <param name="path">Archivo en el disco, si se abrió de uno.</param>
     /// <param name="name">Nombre que se muestra; por defecto, el del archivo.</param>
-    internal void Show(Document document, string? path, string? name = null)
+    /// <param name="file">El archivo de esa ruta, si ya se abrió para leerlo.</param>
+    internal void Show(Document document, string? path, string? name = null, ProjectFile? file = null)
     {
         _name = name ?? Path.GetFileName(path) ?? "Documento";
         if (path is not null)
@@ -515,6 +535,10 @@ public sealed partial class MainWindow : Window
         var template = DocumentFile.IsTemplate(_name) ? _name : null;
         _path = isReadOnly ? null : path;
         _hasFile = _path is not null;
+        _file?.Dispose();
+        _file = _path is null ? null : file ?? ProjectFile.Open(_path);
+        _comments = _file?.Index.Comments ?? [];
+        _isBlank = false;
         _name = !isReadOnly ? _name
             : template is null ? Path.GetFileNameWithoutExtension(_name)
             : document.Kind == DocumentKind.Presentation ? $"Presentación{++_newPresentations}" : $"Documento{++_newDocuments}";
@@ -530,7 +554,11 @@ public sealed partial class MainWindow : Window
         EquationButton.IsEnabled = SymbolButton.IsEnabled = DateTimeButton.IsEnabled = true;
         FillStyleGallery(document.Styles);
         OpenViews();
+        CloseVersion();
+        CloseSideFile();
         ShowStatus();
+        SyncSidePanel();
+        SyncFiles();
         SyncRibbon();
         FocusText();
         if (isReadOnly && template is null)

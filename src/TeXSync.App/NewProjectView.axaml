@@ -60,6 +60,8 @@
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
                   <TextBlock x:Name="FileText" FontWeight="SemiBold" TextWrapping="Wrap" />
                   <TextBlock x:Name="PlaceText" Classes="detail" />
+                  <TextBlock x:Name="KindText" Classes="detail" TextWrapping="Wrap" />
+                  <Button x:Name="KindButton" Classes="quiet" Margin="-10,2,0,0" Padding="10,4" FontSize="13" HorizontalAlignment="Left" />
                 </StackPanel>
                 <Button x:Name="FolderButton" Grid.Column="2" Classes="quiet" Content="Cambiar" ToolTip.Tip="Elegir otra carpeta" AutomationProperties.Name="Cambiar la carpeta" />
               </Grid>

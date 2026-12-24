@@ -13,6 +13,7 @@ internal static class Headless
 {
     private static readonly Lazy<bool> Platform = new(() =>
     {
+        TeXSync.App.ProjectFile.HistoryFolder = Directory.CreateTempSubdirectory("texsync-historial-").FullName;
         using var ready = new ManualResetEventSlim();
         var thread = new Thread(() =>
         {

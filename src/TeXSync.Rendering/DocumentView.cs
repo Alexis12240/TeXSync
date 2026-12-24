@@ -987,6 +987,20 @@ public sealed partial class DocumentView : UserControl
     /// <summary>Los comentarios del documento, en orden.</summary>
     public IReadOnlyList<Comment> Comments => _editor?.AllComments.Select(c => c.Comment).Where(c => c.ParentId is null).ToList() ?? [];
 
+    /// <summary>El texto que comenta un comentario; si pasa de un párrafo, el del primero.</summary>
+    public string CommentedText(Comment comment)
+    {
+        if (_editor?.AllComments.FirstOrDefault(c => c.Comment.Id == comment.Id) is not { Comment: not null } found)
+        {
+            return string.Empty;
+        }
+
+        var text = _editor.Whole.ParagraphAt(found.From.Paragraph).PlainText;
+        var start = Math.Clamp(found.From.Offset, 0, text.Length);
+        var end = found.To.Paragraph == found.From.Paragraph ? Math.Clamp(found.To.Offset, start, text.Length) : text.Length;
+        return text[start..end].Trim();
+    }
+
     /// <summary>Lleva el cursor al principio del tramo de un comentario y lo muestra.</summary>
     public void GoToComment(Comment comment)
     {

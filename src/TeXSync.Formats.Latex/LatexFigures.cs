@@ -12,6 +12,9 @@ internal static class LatexFigures
     public static (string ContentType, ReadOnlyMemory<byte> Bytes)? FindLoose(Dictionary<string, ReadOnlyMemory<byte>> loose, string path) =>
         loose.TryGetValue(path, out var bytes) && Formats.FirstOrDefault(f => path.EndsWith(f.Extension, StringComparison.OrdinalIgnoreCase)) is { ContentType: { } type } ? (type, bytes) : null;
 
+    /// <summary>Las extensiones que se prueban con una imagen citada sin la suya.</summary>
+    public static IEnumerable<string> Extensions => Formats.Select(f => f.Extension);
+
     /// <summary>La imagen <paramref name="path"/>, con o sin extensión, en la carpeta del archivo o las de <c>\graphicspath</c>.</summary>
     public static (string ContentType, ReadOnlyMemory<byte> Bytes)? Find(string? directory, IEnumerable<string> folders, string path)
     {

@@ -38,7 +38,7 @@ public sealed partial class MainWindow
         Settings.Changed += ApplySetting;
         ActualThemeVariantChanged += (_, _) => ApplySetting(nameof(Settings.DarkPage));
         Closed += (_, _) => Settings.Changed -= ApplySetting;
-        foreach (var key in new[] { nameof(Settings.DarkPage), nameof(Settings.Compact), nameof(Settings.MovingCurve), nameof(Settings.Ribbon), nameof(Settings.LinkSides), nameof(Settings.CodeFont), nameof(Settings.CodeBars), nameof(Settings.CodeSize), nameof(Settings.Spelling), nameof(Settings.Compile) })
+        foreach (var key in new[] { nameof(Settings.DarkPage), nameof(Settings.Compact), nameof(Settings.MovingCurve), nameof(Settings.Ribbon), nameof(Settings.LinkSides), nameof(Settings.CodeFont), nameof(Settings.CodeSize), nameof(Settings.Spelling), nameof(Settings.Compile) })
         {
             ApplySetting(key);
         }
@@ -107,11 +107,15 @@ public sealed partial class MainWindow
                 LinkSidesButton.IsChecked = Settings.LinkSides;
                 break;
             case nameof(Settings.CodeFont) or nameof(Settings.CodeSize):
-                _code.LetterFamily = Settings.CodeFont == "OpenMono" ? null : OfficeFonts.Family(Settings.CodeFont);
+                _code.LetterFamily = CodeLetter;
                 _code.LetterSize = Settings.CodeSize;
                 break;
-            case nameof(Settings.CodeLevels) or nameof(Settings.CodeBars) or nameof(Settings.CodeGuides) or nameof(Settings.CodePalette) or nameof(Settings.CodeOwnColors):
+            case nameof(Settings.CodeLevels) or nameof(Settings.CodeGuides) or nameof(Settings.CodePalette) or nameof(Settings.CodeOwnColors):
                 _code.Recolor();
+                _versionCode?.Recolor();
+                break;
+            case nameof(Settings.Files):
+                ShowFiles();
                 break;
             case nameof(Settings.Spelling):
                 Pages.FindMisspellings = Settings.Spelling ? Spelling.Find : null;
@@ -126,6 +130,9 @@ public sealed partial class MainWindow
                 break;
         }
     }
+
+    /// <summary>La letra elegida para el código; <c>null</c>, la de TeXSync.</summary>
+    private static Avalonia.Media.FontFamily? CodeLetter => Settings.CodeFont == "OpenMono" ? null : OfficeFonts.Family(Settings.CodeFont);
 
     // La barra que aparece junto al texto seleccionado, como la de Word.
 
@@ -230,7 +237,7 @@ public sealed partial class MainWindow
                 }
 
                 _saving?.Wait();
-                File.Move(path, target);
+                _file!.Move(target);
                 Forget(path);
                 Remember(target);
                 _path = target;

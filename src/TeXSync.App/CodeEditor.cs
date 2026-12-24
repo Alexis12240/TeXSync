@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Automation;
@@ -9,6 +10,7 @@ using Avalonia.Threading;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
+using Comparison = TeXSync.Model.Comparison;
 
 namespace TeXSync.App;
 
@@ -27,7 +29,11 @@ internal sealed partial class CodeEditor : UserControl
         WordWrap = true,
     };
 
-    private readonly Bars _bars;
+    private readonly Border _sheet;
+
+    /// <summary>La comparación que se enseña, línea por línea; vacía si es un código corriente.</summary>
+    private IReadOnlyList<Comparison.Line> _diff = [];
+    private int[] _numbers = [];
 
     /// <summary>El texto lo está poniendo la app, no quien escribe.</summary>
     private bool _setting;
@@ -36,11 +42,9 @@ internal sealed partial class CodeEditor : UserControl
     {
         // Una hoja redondeada, como las páginas del otro lado.
         var sheet = new Border { CornerRadius = new CornerRadius(8), Margin = new Thickness(8, 6, 8, 8), ClipToBounds = true, Child = _editor };
-        sheet[!Border.BackgroundProperty] = new DynamicResourceExtension("CardBrush");
+        _sheet = sheet;
         Content = sheet;
         LetterFamily = null;
-        _editor[!TextEditor.LineNumbersForegroundProperty] = new DynamicResourceExtension("SubBrush");
-        _editor[!ForegroundProperty] = new DynamicResourceExtension("InkBrush");
         _editor.Background = Brushes.Transparent;
         _editor.TextArea.TextView.Margin = new Thickness(6, 0, 0, 0);
         foreach (var line in _editor.TextArea.LeftMargins.OfType<Avalonia.Controls.Shapes.Line>())
@@ -54,8 +58,9 @@ internal sealed partial class CodeEditor : UserControl
         _editor.Options.ConvertTabsToSpaces = true;
         _editor.TextArea.TextView.LineTransformers.Add(new Colors(this));
         _editor.TextArea.TextView.BackgroundRenderers.Add(new Guides(this));
-        _bars = new Bars(this);
-        _editor.TextArea.LeftMargins.Add(_bars);
+        _editor.TextArea.TextView.BackgroundRenderers.Add(new Comments(this));
+        _editor.TextArea.TextView.BackgroundRenderers.Insert(0, new Differences(this));
+        Recolor();
         AutomationProperties.SetName(_editor.TextArea, "Código LaTeX");
         _editor.TextChanged += (_, _) =>
         {
@@ -64,7 +69,11 @@ internal sealed partial class CodeEditor : UserControl
                 Written?.Invoke(this, EventArgs.Empty);
             }
         };
-        _editor.TextArea.Caret.PositionChanged += (_, _) => CaretMoved?.Invoke(this, EventArgs.Empty);
+        _editor.TextArea.Caret.PositionChanged += (_, _) =>
+        {
+            _editor.TextArea.TextView.InvalidateLayer(KnownLayer.Background); // La raya del entorno del cursor.
+            CaretMoved?.Invoke(this, EventArgs.Empty);
+        };
         _editor.TextArea.TextView.ScrollOffsetChanged += (_, _) => Scrolled?.Invoke(this, EventArgs.Empty);
         ActualThemeVariantChanged += (_, _) => Recolor();
 
@@ -148,6 +157,27 @@ internal sealed partial class CodeEditor : UserControl
     public int Caret => _editor.CaretOffset;
 
     public string Selected => _editor.SelectedText;
+
+    /// <summary>La línea de un punto del código.</summary>
+    public string LineAt(int offset)
+    {
+        var line = _editor.Document.GetLineByOffset(Math.Clamp(offset, 0, _editor.Document.TextLength));
+        return _editor.Document.GetText(line);
+    }
+
+    /// <summary>Los tramos comentados, que se ven resaltados; el elegido, más.</summary>
+    public IReadOnlyList<(int Start, int Length, bool Current)> Commented
+    {
+        get;
+        set
+        {
+            if (!field.SequenceEqual(value))
+            {
+                field = value;
+                _editor.TextArea.TextView.InvalidateLayer(KnownLayer.Background);
+            }
+        }
+    } = [];
 
     /// <summary>¿Se está escribiendo aquí?</summary>
     public bool IsWriting => IsKeyboardFocusWithin;
@@ -353,9 +383,39 @@ internal sealed partial class CodeEditor : UserControl
     /// <summary>Vuelve a dibujar el código con los colores de la configuración.</summary>
     public void Recolor()
     {
-        _bars.IsVisible = Settings.CodeBars;
+        var theme = CodeColors.Current;
+        _sheet.Background = new SolidColorBrush(theme.Ground);
+        _editor.Foreground = new SolidColorBrush(theme.Ink);
+        _editor.LineNumbersForeground = new SolidColorBrush(theme.Comment, 0.8);
+        _editor.TextArea.CaretBrush = _editor.Foreground;
         _editor.TextArea.TextView.Redraw();
-        _bars.InvalidateVisual();
+        foreach (var margin in _editor.TextArea.LeftMargins)
+        {
+            margin.InvalidateVisual();
+        }
+    }
+
+    /// <summary>Enseña lo que cambió de un código a otro: lo quitado y lo añadido, en su sitio, con los colores del juego elegido.</summary>
+    public void ShowChanges(string before, string after)
+    {
+        _diff = Comparison.Lines(before, after);
+        var number = 0;
+        _numbers = [.. _diff.Select(l => l.Kind < 0 ? 0 : ++number)];
+        _editor.ShowLineNumbers = false;
+        _editor.TextArea.TextView.Margin = default;
+        _editor.Padding = new Thickness(0, 10, 0, 10);
+        if (!_editor.TextArea.LeftMargins.OfType<DifferenceMargin>().Any())
+        {
+            _editor.TextArea.LeftMargins.Insert(0, new DifferenceMargin(this));
+        }
+
+        Show(string.Join('\n', _diff.Select(l => l.Text)), fresh: true);
+        Recolor();
+        if (_diff.ToList().FindIndex(l => l.Kind != 0) is > 3 and var first)
+        {
+            var offset = _editor.Document.GetLineByNumber(first - 2).Offset;
+            Dispatcher.UIThread.Post(() => ShowAtTop(offset), DispatcherPriority.Loaded);
+        }
     }
 
     /// <summary>
@@ -375,11 +435,10 @@ internal sealed partial class CodeEditor : UserControl
                 }
 
                 var part = match.Value[0] switch { '%' => 2, '$' => 1, _ => 0 };
-                var brush = CodeColors.Part(part) is { } own ? new SolidColorBrush(own) : owner.TryFindResource(CodeColors.Parts[part].Brush, out var found) ? found as IBrush : null;
-                Paint(line.Offset + match.Index, match.Length, brush, italic: part == 2);
+                Paint(line.Offset + match.Index, match.Length, new SolidColorBrush(CodeColors.Part(part)), italic: part == 2);
             }
 
-            if (!Settings.CodeLevels)
+            if (!Settings.CodeLevels || owner._diff.Count > 0)
             {
                 return;
             }
@@ -405,13 +464,76 @@ internal sealed partial class CodeEditor : UserControl
         });
     }
 
-    /// <summary>Una barra por cada nivel que rodea la línea: de un vistazo se ve dónde empieza y acaba cada parte.</summary>
-    private sealed class Bars(CodeEditor owner) : AvaloniaEdit.Editing.AbstractMargin
+    /// <summary>Las rayas de la sangría: finas y del mismo gris, con la del entorno donde está el cursor un poco más visible.</summary>
+    private sealed class Guides(CodeEditor owner) : IBackgroundRenderer
     {
-        private const int Most = 6;
-        private const double Step = 5;
+        public KnownLayer Layer => KnownLayer.Background;
 
-        protected override Size MeasureOverride(Size availableSize) => new((Most * Step) + 4, 0);
+        public void Draw(TextView textView, DrawingContext drawingContext)
+        {
+            if (!Settings.CodeGuides || !textView.VisualLinesValid || owner._diff.Count > 0)
+            {
+                return;
+            }
+
+            var outline = owner.Outline;
+            var caret = owner._editor.TextArea.Caret.Line - 1;
+            var (first, last, inner) = outline.Around(caret);
+            var ink = CodeColors.Current.Comment;
+            foreach (var line in textView.VisualLines)
+            {
+                var number = line.FirstDocumentLine.LineNumber - 1;
+                var text = textView.Document.GetText(line.FirstDocumentLine);
+                var indent = text.TakeWhile(c => c is ' ' or '\t').Sum(c => c == '\t' ? textView.Options.IndentationSize : 1);
+                for (var i = 0; i * outline.IndentUnit < indent && i < outline.Environments.ElementAtOrDefault(number); i++)
+                {
+                    var current = i == inner && number >= first && number <= last;
+                    var x = Math.Round((i * outline.IndentUnit * textView.WideSpaceWidth) - textView.HorizontalOffset) + 0.5;
+                    drawingContext.FillRectangle(new SolidColorBrush(ink, current ? 0.75 : 0.22), new Rect(x, line.VisualTop - textView.VerticalOffset, 1, line.Height));
+                }
+            }
+        }
+    }
+
+    /// <summary>Los fondos de una comparación: la línea entera y, más fuerte, lo que cambió en ella.</summary>
+    private sealed class Differences(CodeEditor owner) : IBackgroundRenderer
+    {
+        public KnownLayer Layer => KnownLayer.Background;
+
+        public void Draw(TextView textView, DrawingContext drawingContext)
+        {
+            if (owner._diff.Count == 0 || !textView.VisualLinesValid)
+            {
+                return;
+            }
+
+            var theme = CodeColors.Current;
+            foreach (var line in textView.VisualLines)
+            {
+                if (owner._diff.ElementAtOrDefault(line.FirstDocumentLine.LineNumber - 1) is not { Kind: not 0 } change)
+                {
+                    continue;
+                }
+
+                var ground = change.Kind > 0 ? theme.Added : theme.Removed;
+                drawingContext.FillRectangle(new SolidColorBrush(ground), new Rect(0, line.VisualTop - textView.VerticalOffset, textView.Bounds.Width, line.Height));
+                foreach (var (start, length) in change.Changed)
+                {
+                    var builder = new BackgroundGeometryBuilder { AlignToWholePixels = true, CornerRadius = 2 };
+                    builder.AddSegment(textView, new TextSegment { StartOffset = line.FirstDocumentLine.Offset + start, Length = length });
+                    if (builder.CreateGeometry() is { } shape)
+                    {
+                        drawingContext.DrawGeometry(new SolidColorBrush(CodeColors.Strong(ground, theme)), null, shape);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>El margen de una comparación: el número de la línea en la versión que se mira y el signo de lo que le pasó.</summary>
+    private sealed class DifferenceMargin(CodeEditor owner) : AvaloniaEdit.Editing.AbstractMargin
+    {
+        protected override Size MeasureOverride(Size availableSize) => new(owner._editor.FontSize * 4.2, 0);
 
         protected override void OnTextViewVisualLinesChanged() => InvalidateVisual();
 
@@ -422,41 +544,52 @@ internal sealed partial class CodeEditor : UserControl
                 return;
             }
 
-            var depths = owner.Outline.Depths;
+            var theme = CodeColors.Current;
             foreach (var line in view.VisualLines)
             {
-                var top = line.VisualTop - view.VerticalOffset;
-                for (var level = 0; level < Math.Min(Most, depths.ElementAtOrDefault(line.FirstDocumentLine.LineNumber - 1)); level++)
+                if (owner._diff.ElementAtOrDefault(line.FirstDocumentLine.LineNumber - 1) is not { } change)
                 {
-                    context.FillRectangle(new SolidColorBrush(CodeColors.Level(level)), new Rect(6 + (level * Step), top, 2.5, line.Height));
+                    continue;
+                }
+
+                var top = line.VisualTop - view.VerticalOffset;
+                if (change.Kind != 0)
+                {
+                    context.FillRectangle(new SolidColorBrush(change.Kind > 0 ? theme.Added : theme.Removed), new Rect(0, top, Bounds.Width, line.Height));
+                }
+
+                var number = change.Kind < 0 ? string.Empty : owner._numbers[line.FirstDocumentLine.LineNumber - 1].ToString(CultureInfo.InvariantCulture);
+                Write(number, theme.Comment, t => (owner._editor.FontSize * 2.6) - t.Width);
+                Write(change.Kind switch { > 0 => "+", < 0 => "−", _ => string.Empty }, theme.Ink, _ => owner._editor.FontSize * 3.1);
+
+                void Write(string text, Color color, Func<FormattedText, double> left)
+                {
+                    var written = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(owner._editor.FontFamily), owner._editor.FontSize, new SolidColorBrush(color));
+                    context.DrawText(written, new Point(left(written), top));
                 }
             }
         }
     }
 
-    /// <summary>Las rayas de la sangría: cada una, del color del entorno que la pide.</summary>
-    private sealed class Guides(CodeEditor owner) : IBackgroundRenderer
+    /// <summary>Resalta lo comentado, como en la página.</summary>
+    private sealed class Comments(CodeEditor owner) : IBackgroundRenderer
     {
         public KnownLayer Layer => KnownLayer.Background;
 
         public void Draw(TextView textView, DrawingContext drawingContext)
         {
-            if (!Settings.CodeGuides || !textView.VisualLinesValid)
+            if (!textView.VisualLinesValid)
             {
                 return;
             }
 
-            var outline = owner.Outline;
-            foreach (var line in textView.VisualLines)
+            foreach (var (start, length, current) in owner.Commented.Where(c => c.Start + c.Length <= textView.Document.TextLength))
             {
-                var number = line.FirstDocumentLine.LineNumber - 1;
-                var text = textView.Document.GetText(line.FirstDocumentLine);
-                var indent = text.TakeWhile(c => c is ' ' or '\t').Sum(c => c == '\t' ? textView.Options.IndentationSize : 1);
-                for (var i = 0; i * outline.IndentUnit < indent && i < outline.Environments.ElementAtOrDefault(number); i++)
+                var builder = new BackgroundGeometryBuilder { AlignToWholePixels = true, CornerRadius = 2 };
+                builder.AddSegment(textView, new TextSegment { StartOffset = start, Length = length });
+                if (builder.CreateGeometry() is { } shape)
                 {
-                    var x = (i * outline.IndentUnit * textView.WideSpaceWidth) - textView.HorizontalOffset;
-                    var level = outline.Depths[number] - outline.Environments[number] + i;
-                    drawingContext.FillRectangle(new SolidColorBrush(CodeColors.Level(level), 0.55), new Rect(Math.Round(x) + 1, line.VisualTop - textView.VerticalOffset, 1.5, line.Height));
+                    drawingContext.DrawGeometry(new SolidColorBrush(Color.Parse("#F5B301"), current ? 0.6 : 0.26), null, shape);
                 }
             }
         }

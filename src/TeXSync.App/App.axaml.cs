@@ -14,6 +14,7 @@ public sealed class App : Application
         {
             Settings.Load();
             AppTheme.Follow(this);
+            ProjectFile.CleanUp();
             var window = new MainWindow();
             window.ShowHome();
             if (desktop.Args is [var path, ..])

@@ -154,11 +154,12 @@ internal sealed partial class SettingsView : UserControl
     {
         Toggle(rows, "Compilar mientras escribes", "La página se actualiza sola", Settings.Compile, v => Settings.Compile = v);
         Toggle(rows, "Colores por nivel", "Cada sección y cada entorno, del color de su nivel", Settings.CodeLevels, v => Settings.CodeLevels = v);
-        Toggle(rows, "Barras de jerarquía", "Junto a los números, dónde empieza y acaba cada parte", Settings.CodeBars, v => Settings.CodeBars = v);
-        Toggle(rows, "Guías de sangría", "Una raya por cada entorno abierto", Settings.CodeGuides, v => Settings.CodeGuides = v);
+        Toggle(rows, "Guías de sangría", "Una raya fina por cada entorno, y la del cursor más visible", Settings.CodeGuides, v => Settings.CodeGuides = v);
 
         var sample = new CodeEditor { ReadOnly = true, Height = 252, IsHitTestVisible = false, Focusable = false };
         sample.Show("\\section{Resultados}\nEl nivel llega a $h_0$. % medido dos veces\n\\subsection{Prueba}\n\\begin{itemize}\n  \\item Subida: 42 s\n  \\begin{equation}\n    u = K_p e\n  \\end{equation}\n\\end{itemize}\n\\subsection{Error}\nDe 0.3 cm.", fresh: true);
+        var changes = new CodeEditor { ReadOnly = true, Height = 132, IsHitTestVisible = false, Focusable = false };
+        changes.ShowChanges("El nivel llega en 51 segundos.\nEl error es de 0.3 cm.\n% falta la gráfica", "El nivel llega en 42 segundos.\nEl error es de 0.3 cm.\n\\includegraphics{respuesta}");
         var colors = new StackPanel { Spacing = 12 };
         FillColors();
         Add(rows, colors);
@@ -166,24 +167,21 @@ internal sealed partial class SettingsView : UserControl
         void FillColors()
         {
             colors.Children.Clear();
-            colors.Children.Add(SettingsControls.Row("Colores del código", "Toca uno para cambiarlo", Choice("Colores del código", [.. CodeColors.Palettes.Select(p => (p.Name, p.Name))], Settings.CodePalette, v =>
-            {
-                Settings.CodePalette = v;
-                Settings.CodeOwnColors = string.Empty;
-                FillColors();
-            })));
+            colors.Children.Add(Block("Colores del código", SettingsControls.CodeThemes(FillColors)));
             var dots = new WrapPanel { ItemSpacing = 14, LineSpacing = 8 };
             for (var i = 0; i < CodeColors.Levels + CodeColors.Parts.Length; i++)
             {
                 dots.Children.Add(SettingsControls.CodeColor(i, FillColors));
             }
 
-            colors.Children.Add(dots);
             colors.Children.Add(sample);
+            colors.Children.Add(changes);
+            colors.Children.Add(Block("Cambiar un color", dots));
             sample.Recolor();
+            changes.Recolor();
             if (CodeColors.AnyOwn)
             {
-                var reset = new Button { Classes = { "quiet" }, Content = "Volver a los colores del conjunto", HorizontalAlignment = HorizontalAlignment.Left };
+                var reset = new Button { Classes = { "quiet" }, Content = "Volver a los colores del preset", HorizontalAlignment = HorizontalAlignment.Left };
                 reset.Click += (_, _) =>
                 {
                     Settings.CodeOwnColors = string.Empty;

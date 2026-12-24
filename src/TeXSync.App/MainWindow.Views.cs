@@ -409,7 +409,7 @@ public sealed partial class MainWindow
         else if (OnScreen(_code))
         {
             // Escribir en LaTeX un documento largo tarda: se hace aparte y solo cuenta lo último.
-            var path = _path;
+            var path = _file?.DocumentPath;
             var (text, starts) = await Task.Run(() =>
             {
                 var code = LatexCode.Of(document, path, DocumentFile.Painter);
@@ -462,7 +462,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var text = LatexCode.Of(document, _path, DocumentFile.Painter);
+        var text = LatexCode.Of(document, _file?.DocumentPath, DocumentFile.Painter);
         var changed = _code.Show(text, fresh);
         if (changed is null && !_starts.IsEmpty)
         {
@@ -495,7 +495,7 @@ public sealed partial class MainWindow
 
         var watch = Stopwatch.StartNew();
         _codePending = false;
-        if (LatexCode.Apply(document, _code.Text, _path, DocumentFile.Painter) is not { } read)
+        if (LatexCode.Apply(document, _code.Text, _file?.DocumentPath, DocumentFile.Painter) is not { } read)
         {
             Status.Text = "Primero guarda (Ctrl+S): hay cambios en los archivos que este trae con \\input.";
             ShowCode();

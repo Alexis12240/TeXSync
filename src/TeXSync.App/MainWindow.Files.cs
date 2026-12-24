@@ -64,6 +64,7 @@ public sealed partial class MainWindow
             _autoSave.Stop();
             _recovery.Stop();
             DeleteRecovery();
+            _file?.Dispose();
         };
     }
 
@@ -104,18 +105,21 @@ public sealed partial class MainWindow
         }
 
         Document document;
+        ProjectFile? file = null;
         try
         {
-            document = DocumentFile.Load(path);
+            file = DocumentFile.IsReadOnly(path) ? null : ProjectFile.Open(path);
+            document = file?.Load() ?? DocumentFile.Load(path);
         }
         catch (Exception exception) when (FileErrors.IsOpening(exception))
         {
+            file?.Dispose();
             Status.Text = $"No se pudo abrir {Path.GetFileName(path)}: {FileErrors.ExplainOpening(exception)}";
             return;
         }
 
         var window = Pages.Document is null || (_path is null && !Edited) ? this : OpenWindow();
-        window.Show(document, path);
+        window.Show(document, path, file: file);
     }
 
     // Autoguardado.
@@ -123,7 +127,7 @@ public sealed partial class MainWindow
     private void ScheduleAutoSave()
     {
         _autoSave.Stop();
-        if (Settings.AutoSave && _path is not null && Edited)
+        if (Settings.AutoSave && (_path is not null || _isBlank) && Edited)
         {
             _autoSave.Start();
         }
@@ -133,7 +137,17 @@ public sealed partial class MainWindow
     private async void AutoSave()
     {
         FlushCode();
-        if (!Settings.AutoSave || _path is not { } path || !Edited || Pages.Document is not { } document)
+        if (!Settings.AutoSave || !Edited || Pages.Document is not { } document)
+        {
+            return;
+        }
+
+        if (_file is null && _isBlank)
+        {
+            NameBlank();
+        }
+
+        if (_file is not { } file)
         {
             return;
         }
@@ -146,24 +160,65 @@ public sealed partial class MainWindow
 
         try
         {
-            var save = Task.Run(() => DocumentFile.Save(document, path));
+            var comments = _comments;
+            var save = Task.Run(() => file.Save(document, comments, Author, automatic: true));
             _saving = save;
             SyncTitleBar();
             var warnings = await save;
             _saving = null;
-            if (_path == path)
+            if (_file == file)
             {
+                SyncSidePanel();
                 MarkSaved(document, warnings);
                 Status.Text = warnings.IsEmpty ? Status.Text : SavedText(_name, warnings);
                 ScheduleAutoSave();
             }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (FileErrors.IsOpening(exception))
         {
             _saving = null;
             SyncTitleBar();
+            Status.Text = $"No se pudo guardar solo: {FileErrors.Explain(exception, file.Path)}";
+        }
+    }
+
+    /// <summary>
+    /// Un documento en blanco se vuelve proyecto en cuanto se escribe en él, sin preguntar nada: se guarda en la carpeta de los
+    /// proyectos con el nombre que tiene, y se le cambia cuando se quiera.
+    /// </summary>
+    private void NameBlank()
+    {
+        var name = Path.GetFileNameWithoutExtension(_name);
+        var path = Path.Combine(NewProject.Folder, name + ProjectFile.Extension);
+        for (var i = 2; File.Exists(path); i++)
+        {
+            path = Path.Combine(NewProject.Folder, $"{name} ({i}){ProjectFile.Extension}");
+        }
+
+        try
+        {
+            Directory.CreateDirectory(NewProject.Folder);
+            Attach(ProjectFile.New(path));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _isBlank = false; // No se insiste: queda sin guardar, y se dice.
             Status.Text = $"No se pudo guardar solo: {FileErrors.Explain(exception, path)}";
         }
+    }
+
+    /// <summary>El archivo de esta ventana pasa a ser otro.</summary>
+    private void Attach(ProjectFile file)
+    {
+        if (!ReferenceEquals(_file, file))
+        {
+            _file?.Dispose();
+        }
+
+        _file = file;
+        (_path, _name) = (file.Path, Path.GetFileName(file.Path));
+        _isBlank = false;
+        Remember(file.Path);
     }
 
     // Recuperación.
@@ -188,10 +243,11 @@ public sealed partial class MainWindow
             Directory.CreateDirectory(RecoveryFolder);
             _recoveryLock ??= new FileStream(Path.Combine(RecoveryFolder, _recoveryId + ".lock"), FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
             var name = Path.GetExtension(_name).Length > 0 ? _name : _name + DocumentFile.ExtensionFor(DocumentFile.FormatOf(_name, document), document);
-            var target = Path.Combine(RecoveryFolder, _recoveryId + Path.GetExtension(name));
+            var native = ProjectFile.IsProject(name) ? Path.ChangeExtension(name, DocumentFile.ExtensionFor(DocumentFile.FormatOf(name, document), document)) : name;
+            var target = Path.Combine(RecoveryFolder, _recoveryId + Path.GetExtension(native));
             using (var stream = File.Create(target + ".tmp"))
             {
-                DocumentFile.Save(document, stream, name);
+                DocumentFile.Save(document, stream, native);
             }
 
             File.Move(target + ".tmp", target, overwrite: true);
@@ -250,9 +306,10 @@ public sealed partial class MainWindow
                 if (copy is not null && File.ReadAllText(origin).Split('\n') is [var path, var name, ..])
                 {
                     var original = path.Length > 0 ? path : null;
-                    var document = DocumentFile.Load(File.ReadAllBytes(copy), name, Path.GetDirectoryName(original));
+                    var file = original is not null && File.Exists(original) ? ProjectFile.Open(original) : null;
+                    var document = DocumentFile.Load(File.ReadAllBytes(copy), Path.ChangeExtension(name, Path.GetExtension(copy)), Path.GetDirectoryName(file?.DocumentPath ?? original));
                     var window = Pages.Document is null || (_path is null && !Edited) ? this : OpenWindow();
-                    window.Show(document, original, name);
+                    window.Show(document, original, name, file);
                     window._saved = null;
                     window.ShowStatus();
                     window.WriteRecovery();

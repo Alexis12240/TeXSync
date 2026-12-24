@@ -55,14 +55,14 @@ internal static class Settings
     /// <summary>Cada sección y cada entorno del código lleva el color de su nivel.</summary>
     public static bool CodeLevels { get => Flag(true); set => Set(value); }
 
-    /// <summary>Junto a los números de línea, una barra por cada nivel que rodea la línea.</summary>
-    public static bool CodeBars { get => Flag(true); set => Set(value); }
-
     /// <summary>En la sangría, una raya por cada entorno abierto.</summary>
     public static bool CodeGuides { get => Flag(true); set => Set(value); }
 
     /// <summary>El conjunto de colores del código, por su nombre.</summary>
-    public static string CodePalette { get => Text(CodeColors.Palettes[0].Name); set => Set(value); }
+    public static string CodePalette { get => Text(CodeColors.Automatic); set => Set(value); }
+
+    /// <summary>El gestor de archivos, abierto a la izquierda.</summary>
+    public static bool Files { get => Flag(false); set => Set(value); }
 
     /// <summary>Los colores cambiados uno a uno, separados por comas; vacío el que no se cambió (<see cref="CodeColors.Set"/>).</summary>
     public static string CodeOwnColors { get => Text(string.Empty); set => Set(value); }

@@ -51,7 +51,7 @@ public sealed class NewProjectTests
 
             view.NameBox.Text = "Práctica 1";
             Click(view.CreateButton);
-            var path = Path.Combine(folder, "TeXSync", "Práctica 1.docx");
+            var path = Path.Combine(folder, "TeXSync", "Práctica 1.tsync");
             Assert.Equal([path], created);
             var before = File.ReadAllBytes(path);
 
@@ -60,7 +60,8 @@ public sealed class NewProjectTests
             Assert.True(view.Problem.IsVisible);
             Assert.Equal(before, File.ReadAllBytes(path));
 
-            // Con otro formato el nombre vuelve a estar libre; con una barra no saldría de la carpeta.
+            // Un archivo suelto termina distinto que el proyecto, así que el nombre vuelve a estar libre; con una barra no saldría de la carpeta.
+            Click(view.KindButton);
             Click(view.Formats.Children.OfType<RadioButton>().Single(b => Equals(b.Tag, DocumentFile.Latex)));
             Assert.True(view.CreateButton.IsEnabled);
             view.NameBox.Text = "../Práctica 1";

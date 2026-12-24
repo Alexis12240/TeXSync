@@ -41,6 +41,11 @@ public sealed partial class NewProjectView : UserControl
             ShowPreview();
         };
         FolderButton.Click += async (_, _) => await ChooseFolderAsync();
+        KindButton.Click += (_, _) =>
+        {
+            _project = !_project;
+            ShowPlace();
+        };
         CancelButton.Click += (_, _) => Closed?.Invoke();
         CreateButton.Click += (_, _) => Create();
         Veil.PointerPressed += (_, e) =>
@@ -80,11 +85,17 @@ public sealed partial class NewProjectView : UserControl
 
     private string ProjectName => NameBox.Text?.Trim() ?? string.Empty;
 
-    private string Target => Path.Combine(Folder, ProjectName + _format);
+    /// <summary>Se crea un proyecto; si no, solo el archivo de su formato.</summary>
+    private bool _project = true;
+
+    private string Kind => _project ? ProjectFile.Extension : _format;
+
+    private string Target => Path.Combine(Folder, ProjectName + Kind);
 
     /// <summary>Empieza de nuevo, con un nombre libre ya puesto y elegido para escribir encima.</summary>
     internal void Start()
     {
+        _project = true;
         ChooseFormat(DocumentFile.Word);
         NameBox.Text = FreeName();
         ShowPreview();
@@ -100,7 +111,7 @@ public sealed partial class NewProjectView : UserControl
         for (var i = 1; ; i++)
         {
             var name = i == 1 ? "Proyecto nuevo" : $"Proyecto nuevo {i}";
-            if (!DocumentFile.Extensions.Any(e => File.Exists(Path.Combine(Folder, name + e))))
+            if (!DocumentFile.Extensions.Append(ProjectFile.Extension).Any(e => File.Exists(Path.Combine(Folder, name + e))))
             {
                 return name;
             }
@@ -121,7 +132,6 @@ public sealed partial class NewProjectView : UserControl
             Choices.Children.Add(Chip("plantilla", template.Name, template, () => ChooseTemplate(template)));
         }
 
-        FileSheets.Set(Sheet, SheetText, format);
         ChooseTemplate(Templates.For(format)[0]);
         ShowPlace();
     }
@@ -147,7 +157,10 @@ public sealed partial class NewProjectView : UserControl
 
     private void ShowPlace()
     {
-        FileText.Text = ProjectName + _format;
+        FileSheets.Set(Sheet, SheetText, Kind);
+        FileText.Text = ProjectName + Kind;
+        KindText.Text = _project ? "Un solo archivo con texto, imágenes, referencias y versiones." : $"Solo el archivo {_format}. Sus versiones se quedan en este equipo.";
+        KindButton.Content = _project ? $"Guardar solo como {_format}" : "Guardar como proyecto .tsync";
         PlaceText.Text = $"Se guardará en {FileSheets.ShortFolder(Target)}";
         ToolTip.SetTip(PlaceText, Folder);
         var problem = ProblemWithName();
@@ -210,7 +223,8 @@ public sealed partial class NewProjectView : UserControl
         try
         {
             Directory.CreateDirectory(Folder);
-            DocumentFile.Save(_template.Create(ProjectName), Target);
+            using var file = ProjectFile.New(Target);
+            file.Save(_template.Create(ProjectName), [], Settings.UserName, "Al crearlo");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

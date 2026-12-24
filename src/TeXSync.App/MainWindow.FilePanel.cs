@@ -136,7 +136,7 @@ public sealed partial class MainWindow
     /// <summary>El documento abierto: su formato, su carpeta y si lo que se ve está en el disco.</summary>
     private void ShowFileCard()
     {
-        var format = DocumentFile.FormatOf(_name, Pages.Document);
+        var format = FileSheets.FormatOf(_name, Pages.Document);
         FileTitle.Text = Path.GetFileNameWithoutExtension(_name);
         FileNameText.Text = _name;
         FileSheets.Set(FileSheet, FileSheetText, format);

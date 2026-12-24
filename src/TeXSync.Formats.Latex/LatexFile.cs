@@ -50,6 +50,27 @@ public static class LatexFile
         return LatexReader.Import(content, directory, name);
     }
 
+    /// <summary>¿El documento se leyó de un código de LaTeX?</summary>
+    public static bool IsSourceOf(Document document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return document.Source is LatexSource;
+    }
+
+    /// <summary>Los archivos de la carpeta de <paramref name="path"/> que usa el documento, además de él: los que trae con <c>\input</c>, su bibliografía y sus imágenes.</summary>
+    public static IReadOnlyList<string> FilesOf(Document document, string path)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (document.Source is not LatexSource source || Path.GetDirectoryName(Path.GetFullPath(path)) is not { } home)
+        {
+            return [];
+        }
+
+        var relative = source.Images.Values.SelectMany(i => Path.HasExtension(i) ? [i] : LatexFigures.Extensions.Select(e => i + e)).Append(source.BibPath).OfType<string>();
+        return [.. source.Includes.Select(i => i.Path).Concat(relative.Select(r => Path.GetFullPath(Path.Combine(home, r))))
+            .Where(f => f.StartsWith(home + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && File.Exists(f))];
+    }
+
     /// <summary>Traduce el documento a LaTeX. Las imágenes se nombran dentro de <paramref name="figureFolder"/>.</summary>
     public static LatexExport Export(Document document, string figureFolder = "figuras", LatexPainter? painter = null)
     {

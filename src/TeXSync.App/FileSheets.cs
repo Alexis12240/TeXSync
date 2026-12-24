@@ -12,18 +12,24 @@ internal static class FileSheets
             DocumentFile.Latex => ("latex", "TEX"),
             DocumentFile.PowerPoint => ("slides", "PPT"),
             DocumentFile.Pdf => ("pdf", "PDF"),
+            ProjectFile.Extension => ("project", string.Empty),
             _ => ("word", "W"),
         };
-        sheet.Classes.RemoveAll(["word", "latex", "slides", "pdf"]);
+        sheet.Classes.RemoveAll(["word", "latex", "slides", "pdf", "project"]);
         sheet.Classes.Add(Class);
         label.Text = Text;
     }
+
+    /// <summary>El formato con el que se enseña un archivo: el suyo o, si es un proyecto, el de los proyectos.</summary>
+    public static string FormatOf(string name, TeXSync.Model.Document? document = null) =>
+        ProjectFile.IsProject(name) ? ProjectFile.Extension : DocumentFile.IsPdf(name) ? DocumentFile.Pdf : DocumentFile.FormatOf(name, document);
 
     public static string KindOf(string format) => format switch
     {
         DocumentFile.Latex => "LaTeX",
         DocumentFile.PowerPoint => "Presentación",
         DocumentFile.Pdf => "PDF",
+        ProjectFile.Extension => "Proyecto",
         _ => "Documento",
     };
 
