@@ -65,6 +65,6 @@ dotnet run --project tools/TeXSync.Render -c Release -- edit corpus/
 
 La última es la pasada de robustez: abre, edita como en la app, guarda y reabre cada documento sin excepciones.
 
-Si cambias el instalador, las actualizaciones o `TeXSync.Tex`, `.github/workflows/instalador.yml` los prueba en un Windows limpio.
+Si cambias el instalador, las actualizaciones o `TeXSync.Tex`, pruébalos en un Windows con `tools/probar-instalador.ps1` y con la prueba de `TexTests` que pide `TEXSYNC_PROBAR_LATEX`. No hay GitHub Actions: todo se compila y se prueba en el equipo de quien publica.
 
 La compilación trata los avisos como errores. Las decisiones que cambian fronteras, formatos de almacenamiento o el stack se registran en `docs/adr/`.

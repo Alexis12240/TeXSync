@@ -91,7 +91,7 @@ public sealed class TexTests
         Assert.Equal((2, "raro", "No se encuentra «raro.sty»"), (problem.Line, code.Substring(problem.Start, problem.Length), problem.Title));
     }
 
-    /// <summary>Con la red real y unos 75 MB: solo cuando se pide (.github/workflows/instalador.yml).</summary>
+    /// <summary>Con la red real y unos 75 MB: solo cuando se pide (docs/publicar.md).</summary>
     [Fact]
     public async Task The_small_LaTeX_installs_and_adds_the_packages_a_document_needs()
     {
