@@ -376,8 +376,20 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
         // Un «(2)» que cae al empezar un renglón no abre una lista: el texto venía seguido desde el anterior.
         bool IsInText(Marker marker) => text.Marker is null && marker.Number > 1 && text.Right - last.Right < row.Size && Math.Abs(row.Left - (text.Rows.Count > 1 ? last.Left : text.Left)) < 2;
 
+        // Renglones que acaban juntos y empiezan cada uno en un sitio, lejos del margen: van a la derecha, y cada uno es un párrafo.
+        if (last.Left - text.Left > 60 && Math.Abs(row.Left - last.Left) > row.Size * 0.6 && Math.Abs(row.Right - last.Right) < 2)
+        {
+            return false;
+        }
+
         // La primera palabra habría cabido en el renglón anterior: el párrafo acabó allí.
         if (last.Right + (row.Words[0].Right - row.Words[0].Left) + (row.Size * 0.35) < text.Right - 1)
+        {
+            return false;
+        }
+
+        // Dos renglones seguidos con la misma sangría, el primero acabado en punto sin llegar al borde: son dos párrafos de uno.
+        if (text.Rows.Count == 1 && first.Left - text.Left > row.Size && Math.Abs(row.Left - first.Left) < 1 && text.Right - last.Right > 2 && last.Text[^1] is ('.' or ';' or ':'))
         {
             return false;
         }
@@ -438,6 +450,13 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
 
         var body = rows.Skip(start).Take(end - start).ToList();
         while (body.Count > 0 && body[^1].Cells().Count < 2 && (body.Count < 2 || body[^1].Baseline - body[^2].Baseline > body[^1].Size * 1.6))
+        {
+            body.RemoveAt(body.Count - 1);
+        }
+
+        // El primer renglón de un párrafo justificado, con los espacios muy abiertos: el siguiente lo continúa de borde a borde.
+        if (body.Count > 0 && start + body.Count < rows.Count && rows[start + body.Count] is { Block: null } next && body[^1] is var open
+            && next.Baseline - open.Baseline < open.Size * 1.5 && Math.Abs(next.Right - open.Right) < 1.5 && next.Left < open.Left + 1 && next.Cells().Count == 1)
         {
             body.RemoveAt(body.Count - 1);
         }

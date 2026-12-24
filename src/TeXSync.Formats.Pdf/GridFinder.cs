@@ -237,7 +237,9 @@ internal static class GridFinder
         foreach (var (band, rows) in bands.Zip(lines))
         {
             // Lo que hay sobre la segunda raya es el encabezado: una fila, aunque ocupe varios renglones.
-            if (rows.Count < 2 || (split.Count == 0 && segments.Count > 1 && rows.Count <= 3))
+            // Y si el primer renglón no llega a la primera celda con texto, esa va a media altura: también es una sola fila.
+            if (rows.Count < 2 || (split.Count == 0 && segments.Count > 1 && rows.Count <= 3)
+                || !band.Cells.First(c => c.Count > 0).Exists(own => rows[0].Words.Contains(own.Words[0])))
             {
                 split.Add(band);
                 continue;
