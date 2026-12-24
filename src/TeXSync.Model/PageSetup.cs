@@ -9,6 +9,18 @@ public enum PageOrientation
 /// <summary>Márgenes de página. Arriba y abajo pueden ser negativos (el texto no empuja el encabezado).</summary>
 public readonly record struct PageMargins(Length Top, Length Right, Length Bottom, Length Left, Length Header, Length Footer, Length Gutter);
 
+/// <summary>Cómo se encuadernan las páginas: un ajuste de todo el documento, como en Word.</summary>
+/// <param name="Mirrored">
+/// Márgenes simétricos (<c>w:mirrorMargins</c>), para imprimir a dos caras: el izquierdo es el interior y el derecho, el
+/// exterior, así que en las páginas pares se cambian de lado, también el de encuadernación.
+/// </param>
+/// <param name="GutterAtTop">El margen de encuadernación va arriba (<c>w:gutterAtTop</c>) y no en el lado interior.</param>
+public readonly record struct PageBinding(bool Mirrored = false, bool GutterAtTop = false)
+{
+    /// <summary>En esta página el margen interior está a la derecha.</summary>
+    public bool Swaps(int page) => Mirrored && page % 2 == 0;
+}
+
 /// <summary>
 /// Borde de página. Cada lado está a <c>Space</c> puntos del borde del papel si <see cref="FromPageEdge"/>, o
 /// por fuera del texto (desde el margen) si no.
@@ -185,6 +197,9 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
                 : m with { Top = m.Right, Right = m.Bottom, Bottom = m.Left, Left = m.Top },
         };
     }
+
+    /// <summary>Ancho del texto: el de la página sin los márgenes ni el de encuadernación.</summary>
+    public Length TextWidth(PageBinding binding = default) => Width - Margins.Left - Margins.Right - (binding.GutterAtTop ? Length.Zero : Margins.Gutter);
 
     /// <summary>Otro tamaño de papel (dado en vertical), conservando la orientación.</summary>
     public PageSetup WithPaper(Length width, Length height)

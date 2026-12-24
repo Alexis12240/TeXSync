@@ -29,6 +29,9 @@ internal sealed record LaidOutPage(Size Size, Rect Content, ImmutableArray<Primi
     /// <summary>Sección de la página: el párrafo que la cierra, o <c>null</c> si es la última.</summary>
     public int? Section { get; init; }
 
+    /// <summary>Página par con márgenes simétricos: el margen interior está a la derecha.</summary>
+    public bool Swapped { get; init; }
+
     /// <summary>Fondo de la diapositiva: va detrás de todo y no se edita.</summary>
     public ImmutableArray<Primitive> Backdrop { get; init; } = [];
 
@@ -378,6 +381,9 @@ internal sealed partial class PageLayout
 
         /// <summary>Número de la página en la cuenta de su sección.</summary>
         public int Number { get; init; }
+
+        /// <summary>El margen interior está a la derecha.</summary>
+        public bool Swapped { get; init; }
 
         /// <summary>Orden de su sección, la primera que hay en ella.</summary>
         public int SectionIndex { get; init; }
@@ -953,7 +959,7 @@ internal sealed partial class PageLayout
 
             return new LaidOutPage(s.Sheet.Page.Size, s.Sheet.Content, s.Items.InsertRange(0, PageBorder(s.Sheet)))
             {
-                Header = header, Footer = footer, Section = s.Sheet.Section, Number = number, Backdrop = Backdrop(s.Sheet), Prompts = Prompts(s.Sheet),
+                Header = header, Footer = footer, Section = s.Sheet.Section, Number = number, Swapped = s.Sheet.Swapped, Backdrop = Backdrop(s.Sheet), Prompts = Prompts(s.Sheet),
             };
         })];
     }
@@ -1179,8 +1185,14 @@ internal sealed partial class PageLayout
         var (header, footer) = (section.Headers[slots.Header], section.Headers[slots.Footer]);
         var page = new Rect(0, 0, Units.Dip(setup.Width), Units.Dip(setup.Height));
         var m = setup.Margins;
-        var left = Units.Dip(m.Left + m.Gutter);
-        var width = Math.Max(page.Width - left - Units.Dip(m.Right), Units.DipPerInch);
+        var binding = _document.Binding;
+        var left = Units.Dip(binding.Swaps(number) ? m.Right : binding.GutterAtTop ? m.Left : m.Left + m.Gutter);
+        var width = Math.Max(Units.Dip(setup.TextWidth(binding)), Units.DipPerInch);
+        if (binding.GutterAtTop && m.Top >= Length.Zero)
+        {
+            m = m with { Top = m.Top + m.Gutter };
+        }
+
         var frame = new Rect(left, Math.Abs(Units.Dip(m.Top)), width, 0);
         var measured = new PageFields(number, setup.Numbering, null, number, number);
         var headerHeight = header is null ? 0 : Story(header, page, frame, 0, measured).Height;
@@ -1188,7 +1200,7 @@ internal sealed partial class PageLayout
         var top = Units.Dip(m.Top) < 0 ? -Units.Dip(m.Top) : Math.Max(Units.Dip(m.Top), Units.Dip(m.Header) + headerHeight);
         var bottom = Units.Dip(m.Bottom) < 0 ? -Units.Dip(m.Bottom) : Math.Max(Units.Dip(m.Bottom), Units.Dip(m.Footer) + footerHeight);
         var content = new Rect(left, top, width, Math.Max(page.Height - top - bottom, Units.DipPerInch));
-        return new Sheet(page, content, m, header, footer, setup.Borders) { HeaderSlot = slots.Header, FooterSlot = slots.Footer, Section = section.Paragraph, Number = number, Numbering = setup.Numbering, Slide = setup.Slide };
+        return new Sheet(page, content, m, header, footer, setup.Borders) { Swapped = binding.Swaps(number), HeaderSlot = slots.Header, FooterSlot = slots.Footer, Section = section.Paragraph, Number = number, Numbering = setup.Numbering, Slide = setup.Slide };
     }
 
     /// <summary>

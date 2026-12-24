@@ -131,7 +131,7 @@ internal static class Templates
         {
             NextParagraph("Normal");
             var page = _document.Page!;
-            (_document, var first) = _document.InsertTable(_at, rows.Length, rows[0].Length, new Length(page.Width.Emu - page.Margins.Left.Emu - page.Margins.Right.Emu));
+            (_document, var first) = _document.InsertTable(_at, rows.Length, rows[0].Length, page.TextWidth());
             var table = first.Paragraph.Steps[..^3];
             for (var row = 0; row < rows.Length; row++)
             {

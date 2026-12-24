@@ -53,6 +53,9 @@ internal sealed class DocxSource
     /// <summary>Pares e impares diferentes al importar: si cambia, se reescribe <c>settings.xml</c>.</summary>
     public bool EvenAndOddHeaders { get; set; }
 
+    /// <summary>Márgenes simétricos y encuadernación al importar: si cambian, se reescribe <c>settings.xml</c>.</summary>
+    public TeXSync.Model.PageBinding Binding { get; set; }
+
     /// <summary>Control de cambios al importar (<c>w:trackRevisions</c>): si cambia, se reescribe <c>settings.xml</c>.</summary>
     public bool TrackRevisions { get; set; }
 

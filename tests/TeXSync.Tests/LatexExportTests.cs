@@ -46,7 +46,7 @@ public sealed class LatexExportTests
         Assert.Contains("\\documentclass[11pt]{article}", tex, StringComparison.Ordinal);
         Assert.Contains("\\IfFileExists{spanish.ldf}{\\usepackage[spanish,es-noshorthands,es-lcroman]{babel}}{}", tex, StringComparison.Ordinal);
         Assert.Contains("paperwidth=215.9mm,paperheight=279.4mm", tex, StringComparison.Ordinal);
-        Assert.Contains("\\setlength{\\parindent}{0pt}", tex, StringComparison.Ordinal);
+        Assert.Contains("\\setlength{\\parindent}{0bp}", tex, StringComparison.Ordinal);
         Assert.Contains("\\pagestyle{empty}", tex, StringComparison.Ordinal); // Word no numera las páginas si no hay pie.
         Assert.DoesNotContain("graphicx", tex, StringComparison.Ordinal); // Solo los paquetes que se usan.
     }

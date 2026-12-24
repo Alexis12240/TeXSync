@@ -59,7 +59,7 @@ internal sealed partial class DocumentEditor
         var left = line.Origin.X - line.Indent;
         var setup = CurrentPage;
         var margins = _story is null && _note is null && setup.Columns is null
-            && Math.Abs(left - Units.Dip(setup.Margins.Left)) < 1 && Math.Abs(line.BoxWidth - (Pages[page].Size.Width - Units.Dip(setup.Margins.Left) - Units.Dip(setup.Margins.Right))) < 1;
+            && Math.Abs(left - Pages[page].Content.Left) < 1 && Math.Abs(line.BoxWidth - Pages[page].Content.Width) < 1;
         return new RulerState(
             page, Pages[page].Size.Width, left, line.BoxWidth, Units.FromPoints(style.LeftIndent), Units.FromPoints(style.FirstLineIndent),
             Units.FromPoints(style.RightIndent), [.. style.Tabs.Where(t => t.Alignment != TabAlignment.Clear)], margins);
@@ -118,10 +118,14 @@ internal sealed partial class DocumentEditor
         }
 
         var width = Points(ruler.PageWidth);
-        var at = Math.Clamp(Points(right ? ruler.PageWidth - x : x), 0, width / 2);
+        var at = Length.FromPoints(Math.Clamp(Points(right ? ruler.PageWidth - x : x), 0, width / 2));
+        var outer = right != Pages[ruler.Page].Swapped;
+        var gutterAtTop = Document.Binding.GutterAtTop;
         SetPage(page => page with
         {
-            Margins = right ? page.Margins with { Right = Length.FromPoints(at) } : page.Margins with { Left = Length.FromPoints(at) },
+            // El borde interior del texto incluye el margen de encuadernación.
+            Margins = outer ? page.Margins with { Right = at }
+                : page.Margins with { Left = gutterAtTop ? at : Length.FromPoints(Math.Max(0, (at - page.Margins.Gutter).Points)) },
         });
     }
 

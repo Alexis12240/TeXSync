@@ -140,6 +140,7 @@ internal sealed partial class DocxReader
             source.Styles = styles;
             source.Hyphenation = settings.Hyphenation;
             source.EvenAndOddHeaders = settings.EvenAndOddHeaders;
+            source.Binding = settings.Binding;
             source.TrackRevisions = settings.TrackRevisions;
             (source.Works, source.CitationStyle, source.SourcesPart) = (works, citationStyle, sourcesPart);
         }
@@ -167,6 +168,7 @@ internal sealed partial class DocxReader
             },
             Resources = new ResourceSet(resources.ToImmutable()),
             EvenAndOddHeaders = settings.EvenAndOddHeaders,
+            Binding = settings.Binding,
             TrackRevisions = settings.TrackRevisions,
             Hyphenation = settings.Hyphenation,
             Works = works,
@@ -403,15 +405,16 @@ internal sealed partial class DocxReader
         return ([], CitationStyle.Apa, null);
     }
 
-    private static (bool EvenAndOddHeaders, double? DefaultTabStop, Hyphenation Hyphenation, bool TrackRevisions, bool AddsSpacing, bool Modern, bool KeepsBrokenLines, NoteNumbering Footnotes, NoteNumbering Endnotes) ReadSettings(ZipArchive zip, PackageIndex index)
+    private static (bool EvenAndOddHeaders, PageBinding Binding, double? DefaultTabStop, Hyphenation Hyphenation, bool TrackRevisions, bool AddsSpacing, bool Modern, bool KeepsBrokenLines, NoteNumbering Footnotes, NoteNumbering Endnotes) ReadSettings(ZipArchive zip, PackageIndex index)
     {
         var hyphenation = Hyphenation.Off;
         if (index.PartOfType("/settings") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
         {
-            return (false, null, hyphenation, false, false, false, false, NoteNumbering.Footnotes, NoteNumbering.Endnotes);
+            return (false, default, null, hyphenation, false, false, false, false, NoteNumbering.Footnotes, NoteNumbering.Endnotes);
         }
 
         var evenAndOdd = false;
+        var binding = default(PageBinding);
         var track = false;
         var adds = false;
         var keeps = false;
@@ -460,6 +463,14 @@ internal sealed partial class DocxReader
                 {
                     evenAndOdd = IsOn(reader.GetAttribute("val", WordNames.Main));
                 }
+                else if (reader.LocalName == "mirrorMargins")
+                {
+                    binding = binding with { Mirrored = IsOn(reader.GetAttribute("val", WordNames.Main)) };
+                }
+                else if (reader.LocalName == "gutterAtTop")
+                {
+                    binding = binding with { GutterAtTop = IsOn(reader.GetAttribute("val", WordNames.Main)) };
+                }
                 else if (reader.LocalName == "trackRevisions")
                 {
                     track = IsOn(reader.GetAttribute("val", WordNames.Main));
@@ -490,7 +501,7 @@ internal sealed partial class DocxReader
         {
         }
 
-        return (evenAndOdd, tab, hyphenation, track, adds, modern, keeps, footnotes, endnotes);
+        return (evenAndOdd, binding, tab, hyphenation, track, adds, modern, keeps, footnotes, endnotes);
     }
 
     /// <summary>Declaraciones xmlns del elemento raíz (el lector queda sobre él).</summary>

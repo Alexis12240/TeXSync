@@ -192,6 +192,7 @@ public static partial class Editing
             LastSectionStart = content.LastSectionStart,
             Headers = headers,
             EvenAndOddHeaders = content.EvenAndOddHeaders,
+            Binding = content.Binding,
             Hyphenation = content.Hyphenation,
         };
     }

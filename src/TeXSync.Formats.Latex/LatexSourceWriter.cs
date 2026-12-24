@@ -79,7 +79,7 @@ internal sealed partial class LatexSourceWriter
         var first = SectionsOf(_document).First();
         var before = SectionsOf(_source.Original!).First();
         // Las páginas de las demás secciones se dan con \newgeometry, que necesita geometry desde el principio.
-        var samePage = WithoutNotes(first.Page) == WithoutNotes(before.Page) && first.EvenAndOdd == before.EvenAndOdd
+        var samePage = WithoutNotes(first.Page) == WithoutNotes(before.Page) && first.EvenAndOdd == before.EvenAndOdd && _document.Binding == _source.Original!.Binding
             && (!_newSections || LatexWriter.IsLoaded(Slice(0, _source.Body.Start), "geometry") || SectionsOf(_document).All(s => s.Page is { } page && WithoutNotes(page)! with { Columns = null, Numbering = PageNumbering.Default } == WithoutNotes(first.Page)! with { Columns = null, Numbering = PageNumbering.Default }));
         var sameHeaders = !_newSections && first.Headers == before.Headers && first.EvenAndOdd == before.EvenAndOdd;
         PatchTitle();

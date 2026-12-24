@@ -939,6 +939,8 @@ internal sealed partial class LatexReader
             "\\textwidth" => _textWidth,
             "\\linewidth" or "\\columnwidth" or "\\hsize" => LineWidth,
             "\\textheight" => _textHeight,
+            "\\paperwidth" => _page.Width.Points,
+            "\\paperheight" => _page.Height.Points,
             _ => null,
         };
         return i == 0 && unit.Length > 0 && unit[0] != '\\' ? null : number * factor;

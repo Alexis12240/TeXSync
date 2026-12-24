@@ -71,6 +71,12 @@ internal sealed class LatexSource
     /// <summary>Sin <c>\begin{document}</c>: es un trozo que otro archivo incluye y no tiene preámbulo.</summary>
     public bool IsFragment { get; set; }
 
+    /// <summary>El archivo va a dos caras: por su clase o por <c>geometry</c>.</summary>
+    public bool TwoSided { get; set; }
+
+    /// <summary>El archivo pide la hoja girada (<c>landscape</c>), y <c>geometry</c> gira también el tamaño que se le dé.</summary>
+    public bool Landscape { get; set; }
+
     public T? Find<T>(Node node)
         where T : class =>
         node.Origin is { } origin && origin.Key >= 0 && origin.Key < Fragments.Count ? Fragments[origin.Key] as T : null;

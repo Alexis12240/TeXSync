@@ -246,16 +246,30 @@ internal sealed partial class LatexReader
 
     private System.Collections.Immutable.ImmutableDictionary<string, ParagraphStyle>? _headingStyles;
 
-    /// <summary>Sangrías que cambian en el cuerpo (<c>\setlength{\leftskip}{36pt}</c>); <c>null</c>, sin avanzar, si es otra cosa.</summary>
+    /// <summary>Sangrías que cambian en el cuerpo (<c>\setlength{\leftskip}{36pt}</c> o <c>\leftskip=36pt</c>); <c>null</c>, sin avanzar, si es otra cosa.</summary>
     private ParagraphFormat? IndentOf(string name, ref int next, int end, ParagraphFormat format)
     {
         var at = next;
-        if (name != "setlength" || LatexLexer.Arguments(_s, ref at, end, "mm") is not [{ } target, { } amount] || Measure(_s[amount].Split(" plus", 2)[0]) is not { } points)
+        string length, value;
+        if (name == "setlength" && LatexLexer.Arguments(_s, ref at, end, "mm") is [{ } target, { } amount])
+        {
+            (length, value) = (_s[target].Trim('\\', ' '), _s[amount]);
+        }
+        else if (name is "leftskip" or "rightskip" or "parindent" && LatexLexer.Arguments(_s, ref at, end, "d")[0] is { } dimension)
+        {
+            (length, value) = (name, _s[dimension].TrimStart('=', ' '));
+        }
+        else
         {
             return null;
         }
 
-        ParagraphFormat? changed = _s[target].Trim('\\', ' ') switch
+        if (Natural(value) is not { } points)
+        {
+            return null;
+        }
+
+        ParagraphFormat? changed = length switch
         {
             "leftskip" => format with { LeftIndent = points },
             "rightskip" => format with { RightIndent = points },
@@ -264,5 +278,63 @@ internal sealed partial class LatexReader
         };
         next = changed is null ? next : at;
         return changed;
+    }
+
+    /// <summary>La medida natural de una longitud elástica: «6pt plus 2pt» son 6 pt.</summary>
+    private double? Natural(string value) => Measure(value.Split(" plus", 2)[0].Split(" minus", 2)[0]);
+
+    /// <summary>
+    /// Sangría francesa de un párrafo: <c>\hangindent=1cm</c>, <c>\hangafter=1</c> o <c>\hangpara{1cm}{1}</c>; <c>null</c>, sin avanzar, si es
+    /// otra orden.
+    /// </summary>
+    private (double Indent, int After)? HangOf(string name, ref int next, int end, (double Indent, int After)? hanging)
+    {
+        var (indent, after) = hanging ?? (0, 1);
+        var at = next;
+        switch (name)
+        {
+            case "hangindent" when LatexLexer.Arguments(_s, ref at, end, "d")[0] is { } dimension && Natural(_s[dimension].TrimStart('=', ' ')) is { } points:
+                next = at;
+                return (points, after);
+
+            case "hangafter" when HangAfter().Match(_s, at, end - at) is { Success: true } lines:
+                next = at + lines.Length;
+                return (indent, int.Parse(lines.Groups[1].Value, CultureInfo.InvariantCulture));
+
+            case "hangpara" when LatexLexer.Arguments(_s, ref at, end, "mm") is [{ } given, { } count] && Natural(_s[given]) is { } width
+                && int.TryParse(_s[count], NumberStyles.Integer, CultureInfo.InvariantCulture, out var from):
+                next = at;
+                return (width, from);
+
+            default:
+                return null;
+        }
+    }
+
+    [GeneratedRegex(@"\G\s*=?\s*(-?\d{1,3})\s?")]
+    private static partial Regex HangAfter();
+
+    /// <summary>Las sangrías que pone un entorno: <c>adjustwidth</c> de changepage, <c>addmargin</c> de KOMA-Script y <c>hangparas</c> de hanging.</summary>
+    private ParagraphFormat IndentOf(string environment, int argument, int end, ParagraphFormat outer)
+    {
+        double Of(Range? range) => range is { } r && Natural(_s[r]) is { } points ? points : 0;
+        var (left, right) = (outer.LeftIndent ?? _leftSkip, outer.RightIndent ?? _rightSkip);
+        switch (environment.TrimEnd('*'))
+        {
+            case "adjustwidth":
+                var sides = LatexLexer.Arguments(_s, ref argument, end, "mm");
+                return outer with { LeftIndent = left + Of(sides[0]), RightIndent = right + Of(sides[1]) };
+
+            case "addmargin":
+                var margins = LatexLexer.Arguments(_s, ref argument, end, "om");
+                return outer with { LeftIndent = left + Of(margins[0] ?? margins[1]), RightIndent = right + Of(margins[1]) };
+
+            case "hangparas":
+                var hang = Of(LatexLexer.Arguments(_s, ref argument, end, "mm")[0]);
+                return outer with { LeftIndent = left + hang, FirstLineIndent = -hang };
+
+            default:
+                return outer;
+        }
     }
 }
