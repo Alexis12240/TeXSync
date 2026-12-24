@@ -17,6 +17,8 @@
     <ProjectReference Include="..\TeXSync.Pdfium\TeXSync.Pdfium.csproj" />
     <!-- Patrones de división con guiones de hyph-utf8 (licencias en Hyphenation/LICENSES.txt). -->
     <EmbeddedResource Include="Hyphenation\*.txt" LogicalName="Hyphenation.%(Filename)%(Extension)" />
+    <!-- La letra de LaTeX, sin modificar y con su licencia. -->
+    <EmbeddedResource Include="LatinModern\*.otf" LogicalName="LatinModern.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="TeXSync.Tests" />
     <InternalsVisibleTo Include="TeXSync.Render" />
   </ItemGroup>

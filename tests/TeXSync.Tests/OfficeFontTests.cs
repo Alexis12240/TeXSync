@@ -25,6 +25,19 @@ public sealed partial class OfficeFontTests
         Assert.All(found, name => Assert.Equal(family, name));
     }
 
+    /// <summary>La letra de LaTeX va dentro de TeXSync: se encuentra en cualquier equipo, también su negrita y su cursiva.</summary>
+    [Fact]
+    public void Latin_Modern_is_always_there_in_its_four_faces()
+    {
+        foreach (var family in OfficeFonts.Families.Where(f => f.StartsWith("LM ", StringComparison.Ordinal)))
+        {
+            foreach (var (style, weight) in new[] { (FontStyle.Normal, FontWeight.Normal), (FontStyle.Normal, FontWeight.Bold), (FontStyle.Italic, FontWeight.Normal), (FontStyle.Italic, FontWeight.Bold) })
+            {
+                Assert.Equal(family, new Typeface(OfficeFonts.Family(family, "Calibri"), style, weight).GlyphTypeface.FamilyName);
+            }
+        }
+    }
+
     /// <summary>Una letra pedida sin cargarla se queda para siempre con la que la sustituyó: solo <see cref="OfficeFonts"/> las crea.</summary>
     [Fact]
     public void Fonts_are_only_created_where_they_are_loaded()

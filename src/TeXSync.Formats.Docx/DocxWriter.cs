@@ -48,6 +48,7 @@ internal sealed partial class DocxWriter
 
     public static void Export(Document document, Stream output)
     {
+        var fontFiles = WordFonts.Write(document.Resources);
         if (document.Source is not DocxSource source)
         {
             // De otro formato: su contenido pasa a un documento nuevo de Word, con el aspecto de sus estilos.
@@ -101,6 +102,11 @@ internal sealed partial class DocxWriter
             var (_, item) = media.AddPart(WordSources.Relationship, "sources.xml", "application/xml", Encoding.UTF8.GetBytes(WordSources.Write(document.Works, document.CitationStyle, null)));
             sourcesProperties = NewParts.Read(input, item, entries);
             sourcesProperties.AddPart(WordSources.PropertiesRelationship, "sourcesProps.xml", WordSources.PropertiesContentType, Encoding.UTF8.GetBytes(WordSources.Properties(item)));
+        }
+
+        if (fontFiles is { } fonts && PackageIndex.Read(input).PartOfType("/fontTable") is null)
+        {
+            media.AddPart(WordFonts.Relationship, "fontTable.xml", WordFonts.ContentType, fonts.Table, fonts.Files);
         }
 
         // Partes nuevas del documento y de cada encabezado o pie reescrito, con sus relaciones.

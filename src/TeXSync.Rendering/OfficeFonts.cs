@@ -6,7 +6,8 @@ namespace TeXSync.Rendering;
 
 /// <summary>
 /// Las fuentes que Office descarga para sí en Windows, sin instalarlas en el sistema: entre ellas Aptos, la de los
-/// documentos nuevos de Word. Hay una carpeta por familia, con su nombre; se cargan al usarlas.
+/// documentos nuevos de Word. Hay una carpeta por familia, con su nombre; se cargan al usarlas. Por aquí se piden también las
+/// que lleva TeXSync (<see cref="LatinModern"/>).
 /// </summary>
 public static class OfficeFonts
 {
@@ -22,11 +23,11 @@ public static class OfficeFonts
         {
             try
             {
-                return OperatingSystem.IsWindows() && Directory.Exists(Folder) ? [.. Directory.EnumerateDirectories(Folder).Select(d => Path.GetFileName(d))] : [];
+                return OperatingSystem.IsWindows() && Directory.Exists(Folder) ? [.. LatinModern.Families, .. Directory.EnumerateDirectories(Folder).Select(d => Path.GetFileName(d))] : LatinModern.Families;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                return [];
+                return LatinModern.Families;
             }
         }
     }
@@ -48,9 +49,17 @@ public static class OfficeFonts
 
     private static bool Read(string name)
     {
-        if (!OperatingSystem.IsWindows() || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Trim('.', ' ').Length == 0
-            || FontManager.Current.SystemFonts is not FontCollectionBase fonts
-            || fonts.Any(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        if (FontManager.Current.SystemFonts is not FontCollectionBase fonts || fonts.Any(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        if (LatinModern.Load(name, fonts))
+        {
+            return true;
+        }
+
+        if (!OperatingSystem.IsWindows() || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Trim('.', ' ').Length == 0)
         {
             return false;
         }

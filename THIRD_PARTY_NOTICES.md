@@ -23,6 +23,14 @@ En `src/TeXSync.Spelling/Dictionaries`, sin modificar, de los [repositorios de d
 | Español (México), `es_MX`, del proyecto RLA-ES | Ortografía en español | Triple licencia GPL 3+, LGPL 3+ o MPL 1.1+; TeXSync lo usa bajo MPL 1.1 |
 | Inglés (EE. UU.), `en_US`, de SCOWL y Hunspell | Ortografía en inglés | Licencia de SCOWL (permisiva, tipo BSD); ver `en_US_README.txt` |
 
+## Tipos de letra
+
+En `src/TeXSync.Rendering/LatinModern`, sin modificar, de [Latin Modern](https://ctan.org/pkg/lm). Es solo una parte de la obra, que está completa en ese enlace. Junto a ellos van su licencia y un aviso.
+
+| Letra | Uso | Licencia |
+| --- | --- | --- |
+| Latin Modern 2.004, de B. Jackowski y J. M. Nowacki (GUST) | La letra de los documentos de LaTeX | GUST Font License 1.0 (LPPL 1.3c o posterior) |
+
 ## Previstos para el paso 2
 
 | Recurso | Uso | Licencia |
