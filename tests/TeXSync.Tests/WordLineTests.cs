@@ -230,4 +230,28 @@ public sealed class WordLineTests
 
         Assert.Equal(92, lines.Single(l => l.Text == "uno").X, 0.2);
     }
+
+    /// <summary>
+    /// En cada página se partían todas las tablas y se dibujaba entero lo que quedaba: con 20 tablas y miles de líneas, minutos.
+    /// </summary>
+    [Fact]
+    public void Tables_inside_tables_over_many_pages_are_laid_out_in_seconds()
+    {
+        const int Count = 4000;
+        var content = string.Concat(Enumerable.Range(0, Count).Select(i => OfficeLayoutTests.P($"n{i}")));
+        for (var level = 0; level < 20; level++)
+        {
+            content = Table("", [$"{content}|x"]) + OfficeLayoutTests.P("");
+        }
+
+        var document = OfficeLayoutTests.Load(content);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var pages = PageLayout.Paginate(document);
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"Tardó {watch.Elapsed}.");
+        Assert.True(pages.Length > 50);
+        var lines = pages.SelectMany(p => p.Items.OfType<TextPrimitive>()).Select(t => (Text: document.ParagraphAt(new BlockPath(t.Path)).PlainText, t.First)).Where(l => l.Text.StartsWith('n')).ToList();
+        Assert.Equal(lines.Count, lines.Distinct().Count());
+        Assert.Equal(Enumerable.Range(0, Count).Select(i => $"n{i}"), lines.Select(l => l.Text).Distinct());
+    }
 }
