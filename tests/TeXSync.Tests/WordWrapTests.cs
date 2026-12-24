@@ -104,9 +104,10 @@ public sealed class WordWrapTests
     [InlineData(15, 77.3, 273.2)]
     public void A_floating_table_takes_no_room_and_moves_the_text(int mode, double cell, double text)
     {
+        const string Width = "<w:tcPr><w:tcW w:w=\"2000\" w:type=\"dxa\"/></w:tcPr>";
         var table = "<w:tbl><w:tblPr><w:tblpPr w:vertAnchor=\"text\" w:tblpY=\"1\"/><w:tblBorders><w:top w:val=\"single\" w:sz=\"4\"/><w:left w:val=\"single\" w:sz=\"4\"/><w:bottom w:val=\"single\" w:sz=\"4\"/><w:right w:val=\"single\" w:sz=\"4\"/></w:tblBorders>"
             + "<w:tblCellMar><w:left w:w=\"100\" w:type=\"dxa\"/><w:right w:w=\"100\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w=\"2000\"/><w:gridCol w:w=\"2000\"/></w:tblGrid>"
-            + $"<w:tr><w:tc><w:p><w:r><w:t>celda</w:t></w:r></w:p></w:tc><w:tc>{OfficeLayoutTests.P("otra")}</w:tc></w:tr></w:tbl>";
+            + $"<w:tr><w:tc>{Width}<w:p><w:r><w:t>celda</w:t></w:r></w:p></w:tc><w:tc>{Width}{OfficeLayoutTests.P("otra")}</w:tc></w:tr></w:tbl>";
         var document = OfficeLayoutTests.Load(OfficeLayoutTests.P("antes") + table + OfficeLayoutTests.P(Filler), mode: mode);
         var rows = Rows(document);
 

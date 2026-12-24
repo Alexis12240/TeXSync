@@ -40,6 +40,10 @@ internal sealed partial class DocxReader
     /// <summary>Se activa al encontrar dentro de una tabla algo que su modelo no representa.</summary>
     private bool _tableUnsupported;
 
+    /// <summary>Anchos que piden las celdas de la tabla que se está leyendo, y la columna por la que va su fila.</summary>
+    private List<(int Column, int Span, PreferredWidth? Width)> _cellWidths = [];
+    private int _cellColumn;
+
     /// <summary>Lee un encabezado o pie por nombre de parte; <c>null</c> al leer uno de ellos (no tienen secciones).</summary>
     private readonly Func<string, HeaderFooter?>? _stories;
 
@@ -1048,7 +1052,8 @@ internal sealed partial class DocxReader
                 (otherKinds ??= []).Add(_reader.LocalName);
                 if (fieldChar == "begin" && IsWord("fldChar"))
                 {
-                    checkBox = ReadCheckBox();
+                    (checkBox, var chosen) = ReadFormField();
+                    text.Append(chosen);
                 }
                 else
                 {
@@ -1186,6 +1191,8 @@ internal sealed partial class DocxReader
 
         var outerUnsupported = _tableUnsupported;
         _tableUnsupported = false;
+        var outerWidths = (_cellWidths, _cellColumn);
+        _cellWidths = [];
         _tableDepth++;
 
         var depth = _reader.Depth;
@@ -1203,6 +1210,8 @@ internal sealed partial class DocxReader
         var margins = default(CellMargins);
         var look = default(TableOptions);
         var fitsText = false;
+        var isFixed = false;
+        PreferredWidth? wanted = null;
         Length? spacing = null;
         FloatingPlacement? floating = null;
         var mirrored = false;
@@ -1234,6 +1243,8 @@ internal sealed partial class DocxReader
                 mirrored = tblPr.BiDiVisual is { } visual && (visual.Val is null || IsOn(visual.Val.InnerText));
                 spacing = tblPr.TableCellSpacing is { } apart && apart.Type?.InnerText is null or "dxa" ? Measures.Twips(tblPr.TableCellSpacing?.Width?.InnerText) : null;
                 fitsText = tblPr.TableWidth?.Type?.InnerText is null or "auto" && tblPr.TableLayout?.Type?.InnerText != "fixed";
+                isFixed = tblPr.TableLayout?.Type?.InnerText == "fixed";
+                wanted = WidthOf(tblPr.TableWidth?.Width?.InnerText, tblPr.TableWidth?.Type?.InnerText);
                 if (tblPr.TableIndentation is { } indentation && indentation.Type?.InnerText is null or "dxa")
                 {
                     indent = Measures.Twips(indentation.Width?.InnerText) ?? Length.Zero;
@@ -1269,13 +1280,21 @@ internal sealed partial class DocxReader
         var unsupported = _tableUnsupported || properties is null;
         _tableDepth--;
         _tableUnsupported = outerUnsupported;
+        var preferred = PreferredOf(_cellWidths, spacing is null or { Emu: 0 } ? columns : [], wanted, isFixed);
+        (_cellWidths, _cellColumn) = outerWidths;
 
         if (unsupported)
         {
             return Register(new PreservedBlock("tbl", text.ToString().TrimEnd('\n')) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, end));
         }
 
-        var table = new Table(styleId, columns, borders, rows.ToImmutable()) { Wrapper = wrapper, Indent = indent, Alignment = tableAlignment, Margins = margins, Look = look, FitsText = fitsText, CellSpacing = spacing, Floating = floating, RightToLeft = mirrored };
+        // Con ancho fijo mandan las celdas, sin mirar su texto: la rejilla se cambia por lo que piden.
+        if (preferred is { Fixed: true } asked && asked.Columns.All(c => c is { Share: null }))
+        {
+            columns = [.. asked.Columns.Select(c => c!.Value.Length)];
+        }
+
+        var table = new Table(styleId, columns, borders, rows.ToImmutable()) { Preferred = preferred is null ? null : preferred with { Grid = columns }, Wrapper = wrapper, Indent = indent, Alignment = tableAlignment, Margins = margins, Look = look, FitsText = fitsText, CellSpacing = spacing, Floating = floating, RightToLeft = mirrored };
         return Register(table, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
@@ -1283,6 +1302,75 @@ internal sealed partial class DocxReader
             Scope = scope,
             Snapshot = new TableSnapshot(styleId, columns, borders),
         });
+    }
+
+    /// <summary>Un ancho de <c>w:tblW</c> o <c>w:tcW</c>: una medida o un porcentaje; <c>null</c> si es automático.</summary>
+    private static PreferredWidth? WidthOf(string? width, string? type)
+    {
+        if (type is "auto" or "nil")
+        {
+            return null;
+        }
+
+        if (width?.Trim() is [.. var number, '%'])
+        {
+            return double.TryParse(number, System.Globalization.CultureInfo.InvariantCulture, out var percent) && percent > 0 ? new PreferredWidth(default, percent / 100) : null;
+        }
+
+        return type == "pct" ? (Measures.Integer(width) is > 0 and var fiftieths ? new PreferredWidth(default, fiftieths / 5000d) : null)
+            : Measures.Twips(width) is { Emu: > 0 } length ? new PreferredWidth(length) : null;
+    }
+
+    /// <summary>
+    /// Lo que pide cada columna: la mayor de sus celdas (la primera si el ancho es fijo). Una celda que abarca varias da a las que
+    /// no piden nada lo que le falta.
+    /// </summary>
+    private static PreferredWidths? PreferredOf(List<(int Column, int Span, PreferredWidth? Width)> cells, ImmutableArray<Length> grid, PreferredWidth? table, bool isFixed)
+    {
+        var count = cells.Select(c => c.Column + c.Span).DefaultIfEmpty(0).Max();
+        var columns = new PreferredWidth?[count];
+
+        // La rejilla que ya cumple lo que se pide es la que calculó Word, y también cuenta con el texto.
+        static bool Near(long a, long b) => Math.Abs(a - b) <= Math.Max(b / 100, 2 * Length.EmuPerPoint);
+        if (grid.Length >= count && (table is { Share: null } whole ? Near(grid.Sum(g => g.Emu), whole.Length.Emu)
+            : table is null && isFixed && cells.TrueForAll(c => c.Width is { Share: null } own && Near(grid.Skip(c.Column).Take(c.Span).Sum(g => g.Emu), own.Length.Emu))))
+        {
+            return null;
+        }
+
+        foreach (var (column, span, width) in cells.OrderBy(c => c.Span))
+        {
+            if (width is not { } own)
+            {
+                continue;
+            }
+
+            if (span == 1)
+            {
+                columns[column] = columns[column] is not { } known || (!isFixed && known.Share is null == own.Share is null && (own.Share ?? own.Length.Emu) > (known.Share ?? known.Length.Emu)) ? own : known;
+                continue;
+            }
+
+            var inside = columns.AsSpan(column, span);
+            var (free, emu, share, mixed) = (0, own.Length.Emu, own.Share, false);
+            foreach (var part in inside)
+            {
+                free += part is null ? 1 : 0;
+                mixed |= part is { } p && p.Share is null != own.Share is null;
+                emu -= part?.Length.Emu ?? 0;
+                share -= part?.Share ?? 0;
+            }
+
+            if (free > 0 && !mixed && (share ?? emu) > 0)
+            {
+                foreach (ref var part in inside)
+                {
+                    part ??= new PreferredWidth(new Length(share is null ? emu / free : 0), share / free);
+                }
+            }
+        }
+
+        return count == 0 || (isFixed && table is null && !grid.IsEmpty && columns.Contains(null)) ? null : new PreferredWidths([], [.. columns], table, isFixed);
     }
 
     /// <summary>Lee un hijo de tabla: una fila, un envoltorio de filas o una marca sin texto.</summary>
@@ -1339,6 +1427,7 @@ internal sealed partial class DocxReader
         }
 
         var depth = _reader.Depth;
+        _cellColumn = 0;
         _reader.Read();
         var openEnd = Position();
         var headerEnd = openEnd;
@@ -1420,6 +1509,7 @@ internal sealed partial class DocxReader
         var merge = VerticalMerge.None;
         var borders = default(BorderSet);
         var alignment = CellAlignment.Top;
+        PreferredWidth? preferred = null;
         string? shading = null;
         var margins = default(CellMargins);
 
@@ -1437,6 +1527,7 @@ internal sealed partial class DocxReader
             headerEnd = previous = Position();
             var tcPr = new W.TableCellProperties(scope.Inject(_source.Slice(properties.Value)));
             span = (int)Math.Clamp(Measures.Integer(tcPr.GridSpan?.Val?.InnerText) ?? 1, 1, 1000);
+            preferred = WidthOf(tcPr.TableCellWidth?.Width?.InnerText, tcPr.TableCellWidth?.Type?.InnerText);
             merge = tcPr.VerticalMerge is null ? VerticalMerge.None
                 : tcPr.VerticalMerge.Val?.InnerText == "restart" ? VerticalMerge.Restart : VerticalMerge.Continue;
             borders = Measures.Borders(tcPr.TableCellBorders);
@@ -1452,6 +1543,8 @@ internal sealed partial class DocxReader
             shading = tcPr.Shading?.Fill?.InnerText is { Length: 6 } fill && !fill.Equals("auto", StringComparison.OrdinalIgnoreCase) ? fill : null;
         }
 
+        _cellWidths.Add((_cellColumn, span, preferred));
+        _cellColumn += span;
         var blocks = ReadBlocks(depth, ref previous, body: false);
         var closeStart = previous;
         _reader.Read();

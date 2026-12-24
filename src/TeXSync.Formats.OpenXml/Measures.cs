@@ -100,6 +100,20 @@ internal static class Measures
             "double" => BorderStyle.DoubleLine,
             "dotted" => BorderStyle.Dotted,
             "dashed" or "dashSmallGap" => BorderStyle.Dashed,
+            "dotDash" or "dashDotStroked" => BorderStyle.DotDash,
+            "dotDotDash" => BorderStyle.DotDotDash,
+            "triple" => BorderStyle.Triple,
+
+            // Word dibuja arriba el último que nombra.
+            "thinThickSmallGap" => BorderStyle.ThickThinSmallGap,
+            "thinThickMediumGap" => BorderStyle.ThickThinMediumGap,
+            "thinThickLargeGap" => BorderStyle.ThickThinLargeGap,
+            "thickThinSmallGap" => BorderStyle.ThinThickSmallGap,
+            "thickThinMediumGap" => BorderStyle.ThinThickMediumGap,
+            "thickThinLargeGap" => BorderStyle.ThinThickLargeGap,
+            "thinThickThinSmallGap" => BorderStyle.ThinThickThinSmallGap,
+            "thinThickThinMediumGap" => BorderStyle.ThinThickThinMediumGap,
+            "thinThickThinLargeGap" => BorderStyle.ThinThickThinLargeGap,
             _ => BorderStyle.Other,
         };
         var size = Integer(side.Size?.InnerText) is { } eighths ? eighths / 8.0 : 0.5;
@@ -115,6 +129,18 @@ internal static class Measures
         BorderStyle.DoubleLine => "double",
         BorderStyle.Dotted => "dotted",
         BorderStyle.Dashed => "dashed",
+        BorderStyle.DotDash => "dotDash",
+        BorderStyle.DotDotDash => "dotDotDash",
+        BorderStyle.Triple => "triple",
+        BorderStyle.ThickThinSmallGap => "thinThickSmallGap",
+        BorderStyle.ThickThinMediumGap => "thinThickMediumGap",
+        BorderStyle.ThickThinLargeGap => "thinThickLargeGap",
+        BorderStyle.ThinThickSmallGap => "thickThinSmallGap",
+        BorderStyle.ThinThickMediumGap => "thickThinMediumGap",
+        BorderStyle.ThinThickLargeGap => "thickThinLargeGap",
+        BorderStyle.ThinThickThinSmallGap => "thinThickThinSmallGap",
+        BorderStyle.ThinThickThinMediumGap => "thinThickThinMediumGap",
+        BorderStyle.ThinThickThinLargeGap => "thinThickThinLargeGap",
         _ => "single",
     };
 

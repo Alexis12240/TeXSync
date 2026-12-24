@@ -21,21 +21,31 @@ internal sealed partial class DocxReader
         };
     }
 
-    /// <summary>La casilla de un <c>w:fldChar</c> (<c>w:ffData/w:checkBox</c>); <c>null</c> si no la tiene. Deja el lector tras él.</summary>
-    private FormCheckBox? ReadCheckBox()
+    /// <summary>
+    /// La casilla de un <c>w:fldChar</c> (<c>w:ffData/w:checkBox</c>) o la opción elegida de su lista (<c>w:ddList</c>), que Word no
+    /// guarda como texto. Deja el lector tras él.
+    /// </summary>
+    private (FormCheckBox? Box, string? Chosen) ReadFormField()
     {
         if (_reader.IsEmptyElement)
         {
             _reader.Read();
-            return null;
+            return default;
         }
 
         using var inner = _reader.ReadSubtree();
-        var box = XElement.Load(inner).Descendants(XName.Get("checkBox", WordNames.Main)).FirstOrDefault();
+        var data = XElement.Load(inner);
+        var box = data.Descendants(XName.Get("checkBox", WordNames.Main)).FirstOrDefault();
         _reader.Read();
         XElement? Of(string name) => box?.Element(XName.Get(name, WordNames.Main));
         static string? Value(XElement? element) => element?.Attribute(XName.Get("val", WordNames.Main))?.Value;
-        return box is null ? null : new FormCheckBox((Of("checked") ?? Of("default")) is { } state && IsOn(Value(state)), Measures.HalfPoints(Value(Of("size"))));
+        if (data.Descendants(XName.Get("ddList", WordNames.Main)).FirstOrDefault() is { } list)
+        {
+            var chosen = Measures.Integer(Value(list.Element(XName.Get("result", WordNames.Main))) ?? Value(list.Element(XName.Get("default", WordNames.Main)))) ?? 0;
+            return (null, Value(list.Elements(XName.Get("listEntry", WordNames.Main)).ElementAtOrDefault((int)Math.Clamp(chosen, 0, int.MaxValue))));
+        }
+
+        return box is null ? default : (new FormCheckBox((Of("checked") ?? Of("default")) is { } state && IsOn(Value(state)), Measures.HalfPoints(Value(Of("size")))), null);
     }
 
     /// <summary>Un <c>w:ruby</c>: la guía, el texto que lleva debajo y la letra de este. Deja el lector tras él.</summary>

@@ -46,15 +46,12 @@ internal static partial class StyleReader
 
     public static StyleSheet Read(ZipArchive zip, PackageIndex index)
     {
-        if (index.PartOfType("/styles") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
-        {
-            return StyleSheet.Empty;
-        }
-
+        // Sin parte de estilos, Word pone los de un documento nuevo, como cuando faltan sus valores por defecto.
+        var entry = index.PartOfType("/styles") is { } part ? PackageIndex.Entry(zip, part) : null;
         W.Styles styles;
         try
         {
-            styles = new W.Styles(WithoutDeclaration(PackageIndex.ReadText(zip, entry)));
+            styles = entry is null ? new W.Styles() : new W.Styles(WithoutDeclaration(PackageIndex.ReadText(zip, entry)));
             _ = styles.ChildElements.Count; // El SDK interpreta al primer acceso: así los errores salen aquí.
         }
         catch (Exception exception) when (exception is System.Xml.XmlException or InvalidOperationException or ArgumentException)
@@ -139,6 +136,7 @@ internal static partial class StyleReader
             }
         }
 
+        looks.TryAdd(string.Empty, ReadTable([], theme));
         return new StyleSheet(paragraphs.ToImmutable(), tables.ToImmutable(), defaultParagraph ?? defaults.ToStyle(null, null)) { Tables = looks.ToImmutable(), Characters = characters.ToImmutable() };
     }
 

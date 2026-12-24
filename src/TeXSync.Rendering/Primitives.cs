@@ -661,9 +661,20 @@ internal sealed record LabelPrimitive(Rect Box, TextLayout Layout) : Primitive
     public override void Draw(DrawingContext context) => Layout.Draw(context, Box.TopLeft);
 }
 
+/// <summary>Final de una línea de varios trazos.</summary>
+/// <param name="Turn">En una esquina, 1 si los trazos de fuera son los primeros y -1 si son los últimos; 0 si no es una esquina.</param>
+/// <param name="Inside">Acaba en otro borde que la corta: no lo cruza.</param>
+internal readonly record struct StripeEnd(int Turn, bool Inside);
+
 /// <summary>Borde de tabla o celda.</summary>
 internal sealed record LinePrimitive(Point From, Point To, Border Border) : Primitive
 {
+    /// <summary>Cómo empiezan sus trazos si tiene varios.</summary>
+    public StripeEnd Start { get; init; }
+
+    /// <summary>Cómo acaban.</summary>
+    public StripeEnd End { get; init; }
+
     public override Rect Bounds => new Rect(From, To).Inflate(Units.FromPoints(Border.Thickness) / 2);
 
     public override Primitive Offset(Vector by) => this with { From = From + by, To = To + by };
@@ -676,16 +687,32 @@ internal sealed record LinePrimitive(Point From, Point To, Border Border) : Prim
         {
             BorderStyle.Dotted => DashStyle.Dot,
             BorderStyle.Dashed => DashStyle.Dash,
+            BorderStyle.DotDash => new DashStyle([3, 1, 1, 1], 0),
+            BorderStyle.DotDotDash => new DashStyle([3, 1, 1, 1, 1, 1], 0),
             _ => null,
         };
-        if (Border.Style == BorderStyle.DoubleLine)
+        var stripes = Border.Stripes;
+        if (stripes.Length > 1)
         {
-            // Dos trazos finos separados por un hueco del mismo grosor.
-            var thin = new Pen(brush, width);
-            var horizontal = Math.Abs(To.Y - From.Y) < Math.Abs(To.X - From.X);
-            var shift = horizontal ? new Vector(0, width) : new Vector(width, 0);
-            context.DrawLine(thin, From - shift, To - shift);
-            context.DrawLine(thin, From + shift, To + shift);
+            var across = Math.Abs(To.Y - From.Y) < Math.Abs(To.X - From.X) ? new Vector(0, 1) : new Vector(1, 0);
+            var at = -Units.FromPoints(Border.Thickness) / 2;
+            for (var i = 0; i < stripes.Length; i++)
+            {
+                var size = Units.FromPoints(stripes[i]);
+                if (i % 2 == 0)
+                {
+                    var pen = new Pen(brush, Math.Max(size, 0.75));
+                    var middle = at + (size / 2);
+                    var along = new Vector(across.Y, across.X);
+                    context.DrawLine(pen, From + (across * middle) + (along * Shift(Start)), To + (across * middle) - (along * Shift(End)));
+
+                    // El trazo llega hasta el borde exterior del que encuentra en la esquina.
+                    double Shift(StripeEnd end) => end.Inside ? Units.FromPoints(Border.Thickness) / 2 : end.Turn == 0 ? 0 : (end.Turn * middle) - (size / 2);
+                }
+
+                at += size;
+            }
+
             return;
         }
 

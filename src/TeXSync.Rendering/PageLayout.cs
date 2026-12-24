@@ -1211,10 +1211,7 @@ internal sealed partial class PageLayout
                 new Point(sheet.Content.Left - left, Math.Abs(Units.Dip(m.Top)) - top),
                 new Point(sheet.Content.Right + right, page.Height - Math.Abs(Units.Dip(m.Bottom)) + bottom));
         var items = ImmutableArray.CreateBuilder<Primitive>();
-        AddBorder(items, box.TopLeft, box.TopRight, b.Sides.Top);
-        AddBorder(items, box.BottomLeft, box.BottomRight, b.Sides.Bottom);
-        AddBorder(items, box.TopLeft, box.BottomLeft, b.Sides.Left);
-        AddBorder(items, box.TopRight, box.BottomRight, b.Sides.Right);
+        AddBox(items, box, b.Sides);
         return items.ToImmutable();
     }
 
@@ -1937,7 +1934,7 @@ internal sealed partial class PageLayout
         if (beyond == default && !_placed && spacing is null or 0 && table.Alignment == ParagraphAlignment.Left && table.Rows is [{ Cells: [var edge, ..] }, ..]
             && (edge.Borders.Left ?? table.Borders.Left ?? look?.PartOf(table.Look, 0, table.Rows.Length, 0, Math.Max(edge.GridSpan, 1), columns.Length).Borders.Left ?? borders.Left) is { IsVisible: true } side)
         {
-            indent += Units.FromPoints(side.Thickness); // El borde va dentro del margen.
+            indent += Units.FromPoints(side.Thickness) / 2; // El borde va dentro del margen.
         }
 
         static double Thick(Border? border) => border is { IsVisible: true } line ? Units.FromPoints(line.Thickness) : 0;
@@ -2114,6 +2111,7 @@ internal sealed partial class PageLayout
         ImmutableArray<Primitive> DrawRow(int r, List<LaidOutCell> cells, double height)
         {
             var primitives = ImmutableArray.CreateBuilder<Primitive>();
+            var start = table.RightToLeft ? width - indent - total : indent;
             foreach (var cell in cells)
             {
                 var (cx, w) = (table.RightToLeft ? width - cell.X - cell.Width : cell.X, cell.Width);
@@ -2148,7 +2146,10 @@ internal sealed partial class PageLayout
                 }
                 else
                 {
-                    AddBox(primitives, new Rect(cx, 0, w, height), sides);
+                    // El borde de arriba va dentro de la fila y el de abajo lo comparte con la siguiente.
+                    var last = r == heights.Length - 1;
+                    var ends = new Sides4(cx <= start + 0.1, r == 0, cx + w >= start + total - 0.1, last);
+                    AddBox(primitives, new Rect(new Point(cx, ruled[r] / 2), new Point(cx + w, height + (last ? -ruled[r + 1] / 2 : ruled[r + 1] / 2))), sides, ends);
                 }
             }
 
@@ -2205,19 +2206,26 @@ internal sealed partial class PageLayout
         return count;
     }
 
-    private static void AddBox(ImmutableArray<Primitive>.Builder items, Rect box, BorderSet sides)
-    {
-        AddBorder(items, box.TopLeft, box.TopRight, sides.Top);
-        AddBorder(items, box.BottomLeft, box.BottomRight, sides.Bottom);
-        AddBorder(items, box.TopLeft, box.BottomLeft, sides.Left);
-        AddBorder(items, box.TopRight, box.BottomRight, sides.Right);
-    }
+    /// <summary>Los lados de una celda que son de fuera de su tabla.</summary>
+    private readonly record struct Sides4(bool Left, bool Top, bool Right, bool Bottom);
 
-    private static void AddBorder(ImmutableArray<Primitive>.Builder items, Point from, Point to, Border? border)
+    private static void AddBox(ImmutableArray<Primitive>.Builder items, Rect box, BorderSet sides, Sides4? edges = null)
     {
-        if (border is { IsVisible: true } visible)
+        var outer = edges ?? new Sides4(true, true, true, true);
+        Add(box.TopLeft, box.TopRight, sides.Top, outer.Top, 1, outer.Left, outer.Right);
+        Add(box.BottomLeft, box.BottomRight, sides.Bottom, outer.Bottom, -1, outer.Left, outer.Right);
+        Add(box.TopLeft, box.BottomLeft, sides.Left, outer.Left, 1, outer.Top, outer.Bottom);
+        Add(box.TopRight, box.BottomRight, sides.Right, outer.Right, -1, outer.Top, outer.Bottom);
+
+        // En una esquina de la tabla cada trazo de un borde múltiple sigue en el del otro lado; los de dentro acaban en el de fuera.
+        void Add(Point from, Point to, Border? border, bool isOuter, int inward, bool atStart, bool atEnd)
         {
-            items.Add(new LinePrimitive(from, to, visible));
+            if (border is { IsVisible: true } visible)
+            {
+                items.Add(new LinePrimitive(from, to, visible) { Start = End(atStart), End = End(atEnd) });
+            }
+
+            StripeEnd End(bool atEdge) => !atEdge ? default : isOuter ? new StripeEnd(inward, false) : new StripeEnd(0, true);
         }
     }
 
@@ -2241,29 +2249,6 @@ internal sealed partial class PageLayout
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// Anchos de columna: los de la rejilla o, si no hay, el ancho disponible repartido por igual. Si se ajusta al texto
-    /// (<paramref name="fit"/>), una rejilla más ancha se encoge en proporción.
-    /// </summary>
-    private static double[] Columns(Table table, double width, bool fit = false)
-    {
-        var count = table.Rows.Select(r => r.Cells.Sum(c => Math.Max(c.GridSpan, 1))).DefaultIfEmpty(1).Max();
-        var grid = table.Grid.Select(Units.Dip).ToList();
-        if (grid.Sum() <= 0)
-        {
-            return [.. Enumerable.Repeat(width / Math.Max(count, 1), Math.Max(count, 1))];
-        }
-
-        var average = grid.Average();
-        while (grid.Count < count)
-        {
-            grid.Add(average);
-        }
-
-        var scale = fit && grid.Sum() > width ? width / grid.Sum() : 1;
-        return [.. grid.Select(c => c * scale)];
     }
 
     private static double ColumnsWidth(double[] columns, int start, int span)
@@ -3681,6 +3666,7 @@ internal sealed class LayoutCache
     private readonly Dictionary<string, Lazy<Bitmap?>> _bitmaps = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Resource, PictureLook Look), Lazy<Bitmap?>> _corrected = [];
     private readonly ConditionalWeakTable<Shape, EffectLayers> _effects = [];
+    private readonly ConditionalWeakTable<Table, Tuple<double, StyleSheet, double[]>> _columns = [];
     private ResourceSet? _resources;
 
     private sealed record Entry(double Width, StyleSheet Styles, string? Labels, IReadOnlyList<PageLayout.Chunk> Chunks);
@@ -3729,6 +3715,17 @@ internal sealed class LayoutCache
         }
 
         return corrected;
+    }
+
+    /// <summary>Los anchos de las columnas de una tabla, que se calculan una vez y valen mientras no cambien ella ni su sitio.</summary>
+    public double[] Columns(Table table, double width, StyleSheet styles, Func<double[]> measure)
+    {
+        if (!_columns.TryGetValue(table, out var known) || known.Item1 != width || !ReferenceEquals(known.Item2, styles))
+        {
+            _columns.AddOrUpdate(table, known = new(width, styles, measure()));
+        }
+
+        return known.Item3;
     }
 
     /// <summary>Los efectos de una forma, que se calculan una vez y valen mientras no cambie; <c>null</c> si no tiene.</summary>

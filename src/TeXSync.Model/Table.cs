@@ -42,6 +42,17 @@ public sealed record Table(string? StyleId, ImmutableArray<Length> Grid, BorderS
     /// <summary>Si sus columnas suman más que el ancho del texto, se encogen hasta caber (el ancho automático de Word).</summary>
     public bool FitsText { get; init; }
 
+    /// <summary>
+    /// Anchos que piden la tabla y sus celdas en Word, que mandan sobre la rejilla; <c>null</c> si manda la rejilla. Tampoco forma
+    /// parte de la huella.
+    /// </summary>
+    public PreferredWidths? Preferred
+    {
+        // Si se cambian las columnas, lo pedido ya no vale: manda la rejilla nueva.
+        get => field is { } widths && widths.Grid == Grid ? widths : null;
+        init;
+    }
+
     protected override ulong ContentFingerprint
     {
         get
@@ -67,6 +78,16 @@ public sealed record Table(string? StyleId, ImmutableArray<Length> Grid, BorderS
     /// <summary>Sustituye la celda <paramref name="cell"/> de la fila <paramref name="row"/>.</summary>
     public Table ReplaceCell(int row, int cell, TableCell value) => ReplaceRow(row, Rows[row].ReplaceCell(cell, value));
 }
+
+/// <summary>Un ancho pedido: una medida o una parte (de 0 a 1) del ancho de la tabla o, si es el de la tabla, del texto.</summary>
+public readonly record struct PreferredWidth(Length Length, double? Share = null);
+
+/// <summary>Los anchos que piden una tabla y sus celdas.</summary>
+/// <param name="Grid">La rejilla de la tabla que los pide.</param>
+/// <param name="Columns">El de cada columna; <c>null</c> si se ajusta a su contenido.</param>
+/// <param name="Table">El de toda la tabla; <c>null</c> si es la suma de sus columnas.</param>
+/// <param name="Fixed">Las columnas no crecen con su contenido.</param>
+public sealed record PreferredWidths(ImmutableArray<Length> Grid, ImmutableArray<PreferredWidth?> Columns, PreferredWidth? Table, bool Fixed);
 
 /// <summary>Fila de tabla.</summary>
 public sealed record TableRow(ImmutableArray<TableCell> Cells) : Node
@@ -179,6 +200,20 @@ public enum BorderStyle
     DoubleLine,
     Dotted,
     Dashed,
+    DotDash,
+    DotDotDash,
+    Triple,
+
+    /// <summary>Un trazo grueso y otro fino, en ese orden de arriba abajo y de izquierda a derecha, con poco hueco entre ellos.</summary>
+    ThickThinSmallGap,
+    ThickThinMediumGap,
+    ThickThinLargeGap,
+    ThinThickSmallGap,
+    ThinThickMediumGap,
+    ThinThickLargeGap,
+    ThinThickThinSmallGap,
+    ThinThickThinMediumGap,
+    ThinThickThinLargeGap,
 
     /// <summary>Cualquier otro trazo (ondulado, artístico...); se muestra como continuo.</summary>
     Other,
@@ -189,8 +224,27 @@ public readonly record struct Border(BorderStyle Style, double WidthPoints = 0.5
 {
     public bool IsVisible => Style != BorderStyle.None;
 
-    /// <summary>Lo que ocupa: uno doble son dos trazos de ese grosor y un hueco igual entre ellos.</summary>
-    public double Thickness => Style == BorderStyle.DoubleLine ? 3 * WidthPoints : WidthPoints;
+    /// <summary>Lo que ocupa, con los huecos entre sus trazos.</summary>
+    public double Thickness => Stripes.Sum();
+
+    /// <summary>Los trazos y los huecos que lo forman, alternados y empezando por un trazo, de arriba abajo o de izquierda a derecha, como en Word.</summary>
+    public ImmutableArray<double> Stripes => (Style, WidthPoints) switch
+    {
+        (BorderStyle.DoubleLine, var w) => [w, w, w],
+        (BorderStyle.Triple, var w) => [w, w, w, w, w],
+        (BorderStyle.ThickThinSmallGap, var w) => [w, Thin, Thin],
+        (BorderStyle.ThickThinMediumGap, var w) => [w, w / 2, w / 2],
+        (BorderStyle.ThickThinLargeGap, var w) => [2 * Thin, w, Thin],
+        (BorderStyle.ThinThickSmallGap, var w) => [Thin, Thin, w],
+        (BorderStyle.ThinThickMediumGap, var w) => [w / 2, w / 2, w],
+        (BorderStyle.ThinThickLargeGap, var w) => [Thin, w, 2 * Thin],
+        (BorderStyle.ThinThickThinSmallGap, var w) => [Thin, Thin, w, Thin, Thin],
+        (BorderStyle.ThinThickThinMediumGap, var w) => [w / 2, w / 2, w, w / 2, w / 2],
+        (BorderStyle.ThinThickThinLargeGap, var w) => [Thin, w, 2 * Thin, w, Thin],
+        (_, var w) => [w],
+    };
+
+    private const double Thin = 0.75;
 
     /// <summary>
     /// Separación entre el borde de un párrafo y su texto, en puntos; <c>null</c> es la que pone Word al elegirlo: 1 arriba y abajo y
