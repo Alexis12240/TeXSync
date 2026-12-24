@@ -141,6 +141,11 @@ internal sealed partial class DocxReader
         }
 
         document = document with { Blocks = reader.MarkContents(document.Blocks, styles) };
+        if (WordLines.PartOf(zip, index) is { } lines)
+        {
+            document = document with { Blocks = WordLines.Read(PackageIndex.ReadText(zip, PackageIndex.Entry(zip, lines)!), document.Blocks, styles) };
+        }
+
         return document with
         {
             Styles = styles with

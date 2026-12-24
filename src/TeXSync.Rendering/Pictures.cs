@@ -64,12 +64,15 @@ public static class Pictures
 
     private static bool IsDrawing(Resource resource) => resource.ContentType is "image/svg+xml" or "application/pdf" or "application/postscript";
 
-    /// <summary>Un documento con sus SVG y PDF en esa forma, para guardarlo en Word, que no entiende el PDF.</summary>
+    /// <summary>
+    /// Un documento con sus SVG y PDF en esa forma, para guardarlo en Word, que no entiende el PDF, y con las letras de LaTeX que
+    /// usa, que Word no tiene.
+    /// </summary>
     public static Document WithPixels(Document document)
     {
         ArgumentNullException.ThrowIfNull(document);
         var resources = WithPixels(document.Resources, ResourceSet.Empty);
-        return ReferenceEquals(resources, document.Resources) ? document : document with { Resources = resources };
+        return LatinModern.Embed(ReferenceEquals(resources, document.Resources) ? document : document with { Resources = resources });
     }
 
     /// <summary>Un trozo para pegar con sus SVG y PDF en esa forma, salvo los que <paramref name="target"/> ya tiene.</summary>

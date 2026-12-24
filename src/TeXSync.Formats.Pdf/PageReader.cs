@@ -97,6 +97,12 @@ internal sealed record PageContent(double Width, double Height, List<Row> Rows, 
     /// <summary>Los recuadros de color con texto dentro.</summary>
     public IReadOnlyList<(PdfBox Box, string Color)> Fills { get; init; } = [];
 
+    /// <summary>Las rayas horizontales, que pueden ser de una fracción o de una raíz.</summary>
+    public IReadOnlyList<PdfBox> Bars { get; init; } = [];
+
+    /// <summary>Dónde hay letras que no se sabe cuáles son.</summary>
+    public IReadOnlyList<PdfBox> Unread { get; init; } = [];
+
     /// <summary>Lo que se repite en el margen de arriba, que es el encabezado, y en el de abajo.</summary>
     public List<Row> Header { get; } = [];
 
@@ -124,7 +130,7 @@ internal static class PageReader
         var shapes = objects.Where(o => o.Kind == PdfObjectKind.Path && !figures.Exists(f => f.Box.Touches(o.Box))).ToList();
         var fills = shapes.Where(o => o.Fill is not (null or "FFFFFF") && o.Box is { Width: > 6, Height: > 5 } && Area(o.Box) < area * 0.85).Select(o => (o.Box, Color: o.Fill!)).ToList();
         var rules = shapes.Where(o => (o.Fill ?? o.Stroke) is not (null or "FFFFFF")).Select(o => new Rule(o.Box, (o.Fill ?? o.Stroke)!, o.Fill is null ? o.LineWidth : 0)).ToList();
-        var words = Words(glyphs.Where(g => !figures.Exists(f => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))))
+        var words = Words(Padded(glyphs.Where(g => !figures.Exists(f => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3)))), fills)
             .Select(g => new Letter(g, links.FirstOrDefault(l => l.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Target,
                 fills.LastOrDefault(f => f.Box.Height < g.Size * 2 && f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Color)))
             // La raya se corta en las letras que bajan, como la «g»: cuenta la palabra entera.
@@ -136,13 +142,72 @@ internal static class PageReader
             [
                 .. rows.Concat(figures.Select(f => new Row(f.Box, new FigurePiece(f)))).Concat(tables.Select(t => new Row(t.Box, t.Table)))
                     .Concat(TableFinder.Join(rules.Where(r => IsLoose(r.Box))).Where(r => r.Box.Width > 60).Select(r => new Row(r.Box, new RulePiece(r)))).OrderBy(r => r.Top),
-            ], IsPicture: false) { Fills = fills };
+            ], IsPicture: false) { Fills = fills, Bars = [.. rules.Where(r => r.Box.Height < TableFinder.Thin && r.Box.Width > r.Box.Height * 2).Select(r => r.Box)], Unread = page.Unread };
 
         static bool IsUnder(PdfBox rule, PdfGlyph glyph) => rule.Height < TableFinder.Thin && rule.Top - glyph.Baseline is > -1 and < 3.5 && (glyph.Left + glyph.Right) / 2 is var middle && rule.Left < middle && middle < rule.Right;
 
         // Una raya suelta: ni de una tabla, ni el borde de un recuadro, ni el subrayado de un renglón.
         bool IsLoose(PdfBox rule) => rule.Height < TableFinder.Thin && rule.Width > 6 && !tables.Exists(t => t.Box.Touches(rule, 2)) && !fills.Exists(f => f.Box.Touches(rule, 1))
-            && !rows.Exists(r => rule.Top - r.Baseline is > -1 and < 3.5 && rule.Left > r.Left - 2 && rule.Right < r.Right + 2);
+            && !rows.Exists(r => rule.Top - r.Baseline is > -1 and < 3.5 && rule.Left > r.Left - 2 && rule.Right < r.Right + 2 && r.Cells(3).Count == 1); // La de un encabezado pasa por el hueco de en medio.
+    }
+
+    /// <summary>
+    /// Una etiqueta de color deja aire a los lados de su texto: son espacios que no se parten, con el mismo fondo, como se hacen en
+    /// Word.
+    /// </summary>
+    private static IEnumerable<PdfGlyph> Padded(IEnumerable<PdfGlyph> glyphs, List<(PdfBox Box, string Color)> fills)
+    {
+        const double space = 0.278; // El de casi todas las letras, en veces su tamaño.
+        PdfGlyph? last = null;
+        PdfBox? open = null;
+        foreach (var glyph in glyphs)
+        {
+            var at = fills.FindLastIndex(f => f.Box.Height > glyph.Size * 1.15 && f.Box.Height < glyph.Size * 2 && f.Box.Contains((glyph.Left + glyph.Right) / 2, glyph.Baseline - (glyph.Size * 0.3)));
+            PdfBox? box = at < 0 ? null : fills[at].Box;
+            if (box != open)
+            {
+                foreach (var pad in Pads(last, open?.Right ?? 0, isEnd: true))
+                {
+                    yield return pad;
+                }
+
+                var starts = false;
+                foreach (var pad in Pads(box is null ? null : glyph, box?.Left ?? 0, isEnd: false))
+                {
+                    yield return pad with { AfterSpace = !starts && glyph.AfterSpace };
+                    starts = true;
+                }
+
+                yield return starts ? glyph with { AfterSpace = false } : glyph;
+            }
+            else
+            {
+                yield return glyph;
+            }
+
+            (last, open) = (glyph, box);
+        }
+
+        foreach (var pad in Pads(last, open?.Right ?? 0, isEnd: true))
+        {
+            yield return pad;
+        }
+
+        IEnumerable<PdfGlyph> Pads(PdfGlyph? beside, double edge, bool isEnd)
+        {
+            if (beside is not { } glyph || (isEnd && open is null))
+            {
+                yield break;
+            }
+
+            var from = isEnd ? glyph.Right : edge;
+            var room = isEnd ? edge - glyph.Right : glyph.Left - edge;
+            var count = (int)Math.Clamp(Math.Round(room / (glyph.Size * space)), 0, 4);
+            for (var i = 0; i < count; i++)
+            {
+                yield return glyph with { Text = "\u00A0", Left = from + (room * i / count), Right = from + (room * (i + 1) / count), AfterSpace = false };
+            }
+        }
     }
 
     private static double Area(PdfBox box) => Math.Max(0, box.Width) * Math.Max(0, box.Height);

@@ -8,7 +8,8 @@ namespace TeXSync.Rendering;
 
 /// <summary>
 /// Las fuentes que Office descarga para sí en Windows, sin instalarlas en el sistema: entre ellas Aptos, la de los
-/// documentos nuevos de Word. Hay una carpeta por familia, con su nombre; se cargan al usarlas.
+/// documentos nuevos de Word. Hay una carpeta por familia, con su nombre; se cargan al usarlas. Por aquí se piden también las
+/// que lleva TeXSync (<see cref="LatinModern"/>).
 /// </summary>
 public static class OfficeFonts
 {
@@ -32,11 +33,11 @@ public static class OfficeFonts
         {
             try
             {
-                return OperatingSystem.IsWindows() && Directory.Exists(Folder) ? [.. Directory.EnumerateDirectories(Folder).Select(d => Path.GetFileName(d))] : [];
+                return OperatingSystem.IsWindows() && Directory.Exists(Folder) ? [.. LatinModern.Families, .. Directory.EnumerateDirectories(Folder).Select(d => Path.GetFileName(d))] : LatinModern.Families;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                return [];
+                return LatinModern.Families;
             }
         }
     }
@@ -54,14 +55,27 @@ public static class OfficeFonts
 
     private static string? Read(string name)
     {
-        if (SystemFamilies.Value.Contains(name) || !OperatingSystem.IsWindows() || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Trim('.', ' ').Length == 0)
+        if (SystemFamilies.Value.Contains(name))
+        {
+            return null;
+        }
+
+        if (LatinModern.Families.Contains(name))
+        {
+            var ours = NewCollection();
+            _ = LatinModern.Load(name, ours);
+            FontManager.Current.AddFontCollection(ours);
+            return $"{ours.Key}#{name}";
+        }
+
+        if (!OperatingSystem.IsWindows() || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Trim('.', ' ').Length == 0)
         {
             return null;
         }
 
         try
         {
-            var fonts = new Collection(new Uri($"fonts:texsync{Interlocked.Increment(ref _collections)}"));
+            var fonts = NewCollection();
             var read = new List<GlyphTypeface>();
             var folder = Path.Combine(Folder, name);
             foreach (var file in Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.ttf") : Installed(name))
@@ -90,6 +104,8 @@ public static class OfficeFonts
             return null;
         }
     }
+
+    private static Collection NewCollection() => new(new Uri($"fonts:texsync{Interlocked.Increment(ref _collections)}"));
 
     /// <summary>
     /// Una familia, aparte de las del sistema: allí, los archivos de Aptos Display también dan nombre a Aptos, y la que se

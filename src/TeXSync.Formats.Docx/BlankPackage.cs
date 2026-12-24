@@ -38,7 +38,9 @@ internal static class BlankPackage
                 "</Relationships>");
             Add(zip, "word/document.xml", Document(page));
             Add(zip, "word/styles.xml", Styles(page, language, look?.Paragraphs.ContainsKey("Normal") == true ? look : null));
-            Add(zip, "word/settings.xml", Settings);
+
+            // Con una letra incrustada, Word la conserva al guardar.
+            Add(zip, "word/settings.xml", look?.DefaultParagraph.FontFamily is { } font && Fonts.InWord(font) is not null ? Settings.Replace("<w:defaultTabStop", "<w:embedTrueTypeFonts/><w:defaultTabStop", StringComparison.Ordinal) : Settings);
         }
 
         return output.ToArray();
@@ -137,7 +139,7 @@ internal static class BlankPackage
             .Append(CultureInfo.InvariantCulture, $"<w:sz w:val=\"{size}\"/><w:szCs w:val=\"{size}\"/><w:lang w:val=\"{lang}\" w:eastAsia=\"en-US\" w:bidi=\"ar-SA\"/>")
             .Append("</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>").Append(normal is null ? "<w:spacing w:after=\"160\" w:line=\"259\" w:lineRule=\"auto\"/>" : Spacing(normal)).Append("</w:pPr></w:pPrDefault></w:docDefaults>")
             .Append("<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/>")
-            .Append(normal is null ? string.Empty : $"<w:pPr>{ParagraphLook(normal)}</w:pPr>").Append("</w:style>")
+            .Append(normal is null ? string.Empty : $"<w:pPr>{ParagraphLook(normal)}</w:pPr>{(normal.KernFrom is { } kern ? $"<w:rPr><w:kern w:val=\"{HalfPoints(Math.Max(kern, 0.5))}\"/></w:rPr>" : string.Empty)}").Append("</w:style>")
             .Append(Heading(1, "240", "2F5496", 32))
             .Append(Heading(2, "40", "2F5496", 26))
             .Append(Heading(3, "40", "1F3763", 24))
@@ -194,7 +196,7 @@ internal static class BlankPackage
     {
         var (line, rule) = style.ExactLineHeight is { } exact ? (exact * 20, "exact")
             : style.MinimumLineHeight is { } least ? (least * 20, "atLeast")
-            : (style.LineSpacing * 240, "auto");
+            : (style.LineSpacing * 240 * style.FontSize / (Math.Round(style.FontSize * 2) / 2), "auto"); // Con la letra al medio punto, el renglón mide lo mismo.
         return $"<w:spacing w:before=\"{Twips(style.SpaceBefore)}\" w:after=\"{Twips(style.SpaceAfter)}\" w:line=\"{Math.Round(line).ToString(CultureInfo.InvariantCulture)}\" w:lineRule=\"{rule}\"/>";
     }
 
@@ -236,6 +238,7 @@ internal static class BlankPackage
         return $"<w:rFonts w:ascii=\"{font}\" w:hAnsi=\"{font}\" w:eastAsia=\"{font}\" w:cs=\"{font}\"/>" +
             (style.Bold ? "<w:b/><w:bCs/>" : string.Empty) + (style.Italic ? "<w:i/><w:iCs/>" : string.Empty) +
             (style.Color is { } color ? $"<w:color w:val=\"{color.TrimStart('#')}\"/>" : string.Empty) +
+            (style.KernFrom is { } kern ? $"<w:kern w:val=\"{HalfPoints(Math.Max(kern, 0.5))}\"/>" : string.Empty) +
             $"<w:sz w:val=\"{size}\"/><w:szCs w:val=\"{size}\"/>";
     }
 

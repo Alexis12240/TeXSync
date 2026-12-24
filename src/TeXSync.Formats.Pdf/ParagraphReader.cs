@@ -15,6 +15,9 @@ internal abstract record Piece
 /// <param name="IsFormula">Es una fórmula en su renglón: va en medio del texto, no donde quepa.</param>
 internal sealed record FigurePiece(Figure Figure, bool IsFormula = false) : Piece;
 
+/// <summary>Una fórmula en su renglón, ya en LaTeX, con el número que lleva al margen.</summary>
+internal sealed record EquationPiece(string Latex, string? Number, PdfBox Box) : Piece;
+
 /// <summary>Una raya de lado a lado, entre dos párrafos.</summary>
 internal sealed record RulePiece(Rule Rule) : Piece;
 
@@ -107,8 +110,9 @@ internal sealed partial record Marker(int Number, NumberFormat Format, string Pa
 
 /// <summary>Reparte los renglones de una columna en párrafos, tablas y figuras.</summary>
 /// <param name="pitch">Distancia entre renglones de un párrafo, en veces su letra.</param>
+/// <param name="page">La página, con las rayas de sus fórmulas.</param>
 /// <param name="cut">Saca un trozo de la página como figura.</param>
-internal sealed partial class ParagraphReader(double pitch, Func<PdfBox, byte[]?> cut)
+internal sealed partial class ParagraphReader(double pitch, PageContent page, Func<PdfBox, byte[]?> cut)
 {
     public List<Piece> Read(Column column)
     {
@@ -211,8 +215,8 @@ internal sealed partial class ParagraphReader(double pitch, Func<PdfBox, byte[]?
     internal static partial Regex MathFont { get; }
 
     /// <summary>
-    /// Las fórmulas en su propio renglón, como figuras: un PDF no dice qué es fracción, raíz o matriz, y con las letras
-    /// sueltas no se entenderían. Las que van dentro de un párrafo siguen siendo texto.
+    /// Las fórmulas en su propio renglón: como ecuaciones si se leen con seguridad (<see cref="FormulaReader"/>) y si no como
+    /// figuras, porque con las letras sueltas no se entenderían. Las que van dentro de un párrafo siguen siendo texto.
     /// </summary>
     private List<Row> CutFormulas(Column column)
     {
@@ -236,13 +240,30 @@ internal sealed partial class ParagraphReader(double pitch, Func<PdfBox, byte[]?
                 to++;
             }
 
+            // Una raya en la punta es otra cosa: la de una fracción tiene algo a cada lado.
+            while (rows[from].Block is not null)
+            {
+                from++;
+            }
+
+            while (rows[to].Block is not null)
+            {
+                to--;
+            }
+
             var part = rows[from..(to + 1)];
             var top = part.Min(r => r.Baseline - (r.Size * 1.2));
             var bottom = part.Max(r => r.Baseline + (r.Size * 0.8));
             top = from > 0 ? Math.Max(top, rows[from - 1].Baseline + (rows[from - 1].Block is null ? rows[from - 1].Size * 0.3 : 0)) : top;
             bottom = to + 1 < rows.Count ? Math.Min(bottom, rows[to + 1].Baseline - (rows[to + 1].Size * (rows[to + 1].Block is null ? 0.95 : 1))) : bottom;
             var box = new PdfBox(part.Min(r => r.Left) - 2, top, part.Max(r => r.Right) + 2, bottom);
-            if (box.Height > 4 && cut(box) is { } bytes)
+            if (EquationOf(part, box, column) is { } equation)
+            {
+                rows.RemoveRange(from, to - from + 1);
+                rows.Insert(from, new Row(equation.Box, equation));
+                i = from;
+            }
+            else if (box.Height > 4 && cut(box) is { } bytes)
             {
                 rows.RemoveRange(from, to - from + 1);
                 rows.Insert(from, new Row(box, new FigurePiece(new Figure(box, bytes, "application/pdf"), IsFormula: true)));
@@ -253,12 +274,45 @@ internal sealed partial class ParagraphReader(double pitch, Func<PdfBox, byte[]?
         return rows;
 
         static bool HasWords(Row row) => row.Block is not null || row.Words.Any(w => w.Letters.Count(l => char.IsLetter(l.Glyph.Text[0]) && !MathFont.IsMatch(l.Glyph.Font.Name)) > 3);
-        static bool IsPart(Row row, Row other) => !HasWords(row) && Marker.Of(row) is null && Math.Abs(row.Baseline - other.Baseline) < Math.Max(row.Size, other.Size) * 1.9;
+        bool IsPart(Row row, Row other) => (row.Block is RulePiece ? row.Right - row.Left < (column.Right - column.Left) * 0.8 : !HasWords(row)) && Marker.Of(row) is null && Math.Abs(row.Baseline - other.Baseline) < Math.Max(row.Size, other.Size) * 1.9;
         static bool IsFormula(Row row)
         {
             var letters = row.Words.SelectMany(w => w.Letters).Select(l => l.Glyph).ToList();
             return !HasWords(row) && Marker.Of(row) is null && letters.Count > 1 && letters.Count(g => MathFont.IsMatch(g.Font.Name)) >= letters.Count * 0.3;
         }
+    }
+
+    [GeneratedRegex(@"^\(([A-Za-z]?[\dIVXLC]*(?:[.\-]?\d+)*[a-z]?)\)$")]
+    private static partial Regex EquationNumber { get; }
+
+    /// <summary>La fórmula de esos renglones; <c>null</c> si no se lee con seguridad.</summary>
+    private EquationPiece? EquationOf(List<Row> rows, PdfBox box, Column column)
+    {
+        var words = rows.SelectMany(r => r.Words).ToList();
+        string? number = null;
+        if (words.MaxBy(w => w.Right) is { } last && last.Right > column.Right - 3 && EquationNumber.Match(last.Text) is { Success: true } match && words.Where(w => w != last).All(w => w.Right < last.Left - (last.Main.Size * 1.5)))
+        {
+            number = match.Groups[1].Value;
+            words.Remove(last);
+        }
+
+        var glyphs = words.SelectMany(w => w.Letters).Select(l => l.Glyph).ToList();
+        if (glyphs.Count < 2 || page.Unread.Any(u => u.Touches(box)))
+        {
+            return null;
+        }
+
+        var (left, right) = (glyphs.Min(g => g.Left), glyphs.Max(g => g.Right));
+        var bars = page.Bars.Where(b => b.Left > left - 2 && b.Right < right + 2 && b.Top > box.Top && b.Bottom < box.Bottom).ToList();
+        if (FormulaReader.Read(glyphs, bars) is not { } latex)
+        {
+            return null;
+        }
+
+        // De arriba de sus letras altas a debajo de las que bajan; los símbolos grandes cuelgan de su línea base.
+        bool Hangs(PdfGlyph glyph) => FormulaReader.Extension.IsMatch(glyph.Font.Name);
+        return new EquationPiece(latex, number, new PdfBox(left, glyphs.Min(g => Hangs(g) ? g.Baseline : g.Baseline - (g.Size * 0.7)), right,
+            glyphs.Max(g => Hangs(g) ? g.Baseline + (g.Size * (g.Text[0] is '∫' or '∮' ? 2.22 : 1.4)) : g.Baseline + (g.Size * 0.22))));
     }
 
     /// <summary>¿Sigue este renglón el párrafo?</summary>
@@ -295,6 +349,9 @@ internal sealed partial class ParagraphReader(double pitch, Func<PdfBox, byte[]?
         // Con sangría empieza otro, salvo la francesa de las listas y de la bibliografía.
         var body = text.Rows.Count > 1 ? text.Rows[1].Left : first.Left;
         var hanging = text.Rows.Count == 1 && (text.Marker is not null || first.Words[0].Text.StartsWith('['));
+
+        // El segundo renglón de un título numerado va bajo el texto del primero.
+        hanging |= text.IsBold && first.Words.Count > 1 && DocumentBuilder.SectionNumber.IsMatch(first.Words[0].Text) && Math.Abs(row.Left - first.Words[1].Left) < 2;
         return hanging || row.Left < body + (row.Size * 0.6);
     }
 

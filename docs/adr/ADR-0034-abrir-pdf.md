@@ -27,7 +27,7 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
    | Página que empieza habiendo sitio en la anterior | Salto de página |
    | Páginas verticales y apaisadas | Secciones |
    | Fotos y dibujos, también las gráficas con rótulos girados | Figura: el JPEG tal cual o ese trozo de página como PDF, sin perder nitidez |
-   | Fórmula en su propio renglón | Figura |
+   | Fórmula en su propio renglón | Ecuación, si se reconocen todas sus letras y rayas; si no, figura |
    | Texto, raya o logotipo que se repite en el margen, número de página | Encabezado y pie, con el número como campo; no salen en la portada si no los tenía |
    | Palabras más corrientes | Idioma del texto (español o inglés), para el corrector |
    | Página escaneada o sin texto legible | Una figura de la página entera |
@@ -43,11 +43,11 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
 
 ## Límites
 
-- Las fórmulas en su renglón se ven bien, pero no se editan como fórmulas; las que van dentro de un párrafo quedan como texto.
+- Las matrices y las fórmulas de varios renglones quedan como figura; las que van dentro de un párrafo, como texto.
 - No hay reconocimiento de texto (OCR) en páginas escaneadas.
 - Las celdas combinadas quedan en su primera celda.
 - Las notas al pie quedan como párrafos al final de su página.
-- La letra es la de Office que más se parece, así que los renglones y las páginas pueden cortarse en otro sitio.
+- Un PDF de LaTeX con Computer Modern o Latin Modern conserva su letra, y los renglones se cortan donde en el original mientras no se editen. Con otras, la letra es la de Office que más se parece y los cortes pueden cambiar.
 - Hay un encabezado y un pie por sección. Si cambian con cada capítulo, queda el más repetido.
 - Un texto en dos columnas queda en una.
 - En una presentación, las viñetas que el tema dibuja como imagen se pierden, y con ellas la lista.

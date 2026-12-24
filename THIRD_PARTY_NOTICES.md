@@ -27,6 +27,14 @@ En `src/TeXSync.Spelling/Dictionaries`, sin modificar, de los [repositorios de d
 
 `src/TeXSync.Formats.OpenXml/PresetShapes.txt` describe las formas predefinidas de DrawingML con las fórmulas y constantes de la norma [ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/), parte 1, © Ecma International. No es una copia de su archivo XML: está escrito a mano, en otra notación y con partes simplificadas. El [aviso de derechos de Ecma](https://ecma-international.org/policies/by-ipr/ecma-text-copyright-policy/) permite las obras que usan la especificación en productos conformes al implementar su funcionalidad, también copiándola en todo o en parte, si conservan el aviso.
 
+## Tipos de letra
+
+En `src/TeXSync.Rendering/LatinModern`, sin modificar, de [Latin Modern](https://ctan.org/pkg/lm). Es solo una parte de la obra, que está completa en ese enlace. Junto a ellos van su licencia y un aviso.
+
+| Letra | Uso | Licencia |
+| --- | --- | --- |
+| Latin Modern 2.004, de B. Jackowski y J. M. Nowacki (GUST) | La letra de los documentos de LaTeX | GUST Font License 1.0 (LPPL 1.3c o posterior) |
+
 ## Previstos para el paso 2
 
 | Recurso | Uso | Licencia |

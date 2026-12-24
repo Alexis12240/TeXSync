@@ -1,0 +1,209 @@
+using System.Collections.Immutable;
+using TeXSync.Formats.Docx;
+using TeXSync.Formats.Pdf;
+using TeXSync.Model;
+using TeXSync.Pdfium;
+using TeXSync.Rendering;
+
+namespace TeXSync.Tests;
+
+/// <summary>Que un PDF abierto se vea como el original: su letra, sus renglones y la altura de cada cosa (ADR-0034).</summary>
+public sealed class PdfLookTests
+{
+    private const string Filler = "Los experimentos extraordinariamente cortos demuestran que la caracterización termodinámica del propulsor depende de la temperatura ambiente y de la configuración geométrica de la tobera durante todo el funcionamiento. ";
+
+    public PdfLookTests() => Headless.Start();
+
+    private static async Task<byte[]> Export(Document document)
+    {
+        using var output = new MemoryStream();
+        await PdfExport.WriteAsync(document, output, "Prueba");
+        return output.ToArray();
+    }
+
+    /// <summary>Un documento como los de LaTeX: con su letra, justificado y con las palabras partidas.</summary>
+    private static Document TeX(params Block[] blocks)
+    {
+        var document = DocxFile.New(PageSetup.ForRegion("MX"), "es-ES");
+        var normal = document.Styles.DefaultParagraph with { FontFamily = "LM Roman 10", FontSize = 10.91, Alignment = ParagraphAlignment.Justify, LineSpacing = 0.876, SpaceAfter = 4, KernFrom = 1 };
+        return document with { Blocks = [.. blocks], Hyphenation = Hyphenation.Off with { Automatic = true }, Styles = document.Styles with { DefaultParagraph = normal, Paragraphs = document.Styles.Paragraphs.SetItem("Normal", normal) } };
+    }
+
+    private static Paragraph Text(string text, ParagraphFormat? format = null) => new(null, [new TextRun(text)]) { Format = format ?? ParagraphFormat.None };
+
+    /// <summary>Los renglones de un PDF: su texto, dónde empiezan y a qué altura.</summary>
+    private static List<(string Text, double Left, double Baseline, int Page)> Lines(byte[] pdf)
+    {
+        using var file = PdfFile.Open(pdf, out _)!;
+        var lines = new List<(string, double, double, int)>();
+        for (var i = 1; i <= file.PageCount; i++)
+        {
+            using var page = file.Page(i)!;
+            lines.AddRange(page.Glyphs().GroupBy(g => Math.Round(g.Baseline)).OrderBy(g => g.Key).Select(g => (string.Concat(g.OrderBy(l => l.Left).Select(l => l.Text)).Replace(" ", string.Empty, StringComparison.Ordinal), g.Min(l => l.Left), g.First().Baseline, i)));
+        }
+
+        return lines;
+    }
+
+    private static void AssertSame(byte[] original, byte[] result, double tolerance)
+    {
+        var (before, after) = (Lines(original), Lines(result));
+        Assert.Equal(before.Select(l => (l.Text, l.Page)), after.Select(l => (l.Text, l.Page)));
+        Assert.All(before.Zip(after), p => Assert.True(Math.Abs(p.First.Left - p.Second.Left) < tolerance && Math.Abs(p.First.Baseline - p.Second.Baseline) < tolerance, $"{p.First} → {p.Second}"));
+    }
+
+    [Fact]
+    public async Task A_TeX_document_keeps_its_font_its_lines_and_its_place()
+    {
+        var original = await Export(TeX(Text(Filler + Filler), Text(Filler, ParagraphFormat.None with { SpaceBefore = 17 }), Text(Filler + Filler + Filler)));
+        var read = PdfImport.Load(original);
+
+        Assert.Equal("LM Roman 10", read.Styles.DefaultParagraph.FontFamily);
+        Assert.Equal(10.91, read.Styles.DefaultParagraph.FontSize, 0.02);
+        Assert.Equal((Filler + Filler).Trim(), read.Blocks[0].PlainText);
+        Assert.Contains(((Paragraph)read.Blocks[0]).Breaks!.Ends, e => e.IsDivided);
+        AssertSame(original, await Export(read), 0.6);
+    }
+
+    [Fact]
+    public async Task The_lines_survive_saving_as_Word()
+    {
+        var original = await Export(TeX(Text(Filler + Filler), Text(Filler)));
+        using var file = new MemoryStream();
+        DocxFile.Save(PdfImport.Load(original), file);
+        file.Position = 0;
+        var word = DocxFile.Load(file);
+
+        Assert.Equal(Lines(original).Select(l => l.Text), Lines(await Export(word)).Select(l => l.Text));
+
+        // Y se vuelven a guardar con lo que se cambie después.
+        var changed = word with { Blocks = [Text("Nuevo."), .. word.Blocks] };
+        using var again = new MemoryStream();
+        DocxFile.Save(changed, again);
+        again.Position = 0;
+        Assert.Equal(((Paragraph)word.Blocks[0]).Breaks!.Ends.AsEnumerable(), ((Paragraph)DocxFile.Load(again).Blocks[1]).Breaks!.Ends);
+    }
+
+    /// <summary>Word no usa una letra incrustada con trazos de PostScript, como la de los archivos de Latin Modern.</summary>
+    [Fact]
+    public void The_LaTeX_font_goes_inside_the_Word_file()
+    {
+        using var file = new MemoryStream();
+        DocxFile.Save(Pictures.WithPixels(TeX(Text("Texto normal.")) with { Source = null }), file);
+        using var zip = new System.IO.Compression.ZipArchive(file);
+        using var table = new StreamReader(zip.GetEntry("word/fontTable.xml")!.Open());
+        var xml = table.ReadToEnd();
+
+        Assert.Contains("w:name=\"LM Roman 10\"><w:altName w:val=\"Cambria\"/>", xml, StringComparison.Ordinal);
+        var key = Convert.FromHexString(System.Text.RegularExpressions.Regex.Match(xml, "w:fontKey=\"{([^}]+)}").Groups[1].Value.Replace("-", string.Empty, StringComparison.Ordinal));
+        using var font = new MemoryStream();
+        using (var hidden = zip.Entries.Single(e => e.FullName.EndsWith(".odttf", StringComparison.Ordinal)).Open())
+        {
+            hidden.CopyTo(font);
+        }
+
+        Assert.Equal([0, 1, 0, 0], font.ToArray().Take(4).Select((b, i) => (byte)(b ^ key[15 - i]))); // La marca de una letra TrueType.
+    }
+
+    /// <summary>Un rótulo que se repite donde las demás páginas tienen su texto es texto, no un encabezado que lo bajaría en todas.</summary>
+    [Fact]
+    public async Task A_title_repeated_among_the_text_is_not_a_header()
+    {
+        Paragraph Page(string text) => Text(text, ParagraphFormat.None with { PageBreakBefore = true });
+        var read = PdfImport.Load(await Export(TeX([Text(Filler), .. Enumerable.Range(1, 8).SelectMany(i => new[] { Page(i % 3 == 0 ? "Anexo del contrato" : $"Parte {(char)('a' + i)} del texto, que es distinta"), Text(Filler) })])));
+
+        Assert.Null(read.Headers[HeaderSlot.Header]);
+        Assert.Equal(2, read.Blocks.Count(b => b.PlainText == "Anexo del contrato"));
+    }
+
+    [Fact]
+    public async Task The_second_line_of_a_numbered_title_goes_under_its_text()
+    {
+        var title = new Paragraph("Heading2", [new TextRun("II.1.\tConfiguración documentada que sustituye los supuestos anteriores del reactor y de la fuente")])
+        {
+            Format = ParagraphFormat.None with { LeftIndent = 50, FirstLineIndent = -50, Tabs = [new TabStop(50)] },
+        };
+        var document = TeX(Text(Filler), title, Text(Filler + Filler), title, Text(Filler));
+        var heading = document.Styles.Paragraphs["Heading2"] with { FontFamily = "LM Roman 12", FontSize = 14.35, Bold = true };
+        var read = PdfImport.Load(await Export(document with { Styles = document.Styles with { Paragraphs = document.Styles.Paragraphs.SetItem("Heading2", heading) } }));
+
+        Assert.Equal(5, read.Blocks.Length);
+        var own = Assert.IsType<Paragraph>(read.Blocks[1]);
+        Assert.Equal(title.PlainText, own.PlainText);
+        Assert.Equal(50, own.Format.LeftIndent!.Value, 1.0);
+        Assert.Equal(-50, own.Format.FirstLineIndent!.Value, 1.0);
+    }
+
+    /// <summary>Un renglón que se sale del margen, como una dirección larga, no ensancha los demás párrafos de su página.</summary>
+    [Fact]
+    public async Task One_overlong_line_does_not_move_the_margin()
+    {
+        // El margen lo dicen las demás páginas.
+        Paragraph Page() => Text(string.Concat(Enumerable.Repeat(Filler, 8)), ParagraphFormat.None with { PageBreakBefore = true });
+        var read = PdfImport.Load(await Export(TeX(
+            Text(Filler + Filler), Text("Registrar " + new string('m', 48) + ".", ParagraphFormat.None with { RightIndent = -60 }), Text(Filler + Filler + Filler), Page(), Page())));
+
+        Assert.All(read.Blocks.Cast<Paragraph>(), p => Assert.True(p.Format.RightIndent is null && p.Breaks is not null, $"{p.Format.RightIndent} {p.PlainText}"));
+    }
+
+    [Fact]
+    public async Task An_empty_page_is_not_an_error()
+    {
+        var read = PdfImport.Load(await Export(TeX(Text(Filler), Text(string.Empty, ParagraphFormat.None with { PageBreakBefore = true }), Text(Filler, ParagraphFormat.None with { PageBreakBefore = true }))));
+
+        Assert.Equal(2, read.Blocks.Count(b => b.PlainText.Length > 0));
+    }
+
+    [Fact]
+    public async Task Editing_a_line_leaves_the_ones_above_where_they_were()
+    {
+        var original = await Export(TeX(Text(Filler + Filler)));
+        var read = PdfImport.Load(original);
+        var paragraph = (Paragraph)read.Blocks[0];
+        var text = paragraph.PlainText;
+        var at = paragraph.Breaks!.Ends.Take(3).Sum(e => e.Length) + 5;
+        var edited = paragraph with { Inlines = [new TextRun(text.Insert(at, " y algunas palabras más "))] };
+
+        Assert.Equal(3, edited.Breaks!.Valid(edited, read.Styles.Resolve(edited)).Count());
+        var (before, after) = (Lines(original), Lines(await Export(read with { Blocks = [edited] })));
+        Assert.Equal(before.Take(3).Select(l => l.Text), after.Take(3).Select(l => l.Text));
+        Assert.Equal(edited.PlainText.Replace(" ", string.Empty, StringComparison.Ordinal), string.Concat(after.Select(l => l.Text)).Replace("-", string.Empty, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Another_width_font_or_text_leaves_the_lines_without_effect()
+    {
+        var style = ParagraphStyle.Default;
+        var paragraph = Text("uno dos tres cuatro");
+        var breaks = new LineBreaks(200, [new WrittenLine(8), new WrittenLine(11)]).Sealed(paragraph, style);
+
+        Assert.Equal([8, 19], breaks.Valid(paragraph, style).Select(v => v.End));
+        Assert.Empty(breaks.Valid(paragraph, style with { FontSize = style.FontSize + 2 }));
+        Assert.Empty(breaks.Valid(Text("Uno dos tres cuatro"), style));
+        Assert.Single(breaks.Valid(Text("uno dos tres cinco!"), style));
+
+        // Partir el texto en dos tramos iguales no lo cambia.
+        Assert.Equal(2, breaks.Valid(new Paragraph(null, [new TextRun("uno d"), new TextRun("os tres cuatro")]), style).Count());
+    }
+
+    [Theory]
+    [InlineData("LMRoman10-Regular", false, "LM Roman 10", false)]
+    [InlineData("LMRoman8-Italic", false, "LM Roman 8", true)]
+    [InlineData("CMR10", false, "LM Roman 10", false)]
+    [InlineData("CMBX12", true, "LM Roman 12", false)]
+    [InlineData("CMTI10", false, "LM Roman 10", true)]
+    [InlineData("CMSL10", false, "LM Roman Slanted 10", false)]
+    [InlineData("CMCSC10", false, "LM Roman Caps 10", false)]
+    [InlineData("SFRM1095", false, "LM Roman 10", false)]
+    [InlineData("SFTT0900", false, "LM Mono 9", false)]
+    [InlineData("LMSans10-Bold", true, "LM Sans 10", false)]
+    [InlineData("LMMonoLt10-Bold", true, "LM Mono 10", false)]
+    public void TeX_fonts_are_their_Latin_Modern(string name, bool bold, string family, bool italic) =>
+        Assert.Equal((family, italic), TeXFonts.Of(new PdfFont(name, bold, name.Contains("Ital", StringComparison.Ordinal) || name.Contains("TI", StringComparison.Ordinal), false, true)));
+
+    [Theory]
+    [InlineData("Times-Roman")]
+    [InlineData("CMSY10")]
+    [InlineData("Cambria")]
+    public void Other_fonts_are_not_TeX(string name) => Assert.Null(TeXFonts.Of(new PdfFont(name, false, false, false, true)));
+}

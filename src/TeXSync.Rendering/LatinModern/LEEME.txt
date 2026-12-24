@@ -1,0 +1,6 @@
+Latin Modern, versión 2.004. Copyright 2003, 2009 B. Jackowski y J. M. Nowacki, en nombre de los grupos de usuarios de TeX.
+Licencia: GUST Font License 1.0 (GUST-FONT-LICENSE.txt), que es la LaTeX Project Public License 1.3c o posterior (lppl.tex).
+
+Esta carpeta contiene solo una parte de la obra: los archivos .otf que usa TeXSync. Ninguno está modificado y conservan su nombre.
+La obra completa y sin modificar está en https://ctan.org/pkg/lm y en https://www.gust.org.pl/projects/e-foundry/latin-modern.
+Sus autores no respaldan TeXSync ni responden de él.

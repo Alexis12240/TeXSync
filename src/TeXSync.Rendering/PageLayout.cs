@@ -753,7 +753,7 @@ internal sealed partial class PageLayout
                 }
 
                 // Un grupo que debe ir junto empieza página nueva si no cabe en esta; si no cabe ni en una entera, se parte.
-                var need = chunk.Height - chunk.Hang;
+                var need = chunk.Height - chunk.Hang - chunk.Give;
                 if (!kept && chunk.KeepWithNext && Kept(index, spaced, c, content.Width) is var group && group <= sheet.Content.Height)
                 {
                     need = group;
@@ -851,7 +851,7 @@ internal sealed partial class PageLayout
                 gap = 0;
                 lowest = Math.Max(lowest, y);
                 empty = opening = false;
-                breakPending = chunk.BreakAfter;
+                breakPending = chunk.BreakAfter || chunk.EndsPage(sheet.Content.Bottom - y);
                 columnPending = chunk.ColumnBreakAfter;
                 kept = chunk.KeepWithNext;
             }
@@ -1119,7 +1119,7 @@ internal sealed partial class PageLayout
                 gaps = 0;
                 if (!chunk.KeepWithNext)
                 {
-                    return height - chunk.Hang;
+                    return height - chunk.Hang - chunk.Give;
                 }
             }
 
@@ -1340,7 +1340,7 @@ internal sealed partial class PageLayout
     /// <param name="KeepWithNext">
     /// Va en la misma página que el trozo siguiente (líneas viudas y huérfanas, conservar líneas juntas o con el siguiente).
     /// </param>
-    internal sealed record Chunk(
+    internal sealed partial record Chunk(
         double Height, ImmutableArray<Primitive> Items, ImmutableArray<Floating> Floating, bool IsGap = false, bool BreakAfter = false, bool KeepWithNext = false)
     {
         private readonly ImmutableArray<Primitive> _items = Items;
@@ -1461,6 +1461,7 @@ internal sealed partial class PageLayout
             KernFrom = _placed ? style.KernFrom ?? 0 : !_document.Styles.KernsOnRequest ? 0 : style.KernFrom ?? double.PositiveInfinity,
             Shrinks = !_placed && alignment == ParagraphAlignment.Justify && !_document.Styles.OnlyStretchesSpaces,
             Hyphenation = _document.Hyphenation.Automatic && !style.SuppressHyphenation ? _document.Hyphenation : null,
+            Breaks = BreaksOf(paragraph, style, width),
         };
         if (_labels.TryGetValue(paragraph, out var label))
         {
@@ -1578,6 +1579,7 @@ internal sealed partial class PageLayout
         }
 
         Keep(chunks, first, style);
+        ReleaseWritten(chunks, first);
         Frame(paragraph, style, width, chunks, first);
 
         if (style.SpaceAfter > 0 && !_placed)
@@ -2032,7 +2034,7 @@ internal sealed partial class PageLayout
         for (var r = 0; r < table.Rows.Length; r++)
         {
             var splits = !_placed && !table.Rows[r].KeepTogether && !table.Rows[r].RepeatHeader && rows[r].TrueForAll(c => c.Rows == 1 && c.Cell.Merge == VerticalMerge.None);
-            chunks.Add((splits ? Rest(r, rows[r], heights[r]) : Piece(r, rows[r], heights[r])) with { KeepWithNext = KeepsRow(table, rows, r) });
+            chunks.Add((splits ? Rest(r, rows[r], heights[r]) : Piece(r, rows[r], heights[r])) with { KeepWithNext = RoomOf(rows[r]) is null && KeepsRow(table, rows, r), Room = RoomOf(rows[r]) });
         }
 
         // El último corte se recuerda: al escribir en otra parte, la tabla sale de la caché y se parte por los mismos sitios. Los
@@ -2387,6 +2389,9 @@ internal sealed partial class PageLayout
 
         /// <summary>Lo que la última línea baja de su alto: en PowerPoint, con menos interlineado.</summary>
         public double Foot => Count > 0 ? this[_lines.Count - 1].Chunk.Foot : 0;
+
+        /// <summary>El sitio que quedaba debajo de su último renglón, si acababa página en el original.</summary>
+        public double? Room => Count > 0 ? this[_lines.Count - 1].Chunk.Room : null;
 
         public int Count => _lines.Count - _start;
 
@@ -2911,7 +2916,7 @@ internal sealed partial class PageLayout
         {
             var text = _text.ToString();
             ImmutableArray<(int Position, int Length)> objects = [.. _objects.Select(o => (o.Position, o.Length)).Concat(_breaks.Select(b => (b, 0))).OrderBy(o => o.Item1)];
-            if (Band is null && Hyphenation is null && _first == 0 && _label is null && !Shrinks && !(KeepsSlashes && (text.Contains('/', StringComparison.Ordinal) || text.Contains(" .", StringComparison.Ordinal) || HasDashedNumber(text) || HasFalseBreak(text))))
+            if (Breaks.Count == 0 && Band is null && Hyphenation is null && _first == 0 && _label is null && !Shrinks && !(KeepsSlashes && (text.Contains('/', StringComparison.Ordinal) || text.Contains(" .", StringComparison.Ordinal) || HasDashedNumber(text) || HasFalseBreak(text))))
             {
                 var end = 0;
                 foreach (var line in Layout(text, 0, _body, _left).TextLines)
@@ -2951,6 +2956,20 @@ internal sealed partial class PageLayout
             {
                 var advance = first ? LabelAdvance(_left + _first) : 0;
                 var (left, boxWidth) = first ? (_left + _first + advance, Math.Max(_body - _first - advance, 1)) : (_left, _body);
+                if (Band is null && AsWritten(text, offset, boxWidth, left) is { } written)
+                {
+                    AddLine(chunks, written.Line, offset, left, objects, first ? left - advance : null, written.Length, written.Hyphen);
+                    chunks[^1] = chunks[^1] with { IsAsWritten = true, Room = written.Room };
+                    offset += written.Length;
+                    first = false;
+                    if (offset >= text.Length)
+                    {
+                        return;
+                    }
+
+                    continue;
+                }
+
                 var lines = Layout(text, offset, boxWidth, left).TextLines;
                 if (Hyphenation is null && !first)
                 {
@@ -2998,8 +3017,8 @@ internal sealed partial class PageLayout
                 hyphenated = hyphen is null ? 0 : hyphenated + 1;
                 AddLine(chunks, line, offset, left, objects, first ? left - advance : null, length, hyphen, hyphen is null ? boxWidth : null);
                 offset += length;
-                var (whole, _, written) = Natural(line);
-                estimate = Spread(whole, written).Height;
+                var (whole, _, letters) = Natural(line);
+                estimate = Spread(whole, letters).Height;
                 first = false;
                 if (FitsText && offset == text.Length && lines is [_, { Length: 0 } empty])
                 {

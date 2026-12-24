@@ -48,6 +48,7 @@ internal sealed partial class DocxWriter
 
     public static void Export(Document document, Stream output)
     {
+        var fontFiles = WordFonts.Write(document.Resources);
         if (document.Source is not DocxSource source)
         {
             // De otro formato: su contenido pasa a un documento nuevo de Word, con el aspecto de sus estilos.
@@ -103,6 +104,18 @@ internal sealed partial class DocxWriter
             sourcesProperties.AddPart(WordSources.PropertiesRelationship, "sourcesProps.xml", WordSources.PropertiesContentType, Encoding.UTF8.GetBytes(WordSources.Properties(item)));
         }
 
+        if (fontFiles is { } fonts && PackageIndex.Read(input).PartOfType("/fontTable") is null)
+        {
+            media.AddPart(WordFonts.Relationship, "fontTable.xml", WordFonts.ContentType, fonts.Table, fonts.Files);
+        }
+
+        var lines = WordLines.Write(document);
+        var linesPart = WordLines.PartOf(input, PackageIndex.Read(input));
+        if (lines is not null && linesPart is null)
+        {
+            media.AddPart(WordSources.Relationship, "lines.xml", "application/xml", lines);
+        }
+
         // Partes nuevas del documento y de cada encabezado o pie reescrito, con sus relaciones.
         var allMedia = new List<NewParts> { media };
         if (sourcesProperties is not null)
@@ -143,6 +156,10 @@ internal sealed partial class DocxWriter
             else if (entry.FullName == sourcesPart)
             {
                 WriteText(target, WordSources.Write(document.Works, document.CitationStyle, PackageIndex.ReadText(input, entry)));
+            }
+            else if (lines is not null && entry.FullName == linesPart)
+            {
+                target.Write(lines);
             }
             else if (entry.FullName == threadsPart)
             {
@@ -1047,6 +1064,7 @@ internal sealed partial class DocxWriter
             var tblPr = ApplyTable(new XElement(Ns + "tblPr"), empty, table);
             Set<W.TableProperties>(tblPr, "tblW", new XElement(Ns + "tblW", new XAttribute(Ns + "w", "0"), new XAttribute(Ns + "type", "auto")));
             Set<W.TableProperties>(tblPr, "tblLook", new XElement(Ns + "tblLook", new XAttribute(Ns + "val", "04A0")));
+            ApplyPlace(tblPr, table);
             _out.Write(Serialize(tblPr));
             _out.Write(Serialize(ApplyGrid(new XElement(Ns + "tblGrid"), table)));
         }
