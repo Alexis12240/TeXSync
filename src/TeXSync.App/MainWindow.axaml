@@ -2,43 +2,238 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:r="using:TeXSync.Rendering"
         x:Class="TeXSync.App.MainWindow"
-        Title="TeXSync" Width="1200" Height="800" MinWidth="720" MinHeight="480">
+        Title="TeXSync" Width="1200" Height="800" MinWidth="720" MinHeight="480"
+        Background="{DynamicResource CanvasBrush}"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="46" WindowDecorations="BorderOnly">
   <Window.Styles>
-    <!-- Pestañas de la cinta, sobre la barra de color del tema. -->
+    <!-- Barra del título y columna de Archivo: texto blanco sobre el degradado, en todos los temas. -->
+    <Style Selector="Button.bar">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="MinWidth" Value="34" />
+      <Setter Property="Padding" Value="7,0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="WindowDecorationProperties.ElementRole" Value="User" />
+      <Setter Property="FocusAdorner">
+        <FocusAdornerTemplate>
+          <Border BorderBrush="White" BorderThickness="2" CornerRadius="7" />
+        </FocusAdornerTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.bar:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#26FFFFFF" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.bar:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#40FFFFFF" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.bar:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.bar:disabled">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+    <!-- Lo que aún no existe se lee bien, aunque no se pueda pulsar. -->
+    <Style Selector="Button.bar.soon:disabled">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Border.soon">
+      <Setter Property="Background" Value="#FFF0C9" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.export">
+      <Setter Property="Background" Value="White" />
+      <Setter Property="Foreground" Value="#16307F" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Padding" Value="14,0" />
+      <Setter Property="Margin" Value="4,0,8,0" />
+    </Style>
+    <Style Selector="Button.export:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.export:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#DCE6FF" />
+      <Setter Property="Foreground" Value="#16307F" />
+    </Style>
+    <Style Selector="Button.export:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="White" />
+      <Setter Property="Foreground" Value="#16307F" />
+    </Style>
+    <!-- Con la ventana angosta quedan los iconos; el texto sigue en la ayuda y para los lectores de pantalla. -->
+    <Style Selector="Grid#TitleBar.narrow :is(Control).wide">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+
+    <!-- Botones de la ventana. Sobre el panel Archivo, que es claro, van en el color del texto. -->
+    <Style Selector="Button.caption">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Width" Value="46" />
+      <Setter Property="Height" Value="46" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Focusable" Value="False" />
+    </Style>
+    <Style Selector="StackPanel.onCard > Button.caption">
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="Button.caption:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.caption:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#33808AA5" />
+      <Setter Property="Foreground" Value="{Binding $parent[Button].Foreground}" />
+    </Style>
+    <Style Selector="Button.caption.close:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.caption.close:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#C42B1C" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+
+    <!-- Panel Archivo. -->
+    <Style Selector="StackPanel#FileNav > Button.bar">
+      <Setter Property="Height" Value="42" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,26,0,8" />
+    </Style>
+    <Style Selector="TextBlock.detail">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource SubBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Button.card, Button.row">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="12" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.card">
+      <Setter Property="Width" Value="210" />
+      <Setter Property="Height" Value="76" />
+      <Setter Property="Margin" Value="0,0,10,10" />
+    </Style>
+    <Style Selector="Button.row">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.card:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.row:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <Style Selector="Button.card:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.row:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+
+    <!-- Icono de un archivo: una hoja con la franja de su formato. -->
+    <Style Selector="Border.sheet">
+      <Setter Property="Width" Value="32" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Background" Value="White" />
+      <Setter Property="BorderBrush" Value="#CDD2DF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="ClipToBounds" Value="True" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.sheet > TextBlock">
+      <Setter Property="VerticalAlignment" Value="Bottom" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="Padding" Value="0,2" />
+      <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
+    </Style>
+    <Style Selector="Border.sheet.word > TextBlock"><Setter Property="Background" Value="#1E40AF" /></Style>
+    <Style Selector="Border.sheet.latex > TextBlock"><Setter Property="Background" Value="#0F766E" /></Style>
+    <Style Selector="Border.sheet.slides > TextBlock"><Setter Property="Background" Value="#B8420E" /></Style>
+    <Style Selector="Border.sheet.pdf > TextBlock"><Setter Property="Background" Value="#B3261E" /></Style>
+
+    <!-- Pestañas de la cinta: el color de la elegida es el del formato del documento. -->
     <Style Selector="TabControl#Ribbon">
       <Setter Property="Padding" Value="0" />
-      <Setter Property="Background" Value="{DynamicResource HeaderBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource WordBrush}" />
     </Style>
-    <Style Selector="TabControl#Ribbon /template/ ItemsPresenter#PART_ItemsPresenter">
-      <Setter Property="Margin" Value="8,0" />
+    <Style Selector="TabControl#Ribbon.latex">
+      <Setter Property="Foreground" Value="{DynamicResource LatexBrush}" />
+    </Style>
+    <Style Selector="TabControl#Ribbon.slides">
+      <Setter Property="Foreground" Value="{DynamicResource SlidesBrush}" />
     </Style>
     <Style Selector="TabControl#Ribbon > TabItem">
-      <Setter Property="FontSize" Value="13" />
-      <Setter Property="MinHeight" Value="34" />
-      <Setter Property="Padding" Value="14,0" />
-      <Setter Property="Foreground" Value="{DynamicResource HeaderTextBrush}" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="MinHeight" Value="38" />
+      <Setter Property="Padding" Value="13,0" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
     </Style>
     <Style Selector="TabControl#Ribbon > TabItem:pointerover /template/ Border#PART_LayoutRoot">
-      <Setter Property="Background" Value="{DynamicResource HeaderHoverBrush}" />
+      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
+      <Setter Property="CornerRadius" Value="8,8,0,0" />
     </Style>
-    <Style Selector="TabControl#Ribbon > TabItem:selected /template/ Border#PART_LayoutRoot">
-      <Setter Property="Background" Value="{DynamicResource RibbonBrush}" />
-      <Setter Property="CornerRadius" Value="4,4,0,0" />
+    <!-- Las de lo seleccionado (imagen, tabla, encabezado) llevan fondo para no confundirse con las demás. -->
+    <Style Selector="TabControl#Ribbon > TabItem.context /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
+      <Setter Property="CornerRadius" Value="8,8,0,0" />
     </Style>
     <Style Selector="TabControl#Ribbon > TabItem:selected">
-      <Setter Property="Foreground" Value="{DynamicResource RibbonTextBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{Binding $parent[TabControl].Foreground}" />
     </Style>
     <Style Selector="TabControl#Ribbon > TabItem:selected /template/ Border#PART_SelectedPipe">
-      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Background" Value="{Binding $parent[TabControl].Foreground}" />
+      <Setter Property="Height" Value="3" />
+      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="Margin" Value="0,0,0,3" />
+    </Style>
+    <Style Selector="Button#FileButton">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Width" Value="76" />
+      <Setter Property="Height" Value="38" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="8,0,0,0" />
+      <Setter Property="CornerRadius" Value="8,8,0,0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button#FileButton:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button#FileButton:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
     </Style>
 
     <!-- Panel de cada pestaña y sus grupos con el nombre debajo, como en Office. -->
     <Style Selector="Border.panel">
-      <Setter Property="Background" Value="{DynamicResource RibbonBrush}" />
+      <Setter Property="Background" Value="{DynamicResource CardBrush}" />
       <Setter Property="Height" Value="104" />
       <Setter Property="Padding" Value="6,2" />
-      <Setter Property="BorderThickness" Value="0,0,0,1" />
-      <Setter Property="BorderBrush" Value="{DynamicResource RibbonSeparatorBrush}" />
+      <Setter Property="Margin" Value="8,0,8,8" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource InkBrush}" />
     </Style>
     <Style Selector="DockPanel.group">
       <Setter Property="Margin" Value="4,0" />
@@ -47,13 +242,12 @@
       <Setter Property="DockPanel.Dock" Value="Bottom" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="FontSize" Value="11" />
-      <Setter Property="Opacity" Value="0.7" />
-      <Setter Property="Foreground" Value="{DynamicResource RibbonTextBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource SubBrush}" />
     </Style>
     <Style Selector="Rectangle.separator">
       <Setter Property="Width" Value="1" />
       <Setter Property="Margin" Value="4,6" />
-      <Setter Property="Fill" Value="{DynamicResource RibbonSeparatorBrush}" />
+      <Setter Property="Fill" Value="{DynamicResource LineBrush}" />
     </Style>
 
     <!-- Botones de la cinta: planos, con icono Material Symbols. -->
@@ -61,14 +255,14 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Padding" Value="6,4" />
-      <Setter Property="Foreground" Value="{DynamicResource RibbonTextBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <!-- Flechas para llegar a los grupos que no caben. -->
     <Style Selector="RepeatButton.ribbonArrow">
-      <Setter Property="Background" Value="{DynamicResource RibbonBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource RibbonTextBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource RibbonSeparatorBrush}" />
+      <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Width" Value="22" />
       <Setter Property="CornerRadius" Value="0" />
@@ -85,8 +279,8 @@
       <Setter Property="Padding" Value="6,2" />
     </Style>
     <Style Selector="ToggleButton.ribbon:checked /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource RibbonSeparatorBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource RibbonTextBrush}" />
+      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
     </Style>
     <Style Selector="Button.ribbon:disabled /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
@@ -100,7 +294,7 @@
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Padding" Value="2" />
       <Setter Property="MinHeight" Value="0" />
-      <Setter Property="Foreground" Value="{DynamicResource RibbonTextBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
     </Style>
     <Style Selector="TextBlock.icon">
       <Setter Property="FontFamily" Value="{StaticResource Icons}" />
@@ -112,7 +306,7 @@
       <Setter Property="FontSize" Value="30" />
       <Setter Property="LineHeight" Value="32" />
       <Setter Property="HorizontalAlignment" Value="Center" />
-      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource BlueBrush}" />
     </Style>
     <Style Selector="Button.large, ToggleButton.large">
       <Setter Property="MinWidth" Value="64" />
@@ -124,16 +318,25 @@
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="TextAlignment" Value="Center" />
     </Style>
+    <!-- Las muestras de estilos van sobre blanco, como en la página: sus colores son los del documento. -->
     <Style Selector="ToggleButton.style">
       <Setter Property="Width" Value="78" />
       <Setter Property="Height" Value="62" />
       <Setter Property="Padding" Value="4,2" />
       <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="CornerRadius" Value="7" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BorderBrush" Value="{DynamicResource RibbonSeparatorBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="Background" Value="White" />
+      <Setter Property="Foreground" Value="#1A1D29" />
     </Style>
-    <Style Selector="ToggleButton.style:checked /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    <Style Selector="ToggleButton.style:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.style:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.style:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="White" />
+      <Setter Property="Foreground" Value="#1A1D29" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BlueBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.style:checked">
+      <Setter Property="BorderThickness" Value="2" />
     </Style>
     <!-- Flecha de los botones con menú, como el ▾ de Office. -->
     <Style Selector="TextBlock.chevron">
@@ -156,7 +359,7 @@
     </Style>
     <Style Selector="Button.zoom">
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource HeaderTextBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource SubBrush}" />
       <Setter Property="FontSize" Value="12" />
       <Setter Property="Padding" Value="6,0" />
       <Setter Property="MinHeight" Value="22" />
@@ -164,8 +367,50 @@
     </Style>
   </Window.Styles>
 
-  <DockPanel>
-    <Border DockPanel.Dock="Bottom" Background="{DynamicResource HeaderBrush}" Padding="12,1">
+  <Panel Margin="{Binding $parent[Window].OffScreenMargin}">
+  <DockPanel x:Name="Main">
+    <!-- Barra del título. Lo que no es un botón arrastra la ventana, y con doble clic la maximiza. -->
+    <Grid x:Name="TitleBar" DockPanel.Dock="Top" Height="46" ColumnDefinitions="*,Auto,*" Background="{DynamicResource TitleBarBrush}"
+          WindowDecorationProperties.ElementRole="TitleBar">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*" Margin="12,0,0,0">
+        <Image Source="/Assets/AppIcon.png" Width="24" Height="24" Margin="0,0,8,0" RenderOptions.BitmapInterpolationMode="HighQuality" AutomationProperties.AccessibilityView="Raw" />
+        <Button x:Name="UndoButton" Grid.Column="1" Classes="bar" ToolTip.Tip="Deshacer (Ctrl+Z)" AutomationProperties.Name="Deshacer">
+          <TextBlock Classes="icon" Text="&#xe166;" />
+        </Button>
+        <Button x:Name="RedoButton" Grid.Column="2" Classes="bar" ToolTip.Tip="Rehacer (Ctrl+Y)" AutomationProperties.Name="Rehacer">
+          <TextBlock Classes="icon" Text="&#xe15a;" />
+        </Button>
+        <DockPanel Grid.Column="3" Margin="8,0,0,0" HorizontalAlignment="Left">
+          <Button x:Name="SaveStateButton" DockPanel.Dock="Right" Classes="bar" Margin="4,0,0,0">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock x:Name="SaveStateIcon" Classes="icon" FontSize="18" />
+              <TextBlock x:Name="SaveStateText" Classes="wide" FontSize="13" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <TextBlock x:Name="DocumentTitle" Foreground="White" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+            <Run x:Name="DocumentTitleName" FontWeight="SemiBold" /><Run x:Name="DocumentTitleExtension" Foreground="#C9D6FF" />
+          </TextBlock>
+        </DockPanel>
+      </Grid>
+      <!-- La columna del centro es del selector Editar / Dividida / Vista previa. -->
+      <!-- A la derecha quedan 138 para los botones de la ventana, que van encima de todo. -->
+      <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,138,0">
+        <Button x:Name="InviteButton" Classes="bar soon" IsEnabled="False" ToolTip.ShowOnDisabled="True"
+                ToolTip.Tip="Invitar a otras personas: próximamente" AutomationProperties.Name="Invitar, próximamente">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <TextBlock Classes="icon" Text="&#xea4d;" />
+            <TextBlock Classes="wide" Text="Invitar" FontSize="14" VerticalAlignment="Center" />
+            <Border Classes="soon wide"><TextBlock Text="Próximamente" FontSize="11" FontWeight="SemiBold" Foreground="#5C4000" /></Border>
+          </StackPanel>
+        </Button>
+        <Button x:Name="SettingsButton" Classes="bar" ToolTip.Tip="Configuración: tema y autoguardado" AutomationProperties.Name="Configuración">
+          <TextBlock Classes="icon" Text="&#xe8b8;" />
+        </Button>
+        <Button x:Name="ExportButton" Classes="bar export" Content="Exportar" ToolTip.Tip="Exportar a Word, PDF, PowerPoint o LaTeX" />
+      </StackPanel>
+    </Grid>
+
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="12,1">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
           <Button x:Name="ZoomOutButton" Classes="zoom" Content="−" ToolTip.Tip="Alejar" />
@@ -175,84 +420,17 @@
           <Button x:Name="ZoomLabel" Classes="zoom" MinWidth="48" Content="100 %"
                   ToolTip.Tip="Volver al 100 %" />
         </StackPanel>
-        <TextBlock x:Name="Status" FontSize="12" Foreground="{DynamicResource HeaderTextBrush}" VerticalAlignment="Center"
+        <TextBlock x:Name="Status" FontSize="12" Foreground="{DynamicResource SubBrush}" VerticalAlignment="Center"
                    Text="Abre un documento de Word, PowerPoint o LaTeX para verlo y editarlo." />
       </DockPanel>
     </Border>
 
-    <TabControl x:Name="Ribbon" DockPanel.Dock="Top" SelectedIndex="1">
-      <TabItem Header="Archivo">
-        <Border Classes="panel">
-          <StackPanel Orientation="Horizontal">
-            <DockPanel Classes="group">
-              <TextBlock Classes="groupName" Text="Documento" />
-              <StackPanel Orientation="Horizontal">
-                <Button x:Name="NewButton" Classes="ribbon large" ToolTip.Tip="Documento nuevo en blanco (Ctrl+N)">
-                  <StackPanel Spacing="2">
-                    <TextBlock Classes="bigIcon" Text="&#xe89c;" />
-                    <TextBlock Classes="label" Text="Nuevo" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="NewPresentationButton" Classes="ribbon large" ToolTip.Tip="Presentación nueva, con diapositivas de PowerPoint">
-                  <StackPanel Spacing="2">
-                    <TextBlock Classes="bigIcon" Text="&#xe41b;" />
-                    <TextBlock Classes="label" Text="Presentación" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="OpenButton" Classes="ribbon large" ToolTip.Tip="Abrir un documento de Word, PowerPoint, LaTeX o PDF (Ctrl+O)">
-                  <StackPanel Spacing="2">
-                    <TextBlock Classes="bigIcon" Text="&#xe2c8;" />
-                    <TextBlock Classes="label" Text="Abrir" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="RecentButton" Classes="ribbon large" ToolTip.Tip="Documentos recientes: volver a abrir uno de los últimos">
-                  <StackPanel Spacing="2">
-                    <TextBlock Classes="bigIcon" Text="&#xe889;" />
-                    <TextBlock Classes="label" Text="Recientes" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="SaveButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Guardar (Ctrl+S)">
-                  <StackPanel Spacing="2">
-                    <TextBlock Classes="bigIcon" Text="&#xe161;" />
-                    <TextBlock Classes="label" Text="Guardar" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="SaveAsButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Guardar como (F12)">
-                  <StackPanel Spacing="2">
-                    <TextBlock Classes="bigIcon" Text="&#xeb60;" />
-                    <TextBlock Classes="label" Text="Guardar como" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="ConvertKindButton" Classes="ribbon large" IsEnabled="False">
-                  <StackPanel Spacing="2">
-                    <TextBlock Classes="bigIcon" Text="&#xe8d4;" />
-                    <TextBlock x:Name="ConvertKindLabel" Classes="label" Text="A presentación" />
-                  </StackPanel>
-                </Button>
-                <ToggleButton x:Name="AutoSaveButton" Classes="ribbon large" ToolTip.Tip="Autoguardado: guarda solo en el archivo unos segundos después de cada cambio">
-                  <StackPanel Spacing="2">
-                    <TextBlock Classes="bigIcon" Text="&#xe863;" />
-                    <TextBlock Classes="label" Text="Autoguardado" />
-                  </StackPanel>
-                </ToggleButton>
-                <Button x:Name="ExportPdfButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Exportar a PDF, con las mismas páginas que se ven">
-                  <StackPanel Spacing="2">
-                    <TextBlock Classes="bigIcon" Text="&#xe415;" />
-                    <TextBlock Classes="label" Text="Exportar PDF" />
-                  </StackPanel>
-                </Button>
-                <Button x:Name="PrintButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Imprimir (Ctrl+P)">
-                  <StackPanel Spacing="2">
-                    <TextBlock Classes="bigIcon" Text="&#xe8ad;" />
-                    <TextBlock Classes="label" Text="Imprimir" />
-                  </StackPanel>
-                </Button>
-              </StackPanel>
-            </DockPanel>
-          </StackPanel>
-        </Border>
-      </TabItem>
-
+    <Panel DockPanel.Dock="Top">
+    <TabControl x:Name="Ribbon" SelectedIndex="0">
+      <!-- A la izquierda queda el sitio del botón Archivo, que abre su panel y no es una pestaña. -->
+      <TabControl.Resources>
+        <Thickness x:Key="TabControlTopPlacementItemMargin">84,0,8,0</Thickness>
+      </TabControl.Resources>
       <TabItem Header="Inicio">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
@@ -285,18 +463,6 @@
                     </StackPanel>
                   </ToggleButton>
                 </StackPanel>
-              </StackPanel>
-            </DockPanel>
-            <Rectangle Classes="separator" />
-            <DockPanel Classes="group">
-              <TextBlock Classes="groupName" Text="Deshacer" />
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="UndoButton" Classes="ribbon" ToolTip.Tip="Deshacer (Ctrl+Z)">
-                  <TextBlock Classes="icon" Text="&#xe166;" />
-                </Button>
-                <Button x:Name="RedoButton" Classes="ribbon" ToolTip.Tip="Rehacer (Ctrl+Y)">
-                  <TextBlock Classes="icon" Text="&#xe15a;" />
-                </Button>
               </StackPanel>
             </DockPanel>
             <Rectangle Classes="separator" />
@@ -945,7 +1111,7 @@
           </StackPanel>
         </Border>
       </TabItem>
-      <TabItem x:Name="PictureTab" Header="Formato de imagen" IsVisible="False">
+      <TabItem x:Name="PictureTab" Classes="context" Header="Formato de imagen" IsVisible="False">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
             <DockPanel x:Name="ChartDataGroup" Classes="group" IsVisible="False">
@@ -1000,7 +1166,7 @@
           </StackPanel>
         </Border>
       </TabItem>
-      <TabItem x:Name="HeaderFooterTab" Header="Encabezado y pie de página" IsVisible="False">
+      <TabItem x:Name="HeaderFooterTab" Classes="context" Header="Encabezado y pie de página" IsVisible="False">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
             <DockPanel Classes="group">
@@ -1049,8 +1215,8 @@
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Opciones" />
               <StackPanel VerticalAlignment="Center" Spacing="2">
-                <CheckBox x:Name="FirstPageBox" FontSize="12" Foreground="{DynamicResource RibbonTextBrush}" Content="Primera página diferente" />
-                <CheckBox x:Name="OddEvenBox" FontSize="12" Foreground="{DynamicResource RibbonTextBrush}" Content="Páginas pares e impares diferentes" />
+                <CheckBox x:Name="FirstPageBox" FontSize="12" Foreground="{DynamicResource InkBrush}" Content="Primera página diferente" />
+                <CheckBox x:Name="OddEvenBox" FontSize="12" Foreground="{DynamicResource InkBrush}" Content="Páginas pares e impares diferentes" />
               </StackPanel>
             </DockPanel>
             <Rectangle Classes="separator" />
@@ -1066,7 +1232,7 @@
           </StackPanel>
         </Border>
       </TabItem>
-      <TabItem x:Name="TableDesignTab" Header="Diseño de tabla" IsVisible="False">
+      <TabItem x:Name="TableDesignTab" Classes="context" Header="Diseño de tabla" IsVisible="False">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
             <DockPanel Classes="group">
@@ -1107,7 +1273,7 @@
           </StackPanel>
         </Border>
       </TabItem>
-      <TabItem x:Name="TableLayoutTab" Header="Disposición de tabla" IsVisible="False">
+      <TabItem x:Name="TableLayoutTab" Classes="context" Header="Disposición de tabla" IsVisible="False">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
             <DockPanel Classes="group">
@@ -1219,20 +1385,22 @@
         </Border>
       </TabItem>
     </TabControl>
+    <Button x:Name="FileButton" Content="_Archivo" TabIndex="-1" ToolTip.Tip="Nuevo, abrir, guardar, exportar e imprimir (Alt+A)" />
+    </Panel>
 
     <!-- Panel de navegación: buscar, resultados y reemplazar, como el de Word. -->
     <Border x:Name="SearchPane" DockPanel.Dock="Left" Width="300" IsVisible="False" Padding="12"
-            Background="{DynamicResource RibbonBrush}" BorderBrush="{DynamicResource RibbonSeparatorBrush}" BorderThickness="0,0,1,0">
+            Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
       <DockPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
-          <TextBlock Text="Navegación" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource RibbonTextBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="Navegación" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
           <Button x:Name="CloseSearchButton" Grid.Column="1" Classes="ribbon" ToolTip.Tip="Cerrar (Esc)">
             <TextBlock Classes="icon" Text="&#xe5cd;" />
           </Button>
         </Grid>
         <TextBox x:Name="SearchBox" DockPanel.Dock="Top" PlaceholderText="Buscar en el documento" />
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,4,0,0">
-          <TextBlock x:Name="SearchStatus" FontSize="12" Foreground="{DynamicResource RibbonTextBrush}" VerticalAlignment="Center" />
+          <TextBlock x:Name="SearchStatus" FontSize="12" Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
           <Button x:Name="PreviousMatchButton" Grid.Column="1" Classes="ribbon" ToolTip.Tip="Resultado anterior (Mayús+F3)">
             <TextBlock Classes="icon" Text="&#xe316;" />
           </Button>
@@ -1241,8 +1409,8 @@
           </Button>
         </Grid>
         <StackPanel DockPanel.Dock="Top" Margin="0,2,0,0">
-          <CheckBox x:Name="MatchCaseBox" FontSize="12" Foreground="{DynamicResource RibbonTextBrush}" Content="Coincidir mayúsculas y minúsculas" />
-          <CheckBox x:Name="WholeWordBox" FontSize="12" Foreground="{DynamicResource RibbonTextBrush}" Content="Solo palabras completas" />
+          <CheckBox x:Name="MatchCaseBox" FontSize="12" Foreground="{DynamicResource InkBrush}" Content="Coincidir mayúsculas y minúsculas" />
+          <CheckBox x:Name="WholeWordBox" FontSize="12" Foreground="{DynamicResource InkBrush}" Content="Solo palabras completas" />
         </StackPanel>
         <StackPanel x:Name="ReplacePanel" DockPanel.Dock="Top" Spacing="6" Margin="0,8,0,8">
           <TextBox x:Name="ReplaceBox" PlaceholderText="Reemplazar con" />
@@ -1257,4 +1425,137 @@
 
     <r:DocumentView x:Name="Pages" Background="{DynamicResource CanvasBrush}" />
   </DockPanel>
+
+  <!-- Archivo: ocupa la ventana entera, menos sus botones. -->
+  <Grid x:Name="FilePanel" IsVisible="False" Focusable="True" IsTabStop="False" ColumnDefinitions="240,*" Background="{DynamicResource CardBrush}"
+        KeyboardNavigation.TabNavigation="Cycle" TextElement.Foreground="{DynamicResource InkBrush}" AutomationProperties.Name="Archivo">
+    <Border Background="{DynamicResource FileNavBrush}">
+      <StackPanel x:Name="FileNav" Margin="10" Spacing="2">
+        <Button x:Name="BackButton" Classes="bar" ToolTip.Tip="Volver al documento (Esc)">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Classes="icon" Text="&#xe5c4;" />
+            <TextBlock Text="Volver" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="NewButton" Classes="bar" ToolTip.Tip="Documento o presentación en blanco">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Classes="icon" Text="&#xe145;" />
+            <TextBlock Text="Nuevo" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="OpenButton" Classes="bar" ToolTip.Tip="Abrir un documento de Word, PowerPoint, LaTeX o PDF (Ctrl+O)">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Classes="icon" Text="&#xe2c8;" />
+            <TextBlock Text="Abrir" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="SaveButton" Classes="bar" ToolTip.Tip="Guardar (Ctrl+S)">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Classes="icon" Text="&#xe161;" />
+            <TextBlock Text="Guardar" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="SaveAsButton" Classes="bar" ToolTip.Tip="Guardar como (F12)">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Classes="icon" Text="&#xeb60;" />
+            <TextBlock Text="Guardar como" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="PrintButton" Classes="bar" ToolTip.Tip="Imprimir (Ctrl+P)">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Classes="icon" Text="&#xe8ad;" />
+            <TextBlock Text="Imprimir" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Border>
+    <DockPanel Grid.Column="1">
+      <Border DockPanel.Dock="Top" Height="46" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar" />
+      <ScrollViewer x:Name="FileScroll">
+        <StackPanel Margin="38,0,38,30" MaxWidth="960" HorizontalAlignment="Stretch">
+          <TextBlock x:Name="FileTitle" FontSize="30" TextWrapping="Wrap" AutomationProperties.HeadingLevel="1" />
+          <Border Background="{DynamicResource SoftBrush}" CornerRadius="10" Padding="14,12" Margin="0,16,0,0" MaxWidth="560" HorizontalAlignment="Left">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+              <Border x:Name="FileSheet" Classes="sheet"><TextBlock x:Name="FileSheetText" /></Border>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                <TextBlock x:Name="FileNameText" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock x:Name="FileFolderText" Classes="detail" />
+                <TextBlock x:Name="FileStateText" Classes="detail" />
+              </StackPanel>
+            </Grid>
+          </Border>
+          <ToggleSwitch x:Name="AutoSaveButton" Margin="0,12,0,0" Content="Autoguardado" OnContent="Guarda solo, unos segundos después de cada cambio" OffContent="Apagado: guarda tú con Ctrl+S" />
+
+          <TextBlock x:Name="ExportHeading" Classes="section" Text="Exportar una copia" AutomationProperties.HeadingLevel="2" />
+          <WrapPanel x:Name="ExportCards">
+              <Button x:Name="ExportWordButton" Classes="card" AutomationProperties.Name="Exportar a Word">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                  <Border Classes="sheet word"><TextBlock Text="W" /></Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="Word" FontWeight="SemiBold" />
+                    <TextBlock Classes="detail" Text="Texto, figuras y ecuaciones editables" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="ExportPdfButton" Classes="card" AutomationProperties.Name="Exportar a PDF">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                  <Border Classes="sheet pdf"><TextBlock Text="PDF" /></Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="PDF" FontWeight="SemiBold" />
+                    <TextBlock Classes="detail" Text="Con las mismas páginas que se ven" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="ExportSlidesButton" Classes="card" AutomationProperties.Name="Exportar a PowerPoint">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                  <Border Classes="sheet slides"><TextBlock Text="PPT" /></Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="PowerPoint" FontWeight="SemiBold" />
+                    <TextBlock Classes="detail" Text="Una diapositiva por sección" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="ExportLatexButton" Classes="card" AutomationProperties.Name="Exportar a LaTeX">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                  <Border Classes="sheet latex"><TextBlock Text="TEX" /></Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="LaTeX" FontWeight="SemiBold" />
+                    <TextBlock Classes="detail" Text="El código con sus imágenes" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+          </WrapPanel>
+
+          <Button x:Name="ConvertKindButton" Classes="row" Margin="0,4,0,0">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+              <TextBlock Classes="icon" Text="&#xe8d4;" Width="28" Foreground="{DynamicResource BlueBrush}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1">
+                <TextBlock x:Name="ConvertKindLabel" FontWeight="SemiBold" />
+                <TextBlock x:Name="ConvertKindDetail" Classes="detail" />
+              </StackPanel>
+            </Grid>
+          </Button>
+
+          <Grid ColumnDefinitions="*,Auto" Margin="0,26,0,4">
+            <TextBlock Classes="section" Margin="0" Text="Recientes" VerticalAlignment="Center" AutomationProperties.HeadingLevel="2" />
+            <Button x:Name="ClearRecentButton" Grid.Column="1" Classes="row" Content="Borrar la lista" />
+          </Grid>
+          <StackPanel x:Name="RecentList" Margin="-10,0,0,0" />
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+  </Grid>
+
+  <StackPanel x:Name="CaptionButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+    <Button x:Name="MinimizeButton" Classes="caption" WindowDecorationProperties.ElementRole="MinimizeButton" AutomationProperties.Name="Minimizar">
+      <TextBlock Classes="icon" FontSize="17" Text="&#xe15b;" />
+    </Button>
+    <Button x:Name="MaximizeButton" Classes="caption" WindowDecorationProperties.ElementRole="MaximizeButton" AutomationProperties.Name="Maximizar">
+      <TextBlock x:Name="MaximizeIcon" Classes="icon" FontSize="15" Text="&#xe3c6;" />
+    </Button>
+    <Button x:Name="CloseButton" Classes="caption close" WindowDecorationProperties.ElementRole="CloseButton" AutomationProperties.Name="Cerrar">
+      <TextBlock Classes="icon" FontSize="18" Text="&#xe5cd;" />
+    </Button>
+  </StackPanel>
+  </Panel>
 </Window>

@@ -118,7 +118,7 @@ public sealed partial class MainWindow
         TableDesignTab.IsVisible = TableLayoutTab.IsVisible = inTable;
         if (!inTable && (Ribbon.SelectedItem == TableDesignTab || Ribbon.SelectedItem == TableLayoutTab))
         {
-            Ribbon.SelectedIndex = 1;
+            Ribbon.SelectedIndex = 0;
         }
 
         MergeCellsButton.IsEnabled = Pages.CanMergeCells;

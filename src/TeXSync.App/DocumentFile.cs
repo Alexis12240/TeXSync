@@ -21,7 +21,7 @@ internal static class DocumentFile
     public const string PowerPoint = ".pptx";
 
     /// <summary>Se abre, pero no se guarda en él: se exporta.</summary>
-    private const string Pdf = ".pdf";
+    public const string Pdf = ".pdf";
 
     private const string WordMacros = ".docm";
     private const string PowerPointMacros = ".pptm";
@@ -51,7 +51,7 @@ internal static class DocumentFile
     /// <summary>¿Solo se abre, como un PDF o una plantilla? Al guardar hay que elegir otro archivo, para no pisar el original.</summary>
     public static bool IsReadOnly(string name) => IsPdf(name) || IsTemplate(name);
 
-    private static bool IsPdf(string name) => Path.GetExtension(name).Equals(Pdf, StringComparison.OrdinalIgnoreCase);
+    public static bool IsPdf(string name) => Path.GetExtension(name).Equals(Pdf, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>¿Es una plantilla? Se abre como un documento nuevo sin nombre, y nunca se guarda en ella.</summary>
     public static bool IsTemplate(string name) => TemplateOf(name) is not null;

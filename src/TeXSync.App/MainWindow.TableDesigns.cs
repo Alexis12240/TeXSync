@@ -77,7 +77,7 @@ public sealed partial class MainWindow
 
                 // Una raya por celda en lugar del texto: más gruesa donde el diseño pone negrita.
                 var strong = (header && r == 0) || (look.LastRow && r == Rows - 1) || (look.FirstColumn && c == 0);
-                var ink = header && r == 0 && design.HeaderText is { } text ? Brush(text) : new SolidColorBrush(Color.Parse("#5F6B68"));
+                var ink = header && r == 0 && design.HeaderText is { } text ? Brush(text) : new SolidColorBrush(Color.Parse("#555C72"));
                 canvas.Children.Add(Cell((c * Width) + 3, (r * Height) + 3, Width - 6, strong ? 1.6 : 1, ink));
             }
         }

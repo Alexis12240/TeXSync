@@ -1,0 +1,104 @@
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Threading;
+using TeXSync.App;
+using TeXSync.Formats.Docx;
+using TeXSync.Formats.Pptx;
+using TeXSync.Model;
+
+namespace TeXSync.Tests;
+
+/// <summary>La barra del título, el panel Archivo y los colores de la ventana.</summary>
+public sealed class WindowShellTests
+{
+    private static readonly string[] Grounds = ["CanvasBrush", "CardBrush", "SoftBrush"];
+    private static readonly string[] Texts = ["InkBrush", "SubBrush", "BlueBrush"];
+    private static readonly string[] Formats = ["WordBrush", "LatexBrush", "SlidesBrush", "PdfBrush"];
+
+    private static MainWindow Open(Document document, string name)
+    {
+        // Sin ruta: con ella, el archivo quedaría en los recientes del usuario.
+        var window = new MainWindow();
+        window.Show();
+        window.Show(document, null, name);
+        Dispatcher.UIThread.RunJobs();
+        return window;
+    }
+
+    [Fact]
+    public void A_document_without_a_file_is_never_shown_as_saved() => Headless.Run(() =>
+    {
+        var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Informe.docx");
+        Assert.Equal("Informe", window.DocumentTitleName.Text);
+        Assert.Equal(".docx", window.DocumentTitleExtension.Text);
+        Assert.Equal("Sin guardar", window.SaveStateText.Text);
+        window.OpenFilePanel();
+        Assert.Equal("Todavía no tiene archivo", window.FileFolderText.Text);
+        Assert.Equal("Sin guardar", window.FileStateText.Text);
+        window.Close();
+    });
+
+    [Fact]
+    public void The_file_panel_replaces_the_document_until_escape() => Headless.Run(() =>
+    {
+        var window = Open(PptxFile.New("es-ES"), "Clase.pptx");
+        window.FileButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.True(window.FilePanel.IsVisible);
+        Assert.False(window.Main.IsVisible);
+        Assert.Equal("Convertir en artículo", window.ConvertKindLabel.Text);
+        Assert.Contains("slides", window.FileSheet.Classes);
+
+        window.FilePanel.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+        Assert.False(window.FilePanel.IsVisible);
+        Assert.True(window.Main.IsVisible);
+        Assert.True(window.Pages.IsFocused);
+        window.Close();
+    });
+
+    /// <summary>En todos los temas, el texto se lee sobre cada fondo (4,5 a 1, el mínimo de WCAG AA).</summary>
+    [Fact]
+    public void Every_theme_has_enough_contrast() => Headless.Run(() =>
+    {
+        List<string> low = [];
+        var application = Avalonia.Application.Current!;
+        foreach (var theme in AppTheme.All)
+        {
+            theme.Apply(application);
+            foreach (var ground in Grounds)
+            {
+                foreach (var text in Texts)
+                {
+                    Check(theme.Name, text, ground);
+                }
+            }
+
+            // El color del formato solo se usa en las pestañas.
+            foreach (var format in Formats)
+            {
+                Check(theme.Name, format, "CanvasBrush");
+            }
+        }
+
+        AppTheme.All[0].Apply(application);
+        Assert.True(low.Count == 0, string.Join('\n', low));
+
+        void Check(string theme, string text, string ground)
+        {
+            double a = Light(text), b = Light(ground), ratio = (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+            if (ratio < 4.5)
+            {
+                low.Add($"{theme}: {text} sobre {ground}, {ratio:0.00}");
+            }
+        }
+
+        double Light(string key)
+        {
+            var color = ((SolidColorBrush)application.Resources[key]!).Color;
+            return (0.2126 * Linear(color.R)) + (0.7152 * Linear(color.G)) + (0.0722 * Linear(color.B));
+        }
+
+        static double Linear(byte value) => value / 255d is var c && c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+    });
+}

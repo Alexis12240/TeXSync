@@ -59,7 +59,7 @@
             <StackPanel Grid.Column="2" Spacing="4"><TextBlock Text="Dirección web" FontWeight="SemiBold" /><TextBox x:Name="Url" /></StackPanel>
           </Grid>
           <TextBlock Text="Así queda en la bibliografía" FontWeight="SemiBold" Margin="0,10,0,0" />
-          <Border Background="#F3F4F6" CornerRadius="4" Padding="10,8">
+          <Border Background="{DynamicResource SoftBrush}" CornerRadius="4" Padding="10,8">
             <SelectableTextBlock x:Name="Preview" TextWrapping="Wrap" />
           </Border>
         </StackPanel>

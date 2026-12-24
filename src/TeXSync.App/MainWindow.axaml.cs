@@ -17,7 +17,7 @@ using TeXSync.Rendering;
 namespace TeXSync.App;
 
 /// <summary>
-/// Ventana principal al estilo de Office: cinta con pestañas (Archivo, Inicio, Insertar, Vista), el documento
+/// Ventana principal: barra del título, panel Archivo, cinta con pestañas (Inicio, Insertar... Vista), el documento
 /// como páginas editables y una barra de estado. La cinta refleja el formato del cursor y lo aplica a la
 /// selección; los cambios pasan siempre por el editor del documento.
 /// </summary>
@@ -38,6 +38,9 @@ public sealed partial class MainWindow : Window
     /// <summary>Documento tal como está en el disco: si el mostrado es otro, hay cambios sin guardar.</summary>
     private Document? _saved;
 
+    /// <summary>El documento tiene un archivo: se abrió de él o se guardó en él.</summary>
+    private bool _hasFile;
+
     /// <summary>Verdadero mientras la cinta se pone al día con el cursor: sus cambios no se aplican al texto.</summary>
     private bool _syncing;
 
@@ -49,12 +52,8 @@ public sealed partial class MainWindow : Window
             RibbonScroller.Wrap((Avalonia.Controls.Border)tab.Content!);
         }
 
-        NewButton.Click += (_, _) => New();
-        NewPresentationButton.Click += (_, _) => NewPresentation();
-        ConvertKindButton.Click += (_, _) => ConvertKind();
-        OpenButton.Click += OnOpen;
-        SaveButton.Click += async (_, _) => await SaveAsync();
-        SaveAsButton.Click += async (_, _) => await SaveAsAsync();
+        BuildTitleBar();
+        BuildFilePanel();
         PasteButton.Click += async (_, _) =>
         {
             await Pages.PasteAsync();
@@ -107,7 +106,6 @@ public sealed partial class MainWindow : Window
         BuildSlideControls();
         BuildFontControls();
         BuildSymbolControls();
-        BuildPdfControls();
         BuildLinkControls();
         BuildReferenceControls();
         BuildCitationControls();
@@ -394,13 +392,13 @@ public sealed partial class MainWindow : Window
     /// <summary>Botón de tema: una muestra con sus colores de cabecera, cinta y fondo, y su nombre.</summary>
     private static Button ThemeButton(AppTheme theme)
     {
-        static Rectangle Swatch(Color color, double height) => new() { Fill = new SolidColorBrush(color), Height = height, Width = 44 };
+        static Rectangle Swatch(IBrush fill, double height) => new() { Fill = fill, Height = height, Width = 44 };
         var swatch = new Avalonia.Controls.Border
         {
             BorderThickness = new Thickness(1),
             BorderBrush = Brushes.Gray,
             HorizontalAlignment = HorizontalAlignment.Center,
-            Child = new StackPanel { Children = { Swatch(theme.Header, 10), Swatch(theme.Ribbon, 14), Swatch(theme.Canvas, 16) } },
+            Child = new StackPanel { Children = { Swatch(AppTheme.Gradient(vertical: false), 10), Swatch(new SolidColorBrush(theme.Card), 14), Swatch(new SolidColorBrush(theme.Canvas), 16) } },
         };
         var button = new Button
         {
@@ -408,7 +406,7 @@ public sealed partial class MainWindow : Window
             Content = new StackPanel { Spacing = 4, Children = { swatch, new TextBlock { Text = theme.Name, Classes = { "label" } } } },
         };
         ToolTip.SetTip(button, $"Tema {theme.Name}");
-        button.Click += (_, _) => theme.Apply(Application.Current!);
+        button.Click += (_, _) => theme.Choose(Application.Current!);
         return button;
     }
 
@@ -582,6 +580,7 @@ public sealed partial class MainWindow : Window
     private void MarkSaved(Document document, ImmutableArray<string> warnings)
     {
         _saved = document;
+        _hasFile = true;
         DeleteRecovery();
         ShowStatus();
         Status.Text = SavedText(_name, warnings);
@@ -625,6 +624,7 @@ public sealed partial class MainWindow : Window
         var isReadOnly = DocumentFile.IsReadOnly(_name);
         var template = DocumentFile.IsTemplate(_name) ? _name : null;
         _path = isReadOnly ? null : path;
+        _hasFile = _path is not null;
         _name = !isReadOnly ? _name
             : template is null ? Path.GetFileNameWithoutExtension(_name)
             : document.Kind == DocumentKind.Presentation ? $"Presentación{++_newPresentations}" : $"Documento{++_newDocuments}";
@@ -632,14 +632,6 @@ public sealed partial class MainWindow : Window
         Pages.Document = document;
         _saved = Pages.Document; // Con sus números de página ya puestos.
         CountWords();
-        SaveButton.IsEnabled = true;
-        SaveAsButton.IsEnabled = true;
-        ConvertKindButton.IsEnabled = true;
-        ConvertKindLabel.Text = document.Kind == DocumentKind.Article ? "A presentación" : "A artículo";
-        ToolTip.SetTip(ConvertKindButton, document.Kind == DocumentKind.Article
-            ? "Convertir en presentación: abre una copia con una diapositiva por sección"
-            : "Convertir en artículo: abre una copia en texto seguido, con los títulos de las diapositivas como secciones");
-        ExportPdfButton.IsEnabled = PrintButton.IsEnabled = true;
         LinkButton.IsEnabled = BookmarkButton.IsEnabled = CrossReferenceButton.IsEnabled = CitationButton.IsEnabled = SourcesButton.IsEnabled = CitationStyleBox.IsEnabled = BibliographyButton.IsEnabled = FootnoteButton.IsEnabled = EndnoteButton.IsEnabled = NoteFormatButton.IsEnabled = CaptionListButton.IsEnabled = MarkIndexButton.IsEnabled = IndexButton.IsEnabled = ContentsButton.IsEnabled = UpdateContentsButton.IsEnabled = NewCommentButton.IsEnabled = PreviousCommentButton.IsEnabled = NextCommentButton.IsEnabled = true;
         ImageButton.IsEnabled = ShapesButton.IsEnabled = TextBoxButton.IsEnabled = WordArtButton.IsEnabled = ChartButton.IsEnabled = SmartArtButton.IsEnabled = DropCapButton.IsEnabled = true;
         TableButton.IsEnabled = true;
@@ -663,6 +655,7 @@ public sealed partial class MainWindow : Window
     private void ShowStatus()
     {
         var edited = Edited;
+        SyncTitleBar();
         Title = $"{(edited ? "• " : string.Empty)}{_name} - TeXSync";
         Status.Text = $"{(Pages.HasSlides ? "Diapositiva" : "Página")} {Math.Max(Pages.ShownPage, 1)} de {Pages.PageCount}{(Pages.Document?.IsHidden(Pages.ShownPage - 1) == true ? " (oculta)" : string.Empty)}   ·   {_words} palabras{(edited ? "   ·   cambios sin guardar" : string.Empty)}";
     }

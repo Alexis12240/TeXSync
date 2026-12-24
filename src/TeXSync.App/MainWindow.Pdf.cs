@@ -8,18 +8,12 @@ using TeXSync.Rendering;
 namespace TeXSync.App;
 
 /// <summary>
-/// Exportar a PDF e Imprimir, en la pestaña Archivo. Los dos salen de las mismas páginas que se ven: imprimir es
+/// Exportar a PDF e Imprimir, en el panel Archivo. Los dos salen de las mismas páginas que se ven: imprimir es
 /// mandar ese PDF a la impresora con lo que el sistema ofrece, sin un controlador de impresión propio.
 /// </summary>
 public sealed partial class MainWindow
 {
     private static readonly FilePickerFileType PdfFiles = new("PDF") { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] };
-
-    private void BuildPdfControls()
-    {
-        ExportPdfButton.Click += (_, _) => ExportPdf();
-        PrintButton.Click += (_, _) => Print();
-    }
 
     private async void ExportPdf()
     {

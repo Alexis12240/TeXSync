@@ -99,7 +99,7 @@ public sealed partial class MainWindow
         EditDiagramButton.IsEnabled = Pages.CurrentDiagramText is { IsEmpty: false };
         if (drawing is null && Ribbon.SelectedItem == PictureTab)
         {
-            Ribbon.SelectedIndex = 1;
+            Ribbon.SelectedIndex = 0;
         }
 
         BringForwardButton.IsEnabled = SendBackwardButton.IsEnabled = Pages.CurrentPlacement is not null;

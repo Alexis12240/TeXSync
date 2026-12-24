@@ -108,7 +108,7 @@ public sealed partial class MainWindow
         }
         else if (!editing && Ribbon.SelectedItem == HeaderFooterTab)
         {
-            Ribbon.SelectedIndex = 1;
+            Ribbon.SelectedIndex = 0;
         }
 
         LinkToPreviousButton.IsEnabled = Pages.CanLinkToPrevious;

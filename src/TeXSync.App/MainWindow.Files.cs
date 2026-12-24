@@ -46,12 +46,8 @@ public sealed partial class MainWindow
 
     private void BuildFileControls()
     {
-        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        menu.Opening += (_, _) => FillRecent(menu);
-        RecentButton.Flyout = menu;
-
         AutoSaveButton.IsChecked = ReadSetting(AutoSaveFile) == "1";
-        AutoSaveButton.Click += (_, _) =>
+        AutoSaveButton.IsCheckedChanged += (_, _) =>
         {
             WriteSetting(AutoSaveFile, AutoSaveButton.IsChecked == true ? "1" : "0");
             ScheduleAutoSave();
@@ -98,53 +94,6 @@ public sealed partial class MainWindow
         var list = RecentPaths();
         list.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
         WriteSetting(RecentFile, string.Join('\n', list));
-    }
-
-    private void FillRecent(MenuFlyout menu)
-    {
-        menu.Items.Clear();
-        var paths = RecentPaths();
-        if (paths.Count == 0)
-        {
-            menu.Items.Add(new MenuItem { Header = "No hay documentos recientes", IsEnabled = false });
-            return;
-        }
-
-        foreach (var path in paths)
-        {
-            var exists = File.Exists(path);
-            var item = new MenuItem
-            {
-                Header = new StackPanel
-                {
-                    Children =
-                    {
-                        new TextBlock { Text = Path.GetFileName(path), FontWeight = Avalonia.Media.FontWeight.SemiBold },
-                        new TextBlock { Text = exists ? Path.GetDirectoryName(path) : "Ya no está en " + Path.GetDirectoryName(path), FontSize = 11, Opacity = 0.65 },
-                    },
-                },
-                Opacity = exists ? 1 : 0.6,
-            };
-            ToolTip.SetTip(item, path);
-            item.Click += (_, _) =>
-            {
-                if (File.Exists(path))
-                {
-                    OpenFile(path);
-                }
-                else
-                {
-                    Forget(path);
-                    Status.Text = $"Ya no existe: {path}. Se quitó de los recientes.";
-                }
-            };
-            menu.Items.Add(item);
-        }
-
-        menu.Items.Add(new Separator());
-        var clear = new MenuItem { Header = "Borrar la lista" };
-        clear.Click += (_, _) => WriteSetting(RecentFile, string.Empty);
-        menu.Items.Add(clear);
     }
 
     /// <summary>
@@ -216,7 +165,8 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (ReferenceEquals(document, _recovered))
+        // Sin nombre no es un documento abierto por nadie: es el de una prueba automática.
+        if (_name.Length == 0 || ReferenceEquals(document, _recovered))
         {
             return;
         }

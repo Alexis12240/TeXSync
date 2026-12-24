@@ -23,6 +23,7 @@
   <ItemGroup>
     <!-- Material Symbols para los iconos. OpenMono queda para el editor de LaTeX. -->
     <AvaloniaResource Include="Assets\Fonts\MaterialSymbolsOutlined.ttf" />
+    <AvaloniaResource Include="..\..\texsync-icon-pack\Assets\Square44x44Logo.scale-200.png" Link="Assets\AppIcon.png" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="TeXSync.Tests" />
