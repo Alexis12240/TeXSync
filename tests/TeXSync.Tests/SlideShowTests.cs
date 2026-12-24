@@ -145,10 +145,12 @@ public sealed class SlideShowTests
         var window = Open(Slides(3));
         window.Pages.GoToSlide(1);
         Settle(window);
+        window.Pages.Focus(); // Settle deja pasar otras pruebas del hilo de interfaz, que pueden llevarse el foco.
         window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.Shift);
         var show = Assert.IsType<SlideShowWindow>(Assert.Single(window.OwnedWindows));
         Settle(show);
         Assert.Equal(1, show.Slides.Page);
+        show.Slides.Focus();
         show.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
         Assert.Empty(window.OwnedWindows);
         window.Close();
