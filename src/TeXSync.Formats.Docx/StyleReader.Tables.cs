@@ -35,8 +35,11 @@ internal static partial class StyleReader
             }
         }
 
-        return new TableStyle(whole, parts.ToImmutable()) { Margins = margins, RowBand = Math.Clamp(rows, 1, 1000), ColumnBand = Math.Clamp(columns, 1, 1000) };
+        return new TableStyle(whole, parts.ToImmutable()) { Margins = margins.Or(NoMargins), RowBand = Math.Clamp(rows, 1, 1000), ColumnBand = Math.Clamp(columns, 1, 1000) };
     }
+
+    /// <summary>Word solo deja aire a los lados de las celdas si lo dice un estilo; el de siempre lo trae «Tabla normal».</summary>
+    private static CellMargins NoMargins => new() { Left = Length.Zero, Right = Length.Zero };
 
     private static TableRegion? Region(string? type) => type switch
     {

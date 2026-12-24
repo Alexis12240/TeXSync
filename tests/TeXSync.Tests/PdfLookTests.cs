@@ -65,6 +65,19 @@ public sealed class PdfLookTests
         AssertSame(original, await Export(read), 0.6);
     }
 
+    /// <summary>Word dibuja la fórmula sobre el párrafo siguiente si el espacio que la separa del anterior es suyo.</summary>
+    [Fact]
+    public async Task The_space_above_a_formula_belongs_to_the_paragraph_before_it()
+    {
+        var formula = new Paragraph(null, [new Equation(@"E=\frac{m}{n}", Display: true)]) { Alignment = ParagraphAlignment.Center, Format = ParagraphFormat.None with { SpaceBefore = 20 } };
+        var original = await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => Export(TeX(Text(Filler + Filler), formula, Text(Filler + Filler)))); // Las fórmulas se dibujan en el hilo de interfaz.
+        var read = PdfImport.Load(original);
+
+        var at = read.Blocks.IndexOf(read.Blocks.First(b => b is Paragraph { Inlines: [Equation] }));
+        Assert.Null(((Paragraph)read.Blocks[at]).Format.SpaceBefore);
+        Assert.True(((Paragraph)read.Blocks[at - 1]).Format.SpaceAfter > 10);
+    }
+
     [Fact]
     public async Task The_lines_survive_saving_as_Word()
     {
@@ -146,6 +159,22 @@ public sealed class PdfLookTests
         Assert.All(read.Blocks.Cast<Paragraph>(), p => Assert.True(p.Format.RightIndent is null && p.Breaks is not null, $"{p.Format.RightIndent} {p.PlainText}"));
     }
 
+    /// <summary>Word solo admite medios puntos: a 11, un renglón lleno de letras de 10,91 no cabría.</summary>
+    [Fact]
+    public async Task Saving_in_Word_and_opening_again_keeps_a_full_line()
+    {
+        var full = Text(new string('m', 25) + " " + new string('m', 24) + "nnii");
+        var document = TeX(full, new Paragraph(null, [new TextRun("Letra menor.") { Format = new RunFormat { Size = 9.96 } }]));
+        using var file = new MemoryStream();
+        DocxFile.Save(document with { Source = null }, file);
+        file.Position = 0;
+        var word = DocxFile.Load(file);
+
+        Assert.Equal(2, Lines(await Export(document)).Count);
+        AssertSame(await Export(document), await Export(word), 0.5);
+        Assert.Equal(1, ((TextRun)((Paragraph)word.Blocks[1]).Inlines[0]).Format.LetterScale); // No hereda el ancho del texto normal.
+    }
+
     /// <summary>
     /// Las rayas de dentro de una fila combinada no son otra tabla, ni el hueco entre dos renglones de una celda es su interlineado, ni
     /// dos tablas seguidas son una: con cualquiera de las tres cosas el texto saldría repetido o en más páginas.
@@ -216,6 +245,14 @@ public sealed class PdfLookTests
         Assert.Null(read.Blocks.OfType<Paragraph>().First(p => p.Section is not null).Section!.Page!.Columns);
         Assert.Equal((2, SectionStart.Continuous), (read.Page!.Columns?.Count, read.LastSectionStart));
         Assert.Equal(Lines(original)[^1].Page, Lines(await Export(read))[^1].Page);
+    }
+
+    [Fact]
+    public async Task An_empty_page_is_not_an_error()
+    {
+        var read = PdfImport.Load(await Export(TeX(Text(Filler), Text(string.Empty, ParagraphFormat.None with { PageBreakBefore = true }), Text(Filler, ParagraphFormat.None with { PageBreakBefore = true }))));
+
+        Assert.Equal(2, read.Blocks.Count(b => b.PlainText.Length > 0));
     }
 
     [Fact]

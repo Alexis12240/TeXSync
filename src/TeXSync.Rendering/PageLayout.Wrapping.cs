@@ -376,6 +376,7 @@ internal sealed partial class PageLayout
         {
             Image image => new Size(Units.Dip(image.Width), Units.Dip(image.Height)),
             PreservedInline { Shape: { } shape } => new Size(Units.Dip(shape.Width), Units.Dip(shape.Height)),
+            PreservedInline { View: { } view } => new Size(Units.Dip(view.Width), Units.Dip(view.Height)),
             _ => default,
         };
         var f = floating.Placement;
@@ -388,7 +389,7 @@ internal sealed partial class PageLayout
         var margins = table.Margins.Or(_document.Styles.StyleOf(table)?.Margins ?? default);
         var hangs = _document.Styles.TablesHangOutside && !_placed && _nesting == 0 && (table.Alignment != ParagraphAlignment.Center || table.Floating is not null) && table.Rows is [{ Cells: [_, ..] }, ..];
         var beyond = !hangs ? default : PaddingOf(table.Rows[0].Cells[0], margins) + new Thickness(table.CellSpacing is { } apart ? 2 * Units.Dip(apart) : 0, 0);
-        return (Columns(table, width + beyond.Left + beyond.Right, table.FitsText && !_placed), beyond);
+        return (ColumnsOf(table, width + beyond.Left + beyond.Right), beyond);
     }
 
     /// <summary>Aspecto del número de una lista: el de la marca de su párrafo, menos el subrayado, con lo que cambie su nivel.</summary>
