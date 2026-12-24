@@ -65,6 +65,19 @@ public sealed class PdfLookTests
         AssertSame(original, await Export(read), 0.6);
     }
 
+    /// <summary>Word baja una fórmula de más con su espacio anterior y la encima al texto que sigue: el hueco lo deja el párrafo de antes.</summary>
+    [Fact]
+    public async Task The_space_over_an_equation_belongs_to_the_paragraph_before_it()
+    {
+        var formula = new Paragraph(null, [new TextRun("α=β+γ", new RunFormat(Font: "Cambria Math"))]) { Alignment = ParagraphAlignment.Center, Format = ParagraphFormat.None with { SpaceBefore = 25 } };
+        var read = PdfImport.Load(await Export(TeX(Text(Filler), formula, Text(Filler), Text(Filler))));
+
+        var equation = Assert.IsType<Paragraph>(read.Blocks[1]);
+        Assert.IsType<Equation>(Assert.Single(equation.Inlines));
+        Assert.Null(equation.Format.SpaceBefore);
+        Assert.InRange(((Paragraph)read.Blocks[0]).Format.SpaceAfter ?? 0, 18, 32);
+    }
+
     [Fact]
     public async Task The_lines_survive_saving_as_Word()
     {

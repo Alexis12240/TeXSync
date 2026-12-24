@@ -191,6 +191,8 @@ internal sealed partial class DocumentBuilder
     private ParagraphStyle Space(ParagraphStyle normal)
     {
         static bool IsText(Block block) => block is Paragraph { StyleId: null, List: null, Field: null, Inlines: [TextRun, ..] };
+        // Word baja una fórmula dos veces su espacio anterior y la encima a lo que sigue: el suyo lo deja el párrafo de antes.
+        static bool IsEquation(Paragraph paragraph) => paragraph.Inlines is [Equation { Display: true }];
         static double Middle(IEnumerable<double> values, double none) => values.Order().ToList() is { Count: > 0 } sorted ? sorted[sorted.Count / 2] : none;
         static double Twips(double points) => Math.Round(Math.Clamp(points, 0, 700) * 20) / 20;
         double After(int i) => _blocks[i] is Paragraph p ? p.Format.SpaceAfter ?? (p.StyleId is { } id ? _headings[id].SpaceAfter : normal.SpaceAfter) : 0;
@@ -234,7 +236,7 @@ internal sealed partial class DocumentBuilder
             {
                 gap = usual;
             }
-            else if (_blocks[i] is Paragraph paragraph && (gap >= before || own > 0))
+            else if (_blocks[i] is Paragraph paragraph && (gap >= before || own > 0) && !(IsEquation(paragraph) && place.PageTop is null && i > 0 && _blocks[i - 1] is Paragraph))
             {
                 gap = Twips(gap);
                 _blocks[i] = paragraph with { Format = paragraph.Format with { SpaceBefore = gap } };
