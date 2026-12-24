@@ -27,6 +27,8 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
    | Entradas que acaban en un número de página tras unos puntos | Tabla de contenido, que se puede actualizar |
    | Blanco entre bloques | Espacio antes o después: el más corriente va al estilo y lo demás, al párrafo |
    | Página que empieza habiendo sitio en la anterior | Salto de página |
+   | Página en blanco en medio | Página en blanco |
+   | Imagen de un solo píxel | Raya o fondo de su color: no es una figura |
    | Páginas verticales y apaisadas | Secciones |
    | Fotos y dibujos, también las gráficas con rótulos girados | Figura: el JPEG tal cual o ese trozo de página como PDF, sin perder nitidez |
    | Fórmula en su propio renglón | Ecuación, si se reconocen todas sus letras y rayas; si no, figura |

@@ -154,10 +154,20 @@ internal sealed partial class DocumentBuilder
     /// <summary>Pone un bloque y anota su sitio; si toca, empieza página.</summary>
     private void Put(Block block)
     {
-        if (_breaks && block is Paragraph paragraph)
+        if (_breaks)
         {
-            block = paragraph with { Format = paragraph.Format with { PageBreakBefore = true } };
             _breaks = false;
+            if (block is Paragraph paragraph)
+            {
+                block = paragraph with { Format = paragraph.Format with { PageBreakBefore = true } };
+            }
+            else
+            {
+                // Una tabla no lleva el salto: va en un párrafo vacío delante de ella.
+                _blocks.Add(new Paragraph(null, []) { Format = ParagraphFormat.None with { PageBreakBefore = true, ExactLineHeight = 1, SpaceBefore = 0, SpaceAfter = 0 } });
+                _places.Add(new Place(_pageTop, 1, _pageTop));
+                _pageTop = null;
+            }
         }
 
         _blocks.Add(block);

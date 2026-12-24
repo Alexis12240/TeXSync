@@ -143,6 +143,7 @@ internal sealed partial class DocumentBuilder
             .SelectMany((column, at) => new ParagraphReader(_pitch, page, box => _file.Extract(i + 1, box)).Read(column).Select(p => p with { Column = at, Lane = _kind == DocumentKind.Article ? column.Lane : null })).ToList())).ToList();
         _gap = pages.SelectMany(p => p.Pieces).Select(p => p.Lane?.Gap).Min() ?? 0;
         FindHeadings([.. pages.SelectMany(p => p.Pieces.OfType<TextPiece>().Select(t => (t, p.Number)))]);
+        var isBlank = false; // La página anterior no tiene nada.
         var room = 0d; // Lo que quedó en blanco al final de la página anterior.
         for (var i = 0; i < pages.Count; i++)
         {
@@ -170,15 +171,25 @@ internal sealed partial class DocumentBuilder
                 continue;
             }
 
+            // Una página en blanco en medio, como la que deja una portada o un capítulo que empieza en página impar.
+            if (_kind == DocumentKind.Article && pieces.Count == 0)
+            {
+                Close();
+                (_breaks, _next, _pageTop, isBlank) = (!turns && _blocks.Count > 0, default, null, true);
+                Put(new Paragraph(null, []) { Format = ParagraphFormat.None with { SpaceBefore = 0, SpaceAfter = 0 } });
+                continue;
+            }
+
             // Una página que empieza habiendo sitio en la anterior es un salto que alguien pidió, como el de un capítulo.
             if (_kind == DocumentKind.Article && pieces.Count > 0)
             {
                 _first = (pieces[0] as TextPiece)?.Rows;
                 var (top, bottom) = Extent(pieces[0]);
-                _breaks = !turns && (room > Math.Max(_size * _pitch * 6, bottom - top + (_size * 2)) || (pieces[0] is TextPiece first && (_titles.ContainsKey(first) || ChapterLabel.IsMatch(first.Text)) && top - _page.Margins.Top.Points > _size * 3));
+                _breaks = !turns && (isBlank || room > Math.Max(_size * _pitch * 6, bottom - top + (_size * 2)) || (pieces[0] is TextPiece first && (_titles.ContainsKey(first) || ChapterLabel.IsMatch(first.Text)) && top - _page.Margins.Top.Points > _size * 3));
                 room = page.Height - _page.Margins.Bottom.Points - pieces.Max(p => Extent(p).Bottom);
             }
 
+            isBlank = false;
             var starts = turns || _breaks;
             var from = _blocks.Count;
             _fills = page.Fills;
@@ -191,7 +202,8 @@ internal sealed partial class DocumentBuilder
 
                 // Al empezar otra columna no se sabe cuánto la separa de lo anterior.
                 _next = (_kind == DocumentKind.Article && (previous is null || piece.Column == previous.Column) ? Extent(piece).Top : null, HeightOf(piece));
-                _room = _kind == DocumentKind.Article && i + 1 < pages.Count && ReferenceEquals(piece, pieces[^1]) && pieces.TrueForAll(p => p.Column == 0) ? room : null;
+                // Si la siguiente es de otra forma empieza una sección, que ya pasa de página.
+                _room = _kind == DocumentKind.Article && i + 1 < pages.Count && IsWide(page) == IsWide(pages[i + 1].Page) && ReferenceEquals(piece, pieces[^1]) && pieces.TrueForAll(p => p.Column == 0) ? room : null;
                 Add(piece);
                 _isCaption = piece is TextPiece { IsCaption: true };
                 _isTop &= piece is FigurePiece { IsFormula: false } or TablePiece or TextPiece { IsCaption: true };

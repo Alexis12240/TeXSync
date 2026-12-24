@@ -256,6 +256,10 @@ public sealed unsafe class PdfPage : IDisposable
                     var (fill, stroke) = Colors(item);
                     objects.Add(new PdfObject(PdfObjectKind.Path, box, Curved: Native.FPDFPath_CountSegments(item) > 5, Fill: fill, Stroke: stroke) { LineWidth = stroke is null ? 0 : LineWidth(item) });
                     break;
+                case 3 when IsPixel(item):
+                    // Un solo píxel estirado no es una foto: así pintan algunos programas las rayas y los fondos.
+                    objects.Add(new PdfObject(PdfObjectKind.Path, box, Fill: PixelOf(item)));
+                    break;
                 case 3:
                     objects.Add(new PdfObject(PdfObjectKind.Image, box, Jpeg(item)));
                     break;
@@ -288,9 +292,49 @@ public sealed unsafe class PdfPage : IDisposable
         var fill = fills != 0 && Native.FPDFPageObj_GetFillColor(path, &r, &g, &b, &a) != 0 && a >= visible ? OnPaper(r, g, b, a) : null;
         var stroke = strokes != 0 && Native.FPDFPageObj_GetStrokeColor(path, &r, &g, &b, &a) != 0 && a >= visible ? OnPaper(r, g, b, a) : null;
         return (fill, stroke);
+    }
 
-        static string OnPaper(uint r, uint g, uint b, uint a) => $"{Mix(r, a):X2}{Mix(g, a):X2}{Mix(b, a):X2}";
-        static uint Mix(uint color, uint alpha) => ((color * alpha) + (255 * (255 - alpha))) / 255;
+    /// <summary>Un color con transparencia, como se ve sobre el papel.</summary>
+    private static string OnPaper(uint r, uint g, uint b, uint a)
+    {
+        return $"{Mix(r):X2}{Mix(g):X2}{Mix(b):X2}";
+
+        uint Mix(uint color) => ((color * a) + (255 * (255 - a))) / 255;
+    }
+
+    private static bool IsPixel(nint image)
+    {
+        uint width, height;
+        return Native.FPDFImageObj_GetImagePixelSize(image, &width, &height) != 0 && width == 1 && height == 1;
+    }
+
+    /// <summary>El color de una imagen de un solo píxel; <c>null</c> si no se puede leer.</summary>
+    private string? PixelOf(nint image)
+    {
+        const int alpha = 4; // BGRA; los demás formatos no tienen transparencia.
+        var bitmap = Native.FPDFImageObj_GetRenderedBitmap(_document, _page, image);
+        if (bitmap == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            var (format, stride) = (Native.FPDFBitmap_GetFormat(bitmap), Native.FPDFBitmap_GetStride(bitmap));
+            var (x, y) = (Native.FPDFBitmap_GetWidth(bitmap) / 2, Native.FPDFBitmap_GetHeight(bitmap) / 2);
+            var first = Native.FPDFBitmap_GetBuffer(bitmap);
+            if (first is null || format is < 2 or > alpha)
+            {
+                return null;
+            }
+
+            var pixel = first + (y * stride) + (x * (format == 2 ? 3 : 4));
+            return OnPaper(pixel[2], pixel[1], pixel[0], format == alpha ? pixel[3] : 255u);
+        }
+        finally
+        {
+            Native.FPDFBitmap_Destroy(bitmap);
+        }
     }
 
     /// <summary>¿Es este objeto agrupado sobre todo texto? Algunos programas meten así la página entera.</summary>

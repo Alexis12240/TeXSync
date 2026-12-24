@@ -219,11 +219,60 @@ public sealed class PdfLookTests
     }
 
     [Fact]
-    public async Task An_empty_page_is_not_an_error()
+    public async Task An_empty_page_stays_where_it_was()
     {
-        var read = PdfImport.Load(await Export(TeX(Text(Filler), Text(string.Empty, ParagraphFormat.None with { PageBreakBefore = true }), Text(Filler, ParagraphFormat.None with { PageBreakBefore = true }))));
+        var next = ParagraphFormat.None with { PageBreakBefore = true };
+        var original = await Export(TeX(Text("Uno. " + Filler), Text(string.Empty, next), Text("Dos. " + Filler, next)));
 
-        Assert.Equal(2, read.Blocks.Count(b => b.PlainText.Length > 0));
+        Assert.Equal(Lines(original).Select(l => (l.Text, l.Page)), Lines(await Export(PdfImport.Load(original))).Select(l => (l.Text, l.Page)));
+    }
+
+    [Fact]
+    public void An_image_of_one_pixel_is_a_fill()
+    {
+        // Así pintan algunos programas las rayas y los fondos, también los blancos.
+        var pdf = System.Text.Encoding.ASCII.GetBytes("""
+            %PDF-1.4
+            1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj
+            2 0 obj <</Type/Pages/Count 1/Kids[3 0 R]>> endobj
+            3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]/Contents 4 0 R/Resources<</XObject<</X 5 0 R>>>>>> endobj
+            4 0 obj <</Length 29>> stream
+            q 200 0 0 100 50 50 cm /X Do Q
+            endstream endobj
+            5 0 obj <</Type/XObject/Subtype/Image/Width 1/Height 1/BitsPerComponent 8/ColorSpace/DeviceRGB/Filter/ASCIIHexDecode/Length 7>> stream
+            FF8000>
+            endstream endobj
+            trailer <</Root 1 0 R>>
+            %%EOF
+            """);
+        using var file = PdfFile.Open(pdf, out _)!;
+        using var page = file.Page(1)!;
+
+        var fill = Assert.Single(page.Objects());
+        Assert.Equal((PdfObjectKind.Path, "FF8000"), (fill.Kind, fill.Fill));
+        Assert.Equal((50, 200), (Math.Round(fill.Box.Left), Math.Round(fill.Box.Width)));
+    }
+
+    [Fact]
+    public async Task A_table_before_a_page_of_another_shape_leaves_the_break_to_the_section()
+    {
+        var line = new Border(BorderStyle.Solid, 0.5);
+        var table = new Table(null, [Length.FromPoints(200), Length.FromPoints(200)], new BorderSet(line, line, line, line, line, line),
+            [.. Enumerable.Range(1, 4).Select(i => new TableRow([new([Text($"Partida {i}")]), new([Text($"Importe {i}")])]))]);
+        var document = TeX(Text(Filler), table, Text(string.Empty), Text(Filler));
+        var page = document.Page!;
+        var original = await Export(document with
+        {
+            Blocks = document.Blocks.SetItem(2, (Paragraph)document.Blocks[2] with { Section = new Section(page, HeaderSet.Empty) }),
+            Page = page with { Width = page.Height, Height = page.Width, Orientation = PageOrientation.Landscape },
+        });
+        var read = PdfImport.Load(original);
+        var last = (Paragraph)Assert.Single(read.Blocks.OfType<Table>()).Rows[^1].Cells[^1].Blocks[^1];
+
+        // Con las dos marcas se pasaría de página dos veces.
+        Assert.Null(last.Breaks!.Ends[^1].Room);
+        Assert.Single(read.Blocks.OfType<Paragraph>(), p => p.Section is not null);
+        Assert.Equal(2, Lines(await Export(read))[^1].Page);
     }
 
     [Fact]

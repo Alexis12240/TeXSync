@@ -157,6 +157,27 @@ internal static unsafe partial class Native
     public static partial int FPDFImageObj_GetImageFilterCount(nint image);
 
     [LibraryImport(Library)]
+    public static partial int FPDFImageObj_GetImagePixelSize(nint image, uint* width, uint* height);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDFImageObj_GetRenderedBitmap(nint document, nint page, nint image);
+
+    [LibraryImport(Library)]
+    public static partial byte* FPDFBitmap_GetBuffer(nint bitmap);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFBitmap_GetWidth(nint bitmap);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFBitmap_GetHeight(nint bitmap);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFBitmap_GetStride(nint bitmap);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFBitmap_GetFormat(nint bitmap);
+
+    [LibraryImport(Library)]
     public static partial CULong FPDFImageObj_GetImageFilter(nint image, int index, byte* buffer, CULong length);
 
     [LibraryImport(Library)]
