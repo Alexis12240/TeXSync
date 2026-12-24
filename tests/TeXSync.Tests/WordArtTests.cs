@@ -122,4 +122,36 @@ public sealed class WordArtTests
 
         Assert.Equal(format, Format(Load(saved)));
     }
+
+    /// <summary>Medido en el PDF de PowerPoint: el reflejo sale de la línea base, no de donde acaban las letras que bajan de ella.</summary>
+    [Fact]
+    public void El_reflejo_de_las_letras_sale_de_la_linea_base()
+    {
+        var document = Load(Package(
+            $"<w:p><w:r><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/><w:b/><w:color w:val=\"FF0000\"/><w:sz w:val=\"144\"/><w14:reflection {Effects} w14:blurRad=\"0\" w14:stA=\"100000\" w14:stPos=\"0\" w14:endA=\"100000\" w14:endPos=\"50000\" w14:dist=\"0\" w14:dir=\"5400000\" w14:fadeDir=\"5400000\" w14:sx=\"100000\" w14:sy=\"-100000\" w14:kx=\"0\" w14:ky=\"0\" w14:algn=\"bl\"/></w:rPr><w:t>IIIg</w:t></w:r></w:p>"));
+        Headless.Run(() =>
+        {
+            var text = PageLayout.Paginate(document)[0].Items.OfType<TextPrimitive>().First(t => t.Bounds.Width > 0);
+            var baseline = (text.Origin.Y + text.Line.Baseline) / 96;
+            using var bitmap = PageImages.Draw(document);
+            var under = Enumerable.Range(0, 40).Select(x => PageImages.Pixel(bitmap, (text.Origin.X / 96) + (x / 100.0), baseline + 0.05)).ToList();
+            Assert.Contains(under, c => c is { Red: > 200, Green: < 100 });
+        });
+    }
+
+    /// <summary>También medido: el degradado de las letras va de lo más alto a lo más bajo de la fuente, no de estas letras.</summary>
+    [Fact]
+    public void El_degradado_de_las_letras_abarca_el_alto_de_la_fuente()
+    {
+        var document = Load(Package(
+            $"<w:p><w:r><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/><w:b/><w:sz w:val=\"144\"/><w14:textFill {Effects}><w14:gradFill><w14:gsLst><w14:gs w14:pos=\"0\"><w14:srgbClr w14:val=\"FF0000\"/></w14:gs><w14:gs w14:pos=\"100000\"><w14:srgbClr w14:val=\"0000FF\"/></w14:gs></w14:gsLst><w14:lin w14:ang=\"5400000\" w14:scaled=\"0\"/></w14:gradFill></w14:textFill></w:rPr><w:t>III</w:t></w:r></w:p>"));
+        Headless.Run(() =>
+        {
+            var text = PageLayout.Paginate(document)[0].Items.OfType<TextPrimitive>().First(t => t.Bounds.Width > 0);
+            var baseline = (text.Origin.Y + text.Line.Baseline) / 96;
+            using var bitmap = PageImages.Draw(document);
+            var low = Enumerable.Range(0, 40).Select(x => PageImages.Pixel(bitmap, (text.Origin.X / 96) + (x / 100.0), baseline - 0.05)).MinBy(c => c.Green);
+            Assert.InRange(low.Red, 45, 85);
+        });
+    }
 }

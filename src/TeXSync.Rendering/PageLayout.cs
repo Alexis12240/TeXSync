@@ -2617,9 +2617,9 @@ internal sealed class PageLayout
             }
 
             var features = Units.FeaturesOf(text, kerns: size >= Units.FromPoints(KernFrom) - 0.01);
-            ScaledRunProperties Properties(double factor, bool space) => look is null or { Effects: null, Line: null }
+            ScaledRunProperties Properties(double factor, bool space) => look is null or { Effects: null, Line: null, Gradient: null }
                 ? new ScaledRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, size * factor, features)
-                : new EffectRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, look, size * factor, features);
+                : new EffectRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, ShapeBrushes.OnFont(brush, Typeface(family, bold, italic), size * scale * factor), Units.Brush(format.Highlight), baseline, look, size * factor, features);
             var smallCaps = format.SmallCaps && !format.AllCaps;
             if (smallCaps || words)
             {

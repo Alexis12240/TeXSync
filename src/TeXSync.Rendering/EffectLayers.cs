@@ -9,7 +9,8 @@ namespace TeXSync.Rendering;
 /// Sombra, reflejo, iluminado, bordes suaves y bisel de una forma. Se calculan sobre un dibujo de la forma la primera vez que
 /// se pinta y se guardan como imágenes, que no dependen de dónde esté en la página.
 /// </summary>
-internal sealed class EffectLayers(ShapeEffects effects)
+/// <param name="hanging">Lo que las letras bajan de la caja, que en ellas acaba en la línea base; 0 en las formas.</param>
+internal sealed class EffectLayers(ShapeEffects effects, double hanging = 0)
 {
     /// <summary>Puntos por DIP con los que se calculan, si la forma no es muy grande.</summary>
     private const double Detail = 2;
@@ -66,7 +67,7 @@ internal sealed class EffectLayers(ShapeEffects effects)
     {
         _below.Clear();
         (_body, _above) = (null, null);
-        var reach = Units.FromPoints(Math.Max(effects.Glow?.Radius ?? 0, Math.Max(effects.Shadow?.Blur ?? 0, effects.Reflection?.Blur ?? 0))) + line + 2;
+        var reach = Units.FromPoints(Math.Max(effects.Glow?.Radius ?? 0, Math.Max(effects.Shadow?.Blur ?? 0, effects.Reflection?.Blur ?? 0))) + line + hanging + 2;
         var area = new Rect(box.Size).Inflate(reach);
         var scale = Math.Min(Detail, Math.Sqrt(Largest / (area.Width * area.Height)));
         FilterImage Render(params Action<DrawingContext>?[] parts)

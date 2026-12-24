@@ -223,6 +223,23 @@ internal static class ShapeBrushes
     }
 
     /// <summary>
+    /// El relleno de unas letras. Un degradado de arriba abajo va de lo más alto a lo más bajo de su fuente, estén o no
+    /// esas letras; los demás se refieren a lo que ocupan las que hay.
+    /// </summary>
+    public static IBrush OnFont(IBrush brush, Typeface typeface, double size)
+    {
+        if (brush is not ILinearGradientBrush linear || Math.Abs(linear.StartPoint.Point.X - linear.EndPoint.Point.X) > 0.001)
+        {
+            return brush;
+        }
+
+        var glyphs = typeface.GlyphTypeface;
+        var (above, below, _) = FontAscent.Of(glyphs);
+        var baseline = -glyphs.Metrics.Ascent * size / glyphs.Metrics.DesignEmHeight;
+        return OnBox(brush, new Rect(0, baseline - (above * size), size, (above + below) * size), new Rect(0, 0, size, size));
+    }
+
+    /// <summary>
     /// El pincel en el sitio de la caja de la forma. Los pinceles se refieren a lo que mide el trazado que rellenan, que no
     /// siempre llega a los lados de su caja.
     /// </summary>

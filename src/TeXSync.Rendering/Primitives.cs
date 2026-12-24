@@ -125,7 +125,12 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
             }
         }
 
-        properties.Layers(run).Draw(context, letters.Bounds.TransformToAABB(at), 0, pen?.Thickness ?? 0, Letters, _ => { }, _ => { });
+        // La caja de los efectos llega de lo más alto de la fuente a la línea base, que es de donde sale el reflejo.
+        var ink = letters.Bounds.TransformToAABB(at);
+        var (above, under, _) = FontAscent.Of(run.GlyphRun.GlyphTypeface);
+        var size = run.GlyphRun.FontRenderingEmSize;
+        var baseline = at.M32 + run.GlyphRun.BaselineOrigin.Y;
+        properties.Layers(run, under * size).Draw(context, new Rect(ink.X, baseline - (above * size), ink.Width, above * size), 0, pen?.Thickness ?? 0, Letters, _ => { }, _ => { });
     }
 
     /// <summary>
@@ -158,14 +163,16 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
         {
             if (run is ShapedTextRun { GlyphRun: var glyphs, Properties: var properties })
             {
-                var pen = properties is EffectRunProperties { Look: var look } ? ShapeBrushes.Pen(look) : null;
+                var (fill, pen) = properties is EffectRunProperties { Look: var look }
+                    ? (ShapeBrushes.Fill(look, _ => null), ShapeBrushes.Pen(look))
+                    : (properties.ForegroundBrush, null);
                 var at = x;
                 foreach (var glyph in glyphs.GlyphInfos)
                 {
                     var one = new GlyphRun(glyphs.GlyphTypeface, glyphs.FontRenderingEmSize, glyphs.Characters, [glyph], biDiLevel: glyphs.BiDiLevel);
                     if (one.BuildGeometry() is { Bounds.Width: > 0 } outline)
                     {
-                        letters.Add(new WarpedText.Letters(outline, Matrix.CreateTranslation(at, Origin.Y + Line.Baseline - one.BaselineOrigin.Y), properties.ForegroundBrush, pen));
+                        letters.Add(new WarpedText.Letters(outline, Matrix.CreateTranslation(at, Origin.Y + Line.Baseline - one.BaselineOrigin.Y), fill, pen));
                     }
 
                     at += glyph.GlyphAdvance;
@@ -788,6 +795,7 @@ internal sealed class EffectRunProperties(
     public Shape Look { get; } = look;
 
     /// <summary>Los efectos de un tramo, que se calculan una vez.</summary>
-    public EffectLayers Layers(ShapedTextRun run) =>
-        _layers.TryGetValue(run, out var layers) ? layers : _layers[run] = new EffectLayers(Look.Effects ?? new ShapeEffects());
+    /// <param name="hanging">Lo que sus letras bajan de la caja.</param>
+    public EffectLayers Layers(ShapedTextRun run, double hanging = 0) =>
+        _layers.TryGetValue(run, out var layers) ? layers : _layers[run] = new EffectLayers(Look.Effects ?? new ShapeEffects(), hanging);
 }
