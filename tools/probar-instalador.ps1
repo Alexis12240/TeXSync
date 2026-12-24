@@ -2,6 +2,7 @@
 # TeXSync en este usuario, aunque ya estuviera instalado: hay que volver a instalarlo. Los documentos no se tocan.
 param([Parameter(Mandatory)] [string] $Installer)
 $ErrorActionPreference = 'Stop'
+$Installer = (Resolve-Path $Installer).Path
 $folder = Join-Path $env:LOCALAPPDATA 'Programs/TeXSync'
 $classes = 'HKCU:\Software\Classes'
 $entry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TeXSync'
@@ -12,8 +13,8 @@ function Check([string] $what, [bool] $ok) {
     "bien   $what"
 }
 
-function Run([string] $program, [string[]] $arguments) {
-    $process = Start-Process $program $arguments -PassThru
+function Run([string] $program, [string[]] $arguments, [string] $from = $env:TEMP) {
+    $process = Start-Process $program $arguments -WorkingDirectory $from -PassThru
     if (!$process.WaitForExit(120000)) { throw "$program no terminó." }
     $process.ExitCode
 }
@@ -34,8 +35,9 @@ $window = Open $Installer @() 'El instalador'
 Stop-Process $window
 $window.WaitForExit()
 
-# Dos veces: la segunda es lo que hace una actualización.
-foreach ($time in 'Instala', 'Vuelve a instalar encima') { Check $time ((Run $Installer '--silencioso') -eq 0) }
+# La segunda vez, desde la propia carpeta de TeXSync: así lo abren la 0.1.0-preliminar.4 y las anteriores al actualizarse.
+Check 'Instala' ((Run $Installer '--silencioso') -eq 0)
+Check 'Vuelve a instalar encima, desde su carpeta' ((Run $Installer '--silencioso' $folder) -eq 0)
 $program = Join-Path $folder 'TeXSync.exe'
 Check 'La app está en su carpeta' (Test-Path $program)
 Check 'No quedan carpetas a medias' (!(Test-Path "$folder.nuevo") -and !(Test-Path "$folder.anterior"))

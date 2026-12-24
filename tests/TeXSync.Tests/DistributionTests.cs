@@ -83,6 +83,18 @@ public sealed class DistributionTests : IDisposable
         Assert.Equal([installation.Folder], Directory.GetFileSystemEntries(_folder));
     }
 
+    [Theory]
+    [InlineData(32, "Cierra TeXSync")]
+    [InlineData(5, "Cierra TeXSync")]
+    [InlineData(112, "Libera espacio")]
+    [InlineData(1117, "error 1117")]
+    public void A_failed_installation_says_in_plain_words_what_to_do(int error, string advice)
+    {
+        var told = Installation.Explain(new IOException("The process cannot access the file.", unchecked((int)0x80070000) | error), _folder);
+        Assert.Contains(advice, told, StringComparison.Ordinal);
+        Assert.DoesNotContain("process", told, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void An_interrupted_change_of_version_goes_back_to_the_previous_one()
     {
