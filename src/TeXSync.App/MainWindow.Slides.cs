@@ -62,6 +62,7 @@ public sealed partial class MainWindow
         SlideMenuButton.Flyout = menu;
         DuplicateSlideButton.Click += (_, _) => Act(Pages.DuplicateSlide);
         RemoveSlideButton.Click += (_, _) => Act(Pages.RemoveSlide);
+        BuildNotes();
         PresentButton.Click += (_, _) => Present(fromStart: true);
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F5), Command = new Command(() => Present(fromStart: true)) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F5, KeyModifiers.Shift), Command = new Command(() => Present(fromStart: false)) });

@@ -167,6 +167,12 @@ public sealed record Paragraph(string? StyleId, ImmutableArray<Inline> Inlines) 
     /// <summary>Dónde cortaba sus renglones el archivo original; <c>null</c> si no lo dice. No forma parte de la huella.</summary>
     public LineBreaks? Breaks { get; init; }
 
+    /// <summary>
+    /// Notas del orador de la diapositiva que empieza en este párrafo: su ancla en PowerPoint y su título en Beamer; <c>null</c>
+    /// si no tiene. Son texto, con un párrafo por línea. No forman parte de la huella: cada formato las guarda fuera de la diapositiva.
+    /// </summary>
+    public string? Notes { get; init; }
+
     /// <summary>Cambio de formato de párrafo controlado: el estilo y formato de antes, quién y cuándo; <c>null</c> si no lo hay.</summary>
     public ParagraphRevision? FormatChange { get; init; }
 

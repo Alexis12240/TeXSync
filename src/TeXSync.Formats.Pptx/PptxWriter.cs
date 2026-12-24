@@ -116,13 +116,14 @@ internal sealed partial class PptxWriter
             }
         }
 
+        WriteNotes(part.Notes, anchor, part.Name, parts);
         _parts.Add(parts);
         return index.Relationships.First(r => r.Target == part.Name && r.Type.EndsWith("/slide", StringComparison.Ordinal)).Id;
     }
 
     /// <summary>
-    /// Una diapositiva nueva o la copia de otra, que comparte sus imágenes y su maqueta. Las notas y los comentarios no se
-    /// copian: son de la original.
+    /// Una diapositiva nueva o la copia de otra, que comparte sus imágenes y su maqueta. Sus notas van en una página
+    /// propia, y los comentarios no se copian: son de la original.
     /// </summary>
     private string Added(SlidePart? original, Paragraph anchor, PageSetup page, NewParts main, HashSet<string> restyled)
     {
@@ -140,6 +141,7 @@ internal sealed partial class PptxWriter
 
         relations?.Elements().Where(r => ((string?)r.Attribute("Type"))?.EndsWith("/notesSlide", StringComparison.Ordinal) == true
             || ((string?)r.Attribute("Type"))?.EndsWith("/comments", StringComparison.Ordinal) == true).Remove();
+        WriteNotes(null, anchor, name, parts);
         var writer = new SlideWriter(_document, _source, _input, parts, original, copy: original is not null, restyled);
         main.SetContent(name, Bytes(Shown(writer.Write(anchor), page), bom: false));
         _added[$"{Path.GetDirectoryName(name)!.Replace('\\', '/')}/_rels/{Path.GetFileName(name)}.rels"] =
@@ -158,6 +160,12 @@ internal sealed partial class PptxWriter
         var xml = PackageIndex.ReadText(_input, entry);
         var root = XmlSpans.LoadWithSpans(xml);
         var edits = new TextEdits(xml);
+
+        if (_notesMaster is { } notes)
+        {
+            var after = XmlSpans.Of(root.Element(P + "sldMasterIdLst")!).End;
+            edits.Replace(after, after, Fragments.Declare($"<p:notesMasterIdLst><p:notesMasterId r:id=\"{notes}\"/></p:notesMasterIdLst>", root));
+        }
 
         var list = root.Element(P + "sldIdLst");
         var ids = (list?.Elements(P + "sldId") ?? []).ToDictionary(e => (string?)e.Attribute(R + "id") ?? string.Empty, e => e, StringComparer.Ordinal);
@@ -279,6 +287,7 @@ internal sealed partial class PptxWriter
             else if (entry.FullName == "[Content_Types].xml")
             {
                 var types = _parts.Concat(_pages).Aggregate(PackageIndex.ReadText(_input, entry), (text, p) => p.ContentTypes(text));
+                types = types.Insert(types.LastIndexOf("</", StringComparison.Ordinal), _notesTypes.ToString());
                 target.Write(Bytes(dropped.Count == 0 ? types : Overrides().Replace(types, m => dropped.Contains(Uri.UnescapeDataString(m.Groups[1].Value)) ? string.Empty : m.Value), bom: false));
             }
             else if (entry.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase) && (relationships is not null || removed.Count > 0))

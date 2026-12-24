@@ -205,4 +205,30 @@ public sealed class SplitViewTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    [Fact]
+    public void Speaker_notes_belong_to_the_slide_that_is_shown() => Headless.Run(() =>
+    {
+        var window = new MainWindow { Width = Wide, Height = 800 };
+        window.Show();
+        var deck = PptxFile.New("es-ES");
+        window.Show(deck.AddSlide(0, deck.SlideLayouts[1]).WithNotes(0, "Primera"), null, "Notas.pptx");
+        window.Views.Mode = ViewMode.Edit;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(window.NotesPane.IsVisible);
+        Assert.Equal("Primera", window.NotesBox.Text);
+
+        window.Pages.GoToSlide(1);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(string.Empty, window.NotesBox.Text ?? string.Empty);
+        window.NotesBox.Text = "Segunda";
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["Primera", "Segunda"], Enumerable.Range(0, 2).Select(window.Pages.Document!.NotesOf));
+
+        window.Pages.Undo();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["Primera", ""], Enumerable.Range(0, 2).Select(window.Pages.Document!.NotesOf));
+        Assert.Equal(string.Empty, window.NotesBox.Text ?? string.Empty);
+        window.Close();
+    });
 }

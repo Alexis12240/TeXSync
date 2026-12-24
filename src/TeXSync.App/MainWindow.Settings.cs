@@ -38,7 +38,7 @@ public sealed partial class MainWindow
         Settings.Changed += ApplySetting;
         ActualThemeVariantChanged += (_, _) => ApplySetting(nameof(Settings.DarkPage));
         Closed += (_, _) => Settings.Changed -= ApplySetting;
-        foreach (var key in new[] { nameof(Settings.DarkPage), nameof(Settings.Compact), nameof(Settings.MovingCurve), nameof(Settings.Ribbon), nameof(Settings.LinkSides), nameof(Settings.CodeFont), nameof(Settings.CodeSize), nameof(Settings.Spelling), nameof(Settings.Compile) })
+        foreach (var key in new[] { nameof(Settings.DarkPage), nameof(Settings.Compact), nameof(Settings.MovingCurve), nameof(Settings.Ribbon), nameof(Settings.LinkSides), nameof(Settings.SpeakerNotes), nameof(Settings.CodeFont), nameof(Settings.CodeSize), nameof(Settings.Spelling), nameof(Settings.Compile) })
         {
             ApplySetting(key);
         }
@@ -107,6 +107,10 @@ public sealed partial class MainWindow
                 break;
             case nameof(Settings.LinkSides):
                 LinkSidesButton.IsChecked = Settings.LinkSides;
+                break;
+            case nameof(Settings.SpeakerNotes):
+                NotesButton.IsChecked = Settings.SpeakerNotes;
+                ShowNotes();
                 break;
             case nameof(Settings.CodeFont) or nameof(Settings.CodeSize):
                 _code.LetterFamily = CodeLetter;

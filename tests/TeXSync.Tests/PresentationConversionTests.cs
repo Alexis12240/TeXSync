@@ -87,6 +87,36 @@ public sealed class PresentationConversionTests
     }
 
     [Fact]
+    public void Speaker_notes_go_from_Beamer_to_PowerPoint_and_back()
+    {
+        const string tex = """
+            \documentclass{beamer}
+            \begin{document}
+            \begin{frame}{Uno}
+              Texto \note{Contar el \emph{caso} al 50\%.
+
+              Y seguir.} que sigue.
+              \note[item]{Primero}
+            \end{frame}
+            \begin{frame}
+              Dos
+            \end{frame}
+            \note{De la segunda}
+            \end{document}
+            """;
+        var beamer = Beamer(tex);
+        Assert.Equal(["Contar el caso al 50%.\nY seguir.\n• Primero", "De la segunda"], beamer.Blocks.OfType<Paragraph>().Where(p => p.StyleId == Slides.TitleStyle).Select(p => p.Notes));
+        Assert.Equal(tex, Tex(beamer));
+
+        var slides = ToPowerPoint(beamer);
+        Assert.Equal("Contar el caso al 50%.\nY seguir.\n• Primero", slides.NotesOf(0));
+        Assert.Equal("De la segunda", slides.NotesOf(1));
+        var back = ToPowerPoint(Beamer(Tex(slides.WithNotes(1, "Una_más\n\n{y} otra"))));
+        Assert.Equal(slides.NotesOf(0), back.NotesOf(0));
+        Assert.Equal("Una_más\n\n{y} otra", back.NotesOf(1));
+    }
+
+    [Fact]
     public void Unedited_Beamer_is_written_byte_for_byte() => Assert.Equal(Talk, Tex(Beamer(Talk)));
 
     [Fact]

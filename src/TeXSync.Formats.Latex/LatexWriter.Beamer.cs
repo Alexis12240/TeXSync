@@ -17,6 +17,9 @@ internal sealed partial class LatexWriter
     /// <summary>La diapositiva abierta lleva un dibujo que beamer tiene que leer tal cual.</summary>
     private bool _fragileSlide;
 
+    /// <summary>Las notas del orador de la diapositiva abierta.</summary>
+    private string? _notes;
+
     /// <summary>Dónde van las opciones de la diapositiva abierta.</summary>
     private int _slideOptions;
 
@@ -50,6 +53,7 @@ internal sealed partial class LatexWriter
         tex.Append("\\begin{frame}");
         _slide = (tex.Length, false);
         _fragileSlide = false;
+        _notes = (first as Paragraph)?.Notes;
         _slideOptions = tex.Length;
         if (first is Paragraph { StyleId: Slides.TitleStyle } title && Inlines(title.Inlines, _styles.Resolve(title), heading: true, _textWidth).Trim() is { Length: > 0 } text)
         {
@@ -119,6 +123,12 @@ internal sealed partial class LatexWriter
             }
 
             tex.Length = end;
+            if (_notes is { } notes)
+            {
+                tex.Append("\n\n\\note{").AppendJoin("\\par\n", notes.Split('\n').Select(l => PlainText(l, heading: false).Trim())).Append('}');
+                _notes = null;
+            }
+
             tex.Append("\n\\end{frame}\n\n");
             _inSlide = false;
         }

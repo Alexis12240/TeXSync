@@ -71,6 +71,51 @@ public sealed class PptxTests
     private static Shape At(Document document, int slide, int number) => document.ObjectsOf(slide).ElementAt(number).Shape;
 
     [Fact]
+    public void Speaker_notes_are_saved_in_their_page_and_the_rest_stays_the_same()
+    {
+        var document = New();
+        document = document.AddSlide(0, document.SlideLayouts[1]);
+        var plain = PptxFile.Load(new MemoryStream(Save(document)));
+        var noted = Reload(plain.WithNotes(0, "Saludar\n\nPreguntar <algo> & seguir").WithNotes(1, "Segunda"));
+        Assert.Equal("Saludar\n\nPreguntar <algo> & seguir", noted.NotesOf(0));
+        Assert.Equal("Segunda", noted.NotesOf(1));
+
+        // Sin cambios, el archivo es el mismo; al cambiar una nota, solo cambia su página.
+        var before = Save(noted);
+        Assert.Equal(before, Save(PptxFile.Load(new MemoryStream(before))));
+        var after = Save(PptxFile.Load(new MemoryStream(before)).WithNotes(1, "Otra"));
+        Assert.Empty(Errors(after));
+        Assert.Equal(Parts(before), Parts(after));
+        Assert.Equal(["ppt/notesSlides/notesSlide2.xml"], Parts(before).Where(p => Part(before, p) != Part(after, p)));
+
+        // La copia se lleva las suyas, una nueva empieza sin ellas y al quitar una diapositiva se va su página.
+        var copied = Reload(noted.DuplicateSlide(0).AddSlide(1, noted.SlideLayouts[0]).RemoveSlide(3));
+        Assert.Equal(["Saludar\n\nPreguntar <algo> & seguir", "Saludar\n\nPreguntar <algo> & seguir", ""], Enumerable.Range(0, 3).Select(copied.NotesOf));
+        Assert.Equal("", Reload(copied.WithNotes(0, "")).NotesOf(0));
+    }
+
+    [Fact]
+    public void Editing_notes_keeps_the_format_of_the_paragraphs_that_stay()
+    {
+        const string bold = "<a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"es-MX\" b=\"1\"/><a:t>Importante</a:t></a:r></a:p>";
+        var package = Save(New().WithNotes(0, "Uno\nDos\nTres"));
+        using var stream = new MemoryStream();
+        stream.Write(package);
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var xml = Part(package, "ppt/notesSlides/notesSlide1.xml").Replace("<a:p><a:r><a:t>Uno</a:t></a:r></a:p>", bold, StringComparison.Ordinal);
+            zip.GetEntry("ppt/notesSlides/notesSlide1.xml")!.Delete();
+            using var writer = new StreamWriter(zip.CreateEntry("ppt/notesSlides/notesSlide1.xml").Open());
+            writer.Write(xml);
+        }
+
+        var saved = Save(PptxFile.Load(new MemoryStream(stream.ToArray())).WithNotes(0, "Importante\nDos y medio\nCuatro\nTres"));
+        Assert.Empty(Errors(saved));
+        Assert.Contains(bold, Part(saved, "ppt/notesSlides/notesSlide1.xml"), StringComparison.Ordinal);
+        Assert.Equal("Importante\nDos y medio\nCuatro\nTres", PptxFile.Load(new MemoryStream(saved)).NotesOf(0));
+    }
+
+    [Fact]
     public void New_presentation_is_valid_and_is_a_presentation()
     {
         var document = New();

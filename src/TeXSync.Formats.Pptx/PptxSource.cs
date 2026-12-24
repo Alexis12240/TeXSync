@@ -57,6 +57,9 @@ internal sealed class SlidePart
 
     public required XElement Root { get; init; }
 
+    /// <summary>Su página de notas; <c>null</c> si no tiene.</summary>
+    public NotesPart? Notes { get; init; }
+
     /// <summary>Objetos que se muestran (hijos de <c>p:spTree</c>), en su orden de apilado.</summary>
     public List<SlideNode> Objects { get; } = [];
 }

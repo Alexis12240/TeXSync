@@ -49,6 +49,9 @@ internal static class Settings
 
     public static bool LinkSides { get => Flag(true); set => Set(value); }
 
+    /// <summary>Las notas del orador se ven bajo la diapositiva.</summary>
+    public static bool SpeakerNotes { get => Flag(true); set => Set(value); }
+
     /// <summary>La barra que aparece junto al texto seleccionado.</summary>
     public static bool SelectionBar { get => Flag(true); set => Set(value); }
 

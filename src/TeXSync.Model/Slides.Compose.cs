@@ -79,9 +79,11 @@ public static partial class Slides
             var opening = new List<(bool Main, ImmutableArray<Inline> Inlines)>();
             var items = new List<Item>();
             var started = false;
+            string? notes = null;
 
             void Close()
             {
+                var first = _slides.Count;
                 if (opening.Count > 0)
                 {
                     AddOpening(opening);
@@ -92,7 +94,12 @@ public static partial class Slides
                     AddContent(title, items);
                 }
 
-                (items, opening, started) = ([], [], false);
+                if (notes is not null && first < _slides.Count)
+                {
+                    _slides[first] = _slides[first] with { Anchor = _slides[first].Anchor with { Notes = notes } };
+                }
+
+                (items, opening, started, notes) = ([], [], false, null);
             }
 
             foreach (var block in _document.Blocks)
@@ -121,6 +128,7 @@ public static partial class Slides
                         Close();
                         started = true;
                         title = [];
+                        notes = paragraph.Notes;
                         if (_article || paragraph.StyleId == TitleStyle)
                         {
                             title = Plain(paragraph.Inlines, f => f with { Size = null, Font = null, Bold = false, Color = _article ? null : f.Color ?? style.Color });

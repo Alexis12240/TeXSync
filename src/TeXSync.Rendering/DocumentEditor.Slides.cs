@@ -96,6 +96,10 @@ internal sealed partial class DocumentEditor
     /// <summary>Oculta al presentar la diapositiva del cursor, o la vuelve a mostrar.</summary>
     public void HideSlide(bool hidden) => ChangeSlides((document, slide) => (document.HideSlide(slide, hidden), slide));
 
+    /// <summary>Cambia las notas del orador de una diapositiva. Lo que se escribe seguido en la misma línea se deshace de una vez.</summary>
+    public void SetNotes(int slide, string notes) =>
+        Commit(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"notes {slide} {notes.Count(c => c == '\n')}"), Document.WithNotes(slide, notes), Caret, Anchor, SelectedImage);
+
     private void ChangeSlides(Func<Document, int, (Document Document, int Slide)> change)
     {
         if (!HasSlides)

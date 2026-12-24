@@ -229,6 +229,9 @@ public sealed partial class DocumentView : UserControl
     /// <summary>Oculta al presentar la diapositiva del cursor, o la vuelve a mostrar.</summary>
     public void HideSlide(bool hidden) => ChangeSlides(e => e.HideSlide(hidden));
 
+    /// <summary>Cambia las notas del orador de una diapositiva, desde 0.</summary>
+    public void SetNotes(int slide, string notes) => _editor?.SetNotes(slide, notes);
+
     /// <summary>El documento es una presentación con diapositivas de PowerPoint.</summary>
     public bool HasSlides => _editor?.HasSlides ?? false;
 

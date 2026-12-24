@@ -122,6 +122,7 @@ internal sealed partial class LatexReader
 
         _source.Body = new Story { Start = start, End = end };
         ReadStory(_source.Body, new Frame { Name = string.Empty, Scope = null, Stretch = _normalStretch });
+        PlaceNotes();
         var last = FinishSections();
 
         var document = new Document([.. _source.Body.Blocks.Select(b => (Block)b.Node)], _source)
@@ -850,6 +851,11 @@ internal sealed partial class LatexReader
                     }
                     else
                     {
+                        if (name == "note")
+                        {
+                            ReadNote(at, next, end);
+                        }
+
                         LatexLexer.Arguments(_s, ref next, end, signature);
                     }
 

@@ -425,7 +425,7 @@ public sealed partial class MainWindow
         _code.ReadOnly = !IsLatex;
         MainHost.Child = null;
         SideHost.Child = null;
-        MainHost.IsVisible = mode != ViewMode.Preview;
+        WritePane.IsVisible = mode != ViewMode.Preview;
         SidePane.IsVisible = mode != ViewMode.Edit;
         SideHeader.IsVisible = DeskSplitter.IsVisible = mode == ViewMode.Split;
         if (mode != ViewMode.Preview)
@@ -439,6 +439,7 @@ public sealed partial class MainWindow
         }
 
         Divide(mode);
+        SyncNotes();
         FitPages(mode);
         RefreshSide();
         Dispatcher.UIThread.Post(PlaceViews, DispatcherPriority.Loaded);
@@ -470,7 +471,7 @@ public sealed partial class MainWindow
         }
 
         var split = mode == ViewMode.Split;
-        Put(MainHost, split && _swapped ? 2 : 0);
+        Put(WritePane, split && _swapped ? 2 : 0);
         Put(DeskSplitter, split ? 1 : 0);
         Put(SidePane, split && !_swapped ? 2 : 0);
     }
@@ -478,7 +479,7 @@ public sealed partial class MainWindow
     /// <summary>La división se queda donde se suelta; llevada hasta un borde, cierra ese lado.</summary>
     private void EndSplitterDrag()
     {
-        var (whole, main) = _stacked ? (Desk.Bounds.Height, MainHost.Bounds.Height) : (Desk.Bounds.Width, MainHost.Bounds.Width);
+        var (whole, main) = _stacked ? (Desk.Bounds.Height, WritePane.Bounds.Height) : (Desk.Bounds.Width, WritePane.Bounds.Width);
         var share = main / Math.Max(1, whole - DeskSplitter.Bounds.Width);
         var mode = share > 0.93 ? ViewMode.Edit : share < 0.07 ? ViewMode.Preview : ViewMode.Split;
         _share = mode != ViewMode.Split || Math.Abs(share - 0.5) < 0.015 ? 0.5 : share;

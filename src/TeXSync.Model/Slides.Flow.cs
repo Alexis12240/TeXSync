@@ -194,7 +194,7 @@ public static partial class Slides
                 .OrderBy(s => s.Role == SlideRole.Title ? 0 : 1).ThenBy(s => s.Floating?.OffsetY?.Emu ?? 0).ThenBy(s => s.Floating?.OffsetX?.Emu ?? 0).ToList();
             var opening = objects.Exists(s => s.Role == SlideRole.Subtitle);
             var title = objects.Find(s => s.Role == SlideRole.Title);
-            Blocks.Add(new Paragraph(TitleStyle, !opening && title is not null ? Joined(title) : []));
+            Blocks.Add(new Paragraph(TitleStyle, !opening && title is not null ? Joined(title) : []) { Notes = (document.Blocks[slide] as Paragraph)?.Notes });
             foreach (var (shape, column) in Arranged([.. objects.Where(s => opening || !ReferenceEquals(s, title))], opening))
             {
                 _column = column;

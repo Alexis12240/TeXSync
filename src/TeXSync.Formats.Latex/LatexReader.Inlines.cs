@@ -448,6 +448,11 @@ internal sealed partial class LatexReader
 
         if (IsInvisible(name, out var signature))
         {
+            if (name == "note")
+            {
+                ReadNote(at, next, end);
+            }
+
             LatexLexer.Arguments(_s, ref next, end, signature);
             next = signature.Length == 0 ? AfterCommand(next, end) : next;
             return new PreservedInline(name, string.Empty);

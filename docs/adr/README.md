@@ -25,6 +25,7 @@ Registra aquí las decisiones sobre fronteras entre módulos, formatos de almace
 | [0038](ADR-0038-dibujos-de-latex.md) | Vigente | LaTeX hace solo los dibujos (TikZ, pgfplots y otros paquetes); van a Word y PowerPoint como imagen con su código dentro, y vuelven como código. |
 | [0039](ADR-0039-latex-pequeno.md) | Vigente | El LaTeX del equipo o uno pequeño descargado, que agrega solo los paquetes que falten y comprueba lo que se escribe. |
 | [0040](ADR-0040-instalador-y-canales.md) | Vigente | Un solo `.exe` que instala y actualiza sin permisos de administrador; canales estable y preliminar firmados, en GitHub. |
+| [0041](ADR-0041-notas-del-orador.md) | Vigente | Las notas del orador, un solo dato para PowerPoint y Beamer: se escriben bajo la diapositiva y no la reescriben. |
 | [0001](ADR-0001-contrato-binario-ffi-v1.md) | Histórica | ABI C v1, mensajes FlatBuffers con identificador `TSV1`, concurrencia por handle y propiedad de los búferes. |
 | [0002](ADR-0002-convergencia-de-texto.md) | Histórica | Convergencia de réplicas Automerge y validación de deltas. WebRTC y SQLite quedan diferidos. |
 | [0003](ADR-0003-contenido-academico.md) | Histórica | Figuras, ecuaciones y citas ancladas al cuerpo del documento. |

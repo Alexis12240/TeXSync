@@ -43,6 +43,36 @@ internal sealed partial class LatexReader
         return stop < end && _s[stop] == '>' ? stop + 1 : at;
     }
 
+    /// <summary>Las notas del orador, por el sitio de su <c>\\note</c>.</summary>
+    private readonly SortedDictionary<int, string> _notes = [];
+
+    /// <summary>Apunta un <c>\\note{...}</c>, que no se ve en la diapositiva; <c>\\note[item]</c> es un punto de una lista.</summary>
+    private void ReadNote(int at, int next, int end)
+    {
+        if (LatexLexer.Arguments(_s, ref next, end, Beamer.Invisible["note"]) is [_, var option, { } content])
+        {
+            var parts = NoteBreak().Split((option is { } kind && _s[kind].Trim() == "item" ? "\\item " : string.Empty) + _s[content])
+                .Select(p => p.StartsWith(@"\item", StringComparison.Ordinal) ? "• " + LatexLexer.PlainText(p, "\\item".Length, p.Length) : LatexLexer.PlainText(p, 0, p.Length));
+            _notes[at] = string.Join('\n', parts).Trim('\n');
+        }
+    }
+
+    /// <summary>Donde empieza otra línea de una nota.</summary>
+    [GeneratedRegex(@"\\par(?![a-zA-Z])|(?=\\item(?![a-zA-Z]))|\\\\")]
+    private static partial Regex NoteBreak();
+
+    /// <summary>Da cada nota a la diapositiva en la que está o, si va suelta, a la de antes.</summary>
+    private void PlaceNotes()
+    {
+        foreach (var (at, note) in _notes.Where(n => n.Value.Length > 0))
+        {
+            if (_source.Body.Blocks.FindLast(b => b.Start <= at && b.Node is Paragraph { StyleId: Slides.TitleStyle }) is { Node: Paragraph slide } block)
+            {
+                block.Node = slide with { Notes = slide.Notes is { } before ? before + "\n" + note : note };
+            }
+        }
+    }
+
     private int _columnGroups;
     private bool? _hasFrames;
 

@@ -155,7 +155,20 @@ public static partial class Slides
         return document.WithSlides(slides);
     }
 
-    /// <summary>Copia la diapositiva <paramref name="index"/> justo detrás.</summary>
+    /// <summary>Notas del orador de la diapositiva <paramref name="index"/>; vacío si no tiene.</summary>
+    public static string NotesOf(this Document document, int index) =>
+        document.IsAnchor(index) ? ((Paragraph)document.Blocks[index]).Notes ?? string.Empty : string.Empty;
+
+    /// <summary>Cambia las notas del orador de la diapositiva <paramref name="index"/>.</summary>
+    public static Document WithNotes(this Document document, int index, string notes)
+    {
+        ArgumentNullException.ThrowIfNull(notes);
+        notes = notes.ReplaceLineEndings("\n");
+        return !document.IsAnchor(index) || document.NotesOf(index) == notes ? document
+            : document with { Blocks = document.Blocks.SetItem(index, (Paragraph)document.Blocks[index] with { Notes = notes.Length > 0 ? notes : null }) };
+    }
+
+    /// <summary>Copia la diapositiva <paramref name="index"/>, con sus notas, justo detrás.</summary>
     public static Document DuplicateSlide(this Document document, int index)
     {
         var slides = document.SlidesOf();

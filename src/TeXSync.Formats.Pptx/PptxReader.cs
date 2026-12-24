@@ -244,7 +244,7 @@ internal sealed partial class PptxReader
             ?? throw new InvalidDataException("La presentación no tiene patrón de diapositivas.");
         var look = Override(root, layout?.Look ?? master.Look);
         (index.Theme, index.Styles) = (look.Colors, look.Theme.Styles);
-        var slide = new SlidePart { Name = name, Xml = xml, HadBom = bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]), Root = root };
+        var slide = new SlidePart { Name = name, Xml = xml, HadBom = bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]), Root = root, Notes = index.PartOfType("/notesSlide") is { } notes ? NotesPart.Read(_zip, notes) : null };
         _source.Slides.Add(slide);
         var own = _source.Add(new SlideNode(slide, root));
 
@@ -287,7 +287,7 @@ internal sealed partial class PptxReader
             objects.Add(inline with { Origin = new Origin(node.Key, inline.Fingerprint) });
         }
 
-        return (Slides.Anchor(objects, null) with { Origin = new Origin(own.Key, 0) }, Slides.Page(_source.Size.Width, _source.Size.Height, sheet));
+        return (Slides.Anchor(objects, null) with { Origin = new Origin(own.Key, 0), Notes = slide.Notes?.Text is { Length: > 0 } text ? text : null }, Slides.Page(_source.Size.Width, _source.Size.Height, sheet));
     }
 
     /// <summary>Un objeto de una diapositiva, de una maqueta o de un patrón, con su posición; <c>null</c> si no se muestra.</summary>
