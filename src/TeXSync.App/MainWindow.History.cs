@@ -84,6 +84,7 @@ public sealed partial class MainWindow
         {
             SideBar.IsVisible = true;
             FitPages(Views.Mode);
+            _ = Motion.EnterAsync(SideBar, 40, 0, 260);
         }
 
         SyncSidePanel();

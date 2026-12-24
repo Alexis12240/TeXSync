@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -58,6 +59,31 @@ public sealed partial class HomeView : UserControl
                 e.Handled = true;
             }
         };
+        Intro.Finished += () =>
+        {
+            Dome.MoveTo(Dome.Pose.Home, 1300);
+            var time = 0d;
+            Motion.Frames(this, elapsed =>
+            {
+                time += elapsed;
+                if (time < 650)
+                {
+                    return true; // Antes, el fondo aún es oscuro y las letras no se leerían.
+                }
+
+                Body.IsVisible = true;
+                _ = Motion.EnterAsync(Body, 0, 26, 750);
+                return false;
+            });
+        };
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (Intro.IsVisible)
+            {
+                Intro.Finish();
+                e.Handled = true;
+            }
+        }, RoutingStrategies.Tunnel);
         SizeChanged += (_, e) => Fit(e.NewSize.Width);
         FillCode();
     }
@@ -77,6 +103,27 @@ public sealed partial class HomeView : UserControl
     internal Action? ClearRecent { get; set; }
 
     internal Action? Return { get; set; }
+
+    /// <summary>Deja la pantalla lista para la animación al abrir la app, que empieza con <see cref="Intro.Start"/>.</summary>
+    internal void PrepareIntro()
+    {
+        if (Settings.Intro == IntroLength.None || !Motion.Enabled)
+        {
+            return;
+        }
+
+        Body.IsVisible = false;
+        Dome.Place(Dome.Pose.Opening);
+        Intro.Prepare(Settings.Intro == IntroLength.Short);
+    }
+
+    /// <summary>Se vuelve de un documento: la curva baja y lo demás se aclara.</summary>
+    internal void Enter()
+    {
+        Dome.Place(Dome.Pose.Away);
+        Dome.MoveTo(Dome.Pose.Home, 760);
+        _ = Motion.EnterAsync(Body, 0, 0, 320);
+    }
 
     /// <summary>Pone al día la pantalla al entrar en ella.</summary>
     /// <param name="recent">Rutas, de la más reciente a la más antigua.</param>

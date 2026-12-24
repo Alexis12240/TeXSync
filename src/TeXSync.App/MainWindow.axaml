@@ -2593,6 +2593,7 @@
     </DockPanel>
   </Grid>
 
+  <app:Dome x:Name="Curtain" IsVisible="False" />
   <app:HomeView x:Name="Home" IsVisible="False" />
   <app:NewProjectView x:Name="NewProject" IsVisible="False" />
   <app:SettingsView x:Name="SettingsPane" IsVisible="False" />

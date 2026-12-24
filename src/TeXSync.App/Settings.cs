@@ -33,6 +33,9 @@ internal static class Settings
     /// <summary>La curva del inicio se mueve despacio.</summary>
     public static bool MovingCurve { get => Flag(true); set => Set(value); }
 
+    /// <summary>La animación al abrir la app.</summary>
+    public static IntroLength Intro { get => Choice(IntroLength.Full); set => Set(value); }
+
     public static RibbonMode Ribbon { get => Choice(RibbonMode.Full); set => Set(value); }
 
     public static bool AutoSave { get => Flag(true); set => Set(value); }

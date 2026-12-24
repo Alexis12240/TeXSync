@@ -46,6 +46,14 @@ public sealed partial class MainWindow
         var menu = new LiveMenu { Fill = items => items.AddRange(RibbonModes.Select(RibbonChoice)), Placement = PlacementMode.BottomEdgeAlignedRight };
         RibbonModeButton.Flyout = menu;
         RibbonViewButton.Flyout = new LiveMenu { Fill = menu.Fill, Placement = PlacementMode.BottomEdgeAlignedLeft };
+        Ribbon.SelectionChanged += (_, e) =>
+        {
+            // Las listas de dentro de la cinta también avisan por aquí.
+            if (ReferenceEquals(e.Source, Ribbon))
+            {
+                _ = Motion.EnterAsync(Ribbon.SelectedContent as Control, 10, 0, 240);
+            }
+        };
         ShowRibbonButton.Click += (_, _) => OpenRibbon(!_ribbonOpen);
         KeyBindings.Add(new KeyBinding
         {

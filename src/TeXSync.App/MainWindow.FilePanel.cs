@@ -1,7 +1,5 @@
 using System.Globalization;
 using Avalonia;
-using Avalonia.Animation;
-using Avalonia.Animation.Easings;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -9,7 +7,6 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
-using Avalonia.Styling;
 using TeXSync.Model;
 using TeXSync.Rendering;
 
@@ -72,10 +69,7 @@ public sealed partial class MainWindow
         ShowScreen(FilePanel);
         FileScroll.Offset = default;
         FilePanel.Focus();
-        if (Motion.Enabled)
-        {
-            await SlideIn.RunAsync(FilePanel);
-        }
+        await Motion.EnterAsync(FilePanel, -48, 0, 260);
 
         // El marco del foco se dibuja donde está el botón al recibirlo: por eso, al terminar de entrar.
         if (FilePanel.IsFocused)
@@ -93,6 +87,18 @@ public sealed partial class MainWindow
     /// <summary>Enseña una de las tres pantallas de la ventana: el documento, el panel Archivo o el inicio.</summary>
     internal void ShowScreen(Control screen)
     {
+        if (screen == Main && Home.IsVisible && IsVisible && Motion.Enabled)
+        {
+            // La curva del inicio termina de subir por encima del documento, que ya está debajo.
+            Curtain.Place(Dome.Pose.Home);
+            Curtain.IsVisible = true;
+            Curtain.MoveTo(Dome.Pose.Away, 700, () => Curtain.IsVisible = false);
+        }
+        else if (screen != Main)
+        {
+            Curtain.IsVisible = false;
+        }
+
         foreach (var one in new Control[] { Main, FilePanel, Home })
         {
             one.IsVisible = one == screen;
@@ -127,17 +133,6 @@ public sealed partial class MainWindow
         CloseFilePanel();
         action();
     }
-
-    private static readonly Animation SlideIn = new()
-    {
-        Duration = TimeSpan.FromMilliseconds(260),
-        Easing = new CubicEaseOut(),
-        Children =
-        {
-            new KeyFrame { Cue = new Cue(0), Setters = { new Setter(OpacityProperty, 0d), new Setter(TranslateTransform.XProperty, -48d) } },
-            new KeyFrame { Cue = new Cue(1), Setters = { new Setter(OpacityProperty, 1d), new Setter(TranslateTransform.XProperty, 0d) } },
-        },
-    };
 
     /// <summary>El documento abierto: su formato, su carpeta y si lo que se ve está en el disco.</summary>
     private void ShowFileCard()

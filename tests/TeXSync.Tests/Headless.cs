@@ -34,12 +34,18 @@ internal static class Headless
         return true;
     });
 
+    /// <summary>Las clases corren a la vez: sin turnos, al esperar una prueba se colaría otra y le quitaría el foco.</summary>
+    private static readonly Lock Turn = new();
+
     public static void Start() => _ = Platform.Value;
 
     /// <summary>Ejecuta una prueba con controles en el hilo de interfaz.</summary>
     public static void Run(Action test)
     {
         Start();
-        Dispatcher.UIThread.Invoke(test);
+        lock (Turn)
+        {
+            Dispatcher.UIThread.Invoke(test);
+        }
     }
 }

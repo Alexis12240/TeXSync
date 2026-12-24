@@ -73,7 +73,7 @@
 
   <Panel>
     <app:Dome x:Name="Dome" />
-    <DockPanel>
+    <DockPanel x:Name="Body">
       <!-- La barra: lo que no es un botón arrastra la ventana. -->
       <Border DockPanel.Dock="Top" Height="56" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">
         <Grid x:Name="Bar" MaxWidth="1080" ColumnDefinitions="Auto,*,Auto" Margin="28,0">
@@ -81,11 +81,7 @@
             <Border CornerRadius="7" ClipToBounds="True" BorderBrush="#33FFFFFF" BorderThickness="1" Width="30" Height="30">
               <Image Source="/Assets/AppIcon.png" RenderOptions.BitmapInterpolationMode="HighQuality" />
             </Border>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" TextElement.FontFamily="{StaticResource Serif}" TextElement.FontSize="21" TextElement.FontWeight="Medium" TextElement.Foreground="White">
-              <TextBlock Text="T" />
-              <TextBlock Text="E" Margin="-3,0,-2,0" RenderTransform="translateY(4.2px)" />
-              <TextBlock Text="XSync" />
-            </StackPanel>
+            <app:Wordmark Size="21" VerticalAlignment="Center" TextElement.FontFamily="{StaticResource Serif}" TextElement.FontWeight="Medium" TextElement.Foreground="White" />
           </StackPanel>
           <StackPanel x:Name="Actions" Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
             <Button x:Name="ReturnButton" Classes="bar" IsVisible="False" ToolTip.Tip="Volver al documento abierto (Esc)">
@@ -245,5 +241,6 @@
         </StackPanel>
       </ScrollViewer>
     </DockPanel>
+    <app:Intro x:Name="Intro" />
   </Panel>
 </UserControl>

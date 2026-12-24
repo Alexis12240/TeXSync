@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Avalonia;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -13,12 +14,27 @@ namespace TeXSync.App;
 /// <summary>
 /// La curva azul de la pantalla de inicio: la parte de abajo de una elipse enorme, algo ondulada, con el degradado del icono
 /// y dos luces dentro, que se deshace en el fondo. Se calcula a un quinto de su tamaño y se estira: así sale suave y cuesta
-/// poco. Se mece despacio si así se configura.
+/// poco. Se mece despacio si así se configura, y sube al abrir la app y al entrar a un documento.
 /// </summary>
 internal sealed class Dome : Control
 {
-    /// <summary>Centro y alto de la elipse, y su ancho como parte de la ventana.</summary>
-    private const double CenterY = -228, Radius = 562, Spread = 0.8;
+    /// <summary>Dónde está la elipse: su centro, su alto, y su ancho como parte de la ventana.</summary>
+    internal readonly record struct Pose(double CenterY, double Radius, double Spread)
+    {
+        /// <summary>Al abrir la app: llena la ventana.</summary>
+        public static Pose Opening { get; } = new(1080, 1480, 1.95);
+
+        /// <summary>En el inicio: el fondo de arriba.</summary>
+        public static Pose Home { get; } = new(-228, 562, 0.8);
+
+        /// <summary>Con un documento: ya fuera, por arriba.</summary>
+        public static Pose Away { get; } = new(-840, 562, 0.8);
+
+        public static Pose Between(Pose from, Pose to, double t) =>
+            new(from.CenterY + ((to.CenterY - from.CenterY) * t), from.Radius + ((to.Radius - from.Radius) * t), from.Spread + ((to.Spread - from.Spread) * t));
+    }
+
+    private static readonly SplineEasing Rise = new(0.45, 0.02, 0.12, 1);
 
     /// <summary>Hasta dónde se ondula el borde.</summary>
     private const double Wave = 0.062;
@@ -32,7 +48,10 @@ internal sealed class Dome : Control
     private readonly DispatcherTimer _clock = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(66) };
     private AppAccent? _accent;
     private double _phase;
-    private double _painted;
+    private (double Phase, Pose Pose, double Wave) _painted;
+    private Pose _pose = Pose.Home;
+    private double _wave = Wave;
+    private int _move;
 
     public Dome()
     {
@@ -60,6 +79,49 @@ internal sealed class Dome : Control
         }
     }
 
+    /// <summary>Se pone ahí, sin moverse.</summary>
+    internal void Place(Pose pose)
+    {
+        _move++;
+        (_pose, _wave) = (pose, Wave);
+        InvalidateVisual();
+    }
+
+    /// <summary>Va hasta ahí, ondulándose más por el camino.</summary>
+    internal void MoveTo(Pose to, double milliseconds, Action? done = null)
+    {
+        if (!Motion.Enabled || TopLevel.GetTopLevel(this) is not { IsVisible: true })
+        {
+            Place(to);
+            done?.Invoke();
+            return;
+        }
+
+        var (from, move, time) = (_pose, ++_move, 0d);
+        Motion.Frames(this, elapsed =>
+        {
+            if (move != _move)
+            {
+                return false;
+            }
+
+            time += elapsed;
+            if (time >= milliseconds)
+            {
+                Place(to);
+                done?.Invoke();
+                return false;
+            }
+
+            var t = time / milliseconds;
+            _pose = Pose.Between(from, to, Rise.Ease(t));
+            _wave = Wave * (1 + (1.5 * Math.Sin(Math.PI * t)));
+            _phase += Moves ? elapsed * 0.00018 : 0;
+            InvalidateVisual();
+            return true;
+        });
+    }
+
     private void Run() => _clock.IsEnabled = Moves && Motion.Enabled && this.IsAttachedToVisualTree();
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -75,15 +137,20 @@ internal sealed class Dome : Control
             return;
         }
 
-        var (width, height) = ((int)Math.Ceiling(Bounds.Width / Coarse), (int)Math.Ceiling(Math.Min(Bounds.Height, CenterY + (Radius * 1.1)) / Coarse));
+        var (width, height) = ((int)Math.Ceiling(Bounds.Width / Coarse), (int)Math.Ceiling(Math.Min(Bounds.Height, _pose.CenterY + (_pose.Radius * 1.2)) / Coarse));
+        if (height < 1)
+        {
+            return;
+        }
+
         var dark = ActualThemeVariant == ThemeVariant.Dark;
-        if (_picture is null || _picture.PixelSize != new PixelSize(width, height) || _dark != dark || _accent != AppTheme.Accent || _painted != _phase)
+        if (_picture is null || _picture.PixelSize != new PixelSize(width, height) || _dark != dark || _accent != AppTheme.Accent || _painted != (_phase, _pose, _wave))
         {
             _picture?.Dispose();
             _dark = dark;
             _accent = AppTheme.Accent;
-            _painted = _phase;
-            _picture = Paint(width, height, dark, _phase);
+            _painted = (_phase, _pose, _wave);
+            _picture = Paint(width, height, dark, _phase, _pose, _wave);
         }
 
         using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
@@ -100,26 +167,27 @@ internal sealed class Dome : Control
         _picture = null;
     }
 
-    private static WriteableBitmap Paint(int width, int height, bool dark, double phase)
+    private static WriteableBitmap Paint(int width, int height, bool dark, double phase, Pose pose, double wave)
     {
+        var (centerY, radius, spread) = pose;
         var (colors, glow) = Colors(dark);
         var pixels = new int[width * height];
-        double full = width * Coarse, across = Spread * full;
+        double full = width * Coarse, across = spread * full;
         var lights = new[]
         {
-            (X: full * 0.62, Y: CenterY + (Radius * 0.7), Rx: full * 0.3, Strength: 0.62),
-            (X: full * 0.4, Y: CenterY + (Radius * 0.76), Rx: full * 0.26, Strength: 0.6),
+            (X: full * 0.62, Y: centerY + (radius * 0.7), Rx: full * 0.3, Strength: 0.62),
+            (X: full * 0.4, Y: centerY + (radius * 0.76), Rx: full * 0.26, Strength: 0.6),
         };
         for (var x = 0; x < width; x++)
         {
             var px = (x + 0.5) * Coarse;
             var u = (px - (full / 2)) / across;
-            var bend = Wave * ((0.55 * Math.Sin((5.2 * u) + phase)) + (0.38 * Math.Sin((9.1 * u) + 1.7 - (0.7 * phase))) + (0.34 * Math.Sin((2.4 * u) + 0.6)) - 0.24);
+            var bend = wave * ((0.55 * Math.Sin((5.2 * u) + phase)) + (0.38 * Math.Sin((9.1 * u) + 1.7 - (0.7 * phase))) + (0.34 * Math.Sin((2.4 * u) + 0.6)) - 0.24);
             var soft = 1 + (0.088 * Math.Sin((6.6 * u) + 0.9 + phase)); // El borde no se deshace igual de rápido en todas partes.
             for (var y = 0; y < height; y++)
             {
                 var py = (y + 0.5) * Coarse;
-                var v = (py - CenterY) / Radius;
+                var v = (py - centerY) / radius;
                 var r = Math.Sqrt((u * u) + (v * v)) / (1 + bend);
                 var edge = Math.Clamp((r - 0.5) / 0.35, 0, 1);
                 r = 1 - ((1 - r) * (1 + ((soft - 1) * edge * edge * (3 - (2 * edge)))));

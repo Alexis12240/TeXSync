@@ -65,9 +65,28 @@ public sealed partial class MainWindow
     /// <summary>El documento de esta ventana, por su nombre; <c>null</c> si no hay.</summary>
     private string? OpenName => HasContent ? _name : null;
 
+    /// <summary>La animación al abrir la app. Si ya hay un documento a la vista, se va directo a él.</summary>
+    internal void PlayIntro()
+    {
+        if (Home.IsVisible)
+        {
+            Home.PrepareIntro();
+            Opened += (_, _) =>
+            {
+                Home.Focus(); // Antes de abrirse la ventana no lo recibe, y las teclas también la saltan.
+                Home.Intro.Start();
+            };
+        }
+    }
+
     /// <summary>Lleva a la pantalla de inicio.</summary>
     public void ShowHome()
     {
+        if (!Home.IsVisible)
+        {
+            Home.Enter();
+        }
+
         ShowScreen(Home);
         if (!HasContent)
         {
@@ -98,6 +117,7 @@ public sealed partial class MainWindow
     private void ShowNewProject()
     {
         NewProject.IsVisible = true;
+        _ = Motion.EnterAsync(NewProject.Dialog, 0, 14, 280);
         NewProject.Start();
     }
 

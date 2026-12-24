@@ -105,8 +105,14 @@ internal sealed class ViewSwitch : Panel
         return finalSize;
     }
 
-    private void PlaceThumb() =>
-        _thumb.RenderTransform = TransformOperations.Parse(FormattableString.Invariant($"translateX({_thumb.Width * (int)Mode:0.##}px)"));
+    private void PlaceThumb()
+    {
+        // Aún sin colocar, como al abrir un documento desde el inicio, no hay ancho: se pone al colocarse.
+        if (double.IsFinite(_thumb.Width))
+        {
+            _thumb.RenderTransform = TransformOperations.Parse(FormattableString.Invariant($"translateX({_thumb.Width * (int)Mode:0.##}px)"));
+        }
+    }
 
     /// <summary>Al arrastrar, la pantalla cambia en cuanto se pasa de una posición a otra.</summary>
     private void OnDrag(object? sender, PointerEventArgs e)

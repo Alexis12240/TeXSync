@@ -23,6 +23,7 @@ public sealed class App : Application
             }
 
             window.RecoverDocuments();
+            window.PlayIntro();
             desktop.MainWindow = window;
         }
 
