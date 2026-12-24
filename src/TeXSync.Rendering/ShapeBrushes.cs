@@ -48,7 +48,7 @@ internal static class ShapeBrushes
         var brush = shape.LineGradient is { } gradient
             ? Gradient(gradient, Math.Max(Units.Dip(shape.Width), 1), Math.Max(Units.Dip(shape.Height), 1), ellipse: false, 0)
             : Solid(shape.Line, shape.LineOpacity);
-        return brush is null ? null : new Pen(brush, Math.Max(Units.FromPoints(shape.LineWidth), 0.75), Dashes(shape.Dash), PenLineCap.Flat, shape.RoundJoin ? PenLineJoin.Round : PenLineJoin.Miter);
+        return brush is null ? null : new Pen(brush, Math.Max(Units.FromPoints(shape.LineWidth), 0.5), Dashes(shape.Dash), PenLineCap.Flat, shape.RoundJoin ? PenLineJoin.Round : PenLineJoin.Miter);
     }
 
     private static DashStyle? Dashes(LineDash dash)

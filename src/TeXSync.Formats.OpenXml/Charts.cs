@@ -34,7 +34,9 @@ internal static class Charts
     /// <summary>La hoja de la hoja de datos: la columna A tiene las categorías y cada serie va en la suya, desde la B.</summary>
     private const string Sheet = "Hoja1";
 
-    public static Chart? Read(byte[] part, IReadOnlyDictionary<string, string> theme)
+    /// <param name="styles">Estilos del tema; <c>null</c> si no importa cómo se ve.</param>
+    /// <param name="slide">Es de una presentación.</param>
+    public static Chart? Read(byte[] part, IReadOnlyDictionary<string, string> theme, DrawingStyles? styles = null, bool slide = false)
     {
         try
         {
@@ -46,6 +48,7 @@ internal static class Charts
                 return null;
             }
 
+            var groups = plot.Elements().Where(e => KindOf(e) is not null).ToList();
             var (kind, group) = plot.Elements().Select(e => (Kind: KindOf(e), Element: e)).FirstOrDefault(e => e.Kind is not null);
             if (kind is not { } found || group is null)
             {
@@ -57,7 +60,8 @@ internal static class Charts
                 found = ChartKind.Bar;
             }
 
-            var series = group.Elements(C + "ser").ToList();
+            // Un gráfico combinado lleva un grupo de series por clase.
+            var series = groups.SelectMany(g => g.Elements(C + "ser")).ToList();
             var categories = series.Select(s => Points(s.Element(C + "cat") ?? s.Element(C + "xVal"))).FirstOrDefault(c => c.Length > 0, []);
             var built = series.Select((s, i) =>
             {
@@ -72,20 +76,22 @@ internal static class Charts
 
             var grouping = (string?)group.Element(C + "grouping")?.Attribute("val");
             var title = chart.Element(C + "title") is { } heading
-                ? string.Concat(heading.Descendants(A + "t").Select(t => t.Value)) is { Length: > 0 } text ? text : built.Length == 1 ? built[0].Name : null
-                : null;
+                ? string.Join('\n', heading.Descendants(A + "p").Select(p => string.Concat(p.Descendants(A + "t").Select(t => t.Value)))) is { Length: > 0 } text ? text : built.Length == 1 ? built[0].Name : "Título del gráfico"
+                : built.Length == 1 && (string?)chart.Element(C + "autoTitleDeleted")?.Attribute("val") is "0" or "false" ? built[0].Name : null;
             if ((string?)chart.Element(C + "autoTitleDeleted")?.Attribute("val") is "1" or "true" && chart.Element(C + "title") is null)
             {
                 title = null;
             }
 
+            var vary = (string?)group.Element(C + "varyColors")?.Attribute("val") is "1" or "true" && (built.Length == 1 || found is ChartKind.Pie or ChartKind.Doughnut);
             return new Chart(found, categories, built)
             {
+                Look = new ChartLooks(space, theme, styles, slide).Read(space, groups, vary) with { Kind = found },
                 Title = title,
                 Stacked = grouping is "stacked" or "percentStacked",
                 PercentStacked = grouping == "percentStacked",
                 Legend = chart.Element(C + "legend") is not null,
-                VaryColors = (string?)group.Element(C + "varyColors")?.Attribute("val") is "1" or "true" && found is ChartKind.Pie or ChartKind.Doughnut,
+                VaryColors = vary && found is ChartKind.Pie or ChartKind.Doughnut,
             };
         }
         catch (XmlException)
@@ -94,7 +100,7 @@ internal static class Charts
         }
     }
 
-    private static ChartKind? KindOf(XElement element) => element.Name.LocalName switch
+    public static ChartKind? KindOf(XElement element) => element.Name.LocalName switch
     {
         "barChart" or "bar3DChart" => ChartKind.Column,
         "lineChart" or "line3DChart" or "stockChart" or "radarChart" => ChartKind.Line,
@@ -106,7 +112,7 @@ internal static class Charts
     };
 
     /// <summary>Los valores guardados de una referencia o un literal, por su índice.</summary>
-    private static ImmutableArray<string> Points(XElement? data)
+    public static ImmutableArray<string> Points(XElement? data)
     {
         if (data is null)
         {
@@ -208,7 +214,7 @@ internal static class Charts
             return Write(chart, workbook);
         }
 
-        var existing = group.Elements(C + "ser").ToList();
+        var existing = group.Parent!.Elements().Where(e => KindOf(e) is not null).Elements(C + "ser").ToList();
         var next = existing.Select(s => (int?)s.Element(C + "idx")?.Attribute("val") ?? 0).Max() + 1;
         for (var i = 0; i < chart.Series.Length; i++)
         {

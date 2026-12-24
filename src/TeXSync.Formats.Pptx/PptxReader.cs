@@ -319,7 +319,7 @@ internal sealed partial class PptxReader
     /// <summary>La alternativa que se muestra de un <c>mc:AlternateContent</c>: la primera que se entiende.</summary>
     private static XElement? Alternative(XElement content) =>
         content.Elements().SelectMany(e => e.Elements()).FirstOrDefault(e => e.Name.LocalName is "sp" or "pic" or "cxnSp" or "grpSp"
-            || (e.Name.LocalName == "graphicFrame" && ((string?)e.Descendants(A + "graphicData").FirstOrDefault()?.Attribute("uri") is Charts.Uri or DiagramDrawing.Uri or PptxNames.TableUri
+            || (e.Name.LocalName == "graphicFrame" && ((string?)e.Descendants(A + "graphicData").FirstOrDefault()?.Attribute("uri") is Charts.Uri or ExtendedCharts.Uri or DiagramDrawing.Uri or PptxNames.TableUri
                 || e.Descendants(P + "pic").Any())));
 
     /// <summary>
@@ -458,6 +458,13 @@ internal sealed partial class PptxReader
                 break;
             case Charts.Uri when (string?)data!.Elements().FirstOrDefault()?.Attribute(R + "id") is { } id:
                 shape = shape with { Chart = context.Index.Chart(id) };
+                break;
+            case ExtendedCharts.Uri when (string?)data!.Elements().FirstOrDefault()?.Attribute(R + "id") is { } id:
+                // Si es de una clase que no se dibuja, se ve la imagen que el archivo guarda para quien no los conoce.
+                shape = context.Index.Chart(id) is { } chart ? shape with { Chart = chart }
+                    : frame.Parent?.Parent?.Elements().LastOrDefault(e => e.Name.LocalName == "Fallback")?.Descendants(P + "pic").FirstOrDefault() is { } reserve
+                        ? new DrawingReader(context.Look.Colors, context.Index.Picture, (_, s) => s).Picture(reserve, width, height) with { Role = shape.Role }
+                        : shape;
                 break;
             case DiagramDrawing.Uri when (string?)data!.Elements().FirstOrDefault()?.Attribute(R + "dm") is { } id:
                 shape = shape with { Diagram = Diagram(id, context) };

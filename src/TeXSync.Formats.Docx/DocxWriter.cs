@@ -810,8 +810,10 @@ internal sealed partial class DocxWriter
             }
         }
 
-        WriteDrawing(origin, fragment, drawing, Drawings.Extent.Of(before), Drawings.Extent.Of(after), xml =>
-            WithFallback(Shapes.ReplaceText(before.Warp == after.Warp ? xml : Shapes.SetWarp(xml, after.Warp), fragment.Scope!, texts), fragment.Scope!, after));
+        var (from, to) = (Drawings.Extent.Of(before), Drawings.Extent.Of(after));
+        var original = _source.Slice(drawing).ToString();
+        WriteDrawing(origin, fragment, drawing, from, to, xml =>
+            WithFallback(ExtendedChartDrawings.KeepReserve(original, Shapes.ReplaceText(before.Warp == after.Warp ? xml : Shapes.SetWarp(xml, after.Warp), fragment.Scope!, texts), d => Drawings.Patch(d, fragment.Scope!, from, to)), fragment.Scope!, after));
     }
 
     /// <summary>

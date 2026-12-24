@@ -655,8 +655,8 @@ internal sealed partial class DocumentEditor
         }
     }
 
-    /// <summary>Datos del gráfico seleccionado, o <c>null</c> si lo seleccionado no es un gráfico.</summary>
-    public Chart? CurrentChart => CurrentDrawing is PreservedInline { Shape.Chart: { } chart } ? chart : null;
+    /// <summary>Datos del gráfico seleccionado, o <c>null</c> si lo seleccionado no es un gráfico que se pueda cambiar.</summary>
+    public Chart? CurrentChart => CurrentDrawing is PreservedInline { Shape.Chart: { Look: not { Fixed: true } } chart } ? chart : null;
 
     /// <summary>Cambia los datos, la clase o el título del gráfico seleccionado.</summary>
     public void SetChart(Chart chart)

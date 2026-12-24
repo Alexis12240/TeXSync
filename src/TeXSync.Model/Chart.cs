@@ -45,6 +45,9 @@ public sealed record Chart(ChartKind Kind, ImmutableArray<string> Categories, Im
     /// <summary>Colores por categoría en vez de por serie (los sectores de un circular).</summary>
     public bool VaryColors { get; init; }
 
+    /// <summary>Cómo se ve; <c>null</c> en un gráfico nuevo. No forma parte de la huella: lo conserva el formato del que viene.</summary>
+    public ChartLook? Look { get; init; }
+
     /// <summary>Huella de lo que se ve del gráfico: cambia en cuanto se edita su clase, su título o sus datos.</summary>
     public ulong Fingerprint
     {

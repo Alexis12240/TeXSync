@@ -115,12 +115,15 @@ internal sealed class PackageIndex
         if (!_charts.TryGetValue(relationshipId, out var chart))
         {
             _charts[relationshipId] = chart = _package is { } package && _relationships.TryGetValue(relationshipId, out var relationship)
-                && relationship.Type.EndsWith("/chart", StringComparison.Ordinal) && ReadBytes(package, relationship.Target) is { Length: > 0 } bytes
-                ? Charts.Read(bytes, Theme)
+                && (relationship.Type.EndsWith("/chart", StringComparison.Ordinal) || relationship.Type == ExtendedCharts.Relationship) && ReadBytes(package, relationship.Target) is { Length: > 0 } bytes
+                ? Read(bytes, relationship.Target.StartsWith("ppt/", StringComparison.Ordinal))
                 : null;
         }
 
         return chart;
+
+        // Los de 2016 a veces cuelgan de la misma relación que los de siempre: los distingue su contenido.
+        TeXSync.Model.Chart? Read(byte[] part, bool slide) => Charts.Read(part, Theme, Styles, slide) ?? ExtendedCharts.Read(part, Theme, Styles, slide);
     }
 
     /// <summary>

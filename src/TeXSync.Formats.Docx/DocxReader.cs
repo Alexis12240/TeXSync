@@ -1072,7 +1072,8 @@ internal sealed class DocxReader
             return Register(new PreservedInline("r:drawing", string.Empty) { Wrapper = wrapper, Shape = whole }, fragment with { Inner = wholeRange, Snapshot = whole, Scope = drawingScope });
         }
 
-        var drawn = shape is { } shapeRange && otherKinds.Count == 1 ? ReadShape(shapeRange, shapeScope!) : null;
+        var drawn = shape is { } shapeRange && otherKinds.Count == 1
+            ? ExtendedChartDrawings.Read(shapeScope!.Inject(_source.Slice(shapeRange)), _package) ?? ReadShape(shapeRange, shapeScope!) : null;
         var view = drawn is not null || otherKinds.Count != 1 || text.Length > 0 ? null
             : vml is { } vmlRange ? VmlReader.Read(vmlScope!.Inject(_source.Slice(vmlRange)), _package)
             : drawing is { } alternate ? Drawings.ReadAlternate(_source.Slice(alternate), drawingScope!, _package) : null;
