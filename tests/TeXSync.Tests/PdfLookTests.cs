@@ -195,7 +195,7 @@ public sealed class PdfLookTests
         using var xml = new StreamReader(zip.GetEntry("word/document.xml")!.Open());
         Assert.Matches("<w:tblLayout w:type=\"fixed\" ?/>", await xml.ReadToEndAsync(TestContext.Current.CancellationToken));
         Paragraph Of(string start) => read.Blocks.OfType<Paragraph>().Single(p => p.PlainText.StartsWith(start, StringComparison.Ordinal));
-        Assert.Equal(-4.7, Of("mmm").Format.RightIndent!.Value, 1d); // El 1 % del ancho.
+        Assert.Equal(-9.4, Of("mmm").Format.RightIndent!.Value, 1d); // El 2 % del ancho.
         Assert.Null(Of("Corto").Format.RightIndent);
     }
 

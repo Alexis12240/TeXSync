@@ -688,14 +688,20 @@ internal sealed partial class DocumentBuilder
 
     /// <summary>
     /// Lo que sale del margen derecho un texto sin justificar para que su renglón más largo quepa: el que lo llena, o se pasa un
-    /// poco, saltaría al siguiente en cuanto otro programa midiera una letra una centésima más ancha. <c>null</c> si le sobra sitio.
+    /// poco, saltaría al siguiente en Word,
+    /// que solo guarda medios puntos y anchos enteros en tanto por ciento, y mide cada letra una pizca más ancha. <c>null</c> si le sobra sitio.
     /// </summary>
     /// <param name="beyond">Lo que ese renglón pasa del margen; negativo si no llega.</param>
     /// <param name="width">El ancho del texto.</param>
-    private double? Slack(double beyond, double width) => beyond > -0.01 * width && beyond < 12 ? -Tenths(beyond + (0.01 * width)) : null;
+    /// <param name="lines">Sus renglones.</param>
+    private double? Slack(double beyond, double width, int lines)
+    {
+        var room = width * (lines == 1 ? 0.02 : 0.01); // Con varios renglones, más holgura subiría palabras del siguiente.
+        return beyond > -room && beyond < 12 ? -Tenths(beyond + room) : null;
+    }
 
     /// <summary>La holgura de un texto que va a todo el ancho; una columna más estrecha aquí se ensancha, y no la necesita.</summary>
-    private double? Slack(TextPiece text) => Math.Abs(text.Edge - text.Left - _textWidth) > 3 ? null : Slack(text.Rows.Max(r => r.Right) - text.Edge, text.Edge - text.Left);
+    private double? Slack(TextPiece text) => Math.Abs(text.Edge - text.Left - _textWidth) > 3 ? null : Slack(text.Rows.Max(r => r.Right) - text.Edge, text.Edge - text.Left, text.Rows.Count);
 
     /// <summary>Una medida del PDF en el documento, a la décima de punto.</summary>
     private double Tenths(double points) => Math.Round(points * _scale, 1);
@@ -896,7 +902,7 @@ internal sealed partial class DocumentBuilder
                             KeepWithNext = r < heading || (isShort && r < table.Rows.Count - 1) ? true : null,
                             LineSpacing = part.Spacing,
                             SuppressHyphenation = isWhole && cell.Count > 0 ? true : null,
-                            RightIndent = Slack(beyond, right - left - (air * 2)),
+                            RightIndent = Slack(beyond, right - left - (air * 2), lines.Count),
                         },
                     });
                     bottom = part.Top + part.Height;
