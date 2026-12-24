@@ -49,6 +49,7 @@ internal sealed partial class DocxWriter
     public static void Export(Document document, Stream output)
     {
         var fontFiles = WordFonts.Write(document.Resources);
+        var isConverted = document.Source is not DocxSource;
         if (document.Source is not DocxSource source)
         {
             // De otro formato: su contenido pasa a un documento nuevo de Word, con el aspecto de sus estilos.
@@ -67,7 +68,7 @@ internal sealed partial class DocxWriter
         var media = NewParts.Read(input, source.DocumentPartName, entries);
         var stories = Stories.Prepare(document, source, input, media, entries);
         var xml = new StringWriter(new StringBuilder(source.Xml.Length + 1024), CultureInfo.InvariantCulture);
-        var shared = new Shared(source, input);
+        var shared = new Shared(source, input) { IsConverted = isConverted };
         var body = new DocxWriter(source, xml) { _media = media, _resources = document.Resources, _storyIds = stories.Ids, _shared = shared };
         body.WriteDocument(document);
         var main = DocxRepair.Text(source.DocumentPartName, xml.ToString());
@@ -1063,6 +1064,11 @@ internal sealed partial class DocxWriter
             var empty = new TableSnapshot(null, [], default);
             var tblPr = ApplyTable(new XElement(Ns + "tblPr"), empty, table);
             Set<W.TableProperties>(tblPr, "tblW", new XElement(Ns + "tblW", new XAttribute(Ns + "w", "0"), new XAttribute(Ns + "type", "auto")));
+            if (_shared.IsConverted)
+            {
+                Set<W.TableProperties>(tblPr, "tblLayout", new XElement(Ns + "tblLayout", new XAttribute(Ns + "type", "fixed"))); // Word no reajusta unas columnas que ya vienen medidas.
+            }
+
             Set<W.TableProperties>(tblPr, "tblLook", new XElement(Ns + "tblLook", new XAttribute(Ns + "val", "04A0")));
             ApplyPlace(tblPr, table);
             _out.Write(Serialize(tblPr));
