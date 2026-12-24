@@ -95,7 +95,11 @@ internal sealed class Row
 }
 
 /// <summary>Renglones que se leen seguidos, con los bordes de su columna.</summary>
-internal sealed record Column(IReadOnlyList<Row> Rows, double Left, double Right);
+internal sealed record Column(IReadOnlyList<Row> Rows, double Left, double Right)
+{
+    /// <summary>Si es una de dos iguales, cuál.</summary>
+    public Lane? Lane { get; init; }
+}
 
 /// <summary>Lo que hay en una página, ya en renglones. Sin <see cref="Rows"/>, no tiene texto que se pueda leer.</summary>
 internal sealed record PageContent(double Width, double Height, List<Row> Rows, bool IsPicture)
@@ -461,11 +465,16 @@ internal static class PageReader
                 .Concat(inside.Where(r => r.Block is not null && r.Left < best.X == first)).OrderBy(r => r.Top),
         ];
         var (one, two) = (Side(true), Side(false));
+
+        // Dos columnas de texto miden lo mismo; si no, una es una nota al margen o parte de otra cosa.
+        var (end, start) = (one.Max(r => r.Right), two.Min(r => r.Left));
+        var isEven = Math.Abs(end - left - (right - start)) < (right - left) * 0.05;
+        List<Column> Lanes(List<Column> columns, bool isSecond) => isEven ? columns.ConvertAll(c => c with { Lane = new Lane(isSecond, start - end) }) : columns;
         return
         [
             .. Columns(rows[..best.From], left, right),
-            .. Columns(one, left, one.Max(r => r.Right)),
-            .. Columns(two, two.Min(r => r.Left), right),
+            .. Lanes(Columns(one, left, end), isSecond: false),
+            .. Lanes(Columns(two, start, right), isSecond: true),
             .. Columns(rows[best.To..], left, right),
         ];
 

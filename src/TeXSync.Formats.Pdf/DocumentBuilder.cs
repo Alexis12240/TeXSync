@@ -20,8 +20,17 @@ internal sealed partial class DocumentBuilder
     private readonly double _scale;
     private double _textWidth;
 
+    /// <summary>Dónde empieza el texto: en el margen o en la segunda columna.</summary>
+    private double _textLeft;
+
+    /// <summary>El blanco entre las dos columnas de las páginas que las tienen.</summary>
+    private double _gap;
+
+    /// <summary>Cómo empieza la sección que se está leyendo.</summary>
+    private SectionStart _start = SectionStart.NextPage;
+
     /// <summary>Dónde acaba cada sección, menos la última: su último bloque y su página.</summary>
-    private readonly List<(int End, PageSetup Page)> _sections = [];
+    private readonly List<(int End, PageSetup Page, SectionStart Start)> _sections = [];
 
     /// <summary>El tamaño de letra normal, en puntos del PDF, y con el que queda en el documento.</summary>
     private readonly double _size, _points;
@@ -81,7 +90,7 @@ internal sealed partial class DocumentBuilder
             && Math.Abs((r.Second.Baseline - r.First.Baseline) - (_pitch * _size)) < 0.5).Select(r => p.Width - r.First.Right)).ToList();
         _isJustified = kind == DocumentKind.Article && Common(inside, 0.6) is not null;
         _page = SetupOf(shape);
-        _textWidth = (_page.Width - _page.Margins.Left - _page.Margins.Right).Points;
+        (_textLeft, _textWidth) = (_page.Margins.Left.Points, (_page.Width - _page.Margins.Left - _page.Margins.Right).Points);
     }
 
     private static bool IsWide(PageContent page) => page.Width > page.Height;
@@ -131,7 +140,8 @@ internal sealed partial class DocumentBuilder
             Right: _kind == DocumentKind.Article ? g.First().Width - SetupOf(g.First()).Margins.Right.Points : g.Select(p => p.Rows.Max(r => r.Right)).Order().ElementAt(g.Count() * 4 / 5)));
         var pages = _pages.Select((page, i) => (Number: i + 1, page.IsPicture, Page: page, Pieces: PageReader.Columns(page.Rows,
                 page.Rows.Select(r => r.Left).Append(edges.GetValueOrDefault(IsWide(page)).Left).Min(), RightOf(page, edges.GetValueOrDefault(IsWide(page)).Right))
-            .SelectMany((column, at) => new ParagraphReader(_pitch, page, box => _file.Extract(i + 1, box)).Read(column).Select(p => p with { Column = at })).ToList())).ToList();
+            .SelectMany((column, at) => new ParagraphReader(_pitch, page, box => _file.Extract(i + 1, box)).Read(column).Select(p => p with { Column = at, Lane = _kind == DocumentKind.Article ? column.Lane : null })).ToList())).ToList();
+        _gap = pages.SelectMany(p => p.Pieces).Select(p => p.Lane?.Gap).Min() ?? 0;
         FindHeadings([.. pages.SelectMany(p => p.Pieces.OfType<TextPiece>().Select(t => (t, p.Number)))]);
         var room = 0d; // Lo que quedó en blanco al final de la página anterior.
         for (var i = 0; i < pages.Count; i++)
@@ -177,6 +187,8 @@ internal sealed partial class DocumentBuilder
             Piece? previous = null;
             foreach (var piece in pieces)
             {
+                Divide(piece.Lane);
+
                 // Al empezar otra columna no se sabe cuánto la separa de lo anterior.
                 _next = (_kind == DocumentKind.Article && (previous is null || piece.Column == previous.Column) ? Extent(piece).Top : null, HeightOf(piece));
                 _room = _kind == DocumentKind.Article && i + 1 < pages.Count && ReferenceEquals(piece, pieces[^1]) && pieces.TrueForAll(p => p.Column == 0) ? room : null;
@@ -202,22 +214,22 @@ internal sealed partial class DocumentBuilder
 
         var styles = _kind == DocumentKind.Presentation ? Slides.FlowStyles(normal) : StyleSheet.Headings.SetItems(_headings).SetItem("Normal", normal);
         var (setup, headers) = _kind == DocumentKind.Article ? WithRunningText(_page, isFirst: _sections.Count == 0) : (_page, HeaderSet.Empty);
-        foreach (var (end, own) in _sections)
+        foreach (var (end, own, start) in _sections)
         {
             var (page, story) = WithRunningText(own, isFirst: end == _sections[0].End);
-            _blocks[end] = (Paragraph)_blocks[end] with { Section = new Section(page, story) };
+            _blocks[end] = (Paragraph)_blocks[end] with { Section = new Section(page, story, start) };
         }
 
         // Una portada sin contar, o un capítulo suelto: la numeración empieza donde en el PDF.
-        if (_firstNumber is { } start and not 1)
+        if (_firstNumber is { } opening and not 1)
         {
             if (_sections.Count == 0)
             {
-                setup = setup with { Numbering = setup.Numbering with { Start = start } };
+                setup = setup with { Numbering = setup.Numbering with { Start = opening } };
             }
             else if (_blocks[_sections[0].End] is Paragraph { Section: { Page: { } own } part } end)
             {
-                _blocks[_sections[0].End] = end with { Section = part with { Page = own with { Numbering = own.Numbering with { Start = start } } } };
+                _blocks[_sections[0].End] = end with { Section = part with { Page = own with { Numbering = own.Numbering with { Start = opening } } } };
             }
         }
 
@@ -226,6 +238,7 @@ internal sealed partial class DocumentBuilder
         {
             Kind = _kind,
             Page = setup,
+            LastSectionStart = _start,
             Headers = headers,
             Resources = _resources,
             Styles = sheet,
@@ -238,6 +251,29 @@ internal sealed partial class DocumentBuilder
     /// <summary>Empieza una parte con otra página: lo anterior queda como una sección, que acaba en un párrafo.</summary>
     private void Turn(PageContent page)
     {
+        EndSection();
+        _start = SectionStart.NextPage;
+        _page = SetupOf(page);
+        (_textLeft, _textWidth) = (_page.Margins.Left.Points, (_page.Width - _page.Margins.Left - _page.Margins.Right).Points);
+    }
+
+    /// <summary>Pasa a dos columnas o vuelve a una, en una sección que sigue en la misma página.</summary>
+    private void Divide(Lane? lane)
+    {
+        var full = (_page.Width - _page.Margins.Left - _page.Margins.Right).Points;
+        if (lane is null == _page.Columns is not null)
+        {
+            _start = EndSection() ? SectionStart.Continuous : _start;
+            _page = _page with { Columns = lane is null ? null : new TextColumns(2, Length.FromPoints(_gap)) };
+        }
+
+        _textWidth = lane is null ? full : (full - _gap) / 2;
+        _textLeft = _page.Margins.Left.Points + (lane is { IsSecond: true } ? _textWidth + _gap : 0);
+    }
+
+    /// <summary>Lo leído hasta aquí queda como una sección, si hay algo.</summary>
+    private bool EndSection()
+    {
         Close();
         if (_blocks.Count > 0)
         {
@@ -246,11 +282,11 @@ internal sealed partial class DocumentBuilder
                 Put(new Paragraph(null, []) { Format = ParagraphFormat.None with { ExactLineHeight = 1, SpaceAfter = 0 } });
             }
 
-            _sections.Add((_blocks.Count - 1, _page));
+            _sections.Add((_blocks.Count - 1, _page, _start));
+            return true;
         }
 
-        _page = SetupOf(page);
-        _textWidth = (_page.Width - _page.Margins.Left - _page.Margins.Right).Points;
+        return false;
     }
 
     private ParagraphStyle Normal() => ParagraphStyle.Default with
@@ -431,7 +467,7 @@ internal sealed partial class DocumentBuilder
                 var fit = Math.Min(1, _textWidth / (figure.Box.Width * _scale)) * _scale;
 
                 // Una fórmula con su número al margen no está centrada: el recorte llega hasta el borde del texto.
-                var (start, end) = ((figure.Box.Left * _scale) - _page.Margins.Left.Points, _page.Margins.Left.Points + _textWidth - (figure.Box.Right * _scale));
+                var (start, end) = ((figure.Box.Left * _scale) - _textLeft, _textLeft + _textWidth - (figure.Box.Right * _scale));
                 var isNumbered = isFormula && Math.Abs(end) < 5 && start > 10;
                 Put(new Paragraph(null, [new Image(id, Length.FromPoints(figure.Box.Width * fit), Length.FromPoints(figure.Box.Height * fit))])
                 {
@@ -450,7 +486,7 @@ internal sealed partial class DocumentBuilder
             case RulePiece { Rule: var rule }:
                 // Una raya entre párrafos: el borde de uno vacío, con las sangrías que la dejan en su sitio.
                 Close();
-                var left = _page.Margins.Left.Points;
+                var left = _textLeft;
                 Put(new Paragraph(null, [])
                 {
                     Format = ParagraphFormat.None with
@@ -706,7 +742,7 @@ internal sealed partial class DocumentBuilder
             var own = marker.Number > 0 ? new ListLevel(marker.Format, TextOf(marker, level)) : definition.Level(level)!;
             var step = 22 * Math.Min(_scale * _size / 11, 1.2);
             var words = text.Rows[0].Words;
-            own = _kind == DocumentKind.Article && text.Column == 0
+            own = _kind == DocumentKind.Article && (text.Column == 0 || text.Lane is not null)
                 ? own with { LeftIndent = Tenths(words[1].Left - text.Left), FirstLineIndent = Tenths(words[0].Left - words[1].Left) }
                 : own with { LeftIndent = step * (level + 1), FirstLineIndent = -step * 0.7 };
             _lists[_list] = definition with { Levels = definition.Levels.SetItem(level, own) };
@@ -778,8 +814,8 @@ internal sealed partial class DocumentBuilder
         var spare = isRuled ? 0 : Math.Min(4, Math.Max(0, _textWidth - ((edges[^1] - edges[0]) * fit)) / (edges.Count - 1));
 
         // Centrada en la página, salvo que esté claramente a la izquierda. En dos columnas no se sabe, y va centrada.
-        var (before, after) = (edges[0] - (_page.Margins.Left.Points / _scale), ((_page.Width - _page.Margins.Right).Points / _scale) - edges[^1]);
-        var isCentered = table.Column > 0 || (isExact ? Math.Abs(after - before) < 2 : before > 40 || after - before < 40);
+        var (before, after) = (edges[0] - (_textLeft / _scale), ((_textLeft + _textWidth) / _scale) - edges[^1]);
+        var isCentered = (table.Column > 0 && table.Lane is null) || (isExact ? Math.Abs(after - before) < 2 : before > 40 || after - before < 40);
 
         // Las mismas rayas en todas las celdas son las de la tabla; si no, cada celda lleva las suyas.
         var isGrid = isRuled && table.Lines.All(l => l is not null) && table.Lines.Select(l => (l!.Value.Width, l.Value.Color)).Distinct().Count() == 1

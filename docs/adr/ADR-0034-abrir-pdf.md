@@ -17,7 +17,7 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
    | Del PDF | Al documento |
    | --- | --- |
    | Letras a la misma altura, con sus huecos | Renglones; las más pequeñas y movidas, índices y exponentes |
-   | Pasillo en blanco con frases a los dos lados | Columnas, que se leen una tras otra |
+   | Pasillo en blanco con frases a los dos lados | Columnas, que se leen una tras otra; si son dos iguales, una sección de dos columnas |
    | Renglones a la misma distancia que llegan al borde | Un párrafo, también si sigue en otra columna o página; la palabra partida se une |
    | Letra mayor que la normal, o renglón corto en negrita | Título; su nivel sale de su tamaño y, a igual tamaño, de su número (2.1) |
    | Viñeta, o números que siguen la cuenta | Lista, con el nivel de su sangría |
@@ -51,6 +51,6 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
 - Las notas al pie quedan como párrafos al final de su página.
 - Un PDF de LaTeX con Computer Modern o Latin Modern conserva su letra, y los renglones se cortan donde en el original mientras no se editen. Con otras, la letra es la de Office que más se parece y los cortes pueden cambiar.
 - Hay un encabezado y un pie por sección. Si cambian con cada capítulo, queda el más repetido.
-- Un texto en dos columnas queda en una.
+- Un texto en tres columnas, o en dos de distinto ancho, queda en una.
 - En una presentación, las viñetas que el tema dibuja como imagen se pierden, y con ellas la lista.
 - Un PDF con contraseña no se abre.

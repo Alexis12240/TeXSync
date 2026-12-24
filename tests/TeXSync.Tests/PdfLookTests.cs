@@ -205,6 +205,20 @@ public sealed class PdfLookTests
     }
 
     [Fact]
+    public async Task Two_columns_of_text_are_still_two()
+    {
+        var document = TeX([Text(Filler), .. Enumerable.Range(0, 14).Select(_ => Text(Filler + Filler))]);
+        var page = document.Page!;
+        var ends = (Paragraph)document.Blocks[0] with { Section = new Section(page, HeaderSet.Empty) };
+        var original = await Export(document with { Blocks = document.Blocks.SetItem(0, ends), Page = page with { Columns = new TextColumns(2, Length.FromPoints(20)) }, LastSectionStart = SectionStart.Continuous });
+        var read = PdfImport.Load(original);
+
+        Assert.Null(read.Blocks.OfType<Paragraph>().First(p => p.Section is not null).Section!.Page!.Columns);
+        Assert.Equal((2, SectionStart.Continuous), (read.Page!.Columns?.Count, read.LastSectionStart));
+        Assert.Equal(Lines(original)[^1].Page, Lines(await Export(read))[^1].Page);
+    }
+
+    [Fact]
     public async Task An_empty_page_is_not_an_error()
     {
         var read = PdfImport.Load(await Export(TeX(Text(Filler), Text(string.Empty, ParagraphFormat.None with { PageBreakBefore = true }), Text(Filler, ParagraphFormat.None with { PageBreakBefore = true }))));

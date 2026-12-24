@@ -10,7 +10,14 @@ internal abstract record Piece
 {
     /// <summary>La columna de la página en la que está, contando desde 0.</summary>
     public int Column { get; init; }
+
+    /// <summary>Si la página va ahí a dos columnas iguales, la suya.</summary>
+    public Lane? Lane { get; init; }
 }
+
+/// <summary>Una de dos columnas iguales de texto.</summary>
+/// <param name="Gap">El blanco entre las dos.</param>
+internal readonly record struct Lane(bool IsSecond, double Gap);
 
 /// <param name="IsFormula">Es una fórmula en su renglón: va en medio del texto, no donde quepa.</param>
 internal sealed record FigurePiece(Figure Figure, bool IsFormula = false) : Piece;
