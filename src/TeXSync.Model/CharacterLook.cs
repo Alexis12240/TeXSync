@@ -68,6 +68,18 @@ public sealed record CharacterLook
     /// <summary>Subíndice o superíndice.</summary>
     public ScriptPosition? Script { get; init; }
 
+    /// <summary>Espacio entre letras, en puntos.</summary>
+    public double? LetterSpacing { get; init; }
+
+    /// <summary>Ancho de las letras respecto al suyo.</summary>
+    public double? LetterScale { get; init; }
+
+    /// <summary>Puntos que sube de la línea base.</summary>
+    public double? Raise { get; init; }
+
+    /// <summary>Tamaño en puntos desde el que se ajusta el espacio entre pares de letras; 0 no lo ajusta.</summary>
+    public double? KernFrom { get; init; }
+
     /// <summary>
     /// El formato con el que se ve un texto: el suyo y, en lo que no dice, el de su estilo de carácter
     /// (<paramref name="character"/>) y el de su párrafo. Las negritas y la cursiva de los dos estilos se anulan entre sí, como en Word.
@@ -95,6 +107,10 @@ public sealed record CharacterLook
             AllCaps = On(format.AllCaps, RunToggles.AllCaps, character?.AllCaps ?? text?.AllCaps ?? false),
             Hidden = format.Hidden || (character?.Hidden ?? text?.Hidden ?? false),
             Script = format.Script != ScriptPosition.Normal ? format.Script : character?.Script ?? ScriptPosition.Normal,
+            LetterSpacing = format.LetterSpacing ?? character?.LetterSpacing ?? text?.LetterSpacing,
+            LetterScale = format.LetterScale ?? character?.LetterScale ?? text?.LetterScale,
+            Raise = format.Raise ?? character?.Raise ?? text?.Raise,
+            KernFrom = format.KernFrom ?? character?.KernFrom,
         };
     }
 }

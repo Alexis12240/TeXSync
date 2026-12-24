@@ -85,6 +85,9 @@ internal sealed record TextLevel
     /// <summary>Mayúsculas: 0 ninguna, 1 versalitas, 2 todas.</summary>
     public int? Caps { get; init; }
 
+    /// <summary>Espacio que se añade detrás de cada letra (<c>spc</c>), en puntos.</summary>
+    public double? LetterSpacing { get; init; }
+
     public string? Color { get; init; }
 
     public string? Highlight { get; init; }
@@ -201,6 +204,7 @@ internal sealed record TextLevel
                 _ => ScriptPosition.Normal,
             },
             Caps = (string?)properties.Attribute("cap") switch { null => Caps, "small" => 1, "all" => 2, _ => 0 },
+            LetterSpacing = Measures.Integer((string?)properties.Attribute("spc")) is { } spacing ? spacing / 100.0 : LetterSpacing,
             Color = look.Color(properties.Element(A + "solidFill")?.Elements().FirstOrDefault())
                 ?? look.Color(properties.Element(A + "gradFill")?.Descendants(A + "gs").FirstOrDefault()?.Elements().FirstOrDefault()) ?? Color,
             Highlight = look.Color(properties.Element(A + "highlight")?.Elements().FirstOrDefault()) ?? Highlight,
@@ -238,6 +242,7 @@ internal sealed record TextLevel
         Strike = format.DoubleStrike ? 2 : format.Strike ? 1 : 0,
         Script = format.Script,
         Caps = format.AllCaps ? 2 : format.SmallCaps ? 1 : 0,
+        LetterSpacing = format.LetterSpacing,
         Color = format.Color ?? Color,
         Highlight = format.Highlight,
         Font = format.Font ?? Font,
@@ -263,7 +268,10 @@ internal sealed record TextLevel
         SmallCaps: Caps == 1,
         UnderlineKind: Underlined == true ? Underline ?? UnderlineKind.Line : UnderlineKind.Line,
         DoubleStrike: Strike == 2,
-        AllCaps: Caps == 2);
+        AllCaps: Caps == 2)
+    {
+        LetterSpacing = LetterSpacing is null or 0 ? null : LetterSpacing, // Como las mayúsculas, va siempre en el fragmento y no en el estilo.
+    };
 
     /// <summary>El formato directo de párrafo que lleva de un estilo con los valores <paramref name="style"/> a este.</summary>
     public ParagraphFormat FormatOver(TextLevel style)

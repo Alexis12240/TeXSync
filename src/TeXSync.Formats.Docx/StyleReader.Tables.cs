@@ -89,6 +89,26 @@ internal static partial class StyleReader
         return new CellMargins(Side("left", "start"), Side("top"), Side("right", "end"), Side("bottom"));
     }
 
+    /// <summary>Dónde flota una tabla (<c>w:tblpPr</c>); <c>null</c> si va en el texto.</summary>
+    public static FloatingPlacement? Floating(W.TablePositionProperties? position)
+    {
+        if (position is null)
+        {
+            return null;
+        }
+
+        static AnchorFrame From(string? anchor, AnchorFrame text, AnchorFrame other) => anchor switch { "text" => text, "margin" => AnchorFrame.Margin, "page" => AnchorFrame.Page, _ => other };
+        static Length Of(OpenXmlSimpleType? value) => Measures.Twips(value?.InnerText) ?? Length.Zero;
+        var x = Drawings.Align(position.TablePositionXAlignment?.InnerText);
+        var y = Drawings.Align(position.TablePositionYAlignment?.InnerText);
+        return new FloatingPlacement(
+            From(position.HorizontalAnchor?.InnerText, AnchorFrame.Column, AnchorFrame.Column), x == PositionAlignment.None ? Of(position.TablePositionX) : null, x,
+            From(position.VerticalAnchor?.InnerText, AnchorFrame.Paragraph, AnchorFrame.Page), y == PositionAlignment.None ? Of(position.TablePositionY) : null, y, TextWrap.Square)
+        {
+            Distance = new WrapMargins(Of(position.LeftFromText), Of(position.TopFromText), Of(position.RightFromText), Of(position.BottomFromText)),
+        };
+    }
+
     /// <summary>Partes del estilo que enseña una tabla: de sus atributos o, en archivos antiguos, de su número hexadecimal.</summary>
     public static TableOptions Look(W.TableLook? look)
     {

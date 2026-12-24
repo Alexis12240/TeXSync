@@ -355,6 +355,7 @@ internal sealed partial class SlideWriter
         Set("strike", before.Strike ?? 0, after.Strike ?? 0, inherited.Strike ?? 0, v => v switch { 1 => "sngStrike", 2 => "dblStrike", _ => "noStrike" });
         Set("baseline", before.Script ?? default, after.Script ?? default, inherited.Script ?? default, v => v switch { ScriptPosition.Superscript => 30_000, ScriptPosition.Subscript => -25_000, _ => 0 });
         Set("cap", before.Caps ?? 0, after.Caps ?? 0, inherited.Caps ?? 0, v => v switch { 1 => "small", 2 => "all", _ => "none" });
+        Set("spc", before.LetterSpacing ?? 0, after.LetterSpacing ?? 0, inherited.LetterSpacing ?? 0, v => (long)Math.Round(v * 100));
 
         if (before.Color != after.Color)
         {

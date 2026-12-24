@@ -14,7 +14,7 @@ public sealed class OfficeLayoutTests
 
     private const string W = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
 
-    private static Document Load(string body, string styles = "", int mode = 15)
+    internal static Document Load(string body, string styles = "", int mode = 15, string numbering = "", string settings = "", string background = "", string fonts = "")
     {
         var stream = new MemoryStream();
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -28,20 +28,22 @@ public sealed class OfficeLayoutTests
             const string Word = "application/vnd.openxmlformats-officedocument.wordprocessingml.";
             const string Relation = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
             Add("[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
-                + $"<Override PartName=\"/word/document.xml\" ContentType=\"{Word}document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"{Word}styles+xml\"/><Override PartName=\"/word/settings.xml\" ContentType=\"{Word}settings+xml\"/></Types>");
+                + $"<Override PartName=\"/word/document.xml\" ContentType=\"{Word}document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"{Word}styles+xml\"/><Override PartName=\"/word/settings.xml\" ContentType=\"{Word}settings+xml\"/><Override PartName=\"/word/fontTable.xml\" ContentType=\"{Word}fontTable+xml\"/><Override PartName=\"/word/numbering.xml\" ContentType=\"{Word}numbering+xml\"/></Types>");
             Add("_rels/.rels", $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"r1\" Type=\"{Relation}officeDocument\" Target=\"word/document.xml\"/></Relationships>");
-            Add("word/_rels/document.xml.rels", $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"r1\" Type=\"{Relation}styles\" Target=\"styles.xml\"/><Relationship Id=\"r2\" Type=\"{Relation}settings\" Target=\"settings.xml\"/></Relationships>");
-            Add("word/settings.xml", $"<w:settings {W}><w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"{mode.ToString(CultureInfo.InvariantCulture)}\"/></w:compat></w:settings>");
+            Add("word/_rels/document.xml.rels", $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"r1\" Type=\"{Relation}styles\" Target=\"styles.xml\"/><Relationship Id=\"r2\" Type=\"{Relation}settings\" Target=\"settings.xml\"/><Relationship Id=\"r4\" Type=\"{Relation}fontTable\" Target=\"fontTable.xml\"/><Relationship Id=\"r3\" Type=\"{Relation}numbering\" Target=\"numbering.xml\"/></Relationships>");
+            Add("word/fontTable.xml", $"<w:fonts {W}>{fonts}</w:fonts>");
+            Add("word/numbering.xml", $"<w:numbering {W}>{numbering}</w:numbering>");
+            Add("word/settings.xml", $"<w:settings {W}>{settings}<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"{mode.ToString(CultureInfo.InvariantCulture)}\"/></w:compat></w:settings>");
             Add("word/styles.xml", $"<w:styles {W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"20\"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults>"
                 + $"<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>{styles}</w:styles>");
-            Add("word/document.xml", $"<w:document {W}><w:body>{body}<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\"/></w:sectPr></w:body></w:document>");
+            Add("word/document.xml", $"<w:document {W}>{background}<w:body>{body}<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\"/></w:sectPr></w:body></w:document>");
         }
 
         stream.Position = 0;
         return DocxFile.Load(stream);
     }
 
-    private static string P(string text, string properties = "") => $"<w:p><w:pPr>{properties}</w:pPr>{(text.Length == 0 ? "" : $"<w:r><w:t>{text}</w:t></w:r>")}</w:p>";
+    internal static string P(string text, string properties = "") => $"<w:p><w:pPr>{properties}</w:pPr>{(text.Length == 0 ? "" : $"<w:r><w:t>{text}</w:t></w:r>")}</w:p>";
 
     private static string Table(string properties, params string[] rows) =>
         $"<w:tbl><w:tblPr>{properties}</w:tblPr><w:tblGrid><w:gridCol w:w=\"4000\"/></w:tblGrid>{string.Concat(rows.Select(r => $"<w:tr><w:tc><w:tcPr><w:tcW w:w=\"4000\" w:type=\"dxa\"/></w:tcPr>{r}</w:tc></w:tr>"))}</w:tbl>";

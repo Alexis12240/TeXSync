@@ -24,6 +24,12 @@ public sealed record Table(string? StyleId, ImmutableArray<Length> Grid, BorderS
     /// <summary>Aire de sus celdas. Como <see cref="Look"/>, no forma parte de la huella: se ve, pero aún no se edita.</summary>
     public CellMargins Margins { get; init; }
 
+    /// <summary>Dónde flota, si no va en el texto. Tampoco forma parte de la huella.</summary>
+    public FloatingPlacement? Floating { get; init; }
+
+    /// <summary>Su primera columna es la de la derecha (<c>w:bidiVisual</c>). Tampoco forma parte de la huella.</summary>
+    public bool RightToLeft { get; init; }
+
     /// <summary>Partes de su estilo que enseña.</summary>
     public TableOptions Look { get; init; }
 
@@ -75,6 +81,9 @@ public sealed record TableRow(ImmutableArray<TableCell> Cells) : Node
 
     /// <summary>La fila no se parte entre dos páginas. Tampoco forma parte de la huella.</summary>
     public bool KeepTogether { get; init; }
+
+    /// <summary>Bordes que la fila pone en lugar de los de su tabla (<c>w:tblPrEx</c>). Tampoco forman parte de la huella.</summary>
+    public BorderSet Borders { get; init; }
 
     /// <summary>Fila de encabezado que se repite arriba de cada página por la que sigue la tabla.</summary>
     public bool RepeatHeader { get; init; }
@@ -179,6 +188,15 @@ public enum BorderStyle
 public readonly record struct Border(BorderStyle Style, double WidthPoints = 0.5, string? Color = null)
 {
     public bool IsVisible => Style != BorderStyle.None;
+
+    /// <summary>Lo que ocupa: uno doble son dos trazos de ese grosor y un hueco igual entre ellos.</summary>
+    public double Thickness => Style == BorderStyle.DoubleLine ? 3 * WidthPoints : WidthPoints;
+
+    /// <summary>
+    /// Separación entre el borde de un párrafo y su texto, en puntos; <c>null</c> es la que pone Word al elegirlo: 1 arriba y abajo y
+    /// 4 a los lados.
+    /// </summary>
+    public double? Space { get; init; }
 }
 
 /// <summary>Bordes de una tabla o celda. Un lado <c>null</c> no está definido aquí y se hereda.</summary>

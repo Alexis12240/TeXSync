@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 using System.Xml;
@@ -72,7 +73,13 @@ internal static class Drawings
 
             var frame = new DrawingReader(package.Theme, package.Picture, (_, shape) => shape, styles: package.Styles)
                 .Picture(System.Xml.Linq.XElement.Parse(picture.OuterXml), new Length(cx), new Length(cy));
-            return new Image(resource, new Length(cx), new Length(cy), floating, frame.Crop) { Frame = frame.IsPlainPicture ? null : frame };
+            return new Image(resource, new Length(cx), new Length(cy), floating, frame.Crop)
+            {
+                Frame = frame.IsPlainPicture ? null : frame,
+                Room = drawing.Inline?.EffectExtent is { } effect
+                    ? new WrapMargins(new Length(effect.LeftEdge?.Value ?? 0), new Length(effect.TopEdge?.Value ?? 0), new Length(effect.RightEdge?.Value ?? 0), new Length(effect.BottomEdge?.Value ?? 0))
+                    : default,
+            };
         }
         catch (Exception exception) when (exception is XmlException or InvalidOperationException or FormatException or ArgumentException)
         {
@@ -186,14 +193,60 @@ internal static class Drawings
             ? new FloatingPlacement(Frame(h.RelativeFrom?.InnerText), offsetX, alignX, Frame(v.RelativeFrom?.InnerText), offsetY, alignY, mode)
             {
                 Order = anchor.RelativeHeight?.Value ?? 0,
+                Distance = Distance(anchor) is var distance && distance == Usual(mode) ? null : distance,
+                Side = (anchor.GetFirstChild<DW.WrapSquare>()?.WrapText ?? anchor.GetFirstChild<DW.WrapTight>()?.WrapText ?? anchor.GetFirstChild<DW.WrapThrough>()?.WrapText)?.InnerText switch
+                {
+                    "left" => WrapSide.Left,
+                    "right" => WrapSide.Right,
+                    "largest" => WrapSide.Largest,
+                    _ => WrapSide.Both,
+                },
+                Outline = Outline(anchor.GetFirstChild<DW.WrapTight>()?.WrapPolygon ?? anchor.GetFirstChild<DW.WrapThrough>()?.WrapPolygon),
             }
             : null;
+    }
+
+    /// <summary>La distancia al texto de lo que se inserta: 0,125 in a los lados por los que se escribe.</summary>
+    private static WrapMargins Usual(TextWrap wrap)
+    {
+        var side = new Length(wrap is TextWrap.InFrontOfText or TextWrap.BehindText or TextWrap.TopAndBottom ? 0 : 114300);
+        return new WrapMargins(side, Length.Zero, side, Length.Zero);
+    }
+
+    /// <summary>Distancia al texto (<c>distL</c>...) más lo que sobresalen los efectos (<c>wp:effectExtent</c>): Word aparta el texto las dos.</summary>
+    private static WrapMargins Distance(DW.Anchor anchor)
+    {
+        var effect = anchor.EffectExtent;
+        return new WrapMargins(
+            new Length((anchor.DistanceFromLeft?.Value ?? 0) + (effect?.LeftEdge?.Value ?? 0)), new Length((anchor.DistanceFromTop?.Value ?? 0) + (effect?.TopEdge?.Value ?? 0)),
+            new Length((anchor.DistanceFromRight?.Value ?? 0) + (effect?.RightEdge?.Value ?? 0)), new Length((anchor.DistanceFromBottom?.Value ?? 0) + (effect?.BottomEdge?.Value ?? 0)));
+    }
+
+    /// <summary>Contorno del ajuste estrecho (<c>wp:wrapPolygon</c>, en 21600 partes del dibujo); vacío si es un rectángulo.</summary>
+    private static ImmutableArray<(double X, double Y)> Outline(DW.WrapPolygon? polygon)
+    {
+        if (polygon is null)
+        {
+            return [];
+        }
+
+        ImmutableArray<(double X, double Y)> points = [.. polygon.ChildElements.Select(p => p switch
+        {
+            DW.StartPoint start => (start.X?.Value ?? 0, start.Y?.Value ?? 0),
+            DW.LineTo line => (line.X?.Value ?? 0, line.Y?.Value ?? 0),
+            _ => (0L, 0L),
+        }).Select(p => (p.Item1 / 21600d, p.Item2 / 21600d))];
+        return points.All(p => p.X is 0 or 1 && p.Y is 0 or 1) ? [] : points;
     }
 
     internal static AnchorFrame Frame(string? value) => value switch
     {
         "page" => AnchorFrame.Page,
-        "margin" or "leftMargin" or "rightMargin" or "topMargin" or "bottomMargin" or "insideMargin" or "outsideMargin" => AnchorFrame.Margin,
+        "margin" => AnchorFrame.Margin,
+        "leftMargin" or "insideMargin" => AnchorFrame.LeftMargin,
+        "rightMargin" or "outsideMargin" => AnchorFrame.RightMargin,
+        "topMargin" => AnchorFrame.TopMargin,
+        "bottomMargin" => AnchorFrame.BottomMargin,
         "column" => AnchorFrame.Column,
         "paragraph" => AnchorFrame.Paragraph,
         "line" => AnchorFrame.Line,
@@ -482,6 +535,8 @@ internal static class Drawings
             AnchorFrame.Page => "page",
             AnchorFrame.Margin => "margin",
             AnchorFrame.Character => "character",
+            AnchorFrame.LeftMargin => "leftMargin",
+            AnchorFrame.RightMargin => "rightMargin",
             _ => "column",
         };
         var verticalFrame = f.VerticalFrame switch
@@ -489,12 +544,15 @@ internal static class Drawings
             AnchorFrame.Page => "page",
             AnchorFrame.Margin => "margin",
             AnchorFrame.Line => "line",
+            AnchorFrame.TopMargin => "topMargin",
+            AnchorFrame.BottomMargin => "bottomMargin",
             _ => "paragraph",
         };
         var behind = f.Wrap == TextWrap.BehindText ? "1" : "0";
-        var side = f.Wrap is TextWrap.InFrontOfText or TextWrap.BehindText or TextWrap.TopAndBottom ? "0" : "114300";
+        var d = f.Distance ?? Usual(f.Wrap);
+        static string Emu(Length distance) => Math.Max(distance.Emu, 0).ToString(CultureInfo.InvariantCulture);
         var height = (f.Order > 0 ? f.Order : order).ToString(CultureInfo.InvariantCulture);
-        return $"<{p}anchor distT=\"0\" distB=\"0\" distL=\"{side}\" distR=\"{side}\" simplePos=\"0\" relativeHeight=\"{height}\" " +
+        return $"<{p}anchor distT=\"{Emu(d.Top)}\" distB=\"{Emu(d.Bottom)}\" distL=\"{Emu(d.Left)}\" distR=\"{Emu(d.Right)}\" simplePos=\"0\" relativeHeight=\"{height}\" " +
             $"behindDoc=\"{behind}\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\"{namespaces}><{p}simplePos x=\"0\" y=\"0\"/>" +
             Position("H", horizontalFrame, f.OffsetX, f.AlignX, horizontal: true) +
             Position("V", verticalFrame, f.OffsetY, f.AlignY, horizontal: false) +

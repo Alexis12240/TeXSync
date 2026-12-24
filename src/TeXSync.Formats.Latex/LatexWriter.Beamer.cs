@@ -154,7 +154,7 @@ internal sealed partial class LatexWriter
             return string.Empty;
         }
 
-        var start = _counters.TryGetValue((definition?.Sequence ?? list, depth), out var done) ? done + 1 : definition?.Level(depth)?.Start ?? 1;
+        var start = _counters.TryGetValue((SequenceOf(definition, list), depth), out var done) ? done + 1 : definition?.Level(depth)?.Start ?? 1;
         return start == 1 ? string.Empty : Invariant($"\\setcounter{{enum{((string[])["i", "ii", "iii", "iv"])[Math.Min(depth, 3)]}}}{{{start - 1}}}\n");
     }
 

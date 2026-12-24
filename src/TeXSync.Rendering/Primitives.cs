@@ -92,6 +92,7 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
         }
 
         Line.Draw(context, Origin);
+        LetterMetrics.DrawScaled(context, Line, Origin);
         foreach (var (run, properties, letters, at) in special)
         {
             if (properties.Look.Effects is { Bevel: not null })
@@ -532,6 +533,9 @@ internal sealed partial record ShapePrimitive(ImmutableArray<Primitive> Items, R
 /// </summary>
 internal sealed record CellPrimitive(Rect Box) : Primitive
 {
+    /// <summary>Lo que su fila añade a la altura que pide: los márgenes de sus celdas y su borde.</summary>
+    public double Air { get; init; }
+
     public override Rect Bounds => Box;
 
     public override Primitive Offset(Vector by) => this with { Box = Box.Translate(by) };
@@ -660,7 +664,7 @@ internal sealed record LabelPrimitive(Rect Box, TextLayout Layout) : Primitive
 /// <summary>Borde de tabla o celda.</summary>
 internal sealed record LinePrimitive(Point From, Point To, Border Border) : Primitive
 {
-    public override Rect Bounds => new Rect(From, To).Inflate(Units.FromPoints(Border.WidthPoints) / 2);
+    public override Rect Bounds => new Rect(From, To).Inflate(Units.FromPoints(Border.Thickness) / 2);
 
     public override Primitive Offset(Vector by) => this with { From = From + by, To = To + by };
 
@@ -677,15 +681,15 @@ internal sealed record LinePrimitive(Point From, Point To, Border Border) : Prim
         if (Border.Style == BorderStyle.DoubleLine)
         {
             // Dos trazos finos separados por un hueco del mismo grosor.
-            var thin = new Pen(brush, width / 3);
+            var thin = new Pen(brush, width);
             var horizontal = Math.Abs(To.Y - From.Y) < Math.Abs(To.X - From.X);
-            var shift = horizontal ? new Vector(0, width / 3) : new Vector(width / 3, 0);
+            var shift = horizontal ? new Vector(0, width) : new Vector(width, 0);
             context.DrawLine(thin, From - shift, To - shift);
             context.DrawLine(thin, From + shift, To + shift);
             return;
         }
 
-        context.DrawLine(new Pen(brush, Border.Style == BorderStyle.Thick ? width * 2 : width, dash), From, To);
+        context.DrawLine(new Pen(brush, width, dash), From, To);
     }
 }
 
@@ -716,6 +720,12 @@ internal sealed record ImagePrimitive(Lazy<Bitmap?>? Picture, Rect Box, Image So
         {
             Framed.Draw(context);
             return;
+        }
+
+        if (Source.Border is { IsVisible: true } border)
+        {
+            var width = Units.FromPoints(border.Thickness);
+            context.DrawRectangle(null, new Pen(Units.Brush(border.Color) ?? Brushes.Black, width), Box.Inflate(width / 2));
         }
 
         if (Bitmap is null)
@@ -780,6 +790,15 @@ internal class ScaledRunProperties(
 {
     /// <summary>Tamaño de la letra sin reducir: el que cuenta para el alto de la línea.</summary>
     public double FullSize { get; } = fullSize;
+
+    /// <summary>Espaciado, ancho y altura de sus letras.</summary>
+    public LetterMetrics Letters { get; init; } = LetterMetrics.None;
+
+    /// <summary>Lo que sube de la línea base sin contar el superíndice, que no hace más alta la línea.</summary>
+    public double Lift { get; init; }
+
+    /// <summary>Con qué se pintan las letras que cambian de ancho, que se dibujan aparte de su línea.</summary>
+    public IBrush? Ink { get; init; }
 }
 
 /// <summary>

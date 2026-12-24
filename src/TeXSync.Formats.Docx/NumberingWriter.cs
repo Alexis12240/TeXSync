@@ -84,14 +84,60 @@ internal static partial class NumberingWriter
         NumberFormat.Dashed => "numberInDash",
         NumberFormat.Symbols => "chicago",
         NumberFormat.None => "none",
+        NumberFormat.Ordinal => "ordinal",
+        NumberFormat.CardinalText => "cardinalText",
+        NumberFormat.OrdinalText => "ordinalText",
+        NumberFormat.Hexadecimal => "hex",
+        NumberFormat.Circled => "decimalEnclosedCircle",
+        NumberFormat.Parenthesized => "decimalEnclosedParen",
+        NumberFormat.FullStop => "decimalEnclosedFullstop",
+        NumberFormat.FullWidth => "decimalFullWidth",
+        NumberFormat.LowerCyrillic => "russianLower",
+        NumberFormat.UpperCyrillic => "russianUpper",
+        NumberFormat.Hebrew => "hebrew1",
+        NumberFormat.ArabicLetters => "arabicAlpha",
+        NumberFormat.Hindi => "hindiNumbers",
+        NumberFormat.Thai => "thaiNumbers",
+        NumberFormat.CjkDigits => "ideographDigital",
+        NumberFormat.CjkCounting => "chineseCounting",
+        NumberFormat.KoreanDigits => "koreanDigital",
+        NumberFormat.Ganada => "ganada",
+        NumberFormat.Aiueo => "aiueo",
+        NumberFormat.Iroha => "iroha",
+        NumberFormat.HeavenlyStems => "ideographTraditional",
+        NumberFormat.EarthlyBranches => "ideographZodiac",
         _ => "decimal",
+    };
+
+    /// <summary>La muestra con la que Word 2010 y posteriores escriben los formatos que no tienen nombre; <c>null</c> si lo tiene.</summary>
+    private static string? Sample(NumberFormat format) => format switch
+    {
+        NumberFormat.ThreeDigits => "001, 002, 003, ...",
+        NumberFormat.FourDigits => "0001, 0002, 0003, ...",
+        NumberFormat.FiveDigits => "00001, 00002, 00003, ...",
+        NumberFormat.LowerGreek => "α, β, γ, ...",
+        _ => null,
     };
 
     private static void Level(StringBuilder xml, string p, int index, ListLevel level)
     {
         var format = Format(level.Format);
         var alignment = level.Alignment switch { ParagraphAlignment.Center => "center", ParagraphAlignment.Right => "right", _ => "left" };
-        xml.Append(CultureInfo.InvariantCulture, $"<{p}lvl {p}ilvl=\"{index}\"><{p}start {p}val=\"{level.Start}\"/><{p}numFmt {p}val=\"{format}\"/>");
+        xml.Append(CultureInfo.InvariantCulture, $"<{p}lvl {p}ilvl=\"{index}\"><{p}start {p}val=\"{level.Start}\"/>");
+        var plain = $"<{p}numFmt {p}val=\"{format}\"/>";
+        xml.Append(Sample(level.Format) is { } sample
+            ? $"<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><mc:Choice Requires=\"w14\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\"><{p}numFmt {p}val=\"custom\" {p}format=\"{sample}\"/></mc:Choice><mc:Fallback>{plain}</mc:Fallback></mc:AlternateContent>"
+            : plain);
+        if (level.RestartAfter is { } after)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"<{p}lvlRestart {p}val=\"{after}\"/>");
+        }
+
+        if (level.Legal)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"<{p}isLgl/>");
+        }
+
         if (level.Suffix != ListSuffix.Tab)
         {
             xml.Append(CultureInfo.InvariantCulture, $"<{p}suff {p}val=\"{(level.Suffix == ListSuffix.Space ? "space" : "nothing")}\"/>");
@@ -114,10 +160,24 @@ internal static partial class NumberingWriter
             xml.Append(CultureInfo.InvariantCulture, $"/></{p}pPr>");
         }
 
+        var run = new StringBuilder();
         if (level.Font is { } font)
         {
             var name = Escape.Attribute(font);
-            xml.Append(CultureInfo.InvariantCulture, $"<{p}rPr><{p}rFonts {p}ascii=\"{name}\" {p}hAnsi=\"{name}\" {p}hint=\"default\"/></{p}rPr>");
+            run.Append(CultureInfo.InvariantCulture, $"<{p}rFonts {p}ascii=\"{name}\" {p}hAnsi=\"{name}\" {p}hint=\"default\"/>");
+        }
+
+        var look = level.Look;
+        run.Append(level.Bold ? $"<{p}b/>" : look.Off.HasFlag(RunToggles.Bold) ? $"<{p}b {p}val=\"0\"/>" : string.Empty)
+            .Append(look.Italic ? $"<{p}i/>" : look.Off.HasFlag(RunToggles.Italic) ? $"<{p}i {p}val=\"0\"/>" : string.Empty)
+            .Append(look.AllCaps ? $"<{p}caps/>" : string.Empty)
+            .Append(look.Hidden ? $"<{p}vanish/>" : string.Empty)
+            .Append(look.Color is { } color ? $"<{p}color {p}val=\"{Escape.Attribute(color)}\"/>" : string.Empty)
+            .Append(look.Size is { } size ? string.Create(CultureInfo.InvariantCulture, $"<{p}sz {p}val=\"{(int)Math.Round(size * 2)}\"/>") : string.Empty)
+            .Append(look.Underline ? $"<{p}u {p}val=\"single\"/>" : string.Empty);
+        if (run.Length > 0)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"<{p}rPr>{run}</{p}rPr>");
         }
 
         xml.Append(CultureInfo.InvariantCulture, $"</{p}lvl>");

@@ -25,6 +25,34 @@ public sealed partial class OfficeFontTests
         Assert.All(found, name => Assert.Equal(family, name));
     }
 
+    /// <summary>Office descarga cada variante aparte: de Montserrat puede tener solo la mediana, con otro nombre de familia dentro.</summary>
+    [Theory]
+    [InlineData("Montserrat")]
+    [InlineData("Oswald")]
+    public void A_family_with_a_single_variant_is_shown_with_it(string family)
+    {
+        if (!OfficeFonts.Families.Contains(family, StringComparer.OrdinalIgnoreCase))
+        {
+            Assert.Skip("Office no ha descargado esta letra en este equipo.");
+        }
+
+        Assert.StartsWith(family, new Typeface(OfficeFonts.Family(family, "Calibri")).GlyphTypeface.FamilyName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Windows agrupa Arial Black con Arial; Word la pide como familia.</summary>
+    [Theory]
+    [InlineData("Arial Black", "ariblk.ttf")]
+    [InlineData("Segoe UI Semibold", "seguisb.ttf")]
+    public void A_family_that_the_system_groups_with_another_is_found_by_its_name(string family, string file)
+    {
+        if (!File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), file)))
+        {
+            Assert.Skip("Este equipo no tiene la letra.");
+        }
+
+        Assert.Equal(family, new Typeface(OfficeFonts.Family(family, "Calibri")).GlyphTypeface.FamilyName);
+    }
+
     /// <summary>Una letra pedida sin cargarla se queda para siempre con la que la sustituyó: solo <see cref="OfficeFonts"/> las crea.</summary>
     [Fact]
     public void Fonts_are_only_created_where_they_are_loaded()

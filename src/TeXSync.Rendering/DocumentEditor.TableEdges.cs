@@ -54,7 +54,7 @@ internal sealed partial class DocumentEditor
             }
             else if (Math.Abs(point.Y - box.Bottom) <= EdgeTolerance && table.Rows[r].Cells[c].Merge == VerticalMerge.None)
             {
-                (found, depth) = (new TableEdge(tablePath, false, r, box.Height), cell.Path.Length);
+                (found, depth) = (new TableEdge(tablePath, false, r, box.Height - cell.Air), cell.Path.Length);
             }
         }
 

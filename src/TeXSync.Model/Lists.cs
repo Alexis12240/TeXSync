@@ -26,8 +26,54 @@ public enum NumberFormat
     /// <summary>*, †, ‡, §, **, ††...: los signos de las notas.</summary>
     Symbols,
 
-    /// <summary>El nivel no muestra nada.</summary>
+    /// <summary>El contador no se escribe; sí el resto del texto del nivel.</summary>
     None,
+
+    /// <summary>1.º, 2.º... según el idioma.</summary>
+    Ordinal,
+
+    /// <summary>Con palabras: Uno, Dos...</summary>
+    CardinalText,
+
+    /// <summary>Con palabras: Primero, Segundo...</summary>
+    OrdinalText,
+    Hexadecimal,
+
+    /// <summary>①, ②...</summary>
+    Circled,
+
+    /// <summary>⑴, ⑵...</summary>
+    Parenthesized,
+
+    /// <summary>⒈, ⒉...</summary>
+    FullStop,
+    FullWidth,
+
+    /// <summary>001, 002...</summary>
+    ThreeDigits,
+    FourDigits,
+    FiveDigits,
+
+    /// <summary>α, β, γ...</summary>
+    LowerGreek,
+    LowerCyrillic,
+    UpperCyrillic,
+    Hebrew,
+    ArabicLetters,
+    Hindi,
+    Thai,
+
+    /// <summary>一, 二... 一〇, cifra a cifra.</summary>
+    CjkDigits,
+
+    /// <summary>一, 二... 十, 十一.</summary>
+    CjkCounting,
+    KoreanDigits,
+    Ganada,
+    Aiueo,
+    Iroha,
+    HeavenlyStems,
+    EarthlyBranches,
 }
 
 /// <summary>Lo que separa el número del texto del párrafo.</summary>
@@ -56,8 +102,23 @@ public sealed record ListLevel(NumberFormat Format, string Text, int Start = 1)
     /// <summary>Tipo de letra del número o la viñeta; <c>null</c> usa la del párrafo.</summary>
     public string? Font { get; init; }
 
+    /// <summary>Letra de símbolos de la que viene la viñeta, que se dibuja con otra: su alto sigue contando en la línea.</summary>
+    public string? SymbolFont { get; init; }
+
     /// <summary>Número o viñeta en negrita.</summary>
     public bool Bold { get; init; }
+
+    /// <summary>Lo demás que su nivel cambia del aspecto del número (tamaño, color, cursiva...), que si no es el de la marca de párrafo.</summary>
+    public RunFormat Look { get; init; }
+
+    /// <summary>La cuenta vuelve a <see cref="Start"/> la primera vez que se usa la lista, aunque comparta la de otras (<c>w:startOverride</c>).</summary>
+    public bool Restarts { get; init; }
+
+    /// <summary>
+    /// Nivel (desde 1) que reinicia la cuenta de este, él o los de encima (<c>w:lvlRestart</c>); 0 no la reinicia nunca y
+    /// <c>null</c> lo hace cualquiera de los de encima.
+    /// </summary>
+    public int? RestartAfter { get; init; }
 
     /// <summary>Tamaño del número o la viñeta respecto al del texto.</summary>
     public double Scale { get; init; } = 1;
@@ -121,7 +182,7 @@ public readonly record struct ListItem(int List, int Level)
 
 /// <summary>
 /// Cuenta los elementos de lista en el orden del documento y da el número o viñeta de cada uno, como Word:
-/// un elemento reinicia los niveles inferiores al suyo.
+/// un elemento reinicia los niveles inferiores al suyo y da por empezados los superiores.
 /// </summary>
 public sealed class ListCounter(StyleSheet styles)
 {
@@ -154,12 +215,15 @@ public sealed class ListCounter(StyleSheet styles)
         var kind = (level.Format, level.Text, level.Start);
         var count = _slide[at] is var (current, last) && current == kind ? last + 1 : level.Start;
         _slide[at] = (kind, count);
-        var counts = new int[9];
+        var counts = new int?[9];
         counts[at] = count;
-        return (Label(styles.Lists[item!.Value.List], level, counts), level);
+        return (Label(styles.Lists[item!.Value.List], level, counts, () => styles.Resolve(paragraph).Language), level);
     }
 
-    private readonly Dictionary<int, int[]> _counters = [];
+    /// <summary>Último número de cada nivel de una cuenta; <c>null</c> si está por empezar.</summary>
+    private readonly Dictionary<int, int?[]> _counters = [];
+
+    private readonly HashSet<int> _begun = [];
 
     /// <summary>
     /// Número o viñeta del párrafo y su nivel, o <c>null</c> si no está en una lista. Hay que llamarlo con
@@ -180,32 +244,33 @@ public sealed class ListCounter(StyleSheet styles)
 
         if (!_counters.TryGetValue(list.Sequence, out var counts))
         {
-            counts = new int[9];
-            for (var i = 0; i < counts.Length; i++)
-            {
-                counts[i] = (list.Level(i)?.Start ?? 1) - 1;
-            }
-
-            _counters[list.Sequence] = counts;
+            _counters[list.Sequence] = counts = new int?[9];
         }
 
         var at = Math.Clamp(item.Level, 0, 8);
-        counts[at]++;
-        for (var i = at + 1; i < counts.Length; i++)
+        if (_begun.Add(item.List) && level.Restarts)
         {
-            counts[i] = (list.Level(i)?.Start ?? 1) - 1;
+            counts[at] = null;
         }
 
-        return (Label(list, level, counts), level);
+        counts[at] = counts[at] is { } last ? last + 1 : level.Start;
+        for (var i = 0; i < counts.Length; i++)
+        {
+            if (i < at)
+            {
+                counts[i] ??= list.Level(i)?.Start ?? 1;
+            }
+            else if (i > at && (list.Level(i)?.RestartAfter is not { } after || at < after))
+            {
+                counts[i] = null;
+            }
+        }
+
+        return (Label(list, level, counts, () => styles.Resolve(paragraph).Language), level);
     }
 
-    private static string Label(ListDefinition list, ListLevel level, int[] counts)
+    private static string Label(ListDefinition list, ListLevel level, int?[] counts, Func<string?> language)
     {
-        if (level.Format == NumberFormat.None)
-        {
-            return string.Empty;
-        }
-
         var text = new StringBuilder();
         for (var i = 0; i < level.Text.Length; i++)
         {
@@ -213,7 +278,7 @@ public sealed class ListCounter(StyleSheet styles)
             {
                 var n = level.Text[i + 1] - '1';
                 var format = list.Level(n)?.Format ?? NumberFormat.Arabic;
-                text.Append(Format(level.Legal && format is not NumberFormat.Bullet ? NumberFormat.Arabic : format, Math.Max(counts[n], 0)));
+                text.Append(Format(level.Legal && format is not NumberFormat.Bullet ? NumberFormat.Arabic : format, Math.Max(counts[n] ?? 0, 0), language));
                 i++;
             }
             else
@@ -226,9 +291,14 @@ public sealed class ListCounter(StyleSheet styles)
     }
 
     /// <summary>Un contador escrito en el formato dado.</summary>
-    public static string Format(NumberFormat format, int value) => format switch
+    public static string Format(NumberFormat format, int value) => Format(format, value, () => null);
+
+    private static string Format(NumberFormat format, int value, Func<string?> language) => format switch
     {
         NumberFormat.DecimalZero => value.ToString("00", CultureInfo.InvariantCulture),
+        NumberFormat.ThreeDigits => value.ToString("000", CultureInfo.InvariantCulture),
+        NumberFormat.FourDigits => value.ToString("0000", CultureInfo.InvariantCulture),
+        NumberFormat.FiveDigits => value.ToString("00000", CultureInfo.InvariantCulture),
         NumberFormat.LowerLetter => Letters(value).ToLowerInvariant(),
         NumberFormat.UpperLetter => Letters(value),
         NumberFormat.LowerRoman => Roman(value).ToLowerInvariant(),
@@ -236,7 +306,8 @@ public sealed class ListCounter(StyleSheet styles)
         NumberFormat.Dashed => string.Create(CultureInfo.InvariantCulture, $"- {value} -"),
         NumberFormat.Symbols => value <= 0 ? string.Empty : new string("*†‡§"[(value - 1) % 4], ((value - 1) / 4) + 1),
         NumberFormat.Bullet or NumberFormat.None => string.Empty,
-        _ => value.ToString(CultureInfo.InvariantCulture),
+        NumberFormat.Arabic => value.ToString(CultureInfo.InvariantCulture),
+        _ => NumberText.Write(format, value, format is NumberFormat.Ordinal or NumberFormat.CardinalText or NumberFormat.OrdinalText ? language() : null) ?? value.ToString(CultureInfo.InvariantCulture),
     };
 
     /// <summary>A..Z, luego AA..ZZ, AAA... como Word.</summary>

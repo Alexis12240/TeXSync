@@ -15,7 +15,7 @@ namespace TeXSync.Formats.Docx;
 /// del XML más un registro pequeño por nodo. Los fragmentos con estructura rica (propiedades de tabla y de
 /// celda, dibujos, <c>w:sectPr</c>) se interpretan sueltos con las clases tipadas del SDK de OpenXML.
 /// </summary>
-internal sealed class DocxReader
+internal sealed partial class DocxReader
 {
     /// <summary>Tablas anidadas a más profundidad se conservan sin editar (evita desbordar la pila).</summary>
     private const int MaxTableDepth = 24;
@@ -79,6 +79,7 @@ internal sealed class DocxReader
         using var zip = new ZipArchive(new MemoryStream(package, writable: false), ZipArchiveMode.Read);
         var index = PackageIndex.Read(zip);
         (index.Theme, index.Styles) = Shapes.ReadTheme(zip, index);
+        index.ThemeFonts = StyleReader.ThemeFonts(zip, index);
         var entry = zip.GetEntry(index.MainPart) ?? throw new InvalidDataException($"Falta la parte {index.MainPart}.");
         var bytes = PackageIndex.ReadBytes(zip, entry);
 
@@ -173,7 +174,7 @@ internal sealed class DocxReader
         }
 
         var index = PackageIndex.ForPart(zip, part);
-        (index.Theme, index.Styles) = (main.Theme, main.Styles);
+        (index.Theme, index.Styles, index.ThemeFonts) = (main.Theme, main.Styles, main.ThemeFonts);
         index.AddImages(package, zip, resources);
         var reader = new DocxReader(PackageIndex.ReadText(zip, entry), index, null);
         try
@@ -201,7 +202,7 @@ internal sealed class DocxReader
         }
 
         var index = PackageIndex.ForPart(zip, part);
-        (index.Theme, index.Styles) = (main.Theme, main.Styles);
+        (index.Theme, index.Styles, index.ThemeFonts) = (main.Theme, main.Styles, main.ThemeFonts);
         index.AddImages(package, zip, resources);
         var reader = new DocxReader(PackageIndex.ReadText(zip, entry), index, null);
         try
@@ -509,9 +510,11 @@ internal sealed class DocxReader
     {
         _reader.MoveToContent();
         var rootNamespaces = RootNamespaces();
+        string? pageColor = null;
 
         while (!(_reader.NodeType == XmlNodeType.Element && IsWord("body")))
         {
+            pageColor = _reader.NodeType == XmlNodeType.Element && IsWord("background") && WordAttribute("color") is { Length: 6 } color ? color.ToUpperInvariant() : pageColor;
             if (!_reader.Read())
             {
                 throw new InvalidDataException("El documento no tiene w:body.");
@@ -545,7 +548,7 @@ internal sealed class DocxReader
             _source.BlockKeys.Add(block.Origin!.Key);
         }
 
-        var document = new Document(blocks, _source);
+        var document = new Document(blocks, _source) { PageColor = pageColor };
         if (_reader.NodeType == XmlNodeType.Element && IsWord("sectPr"))
         {
             var section = ReadSection();
@@ -660,7 +663,12 @@ internal sealed class DocxReader
     {
         var kind = _reader.LocalName;
         var text = ConsumeElement();
-        return Register(new PreservedBlock(kind, text) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, Position()));
+        return Register(new PreservedBlock(kind, text)
+        {
+            Wrapper = wrapper,
+            IsMark = kind is "bookmarkStart" or "bookmarkEnd" or "proofErr" or "permStart" or "permEnd" or "commentRangeStart" or "commentRangeEnd"
+                or "moveFromRangeStart" or "moveFromRangeEnd" or "moveToRangeStart" or "moveToRangeEnd",
+        }, Fragment.Atomic(previousEnd, start, Position()));
     }
 
     private Paragraph ReadParagraph(int previousEnd, int start, Wrapper? wrapper)
@@ -966,6 +974,8 @@ internal sealed class DocxReader
         StringBuilder? instruction = null;
         (bool AtEnd, string Id, bool Custom)? note = null;
         string? commented = null;
+        FormCheckBox? checkBox = null;
+        Ruby? ruby = null;
 
         while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
         {
@@ -998,6 +1008,12 @@ internal sealed class DocxReader
                 (otherKinds ??= []).Add("instrText");
                 (instruction ??= new StringBuilder()).Append(_reader.IsEmptyElement ? ConsumeElement() : _reader.ReadElementContentAsString());
             }
+            else if (IsWord("ruby"))
+            {
+                (otherKinds ??= []).Add("ruby");
+                (ruby, var under, format) = ReadRuby();
+                text.Append(under);
+            }
             else
             {
                 if ((IsWord("footnoteReference") || IsWord("endnoteReference")) && WordAttribute("id") is { } noteId)
@@ -1016,7 +1032,15 @@ internal sealed class DocxReader
                 drawingScope = isDrawing ? Namespaces.Capture(_reader) : drawingScope;
                 shapeScope = isShape && shape is null ? Namespaces.Capture(_reader) : shapeScope;
                 (otherKinds ??= []).Add(_reader.LocalName);
-                text.Append(ConsumeElement());
+                if (fieldChar == "begin" && IsWord("fldChar"))
+                {
+                    checkBox = ReadCheckBox();
+                }
+                else
+                {
+                    text.Append(ConsumeElement());
+                }
+
                 drawing = isDrawing ? childStart..Position() : drawing;
                 shape = isShape && shape is null ? childStart..Position() : shape;
                 vml = isVml ? childStart..Position() : vml;
@@ -1062,14 +1086,15 @@ internal sealed class DocxReader
         if (text.Length == 0 && otherKinds.Count(k => k == "drawing") == 1 && drawing is { } range
             && Drawings.Read(_source.Slice(range), drawingScope!, _package) is { } image)
         {
-            return Register(image with { Wrapper = wrapper }, fragment with { Inner = range, Snapshot = image, Scope = drawingScope });
+            var border = fragment is { Properties: { } look, Scope: { } around } && new W.RunProperties(around.Inject(_source.Slice(look))).GetFirstChild<W.Border>() is { } line ? Measures.Border(line) : (Border?)null;
+            return Register(image with { Wrapper = wrapper, Format = format, Border = border }, fragment with { Inner = range, Snapshot = image, Scope = drawingScope });
         }
 
         // Un gráfico o un SmartArt se dibuja con lo que guardan sus partes y se escribe como estaba; se puede mover y cambiar de tamaño.
         if (text.Length == 0 && otherKinds is ["drawing"] && drawing is { } wholeRange
             && Drawings.ReadWhole(_source.Slice(wholeRange), drawingScope!, _package) is { } whole)
         {
-            return Register(new PreservedInline("r:drawing", string.Empty) { Wrapper = wrapper, Shape = whole }, fragment with { Inner = wholeRange, Snapshot = whole, Scope = drawingScope });
+            return Register(new PreservedInline("r:drawing", string.Empty) { Wrapper = wrapper, Format = format, Shape = whole }, fragment with { Inner = wholeRange, Snapshot = whole, Scope = drawingScope });
         }
 
         var drawn = shape is { } shapeRange && otherKinds.Count == 1
@@ -1079,7 +1104,7 @@ internal sealed class DocxReader
             : drawing is { } alternate ? Drawings.ReadAlternate(_source.Slice(alternate), drawingScope!, _package) : null;
         var preserved = Register(
             // El texto de una forma es una historia aparte (sus párrafos), no texto del párrafo que la ancla.
-            new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), drawn is null ? text.ToString() : string.Empty) { Wrapper = wrapper, Shape = drawn, View = view, MarginTab = otherKinds.Count == 1 && text.ToString() == "\t" ? marginTab : null },
+            new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), drawn is null ? text.ToString() : string.Empty) { Wrapper = wrapper, Format = format, Shape = drawn, View = view, MarginTab = otherKinds.Count == 1 && text.ToString() == "\t" ? marginTab : null, CheckBox = checkBox, Ruby = otherKinds.Count == 1 ? ruby : null },
             drawn is null ? fragment : fragment with { Inner = shape, Snapshot = drawn, Scope = shapeScope });
         if (fieldChar is not null || instruction is not null)
         {
@@ -1165,6 +1190,8 @@ internal sealed class DocxReader
         var look = default(TableOptions);
         var fitsText = false;
         Length? spacing = null;
+        FloatingPlacement? floating = null;
+        var mirrored = false;
         var columns = ImmutableArray<Length>.Empty;
         var rows = ImmutableArray.CreateBuilder<TableRow>();
         var text = new StringBuilder();
@@ -1189,6 +1216,8 @@ internal sealed class DocxReader
                 borders = Measures.Borders(tblPr.TableBorders);
                 margins = StyleReader.Margins(tblPr.TableCellMarginDefault);
                 look = StyleReader.Look(tblPr.TableLook);
+                floating = StyleReader.Floating(tblPr.TablePositionProperties);
+                mirrored = tblPr.BiDiVisual is { } visual && (visual.Val is null || IsOn(visual.Val.InnerText));
                 spacing = tblPr.TableCellSpacing is { } apart && apart.Type?.InnerText is null or "dxa" ? Measures.Twips(tblPr.TableCellSpacing?.Width?.InnerText) : null;
                 fitsText = tblPr.TableWidth?.Type?.InnerText is null or "auto" && tblPr.TableLayout?.Type?.InnerText != "fixed";
                 if (tblPr.TableIndentation is { } indentation && indentation.Type?.InnerText is null or "dxa")
@@ -1232,7 +1261,7 @@ internal sealed class DocxReader
             return Register(new PreservedBlock("tbl", text.ToString().TrimEnd('\n')) { Wrapper = wrapper }, Fragment.Atomic(previousEnd, start, end));
         }
 
-        var table = new Table(styleId, columns, borders, rows.ToImmutable()) { Wrapper = wrapper, Indent = indent, Alignment = tableAlignment, Margins = margins, Look = look, FitsText = fitsText, CellSpacing = spacing };
+        var table = new Table(styleId, columns, borders, rows.ToImmutable()) { Wrapper = wrapper, Indent = indent, Alignment = tableAlignment, Margins = margins, Look = look, FitsText = fitsText, CellSpacing = spacing, Floating = floating, RightToLeft = mirrored };
         return Register(table, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
@@ -1303,6 +1332,8 @@ internal sealed class DocxReader
         var cells = ImmutableArray.CreateBuilder<TableCell>();
         var minHeight = Length.Zero;
         var (repeat, whole, exact) = (false, false, false);
+        var margins = default(CellMargins);
+        var rowBorders = default(BorderSet);
         Range? properties = null;
         Namespaces? propertiesScope = null;
 
@@ -1330,8 +1361,12 @@ internal sealed class DocxReader
             }
             else if (IsWord("tblPrEx") && cells.Count == 0)
             {
+                // Excepciones de la fila a los bordes y al aire de las celdas de su tabla.
+                var scope = Namespaces.Capture(_reader);
                 ConsumeElement();
                 headerEnd = previous = Position();
+                var exceptions = new W.TablePropertyExceptions(scope.Inject(_source.Slice(childStart..Position())));
+                (margins, rowBorders) = (StyleReader.Margins(exceptions.TableCellMarginDefault), Measures.Borders(exceptions.TableBorders));
             }
             else
             {
@@ -1344,7 +1379,7 @@ internal sealed class DocxReader
         var closeStart = previous;
         _reader.Read();
         var end = Position();
-        return Register(new TableRow(cells.ToImmutable()) { Wrapper = wrapper, MinHeight = minHeight, RepeatHeader = repeat, FixedHeight = exact, KeepTogether = whole }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
+        return Register(new TableRow(margins == default ? cells.ToImmutable() : [.. cells.Select(c => c with { Margins = c.Margins.Or(margins) })]) { Wrapper = wrapper, MinHeight = minHeight, RepeatHeader = repeat, FixedHeight = exact, KeepTogether = whole, Borders = rowBorders }, new Fragment(previousEnd..end, start..openEnd, openEnd..headerEnd, closeStart..end)
         {
             Properties = properties,
             Scope = propertiesScope,
@@ -1607,7 +1642,21 @@ internal sealed class DocxReader
             "right" or "outside" => PositionAlignment.End,
             _ => PositionAlignment.None,
         };
-        return new ParagraphFrame(Measures.Twips(WordAttribute("w")), Anchor(WordAttribute("hAnchor"), FrameAnchor.Page), side, Of("x"), Anchor(WordAttribute("vAnchor"), FrameAnchor.Page), Of("y"));
+        return new ParagraphFrame(Measures.Twips(WordAttribute("w")), Anchor(WordAttribute("hAnchor"), FrameAnchor.Page), side, Of("x"), Anchor(WordAttribute("vAnchor"), FrameAnchor.Page), Of("y"))
+        {
+            VerticalAlignment = WordAttribute("yAlign") switch
+            {
+                "top" or "inside" => PositionAlignment.Start,
+                "center" => PositionAlignment.Center,
+                "bottom" or "outside" => PositionAlignment.End,
+                _ => PositionAlignment.None,
+            },
+            Height = WordAttribute("hRule") == "auto" ? null : Measures.Twips(WordAttribute("h")),
+            ExactHeight = WordAttribute("hRule") == "exact",
+            HorizontalSpace = Of("hSpace"),
+            VerticalSpace = Of("vSpace"),
+            Beside = WordAttribute("wrap") is not ("notBeside" or "none"),
+        };
     }
 
     private (string? Style, ParagraphAlignment? Alignment, ParagraphFormat Format, ListItem? List, Section? Section, Wrapper? Mark, ParagraphRevision? Change) ReadParagraphProperties()
@@ -1770,6 +1819,10 @@ internal sealed class DocxReader
                 {
                     format = format with { SuppressLineNumbers = IsOn(WordAttribute("val")) };
                 }
+                else if (IsWord("bidi"))
+                {
+                    format = format with { RightToLeft = IsOn(WordAttribute("val")) };
+                }
                 else if (IsWord("suppressAutoHyphens"))
                 {
                     format = format with { SuppressHyphenation = IsOn(WordAttribute("val")) };
@@ -1809,6 +1862,7 @@ internal sealed class DocxReader
 
         string? highlight = null, shading = null;
         List<XElement>? effects = null;
+        var (complex, script) = (false, default(ComplexScript));
 
         while (_reader.Read() && !(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
         {
@@ -1852,10 +1906,24 @@ internal sealed class DocxReader
                     format = format with { AllCaps = IsOn(value), Off = IsOn(value) ? format.Off & ~RunToggles.AllCaps : format.Off | RunToggles.AllCaps };
                     break;
                 case "rFonts":
-                    // Un tipo de letra del tema (asciiTheme...) manda sobre el explícito: entonces no hay uno directo.
-                    var themed = _reader.GetAttribute("asciiTheme", WordNames.Main) is not null;
+                    // Un tipo de letra del tema (asciiTheme...) manda sobre el explícito.
+                    var themed = _reader.GetAttribute("asciiTheme", WordNames.Main) ?? _reader.GetAttribute("hAnsiTheme", WordNames.Main);
                     var font = _reader.GetAttribute("ascii", WordNames.Main) ?? _reader.GetAttribute("hAnsi", WordNames.Main);
-                    format = format with { Font = themed ? null : font };
+                    format = format with { Font = themed is null ? font : themed.StartsWith("major", StringComparison.Ordinal) ? _package.ThemeFonts.Major : _package.ThemeFonts.Minor };
+                    script = script with { Font = _reader.GetAttribute("cstheme", WordNames.Main) is not null ? null : _reader.GetAttribute("cs", WordNames.Main) };
+                    break;
+                case "rtl":
+                case "cs":
+                    complex |= IsOn(value);
+                    break;
+                case "bCs":
+                    script = script with { Bold = IsOn(value) };
+                    break;
+                case "iCs":
+                    script = script with { Italic = IsOn(value) };
+                    break;
+                case "szCs":
+                    script = script with { Size = Measures.HalfPoints(value) };
                     break;
                 case "sz" when Measures.Integer(value) is { } halfPoints and > 0:
                     format = format with { Size = halfPoints / 2d };
@@ -1883,6 +1951,18 @@ internal sealed class DocxReader
                             _ => ScriptPosition.Normal,
                         },
                     };
+                    break;
+                case "spacing":
+                    format = format with { LetterSpacing = Measures.Twips(value)?.Points };
+                    break;
+                case "w":
+                    format = format with { LetterScale = Measures.LetterScale(value) };
+                    break;
+                case "position":
+                    format = format with { Raise = Measures.HalfPoints(value) };
+                    break;
+                case "kern":
+                    format = format with { KernFrom = Measures.HalfPoints(value) };
                     break;
                 case "highlight":
                     highlight = Highlights.ToRgb(value);
@@ -1922,7 +2002,7 @@ internal sealed class DocxReader
         }
 
         // El resaltado se ve por encima del sombreado; sin él, el sombreado del texto hace de resaltado.
-        return format with { Highlight = highlight ?? shading };
+        return (complex ? script.Apply(format) : format) with { Highlight = highlight ?? shading };
     }
 
     private static bool IsOn(string? value) => value is null or "1" or "true" or "on";

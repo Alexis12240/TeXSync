@@ -210,6 +210,30 @@ public sealed class SlideTextTests
     }
 
     [Fact]
+    public void Letter_spacing_is_read_drawn_and_saved()
+    {
+        var document = Box(P("abcd", run: "spc=\"300\"") + P("abcd"));
+        TextRun Run(Document of, int paragraph) => of.ObjectsOf(0).Single().Shape.Blocks.Cast<Paragraph>().ElementAt(paragraph).Inlines.OfType<TextRun>().Single();
+        Assert.Equal((3, null), (Run(document, 0).Format.LetterSpacing, Run(document, 1).Format.LetterSpacing));
+
+        var widths = PageLayout.Paginate(document)[0].Items.OfType<ShapePrimitive>().SelectMany(s => s.Items).OfType<TextPrimitive>().Select(t => t.Line.WidthIncludingTrailingWhitespace * 0.75).ToArray();
+        Assert.Equal(12, widths[0] - widths[1], 0.1);
+
+        var edited = document with
+        {
+            Blocks = [.. document.Blocks.Select(b => b is not Paragraph anchor ? b : anchor with
+            {
+                Inlines = [.. anchor.Inlines.Select(i => i is PreservedInline { Shape: { } shape } own
+                    ? own with { Shape = shape.RestyleText(f => f with { LetterSpacing = f.LetterSpacing is null ? -1.5 : null }) } : i)],
+            })],
+        };
+        using var saved = new MemoryStream();
+        PptxFile.Save(edited, saved);
+        var again = PptxFile.Load(new MemoryStream(saved.ToArray()));
+        Assert.Equal((null, -1.5), (Run(again, 0).Format.LetterSpacing, Run(again, 1).Format.LetterSpacing));
+    }
+
+    [Fact]
     public void Table_bands_mix_their_tint_as_light_and_their_transparency_with_the_background()
     {
         const string Table = "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"91\" name=\"Tabla\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"2540000\" cy=\"762000\"/></p:xfrm><a:graphic>"

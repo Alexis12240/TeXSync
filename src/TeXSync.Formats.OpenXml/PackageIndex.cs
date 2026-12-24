@@ -37,6 +37,9 @@ internal sealed class PackageIndex
     /// <summary>Estilos de formato de ese tema: los rellenos, líneas y efectos a los que apunta el estilo de una forma.</summary>
     public DrawingStyles Styles { get; set; } = new(null);
 
+    /// <summary>Letra de los títulos y la del cuerpo según el tema del documento.</summary>
+    public (string? Major, string? Minor) ThemeFonts { get; set; }
+
     public static PackageIndex Read(ZipArchive zip)
     {
         var index = new PackageIndex(FindMainPart(zip));

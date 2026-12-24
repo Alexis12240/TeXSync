@@ -15,7 +15,7 @@ internal static partial class StyleReader
 {
     private const int MaxInheritance = 32;
 
-    /// <summary>Con qué se ve cada fuente que falta: la que dice la tabla de fuentes del documento o, si no lo dice, la de su familia.</summary>
+    /// <summary>Con qué se ve cada fuente que falta: la que dice la tabla de fuentes del documento o, si no lo dice, Calibri, sea de la familia que sea, como Word.</summary>
     public static ImmutableDictionary<string, string> FontSubstitutes(ZipArchive zip, PackageIndex index)
     {
         if (index.PartOfType("/fontTable") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
@@ -29,8 +29,8 @@ internal static partial class StyleReader
             foreach (var font in new W.Fonts(WithoutDeclaration(PackageIndex.ReadText(zip, entry))).Elements<W.Font>())
             {
                 var other = font.AltName?.Val?.Value?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault()
-                    ?? font.FontFamily?.Val?.InnerText switch { "roman" => "Times New Roman", "swiss" => "Arial", "modern" => "Courier New", _ => null };
-                if (font.Name?.Value is { Length: > 0 } name && other is not null && !other.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    ?? "Calibri";
+                if (font.Name?.Value is { Length: > 0 } name && !other.Equals(name, StringComparison.OrdinalIgnoreCase))
                 {
                     fonts[name] = other;
                 }
@@ -71,7 +71,7 @@ internal static partial class StyleReader
             }
         }
 
-        var theme = ThemeFonts(zip, index);
+        var theme = index.ThemeFonts;
         var defaults = Apply(Props.Empty,
             styles.DocDefaults?.ParagraphPropertiesDefault?.ParagraphPropertiesBaseStyle,
             styles.DocDefaults?.RunPropertiesDefault?.RunPropertiesBaseStyle,
@@ -104,7 +104,7 @@ internal static partial class StyleReader
                     Priority = style.UIPriority?.Val?.Value ?? 99,
                     BasedOn = style.BasedOn?.Val?.Value,
                     Own = Own(style),
-                    Text = Look(Chain(style, byId), theme) is { } look && (look.Underline is not null || look.Strike == true || look.SmallCaps == true || look.AllCaps == true || look.Hidden == true) ? look : null,
+                    Text = Look(Chain(style, byId), theme) is { } look && (look.Underline is not null || look.Strike == true || look.SmallCaps == true || look.AllCaps == true || look.Hidden == true || (look.LetterSpacing ?? look.LetterScale ?? look.Raise) is not null) ? look : null,
                 };
                 paragraphs[id] = resolved;
                 if (style.Default?.Value == true && type is "paragraph")
@@ -252,6 +252,7 @@ internal static partial class StyleReader
                 BreakBefore = Toggle(paragraph.GetFirstChild<W.PageBreakBefore>()) ?? props.BreakBefore,
                 NoNumbers = Toggle(paragraph.GetFirstChild<W.SuppressLineNumbers>()) ?? props.NoNumbers,
                 NoHyphens = Toggle(paragraph.GetFirstChild<W.SuppressAutoHyphens>()) ?? props.NoHyphens,
+                RightToLeft = Toggle(paragraph.GetFirstChild<W.BiDi>()) ?? props.RightToLeft,
             };
 
             if (paragraph.GetFirstChild<W.ParagraphBorders>() is { } pBdr)
@@ -346,6 +347,10 @@ internal static partial class StyleReader
                     "baseline" => ScriptPosition.Normal,
                     _ => look.Script,
                 },
+                LetterSpacing = Measures.Twips(run.GetFirstChild<W.Spacing>()?.Val?.InnerText)?.Points ?? look.LetterSpacing,
+                LetterScale = Measures.LetterScale(run.GetFirstChild<W.CharacterScale>()?.Val?.InnerText) ?? look.LetterScale,
+                Raise = Measures.HalfPoints(run.GetFirstChild<W.Position>()?.Val?.InnerText) ?? look.Raise,
+                KernFrom = Measures.HalfPoints(run.GetFirstChild<W.Kern>()?.Val?.InnerText) ?? look.KernFrom,
             };
         }
 
@@ -353,7 +358,7 @@ internal static partial class StyleReader
     }
 
     /// <summary>Fuentes latinas mayor y menor del tema del documento (<c>a:majorFont</c>, <c>a:minorFont</c>).</summary>
-    private static (string? Major, string? Minor) ThemeFonts(ZipArchive zip, PackageIndex index)
+    public static (string? Major, string? Minor) ThemeFonts(ZipArchive zip, PackageIndex index)
     {
         if (index.PartOfType("/theme") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
         {
@@ -505,6 +510,7 @@ internal static partial class StyleReader
         bool NoNumbers = false,
         bool NoHyphens = false,
         string? Language = null,
+        bool RightToLeft = false,
         int? Unlisted = null,
         BorderSet Borders = default,
         string? Shading = null,
@@ -539,6 +545,7 @@ internal static partial class StyleReader
                 PageBreakBefore = BreakBefore,
                 SuppressLineNumbers = NoNumbers,
                 SuppressHyphenation = NoHyphens,
+                RightToLeft = RightToLeft,
                 Language = Language,
                 Borders = Borders,
                 Shading = Shading is ParagraphFormat.NoShading ? null : Shading,

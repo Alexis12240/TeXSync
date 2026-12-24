@@ -44,6 +44,12 @@ internal static class Measures
     public static string ToTwips(Length length) =>
         ((long)Math.Round(length.Emu / (double)EmuPerTwip)).ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>Medio puntos (<c>w:kern</c>, <c>w:position</c>) en puntos; también admite una medida con unidad.</summary>
+    public static double? HalfPoints(string? value) => Integer(value) is { } half ? half / 2d : Twips(value)?.Points;
+
+    /// <summary>Ancho de las letras de <c>w:w</c>, un porcentaje; <c>null</c> si no es válido.</summary>
+    public static double? LetterScale(string? value) => Integer(value?.TrimEnd('%')) is >= 1 and <= 600 and var percent ? percent / 100d : null;
+
     public static long? Integer(string? value) =>
         long.TryParse(value?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : null;
 
@@ -63,6 +69,12 @@ internal static class Measures
         foreach (var side in borders.Elements<W.BorderType>())
         {
             var border = Border(side);
+            if (borders is W.ParagraphBorders)
+            {
+                var space = Integer(side.Space?.InnerText) ?? 0;
+                border = border with { Space = space == (side.LocalName is "left" or "right" or "start" or "end" ? 4 : 1) ? null : space };
+            }
+
             set = side.LocalName switch
             {
                 "top" => set with { Top = border },
@@ -78,7 +90,7 @@ internal static class Measures
         return set;
     }
 
-    private static Border Border(W.BorderType side)
+    internal static Border Border(W.BorderType side)
     {
         var style = side.Val?.InnerText switch
         {

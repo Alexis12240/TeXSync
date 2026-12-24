@@ -54,6 +54,9 @@ public sealed record Document(ImmutableArray<Block> Blocks, object? Source = nul
     /// <summary>Maquetas para las diapositivas nuevas; vacío si no es una presentación con objetos en posición fija.</summary>
     public ImmutableArray<SlideLayout> SlideLayouts { get; init; } = [];
 
+    /// <summary>Color de fondo de todas las páginas, RRGGBB; <c>null</c> = blanco. Solo lectura por ahora.</summary>
+    public string? PageColor { get; init; }
+
     /// <summary>Recursos binarios (imágenes) a los que apuntan los nodos por identificador.</summary>
     public ResourceSet Resources { get; init; } = ResourceSet.Empty;
 
@@ -201,6 +204,9 @@ public sealed record PreservedBlock(string Kind, string Text) : Block
 {
     public override string PlainText => Text;
 
+    /// <summary>Solo señala un sitio (un marcador entre dos bloques): no se ve ni ocupa.</summary>
+    public bool IsMark { get; init; }
+
     protected override ulong ContentFingerprint => new Fnv64().Add("pb").Add(Kind).Add(Text).Value;
 }
 
@@ -302,6 +308,24 @@ public readonly record struct RunFormat(
     /// <summary>Atributos que quita aunque los dé su estilo.</summary>
     public RunToggles Off { get; init; }
 
+    /// <summary>
+    /// Espacio en puntos que se añade detrás de cada letra (<c>w:spacing</c>); negativo las junta; <c>null</c> = el del
+    /// estilo.
+    /// </summary>
+    public double? LetterSpacing { get; init; }
+
+    /// <summary>Ancho de las letras respecto al suyo (<c>w:w</c>; 1 = sin cambiar); <c>null</c> = el del estilo.</summary>
+    public double? LetterScale { get; init; }
+
+    /// <summary>Puntos que el texto sube de la línea base, o baja si es negativo (<c>w:position</c>); <c>null</c> = los del estilo.</summary>
+    public double? Raise { get; init; }
+
+    /// <summary>
+    /// Tamaño en puntos desde el que se ajusta el espacio entre pares de letras (<c>w:kern</c>); 0 no lo ajusta; <c>null</c> = el
+    /// del estilo.
+    /// </summary>
+    public double? KernFrom { get; init; }
+
     /// <summary>Huella del formato. Los atributos sin valor no cuentan, para que no cambie la de lo ya existente.</summary>
     internal Fnv64 AddTo(Fnv64 hash)
     {
@@ -374,6 +398,11 @@ public readonly record struct RunFormat(
         if (Off != RunToggles.None)
         {
             hash = hash.Add("off").Add((ulong)Off);
+        }
+
+        foreach (var (name, value) in new[] { ("ls", LetterSpacing), ("lw", LetterScale), ("up", Raise), ("kf", KernFrom) })
+        {
+            hash = value is { } own ? hash.Add(name).Add(BitConverter.DoubleToUInt64Bits(own)) : hash;
         }
 
         return Script == ScriptPosition.Normal ? hash : hash.Add("v").Add((ulong)Script);
@@ -494,6 +523,12 @@ public sealed record PreservedInline(string Kind, string Text) : Inline
     /// parte de la huella.
     /// </summary>
     public TabAlignment? MarginTab { get; init; }
+
+    /// <summary>Si es una casilla de formulario, cómo está. No forma parte de la huella.</summary>
+    public FormCheckBox? CheckBox { get; init; }
+
+    /// <summary>Guía de pronunciación encima de <see cref="Text"/>. No forma parte de la huella.</summary>
+    public Ruby? Ruby { get; init; }
 
     /// <summary>Formato con el que se ve su texto. No forma parte de la huella.</summary>
     public RunFormat Format { get; init; }

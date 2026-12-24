@@ -255,8 +255,7 @@ internal sealed partial class PageLayout
                 baseline = style.LineSpacing > 1 ? Math.Max(height * SlideAscent, over) : Math.Max(ascent - (natural - height), height * SlideAscent);
             }
 
-            // Los espacios del final de una línea a la derecha quedan fuera de su caja.
-            var move = new Vector(alignment == ParagraphAlignment.Right ? line.WidthIncludingTrailingWhitespace - line.Width : 0, baseline - line.Baseline);
+            var move = new Vector(0, baseline - line.Baseline);
             return new Chunk(height, move != default ? [.. items.Select(i => i.Offset(move))] : items.ToImmutable(), [])
             {
                 Foot = baseline + descent - height,

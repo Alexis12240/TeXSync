@@ -53,6 +53,12 @@ public sealed record ParagraphFormat(
     public bool? SuppressHyphenation { get; init; }
 
     /// <summary>
+    /// De derecha a izquierda (<c>w:bidi</c>): la sangría izquierda y las tabulaciones se miden desde la derecha y las alineaciones a
+    /// la izquierda y a la derecha se cambian una por otra. Solo lectura por ahora: no forma parte de la huella.
+    /// </summary>
+    public bool? RightToLeft { get; init; }
+
+    /// <summary>
     /// Bordes propios del párrafo, que se suman a los del estilo lado por lado; un lado con <see cref="BorderStyle.None"/>
     /// quita el del estilo. <c>null</c> deja los del estilo.
     /// </summary>
@@ -104,6 +110,7 @@ public sealed record ParagraphFormat(
             PageBreakBefore = PageBreakBefore ?? style.PageBreakBefore,
             SuppressLineNumbers = SuppressLineNumbers ?? style.SuppressLineNumbers,
             SuppressHyphenation = SuppressHyphenation ?? style.SuppressHyphenation,
+            RightToLeft = RightToLeft ?? style.RightToLeft,
             LeftIndent = LeftIndent ?? style.LeftIndent,
             RightIndent = RightIndent ?? style.RightIndent,
             FirstLineIndent = FirstLineIndent ?? style.FirstLineIndent,
