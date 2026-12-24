@@ -70,7 +70,7 @@ internal sealed partial class PageLayout
             if (original.IsDivided)
             {
                 var properties = PropertiesAt(end - 1);
-                dash = new TextLayout("-", properties.Typeface, properties.FontRenderingEmSize, properties.ForegroundBrush ?? _foreground);
+                dash = new TextLayout("-", properties.Typeface, properties.FontRenderingEmSize, InkOf(properties));
             }
 
             var room = width - (dash?.WidthIncludingTrailingWhitespace ?? 0);
@@ -106,6 +106,9 @@ internal sealed partial class PageLayout
             var x = line.Start + line.Width;
             return (line, end - offset, dash is null ? null : new LabelPrimitive(new Rect(left + x, line.Baseline - dash.Baseline, dash.WidthIncludingTrailingWhitespace, dash.Height), dash), original.Room);
         }
+
+        /// <summary>Con qué se pinta lo que se añade a un renglón, como un guion: el texto de otro ancho deja su propio pincel transparente.</summary>
+        private IBrush InkOf(TextRunProperties properties) => (properties as ScaledRunProperties)?.Ink ?? properties.ForegroundBrush ?? _foreground;
 
         /// <summary>El texto en un solo renglón, sin límite de ancho; <c>null</c> si lleva una tabulación, cuyo hueco depende de él.</summary>
         private TextLine? Loose(string text, int offset) =>

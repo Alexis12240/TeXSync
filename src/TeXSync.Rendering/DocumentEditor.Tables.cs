@@ -73,11 +73,11 @@ internal sealed partial class DocumentEditor
 
     public void InsertRows(bool below) => ChangeTable((d, range) => d.InsertRows(range, below));
 
-    public void InsertColumns(bool right) => ChangeTable((d, range) => d.InsertColumns(range, right));
+    public void InsertColumns(bool right) => ChangeTable((d, range) => Settled(d, range.Table).InsertColumns(range, right));
 
     public void DeleteRows() => ChangeTable((d, range) => d.DeleteRows(range));
 
-    public void DeleteColumns() => ChangeTable((d, range) => d.DeleteColumns(range));
+    public void DeleteColumns() => ChangeTable((d, range) => Settled(d, range.Table).DeleteColumns(range));
 
     public void DeleteTable() => ChangeTable((d, range) => d.DeleteTable(range.Table));
 
@@ -104,7 +104,7 @@ internal sealed partial class DocumentEditor
     public void SetCellBorders(BorderPreset preset) => ChangeCells(range => Document.SetCellBorders(range, preset));
 
     /// <summary>Reparte por igual el ancho de las columnas (las seleccionadas, o todas).</summary>
-    public void DistributeColumns() => ChangeCells(range => Document.DistributeColumns(range));
+    public void DistributeColumns() => ChangeCells(range => Settled(Document, range.Table).DistributeColumns(range));
 
     /// <summary>Selecciona la tabla entera.</summary>
     public void SelectTable()

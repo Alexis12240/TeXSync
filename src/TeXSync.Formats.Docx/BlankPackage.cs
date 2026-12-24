@@ -97,7 +97,7 @@ internal static class BlankPackage
         {
             if (look?.Paragraphs.GetValueOrDefault(id) is { } own)
             {
-                (pPr, rPr) = (ParagraphLook(own), RunLook(own, body));
+                (pPr, rPr) = (ParagraphLook(own), RunLook(own, body, normal));
             }
             else if (look is not null && basedOn == "Normal")
             {
@@ -139,7 +139,7 @@ internal static class BlankPackage
             .Append(CultureInfo.InvariantCulture, $"<w:sz w:val=\"{size}\"/><w:szCs w:val=\"{size}\"/><w:lang w:val=\"{lang}\" w:eastAsia=\"en-US\" w:bidi=\"ar-SA\"/>")
             .Append("</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>").Append(normal is null ? "<w:spacing w:after=\"160\" w:line=\"259\" w:lineRule=\"auto\"/>" : Spacing(normal)).Append("</w:pPr></w:pPrDefault></w:docDefaults>")
             .Append("<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/>")
-            .Append(normal is null ? string.Empty : $"<w:pPr>{ParagraphLook(normal)}</w:pPr>{(normal.KernFrom is { } kern ? $"<w:rPr><w:kern w:val=\"{HalfPoints(Math.Max(kern, 0.5))}\"/></w:rPr>" : string.Empty)}").Append("</w:style>")
+            .Append(normal is null ? string.Empty : $"<w:pPr>{ParagraphLook(normal)}</w:pPr>{(Letters(normal, null) is { Length: > 0 } letters ? $"<w:rPr>{letters}</w:rPr>" : string.Empty)}").Append("</w:style>")
             .Append(Heading(1, "240", "2F5496", 32))
             .Append(Heading(2, "40", "2F5496", 26))
             .Append(Heading(3, "40", "1F3763", 24))
@@ -231,16 +231,30 @@ internal static class BlankPackage
             .ToString();
     }
 
-    private static string RunLook(ParagraphStyle style, string body)
+    private static string RunLook(ParagraphStyle style, string body, ParagraphStyle? normal)
     {
         var font = Escape.Attribute(style.FontFamily ?? body);
         var size = HalfPoints(style.FontSize);
         return $"<w:rFonts w:ascii=\"{font}\" w:hAnsi=\"{font}\" w:eastAsia=\"{font}\" w:cs=\"{font}\"/>" +
             (style.Bold ? "<w:b/><w:bCs/>" : string.Empty) + (style.Italic ? "<w:i/><w:iCs/>" : string.Empty) +
             (style.Color is { } color ? $"<w:color w:val=\"{color.TrimStart('#')}\"/>" : string.Empty) +
-            (style.KernFrom is { } kern ? $"<w:kern w:val=\"{HalfPoints(Math.Max(kern, 0.5))}\"/>" : string.Empty) +
+            Letters(style, normal) +
             $"<w:sz w:val=\"{size}\"/><w:szCs w:val=\"{size}\"/>";
     }
+
+    /// <summary>El ancho y el ajuste de las letras de un estilo que hereda de <paramref name="normal"/>.</summary>
+    private static string Letters(ParagraphStyle style, ParagraphStyle? normal)
+    {
+        var width = WidthAtHalfPoint(style.FontSize);
+        return (width != (normal is null ? 100 : WidthAtHalfPoint(normal.FontSize)) || width != 100 ? $"<w:w w:val=\"{width}\"/>" : string.Empty) +
+            (style.KernFrom is { } kern ? $"<w:kern w:val=\"{HalfPoints(Math.Max(kern, 0.5))}\"/>" : string.Empty);
+    }
+
+    /// <summary>
+    /// Ancho, en tanto por ciento, con el que las letras ocupan lo mismo aunque Word redondee su tamaño al medio punto: las de
+    /// LaTeX miden 10,91 y a 11 ya no cabrían en sus renglones.
+    /// </summary>
+    internal static int WidthAtHalfPoint(double points) => (int)Math.Round(points * 200 / Math.Max(Math.Round(points * 2), 1));
 
     private static string HalfPoints(double points) => Math.Round(points * 2).ToString(CultureInfo.InvariantCulture);
 

@@ -246,8 +246,8 @@ public sealed class RenderingTests
 
         var borders = page.Items.OfType<LinePrimitive>().ToList();
         Assert.Contains(borders, b => b.Border is { Style: BorderStyle.DoubleLine, Color: "C00000" });
-        // Rejilla de 2 400 twips (160 DIP) por columna en la tabla combinada; en modo de compatibilidad, su texto se alinea con el margen y el borde queda fuera.
-        Assert.Contains(borders, b => Math.Abs(b.From.X - (96 - 7.68 + 160)) < 0.01 && b.To.X == b.From.X);
+        // Ningún estilo da aire a las celdas: el borde de medio punto queda dentro del margen, como en Word.
+        Assert.Contains(borders, b => Math.Abs(b.From.X - (96 + (1 / 3d))) < 0.01 && b.To.X == b.From.X);
     }
 
     [Fact]

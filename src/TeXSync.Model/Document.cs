@@ -516,8 +516,8 @@ public sealed record PreservedInline(string Kind, string Text) : Inline
     public Shape? Shape { get; init; }
 
     /// <summary>
-    /// Dibujo en línea con el que se ve si no se puede ni mover (la imagen de un objeto incrustado, una línea horizontal, de ancho
-    /// cero porque ocupa el del texto). No forma parte de la huella.
+    /// Dibujo con el que se ve, en línea o flotante, si no se puede ni mover (la imagen de un objeto incrustado, lo dibujado en VML,
+    /// una línea horizontal, de ancho cero porque ocupa el del texto). No forma parte de la huella.
     /// </summary>
     public Shape? View { get; init; }
 

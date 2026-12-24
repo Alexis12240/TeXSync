@@ -49,7 +49,7 @@ internal sealed partial class DocumentEditor
             if (Math.Abs(point.X - box.Right) <= EdgeTolerance)
             {
                 var column = Editing.StartColumnOf(table.Rows[r], c) + Math.Max(table.Rows[r].Cells[c].GridSpan, 1) - 1;
-                var width = column < table.Grid.Length && table.Grid[column].Emu > 0 ? Units.Dip(table.Grid[column]) : box.Width;
+                var width = table.Preferred is null && column < table.Grid.Length && table.Grid[column].Emu > 0 ? Units.Dip(table.Grid[column]) : box.Width;
                 (found, depth) = (new TableEdge(tablePath, true, column, width), cell.Path.Length);
             }
             else if (Math.Abs(point.Y - box.Bottom) <= EdgeTolerance && table.Rows[r].Cells[c].Merge == VerticalMerge.None)
@@ -70,8 +70,43 @@ internal sealed partial class DocumentEditor
         }
 
         _drag = null;
-        _edgeDrag = (Snapshot(), edge, point);
+        var start = Snapshot();
+        _edgeDrag = (edge.Column ? start with { Document = Settled(start.Document, edge.Table) } : start, edge, point);
         return true;
+    }
+
+    /// <summary>
+    /// El documento con las columnas de la tabla tal como se ven. Si sus anchos salen de su contenido, la rejilla dice otra cosa, y
+    /// al cambiar una columna saltarían todas.
+    /// </summary>
+    private Document Settled(Document document, BlockPath path)
+    {
+        if (document.BlockAt(path) is not Table { Preferred: not null } table)
+        {
+            return document;
+        }
+
+        var widths = new double[Math.Max(table.Rows.Max(r => r.Cells.Sum(c => Math.Max(c.GridSpan, 1))), 1)];
+        var cells = Enumerable.Range(0, Pages.Length).SelectMany(p => ItemsOf(p)).OfType<CellPrimitive>()
+            .Where(c => c.Path.Length >= 2 && new BlockPath([.. c.Path.Take(c.Path.Length - 2)]) == path && c.Path[^2] < table.Rows.Length && c.Path[^1] < table.Rows[c.Path[^2]].Cells.Length)
+            .Select(c => (Start: Editing.StartColumnOf(table.Rows[c.Path[^2]], c.Path[^1]), Span: Math.Max(table.Rows[c.Path[^2]].Cells[c.Path[^1]].GridSpan, 1), c.Box.Width));
+        foreach (var (start, span, width) in cells.OrderBy(c => c.Span))
+        {
+            var inside = widths.AsSpan(start, span);
+            var free = inside.Count(0);
+            var rest = width;
+            foreach (var known in inside)
+            {
+                rest -= known;
+            }
+
+            foreach (ref var column in inside)
+            {
+                column = column == 0 ? Math.Max(rest, 0) / free : column;
+            }
+        }
+
+        return widths.Contains(0) ? document : document.ReplaceAt(path, table with { Grid = [.. widths.Select(w => Length.FromInches(w / Units.DipPerInch))] });
     }
 
     /// <summary>Mueve el borde: la columna cambia de ancho (y la de al lado, al revés) o la fila de alto mínimo.</summary>

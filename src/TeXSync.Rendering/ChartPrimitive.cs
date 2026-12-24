@@ -37,6 +37,11 @@ internal sealed record PicturePrimitive(ImmutableArray<Primitive> Items, Rect Bo
 {
     public override Rect Bounds => Box;
 
+    /// <summary>Colocación si flota sobre la página.</summary>
+    public FloatingPlacement? Placement { get; init; }
+
+    public override FloatingPlacement? Floating => Placement;
+
     public override Primitive Offset(Vector by) => this with { Box = Box.Translate(by), Items = [.. Items.Select(i => i.Offset(by))] };
 
     public override void Draw(DrawingContext context)
