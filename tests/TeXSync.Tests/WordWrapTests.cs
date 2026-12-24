@@ -132,6 +132,18 @@ public sealed class WordWrapTests
         Assert.True(text[3].Right > 440);
     }
 
+    /// <summary>El número de página que Word pone en un marco del encabezado, pegado al margen derecho.</summary>
+    [Fact]
+    public void A_frame_in_a_header_is_aligned_to_its_side()
+    {
+        var document = OfficeLayoutTests.Load(OfficeLayoutTests.P("marco", "<w:framePr w:wrap=\"around\" w:vAnchor=\"text\" w:hAnchor=\"margin\" w:xAlign=\"right\" w:y=\"1\"/>"));
+        document = document with { Blocks = [new Paragraph(null, [])], Headers = document.Headers with { Header = new HeaderFooter(document.Blocks) } };
+        var page = PageLayout.Paginate(document)[0];
+
+        var frame = Assert.Single(page.Header.Items.OfType<TextPrimitive>());
+        Assert.Equal(page.Content.Right, frame.Origin.X + frame.Line.Width, 1.0);
+    }
+
     [Fact]
     public void A_frame_that_text_does_not_follow_takes_its_own_lines()
     {

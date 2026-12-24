@@ -376,6 +376,7 @@ internal sealed partial class PageLayout
         {
             Image image => new Size(Units.Dip(image.Width), Units.Dip(image.Height)),
             PreservedInline { Shape: { } shape } => new Size(Units.Dip(shape.Width), Units.Dip(shape.Height)),
+            PreservedInline { View: { } view } => new Size(Units.Dip(view.Width), Units.Dip(view.Height)),
             _ => default,
         };
         var f = floating.Placement;

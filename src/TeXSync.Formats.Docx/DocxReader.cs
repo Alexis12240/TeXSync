@@ -1113,9 +1113,9 @@ internal sealed partial class DocxReader
 
         var drawn = shape is { } shapeRange && otherKinds.Count == 1
             ? ExtendedChartDrawings.Read(shapeScope!.Inject(_source.Slice(shapeRange)), _package) ?? ReadShape(shapeRange, shapeScope!) : null;
-        var view = drawn is not null || otherKinds.Count != 1 || text.Length > 0 ? null
-            : vml is { } vmlRange ? VmlReader.Read(vmlScope!.Inject(_source.Slice(vmlRange)), _package)
-            : drawing is { } alternate ? Drawings.ReadAlternate(_source.Slice(alternate), drawingScope!, _package) : null;
+        var view = drawn is not null || otherKinds.Count != 1 ? null
+            : vml is { } vmlRange ? VmlReader.Read(vmlScope!.Inject(_source.Slice(vmlRange)), _package, content => ReadBox(content).Blocks)
+            : drawing is { } alternate && text.Length == 0 ? Drawings.ReadAlternate(_source.Slice(alternate), drawingScope!, _package) : null;
         var preserved = Register(
             // El texto de una forma es una historia aparte (sus párrafos), no texto del párrafo que la ancla.
             new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), drawn is null ? text.ToString() : string.Empty) { Wrapper = wrapper, Format = otherKinds is ["sym"] && text.Length == 1 && symbolFont is not null ? format with { Font = symbolFont } : format, Shape = drawn, View = view, MarginTab = otherKinds.Count == 1 && text.ToString() == "\t" ? marginTab : null, CheckBox = checkBox, Ruby = otherKinds.Count == 1 ? ruby : null },
@@ -2030,15 +2030,18 @@ internal sealed partial class DocxReader
     /// con este mismo lector. Devuelve <c>null</c> si es otra cosa.
     /// </summary>
     private Shape? ReadShape(Range range, Namespaces scope) =>
-        Shapes.Read(scope.Inject(_source.Slice(range)), _package.Theme, content =>
+        Shapes.Read(scope.Inject(_source.Slice(range)), _package.Theme, ReadBox, _package.Picture, _package.Styles);
+
+    /// <summary>Los párrafos de un cuadro de texto (<c>w:txbxContent</c>) y la instantánea con la que se reescriben.</summary>
+    private (ImmutableArray<Block> Blocks, DocxSource? Story) ReadBox(string content)
+    {
+        var nested = new DocxReader(content, _package, null);
+        using (nested._reader)
         {
-            var nested = new DocxReader(content, _package, null);
-            using (nested._reader)
-            {
-                var blocks = nested.ReadStoryBlocks(_source.Package);
-                return (blocks, nested._source);
-            }
-        }, _package.Picture, _package.Styles);
+            var blocks = nested.ReadStoryBlocks(_source.Package);
+            return (blocks, nested._source);
+        }
+    }
 
     /// <summary>
     /// Consume el elemento actual completo y devuelve su texto visible. De un <c>mc:AlternateContent</c> solo

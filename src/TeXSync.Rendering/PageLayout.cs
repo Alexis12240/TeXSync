@@ -1283,7 +1283,7 @@ internal sealed partial class PageLayout
         double Used(IEnumerable<Chunk> chunks) => chunks.SelectMany(c => c.Items).OfType<TextPrimitive>().Select(t => t.Line.WidthIncludingTrailingWhitespace).DefaultIfEmpty(0).Max();
         var width = frame.Width is { } own ? Units.Dip(own) : Math.Min(Used(LayoutBlock(paragraph with { Alignment = ParagraphAlignment.Left }, content.Width)) + 0.5, content.Width);
         var (from, room) = frame.Horizontal == FrameAnchor.Page ? (page.X, page.Width) : (content.X, content.Width);
-        var x = frame.Alignment == PositionAlignment.None ? from + Units.Dip(frame.X) : Align(frame.Alignment, from, width, room);
+        var x = frame.Alignment == PositionAlignment.None ? from + Units.Dip(frame.X) : Align(frame.Alignment, from, room, width);
         var top = Units.Dip(frame.Y) + (frame.Vertical switch { FrameAnchor.Page => page.Y, FrameAnchor.Margin => content.Y, _ => y });
         var items = ImmutableArray.CreateBuilder<Primitive>();
         foreach (var chunk in LayoutBlock(paragraph, Math.Max(width, 1)))
@@ -1330,6 +1330,7 @@ internal sealed partial class PageLayout
     {
         Image image => image.Floating,
         PreservedInline { Shape: { } shape } => shape.Floating,
+        PreservedInline { View: { } view } => view.Floating,
         _ => null,
     };
 
@@ -1514,6 +1515,14 @@ internal sealed partial class PageLayout
                     break;
                 case PreservedInline { Ruby: { } ruby } preserved:
                     text.AppendRuby(ruby with { Format = _document.Styles.Shown(ruby.Format, style) }, preserved.Text, _document.Styles.Shown(preserved.Format, style));
+                    break;
+                case PreservedInline { View.Floating: not null } preserved:
+                    text.AppendFloating(new Floating(preserved, i, []));
+                    if (preserved.Text.Length > 0)
+                    {
+                        text.AppendObject(preserved.Text.Length, default, frame => new PicturePrimitive([], frame)); // Su texto se ve dentro del dibujo.
+                    }
+
                     break;
                 case PreservedInline { View: { } view } preserved:
                     var place = i;
@@ -1872,6 +1881,11 @@ internal sealed partial class PageLayout
         {
             ShapePrimitive drawn = Draw(drawing, box, floating.Inline) with { Placement = f, Inline = floating.Inline, Frame = frame, Path = floating.Path };
             return drawn;
+        }
+
+        if (floating.Source is PreservedInline { View: { } view })
+        {
+            return new PicturePrimitive([Draw(view, box, floating.Inline)], box) { Placement = f };
         }
 
         var source = (Image)floating.Source;
