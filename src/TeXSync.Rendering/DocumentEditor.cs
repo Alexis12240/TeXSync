@@ -317,7 +317,14 @@ internal sealed partial class DocumentEditor
         // En un encabezado o pie no hay saltos de página ni de sección, como en Word.
         if (_story is null && _note is null && !HasSlides)
         {
-            Edit(null, (document, at) => document.Kind == DocumentKind.Presentation ? document.InsertSlide(at) : document.InsertText(at, "\f"));
+            Edit(null, (document, at) => document.Kind == DocumentKind.Presentation ? document.InsertSlide(at) : Break(document, at));
+        }
+
+        // Al final de un párrafo se sigue escribiendo en otro: la marca del que acaba en el salto se queda en la página de antes, como en Word.
+        static (Document, TextPosition) Break(Document document, TextPosition at)
+        {
+            var (broken, caret) = document.InsertText(at, "\f");
+            return caret.Offset == broken.ParagraphAt(caret.Paragraph).PlainText.Length ? broken.SplitParagraph(caret) : (broken, caret);
         }
     }
 

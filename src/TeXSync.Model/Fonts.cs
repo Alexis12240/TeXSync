@@ -14,9 +14,9 @@ public static class Fonts
     /// <summary>Fuentes con el mismo ancho en cada letra, la de Office primero.</summary>
     private static readonly string[][] Groups =
     [
-        ["Times New Roman", "Liberation Serif", "Tinos", "TeX Gyre Termes", "Nimbus Roman"],
-        ["Arial", "Liberation Sans", "Arimo", "Helvetica", "TeX Gyre Heros", "Nimbus Sans"],
-        ["Courier New", "Liberation Mono", "Cousine", "TeX Gyre Cursor", "Nimbus Mono PS"],
+        ["Times New Roman", "Liberation Serif", "Tinos", "TeX Gyre Termes", "Nimbus Roman", "Times", "Tms Rmn"],
+        ["Arial", "Liberation Sans", "Arimo", "Helvetica", "TeX Gyre Heros", "Nimbus Sans", "Helv"],
+        ["Courier New", "Liberation Mono", "Cousine", "TeX Gyre Cursor", "Nimbus Mono PS", "Courier"],
         ["Calibri", "Carlito"],
         ["Cambria", "Caladea"],
         ["Georgia", "Gelasio"],

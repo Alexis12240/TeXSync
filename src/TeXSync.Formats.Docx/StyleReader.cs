@@ -15,7 +15,7 @@ internal static partial class StyleReader
 {
     private const int MaxInheritance = 32;
 
-    /// <summary>Con qué se ve cada fuente que falta: la que dice la tabla de fuentes del documento o, si no lo dice, la de su familia.</summary>
+    /// <summary>Con qué se ve cada fuente que falta: la que dice la tabla de fuentes del documento o, si no lo dice, Calibri, sea de la familia que sea, como Word.</summary>
     public static ImmutableDictionary<string, string> FontSubstitutes(ZipArchive zip, PackageIndex index)
     {
         if (index.PartOfType("/fontTable") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
@@ -29,8 +29,8 @@ internal static partial class StyleReader
             foreach (var font in new W.Fonts(WithoutDeclaration(PackageIndex.ReadText(zip, entry))).Elements<W.Font>())
             {
                 var other = font.AltName?.Val?.Value?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault()
-                    ?? font.FontFamily?.Val?.InnerText switch { "roman" => "Times New Roman", "swiss" => "Arial", "modern" => "Courier New", _ => null };
-                if (font.Name?.Value is { Length: > 0 } name && other is not null && !other.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    ?? "Calibri";
+                if (font.Name?.Value is { Length: > 0 } name && !other.Equals(name, StringComparison.OrdinalIgnoreCase))
                 {
                     fonts[name] = other;
                 }
