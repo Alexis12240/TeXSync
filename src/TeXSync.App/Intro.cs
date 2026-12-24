@@ -3,6 +3,9 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform;
+using Avalonia.Threading;
+using SkiaSharp;
 
 namespace TeXSync.App;
 
@@ -20,110 +23,182 @@ internal enum IntroLength
 /// </summary>
 internal sealed class Intro : Panel
 {
-    private const string Command = @"\TeX Sync";
+    /// <summary>Lo que tarda el nombre en irse, ya con la curva subiendo.</summary>
+    private const double Farewell = 220;
 
-    private readonly StackPanel _command = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Wordmark _name = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Letters _letters = new();
+    private readonly TextBlock _hint = new() { Text = "Clic para saltar", FontSize = 14, Foreground = new SolidColorBrush(Color.FromRgb(0xDB, 0xE6, 0xFF)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 26) };
     private bool _short;
-    private double _time;
-    private bool _runs;
 
     public Intro()
     {
         Background = Brushes.Transparent; // Para que el clic valga en toda la pantalla.
         IsVisible = false;
         AutomationProperties.SetName(this, "TeXSync se está abriendo. Haz clic o pulsa una tecla para saltar la animación.");
-        foreach (var letter in Command)
-        {
-            _command.Children.Add(new TextBlock { Text = letter == ' ' ? "\u00a0" : letter.ToString(), Foreground = new SolidColorBrush(Color.FromRgb(0xB9, 0xCE, 0xFF)) });
-        }
-
-        Children.AddRange([_command, _name, new TextBlock { Text = "Clic para saltar", FontSize = 14, Foreground = new SolidColorBrush(Color.FromRgb(0xDB, 0xE6, 0xFF)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 26) }]);
-        _command[!TextBlock.FontFamilyProperty] = Resources("Code");
-        _name[!TextBlock.FontFamilyProperty] = Resources("Serif");
-        _name.SetValue(TextBlock.FontWeightProperty, FontWeight.Medium);
-        _name.SetValue(TextBlock.ForegroundProperty, Brushes.White);
-        SizeChanged += (_, e) =>
-        {
-            _command.SetValue(TextBlock.FontSizeProperty, Math.Clamp(e.NewSize.Width * 0.034, 20, 38));
-            _name.Size = Math.Clamp(e.NewSize.Width * 0.08, 44, 92);
-        };
+        Children.AddRange([_letters, _hint]);
         PointerPressed += (_, e) =>
         {
             e.Handled = true;
             Finish();
         };
-
-        static Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension Resources(string key) => new(key);
     }
 
     /// <summary>La curva puede empezar a subir: terminó o se saltó.</summary>
     public event Action? Finished;
 
+    /// <summary>Si sigue delante de la pantalla de inicio.</summary>
+    public bool Plays { get; private set; }
+
     /// <summary>Deja puesto el primer instante, para que la ventana salga ya con él.</summary>
     public void Prepare(bool brief)
     {
         _short = brief;
-        IsVisible = true;
-        Show(0);
+        IsVisible = Plays = true;
     }
 
     public void Start()
     {
-        _runs = IsVisible;
+        if (!Plays)
+        {
+            return;
+        }
+
+        _letters.Play(_short);
+        var time = 0d;
         Motion.Frames(this, elapsed =>
         {
-            if (!_runs)
-            {
-                return false;
-            }
-
-            Show(_time + elapsed);
-            if (_time >= (_short ? 700 : 1150))
+            time += elapsed;
+            if (time >= (_short ? 750 : 1150))
             {
                 Finish();
             }
 
-            return _runs;
+            return Plays;
         });
     }
 
     public void Finish()
     {
-        if (IsVisible)
+        if (!Plays)
         {
-            _runs = IsVisible = false;
-            Finished?.Invoke();
+            return;
+        }
+
+        Plays = _hint.IsVisible = IsHitTestVisible = false;
+        _letters.Leave();
+        DispatcherTimer.RunOnce(() => IsVisible = false, TimeSpan.FromMilliseconds(Farewell + 60));
+        Finished?.Invoke();
+    }
+
+    /// <summary>Las letras, que se dibujan aparte para no perder cuadros mientras la app termina de cargar.</summary>
+    private sealed class Letters : LiveVisual
+    {
+        internal void Play(bool brief) => Send(brief);
+
+        internal void Leave() => Send(Painter.Bye);
+
+        protected override LivePainter CreatePainter() => new Painter();
+
+        protected override void Describe()
+        {
         }
     }
 
-    /// <summary>Pone cada cosa como va a los <paramref name="time"/> milisegundos.</summary>
-    private void Show(double time)
+    private sealed class Painter : LivePainter
     {
-        _time = time;
-        for (var i = 0; i < _command.Children.Count; i++)
+        internal static readonly object Bye = new();
+
+        private const string Command = @"\TeX Sync";
+
+        private static readonly Lazy<(SKTypeface Code, SKTypeface Serif)> Faces = new(() => (Face("OpenMono-Regular.ttf"), Face("STIXTwoText-Medium.ttf")));
+
+        private bool _runs;
+        private bool _short;
+        private double _time;
+        private double? _leaving;
+
+        protected override double? Pace => _runs && _leaving is null or < Farewell ? 0 : null;
+
+        protected override void Take(object message)
         {
-            _command.Children[i].Opacity = time >= (i * 35) + 30 ? 1 : 0;
+            if (message is bool brief)
+            {
+                (_runs, _short, _time) = (true, brief, 0);
+            }
+            else if (message == Bye)
+            {
+                _leaving = 0;
+            }
         }
 
-        // La orden se va hacia quien mira mientras el nombre llega desde el fondo.
-        var leaves = _short ? 1 : Step(time, 612, 850);
-        Place(_command, 1 - leaves, 1 + (0.35 * leaves), 7 * leaves);
-        var full = _short ? 800 : 1250d;
-        var comes = Step(time, 0.48 * full, 0.72 * full);
-        Place(_name, comes * (1 - Step(time, 0.86 * full, full)), 0.78 + (0.22 * comes), 9 * (1 - comes));
-    }
+        protected override void Advance(double elapsed)
+        {
+            _time += elapsed;
+            _leaving += elapsed;
+        }
 
-    private static void Place(Control control, double opacity, double scale, double blur)
-    {
-        control.Opacity = opacity;
-        control.RenderTransform = new ScaleTransform(scale, scale);
-        control.Effect = blur > 0.1 && opacity > 0 ? new ImmutableBlurEffect(blur) : null;
-    }
+        protected override void Draw(SKCanvas canvas, double width, double height)
+        {
+            if (!_runs)
+            {
+                return;
+            }
 
-    private static double Step(double time, double from, double to)
-    {
-        var t = Math.Clamp((time - from) / (to - from), 0, 1);
-        return t * t * (3 - (2 * t));
+            var bye = Step(_leaving ?? 0, 0, Farewell);
+
+            // La orden se va hacia quien mira mientras el nombre llega desde el fondo.
+            var leaves = _short ? 1 : Step(_time, 612, 850);
+            if (leaves < 1)
+            {
+                using var font = new SKFont(Faces.Value.Code, (float)Math.Clamp(width * 0.034, 20, 38)) { Edging = SKFontEdging.Antialias, Subpixel = true };
+                using var paint = Ink(new SKColor(0xB9, 0xCE, 0xFF), (1 - leaves) * (1 - bye), 7 * leaves);
+                var written = Command[..Math.Clamp((int)((_time - 30) / 35) + 1, 0, Command.Length)];
+                Place(canvas, width, height, 1 + (0.35 * leaves), 0);
+                canvas.DrawText(written, -font.MeasureText(Command) / 2, font.Size * 0.35f, font, paint);
+                canvas.Restore();
+            }
+
+            var full = _short ? 800 : 1250d;
+            var comes = Step(_time, 0.48 * full, 0.72 * full);
+            if (comes > 0)
+            {
+                using var font = new SKFont(Faces.Value.Serif, (float)Math.Clamp(width * 0.08, 44, 92)) { Edging = SKFontEdging.Antialias, Subpixel = true };
+                using var paint = Ink(SKColors.White, comes * (1 - bye), 9 * (1 - comes));
+                float t = font.MeasureText("T") - (Wordmark.Before * font.Size), e = font.MeasureText("E") - (Wordmark.After * font.Size);
+                var (left, baseline) = (-(t + e + font.MeasureText("XSync")) / 2, font.Size * 0.33f);
+                Place(canvas, width, height, 0.78 + (0.22 * comes), -34 * bye);
+                canvas.DrawText("T", left, baseline, font, paint);
+                canvas.DrawText("E", left + t, baseline + (Wordmark.Drop * font.Size), font, paint);
+                canvas.DrawText("XSync", left + t + e, baseline, font, paint);
+                canvas.Restore();
+            }
+        }
+
+        private static void Place(SKCanvas canvas, double width, double height, double scale, double rise)
+        {
+            canvas.Save();
+            canvas.Translate((float)(width / 2), (float)((height / 2) + rise));
+            canvas.Scale((float)scale);
+        }
+
+        private static SKPaint Ink(SKColor color, double opacity, double blur) => new()
+        {
+            IsAntialias = true,
+            Color = color.WithAlpha((byte)(255 * opacity)),
+            MaskFilter = blur > 0.1 ? SKMaskFilter.CreateBlur(SKBlurStyle.Normal, (float)blur) : null,
+        };
+
+        private static SKTypeface Face(string file)
+        {
+            using var stream = AssetLoader.Open(new Uri($"avares://TeXSync.App/Assets/Fonts/{file}"));
+            using var data = SKData.Create(stream);
+            return SKTypeface.FromData(data);
+        }
+
+        private static double Step(double time, double from, double to)
+        {
+            var t = Math.Clamp((time - from) / (to - from), 0, 1);
+            return t * t * (3 - (2 * t));
+        }
     }
 }

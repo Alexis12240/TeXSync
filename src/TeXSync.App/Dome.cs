@@ -1,22 +1,19 @@
-using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
+using SkiaSharp;
 
 namespace TeXSync.App;
 
 /// <summary>
 /// La curva azul de la pantalla de inicio: la parte de abajo de una elipse enorme, algo ondulada, con el degradado del icono
-/// y dos luces dentro, que se deshace en el fondo. Se calcula a un quinto de su tamaño y se estira: así sale suave y cuesta
-/// poco. Se mece despacio si así se configura, y sube al abrir la app y al entrar a un documento.
+/// y dos luces dentro, que se deshace en el fondo. Se mece si así se configura, y sube al abrir la app y al entrar a un
+/// documento.
 /// </summary>
-internal sealed class Dome : Control
+internal sealed class Dome : LiveVisual
 {
     /// <summary>Dónde está la elipse: su centro, su alto, y su ancho como parte de la ventana.</summary>
     internal readonly record struct Pose(double CenterY, double Radius, double Spread)
@@ -34,57 +31,35 @@ internal sealed class Dome : Control
             new(from.CenterY + ((to.CenterY - from.CenterY) * t), from.Radius + ((to.Radius - from.Radius) * t), from.Spread + ((to.Spread - from.Spread) * t));
     }
 
-    private static readonly SplineEasing Rise = new(0.45, 0.02, 0.12, 1);
-
-    /// <summary>Hasta dónde se ondula el borde.</summary>
-    private const double Wave = 0.062;
-
-    /// <summary>Píxeles de pantalla por cada uno calculado.</summary>
-    private const double Coarse = 5.5;
-
-    private WriteableBitmap? _picture;
-    private bool _dark;
-
-    private readonly DispatcherTimer _clock = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(66) };
-    private AppAccent? _accent;
-    private double _phase;
-    private (double Phase, Pose Pose, double Wave) _painted;
     private Pose _pose = Pose.Home;
-    private double _wave = Wave;
     private int _move;
 
     public Dome()
     {
         ClipToBounds = true;
-        IsHitTestVisible = false;
-        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
-        _clock.Tick += (_, _) =>
-        {
-            if (IsEffectivelyVisible)
-            {
-                _phase += 0.012;
-                InvalidateVisual();
-            }
-        };
+        ActualThemeVariantChanged += (_, _) => Recolor();
     }
 
-    /// <summary>La curva se mece despacio. Si Windows tiene las animaciones apagadas se queda quieta.</summary>
+    /// <summary>La curva se mece. Si Windows tiene las animaciones apagadas se queda quieta.</summary>
     public bool Moves
     {
         get;
         set
         {
             field = value;
-            Run();
+            SendMoves();
         }
     }
+
+    /// <summary>Toma los colores de la app, que cambiaron.</summary>
+    internal void Recolor() => Send(Colors(ActualThemeVariant == ThemeVariant.Dark));
 
     /// <summary>Se pone ahí, sin moverse.</summary>
     internal void Place(Pose pose)
     {
         _move++;
-        (_pose, _wave) = (pose, Wave);
-        InvalidateVisual();
+        _pose = pose;
+        Send(new Go(pose, 0));
     }
 
     /// <summary>Va hasta ahí, ondulándose más por el camino.</summary>
@@ -97,142 +72,34 @@ internal sealed class Dome : Control
             return;
         }
 
-        var (from, move, time) = (_pose, ++_move, 0d);
-        Motion.Frames(this, elapsed =>
+        _pose = to;
+        Send(new Go(to, milliseconds));
+        if (done is not null)
         {
-            if (move != _move)
+            var move = ++_move;
+            DispatcherTimer.RunOnce(() =>
             {
-                return false;
-            }
-
-            time += elapsed;
-            if (time >= milliseconds)
-            {
-                Place(to);
-                done?.Invoke();
-                return false;
-            }
-
-            var t = time / milliseconds;
-            _pose = Pose.Between(from, to, Rise.Ease(t));
-            _wave = Wave * (1 + (1.5 * Math.Sin(Math.PI * t)));
-            _phase += Moves ? elapsed * 0.00018 : 0;
-            InvalidateVisual();
-            return true;
-        });
-    }
-
-    private void Run() => _clock.IsEnabled = Moves && Motion.Enabled && this.IsAttachedToVisualTree();
-
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
-    {
-        base.OnAttachedToVisualTree(e);
-        Run();
-    }
-
-    public override void Render(DrawingContext context)
-    {
-        if (Bounds.Width < 1 || Bounds.Height < 1)
-        {
-            return;
-        }
-
-        var (width, height) = ((int)Math.Ceiling(Bounds.Width / Coarse), (int)Math.Ceiling(Math.Min(Bounds.Height, _pose.CenterY + (_pose.Radius * 1.2)) / Coarse));
-        if (height < 1)
-        {
-            return;
-        }
-
-        var dark = ActualThemeVariant == ThemeVariant.Dark;
-        if (_picture is null || _picture.PixelSize != new PixelSize(width, height) || _dark != dark || _accent != AppTheme.Accent || _painted != (_phase, _pose, _wave))
-        {
-            _picture?.Dispose();
-            _dark = dark;
-            _accent = AppTheme.Accent;
-            _painted = (_phase, _pose, _wave);
-            _picture = Paint(width, height, dark, _phase, _pose, _wave);
-        }
-
-        using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
-        {
-            context.DrawImage(_picture, new Rect(0, 0, width * Coarse, height * Coarse));
-        }
-    }
-
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
-    {
-        base.OnDetachedFromVisualTree(e);
-        _clock.Stop();
-        _picture?.Dispose();
-        _picture = null;
-    }
-
-    private static WriteableBitmap Paint(int width, int height, bool dark, double phase, Pose pose, double wave)
-    {
-        var (centerY, radius, spread) = pose;
-        var (colors, glow) = Colors(dark);
-        var pixels = new int[width * height];
-        double full = width * Coarse, across = spread * full;
-        var lights = new[]
-        {
-            (X: full * 0.62, Y: centerY + (radius * 0.7), Rx: full * 0.3, Strength: 0.62),
-            (X: full * 0.4, Y: centerY + (radius * 0.76), Rx: full * 0.26, Strength: 0.6),
-        };
-        for (var x = 0; x < width; x++)
-        {
-            var px = (x + 0.5) * Coarse;
-            var u = (px - (full / 2)) / across;
-            var bend = wave * ((0.55 * Math.Sin((5.2 * u) + phase)) + (0.38 * Math.Sin((9.1 * u) + 1.7 - (0.7 * phase))) + (0.34 * Math.Sin((2.4 * u) + 0.6)) - 0.24);
-            var soft = 1 + (0.088 * Math.Sin((6.6 * u) + 0.9 + phase)); // El borde no se deshace igual de rápido en todas partes.
-            for (var y = 0; y < height; y++)
-            {
-                var py = (y + 0.5) * Coarse;
-                var v = (py - centerY) / radius;
-                var r = Math.Sqrt((u * u) + (v * v)) / (1 + bend);
-                var edge = Math.Clamp((r - 0.5) / 0.35, 0, 1);
-                r = 1 - ((1 - r) * (1 + ((soft - 1) * edge * edge * (3 - (2 * edge)))));
-                if (r >= 1)
+                if (move == _move)
                 {
-                    continue;
+                    done();
                 }
-
-                var (red, green, blue, alpha) = colors[(int)(Math.Max(r, 0) * (colors.Length - 1))];
-                if (r < 0.93)
-                {
-                    var inside = r < 0.8 ? 1 : (0.93 - r) / 0.13;
-                    foreach (var light in lights)
-                    {
-                        var (dx, dy) = ((px - light.X) / light.Rx, (py - light.Y) / (light.Rx * 0.62));
-                        var near = 1 - (dx * dx) - (dy * dy);
-                        if (near > 0)
-                        {
-                            var amount = near * near * light.Strength * inside;
-                            red += (glow.R - red) * amount;
-                            green += (glow.G - green) * amount;
-                            blue += (glow.B - blue) * amount;
-                        }
-                    }
-                }
-
-                // Un poco de grano, para que el degradado no se vea a franjas.
-                var grain = (((x * 7) + (y * 13)) % 5 / 5d) - 0.4;
-                uint Channel(double value) => (uint)Math.Clamp((value + grain) * alpha, 0, 255 * alpha);
-                pixels[(y * width) + x] = (int)(((uint)(alpha * 255) << 24) | (Channel(red) << 16) | (Channel(green) << 8) | Channel(blue));
-            }
+            }, TimeSpan.FromMilliseconds(milliseconds + 60));
         }
-
-        var bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
-        using var buffer = bitmap.Lock();
-        for (var y = 0; y < height; y++)
-        {
-            Marshal.Copy(pixels, y * width, buffer.Address + (y * buffer.RowBytes), width);
-        }
-
-        return bitmap;
     }
+
+    protected override LivePainter CreatePainter() => new Painter();
+
+    protected override void Describe()
+    {
+        Recolor();
+        SendMoves();
+        Send(new Go(_pose, 0));
+    }
+
+    private void SendMoves() => Send(new Sway(Moves && Motion.Enabled));
 
     /// <summary>El color según lo lejos que se está del centro, de 0 a 1 en el borde, y el de las luces.</summary>
-    private static ((double R, double G, double B, double A)[] Colors, Color Glow) Colors(bool dark)
+    private static Look Colors(bool dark)
     {
         var night = AppTheme.Accent.Stops[0];
         var navy = AppTheme.Accent.Stops[1];
@@ -240,7 +107,7 @@ internal sealed class Dome : Control
         var sky = AppTheme.Accent.Stops[3];
         var rim = dark ? Mix(blue, sky, 0.22) : sky;
         var stops = new (double At, Color Color, double Alpha)[] { (0, night, 1), (0.5, night, 1), (0.69, navy, 1), (0.83, blue, 1), (0.905, rim, 1), (0.95, sky, 0.36), (1, sky, 0) };
-        var colors = new (double, double, double, double)[512];
+        var colors = new SKColor[Look.Length];
         for (var i = 0; i < colors.Length; i++)
         {
             var r = i / (colors.Length - 1d);
@@ -248,12 +115,142 @@ internal sealed class Dome : Control
             var (from, to) = (stops[next - 1], stops[next]);
             var t = (r - from.At) / (to.At - from.At);
             t = (t * t * (3 - (2 * t)) * 0.5) + (t * 0.5);
-            colors[i] = (Between(from.Color.R, to.Color.R, t), Between(from.Color.G, to.Color.G, t), Between(from.Color.B, to.Color.B, t), Between(from.Alpha, to.Alpha, t));
+            var color = Mix(from.Color, to.Color, t);
+            colors[i] = new SKColor(color.R, color.G, color.B, (byte)(255 * (from.Alpha + ((to.Alpha - from.Alpha) * t))));
         }
 
-        return (colors, dark ? Mix(blue, sky, 0.6) : sky);
+        var glow = dark ? Mix(blue, sky, 0.6) : sky;
+        return new Look(colors, new SKColor(glow.R, glow.G, glow.B));
 
-        static double Between(double from, double to, double t) => from + ((to - from) * t);
-        static Color Mix(Color from, Color to, double t) => Color.FromRgb((byte)Between(from.R, to.R, t), (byte)Between(from.G, to.G, t), (byte)Between(from.B, to.B, t));
+        static Color Mix(Color from, Color to, double t) => Color.FromRgb(Between(from.R, to.R, t), Between(from.G, to.G, t), Between(from.B, to.B, t));
+        static byte Between(double from, double to, double t) => (byte)Math.Round(from + ((to - from) * t));
+    }
+
+    private sealed record Look(SKColor[] Colors, SKColor Glow)
+    {
+        public const int Length = 512;
+    }
+
+    private sealed record Sway(bool Moves);
+
+    private sealed record Go(Pose To, double Milliseconds);
+
+    private sealed class Painter : LivePainter
+    {
+        private static readonly SplineEasing Rise = new(0.45, 0.02, 0.12, 1);
+
+        private static readonly Lazy<SKRuntimeEffect> Effect = new(() => Compile("""
+            uniform float width, center, radius, spread, swell, time;
+            uniform float3 glow;
+            uniform shader ramp;
+
+            float light(float2 p, float2 at, float reach) {
+                float2 d = (p - at) / float2(reach, reach * 0.62);
+                float near = max(1 - dot(d, d), 0);
+                return near * near;
+            }
+
+            half4 main(float2 p) {
+                float u = (p.x - width * 0.5) / (spread * width);
+                float v = (p.y - center) / radius;
+                // Tres ondas que no van a la par: así no se nota que se repiten.
+                float bend = 0.062 * swell * (0.55 * sin(5.2 * u + 0.52 * time) + 0.38 * sin(9.1 * u - 0.43 * time + 1.7) + 0.34 * sin(2.4 * u - 0.31 * time + 0.6) - 0.24);
+                float r = length(float2(u, v)) / (1 + bend);
+                // El borde no se deshace igual de rápido en todas partes.
+                float edge = smoothstep(0.5, 0.85, r);
+                r = 1 - (1 - r) * (1 + 0.088 * swell * sin(6.6 * u - 0.6 * time + 0.9) * edge);
+                if (r >= 1) {
+                    return half4(0);
+                }
+
+                half4 color = ramp.eval(float2(r * 511 + 0.5, 0.5));
+                float inside = clamp((0.93 - r) / 0.13, 0, 1);
+                float first = light(p, float2(width * (0.62 + 0.2 * sin(0.21 * time)), center + radius * (0.66 + 0.08 * sin(0.33 * time + 1))), width * 0.3);
+                float second = light(p, float2(width * (0.3 + 0.17 * sin(0.17 * time + 2.2)), center + radius * (0.7 + 0.07 * cos(0.29 * time))), width * 0.26);
+                color.rgb = half3(mix(float3(color.rgb), glow * color.a, 0.62 * first * inside));
+                color.rgb = half3(mix(float3(color.rgb), glow * color.a, 0.6 * second * inside));
+                return color;
+            }
+            """));
+
+        private Look? _look;
+        private SKShader? _ramp;
+        private bool _sways;
+        private Pose _pose = Pose.Home;
+        private Pose _from;
+        private Go? _going;
+        private double _gone;
+        private double _swell = 1;
+        private double _time;
+
+        protected override double? Pace => _going is not null ? 0 : !_sways ? null : Slow ? 66 : 33;
+
+        protected override Rect Area => new(0, 0, EffectiveSize.X, Math.Clamp(_pose.CenterY + (_pose.Radius * 1.25), 0, EffectiveSize.Y));
+
+        protected override void Take(object message)
+        {
+            switch (message)
+            {
+                case Look look:
+                    _look = look;
+                    _ramp?.Dispose();
+                    using (var strip = new SKBitmap(new SKImageInfo(Look.Length, 1, SKColorType.Rgba8888, SKAlphaType.Unpremul)) { Pixels = look.Colors })
+                    using (var image = SKImage.FromBitmap(strip))
+                    {
+                        _ramp = image.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp, new SKSamplingOptions(SKFilterMode.Linear));
+                    }
+
+                    break;
+                case Sway sway:
+                    _sways = sway.Moves;
+                    break;
+                case Go { Milliseconds: 0 } go:
+                    (_pose, _going, _swell) = (go.To, null, 1);
+                    break;
+                case Go go:
+                    (_from, _going, _gone) = (_pose, go, 0);
+                    break;
+            }
+        }
+
+        protected override void Advance(double elapsed)
+        {
+            _time += _sways ? elapsed / 800 : 0;
+            if (_going is not { } going)
+            {
+                return;
+            }
+
+            _gone += elapsed;
+            var t = Math.Min(_gone / going.Milliseconds, 1);
+            _pose = Pose.Between(_from, going.To, Rise.Ease(t));
+            _swell = 1 + (1.5 * Math.Sin(Math.PI * t));
+            if (t >= 1)
+            {
+                (_pose, _going, _swell) = (going.To, null, 1);
+            }
+        }
+
+        protected override void Draw(SKCanvas canvas, double width, double height)
+        {
+            if (_look is null || Area.Height < 1)
+            {
+                return;
+            }
+
+            using var uniforms = new SKRuntimeEffectUniforms(Effect.Value)
+            {
+                ["width"] = (float)width,
+                ["center"] = (float)_pose.CenterY,
+                ["radius"] = (float)_pose.Radius,
+                ["spread"] = (float)_pose.Spread,
+                ["swell"] = (float)_swell,
+                ["time"] = (float)_time,
+                ["glow"] = new[] { _look.Glow.Red / 255f, _look.Glow.Green / 255f, _look.Glow.Blue / 255f },
+            };
+            using var children = new SKRuntimeEffectChildren(Effect.Value) { ["ramp"] = _ramp };
+            using var shader = Effect.Value.ToShader(uniforms, children);
+            Fill(canvas, shader, width, Area.Height, 9);
+        }
     }
 }

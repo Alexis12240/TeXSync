@@ -16,10 +16,10 @@ public sealed class IntroTests
     {
         var window = Open(length, null);
         window.Show();
-        Assert.Equal((plays, !plays), (window.Home.Intro.IsVisible, window.Home.Body.IsVisible));
+        Assert.Equal((plays, !plays), (window.Home.Intro.Plays, window.Home.Body.IsVisible));
 
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
-        Assert.False(window.Home.Intro.IsVisible);
+        Assert.False(window.Home.Intro.Plays);
         window.Close();
     });
 
@@ -28,7 +28,7 @@ public sealed class IntroTests
     {
         var window = Open(IntroLength.Full, Templates.For(DocumentFile.Latex).First(t => t.IsBlank).Create("Nota"));
         window.Show();
-        Assert.Equal((true, false, false), (window.Main.IsVisible, window.Home.IsVisible, window.Home.Intro.IsVisible));
+        Assert.Equal((true, false, false), (window.Main.IsVisible, window.Home.IsVisible, window.Home.Intro.Plays));
         window.Close();
     });
 

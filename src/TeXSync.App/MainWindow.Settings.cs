@@ -92,13 +92,15 @@ public sealed partial class MainWindow
                 Pages.Paper = _side.Paper = Settings.DarkPage && AppTheme.Current.IsDark ? AppTheme.Current.Paper : null;
                 break;
             case nameof(Settings.Accent):
-                Home.Dome.InvalidateVisual();
+                Home.Dome.Recolor();
+                Curtain.Recolor();
+                Tide.Recolor();
                 break;
             case nameof(Settings.Compact):
                 RibbonScale.LayoutTransform = Settings.Compact ? new ScaleTransform(CompactScale, CompactScale) : null;
                 break;
             case nameof(Settings.MovingCurve):
-                Home.Dome.Moves = Settings.MovingCurve;
+                Home.Dome.Moves = Curtain.Moves = Tide.Moves = Settings.MovingCurve;
                 break;
             case nameof(Settings.Ribbon):
                 SetRibbon(Settings.Ribbon);

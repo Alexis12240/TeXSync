@@ -78,7 +78,7 @@ public sealed partial class HomeView : UserControl
         };
         AddHandler(KeyDownEvent, (_, e) =>
         {
-            if (Intro.IsVisible)
+            if (Intro.Plays)
             {
                 Intro.Finish();
                 e.Handled = true;

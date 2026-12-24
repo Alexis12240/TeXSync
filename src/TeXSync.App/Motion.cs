@@ -1,10 +1,8 @@
 using System.Runtime.InteropServices;
 using Avalonia;
-using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
-using Avalonia.Media;
-using Avalonia.Styling;
+using Avalonia.Rendering.Composition;
 
 namespace TeXSync.App;
 
@@ -14,6 +12,8 @@ internal static class Motion
     private const uint GetClientAreaAnimation = 0x1042;
 
     public static bool Enabled => !OperatingSystem.IsWindows() || !SystemParametersInfo(GetClientAreaAnimation, 0, out var enabled, 0) || enabled != 0;
+
+    private static readonly SplineEasing Settle = new(0.22, 1, 0.36, 1);
 
     /// <summary>Algo que acaba de aparecer entra desde un lado, aclarándose.</summary>
     /// <param name="x">Desde cuánto a la derecha llega.</param>
@@ -25,16 +25,24 @@ internal static class Motion
             return;
         }
 
-        await new Animation
+        if (ElementComposition.GetElementVisual(control) is not { } visual)
         {
-            Duration = TimeSpan.FromMilliseconds(milliseconds),
-            Easing = new SplineEasing(0.22, 1, 0.36, 1),
-            Children =
-            {
-                new KeyFrame { Cue = new Cue(0), Setters = { new Setter(Visual.OpacityProperty, 0d), new Setter(TranslateTransform.XProperty, x), new Setter(TranslateTransform.YProperty, y) } },
-                new KeyFrame { Cue = new Cue(1), Setters = { new Setter(Visual.OpacityProperty, 1d), new Setter(TranslateTransform.XProperty, 0d), new Setter(TranslateTransform.YProperty, 0d) } },
-            },
-        }.RunAsync(control);
+            return;
+        }
+
+        // En el hilo de composición: maquetar lo que acaba de aparecer no le quita cuadros.
+        var length = TimeSpan.FromMilliseconds(milliseconds);
+        var opacity = visual.Compositor.CreateScalarKeyFrameAnimation();
+        opacity.Duration = length;
+        opacity.InsertKeyFrame(0, 0, Settle);
+        opacity.InsertKeyFrame(1, 1, Settle);
+        var place = visual.Compositor.CreateVector3DKeyFrameAnimation();
+        place.Duration = length;
+        place.InsertKeyFrame(0, new Vector3D(x, y, 0), Settle);
+        place.InsertKeyFrame(1, default, Settle);
+        visual.StartAnimation("Opacity", opacity);
+        visual.StartAnimation("Translation", place);
+        await Task.Delay(length);
     }
 
     /// <summary>
