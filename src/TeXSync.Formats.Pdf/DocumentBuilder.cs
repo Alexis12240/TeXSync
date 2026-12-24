@@ -221,6 +221,7 @@ internal sealed partial class DocumentBuilder
                 Close();
                 (_breaks, _next, _pageTop, isBlank) = (!turns && _blocks.Count > 0, default, null, true);
                 Put(new Paragraph(null, []) { Format = ParagraphFormat.None with { SpaceBefore = 0, SpaceAfter = 0 } });
+                _blankAt = _blocks.Count;
                 continue;
             }
 
@@ -341,13 +342,17 @@ internal sealed partial class DocumentBuilder
     private static bool EndsColumn(List<Piece> pieces, Piece piece) => piece.Lane is { IsSecond: false }
         && pieces.SkipWhile(p => !ReferenceEquals(p, piece)).Skip(1).ToList() is { Count: > 0 } rest && rest.TrueForAll(p => p.Lane is { IsSecond: true });
 
+    /// <summary>Cuántos bloques había tras el párrafo de la última página en blanco.</summary>
+    private int _blankAt;
+
     /// <summary>Lo leído hasta aquí queda como una sección, si hay algo.</summary>
     private bool EndSection()
     {
         Close();
         if (_blocks.Count > 0)
         {
-            if (_blocks[^1] is not Paragraph)
+            // Word no abre página para un párrafo vacío que solo cierra una sección: la de una página en blanco va detrás de él.
+            if (_blocks[^1] is not Paragraph || _blankAt == _blocks.Count)
             {
                 Put(new Paragraph(null, []) { Format = ParagraphFormat.None with { ExactLineHeight = 1, SpaceAfter = 0 } });
             }

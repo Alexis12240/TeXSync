@@ -459,6 +459,30 @@ public sealed class PdfLookTests
         Assert.Equal(["Anexo 1", "del pliego de condiciones"], read.Blocks.Take(2).Select(b => b.PlainText));
     }
 
+    /// <summary>La f asoma por encima del espacio que la sigue, y si es estrecho parece casi nada.</summary>
+    [Fact]
+    public async Task A_letter_over_its_space_does_not_join_two_words()
+    {
+        const string text = "chef total of the staff and half a sheaf again";
+        var read = PdfImport.Load(await Export(TeX(new Paragraph(null, [new TextRun(text) { Format = new RunFormat { LetterSpacing = -0.7 } }]))));
+
+        Assert.Equal(text, read.Blocks[0].PlainText);
+    }
+
+    /// <summary>Word no abre página para un párrafo vacío que solo cierra una sección: hacen falta dos.</summary>
+    [Fact]
+    public async Task An_empty_page_before_another_section_stays()
+    {
+        var document = TeX(Text(Filler), Text(string.Empty, ParagraphFormat.None with { PageBreakBefore = true }), Text(string.Empty), Text(Filler));
+        var tall = document.Page!;
+        var wide = tall with { Width = tall.Height, Height = tall.Width, Orientation = PageOrientation.Landscape };
+        var read = PdfImport.Load(await Export(document with { Blocks = document.Blocks.SetItem(2, (Paragraph)document.Blocks[2] with { Section = new Section(tall, HeaderSet.Empty) }), Page = wide }));
+
+        var blank = Assert.Single(read.Blocks.OfType<Paragraph>(), p => p.PlainText.Length == 0 && p.Section is null);
+        Assert.True(blank.Format.PageBreakBefore);
+        Assert.Contains(read.Blocks.OfType<Paragraph>(), p => p.PlainText.Length == 0 && p.Section is not null);
+    }
+
     [Fact]
     public async Task An_empty_page_is_not_an_error()
     {
