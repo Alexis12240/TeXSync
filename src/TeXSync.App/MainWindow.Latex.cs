@@ -23,6 +23,7 @@ public sealed partial class MainWindow
         {
             _codePending = true;
             ReadCode();
+            CheckCode();
             _code.FocusText();
         };
         AutoCompileButton.IsCheckedChanged += (_, _) =>

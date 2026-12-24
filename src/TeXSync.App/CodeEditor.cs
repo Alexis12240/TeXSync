@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
+using TeXSync.Formats.Latex;
 using Comparison = TeXSync.Model.Comparison;
 
 namespace TeXSync.App;
@@ -30,6 +31,7 @@ internal sealed partial class CodeEditor : UserControl
     };
 
     private readonly Border _sheet;
+    private readonly ContentControl _below = new() { IsVisible = false };
 
     /// <summary>La comparación que se enseña, línea por línea; vacía si es un código corriente.</summary>
     private IReadOnlyList<Comparison.Line> _diff = [];
@@ -43,7 +45,8 @@ internal sealed partial class CodeEditor : UserControl
         // Una hoja redondeada, como las páginas del otro lado.
         var sheet = new Border { CornerRadius = new CornerRadius(8), Margin = new Thickness(8, 6, 8, 8), ClipToBounds = true, Child = _editor };
         _sheet = sheet;
-        Content = sheet;
+        DockPanel.SetDock(_below, Dock.Bottom);
+        Content = new DockPanel { Children = { _below, sheet } };
         LetterFamily = null;
         _editor.Background = Brushes.Transparent;
         _editor.TextArea.TextView.Margin = new Thickness(6, 0, 0, 0);
@@ -59,11 +62,16 @@ internal sealed partial class CodeEditor : UserControl
         _editor.TextArea.TextView.LineTransformers.Add(new Colors(this));
         _editor.TextArea.TextView.BackgroundRenderers.Add(new Guides(this));
         _editor.TextArea.TextView.BackgroundRenderers.Add(new Comments(this));
+        _editor.TextArea.TextView.BackgroundRenderers.Add(new Underlines(this));
+        _editor.TextArea.TextView.PointerHover += (_, e) => ShowProblem(e.GetPosition(_editor.TextArea.TextView));
+        _editor.TextArea.TextView.PointerHoverStopped += (_, _) => HideProblem();
+        PointerPressed += (_, _) => HideProblem();
         _editor.TextArea.TextView.BackgroundRenderers.Insert(0, new Differences(this));
         Recolor();
         AutomationProperties.SetName(_editor.TextArea, "Código LaTeX");
         _editor.TextChanged += (_, _) =>
         {
+            TextShown?.Invoke(this, EventArgs.Empty);
             if (!_setting)
             {
                 Written?.Invoke(this, EventArgs.Empty);
@@ -119,6 +127,9 @@ internal sealed partial class CodeEditor : UserControl
 
     /// <summary>Se produce al escribir en él, no al ponerle un texto con <see cref="Show"/>.</summary>
     public event EventHandler? Written;
+
+    /// <summary>Se produce cuando cambia el texto, lo escriba alguien o lo ponga la app.</summary>
+    public event EventHandler? TextShown;
 
     public event EventHandler? CaretMoved;
 
@@ -178,6 +189,63 @@ internal sealed partial class CodeEditor : UserControl
             }
         }
     } = [];
+
+    /// <summary>Lo que va debajo del código, en el mismo lado; <c>null</c>, nada.</summary>
+    public Control? Below
+    {
+        get => _below.Content as Control;
+        set
+        {
+            _below.Content = value;
+            _below.IsVisible = value is not null;
+        }
+    }
+
+    /// <summary>Los trozos con algo que revisar: van subrayados, y al pasar por encima se dice qué es.</summary>
+    public IReadOnlyList<(int Start, int Length, LatexSeverity Severity, string Title)> Problems
+    {
+        get;
+        set
+        {
+            field = value;
+            _marks = new TextSegmentCollection<Problem>(_editor.Document);
+            foreach (var (start, length, severity, title) in value)
+            {
+                if (start + length <= _editor.Document.TextLength)
+                {
+                    _marks.Add(new Problem(severity, title) { StartOffset = start, Length = length });
+                }
+            }
+
+            _editor.TextArea.TextView.InvalidateLayer(KnownLayer.Selection);
+        }
+    } = [];
+
+    /// <summary>Un trozo subrayado, que se mueve con el texto mientras se escribe.</summary>
+    private sealed class Problem(LatexSeverity severity, string title) : TextSegment
+    {
+        public LatexSeverity Severity => severity;
+
+        public string Title => title;
+    }
+
+    private TextSegmentCollection<Problem>? _marks;
+
+    private void ShowProblem(Point point)
+    {
+        var view = _editor.TextArea.TextView;
+        if (view.GetPosition(point + view.ScrollOffset) is { } position && _marks?.FindSegmentsContaining(_editor.Document.GetOffset(position.Location)).MinBy(p => p.Severity) is { } problem)
+        {
+            ToolTip.SetTip(_editor, problem.Title);
+            ToolTip.SetIsOpen(_editor, true);
+        }
+    }
+
+    private void HideProblem()
+    {
+        ToolTip.SetIsOpen(_editor, false);
+        ToolTip.SetTip(_editor, null);
+    }
 
     /// <summary>¿Se está escribiendo aquí?</summary>
     public bool IsWriting => IsKeyboardFocusWithin;
@@ -490,6 +558,42 @@ internal sealed partial class CodeEditor : UserControl
                     var current = i == inner && number >= first && number <= last;
                     var x = Math.Round((i * outline.IndentUnit * textView.WideSpaceWidth) - textView.HorizontalOffset) + 0.5;
                     drawingContext.FillRectangle(new SolidColorBrush(ink, current ? 0.75 : 0.22), new Rect(x, line.VisualTop - textView.VerticalOffset, 1, line.Height));
+                }
+            }
+        }
+    }
+
+    /// <summary>Las ondas bajo lo que hay que revisar, del color de lo grave que es.</summary>
+    private sealed class Underlines(CodeEditor owner) : IBackgroundRenderer
+    {
+        public KnownLayer Layer => KnownLayer.Selection;
+
+        public void Draw(TextView textView, DrawingContext drawingContext)
+        {
+            if (owner._marks is not { Count: > 0 } marks || textView is not { VisualLinesValid: true, VisualLines: { Count: > 0 } lines })
+            {
+                return;
+            }
+
+            var start = lines[0].FirstDocumentLine.Offset;
+            foreach (var mark in marks.FindOverlappingSegments(start, lines[^1].LastDocumentLine.EndOffset - start))
+            {
+                var pen = new Pen(new SolidColorBrush(CodeColors.Problem(mark.Severity)), 1.2);
+                foreach (var box in BackgroundGeometryBuilder.GetRectsForSegment(textView, mark))
+                {
+                    var wave = new StreamGeometry();
+                    using (var line = wave.Open())
+                    {
+                        var (x, y, up) = (box.Left, box.Bottom - 1, true);
+                        line.BeginFigure(new Point(x, y), isFilled: false);
+                        for (; x < Math.Max(box.Right, box.Left + 6); up = !up)
+                        {
+                            x += 2.5;
+                            line.LineTo(new Point(x, y - (up ? 2.5 : 0)));
+                        }
+                    }
+
+                    drawingContext.DrawGeometry(null, pen, wave);
                 }
             }
         }

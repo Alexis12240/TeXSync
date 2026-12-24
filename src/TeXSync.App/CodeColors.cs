@@ -1,4 +1,5 @@
 using Avalonia.Media;
+using TeXSync.Formats.Latex;
 
 namespace TeXSync.App;
 
@@ -82,6 +83,9 @@ internal static class CodeColors
 
     /// <summary>El fondo de lo que cambió dentro de una línea: el de su línea, más cerca del texto.</summary>
     public static Color Strong(Color ground, CodeTheme theme) => Mix(ground, ground.G >= ground.R && ground.G >= ground.B ? Color.Parse("#22A652") : ground.B > ground.R ? Color.Parse("#2F80ED") : ground.G > ground.B + 20 ? Color.Parse("#E8791A") : Color.Parse("#E5484D"), theme.IsDark ? 0.42 : 0.3);
+
+    /// <summary>El subrayado de un problema, que se vea sobre el fondo del preset.</summary>
+    public static Color Problem(LatexSeverity severity) => Readable(Color.Parse(severity switch { LatexSeverity.Error => "#E5484D", LatexSeverity.Warning => "#D98200", _ => "#4F7DF0" }), Current);
 
     public static bool AnyOwn => Settings.CodeOwnColors.Length > 0;
 

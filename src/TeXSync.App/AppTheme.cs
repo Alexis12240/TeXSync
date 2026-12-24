@@ -142,6 +142,9 @@ internal sealed record AppTheme(
             ("SlidesBrush", strong ? Color.Parse("#FFC09C") : deep ? Color.Parse("#93330A") : Color.Parse(dark ? "#FFAB7D" : "#B8420E")),
             ("PdfBrush", strong ? Color.Parse("#FFB4AD") : deep ? Color.Parse("#A01D16") : Color.Parse(dark ? "#FF9C94" : "#B3261E")),
 
+            // Lo que hay que revisar.
+            ("ErrorBrush", Color.Parse(dark ? "#FF9088" : "#C2261B")), ("WarningBrush", Color.Parse(dark ? "#FFC266" : "#8F5000")),
+
             // Los menús, sobre la misma superficie que la cinta.
             ("MenuFlyoutPresenterBackground", Card), ("MenuFlyoutPresenterBorderBrush", Line), ("FlyoutPresenterBackground", Card), ("FlyoutBorderThemeBrush", Line),
             ("MenuFlyoutItemBackgroundPointerOver", pick), ("MenuFlyoutItemBackgroundPressed", pick),

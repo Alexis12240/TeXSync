@@ -64,6 +64,12 @@ internal static class Settings
     /// <summary>El gestor de archivos, abierto a la izquierda.</summary>
     public static bool Files { get => Flag(false); set => Set(value); }
 
+    /// <summary>El código LaTeX se revisa mientras se escribe.</summary>
+    public static bool Check { get => Flag(true); set => Set(value); }
+
+    /// <summary>La revisión también señala detalles de estilo.</summary>
+    public static bool CheckSuggestions { get => Flag(true); set => Set(value); }
+
     /// <summary>Los colores cambiados uno a uno, separados por comas; vacío el que no se cambió (<see cref="CodeColors.Set"/>).</summary>
     public static string CodeOwnColors { get => Text(string.Empty); set => Set(value); }
 

@@ -358,6 +358,17 @@
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource BlueBrush}" />
     </Style>
+    <Style Selector="Button.problem">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="Button.problem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
     <Style Selector="Button.sideTab">
       <Setter Property="FontWeight" Value="Normal" />
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
@@ -896,6 +907,12 @@
           <Button x:Name="ZoomLabel" Classes="zoom" MinWidth="48" Content="100 %"
                   ToolTip.Tip="Volver al 100 %" />
         </StackPanel>
+        <Button x:Name="ProblemsState" Classes="zoom" Margin="-6,0,10,0" IsVisible="False" ToolTip.Tip="Ver los problemas del código">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <TextBlock x:Name="ProblemsIcon" Classes="icon" FontSize="16" VerticalAlignment="Center" />
+            <TextBlock x:Name="ProblemsText" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
         <TextBlock x:Name="Status" FontSize="12" Foreground="{DynamicResource SubBrush}" VerticalAlignment="Center"
                    Text="Abre un documento de Word, PowerPoint o LaTeX para verlo y editarlo." />
       </DockPanel>
@@ -1193,6 +1210,12 @@
                     <StackPanel Orientation="Horizontal" Spacing="7">
                       <TextBlock Classes="icon" Text="&#xe863;" />
                       <TextBlock Classes="text" Text="Automático" />
+                    </StackPanel>
+                  </ToggleButton>
+                  <ToggleButton x:Name="ProblemsButton" Classes="ribbon small" ToolTip.Tip="Lo que hay que revisar en el código, con su arreglo">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe000;" />
+                      <TextBlock Classes="text" Text="Problemas" />
                     </StackPanel>
                   </ToggleButton>
                   <Button x:Name="LatexPdfButton" Classes="ribbon small" ToolTip.Tip="Solo las páginas, como quedan en el PDF (Ctrl+3)">
@@ -1795,6 +1818,16 @@
       <TabItem Header="Revisar">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
+            <DockPanel x:Name="ProblemsGroup" Classes="group" IsVisible="False">
+              <TextBlock Classes="groupName" Text="Código" />
+              <ToggleButton x:Name="ReviewProblemsButton" Classes="ribbon large" ToolTip.Tip="Lo que hay que revisar en el código, con su arreglo">
+                <StackPanel>
+                  <TextBlock Classes="bigIcon" Text="&#xe868;" />
+                  <TextBlock Classes="label" Text="Problemas" />
+                </StackPanel>
+              </ToggleButton>
+            </DockPanel>
+            <Rectangle x:Name="ProblemsSeparator" Classes="separator" IsVisible="False" />
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Comentarios" />
               <StackPanel Orientation="Horizontal">

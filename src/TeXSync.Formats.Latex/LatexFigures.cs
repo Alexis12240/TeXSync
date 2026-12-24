@@ -18,6 +18,21 @@ internal static class LatexFigures
     /// <summary>La imagen <paramref name="path"/>, con o sin extensión, en la carpeta del archivo o las de <c>\graphicspath</c>.</summary>
     public static (string ContentType, ReadOnlyMemory<byte> Bytes)? Find(string? directory, IEnumerable<string> folders, string path)
     {
+        try
+        {
+            return Locate(directory, folders, path) is var (contentType, file) ? (contentType, File.ReadAllBytes(file)) : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>¿Está la imagen? Una de otro equipo, que no se mira, cuenta como que sí.</summary>
+    public static bool Exists(string directory, IEnumerable<string> folders, string path) => IsNetwork(path) || Locate(directory, folders, path) is not null;
+
+    private static (string ContentType, string File)? Locate(string? directory, IEnumerable<string> folders, string path)
+    {
         // Una ruta de red haría que abrir un .tex ajeno se conectase a otro equipo.
         if (directory is null || path.Length == 0 || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || IsNetwork(path))
         {
@@ -34,10 +49,10 @@ internal static class LatexFigures
                     var file = Path.Combine(directory, folder, name);
                     if (File.Exists(file))
                     {
-                        return (contentType, File.ReadAllBytes(file));
+                        return (contentType, file);
                     }
                 }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+                catch (Exception exception) when (exception is ArgumentException)
                 {
                     return null;
                 }

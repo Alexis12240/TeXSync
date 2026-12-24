@@ -141,7 +141,7 @@ public sealed partial class MainWindow
         StyleGroup.IsVisible = StyleSeparator.IsVisible = !slides;
         PresentTab.IsVisible = slides;
         LayoutTab.Header = IsLatex ? "Documento" : slides ? "Diseño" : "Disposición";
-        ClassGroup.IsVisible = ClassSeparator.IsVisible = MathGroup.IsVisible = MathSeparator.IsVisible = latex;
+        ProblemsGroup.IsVisible = ProblemsSeparator.IsVisible = ClassGroup.IsVisible = ClassSeparator.IsVisible = MathGroup.IsVisible = MathSeparator.IsVisible = latex;
         if (Ribbon.SelectedItem is TabItem { IsVisible: false })
         {
             Ribbon.SelectedItem = latex ? LatexHomeTab : HomeTab;

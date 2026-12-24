@@ -146,6 +146,7 @@ public sealed partial class MainWindow
         Ribbon.AddHandler(PointerPressedEvent, (_, _) => FlushCode(), RoutingStrategies.Tunnel);
         Ribbon.AddHandler(KeyDownEvent, (_, _) => FlushCode(), RoutingStrategies.Tunnel);
 
+        BuildProblems();
         _sideTimer.Tick += (_, _) =>
         {
             _sideTimer.Stop();

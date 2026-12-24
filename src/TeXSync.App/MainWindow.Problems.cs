@@ -1,0 +1,98 @@
+using Avalonia.Controls;
+using Avalonia.Markup.Xaml.MarkupExtensions;
+using Avalonia.Threading;
+using TeXSync.Formats.Latex;
+
+namespace TeXSync.App;
+
+/// <summary>El revisor de LaTeX en la ventana: subraya en el código, cuenta en la barra de estado y lista en su panel.</summary>
+public sealed partial class MainWindow
+{
+    private readonly ProblemsPanel _problemsPanel = new() { Height = 240 };
+    private readonly DispatcherTimer _checkTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
+
+    /// <summary>Lo que encontró en el código que se ve; vacío si no se ha revisado.</summary>
+    private IReadOnlyList<LatexProblem> _problems = [];
+
+    internal ProblemsPanel ProblemsList => _problemsPanel;
+
+    private void BuildProblems()
+    {
+        _checkTimer.Tick += (_, _) => CheckCode();
+        _code.TextShown += (_, _) => CheckSoon();
+        foreach (var button in new[] { ProblemsButton, ReviewProblemsButton })
+        {
+            button.Click += (_, _) => ShowProblems(button.IsChecked == true);
+        }
+
+        ProblemsState.Click += (_, _) => ShowProblems(_code.Below is null);
+        _problemsPanel.Closed += () => ShowProblems(false);
+        _problemsPanel.Chosen += problem => _code.Select(problem.Start, problem.Length);
+        _problemsPanel.Fixed += problem =>
+        {
+            // El panel habla del último código revisado: si ya cambió, se busca el mismo problema en el de ahora.
+            var now = LatexCheck.Of(_code.Text, Pages.Document, Settings.CheckSuggestions).FirstOrDefault(p => p.Title == problem.Title && p.Reason == problem.Reason && Math.Abs(p.Line - problem.Line) < 3);
+            if (now?.Fix is { } fix)
+            {
+                _code.Replace(fix.Start, fix.Length, fix.Text);
+                _code.Reveal(fix.Start);
+            }
+
+            CheckCode();
+        };
+        _problemsPanel.FixedAll += () =>
+        {
+            var (code, count) = LatexCheck.FixAll(_code.Text, Pages.Document);
+            _code.Rewrite(code);
+            CheckCode();
+            Status.Text = count == 1 ? "Un arreglo hecho. Ctrl+Z lo deshace." : $"{count} arreglos hechos. Ctrl+Z los deshace.";
+        };
+    }
+
+    internal void ShowProblems(bool shown)
+    {
+        if (shown && !OnScreen(_code))
+        {
+            Views.Mode = ViewMode.Split;
+        }
+
+        _code.Below = shown ? _problemsPanel : null;
+        ProblemsButton.IsChecked = ReviewProblemsButton.IsChecked = shown;
+    }
+
+    private void CheckSoon()
+    {
+        _checkTimer.Stop();
+        _checkTimer.Start();
+    }
+
+    /// <summary>Revisa el código que se ve, aparte para no frenar a quien escribe, y lo enseña si nadie lo cambió mientras.</summary>
+    private async void CheckCode()
+    {
+        _checkTimer.Stop();
+        var (text, document) = (_code.Text, Pages.Document);
+        var latex = IsLatex && document is not null;
+        var suggestions = Settings.CheckSuggestions;
+        var problems = latex && Settings.Check ? await Task.Run(() => LatexCheck.Of(text, document, suggestions)) : [];
+        if (text != _code.Text)
+        {
+            CheckSoon();
+            return;
+        }
+
+        _problems = problems;
+        _code.Problems = [.. _problems.Select(p => (p.Start, p.Length, p.Severity, p.Title))];
+        _problemsPanel.Show(_problems);
+        ProblemsState.IsVisible = latex;
+        if (!latex)
+        {
+            ShowProblems(false);
+            return;
+        }
+
+        var worst = _problems.Count > 0 ? _problems[0].Severity : (LatexSeverity?)null;
+        ProblemsIcon.Text = worst is { } severity ? ProblemsPanel.Glyph(severity) : Settings.Check ? "\ue86c" : "\ue8f5";
+        ProblemsIcon[!TextBlock.ForegroundProperty] = new DynamicResourceExtension(worst is { } color ? ProblemsPanel.Brush(color) : "SubBrush");
+        ProblemsText.Text = _problems.Count > 0 ? ProblemsPanel.Count(_problems) : Settings.Check ? "Sin problemas" : "Sin revisar";
+    }
+}

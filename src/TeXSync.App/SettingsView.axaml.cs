@@ -153,6 +153,8 @@ internal sealed partial class SettingsView : UserControl
     private void Latex(StackPanel rows)
     {
         Toggle(rows, "Compilar mientras escribes", "La página se actualiza sola", Settings.Compile, v => Settings.Compile = v);
+        Toggle(rows, "Revisar el código", "Señala llaves, entornos, referencias y paquetes que faltan", Settings.Check, v => Settings.Check = v);
+        Toggle(rows, "Mostrar también sugerencias", "Comillas, puntos suspensivos y detalles que no detienen la compilación", Settings.CheckSuggestions, v => Settings.CheckSuggestions = v);
         Toggle(rows, "Colores por nivel", "Cada sección y cada entorno, del color de su nivel", Settings.CodeLevels, v => Settings.CodeLevels = v);
         Toggle(rows, "Guías de sangría", "Una raya fina por cada entorno, y la del cursor más visible", Settings.CodeGuides, v => Settings.CodeGuides = v);
 

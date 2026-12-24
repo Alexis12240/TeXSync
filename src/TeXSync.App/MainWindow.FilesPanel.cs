@@ -185,6 +185,7 @@ public sealed partial class MainWindow
             change(file);
             RereadFiles();
             Status.Text = done;
+            CheckSoon(); // Puede ser la imagen o la bibliografía que faltaba.
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
