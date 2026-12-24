@@ -23,6 +23,10 @@ En `src/TeXSync.Spelling/Dictionaries`, sin modificar, de los [repositorios de d
 | Español (México), `es_MX`, del proyecto RLA-ES | Ortografía en español | Triple licencia GPL 3+, LGPL 3+ o MPL 1.1+; TeXSync lo usa bajo MPL 1.1 |
 | Inglés (EE. UU.), `en_US`, de SCOWL y Hunspell | Ortografía en inglés | Licencia de SCOWL (permisiva, tipo BSD); ver `en_US_README.txt` |
 
+## Geometría de las formas de Office
+
+`src/TeXSync.Formats.OpenXml/PresetShapes.txt` describe las formas predefinidas de DrawingML con las fórmulas y constantes de la norma [ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/), parte 1, © Ecma International. No es una copia de su archivo XML: está escrito a mano, en otra notación y con partes simplificadas. El [aviso de derechos de Ecma](https://ecma-international.org/policies/by-ipr/ecma-text-copyright-policy/) permite las obras que usan la especificación en productos conformes al implementar su funcionalidad, también copiándola en todo o en parte, si conservan el aviso.
+
 ## Previstos para el paso 2
 
 | Recurso | Uso | Licencia |

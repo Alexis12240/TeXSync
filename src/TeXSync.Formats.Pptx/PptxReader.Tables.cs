@@ -106,7 +106,7 @@ internal sealed partial class PptxReader
             }
 
             var aspect = style.Element(A + "tcStyle");
-            fill = aspect?.Element(A + "fill") is { } own ? drawing.Fill(own, null)
+            fill = aspect?.Element(A + "fill") is { } own ? drawing.FillOf(own, null)?.Color
                 : aspect?.Element(A + "fillRef") is { } reference ? look.Color(reference.Elements().FirstOrDefault()) : fill;
             var sides = aspect?.Element(A + "tcBdr");
             borders = new BorderSet(Side(sides, at.Top ? "top" : "insideH"), Side(sides, at.Bottom ? "bottom" : "insideH"),
@@ -117,7 +117,7 @@ internal sealed partial class PptxReader
         borders = new BorderSet(Line(properties?.Element(A + "lnT")), Line(properties?.Element(A + "lnB")), Line(properties?.Element(A + "lnL")), Line(properties?.Element(A + "lnR"))).Or(borders);
         if (properties?.Elements().Any(e => e.Name.LocalName.EndsWith("Fill", StringComparison.Ordinal)) == true)
         {
-            fill = drawing.Fill(properties, null);
+            fill = drawing.FillOf(properties, null)?.Color;
         }
 
         var body = cell.Element(A + "txBody");

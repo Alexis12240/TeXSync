@@ -915,7 +915,7 @@ internal sealed class PageLayout
                 _ => "Haz clic para agregar texto",
             };
             var box = new Rect(Units.Dip(floating.OffsetX ?? default), Units.Dip(floating.OffsetY ?? default), Units.Dip(shape.Width), Units.Dip(shape.Height));
-            var prompt = shape with { Blocks = [first with { Inlines = [new TextRun(text)] }], Fill = null, Gradient = null, FillPicture = null, Line = null, TextColor = "8C8C8C" };
+            var prompt = shape with { Blocks = [first with { Inlines = [new TextRun(text)] }], Fill = null, Gradient = null, Pattern = null, FillPicture = null, Line = null, Effects = null, TextColor = "8C8C8C" };
             prompts.Add((inline, box, Draw(prompt, box, inline).Items));
         }
 
@@ -1473,7 +1473,7 @@ internal sealed class PageLayout
                     floating.Add(new Floating(image, i, []));
                     break;
                 case Image image:
-                    text.AppendImage(image, i, _cache.Bitmap(_document, image.ResourceId));
+                    text.AppendImage(image, i, _cache.Bitmap(_document, image.ResourceId), Framed);
                     break;
                 case Equation equation:
                     text.AppendEquation(equation, i);
@@ -1666,7 +1666,7 @@ internal sealed class PageLayout
 
         if (shape.Picture is { } picture)
         {
-            var bitmap = picture.Length == 0 ? null : _cache.Bitmap(_document, picture);
+            var bitmap = picture.Length == 0 ? null : _cache.Bitmap(_document, picture, shape.PictureLook);
             items.Add(new ImagePrimitive(bitmap, frame, new Image(picture, shape.Width, shape.Height, null, shape.Crop), inline));
         }
 
@@ -1684,9 +1684,13 @@ internal sealed class PageLayout
 
         if (!shape.Blocks.IsEmpty)
         {
-            // En una elipse el texto va en el rectángulo inscrito, como en Word.
-            var (ix, iy) = shape.Geometry == ShapeGeometry.Ellipse && shape.Paths.IsEmpty ? (frame.Width * 0.1464, frame.Height * 0.1464) : (0, 0);
-            var padding = new Thickness(Units.Dip(shape.PaddingLeft) + ix, Units.Dip(shape.PaddingTop) + iy, Units.Dip(shape.PaddingRight) + ix, Units.Dip(shape.PaddingBottom) + iy);
+            // El texto va en el rectángulo de su geometría: en una elipse, el inscrito, como en Office.
+            var inscribed = shape.TextBox ?? (shape.Geometry == ShapeGeometry.Ellipse && shape.Paths.IsEmpty ? new InnerBox(0.1464, 0.1464, 0.8536, 0.8536) : new InnerBox(0, 0, 1, 1));
+            var padding = new Thickness(
+                Units.Dip(shape.PaddingLeft) + (frame.Width * inscribed.Left),
+                Units.Dip(shape.PaddingTop) + (frame.Height * inscribed.Top),
+                Units.Dip(shape.PaddingRight) + (frame.Width * (1 - inscribed.Right)),
+                Units.Dip(shape.PaddingBottom) + (frame.Height * (1 - inscribed.Bottom)));
             var blocks = shape.Blocks;
             var outer = _context;
             _context = (shape.TextColor, shape.TextScale, shape.LineReduction);
@@ -1754,10 +1758,13 @@ internal sealed class PageLayout
             Warp = shape.Warp,
             Paths = shape.Outline(),
             Angle = shape.Rotation,
-            Fill = Filling(shape),
-            Outline = Units.Brush(shape.Line) is { } line ? new Pen(line, Math.Max(Units.FromPoints(shape.LineWidth), 0.75)) : null,
-            HeadArrow = shape.HeadArrow,
-            TailArrow = shape.TailArrow,
+            Corner = shape.Corner,
+            Fill = ShapeBrushes.Fill(shape, id => _cache.Bitmap(_document, id, shape.PictureLook).Value),
+            Outline = ShapeBrushes.Pen(shape),
+            Bands = shape.LineBands,
+            HeadEnd = shape.HeadArrow ? shape.HeadEnd ?? new LineEnd() : null,
+            TailEnd = shape.TailArrow ? shape.TailEnd ?? new LineEnd() : null,
+            Effects = _cache.Effects(shape),
             FlipHorizontal = shape.FlipHorizontal,
             FlipVertical = shape.FlipVertical,
             Overflows = _placed,
@@ -1776,37 +1783,9 @@ internal sealed class PageLayout
         },
     };
 
-    /// <summary>Pincel del relleno: una imagen estirada o repetida, un degradado o un color.</summary>
-    private IBrush? Filling(Shape shape)
-    {
-        if (shape.FillPicture is { } resource && _cache.Bitmap(_document, resource).Value is { } bitmap)
-        {
-            return shape.FillTiled
-                ? new ImageBrush(bitmap) { Stretch = Stretch.Fill, TileMode = TileMode.Tile, DestinationRect = new RelativeRect(new Rect(bitmap.Size), RelativeUnit.Absolute) }
-                : new ImageBrush(bitmap) { Stretch = Stretch.Fill };
-        }
-
-        if (shape.Gradient is not { } gradient)
-        {
-            return Units.Brush(shape.Fill);
-        }
-
-        var stops = gradient.Stops.Where(s => Units.Brush(s.Color) is not null).Select(s => new ImmutableGradientStop(s.Offset, ((ISolidColorBrush)Units.Brush(s.Color)!).Color)).ToList();
-        if (gradient.Radial)
-        {
-            // El círculo llega a las esquinas de la caja.
-            var radius = new RelativeScalar(Math.Sqrt(0.5), RelativeUnit.Relative);
-            return new ImmutableRadialGradientBrush(stops, center: RelativePoint.Center, gradientOrigin: RelativePoint.Center, radiusX: radius, radiusY: radius);
-        }
-
-        // La línea del degradado pasa por el centro y mide lo que la caja proyectada en su dirección.
-        var (w, h) = (Math.Max(Units.Dip(shape.Width), 1), Math.Max(Units.Dip(shape.Height), 1));
-        var angle = gradient.Angle * Math.PI / 180;
-        var (dx, dy) = (Math.Cos(angle), Math.Sin(angle));
-        var half = (Math.Abs(w * dx) + Math.Abs(h * dy)) / 2;
-        RelativePoint At(double sign) => new(0.5 + (sign * half * dx / w), 0.5 + (sign * half * dy / h), RelativeUnit.Relative);
-        return new ImmutableLinearGradientBrush(stops, startPoint: At(-1), endPoint: At(1));
-    }
+    /// <summary>La forma que dibuja una imagen que no es un simple rectángulo; <c>null</c> en las demás.</summary>
+    private ShapePrimitive? Framed(Image image, Rect box, int inline) =>
+        image.Frame is null ? null : Draw(image.AsShape(), box, inline);
 
     /// <summary>Aspecto del texto según su envoltorio: lo eliminado manda sobre lo insertado y esto sobre un enlace.</summary>
     private static string? KindOf(Wrapper? wrapper) =>
@@ -1849,7 +1828,7 @@ internal sealed class PageLayout
         }
 
         var source = (Image)floating.Source;
-        return new ImagePrimitive(_cache.Bitmap(_document, source.ResourceId), new Rect(x, y, w, h), source, floating.Inline, new Point(left, top)) { Path = floating.Path };
+        return new ImagePrimitive(_cache.Bitmap(_document, source.ResourceId), new Rect(x, y, w, h), source, floating.Inline, new Point(left, top)) { Path = floating.Path, Framed = Framed(source, new Rect(x, y, w, h), floating.Inline) };
     }
 
     private static double Align(PositionAlignment align, double start, double size, double extent) => align switch
@@ -2404,8 +2383,8 @@ internal sealed class PageLayout
         /// y una fórmula baja por debajo (el denominador de una fracción).
         private sealed record InlineObject(int Position, int Length, Size Size, double Ascent, Func<Rect, Primitive> Draw);
 
-        public void AppendImage(Image image, int inline, Lazy<Bitmap?> bitmap) =>
-            AppendObject(0, new Size(Units.Dip(image.Width), Units.Dip(image.Height)), box => new ImagePrimitive(bitmap, box, image, inline));
+        public void AppendImage(Image image, int inline, Lazy<Bitmap?> bitmap, Func<Image, Rect, int, ShapePrimitive?> framed) =>
+            AppendObject(0, new Size(Units.Dip(image.Width), Units.Dip(image.Height)), box => new ImagePrimitive(bitmap, box, image, inline) { Framed = framed(image, box, inline) });
 
         /// <summary>
         /// Ecuación al tamaño de letra del párrafo. Una de bloque ocupa sola su línea, centrada y con un poco de
@@ -3398,6 +3377,8 @@ internal sealed class LayoutCache
 {
     private readonly ConditionalWeakTable<Block, Entry> _blocks = [];
     private readonly Dictionary<string, Lazy<Bitmap?>> _bitmaps = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Resource, PictureLook Look), Lazy<Bitmap?>> _corrected = [];
+    private readonly ConditionalWeakTable<Shape, EffectLayers> _effects = [];
     private ResourceSet? _resources;
 
     private sealed record Entry(double Width, StyleSheet Styles, string? Labels, IReadOnlyList<PageLayout.Chunk> Chunks);
@@ -3416,6 +3397,7 @@ internal sealed class LayoutCache
         if (!ReferenceEquals(_resources, document.Resources))
         {
             _bitmaps.Clear();
+            _corrected.Clear();
             _resources = document.Resources;
         }
 
@@ -3428,4 +3410,25 @@ internal sealed class LayoutCache
 
         return bitmap;
     }
+
+    /// <summary>La imagen con sus correcciones de color.</summary>
+    public Lazy<Bitmap?> Bitmap(Document document, string resourceId, PictureLook? look)
+    {
+        var original = Bitmap(document, resourceId);
+        if (look is null)
+        {
+            return original;
+        }
+
+        if (!_corrected.TryGetValue((resourceId, look), out var corrected))
+        {
+            corrected = new Lazy<Bitmap?>(() => original.Value is { } bitmap ? PictureColors.Correct(bitmap, look) : null);
+            _corrected[(resourceId, look)] = corrected;
+        }
+
+        return corrected;
+    }
+
+    /// <summary>Los efectos de una forma, que se calculan una vez y valen mientras no cambie; <c>null</c> si no tiene.</summary>
+    public EffectLayers? Effects(Shape shape) => shape.Effects is { } effects ? _effects.GetValue(shape, _ => new EffectLayers(effects)) : null;
 }

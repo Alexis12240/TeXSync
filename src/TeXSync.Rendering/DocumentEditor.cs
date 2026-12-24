@@ -1831,7 +1831,7 @@ internal sealed partial class DocumentEditor
         {
             var part = drawing switch
             {
-                Image image => new Shape(image.Width, image.Height, []) { Picture = image.ResourceId, Crop = image.Crop, Line = null, Fill = null },
+                Image image => image.AsShape(),
                 _ => ((PreservedInline)drawing).Shape! with { Floating = null },
             };
             children.Add(part with { X = ToLength(placed.Box.X - bounds.X), Y = ToLength(placed.Box.Y - bounds.Y) });
@@ -1914,7 +1914,7 @@ internal sealed partial class DocumentEditor
 
             // Una imagen vuelve a ser una imagen del documento, que se edita como las demás.
             return child is { Picture.Length: > 0, Children.IsEmpty: true, Rotation: 0 }
-                ? (Inline)new Image(child.Picture, child.Width, child.Height, placement, child.Crop)
+                ? (Inline)new Image(child.Picture, child.Width, child.Height, placement, child.Crop) { Frame = child.IsPlainPicture ? null : child }
                 : new PreservedInline("r:drawing", string.Empty) { Shape = child with { X = default, Y = default, Floating = placement } };
         }).ToList();
 

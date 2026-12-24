@@ -276,7 +276,7 @@ internal interface IDrawn
 /// documento con su ruta completa (entrando en la forma), así que se editan como los demás; la forma entera se
 /// mueve, se redimensiona y cambia de ajuste y orden.
 /// </summary>
-internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box) : Primitive, IDrawn
+internal sealed partial record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box) : Primitive, IDrawn
 {
     public ShapeGeometry Geometry { get; init; }
 
@@ -371,31 +371,16 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
         }
     }
 
-    private void DrawUpright(DrawingContext context)
+    /// <summary>El texto y las formas de dentro, recortados a la caja si el documento es de Word.</summary>
+    private void DrawItems(DrawingContext context)
     {
-        if (Geometry == ShapeGeometry.Line && Paths.IsEmpty)
-        {
-            DrawLine(context);
-            return;
-        }
-
-        // Los trazados de un contorno libre se rellenan y se trazan por separado.
-        (Geometry Outline, bool Filled, bool Stroked)[] contours = Paths.IsEmpty ? [(Contour(), true, true)] : [.. Paths.Select(p => (Trace(p), p.Filled, p.Stroked))];
-        foreach (var contour in contours)
-        {
-            if (Fill is not null && contour.Filled)
-            {
-                context.DrawGeometry(Fill, null, contour.Outline);
-            }
-        }
-
         if (Warp == TextWarp.None)
         {
             // El texto no sale de la caja, salvo el iluminado, la sombra y el reflejo de las letras, como en Word.
             var effects = Items.OfType<TextPrimitive>().Any(l => l.Line.TextRuns.Any(r => r is ShapedTextRun { Properties: EffectRunProperties { Effects: not TextEffects.None } or EffectRunProperties { Glow: not null } }));
             using (context.PushClip(Overflows ? Box.Inflate(100_000) : effects ? Box.Inflate(new Thickness(Box.Height / 4, Box.Height / 4, Box.Height / 4, Box.Height)) : Box))
             {
-                foreach (var item in Items)
+                foreach (var item in Items.Where(i => i is not ImagePrimitive))
                 {
                     item.Draw(context);
                 }
@@ -403,20 +388,12 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
         }
         else
         {
-            foreach (var item in Items.Where(i => i is not TextPrimitive))
+            foreach (var item in Items.Where(i => i is not (TextPrimitive or ImagePrimitive)))
             {
                 item.Draw(context);
             }
 
             DrawWarped(context, [.. Items.OfType<TextPrimitive>()]);
-        }
-
-        foreach (var contour in contours)
-        {
-            if (Outline is not null && contour.Stroked)
-            {
-                context.DrawGeometry(null, Outline, contour.Outline);
-            }
         }
     }
 
@@ -612,7 +589,7 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
             case ShapeGeometry.Ellipse:
                 return new EllipseGeometry(Box);
             case ShapeGeometry.RoundedRectangle:
-                var radius = Math.Min(Box.Width, Box.Height) / 6;
+                var radius = Math.Min(Box.Width, Box.Height) * Corner;
                 return new RectangleGeometry(Box, radius, radius);
             case ShapeGeometry.Rectangle:
                 return new RectangleGeometry(Box);
@@ -632,52 +609,6 @@ internal sealed record ShapePrimitive(ImmutableArray<Primitive> Items, Rect Box)
         }
 
         return geometry;
-    }
-
-    /// <summary>Línea de una esquina de la caja a la opuesta, con sus puntas de flecha.</summary>
-    private void DrawLine(DrawingContext context)
-    {
-        if (Outline is null)
-        {
-            return;
-        }
-
-        var (from, to) = (At(0, 0), At(1, 1));
-        context.DrawLine(Outline, from, to);
-        if (HeadArrow)
-        {
-            ArrowHead(context, to, from);
-        }
-
-        if (TailArrow)
-        {
-            ArrowHead(context, from, to);
-        }
-    }
-
-    private void ArrowHead(DrawingContext context, Point from, Point tip)
-    {
-        var direction = tip - from;
-        var length = Math.Sqrt((direction.X * direction.X) + (direction.Y * direction.Y));
-        if (length < 1e-6)
-        {
-            return;
-        }
-
-        var unit = direction / length;
-        var size = Math.Max(Outline!.Thickness * 3, 6);
-        var back = tip - (unit * size);
-        var side = new Vector(-unit.Y, unit.X) * (size / 2);
-        var geometry = new StreamGeometry();
-        using (var figure = geometry.Open())
-        {
-            figure.BeginFigure(tip, isFilled: true);
-            figure.LineTo(back + side);
-            figure.LineTo(back - side);
-            figure.EndFigure(isClosed: true);
-        }
-
-        context.DrawGeometry(Outline.Brush, null, geometry);
     }
 }
 
@@ -860,10 +791,19 @@ internal sealed record ImagePrimitive(Lazy<Bitmap?>? Picture, Rect Box, Image So
 
     public override Rect Bounds => Box;
 
-    public override Primitive Offset(Vector by) => this with { Box = Box.Translate(by), Frame = Frame + by };
+    /// <summary>La forma que la dibuja si lleva giro, contorno, línea, efectos o correcciones de color.</summary>
+    public ShapePrimitive? Framed { get; init; }
+
+    public override Primitive Offset(Vector by) => this with { Box = Box.Translate(by), Frame = Frame + by, Framed = (ShapePrimitive?)Framed?.Offset(by) };
 
     public override void Draw(DrawingContext context)
     {
+        if (Framed is not null)
+        {
+            Framed.Draw(context);
+            return;
+        }
+
         if (Bitmap is null)
         {
             context.DrawRectangle(Brushes.WhiteSmoke, Placeholder, Box);

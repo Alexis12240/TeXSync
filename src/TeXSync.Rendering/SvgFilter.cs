@@ -1,4 +1,7 @@
+using System.Runtime.InteropServices;
 using Avalonia;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 
 namespace TeXSync.Rendering;
 
@@ -55,6 +58,54 @@ internal sealed class FilterImage(int width, int height, bool linear)
         });
 
         return result;
+    }
+
+    /// <summary>Los puntos de un mapa de bits recién dibujado.</summary>
+    public static FilterImage From(RenderTargetBitmap bitmap)
+    {
+        var size = bitmap.PixelSize;
+        var stride = size.Width * 4;
+        var bytes = new byte[stride * size.Height];
+        var handle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+        try
+        {
+            bitmap.CopyPixels(new PixelRect(size), handle.AddrOfPinnedObject(), bytes.Length, stride);
+        }
+        finally
+        {
+            handle.Free();
+        }
+
+        var (blue, red) = bitmap.Format == PixelFormat.Rgba8888 ? (2, 0) : (0, 2);
+        var image = new FilterImage(size.Width, size.Height, false);
+        SvgFilter.Points(image, i =>
+            (image.Data[i], image.Data[i + 1], image.Data[i + 2], image.Data[i + 3]) = (bytes[i + red] / 255f, bytes[i + 1] / 255f, bytes[i + blue] / 255f, bytes[i + 3] / 255f));
+
+        return image;
+    }
+
+    public Bitmap ToBitmap()
+    {
+        var bytes = new byte[Data.Length];
+        SvgFilter.Points(this, i =>
+        {
+            var alpha = Math.Clamp(Data[i + 3], 0, 1);
+            bytes[i + 3] = (byte)Math.Round(alpha * 255);
+            for (var c = 0; c < 3; c++)
+            {
+                bytes[i + 2 - c] = (byte)Math.Round(Math.Clamp(Data[i + c], 0, alpha) * 255);
+            }
+        });
+
+        var handle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+        try
+        {
+            return new Bitmap(PixelFormat.Bgra8888, AlphaFormat.Premul, handle.AddrOfPinnedObject(), new PixelSize(Width, Height), new Vector(96, 96), Width * 4);
+        }
+        finally
+        {
+            handle.Free();
+        }
     }
 
     /// <summary>Deja transparente lo que queda fuera de <paramref name="keep"/>.</summary>

@@ -70,7 +70,9 @@ internal static class Drawings
                 }
             }
 
-            return new Image(resource, new Length(cx), new Length(cy), floating, Crop(picture.BlipFill.SourceRectangle));
+            var frame = new DrawingReader(package.Theme, package.Picture, (_, shape) => shape, styles: package.Styles)
+                .Picture(System.Xml.Linq.XElement.Parse(picture.OuterXml), new Length(cx), new Length(cy));
+            return new Image(resource, new Length(cx), new Length(cy), floating, frame.Crop) { Frame = frame.IsPlainPicture ? null : frame };
         }
         catch (Exception exception) when (exception is XmlException or InvalidOperationException or FormatException or ArgumentException)
         {
@@ -153,19 +155,6 @@ internal static class Drawings
 
     private static string? VectorId(A.Blip blip) =>
         blip.Descendants().FirstOrDefault(e => e.LocalName == "svgBlip")?.GetAttributes().FirstOrDefault(a => a.LocalName == "embed").Value;
-
-    /// <summary>Recorte de <c>a:srcRect</c>, en milésimas de porcentaje (100000 = toda la imagen).</summary>
-    private static ImageCrop? Crop(A.SourceRectangle? source)
-    {
-        if (source is null)
-        {
-            return null;
-        }
-
-        static double Part(Int32Value? value) => (value?.Value ?? 0) / 100_000d;
-        var crop = new ImageCrop(Part(source.Left), Part(source.Top), Part(source.Right), Part(source.Bottom));
-        return crop == default ? null : crop;
-    }
 
     internal static FloatingPlacement? Placement(DW.Anchor anchor)
     {
@@ -353,7 +342,7 @@ internal static class Drawings
         var common =
             $"<wp:docPr id=\"{id}\" name=\"Imagen {id}\"/>" +
             "<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>" +
-            $"<a:graphic><a:graphicData uri=\"{Picture}\">{PictureElement(name, link, image.Crop, default, default, image.Width, image.Height)}</a:graphicData></a:graphic>";
+            $"<a:graphic><a:graphicData uri=\"{Picture}\">{PictureElement(name, link, image.Crop, default, default, image.Width, image.Height, frame: image.Frame)}</a:graphicData></a:graphic>";
 
         return Container(Extent.Of(image), "wp:", " " + namespaces, common, 251659264 + id);
     }
@@ -365,7 +354,7 @@ internal static class Drawings
     /// <c>pic:pic</c> de una imagen en (<paramref name="x"/>, <paramref name="y"/>) con su recorte (<c>a:srcRect</c>).
     /// Declara sus propios espacios de nombres.
     /// </summary>
-    public static string PictureElement(string name, BlipLink link, ImageCrop? crop, Length x, Length y, Length width, Length height, double rotation = 0)
+    public static string PictureElement(string name, BlipLink link, ImageCrop? crop, Length x, Length y, Length width, Length height, double rotation = 0, Shape? frame = null)
     {
         var turn = rotation == 0 ? string.Empty : string.Create(CultureInfo.InvariantCulture, $" rot=\"{(long)Math.Round(rotation * 60_000)}\"");
         static string Emu(Length length) => length.Emu.ToString(CultureInfo.InvariantCulture);
@@ -374,8 +363,9 @@ internal static class Drawings
         return
             $"<pic:pic xmlns:pic=\"{Picture}\" xmlns:a=\"{DrawingMain}\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
             $"<pic:nvPicPr><pic:cNvPr id=\"0\" name=\"{Escape.Attribute(name)}\"/><pic:cNvPicPr/></pic:nvPicPr>" +
-            $"<pic:blipFill>{link.ToXml()}{source}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
-            $"<pic:spPr><a:xfrm{turn}><a:off x=\"{Emu(x)}\" y=\"{Emu(y)}\"/><a:ext cx=\"{Emu(width)}\" cy=\"{Emu(height)}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>" +
+            $"<pic:blipFill>{DrawingWriter.Blip(link, frame?.PictureLook)}{source}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
+            (frame is not null ? $"<pic:spPr>{DrawingWriter.Properties(frame with { Width = width, Height = height }, x, y, _ => link)}</pic:spPr>" :
+            $"<pic:spPr><a:xfrm{turn}><a:off x=\"{Emu(x)}\" y=\"{Emu(y)}\"/><a:ext cx=\"{Emu(width)}\" cy=\"{Emu(height)}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>") +
             "</pic:pic>";
     }
 

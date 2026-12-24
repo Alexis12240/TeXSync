@@ -50,30 +50,29 @@ public static class ShapeOutlines
             ShapeGeometry.Hexagon => Polygon((X(0.25), 0), (1 - X(0.25), 0), (1, 0.5), (1 - X(0.25), 1), (X(0.25), 1), (0, 0.5)),
             ShapeGeometry.Octagon => Polygon(
                 (X(0.2929), 0), (1 - X(0.2929), 0), (1, Y(0.2929)), (1, 1 - Y(0.2929)), (1 - X(0.2929), 1), (X(0.2929), 1), (0, 1 - Y(0.2929)), (0, Y(0.2929))),
-            ShapeGeometry.Parallelogram or ShapeGeometry.FlowchartData => Polygon((X(0.25), 0), (1, 0), (1 - X(0.25), 1), (0, 1)),
+            ShapeGeometry.FlowchartData => Polygon((0.2, 0), (1, 0), (0.8, 1), (0, 1)),
+            ShapeGeometry.Parallelogram => Polygon((X(0.25), 0), (1, 0), (1 - X(0.25), 1), (0, 1)),
             ShapeGeometry.Trapezoid => Polygon((X(0.25), 0), (1 - X(0.25), 0), (1, 1), (0, 1)),
             ShapeGeometry.Plus => Polygon(
                 (X(0.25), 0), (1 - X(0.25), 0), (1 - X(0.25), Y(0.25)), (1, Y(0.25)), (1, 1 - Y(0.25)), (1 - X(0.25), 1 - Y(0.25)),
                 (1 - X(0.25), 1), (X(0.25), 1), (X(0.25), 1 - Y(0.25)), (0, 1 - Y(0.25)), (0, Y(0.25)), (X(0.25), Y(0.25))),
-            ShapeGeometry.Star4 => Star(4, 0.25),
-            ShapeGeometry.Star5 => Star(5, 0.382),
-            ShapeGeometry.Star6 => Star(6, 0.577),
+            ShapeGeometry.Star4 => Star(4, 0.25, 1, 1),
+            ShapeGeometry.Star5 => Star(5, 0.38196, 1.05146, 1.10557),
+            ShapeGeometry.Star6 => Star(6, 0.57736, 1.1547, 1),
             ShapeGeometry.Heart => [Path(
                 new PathStep(PathCommand.Move, 0.5, 0.25),
-                new PathStep(PathCommand.Curve, 0.05, 0.2, 0.5, -0.05, 0.15, -0.05),
-                new PathStep(PathCommand.Curve, 0.5, 1, -0.05, 0.45, 0.25, 0.7),
-                new PathStep(PathCommand.Curve, 0.95, 0.2, 0.75, 0.7, 1.05, 0.45),
-                new PathStep(PathCommand.Curve, 0.5, 0.25, 0.85, -0.05, 0.5, -0.05),
+                new PathStep(PathCommand.Curve, 0.5, 1, 0.70833, -1 / 3.0, 1.52083, 0.25),
+                new PathStep(PathCommand.Curve, 0.5, 0.25, -0.52083, 0.25, 0.29167, -1 / 3.0),
                 new PathStep(PathCommand.Close))],
-            ShapeGeometry.RectangularCallout => Polygon((0, 0), (1, 0), (1, 1), (0.333, 1), (0.292, 1.125), (0.167, 1), (0, 1)),
+            ShapeGeometry.RectangularCallout => Polygon((0, 0), (1, 0), (1, 1), (0.41667, 1), (0.29167, 1.125), (0.167, 1), (0, 1)),
             ShapeGeometry.RoundedCallout => RoundedCallout(X(1 / 6.0), Y(1 / 6.0)),
             ShapeGeometry.OvalCallout => OvalCallout(),
-            ShapeGeometry.FlowchartTerminator => Stadium(width, height),
+            ShapeGeometry.FlowchartTerminator => Terminator(),
             ShapeGeometry.FlowchartDocument => [Path(
                 new PathStep(PathCommand.Move, 0, 0),
                 new PathStep(PathCommand.Line, 1, 0),
-                new PathStep(PathCommand.Line, 1, 0.83),
-                new PathStep(PathCommand.Curve, 0, 0.93, 0.72, 0.72, 0.28, 1.08),
+                new PathStep(PathCommand.Line, 1, 0.80194),
+                new PathStep(PathCommand.Curve, 0, 0.93389, 0.5, 0.80194, 0.5, 1.1075),
                 new PathStep(PathCommand.Close))],
             ShapeGeometry.FlowchartPredefinedProcess =>
             [
@@ -91,15 +90,15 @@ public static class ShapeOutlines
     private static ImmutableArray<ShapePath> Polygon(params (double X, double Y)[] points) =>
         [Path([new PathStep(PathCommand.Move, points[0].X, points[0].Y), .. points.Skip(1).Select(p => new PathStep(PathCommand.Line, p.X, p.Y)), new PathStep(PathCommand.Close)])];
 
-    /// <summary>Estrella de <paramref name="points"/> puntas con la primera arriba; los entrantes, a <paramref name="inner"/> del radio.</summary>
-    private static ImmutableArray<ShapePath> Star(int points, double inner)
+    /// <summary>Estrella de <paramref name="points"/> puntas con la primera arriba; los entrantes, a <paramref name="inner"/> del radio. Se ensancha y se alarga hasta llenar su caja.</summary>
+    private static ImmutableArray<ShapePath> Star(int points, double inner, double wide, double tall)
     {
         var corners = new (double X, double Y)[points * 2];
         for (var i = 0; i < corners.Length; i++)
         {
             var angle = (-Math.PI / 2) + (i * Math.PI / points);
             var radius = i % 2 == 0 ? 0.5 : 0.5 * inner;
-            corners[i] = (0.5 + (radius * Math.Cos(angle)), 0.5 + (radius * Math.Sin(angle)));
+            corners[i] = (0.5 + (radius * wide * Math.Cos(angle)), (0.5 + (radius * Math.Sin(angle))) * tall);
         }
 
         return Polygon(corners);
@@ -115,9 +114,10 @@ public static class ShapeOutlines
     }
 
     /// <summary>Rectángulo de lados cortos redondeados del todo, como el terminador de los diagramas de flujo.</summary>
-    private static ImmutableArray<ShapePath> Stadium(double width, double height)
+    private static ImmutableArray<ShapePath> Terminator()
     {
-        var (rx, ry) = width >= height ? (height / 2 / width, 0.5) : (0.5, width / 2 / height);
+        const double rx = 0.16088;
+        const double ry = 0.5;
         return [Path(
             new PathStep(PathCommand.Move, rx, 0),
             new PathStep(PathCommand.Line, 1 - rx, 0),
@@ -139,7 +139,7 @@ public static class ShapeOutlines
             Quarter(1 - rx, 0, 1, ry, horizontalFirst: true),
             new PathStep(PathCommand.Line, 1, 1 - ry),
             Quarter(1, 1 - ry, 1 - rx, 1, horizontalFirst: false),
-            new PathStep(PathCommand.Line, 0.333, 1),
+            new PathStep(PathCommand.Line, 0.41667, 1),
             new PathStep(PathCommand.Line, 0.292, 1.125),
             new PathStep(PathCommand.Line, 0.167, 1),
             new PathStep(PathCommand.Line, rx, 1),

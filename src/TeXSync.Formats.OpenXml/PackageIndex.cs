@@ -34,6 +34,9 @@ internal sealed class PackageIndex
     /// <summary>Colores del tema del documento, para las formas.</summary>
     public ImmutableDictionary<string, string> Theme { get; set; } = ImmutableDictionary<string, string>.Empty;
 
+    /// <summary>Estilos de formato de ese tema: los rellenos, líneas y efectos a los que apunta el estilo de una forma.</summary>
+    public DrawingStyles Styles { get; set; } = new(null);
+
     public static PackageIndex Read(ZipArchive zip)
     {
         var index = new PackageIndex(FindMainPart(zip));

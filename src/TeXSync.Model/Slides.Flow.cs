@@ -229,7 +229,7 @@ public static partial class Slides
             if (shape.Picture is { Length: > 0 } picture)
             {
                 var fit = Fit(shape.Width * scale, shape.Height * scale);
-                Blocks.Add(Centered(new Image(picture, fit.Width, fit.Height, Crop: shape.Crop)));
+                Blocks.Add(Centered(new Image(picture, fit.Width, fit.Height, Crop: shape.Crop) { Frame = shape.IsPlainPicture ? null : shape }));
             }
             else if (shape.IsDrawnWhole)
             {

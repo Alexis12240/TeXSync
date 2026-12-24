@@ -9,7 +9,7 @@ namespace TeXSync.Formats.OpenXml;
 /// DrawingML nuevo a partir de una forma del modelo, común a Word y PowerPoint: sitio, giro, contorno, relleno, línea y
 /// flechas. Usa el prefijo <c>a:</c>, que declara quien lo envuelve.
 /// </summary>
-internal static class DrawingWriter
+internal static partial class DrawingWriter
 {
     /// <summary>Una línea o un conector recto: no tiene relleno ni texto.</summary>
     public static bool IsLine(Shape shape) => shape.Geometry == ShapeGeometry.Line && shape.Paths.IsEmpty;
@@ -18,20 +18,10 @@ internal static class DrawingWriter
     public static string Properties(Shape shape, Length x, Length y, Func<string, BlipLink> relationship)
     {
         var xml = new StringBuilder(Transform(shape, x, y))
-            .Append(shape.Paths.IsEmpty ? $"<a:prstGeom prst=\"{Preset(shape.Geometry)}\"><a:avLst/></a:prstGeom>" : CustomGeometry(shape.Paths))
-            .Append(IsLine(shape) ? "<a:noFill/>" : Fill(shape, relationship));
-        if (shape.Line is { Length: 6 } color)
-        {
-            xml.Append(CultureInfo.InvariantCulture, $"<a:ln w=\"{(long)Math.Round(shape.LineWidth * 12700)}\"><a:solidFill><a:srgbClr val=\"{color}\"/></a:solidFill>")
-                .Append(shape.HeadArrow ? "<a:headEnd type=\"triangle\"/>" : string.Empty)
-                .Append(shape.TailArrow ? "<a:tailEnd type=\"triangle\"/>" : string.Empty)
-                .Append("</a:ln>");
-        }
-        else
-        {
-            xml.Append("<a:ln><a:noFill/></a:ln>");
-        }
-
+            .Append(Outline(shape))
+            .Append(IsLine(shape) ? "<a:noFill/>" : Fill(shape, relationship))
+            .Append(Line(shape))
+            .Append(Effects(shape.Effects));
         return xml.ToString();
     }
 
@@ -84,41 +74,14 @@ internal static class DrawingWriter
         _ => "rect",
     };
 
-    /// <summary>Relleno nuevo: imagen, degradado, color o ninguno.</summary>
-    public static string Fill(Shape shape, Func<string, BlipLink> relationship)
-    {
-        if (shape.FillPicture is { Length: > 0 } picture)
-        {
-            var mode = shape.FillTiled ? "<a:tile tx=\"0\" ty=\"0\" sx=\"100000\" sy=\"100000\" flip=\"none\" algn=\"tl\"/>" : "<a:stretch><a:fillRect/></a:stretch>";
-            return $"<a:blipFill xmlns:r=\"{OfficeNames.Relationships}\">{relationship(picture).ToXml()}{mode}</a:blipFill>";
-        }
-
-        if (shape.Gradient is { Stops.Length: >= 2 } gradient)
-        {
-            var xml = new StringBuilder("<a:gradFill rotWithShape=\"1\"><a:gsLst>");
-            foreach (var stop in gradient.Stops)
-            {
-                xml.Append(CultureInfo.InvariantCulture, $"<a:gs pos=\"{(long)Math.Round(Math.Clamp(stop.Offset, 0, 1) * 100_000)}\"><a:srgbClr val=\"{stop.Color}\"/></a:gs>");
-            }
-
-            return xml.Append("</a:gsLst>")
-                .Append(gradient.Radial
-                    ? "<a:path path=\"circle\"><a:fillToRect l=\"50000\" t=\"50000\" r=\"50000\" b=\"50000\"/></a:path>"
-                    : string.Create(CultureInfo.InvariantCulture, $"<a:lin ang=\"{(long)Math.Round(DrawingReader.Degrees(gradient.Angle) * 60_000)}\" scaled=\"0\"/>"))
-                .Append("</a:gradFill>").ToString();
-        }
-
-        return shape.Fill is { Length: 6 } fill ? $"<a:solidFill><a:srgbClr val=\"{fill}\"/></a:solidFill>" : "<a:noFill/>";
-    }
-
     /// <summary>Contorno libre como <c>a:custGeom</c>, en un sistema de coordenadas de 100000 × 100000.</summary>
-    private static string CustomGeometry(ImmutableArray<ShapePath> paths)
+    private static string CustomGeometry(ImmutableArray<ShapePath> paths, InnerBox? text)
     {
-        var xml = new StringBuilder("<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"0\" t=\"0\" r=\"r\" b=\"b\"/><a:pathLst>");
+        var xml = new StringBuilder("<a:custGeom><a:avLst/>").Append(TextGuides(text)).Append("<a:pathLst>");
         void Point(double x, double y) => xml.Append(CultureInfo.InvariantCulture, $"<a:pt x=\"{(long)Math.Round(x * 100_000)}\" y=\"{(long)Math.Round(y * 100_000)}\"/>");
         foreach (var path in paths)
         {
-            xml.Append("<a:path w=\"100000\" h=\"100000\"").Append(path.Filled ? string.Empty : " fill=\"none\"").Append(path.Stroked ? ">" : " stroke=\"0\">");
+            xml.Append("<a:path w=\"100000\" h=\"100000\"").Append(path.Filled ? ToneName(path.Tone) : " fill=\"none\"").Append(path.Stroked ? ">" : " stroke=\"0\">");
             foreach (var step in path.Steps)
             {
                 switch (step.Command)

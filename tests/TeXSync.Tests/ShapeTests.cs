@@ -29,8 +29,8 @@ public sealed class ShapeTests
         Assert.Equal((ShapeGeometry.Ellipse, ShapeTextAnchor.Center, "FFFFFF"), (ellipse.Geometry, ellipse.TextAnchor, ellipse.TextColor));
         Assert.Null(ellipse.Line);
 
-        // Sin colores propios, los del estilo de la forma: relleno y contorno a media sombra, de 1 pt.
-        Assert.Equal((ShapeGeometry.RightArrow, "4472C4", "223962", 1d), (arrow.Geometry, arrow.Fill, arrow.Line, arrow.LineWidth));
+        // Sin colores propios, los del estilo de la forma: relleno y contorno a media sombra (en luz, como Office: 2F528F), de 1 pt.
+        Assert.Equal((ShapeGeometry.RightArrow, "4472C4", "2F528F", 1d), (arrow.Geometry, arrow.Fill, arrow.Line, arrow.LineWidth));
 
         Assert.Equal((ShapeGeometry.Line, "C00000", true, false), (connector.Geometry, connector.Line, connector.TailArrow, connector.HeadArrow));
         Assert.Null(connector.Fill);

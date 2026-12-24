@@ -78,7 +78,7 @@ internal sealed class DocxReader
     {
         using var zip = new ZipArchive(new MemoryStream(package, writable: false), ZipArchiveMode.Read);
         var index = PackageIndex.Read(zip);
-        index.Theme = Shapes.ReadTheme(zip, index);
+        (index.Theme, index.Styles) = Shapes.ReadTheme(zip, index);
         var entry = zip.GetEntry(index.MainPart) ?? throw new InvalidDataException($"Falta la parte {index.MainPart}.");
         var bytes = PackageIndex.ReadBytes(zip, entry);
 
@@ -98,7 +98,7 @@ internal sealed class DocxReader
         {
             if (!stories.TryGetValue(part, out var story))
             {
-                stories[part] = story = ReadStory(package, zip, part, resources, index.Theme);
+                stories[part] = story = ReadStory(package, zip, part, resources, index);
             }
 
             return story;
@@ -108,7 +108,7 @@ internal sealed class DocxReader
         var notes = new (Dictionary<string, Annotation> Contents, DocxSource? Source)?[3];
         (Annotation Content, DocxSource? Source)? Read(int kind, string type, string id)
         {
-            var read = notes[kind] ??= index.PartOfType(type) is { } part ? ReadNotes(package, zip, part, resources, index.Theme) : ([], null);
+            var read = notes[kind] ??= index.PartOfType(type) is { } part ? ReadNotes(package, zip, part, resources, index) : ([], null);
             return read.Contents.TryGetValue(id, out var content) ? (content, read.Source) : null;
         }
 
@@ -165,7 +165,7 @@ internal sealed class DocxReader
     }
 
     /// <summary>Lee un encabezado o pie (<c>w:hdr</c>, <c>w:ftr</c>) como bloques, con sus propias relaciones.</summary>
-    private static HeaderFooter? ReadStory(byte[] package, ZipArchive zip, string part, ImmutableDictionary<string, Resource>.Builder resources, ImmutableDictionary<string, string> theme)
+    private static HeaderFooter? ReadStory(byte[] package, ZipArchive zip, string part, ImmutableDictionary<string, Resource>.Builder resources, PackageIndex main)
     {
         if (PackageIndex.Entry(zip, part) is not { } entry)
         {
@@ -173,7 +173,7 @@ internal sealed class DocxReader
         }
 
         var index = PackageIndex.ForPart(zip, part);
-        index.Theme = theme;
+        (index.Theme, index.Styles) = (main.Theme, main.Styles);
         index.AddImages(package, zip, resources);
         var reader = new DocxReader(PackageIndex.ReadText(zip, entry), index, null);
         try
@@ -192,7 +192,7 @@ internal sealed class DocxReader
     }
 
     /// <summary>Lee las notas de <c>footnotes.xml</c> o <c>endnotes.xml</c> por identificador, sin la marca que abre cada una.</summary>
-    private static (Dictionary<string, Annotation> Contents, DocxSource? Source) ReadNotes(byte[] package, ZipArchive zip, string part, ImmutableDictionary<string, Resource>.Builder resources, ImmutableDictionary<string, string> theme)
+    private static (Dictionary<string, Annotation> Contents, DocxSource? Source) ReadNotes(byte[] package, ZipArchive zip, string part, ImmutableDictionary<string, Resource>.Builder resources, PackageIndex main)
     {
         var notes = new Dictionary<string, Annotation>(StringComparer.Ordinal);
         if (PackageIndex.Entry(zip, part) is not { } entry)
@@ -201,7 +201,7 @@ internal sealed class DocxReader
         }
 
         var index = PackageIndex.ForPart(zip, part);
-        index.Theme = theme;
+        (index.Theme, index.Styles) = (main.Theme, main.Styles);
         index.AddImages(package, zip, resources);
         var reader = new DocxReader(PackageIndex.ReadText(zip, entry), index, null);
         try
@@ -1984,7 +1984,7 @@ internal sealed class DocxReader
                 var blocks = nested.ReadStoryBlocks(_source.Package);
                 return (blocks, nested._source);
             }
-        }, _package.Picture);
+        }, _package.Picture, _package.Styles);
 
     /// <summary>
     /// Consume el elemento actual completo y devuelve su texto visible. De un <c>mc:AlternateContent</c> solo
