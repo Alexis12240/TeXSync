@@ -146,6 +146,31 @@ public sealed class PdfLookTests
         Assert.All(read.Blocks.Cast<Paragraph>(), p => Assert.True(p.Format.RightIndent is null && p.Breaks is not null, $"{p.Format.RightIndent} {p.PlainText}"));
     }
 
+    /// <summary>
+    /// Las rayas de dentro de una fila combinada no son otra tabla, ni el hueco entre dos renglones de una celda es su interlineado, ni
+    /// dos tablas seguidas son una: con cualquiera de las tres cosas el texto saldría repetido o en más páginas.
+    /// </summary>
+    [Fact]
+    public async Task Merged_cells_do_not_add_text_or_pages()
+    {
+        TableCell Cell(string text, VerticalMerge merge = VerticalMerge.None) => new([.. text.Split('|').Select(t => Text(t, ParagraphFormat.None with { SpaceBefore = 0, SpaceAfter = t.Length == 0 ? 22 : 0 }))]) { Merge = merge };
+        IEnumerable<TableRow> Pair(int i) =>
+        [
+            new([Cell($"Obra{i}", VerticalMerge.Restart), Cell($"Partida{i}||Unidad{i}", VerticalMerge.Restart), Cell($"Total{i}"), Cell($"Mano{i}"), Cell($"Resto{i}")]),
+            new([Cell(string.Empty, VerticalMerge.Continue), Cell(string.Empty, VerticalMerge.Continue), Cell($"Suma{i}"), Cell($"Pago{i}"), Cell($"Saldo{i}")]),
+        ];
+        var line = new Border(BorderStyle.Solid, 0.5);
+        Table Costs(int from) => new(null, [.. Enumerable.Repeat(Length.FromPoints(85), 5)], new BorderSet(line, line, line, line, line, line), [.. Enumerable.Range(from, 14).SelectMany(Pair)]);
+        var original = await Export(TeX(Text(Filler), Costs(100), Text(string.Empty), Costs(200), Text(Filler)));
+        var read = PdfImport.Load(original);
+
+        Assert.DoesNotContain(read.Blocks.Zip(read.Blocks.Skip(1)), p => p is { First: Table, Second: Table });
+        var result = await Export(read);
+        static IEnumerable<string> Words(byte[] pdf) => System.Text.RegularExpressions.Regex.Matches(string.Concat(Lines(pdf).Select(l => l.Text)), "[A-Z][a-z]+[0-9]{3}").Select(m => m.Value).Order();
+        Assert.Equal(Words(original), Words(result));
+        Assert.Equal(Lines(original)[^1].Page, Lines(result)[^1].Page);
+    }
+
     [Fact]
     public async Task An_empty_page_is_not_an_error()
     {

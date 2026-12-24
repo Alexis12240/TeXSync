@@ -64,7 +64,25 @@ internal static class TableFinder
             }
         }
 
-        return found;
+        return Apart(found);
+    }
+
+    /// <summary>
+    /// Las rayas de dentro de una fila con celdas combinadas también parecen una tabla, encima de la suya. Solo cuenta la mayor, que
+    /// ya tiene ese texto: con las dos saldría repetido.
+    /// </summary>
+    private static List<(PdfBox Box, TablePiece Table)> Apart(List<(PdfBox Box, TablePiece Table)> found)
+    {
+        var apart = new List<PdfBox>();
+        foreach (var box in found.Select(t => t.Box).OrderByDescending(b => b.Width * b.Height))
+        {
+            if (!apart.Exists(a => Math.Min(a.Right, box.Right) - Math.Max(a.Left, box.Left) > Thin && Math.Min(a.Bottom, box.Bottom) - Math.Max(a.Top, box.Top) > Thin))
+            {
+                apart.Add(box);
+            }
+        }
+
+        return found.FindAll(t => apart.Contains(t.Box));
     }
 
     /// <summary>Une los trozos de una misma raya: muchos programas dibujan una por celda.</summary>

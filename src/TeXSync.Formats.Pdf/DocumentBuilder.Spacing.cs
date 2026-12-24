@@ -166,6 +166,19 @@ internal sealed partial class DocumentBuilder
     }
 
     /// <summary>
+    /// Separa una tabla de la que tiene justo encima: Word toma dos seguidas por una sola y repetiría en cada página el encabezado de
+    /// la primera.
+    /// </summary>
+    private void Part()
+    {
+        if (_blocks.Count > 0 && _blocks[^1] is Table)
+        {
+            _blocks.Add(new Paragraph(null, []) { Format = ParagraphFormat.None with { ExactLineHeight = 1, SpaceAfter = 0 } });
+            _places.Add(new Place(_places[^1].End ?? (_places[^1].Top + _places[^1].Height), 1, null));
+        }
+    }
+
+    /// <summary>
     /// Acorta el mayor espacio de una página que en el PDF llega más abajo que las demás, como muchas portadas: si no, sus últimos
     /// renglones pasarían solos a la siguiente.
     /// </summary>

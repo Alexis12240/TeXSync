@@ -481,6 +481,7 @@ internal sealed partial class DocumentBuilder
                     _blocks[^1] = title with { Format = title.Format with { KeepWithNext = true } };
                 }
 
+                Part();
                 Put(read);
                 break;
             case TextPiece text when !(_blocks.Count > 0 && _blocks[^1] is Table && Continued.IsMatch(text.Text)):
@@ -703,6 +704,26 @@ internal sealed partial class DocumentBuilder
         static string TextOf(Marker marker, int level) => marker.Pattern.Replace("#", "%" + (char)('1' + level), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Separa los renglones de una celda donde el hueco es mayor que un renglón, como en las filas con celdas combinadas: con un
+    /// solo interlineado para todos, el hueco se repetiría en cada uno y también debajo del último.
+    /// </summary>
+    private List<List<Row>> Apart(List<Row> cell)
+    {
+        var parts = new List<List<Row>> { new() { cell[0] } };
+        foreach (var (above, row) in cell.Zip(cell.Skip(1)))
+        {
+            if (row.Baseline - above.Baseline > _pitch * Math.Max(above.Size, row.Size) * 1.5)
+            {
+                parts.Add([]);
+            }
+
+            parts[^1].Add(row);
+        }
+
+        return parts;
+    }
+
     /// <summary>El aire a los lados del texto de una celda de Word, entre los dos.</summary>
     private const double CellAir = 10.8;
 
@@ -752,37 +773,50 @@ internal sealed partial class DocumentBuilder
         {
             var baseline = table.Rows[r].SelectMany(c => c).Min(c => c.Baseline);
             var rule = isRuled ? table.Lines[r] : null;
+            // Dónde acaba la fila, sin las rayas, que miden aparte.
+            var next = r + 1 < tops.Count ? tops[r + 1] : table.Box.Bottom;
+            next -= (rule?.Width ?? 0) + (isRuled && r == tops.Count - 1 ? table.Lines[^1]!.Value.Width : 0);
             var cells = new List<TableCell>();
             for (var c = 0; c < table.Columns.Count; c++)
             {
                 var (cell, left, right) = (table.Rows[r][c], edges[c], edges[c + 1]);
                 var fill = table.Fills.LastOrDefault(f => f.Box.Width > (right - left) * 0.9 && f.Box.Contains((left + right) / 2, baseline - (_size * 0.3))).Color;
-                var measured = cell.Count > 0 ? Measure(cell) : default;
-                var above = rule is { } over && cell.Count > 0 ? measured.Top - over.Box.Bottom : 0;
-                var words = Inlines(cell, back: fill);
+                var parts = isExact && cell.Count > 0 ? Apart(cell) : [cell];
+                var above = rule is { } over && cell.Count > 0 ? Measure(parts[0]).Top - over.Box.Bottom : 0;
 
                 // El texto que en el original entra en el aire de su celda, aquí también.
                 var beyond = isExact && isSameFont && cell.Count > 0 && AlignmentOf(c) is null or ParagraphAlignment.Left ? cell.Max(l => l.Right) - (right - air) : 0;
-                var text = new Paragraph(null, words.Inlines)
+                var bottom = 0d; // Dónde acaba lo anterior de la celda.
+                var texts = ImmutableArray.CreateBuilder<Block>();
+                foreach (var lines in parts)
                 {
-                    Alignment = r == 0 && isHeaded ? HeadingOf(c) : AlignmentOf(c),
-                    Breaks = _kind == DocumentKind.Article && cell.Count > 0 ? new LineBreaks(((right - left) * fit) + spare - (air * 2), r == table.Rows.Count - 1 ? WithRoom(words.Ends) : words.Ends) : null,
-                    Format = ParagraphFormat.None with
+                    var (isFirst, isLast) = (texts.Count == 0, ReferenceEquals(lines, parts[^1]));
+                    var part = lines.Count > 0 ? Measure(lines) : default;
+
+                    // Lo que el último pase del alto de la fila se quita del hueco: unas décimas en cada una acabarían en otra página.
+                    var excess = isLast ? Math.Max(0, part.Top + part.Height - (next + (rule?.Width ?? 0))) : 0;
+                    var words = Inlines(lines, back: fill);
+                    texts.Add(new Paragraph(null, words.Inlines)
                     {
-                        SpaceBefore = above > 0.1 ? Tenths(Math.Min(above, 20)) : null,
-                        SpaceAfter = isRuled && r == table.Rows.Count - 1 && cell.Count > 0 ? Tenths(Math.Clamp(table.Box.Bottom - measured.Bottom, 0, 12)) : 0,
-                        KeepWithNext = (r == 0 && isHeaded) || (isShort && r < table.Rows.Count - 1) ? true : null,
-                        LineSpacing = measured.Spacing,
-                        RightIndent = beyond is > 0.1 and < 12 ? -Tenths(beyond + 0.2) : null,
-                    },
-                };
+                        Alignment = r == 0 && isHeaded ? HeadingOf(c) : AlignmentOf(c),
+                        Breaks = isExact && cell.Count > 0 ? new LineBreaks(((right - left) * fit) + spare - (air * 2), isLast && r == table.Rows.Count - 1 ? WithRoom(words.Ends) : words.Ends) : null,
+                        Format = ParagraphFormat.None with
+                        {
+                            SpaceBefore = !isFirst ? Tenths(Math.Max(0, part.Top - bottom - excess)) : above > 0.1 ? Tenths(Math.Min(above, 20)) : null,
+                            SpaceAfter = isLast && isRuled && r == table.Rows.Count - 1 && cell.Count > 0 ? Tenths(Math.Clamp(table.Box.Bottom - part.Bottom, 0, 12)) : 0,
+                            KeepWithNext = (r == 0 && isHeaded) || (isShort && r < table.Rows.Count - 1) ? true : null,
+                            LineSpacing = part.Spacing,
+                            RightIndent = beyond is > 0.1 and < 12 ? -Tenths(beyond + 0.2) : null,
+                        },
+                    });
+                    bottom = part.Top + part.Height;
+                }
+
                 var own = isGrid ? default : new BorderSet(BorderOf(rule), isRuled && r == table.Rows.Count - 1 ? BorderOf(table.Lines[^1]) : null, SideOf(left), SideOf(right));
-                cells.Add(new TableCell([text], Borders: own) { Shading = fill });
+                cells.Add(new TableCell(texts.ToImmutable(), Borders: own) { Shading = fill });
             }
 
-            // De una celda de varios renglones solo se cuenta uno: con otra letra puede necesitar menos. Las rayas miden aparte.
-            var next = r + 1 < tops.Count ? tops[r + 1] : table.Box.Bottom;
-            next -= (rule?.Width ?? 0) + (isRuled && r == tops.Count - 1 ? table.Lines[^1]!.Value.Width : 0);
+            // De una celda de varios renglones solo se cuenta uno: con otra letra puede necesitar menos.
             next -= isExact ? 0 : table.Rows[r].Max(c => c.Count < 2 ? 0 : c[^1].Baseline - c[0].Baseline);
             rows.Add(new TableRow([.. cells])
             {
