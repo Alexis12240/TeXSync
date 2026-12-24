@@ -229,6 +229,12 @@ public sealed class SplitViewTests
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(["Primera", ""], Enumerable.Range(0, 2).Select(window.Pages.Document!.NotesOf));
         Assert.Equal(string.Empty, window.NotesBox.Text ?? string.Empty);
+
+        // En la vista previa no hay notas y la diapositiva se ve entera.
+        window.Views.Mode = ViewMode.Preview;
+        Until(() => window.SideHost.Child is DocumentView { Document: { } shown } side && side.Zoom != window.Pages.Zoom
+            && shown.PageOf(0).Height.Inches * 96 * side.Zoom <= window.SideHost.Bounds.Height);
+        Assert.False(window.NotesBox.IsEffectivelyVisible);
         window.Close();
     });
 }

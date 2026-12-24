@@ -80,8 +80,8 @@ public sealed partial class MainWindow
     /// <summary>El documento abierto ya tiene su zoom de partida: una presentación se abre con la diapositiva entera.</summary>
     private bool _fitted;
 
-    /// <summary>En la vista dividida, las páginas ocupan el ancho de su lado hasta que se les pone otro zoom.</summary>
-    private bool _fitsWidth;
+    /// <summary>Las páginas se ajustan a su lado hasta que se les pone otro zoom: a lo ancho en la vista dividida y enteras si son diapositivas en la previa.</summary>
+    private bool _fits;
 
     private bool _fitting;
 
@@ -235,12 +235,12 @@ public sealed partial class MainWindow
         _side.ZoomChanged += (_, _) => ShowZoom();
         foreach (var view in new[] { Pages, _side })
         {
-            view.ZoomChanged += (_, _) => _fitsWidth &= _fitting;
+            view.ZoomChanged += (_, _) => _fits &= _fitting;
         }
 
         foreach (var host in new[] { MainHost, SideHost })
         {
-            host.SizeChanged += (_, _) => FitWidth();
+            host.SizeChanged += (_, _) => FitSides();
         }
 
         ArrangeViews();
@@ -511,23 +511,36 @@ public sealed partial class MainWindow
             }
 
             _side.Zoom = Pages.Zoom;
+            _fits = mode == ViewMode.Preview;
             return;
         }
 
         _zoomBefore ??= Pages.Zoom;
-        _fitsWidth = true;
+        _fits = true;
     }
 
-    /// <summary>Ajusta las páginas al ancho de su lado, que cambia con la ventana, los paneles y el divisor.</summary>
-    private void FitWidth()
+    /// <summary>Ajusta las páginas a su lado, que cambia con la ventana, los paneles y el divisor.</summary>
+    private void FitSides()
     {
-        if (Views.Mode != ViewMode.Split || !_fitsWidth)
+        if (Views.Mode == ViewMode.Edit || !_fits)
         {
             return;
         }
 
         _fitting = true;
         _following = Environment.TickCount64 + 250;
+        if (Views.Mode == ViewMode.Preview)
+        {
+            if (OnScreen(_side) && _side.HasSlides && _side.TopBlock is { } slide)
+            {
+                _side.ZoomToPage();
+                _side.ShowBlock(slide);
+            }
+
+            _fitting = false;
+            return;
+        }
+
         foreach (var view in new[] { Pages, _side }.Where(v => OnScreen(v)))
         {
             var top = view.TopBlock;
@@ -543,7 +556,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>El bloque por el que va lo que se lee; <c>null</c> si no se sabe.</summary>
-    private int? TopBlock() => IsLatex && OnScreen(_code) ? BlockAt(_code.TopOffset)
+    private int? TopBlock() => IsLatex && OnScreen(_code) ? BlockAt(_code.TopOffset) ?? 0 // El preámbulo va antes del primero.
         : OnScreen(Pages) ? Pages.TopBlock
         : OnScreen(_side) && _sideKind is SideKind.Page or SideKind.Apart or SideKind.Code ? _side.TopBlock
         : _place;
@@ -551,7 +564,7 @@ public sealed partial class MainWindow
     /// <summary>Con las vistas ya en su sitio, ajusta su zoom y las lleva todas al bloque que se estaba leyendo.</summary>
     private void PlaceViews()
     {
-        FitWidth();
+        FitSides();
         foreach (var view in new[] { Pages, _side })
         {
             ShowPlace(view);
@@ -569,7 +582,7 @@ public sealed partial class MainWindow
     /// <summary>Lleva unas páginas al sitio que se lee. Las diapositivas de un artículo y otro archivo tienen otros bloques.</summary>
     private void ShowPlace(DocumentView view)
     {
-        if (_place is { } place && OnScreen(view) && view.TopBlock != place && (view == Pages || _sideKind is SideKind.Page or SideKind.Apart or SideKind.Code))
+        if (_place is { } place && OnScreen(view) && (place == 0 || view.TopBlock != place) && (view == Pages || _sideKind is SideKind.Page or SideKind.Apart or SideKind.Code))
         {
             Follow(() => view.ShowBlock(place));
         }
@@ -592,7 +605,7 @@ public sealed partial class MainWindow
         if (first)
         {
             _side.UpdateLayout();
-            FitWidth();
+            FitSides();
             if (_sideKind == SideKind.Converted)
             {
                 FollowProgress(IsLatex ? _code : Pages);
