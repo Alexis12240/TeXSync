@@ -10,6 +10,7 @@ internal static class NumberText
     /// <summary>Alfabetos con los que se cuenta: al acabarse, la letra se repite (яя, ㅎㅎ).</summary>
     private static readonly ImmutableDictionary<NumberFormat, string> Alphabets = new Dictionary<NumberFormat, string>
     {
+        [NumberFormat.LowerGreek] = "αβγδεζηθικλμνξοπρστυφχψω",
         [NumberFormat.LowerCyrillic] = "абвгдежзиклмнопрстуфхцчшщыэюя",
         [NumberFormat.UpperCyrillic] = "АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЩЫЭЮЯ",
         [NumberFormat.ArabicLetters] = "أبتثجحخدذرزسشصضطظعغفقكلمنهوي",

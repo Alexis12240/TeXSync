@@ -91,6 +91,25 @@ public sealed class WordNumberingTests
     public void Numbers_are_written_in_the_formats_of_Word(string format, int start, string first, string second) =>
         Assert.Equal([first, second], Labels(Lists(Level(0, "%1.", format, start: start.ToString(CultureInfo.InvariantCulture)), ""), (1, 0), (1, 0)));
 
+    /// <summary>Los formatos que Word escribe con una muestra, y que siguen al guardar una lista cambiada.</summary>
+    [Theory]
+    [InlineData("α, β, γ, ...", "γ.", "δ.")]
+    [InlineData("001, 002, 003, ...", "003.", "004.")]
+    public void Numbers_can_follow_a_sample(string sample, string first, string second)
+    {
+        var level = Level(0, "%1.", "decimal", start: "3").Replace("<w:numFmt w:val=\"decimal\"/>",
+            $"<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><mc:Choice Requires=\"w14\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\"><w:numFmt w:val=\"custom\" w:format=\"{sample}\"/></mc:Choice><mc:Fallback><w:numFmt w:val=\"decimal\"/></mc:Fallback></mc:AlternateContent>", StringComparison.Ordinal);
+        var lists = Lists(level + Level(1, "%2."), "");
+        Assert.Equal([first, second], Labels(lists, (1, 0), (1, 0)));
+
+        var start = new TextPosition(BlockPath.Top(1), 0);
+        var stream = new MemoryStream();
+        DocxFile.Save(OfficeLayoutTests.Load(Item(1, 0) + Item(1, 1), numbering: lists).SetListFormat(start, start, NumberFormat.UpperRoman, "%2."), stream);
+        stream.Position = 0;
+        var saved = DocxFile.Load(stream);
+        Assert.Equal(first, new ListCounter(saved.Styles).Next((Paragraph)saved.Blocks[0])?.Label);
+    }
+
     [Theory]
     [InlineData("ordinal", "19º", "20º", "21º")]
     [InlineData("cardinalText", "Diecinueve", "Veinte", "Veintiuno")]

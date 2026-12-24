@@ -87,6 +87,10 @@ internal static class NumberingReader
     {
         "bullet" => NumberFormat.Bullet,
         "decimalZero" => NumberFormat.DecimalZero,
+        "001, 002, 003, ..." => NumberFormat.ThreeDigits,
+        "0001, 0002, 0003, ..." => NumberFormat.FourDigits,
+        "00001, 00002, 00003, ..." => NumberFormat.FiveDigits,
+        "α, β, γ, ..." => NumberFormat.LowerGreek,
         "lowerLetter" => NumberFormat.LowerLetter,
         "upperLetter" => NumberFormat.UpperLetter,
         "lowerRoman" => NumberFormat.LowerRoman,
@@ -145,7 +149,9 @@ internal static class NumberingReader
 
     private static ListLevel Level(W.Level level)
     {
-        var format = Format(level.NumberingFormat?.Val?.InnerText);
+        // Los formatos con muestra («α, β, γ, ...») van en una alternativa para las versiones que los conocen.
+        var numbering = level.Descendants<W.NumberingFormat>().FirstOrDefault(n => n.Format is not null) ?? level.NumberingFormat;
+        var format = Format(numbering?.Format?.Value ?? numbering?.Val?.InnerText);
         var fonts = level.NumberingSymbolRunProperties?.GetFirstChild<W.RunFonts>();
         var font = fonts?.Ascii?.Value ?? fonts?.HighAnsi?.Value;
         var text = level.LevelText?.Val?.Value ?? (format == NumberFormat.Bullet ? "•" : string.Empty);
@@ -158,6 +164,7 @@ internal static class NumberingReader
             LeftIndent = indent.Left,
             FirstLineIndent = indent.FirstLine,
             Font = symbol is null ? font : null,
+            SymbolFont = symbol is null ? null : font,
             Bold = level.NumberingSymbolRunProperties?.GetFirstChild<W.Bold>() is { } bold && bold.Val?.Value != false,
             Look = Look(level.NumberingSymbolRunProperties),
             RestartAfter = level.LevelRestart?.Val?.Value,

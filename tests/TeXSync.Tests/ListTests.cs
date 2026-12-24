@@ -17,7 +17,7 @@ public sealed class ListTests
         var document = Lists();
         var lists = document.Styles.Lists;
 
-        Assert.Equal(new ListLevel(NumberFormat.Bullet, "•") { LeftIndent = 36, FirstLineIndent = -18 }, lists[1].Levels[0]);
+        Assert.Equal(new ListLevel(NumberFormat.Bullet, "•") { LeftIndent = 36, FirstLineIndent = -18, SymbolFont = "Symbol" }, lists[1].Levels[0]);
         Assert.Equal(("o", "Courier New"), (lists[1].Levels[1].Text, lists[1].Levels[1].Font));
         Assert.Equal("▪", lists[1].Levels[2].Text);
         Assert.Equal((NumberFormat.LowerLetter, "%2)"), (lists[2].Levels[1].Format, lists[2].Levels[1].Text));

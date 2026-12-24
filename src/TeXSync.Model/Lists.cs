@@ -48,6 +48,14 @@ public enum NumberFormat
     /// <summary>⒈, ⒉...</summary>
     FullStop,
     FullWidth,
+
+    /// <summary>001, 002...</summary>
+    ThreeDigits,
+    FourDigits,
+    FiveDigits,
+
+    /// <summary>α, β, γ...</summary>
+    LowerGreek,
     LowerCyrillic,
     UpperCyrillic,
     Hebrew,
@@ -93,6 +101,9 @@ public sealed record ListLevel(NumberFormat Format, string Text, int Start = 1)
 
     /// <summary>Tipo de letra del número o la viñeta; <c>null</c> usa la del párrafo.</summary>
     public string? Font { get; init; }
+
+    /// <summary>Letra de símbolos de la que viene la viñeta, que se dibuja con otra: su alto sigue contando en la línea.</summary>
+    public string? SymbolFont { get; init; }
 
     /// <summary>Número o viñeta en negrita.</summary>
     public bool Bold { get; init; }
@@ -240,6 +251,9 @@ public sealed class ListCounter(StyleSheet styles)
     private static string Format(NumberFormat format, int value, Func<string?> language) => format switch
     {
         NumberFormat.DecimalZero => value.ToString("00", CultureInfo.InvariantCulture),
+        NumberFormat.ThreeDigits => value.ToString("000", CultureInfo.InvariantCulture),
+        NumberFormat.FourDigits => value.ToString("0000", CultureInfo.InvariantCulture),
+        NumberFormat.FiveDigits => value.ToString("00000", CultureInfo.InvariantCulture),
         NumberFormat.LowerLetter => Letters(value).ToLowerInvariant(),
         NumberFormat.UpperLetter => Letters(value),
         NumberFormat.LowerRoman => Roman(value).ToLowerInvariant(),
