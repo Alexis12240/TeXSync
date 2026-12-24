@@ -204,6 +204,9 @@ public sealed record PreservedBlock(string Kind, string Text) : Block
 {
     public override string PlainText => Text;
 
+    /// <summary>Solo señala un sitio (un marcador entre dos bloques): no se ve ni ocupa.</summary>
+    public bool IsMark { get; init; }
+
     protected override ulong ContentFingerprint => new Fnv64().Add("pb").Add(Kind).Add(Text).Value;
 }
 

@@ -407,6 +407,24 @@ internal sealed partial class PageLayout
 
     private sealed partial class TextBuilder
     {
+        /// <summary>Avalonia parte una palabra entre estos dos signos («a/b», «fin.(4)») y Word no.</summary>
+        private static bool IsFalseBreak(char before, char after) => !char.IsWhiteSpace(after)
+            && (before == '/' || (before is '.' or ',' or ':' or ';' or '!' or '?' or ')' or ']' or '}' or '%' && after is not '-' && after < '\u2000'));
+
+        /// <summary>El texto tiene algún corte de esos, aparte de las barras.</summary>
+        private static bool HasFalseBreak(string text)
+        {
+            for (var i = 1; i < text.Length; i++)
+            {
+                if (text[i] is '(' or '[' or '{' && IsFalseBreak(text[i - 1], text[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>El texto tiene un guion delante de una cifra: Word corta ahí la línea y Avalonia no.</summary>
         private static bool HasDashedNumber(string text)
         {

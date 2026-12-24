@@ -71,7 +71,7 @@ internal static partial class StyleReader
             }
         }
 
-        var theme = ThemeFonts(zip, index);
+        var theme = index.ThemeFonts;
         var defaults = Apply(Props.Empty,
             styles.DocDefaults?.ParagraphPropertiesDefault?.ParagraphPropertiesBaseStyle,
             styles.DocDefaults?.RunPropertiesDefault?.RunPropertiesBaseStyle,
@@ -252,6 +252,7 @@ internal static partial class StyleReader
                 BreakBefore = Toggle(paragraph.GetFirstChild<W.PageBreakBefore>()) ?? props.BreakBefore,
                 NoNumbers = Toggle(paragraph.GetFirstChild<W.SuppressLineNumbers>()) ?? props.NoNumbers,
                 NoHyphens = Toggle(paragraph.GetFirstChild<W.SuppressAutoHyphens>()) ?? props.NoHyphens,
+                RightToLeft = Toggle(paragraph.GetFirstChild<W.BiDi>()) ?? props.RightToLeft,
             };
 
             if (paragraph.GetFirstChild<W.ParagraphBorders>() is { } pBdr)
@@ -357,7 +358,7 @@ internal static partial class StyleReader
     }
 
     /// <summary>Fuentes latinas mayor y menor del tema del documento (<c>a:majorFont</c>, <c>a:minorFont</c>).</summary>
-    private static (string? Major, string? Minor) ThemeFonts(ZipArchive zip, PackageIndex index)
+    public static (string? Major, string? Minor) ThemeFonts(ZipArchive zip, PackageIndex index)
     {
         if (index.PartOfType("/theme") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
         {
@@ -509,6 +510,7 @@ internal static partial class StyleReader
         bool NoNumbers = false,
         bool NoHyphens = false,
         string? Language = null,
+        bool RightToLeft = false,
         int? Unlisted = null,
         BorderSet Borders = default,
         string? Shading = null,
@@ -543,6 +545,7 @@ internal static partial class StyleReader
                 PageBreakBefore = BreakBefore,
                 SuppressLineNumbers = NoNumbers,
                 SuppressHyphenation = NoHyphens,
+                RightToLeft = RightToLeft,
                 Language = Language,
                 Borders = Borders,
                 Shading = Shading is ParagraphFormat.NoShading ? null : Shading,

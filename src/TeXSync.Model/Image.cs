@@ -19,6 +19,12 @@ public sealed record Image(string ResourceId, Length Width, Length Height, Float
     /// <summary>Formato de su fragmento de texto: pide el alto de la letra a su línea y la sube o la baja. No forma parte de la huella.</summary>
     public RunFormat Format { get; init; }
 
+    /// <summary>Lo que sobresalen sus efectos por cada lado si va en línea: su renglón les hace sitio. Tampoco forma parte de la huella.</summary>
+    public WrapMargins Room { get; init; }
+
+    /// <summary>Borde de su fragmento de texto, que la rodea y ocupa sitio. Tampoco forma parte de la huella.</summary>
+    public Border? Border { get; init; }
+
     protected override ulong ContentFingerprint
     {
         get

@@ -34,6 +34,9 @@ internal sealed class PackageIndex
     /// <summary>Colores del tema del documento, para las formas.</summary>
     public ImmutableDictionary<string, string> Theme { get; set; } = ImmutableDictionary<string, string>.Empty;
 
+    /// <summary>Letra de los títulos y la del cuerpo según el tema del documento.</summary>
+    public (string? Major, string? Minor) ThemeFonts { get; set; }
+
     public static PackageIndex Read(ZipArchive zip)
     {
         var index = new PackageIndex(FindMainPart(zip));

@@ -71,7 +71,12 @@ internal static class Drawings
                 }
             }
 
-            return new Image(resource, new Length(cx), new Length(cy), floating, Crop(picture.BlipFill.SourceRectangle));
+            return new Image(resource, new Length(cx), new Length(cy), floating, Crop(picture.BlipFill.SourceRectangle))
+            {
+                Room = drawing.Inline?.EffectExtent is { } effect
+                    ? new WrapMargins(new Length(effect.LeftEdge?.Value ?? 0), new Length(effect.TopEdge?.Value ?? 0), new Length(effect.RightEdge?.Value ?? 0), new Length(effect.BottomEdge?.Value ?? 0))
+                    : default,
+            };
         }
         catch (Exception exception) when (exception is XmlException or InvalidOperationException or FormatException or ArgumentException)
         {

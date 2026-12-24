@@ -15,6 +15,26 @@ internal sealed partial class PageLayout
 
     private sealed partial class TextBuilder
     {
+        /// <summary>De derecha a izquierda: las distancias se miden desde la derecha y cada línea se coloca al otro lado.</summary>
+        public bool RightToLeft { get; init; }
+
+        /// <summary>
+        /// Borde izquierdo de una línea de un párrafo de derecha a izquierda, cuya caja empieza a <paramref name="from"/> del borde
+        /// derecho. Los espacios del final, que caen a la izquierda, quedan fuera de la caja.
+        /// </summary>
+        private double Mirror(TextLine line, double from, double? box)
+        {
+            var room = box ?? Math.Max(_body, line.WidthIncludingTrailingWhitespace);
+            var spaces = line.WidthIncludingTrailingWhitespace - line.Width;
+            var x = alignment switch
+            {
+                ParagraphAlignment.Left => 0,
+                ParagraphAlignment.Center => (room - line.Width) / 2,
+                _ => room - line.Width,
+            };
+            return width - from - room + x - spaces - line.Start;
+        }
+
         /// <summary>Alto de un renglón de Word con Arial, respecto a su tamaño, y la parte que queda sobre la línea base.</summary>
         private const double BoxAdvance = 1.149, BoxAscent = 0.937;
 

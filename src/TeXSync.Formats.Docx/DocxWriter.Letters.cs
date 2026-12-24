@@ -8,6 +8,9 @@ namespace TeXSync.Formats.Docx;
 /// <summary>Medidas de las letras en <c>w:rPr</c>: espaciado, ancho, altura sobre la línea base y ajuste de pares.</summary>
 internal sealed partial class DocxWriter
 {
+    /// <summary>El texto va en una escritura compleja, con su propia negrita y su propia cursiva.</summary>
+    private static bool IsComplex(XElement properties) => properties.Element(Ns + "rtl") is not null || properties.Element(Ns + "cs") is not null;
+
     private static void ApplyLetterMetrics(XElement properties, RunFormat before, RunFormat after)
     {
         void Put(string name, double? old, double? now, double unit)

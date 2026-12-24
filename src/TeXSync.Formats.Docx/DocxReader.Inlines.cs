@@ -8,6 +8,19 @@ namespace TeXSync.Formats.Docx;
 /// <summary>Casillas de formulario y guías de pronunciación: se ven como en Word y se escriben como estaban.</summary>
 internal sealed partial class DocxReader
 {
+    /// <summary>Letra de un texto en una escritura compleja (<c>w:rtl</c>, <c>w:cs</c>), que Word guarda aparte de la de los demás.</summary>
+    private readonly record struct ComplexScript(string? Font, double? Size, bool? Bold, bool? Italic)
+    {
+        public RunFormat Apply(RunFormat format) => format with
+        {
+            Font = Font ?? format.Font,
+            Size = Size ?? format.Size,
+            Bold = Bold ?? false,
+            Italic = Italic ?? false,
+            Off = (format.Off & ~(RunToggles.Bold | RunToggles.Italic)) | (Bold == false ? RunToggles.Bold : 0) | (Italic == false ? RunToggles.Italic : 0),
+        };
+    }
+
     /// <summary>La casilla de un <c>w:fldChar</c> (<c>w:ffData/w:checkBox</c>); <c>null</c> si no la tiene. Deja el lector tras él.</summary>
     private FormCheckBox? ReadCheckBox()
     {

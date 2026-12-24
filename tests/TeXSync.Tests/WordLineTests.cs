@@ -1,3 +1,4 @@
+using Avalonia;
 using TeXSync.Model;
 using TeXSync.Rendering;
 
@@ -32,6 +33,134 @@ public sealed class WordLineTests
     [InlineData("1.5", 40, 34.5)]
     [InlineData("9", 16, 25.5)]
     public void A_horizontal_rule_keeps_two_and_a_half_points_around_it(string height, int size, double step) => Assert.Equal(step, Step(Rule(height, size)), 0.2);
+
+    [Fact]
+    public void A_bookmark_between_paragraphs_takes_no_room() =>
+        Assert.Equal(11.5, Lines(OfficeLayoutTests.Load(OfficeLayoutTests.P("a") + "<w:bookmarkStart w:id=\"1\" w:name=\"x\"/><w:bookmarkEnd w:id=\"1\"/>" + OfficeLayoutTests.P("b"))) is var lines ? lines[1].Y - lines[0].Y : 0, 0.1);
+
+    /// <summary>Word solo corta en espacios y guiones: ni antes de un paréntesis ni con el espacio del final.</summary>
+    [Fact]
+    public void A_line_does_not_break_before_a_parenthesis_nor_with_the_last_space()
+    {
+        var text = string.Join(' ', Enumerable.Repeat("palabra", 13));
+        var lines = PageLayout.Paginate(OfficeLayoutTests.Load(OfficeLayoutTests.P(text + " final.(4)Temporalidad y más")))[0].Items.OfType<TextPrimitive>().ToList();
+        Assert.Equal(text.Length + 1, lines[1].First);
+
+        for (var room = -4; room < 12; room++)
+        {
+            var right = 9360 - (int)(lines[0].Line.Width * 15) + 40 - (room * 10);
+            var page = PageLayout.Paginate(OfficeLayoutTests.Load($"<w:p><w:pPr><w:ind w:right=\"{right}\"/></w:pPr>{Run(text + " ")}</w:p>"))[0];
+            Assert.All(page.Items.OfType<TextPrimitive>(), line => Assert.True(line.Line.Width > 1));
+        }
+    }
+
+    /// <summary>Lo que sobresalen los efectos de una imagen en línea y el borde de su fragmento le hacen sitio en el renglón.</summary>
+    [Fact]
+    public void An_image_in_line_makes_room_for_its_effects_and_its_border()
+    {
+        var plain = new Image("x", Length.FromPoints(40), Length.FromPoints(30));
+        static (Rect Box, double Bottom) Lay(Image image)
+        {
+            var items = PageLayout.Paginate(new Document([new Paragraph(null, [image]), new Paragraph(null, [new TextRun("a")])]))[0].Items;
+            return (items.OfType<ImagePrimitive>().Single().Box, items.OfType<TextPrimitive>().Last().Origin.Y);
+        }
+
+        var (box, bottom) = Lay(plain);
+        var (moved, lower) = Lay(plain with { Room = new WrapMargins(Length.FromPoints(1.5), Length.Zero, Length.Zero, Length.FromPoints(0.75)), Border = new Border(BorderStyle.Solid, 0.75) });
+
+        Assert.Equal(box.Size, moved.Size);
+        Assert.Equal((3, 1), (moved.X - box.X, moved.Y - box.Y));
+        Assert.Equal(3, lower - bottom, 0.01);
+    }
+
+    /// <summary>Dos tablas seguidas son una: en la página siguiente se repite el encabezado de la primera.</summary>
+    [Fact]
+    public void Two_tables_in_a_row_share_the_header_of_the_first()
+    {
+        static string Table(string first, string rest) => $"<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w=\"2000\"/></w:tblGrid><w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc>{OfficeLayoutTests.P(first)}</w:tc></w:tr>"
+            + string.Concat(Enumerable.Repeat($"<w:tr><w:tc>{OfficeLayoutTests.P(rest)}</w:tc></w:tr>", 40)) + "</w:tbl>";
+        var pages = PageLayout.Paginate(OfficeLayoutTests.Load(Table("Uno", "a") + Table("Dos", "b")));
+
+        Assert.Equal("Uno", string.Concat(Assert.IsType<RepeatedPrimitive>(pages[1].Items.First(i => i is RepeatedPrimitive)).Items.OfType<TextPrimitive>().SelectMany(t => t.Line.TextRuns).Select(r => r.Text.ToString())).Trim());
+    }
+
+    /// <summary>El alto mínimo de una fila no cuenta los márgenes de sus celdas; el exacto suma el de arriba.</summary>
+    [Theory]
+    [InlineData("", 26.1)]
+    [InlineData(" w:hRule=\"exact\"", 20.1)]
+    public void The_height_of_a_row_leaves_out_the_margins_of_its_cells(string rule, double step)
+    {
+        static string Row(string height, string text) => $"<w:tr><w:trPr><w:trHeight w:val=\"282\"{height}/></w:trPr><w:tc><w:tcPr><w:tcW w:w=\"2000\" w:type=\"dxa\"/></w:tcPr>{OfficeLayoutTests.P(text)}</w:tc></w:tr>";
+        var table = "<w:tbl><w:tblPr><w:tblCellMar><w:top w:w=\"120\" w:type=\"dxa\"/><w:bottom w:w=\"120\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w=\"2000\"/></w:tblGrid>" + Row(rule, "a") + Row(rule, "b") + "</w:tbl>";
+        var lines = Lines(OfficeLayoutTests.Load(table));
+
+        Assert.Equal(step, lines[1].Y - lines[0].Y, 0.15);
+    }
+
+    /// <summary>Los bordes que una fila pone en lugar de los de su tabla, y uno doble, que ocupa el triple.</summary>
+    [Fact]
+    public void A_row_has_its_own_borders()
+    {
+        static string Row(string own, string text) => $"<w:tr>{own}<w:tc><w:tcPr><w:tcW w:w=\"2000\" w:type=\"dxa\"/></w:tcPr>{OfficeLayoutTests.P(text)}</w:tc></w:tr>";
+        var table = "<w:tbl><w:tblPr><w:tblBorders><w:top w:val=\"double\" w:sz=\"8\"/><w:insideH w:val=\"single\" w:sz=\"8\"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w=\"2000\"/></w:tblGrid>"
+            + Row(string.Empty, "a") + Row("<w:tblPrEx><w:tblBorders><w:insideH w:val=\"none\"/><w:bottom w:val=\"none\"/></w:tblBorders></w:tblPrEx>", "b") + "</w:tbl>";
+        var document = OfficeLayoutTests.Load(OfficeLayoutTests.P("x") + table + OfficeLayoutTests.P("y"));
+        var borders = PageLayout.Paginate(document)[0].Items.OfType<LinePrimitive>().ToList();
+
+        Assert.Equal([BorderStyle.DoubleLine, BorderStyle.Solid], borders.Where(b => b.Border.IsVisible).Select(b => b.Border.Style));
+        var lines = Lines(document);
+        Assert.Equal(11.5 + 3, lines[1].Y - lines[0].Y, 0.15);
+        Assert.Equal(BorderStyle.None, document.Blocks.OfType<Table>().Single().Rows[1].Borders.InsideHorizontal!.Value.Style);
+    }
+
+    [Fact]
+    public void A_hidden_paragraph_does_not_separate_its_neighbours()
+    {
+        const string Hidden = "<w:p><w:pPr><w:rPr><w:vanish/></w:rPr></w:pPr></w:p>";
+        var lines = Lines(OfficeLayoutTests.Load(OfficeLayoutTests.P("a", "<w:spacing w:after=\"280\"/>") + Hidden + OfficeLayoutTests.P("b", "<w:spacing w:before=\"240\"/>")));
+
+        Assert.Equal(25.5, lines[1].Y - lines[0].Y, 0.1);
+    }
+
+    /// <summary>Un borde de párrafo pide su separación y su grosor; el sombreado, nada.</summary>
+    [Theory]
+    [InlineData("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"DDEEFF\"/>", 23)]
+    [InlineData("<w:pBdr><w:bottom w:val=\"single\" w:sz=\"4\" w:space=\"0\"/></w:pBdr>", 23.5)]
+    [InlineData("<w:pBdr><w:top w:val=\"single\" w:sz=\"24\" w:space=\"1\"/></w:pBdr>", 27)]
+    [InlineData("<w:pBdr><w:top w:val=\"single\" w:sz=\"8\" w:space=\"10\"/><w:bottom w:val=\"single\" w:sz=\"8\" w:space=\"10\"/></w:pBdr>", 45)]
+    public void A_paragraph_border_asks_for_its_space_and_its_width(string properties, double step) =>
+        Assert.Equal(step, Lines(OfficeLayoutTests.Load(OfficeLayoutTests.P("a") + OfficeLayoutTests.P("x", properties) + OfficeLayoutTests.P("b"))) is var lines ? lines[2].Y - lines[0].Y : 0, 0.15);
+
+    /// <summary>El borde de una fila se suma a su margen de arriba; el que solo pone la de encima cabe en él.</summary>
+    [Theory]
+    [InlineData("top", 55, 4, 17.5)]
+    [InlineData("bottom", 55, 4, 17)]
+    [InlineData("bottom", 0, 4, 12)]
+    [InlineData("bottom", 55, 24, 17.25)]
+    [InlineData("top", 55, 24, 20)]
+    public void The_border_of_the_row_above_fits_in_the_top_margin(string side, int margin, int size, double step)
+    {
+        var row = $"<w:tr><w:tc><w:tcPr><w:tcW w:w=\"4000\" w:type=\"dxa\"/><w:tcBorders><w:{side} w:val=\"single\" w:sz=\"{size}\"/></w:tcBorders></w:tcPr>{OfficeLayoutTests.P("x")}</w:tc></w:tr>";
+        var table = $"<w:tbl><w:tblPr><w:tblCellMar><w:top w:w=\"{margin}\" w:type=\"dxa\"/><w:bottom w:w=\"{margin}\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w=\"4000\"/></w:tblGrid>{row}{row}{row}</w:tbl>";
+        var lines = Lines(OfficeLayoutTests.Load(table));
+
+        Assert.Equal(step, lines[2].Y - lines[1].Y, 0.15);
+    }
+
+    /// <summary>La letra de la viñeta sube la línea lo que sube la suya, aunque se dibuje con otra, y no la baja.</summary>
+    [Theory]
+    [InlineData("Symbol", "\uF0B7", "", 12.2)]
+    [InlineData("Symbol", "\uF0B7", "<w:sz w:val=\"28\"/>", 16)]
+    [InlineData("Wingdings", "\uF06C", "", 11.5)]
+    [InlineData("Courier New", "o", "", 11.5)]
+    public void A_bullet_makes_its_line_taller_above(string font, string bullet, string size, double step)
+    {
+        var numbering = $"<w:abstractNum w:abstractNumId=\"0\"><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/><w:numFmt w:val=\"bullet\"/><w:lvlText w:val=\"{bullet}\"/><w:lvlJc w:val=\"left\"/><w:pPr><w:ind w:left=\"720\" w:hanging=\"360\"/></w:pPr><w:rPr><w:rFonts w:ascii=\"{font}\" w:hAnsi=\"{font}\"/>{size}</w:rPr></w:lvl></w:abstractNum><w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num>";
+        var lines = Lines(OfficeLayoutTests.Load(OfficeLayoutTests.P("a") + OfficeLayoutTests.P("b", "<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr>") + OfficeLayoutTests.P("c"), numbering: numbering));
+
+        Assert.Equal(step, lines[1].Y - lines[0].Y, 0.2);
+        Assert.Equal(11.5, lines[2].Y - lines[1].Y, 0.2);
+    }
 
     [Fact]
     public void Spaces_do_not_make_a_line_taller()

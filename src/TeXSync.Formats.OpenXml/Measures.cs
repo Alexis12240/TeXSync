@@ -69,6 +69,12 @@ internal static class Measures
         foreach (var side in borders.Elements<W.BorderType>())
         {
             var border = Border(side);
+            if (borders is W.ParagraphBorders)
+            {
+                var space = Integer(side.Space?.InnerText) ?? 0;
+                border = border with { Space = space == (side.LocalName is "left" or "right" or "start" or "end" ? 4 : 1) ? null : space };
+            }
+
             set = side.LocalName switch
             {
                 "top" => set with { Top = border },
@@ -84,7 +90,7 @@ internal static class Measures
         return set;
     }
 
-    private static Border Border(W.BorderType side)
+    internal static Border Border(W.BorderType side)
     {
         var style = side.Val?.InnerText switch
         {

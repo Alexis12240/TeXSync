@@ -1458,11 +1458,19 @@ internal sealed partial class DocxWriter
         if (before.Bold != after.Bold || Quits(RunToggles.Bold))
         {
             Set<W.RunProperties>(properties, "b", after.Bold ? new XElement(Ns + "b") : after.Off.HasFlag(RunToggles.Bold) ? Val("b", "0") : null);
+            if (IsComplex(properties))
+            {
+                Set<W.RunProperties>(properties, "bCs", after.Bold ? new XElement(Ns + "bCs") : null);
+            }
         }
 
         if (before.Italic != after.Italic || Quits(RunToggles.Italic))
         {
             Set<W.RunProperties>(properties, "i", after.Italic ? new XElement(Ns + "i") : after.Off.HasFlag(RunToggles.Italic) ? Val("i", "0") : null);
+            if (IsComplex(properties))
+            {
+                Set<W.RunProperties>(properties, "iCs", after.Italic ? new XElement(Ns + "iCs") : null);
+            }
         }
 
         if (before.Underline != after.Underline || Quits(RunToggles.Underline) || (after.Underline && before.UnderlineKind != after.UnderlineKind))
@@ -1884,7 +1892,7 @@ internal sealed partial class DocxWriter
             Set<TBorders>(borders, localName, new XElement(Ns + localName,
                 new XAttribute(Ns + "val", Measures.BorderValue(border.Style)),
                 new XAttribute(Ns + "sz", ((int)Math.Round(border.WidthPoints * 8)).ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                new XAttribute(Ns + "space", space.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                new XAttribute(Ns + "space", (border.Space ?? space).ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 new XAttribute(Ns + "color", border.Color ?? "auto")));
         }
     }
