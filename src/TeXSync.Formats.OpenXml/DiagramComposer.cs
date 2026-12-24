@@ -434,7 +434,7 @@ internal sealed class DiagramComposer
 
         var position = Math.Clamp(index / (double)(count - 1), 0, 1) * (colors.Length - 1);
         var from = Math.Min((int)position, colors.Length - 2);
-        return DrawingReader.Between(colors[from], colors[from + 1], position - from);
+        return DrawingColor.Between(colors[from], colors[from + 1], position - from);
     }
 
     /// <summary>El tamaño de letra del que se parte: el de su regla o el que le ponen de fuera.</summary>

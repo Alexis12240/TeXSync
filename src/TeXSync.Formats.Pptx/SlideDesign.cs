@@ -20,7 +20,8 @@ internal sealed class SlideLook
         }
 
         Colors = colors.ToImmutable();
-        Text = new TextLook(new DrawingReader(Colors, (_, _) => null, (_, shape) => shape).Color, theme.Major, theme.Minor);
+        var reader = new DrawingReader(Colors, (_, _) => null, (_, shape) => shape, styles: theme.Styles);
+        Text = new TextLook(reader.Color, theme.Styles.Major, theme.Styles.Minor, (letters, color) => TextPaints.Read(letters, reader, color));
     }
 
     public ThemePart Theme { get; }
@@ -46,7 +47,7 @@ internal sealed class SlideLook
             // Uno de los fondos del tema (1001 es el primero), con el color de la referencia.
             var reference = background.Element(p + "bgRef");
             var number = (int)(Measures.Integer((string?)reference?.Attribute("idx")) ?? 0);
-            fill = number >= 1001 ? Theme.Backgrounds.ElementAtOrDefault(number - 1001) : Theme.Fills.ElementAtOrDefault(number - 1);
+            fill = Theme.Styles.Fill(number);
             if (Text.Color(reference?.Elements().FirstOrDefault()) is { } color)
             {
                 colors = colors.SetItem("phClr", color);
@@ -62,41 +63,26 @@ internal sealed class SlideLook
 
         var shape = new DrawingReader(colors, relations.Picture, (_, read) => read)
             .Shape(new XElement(p + "sp", new XElement(p + "spPr", new XElement(fill))), width, height);
-        return shape.Fill is null && shape.Gradient is null && shape.FillPicture is null ? null : shape with { Line = null };
+        return shape.Fill is null && shape.FillPicture is null ? null : shape with { Line = null };
     }
 }
 
-/// <summary>Un tema del paquete: sus colores, sus dos fuentes y sus rellenos.</summary>
+/// <summary>Un tema del paquete: sus colores y sus estilos.</summary>
 internal sealed class ThemePart
 {
-    private static readonly XNamespace A = OfficeNames.Drawing;
-
     public ThemePart(XElement? root, PackageIndex index)
     {
         Index = index;
         Colors = root is null ? ImmutableDictionary<string, string>.Empty : ThemeColors.Read(root);
-        var fonts = root?.Descendants(A + "fontScheme").FirstOrDefault();
-        Major = Latin(fonts?.Element(A + "majorFont"));
-        Minor = Latin(fonts?.Element(A + "minorFont"));
-        Fills = [.. root?.Descendants(A + "fillStyleLst").FirstOrDefault()?.Elements() ?? []];
-        Backgrounds = [.. root?.Descendants(A + "bgFillStyleLst").FirstOrDefault()?.Elements() ?? []];
+        Styles = new DrawingStyles(root, index.Picture);
     }
 
     public PackageIndex Index { get; }
 
     public ImmutableDictionary<string, string> Colors { get; }
 
-    /// <summary>Fuente de los títulos (<c>+mj-lt</c>).</summary>
-    public string? Major { get; }
-
-    /// <summary>Fuente del texto (<c>+mn-lt</c>).</summary>
-    public string? Minor { get; }
-
-    public ImmutableArray<XElement> Fills { get; }
-
-    public ImmutableArray<XElement> Backgrounds { get; }
-
-    private static string? Latin(XElement? font) => (string?)font?.Element(A + "latin")?.Attribute("typeface") is { Length: > 0 } name ? name : null;
+    /// <summary>Sus fuentes, rellenos, líneas y efectos.</summary>
+    public DrawingStyles Styles { get; }
 }
 
 /// <summary>Un patrón o una maqueta: su árbol, sus relaciones y, en una maqueta, el patrón del que hereda.</summary>

@@ -309,6 +309,30 @@ internal sealed partial class SlideWriter
         return null;
     }
 
+    /// <summary>Escribe el relleno, la línea y los efectos de unas letras que cambian de aspecto.</summary>
+    private static void WritePaint(XElement element, Shape? before, Shape? after, string? color)
+    {
+        var plain = new Shape(default, default, []) { Fill = color ?? "000000", Line = null };
+        var (was, now) = (before ?? plain, after ?? plain);
+        static string? Fill(Shape look) => look is { Pattern: null, FillPicture: null } ? DrawingWriter.Fill(look, _ => throw new NotSupportedException()) : null;
+        if (Fill(now) is { } fill && fill != Fill(was))
+        {
+            element.Elements().Where(e => e.Name.LocalName is "solidFill" or "gradFill" or "noFill" or "pattFill" or "blipFill" or "grpFill").Remove();
+            var written = DrawingWriter.Parse(fill)[0];
+            SchemaOrder.Set<D.RunProperties>(element, written.Name, written);
+        }
+
+        if (DrawingWriter.Line(now) is var line && line != DrawingWriter.Line(was))
+        {
+            SchemaOrder.Set<D.RunProperties>(element, A + "ln", DrawingWriter.Parse(line)[0]);
+        }
+
+        if (was.Effects != now.Effects)
+        {
+            SchemaOrder.Set<D.RunProperties>(element, A + "effectLst", DrawingWriter.Parse(DrawingWriter.Effects(now.Effects)).Find(e => e.Name.LocalName == "effectLst") ?? new XElement(A + "effectLst"));
+        }
+    }
+
     /// <param name="old">Valores y vínculo con los que se leyó; <c>null</c> si es nuevo.</param>
     private string RunProperties(string name, XElement? original, (TextLevel Shown, string? Link)? old, RunFormat format, string? link,
         ParagraphLook paragraph, XElement scope)
@@ -336,6 +360,11 @@ internal sealed partial class SlideWriter
         {
             element.Elements().Where(e => e.Name.LocalName is "solidFill" or "gradFill" or "noFill" or "pattFill" or "blipFill" or "grpFill").Remove();
             SchemaOrder.Set<D.RunProperties>(element, A + "solidFill", after.Color is null || after.Color == inherited.Color ? null : Solid("solidFill", after.Color));
+        }
+
+        if (before.Seen is var was && TextLevel.Seeing(format, after.Color) is var seen && was != seen)
+        {
+            WritePaint(element, was?.Look, seen?.Look, after.Color);
         }
 
         if (before.Highlight != after.Highlight)

@@ -78,7 +78,7 @@ internal sealed class DocxReader
     {
         using var zip = new ZipArchive(new MemoryStream(package, writable: false), ZipArchiveMode.Read);
         var index = PackageIndex.Read(zip);
-        index.Theme = Shapes.ReadTheme(zip, index);
+        (index.Theme, index.Styles) = Shapes.ReadTheme(zip, index);
         var entry = zip.GetEntry(index.MainPart) ?? throw new InvalidDataException($"Falta la parte {index.MainPart}.");
         var bytes = PackageIndex.ReadBytes(zip, entry);
 
@@ -98,7 +98,7 @@ internal sealed class DocxReader
         {
             if (!stories.TryGetValue(part, out var story))
             {
-                stories[part] = story = ReadStory(package, zip, part, resources, index.Theme);
+                stories[part] = story = ReadStory(package, zip, part, resources, index);
             }
 
             return story;
@@ -108,7 +108,7 @@ internal sealed class DocxReader
         var notes = new (Dictionary<string, Annotation> Contents, DocxSource? Source)?[3];
         (Annotation Content, DocxSource? Source)? Read(int kind, string type, string id)
         {
-            var read = notes[kind] ??= index.PartOfType(type) is { } part ? ReadNotes(package, zip, part, resources, index.Theme) : ([], null);
+            var read = notes[kind] ??= index.PartOfType(type) is { } part ? ReadNotes(package, zip, part, resources, index) : ([], null);
             return read.Contents.TryGetValue(id, out var content) ? (content, read.Source) : null;
         }
 
@@ -165,7 +165,7 @@ internal sealed class DocxReader
     }
 
     /// <summary>Lee un encabezado o pie (<c>w:hdr</c>, <c>w:ftr</c>) como bloques, con sus propias relaciones.</summary>
-    private static HeaderFooter? ReadStory(byte[] package, ZipArchive zip, string part, ImmutableDictionary<string, Resource>.Builder resources, ImmutableDictionary<string, string> theme)
+    private static HeaderFooter? ReadStory(byte[] package, ZipArchive zip, string part, ImmutableDictionary<string, Resource>.Builder resources, PackageIndex main)
     {
         if (PackageIndex.Entry(zip, part) is not { } entry)
         {
@@ -173,7 +173,7 @@ internal sealed class DocxReader
         }
 
         var index = PackageIndex.ForPart(zip, part);
-        index.Theme = theme;
+        (index.Theme, index.Styles) = (main.Theme, main.Styles);
         index.AddImages(package, zip, resources);
         var reader = new DocxReader(PackageIndex.ReadText(zip, entry), index, null);
         try
@@ -192,7 +192,7 @@ internal sealed class DocxReader
     }
 
     /// <summary>Lee las notas de <c>footnotes.xml</c> o <c>endnotes.xml</c> por identificador, sin la marca que abre cada una.</summary>
-    private static (Dictionary<string, Annotation> Contents, DocxSource? Source) ReadNotes(byte[] package, ZipArchive zip, string part, ImmutableDictionary<string, Resource>.Builder resources, ImmutableDictionary<string, string> theme)
+    private static (Dictionary<string, Annotation> Contents, DocxSource? Source) ReadNotes(byte[] package, ZipArchive zip, string part, ImmutableDictionary<string, Resource>.Builder resources, PackageIndex main)
     {
         var notes = new Dictionary<string, Annotation>(StringComparer.Ordinal);
         if (PackageIndex.Entry(zip, part) is not { } entry)
@@ -201,7 +201,7 @@ internal sealed class DocxReader
         }
 
         var index = PackageIndex.ForPart(zip, part);
-        index.Theme = theme;
+        (index.Theme, index.Styles) = (main.Theme, main.Styles);
         index.AddImages(package, zip, resources);
         var reader = new DocxReader(PackageIndex.ReadText(zip, entry), index, null);
         try
@@ -1072,7 +1072,8 @@ internal sealed class DocxReader
             return Register(new PreservedInline("r:drawing", string.Empty) { Wrapper = wrapper, Shape = whole }, fragment with { Inner = wholeRange, Snapshot = whole, Scope = drawingScope });
         }
 
-        var drawn = shape is { } shapeRange && otherKinds.Count == 1 ? ReadShape(shapeRange, shapeScope!) : null;
+        var drawn = shape is { } shapeRange && otherKinds.Count == 1
+            ? ExtendedChartDrawings.Read(shapeScope!.Inject(_source.Slice(shapeRange)), _package) ?? ReadShape(shapeRange, shapeScope!) : null;
         var view = drawn is not null || otherKinds.Count != 1 || text.Length > 0 ? null
             : vml is { } vmlRange ? VmlReader.Read(vmlScope!.Inject(_source.Slice(vmlRange)), _package)
             : drawing is { } alternate ? Drawings.ReadAlternate(_source.Slice(alternate), drawingScope!, _package) : null;
@@ -1807,6 +1808,7 @@ internal sealed class DocxReader
         }
 
         string? highlight = null, shading = null;
+        List<XElement>? effects = null;
 
         while (_reader.Read() && !(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
         {
@@ -1814,18 +1816,12 @@ internal sealed class DocxReader
                 && _reader.LocalName is "textOutline" or "textFill" or "shadow" or "reflection" or "glow" or "props3d")
             {
                 // Los efectos de texto de Word 2010 (WordArt): contorno, relleno degradado, sombra, reflejo, iluminado y bisel.
-                var name = _reader.LocalName;
-                var (colors, gradient, inside) = TextEffectColors();
-                format = name switch
+                using var effect = _reader.ReadSubtree();
+                if (TextPaints.FromWord(XElement.Load(effect)) is { } read)
                 {
-                    "textOutline" => format with { Outline = colors.FirstOrDefault() },
-                    "textFill" when gradient && colors.Count >= 2 => format with { Gradient = colors[^1] },
-                    "shadow" => format with { Effects = format.Effects | TextEffects.Shadow },
-                    "reflection" => format with { Effects = format.Effects | TextEffects.Reflection },
-                    "glow" => format with { Glow = colors.FirstOrDefault() ?? "FFC000" },
-                    "props3d" when inside.Contains("bevelT") => format with { Effects = format.Effects | TextEffects.Bevel },
-                    _ => format,
-                };
+                    (effects ??= []).Add(read);
+                }
+
                 continue;
             }
 
@@ -1920,52 +1916,16 @@ internal sealed class DocxReader
         _reader.Read();
         _formatChange = change;
 
+        if (effects is not null && TextPaints.Read(TextPaints.Gather(effects), new DrawingReader(_package.Theme, (_, _) => null, (_, shape) => shape, styles: _package.Styles), format.Color) is { } paint)
+        {
+            format = paint.On(format);
+        }
+
         // El resaltado se ve por encima del sombreado; sin él, el sombreado del texto hace de resaltado.
         return format with { Highlight = highlight ?? shading };
     }
 
     private static bool IsOn(string? value) => value is null or "1" or "true" or "on";
-
-    /// <summary>
-    /// Los colores de un efecto de texto de Word 2010 (<c>w14:textOutline</c>, <c>w14:textFill</c>), por orden, y si es
-    /// un degradado, y los nombres de los elementos de dentro. Deja el lector en el cierre del elemento. Sin relleno
-    /// (<c>w14:noFill</c>) no hay colores.
-    /// </summary>
-    private (List<string> Colors, bool Gradient, HashSet<string> Names) TextEffectColors()
-    {
-        var colors = new List<string>();
-        var gradient = false;
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        if (_reader.IsEmptyElement)
-        {
-            return (colors, gradient, names);
-        }
-
-        var depth = _reader.Depth;
-        while (_reader.Read() && !(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
-        {
-            if (_reader.NodeType != XmlNodeType.Element || _reader.NamespaceURI != CommentThreads.W14)
-            {
-                continue;
-            }
-
-            names.Add(_reader.LocalName);
-            gradient |= _reader.LocalName == "gradFill";
-            var value = _reader.GetAttribute("val", CommentThreads.W14);
-            var rgb = _reader.LocalName switch
-            {
-                "srgbClr" => value,
-                "schemeClr" => _package.Theme.GetValueOrDefault(value switch { "tx1" => "dk1", "bg1" => "lt1", "tx2" => "dk2", "bg2" => "lt2", _ => value ?? string.Empty }),
-                _ => null,
-            };
-            if (rgb is { Length: 6 })
-            {
-                colors.Add(rgb.ToUpperInvariant());
-            }
-        }
-
-        return (colors, gradient, names);
-    }
 
     private const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 
@@ -1984,7 +1944,7 @@ internal sealed class DocxReader
                 var blocks = nested.ReadStoryBlocks(_source.Package);
                 return (blocks, nested._source);
             }
-        }, _package.Picture);
+        }, _package.Picture, _package.Styles);
 
     /// <summary>
     /// Consume el elemento actual completo y devuelve su texto visible. De un <c>mc:AlternateContent</c> solo

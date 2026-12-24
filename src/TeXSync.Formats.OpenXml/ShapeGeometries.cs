@@ -36,11 +36,34 @@ internal static class ShapeGeometries
 
             if (steps.Length > 1)
             {
-                paths.Add(new ShapePath(steps, (string?)path.Attribute("fill") != "none", (string?)path.Attribute("stroke") is not ("0" or "false")));
+                paths.Add(new ShapePath(steps, (string?)path.Attribute("fill") != "none", (string?)path.Attribute("stroke") is not ("0" or "false"))
+                {
+                    Tone = (string?)path.Attribute("fill") switch { "darken" => -0.4, "darkenLess" => -0.2, "lightenLess" => 0.2, "lighten" => 0.4, _ => 0 },
+                });
             }
         }
 
         return paths.ToImmutable();
+    }
+
+    /// <summary>Rectángulo del texto de un contorno (<c>a:rect</c>) en fracciones de su caja; <c>null</c> si es la caja entera o no se entiende.</summary>
+    public static InnerBox? Text(XElement? geometry, Length width, Length height)
+    {
+        if (geometry?.Element(A + "rect") is not { } rect || width.Emu <= 0 || height.Emu <= 0)
+        {
+            return null;
+        }
+
+        var (w, h) = ((double)width.Emu, (double)height.Emu);
+        var guides = Guides(geometry, w, h);
+        if (Value(rect.Attribute("l"), guides) is not { } l || Value(rect.Attribute("t"), guides) is not { } t
+            || Value(rect.Attribute("r"), guides) is not { } r || Value(rect.Attribute("b"), guides) is not { } b || r <= l || b <= t)
+        {
+            return null;
+        }
+
+        var box = new InnerBox(l / w, t / h, r / w, b / h);
+        return box == new InnerBox(0, 0, 1, 1) ? null : box;
     }
 
     private static double? Number(XAttribute? attribute) =>
@@ -161,7 +184,7 @@ internal static class ShapeGeometries
             ["ss"] = Math.Min(w, h), ["ls"] = Math.Max(w, h),
             ["cd2"] = Turn / 2, ["cd4"] = Turn / 4, ["cd8"] = Turn / 8, ["3cd4"] = Turn * 3 / 4, ["3cd8"] = Turn * 3 / 8, ["5cd8"] = Turn * 5 / 8, ["7cd8"] = Turn * 7 / 8,
         };
-        foreach (var part in (int[])[2, 3, 4, 5, 6, 8, 10, 12, 32])
+        foreach (var part in (int[])[2, 3, 4, 5, 6, 8, 10, 12, 16, 32])
         {
             guides[$"wd{part}"] = w / part;
             guides[$"hd{part}"] = h / part;

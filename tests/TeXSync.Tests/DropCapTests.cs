@@ -123,7 +123,7 @@ public sealed class DropCapTests
         var (document, _) = Blank().InsertShape(new TextPosition(BlockPath.Top(0), 0), Editing.NewWordArt("Arco") with { Warp = TextWarp.ArchUp });
         var page = PageLayout.Paginate(document)[0];
         var shape = page.Items.OfType<ShapePrimitive>().Single();
-        Assert.Equal(TextWarp.ArchUp, shape.Warp);
+        Assert.Single(shape.WarpCurves);
         Headless.Run(() =>
         {
             using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize((int)page.Size.Width, (int)page.Size.Height));

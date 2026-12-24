@@ -138,9 +138,8 @@ internal sealed partial class PptxReader
         }, cell, context, levels);
 
         // Un relleno translúcido deja ver el fondo de la diapositiva.
-        string? Fill(XElement holder) => drawing.Fill(holder, null) is { } color
-            && Measures.Integer((string?)holder.Element(A + "solidFill")?.Descendants(A + "alpha").FirstOrDefault()?.Attribute("val")) is { } alpha
-            ? LinearColor.Over(color, context.Paper ?? context.Look.Colors.GetValueOrDefault("bg1") ?? "FFFFFF", alpha / 100_000.0) : drawing.Fill(holder, null);
+        string? Fill(XElement holder) => drawing.FillOf(holder, null) is not { Color: { } color } found ? null
+            : found.Opacity < 1 ? LinearColor.Over(color, context.Paper ?? context.Look.Colors.GetValueOrDefault("bg1") ?? "FFFFFF", found.Opacity) : color;
 
         Length Inset(string name, long usual) => new(Measures.Integer((string?)properties?.Attribute(name)) ?? usual);
 

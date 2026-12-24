@@ -34,6 +34,9 @@ internal sealed class PackageIndex
     /// <summary>Colores del tema del documento, para las formas.</summary>
     public ImmutableDictionary<string, string> Theme { get; set; } = ImmutableDictionary<string, string>.Empty;
 
+    /// <summary>Estilos de formato de ese tema: los rellenos, líneas y efectos a los que apunta el estilo de una forma.</summary>
+    public DrawingStyles Styles { get; set; } = new(null);
+
     public static PackageIndex Read(ZipArchive zip)
     {
         var index = new PackageIndex(FindMainPart(zip));
@@ -112,12 +115,15 @@ internal sealed class PackageIndex
         if (!_charts.TryGetValue(relationshipId, out var chart))
         {
             _charts[relationshipId] = chart = _package is { } package && _relationships.TryGetValue(relationshipId, out var relationship)
-                && relationship.Type.EndsWith("/chart", StringComparison.Ordinal) && ReadBytes(package, relationship.Target) is { Length: > 0 } bytes
-                ? Charts.Read(bytes, Theme)
+                && (relationship.Type.EndsWith("/chart", StringComparison.Ordinal) || relationship.Type == ExtendedCharts.Relationship) && ReadBytes(package, relationship.Target) is { Length: > 0 } bytes
+                ? Read(bytes, relationship.Target.StartsWith("ppt/", StringComparison.Ordinal))
                 : null;
         }
 
         return chart;
+
+        // Los de 2016 a veces cuelgan de la misma relación que los de siempre: los distingue su contenido.
+        TeXSync.Model.Chart? Read(byte[] part, bool slide) => Charts.Read(part, Theme, Styles, slide) ?? ExtendedCharts.Read(part, Theme, Styles, slide);
     }
 
     /// <summary>

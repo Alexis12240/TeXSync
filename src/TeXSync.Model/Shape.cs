@@ -49,6 +49,41 @@ public enum TextWarp
     Wave,
     SlantUp,
     SlantDown,
+    Plain,
+    Stop,
+    Triangle,
+    TriangleInverted,
+    Chevron,
+    ChevronInverted,
+    RingInside,
+    RingOutside,
+    Circle,
+    Button,
+    ArchUpPour,
+    ArchDownPour,
+    CirclePour,
+    ButtonPour,
+    CurveUp,
+    CurveDown,
+    CanUp,
+    CanDown,
+    Wave2,
+    DoubleWave1,
+    Wave4,
+    Inflate,
+    Deflate,
+    InflateBottom,
+    DeflateBottom,
+    InflateTop,
+    DeflateTop,
+    DeflateInflate,
+    DeflateInflateDeflate,
+    FadeRight,
+    FadeLeft,
+    FadeUp,
+    FadeDown,
+    CascadeUp,
+    CascadeDown,
 }
 
 /// <summary>Papel de un objeto de una diapositiva: qué marcador de posición ocupa.</summary>
@@ -87,6 +122,15 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
 
     /// <summary>Curvado del texto de dentro (<c>a:prstTxWarp</c>); <see cref="TextWarp.None"/> lo deja recto.</summary>
     public TextWarp Warp { get; init; }
+
+    /// <summary>
+    /// Curvas del <see cref="Warp"/>, en fracciones de la caja: una (o tres) que siguen las letras, o parejas entre las que se
+    /// estiran. Vacío si son las de siempre (<see cref="ShapeOutlines.Curves"/>).
+    /// </summary>
+    public ImmutableArray<ShapePath> WarpCurves { get; init; } = [];
+
+    /// <summary>Ajustes del curvado con las unidades de Office; vacío si son los de siempre.</summary>
+    public ImmutableArray<long> WarpAdjusts { get; init; } = [];
 
     /// <summary>La forma con el formato de todo su texto (y el de las formas de su grupo) cambiado por <paramref name="change"/>.</summary>
     public Shape RestyleText(Func<RunFormat, RunFormat> change)
@@ -130,6 +174,10 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
 
     /// <summary>Recorte de la imagen de <see cref="Picture"/>; <c>null</c> si se muestra entera.</summary>
     public ImageCrop? Crop { get; init; }
+
+    /// <summary>Es una imagen sola en su rectángulo: sin giro, volteo, línea, contorno, relleno, efectos ni correcciones de color.</summary>
+    public bool IsPlainPicture => Picture is not null && Rotation == 0 && !FlipHorizontal && !FlipVertical && Line is null && Fill is null && FillPicture is null
+        && Geometry == ShapeGeometry.Rectangle && Paths.IsEmpty && Effects is null && PictureLook is null;
 
     /// <summary>Gráfico que se dibuja en la caja; <c>null</c> si no es un gráfico.</summary>
     public Chart? Chart { get; init; }
@@ -218,17 +266,67 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
     /// <summary>La imagen de <see cref="FillPicture"/> se repite a su tamaño en vez de estirarse a toda la caja.</summary>
     public bool FillTiled { get; init; }
 
+    /// <summary>Opacidad del relleno de un color: 1 = opaco.</summary>
+    public double FillOpacity { get; init; } = 1;
+
+    /// <summary>Relleno de trama; <c>null</c> si no lo es.</summary>
+    public ShapePattern? Pattern { get; init; }
+
+    /// <summary>Cómo se repite la imagen de <see cref="FillPicture"/> si va en mosaico; <c>null</c> = a su tamaño desde la esquina.</summary>
+    public PictureTile? Tile { get; init; }
+
+    /// <summary>Parte de la caja que la imagen de <see cref="FillPicture"/> deja libre por cada lado si se estira.</summary>
+    public ImageCrop? FillInsets { get; init; }
+
+    /// <summary>Recorte de la imagen de <see cref="FillPicture"/>; <c>null</c> si se usa entera.</summary>
+    public ImageCrop? FillCrop { get; init; }
+
+    /// <summary>Correcciones de color de <see cref="Picture"/> o de <see cref="FillPicture"/>.</summary>
+    public PictureLook? PictureLook { get; init; }
+
+    /// <summary>Sombra, reflejo, iluminado, bordes suaves y bisel; <c>null</c> si no tiene ninguno.</summary>
+    public ShapeEffects? Effects { get; init; }
+
+    /// <summary>Radio de las esquinas de un rectángulo redondeado, en fracción de su lado corto.</summary>
+    public double Corner { get; init; } = DefaultCorner;
+
+    /// <summary>El radio de las esquinas de Office si no se dice otro.</summary>
+    public const double DefaultCorner = 0.16667;
+
+    /// <summary>Rectángulo del texto dentro de la caja, si no es la caja entera.</summary>
+    public InnerBox? TextBox { get; init; }
+
     /// <summary>Color del contorno; <c>null</c> = sin contorno.</summary>
     public string? Line { get; init; }
 
     /// <summary>Grosor del contorno, en puntos.</summary>
     public double LineWidth { get; init; } = 0.75;
 
+    /// <summary>Opacidad del contorno: 1 = opaco.</summary>
+    public double LineOpacity { get; init; } = 1;
+
+    /// <summary>Degradado del contorno; <see cref="Line"/> es entonces su primer color.</summary>
+    public ShapeGradient? LineGradient { get; init; }
+
+    public LineDash Dash { get; init; }
+
+    /// <summary>Rayas paralelas que forman el contorno, de fuera a dentro: el ancho de cada raya y de cada hueco, en fracciones del grosor. Vacío = una.</summary>
+    public ImmutableArray<double> LineBands { get; init; } = [];
+
+    /// <summary>Las esquinas del contorno son redondas.</summary>
+    public bool RoundJoin { get; init; }
+
     /// <summary>Punta de flecha al principio de una línea.</summary>
     public bool HeadArrow { get; init; }
 
     /// <summary>Punta de flecha al final de una línea.</summary>
     public bool TailArrow { get; init; }
+
+    /// <summary>Figura y tamaño de la punta del principio, si no son los corrientes.</summary>
+    public LineEnd? HeadEnd { get; init; }
+
+    /// <summary>Figura y tamaño de la punta del final, si no son los corrientes.</summary>
+    public LineEnd? TailEnd { get; init; }
 
     /// <summary>Volteada en horizontal (una línea va de la esquina superior derecha a la inferior izquierda).</summary>
     public bool FlipHorizontal { get; init; }

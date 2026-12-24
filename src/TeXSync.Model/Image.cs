@@ -12,6 +12,15 @@ namespace TeXSync.Model;
 /// <param name="Crop">Recorte de la imagen original; <c>null</c> si se muestra entera.</param>
 public sealed record Image(string ResourceId, Length Width, Length Height, FloatingPlacement? Floating = null, ImageCrop? Crop = null) : Inline
 {
+    /// <summary>
+    /// Cómo se ve si no es la imagen sola en su rectángulo: su contorno, línea, giro, volteo, efectos y correcciones de color,
+    /// en una forma. Lo conserva el formato del que viene, así que no forma parte de la huella.
+    /// </summary>
+    public Shape? Frame { get; init; }
+
+    /// <summary>La misma imagen como forma de un grupo.</summary>
+    public Shape AsShape() => (Frame ?? new Shape(Width, Height, []) { Line = null, Fill = null }) with { Picture = ResourceId, Crop = Crop, Width = Width, Height = Height };
+
     public override string PlainText => string.Empty;
 
     protected override ulong ContentFingerprint

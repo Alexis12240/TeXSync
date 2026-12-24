@@ -32,7 +32,7 @@ internal sealed partial class PptxReader
 
         // Su texto es de otra parte y no se escribe con la diapositiva.
         var own = context with { Slide = null };
-        return drawing is null ? [] : [.. DiagramDrawing.Read(drawing, context.Look.Colors).Zip(DiagramDrawing.Shapes(drawing), (shape, element) => WithText(shape, element, own))];
+        return drawing is null ? [] : [.. DiagramDrawing.Read(drawing, context.Look.Colors, context.Look.Theme.Styles).Zip(DiagramDrawing.Shapes(drawing), (shape, element) => WithText(shape, element, own))];
     }
 
     /// <summary>La forma de un SmartArt con su texto como lo escribe PowerPoint: viñetas, espacios, márgenes y su caja.</summary>

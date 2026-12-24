@@ -33,25 +33,26 @@ internal static partial class Shapes
         ["accent5"] = "A02B93", ["accent6"] = "4EA72E", ["hlink"] = "467886", ["folHlink"] = "96607D",
     }.ToImmutableDictionary(StringComparer.Ordinal);
 
-    /// <summary>Colores del tema (<c>a:clrScheme</c>): <c>dk1</c>, <c>lt1</c>, <c>accent1</c>... en RGB; sin tema, los de <see cref="OfficeTheme"/>.</summary>
-    public static ImmutableDictionary<string, string> ReadTheme(ZipArchive zip, PackageIndex index)
+    /// <summary>Colores y estilos del tema (<c>a:clrScheme</c>): <c>dk1</c>, <c>lt1</c>, <c>accent1</c>... en RGB; sin tema, los de <see cref="OfficeTheme"/>.</summary>
+    public static (ImmutableDictionary<string, string> Colors, DrawingStyles Styles) ReadTheme(ZipArchive zip, PackageIndex index)
     {
         if (index.PartOfType("/theme") is not { } part || PackageIndex.Entry(zip, part) is not { } entry)
         {
-            return OfficeTheme;
+            return (OfficeTheme, new DrawingStyles(null));
         }
 
         try
         {
             using var stream = entry.Open();
             using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-            return ThemeColors.Read(XElement.Load(reader));
+            var theme = XElement.Load(reader);
+            return (ThemeColors.Read(theme), new DrawingStyles(theme));
         }
         catch (XmlException)
         {
         }
 
-        return OfficeTheme;
+        return (OfficeTheme, new DrawingStyles(null));
     }
 
     /// <summary>
@@ -68,7 +69,7 @@ internal static partial class Shapes
     /// diagrama y con su texto, para mostrarlo; vacío si no se entiende. El diagrama mismo queda en el archivo. Con sus
     /// datos (<paramref name="data"/>), el texto de las formas que sale de ellos se puede cambiar; el de las demás no.
     /// </summary>
-    public static (ImmutableArray<Shape> Shapes, ImmutableArray<DiagramNode> Outline) Diagram(byte[] part, IReadOnlyDictionary<string, string> theme, byte[]? data = null)
+    public static (ImmutableArray<Shape> Shapes, ImmutableArray<DiagramNode> Outline) Diagram(byte[] part, IReadOnlyDictionary<string, string> theme, byte[]? data = null, DrawingStyles? styles = null)
     {
         XElement root;
         try
@@ -99,7 +100,7 @@ internal static partial class Shapes
         // De qué elemento es cada forma: en una lista de un nivel con sus formas por orden, o en un esquema.
         var tree = Diagrams.Tree(root, model);
         var items = Diagrams.Items(root, model) ?? tree?.Shapes.Select(s => s.Item).ToList();
-        ImmutableArray<Shape> shapes = [.. DiagramDrawing.Read(root, theme).Select((shape, index) => shape with
+        ImmutableArray<Shape> shapes = [.. DiagramDrawing.Read(root, theme, styles).Select((shape, index) => shape with
         {
             TextLocked = links[index] is null,
             DiagramItem = items?[index],
@@ -110,13 +111,14 @@ internal static partial class Shapes
 
     /// <summary>Las formas de un SmartArt de la parte <paramref name="index"/> por la relación de sus datos; vacío si no lo hay.</summary>
     public static (ImmutableArray<Shape> Shapes, ImmutableArray<DiagramNode> Outline) Diagram(PackageIndex index, string dataRelationshipId) =>
-        index.DiagramParts(dataRelationshipId) is var (data, drawing) ? Diagram(drawing, index.Theme, data) : ([], []);
+        index.DiagramParts(dataRelationshipId) is var (data, drawing) ? Diagram(drawing, index.Theme, data, index.Styles) : ([], []);
 
     public static Shape? Read(
         string xml,
         IReadOnlyDictionary<string, string> theme,
         Func<string, (ImmutableArray<Block> Blocks, DocxSource? Story)> text,
-        Func<string, string?, string?> picture)
+        Func<string, string?, string?> picture,
+        DrawingStyles? styles = null)
     {
         XElement root;
         try
@@ -160,7 +162,7 @@ internal static partial class Shapes
         }
 
         var data = container.Element(A + "graphic")?.Element(A + "graphicData")?.Elements().FirstOrDefault();
-        var reader = Reader(theme, text, picture);
+        var reader = Reader(theme, text, picture, styles);
         var shape = data switch
         {
             { } wsp when wsp.Name == Wps + "wsp" => reader.Shape(wsp, cx, cy),
@@ -170,28 +172,11 @@ internal static partial class Shapes
         return shape is null ? null : shape with { Floating = floating };
     }
 
-    /// <summary>El curvado del texto como <c>a:prstTxWarp</c> con el prefijo dado (vacío sin curvado).</summary>
-    private static string WarpElement(TextWarp warp, string prefix) => warp switch
-    {
-        TextWarp.None => string.Empty,
-        _ => $"<{prefix}prstTxWarp prst=\"{WarpName(warp)}\"><{prefix}avLst/></{prefix}prstTxWarp>",
-    };
-
-    private static string WarpName(TextWarp warp) => warp switch
-    {
-        TextWarp.ArchUp => "textArchUp",
-        TextWarp.ArchDown => "textArchDown",
-        TextWarp.Wave => "textWave1",
-        TextWarp.SlantUp => "textSlantUp",
-        TextWarp.SlantDown => "textSlantDown",
-        _ => "textNoShape",
-    };
-
     /// <summary>
     /// Cambia el curvado del texto de la primera forma de un dibujo: quita su <c>a:prstTxWarp</c> y, si hay curvado,
     /// pone el nuevo al principio de su <c>wps:bodyPr</c>. El resto del dibujo queda igual.
     /// </summary>
-    public static string SetWarp(string xml, TextWarp warp)
+    public static string SetWarp(string xml, Shape shape)
     {
         var body = BodyProperties().Match(xml);
         if (!body.Success)
@@ -199,8 +184,7 @@ internal static partial class Shapes
             return xml;
         }
 
-        var element = warp == TextWarp.None ? string.Empty
-            : $"<a:prstTxWarp xmlns:a=\"{A.NamespaceName}\" prst=\"{WarpName(warp)}\"><a:avLst/></a:prstTxWarp>";
+        var element = DrawingWriter.Warp(shape).Replace("<a:prstTxWarp ", $"<a:prstTxWarp xmlns:a=\"{A.NamespaceName}\" ", StringComparison.Ordinal);
         if (body.Groups["empty"].Success)
         {
             var open = body.Value[..^2].TrimEnd();
@@ -392,7 +376,7 @@ internal static partial class Shapes
             xml.Append(CultureInfo.InvariantCulture, $"<wps:txbx><w:txbxContent xmlns:w=\"{W.NamespaceName}\"></w:txbxContent></wps:txbx>");
         }
 
-        xml.Append(CultureInfo.InvariantCulture, $"<wps:bodyPr rot=\"0\" vert=\"horz\" wrap=\"square\" lIns=\"{Emu(shape.PaddingLeft)}\" tIns=\"{Emu(shape.PaddingTop)}\" rIns=\"{Emu(shape.PaddingRight)}\" bIns=\"{Emu(shape.PaddingBottom)}\" anchor=\"{DrawingWriter.Anchor(shape.TextAnchor)}\" anchorCtr=\"0\">{WarpElement(shape.Warp, "a:")}<a:noAutofit/></wps:bodyPr></wps:wsp>");
+        xml.Append(CultureInfo.InvariantCulture, $"<wps:bodyPr rot=\"0\" vert=\"horz\" wrap=\"square\" lIns=\"{Emu(shape.PaddingLeft)}\" tIns=\"{Emu(shape.PaddingTop)}\" rIns=\"{Emu(shape.PaddingRight)}\" bIns=\"{Emu(shape.PaddingBottom)}\" anchor=\"{DrawingWriter.Anchor(shape.TextAnchor)}\" anchorCtr=\"0\">{DrawingWriter.Warp(shape)}<a:noAutofit/></wps:bodyPr></wps:wsp>");
         var result = xml.ToString();
         return boxed && !line && text is not null ? ReplaceText(result, Namespaces.None, new Dictionary<int, string> { [0] = text }) : result;
     }
@@ -486,12 +470,13 @@ internal static partial class Shapes
     private static DrawingReader Reader(
         IReadOnlyDictionary<string, string> theme,
         Func<string, (ImmutableArray<Block> Blocks, DocxSource? Story)> text,
-        Func<string, string?, string?> picture) =>
+        Func<string, string?, string?> picture,
+        DrawingStyles? styles) =>
         new(theme, picture, (element, shape) =>
         {
             var content = element.Element(Wps + "txbx")?.Element(W + "txbxContent");
             var (blocks, story) = content is null ? ([], null) : text(content.ToString(SaveOptions.DisableFormatting));
             var read = shape with { Blocks = blocks };
             return read with { Source = new ShapeSource(element.ToString(SaveOptions.DisableFormatting), story, shape.Picture is null ? read.TextFingerprint : 0) };
-        });
+        }, styles: styles);
 }

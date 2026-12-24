@@ -325,21 +325,23 @@ internal sealed partial class SlideWriter
 
         var copy = Fragments.Copy(properties);
         var wanted = XElement.Parse($"<p:spPr xmlns:p=\"{P}\" xmlns:a=\"{A}\" xmlns:r=\"{R}\">{DrawingWriter.Properties(shape, default, default, PictureLink)}</p:spPr>");
-        if (before.Geometry != shape.Geometry || !before.Paths.SequenceEqual(shape.Paths))
+        if (before.Geometry != shape.Geometry || before.Corner != shape.Corner || !before.Paths.SequenceEqual(shape.Paths))
         {
             Swap(n => n is "prstGeom" or "custGeom");
         }
 
-        if (before.Fill != shape.Fill || !Equals(before.Gradient, shape.Gradient) || before.FillPicture != shape.FillPicture || before.FillTiled != shape.FillTiled)
+        if (before.Fill != shape.Fill || !Equals(before.Gradient, shape.Gradient) || before.FillPicture != shape.FillPicture || before.FillTiled != shape.FillTiled
+            || before.FillOpacity != shape.FillOpacity || before.Pattern != shape.Pattern)
         {
             Swap(n => n.EndsWith("Fill", StringComparison.Ordinal));
         }
 
-        if (before.Line != shape.Line || before.LineWidth != shape.LineWidth || before.HeadArrow != shape.HeadArrow || before.TailArrow != shape.TailArrow)
+        if (before.Line != shape.Line || before.LineWidth != shape.LineWidth || before.HeadArrow != shape.HeadArrow || before.TailArrow != shape.TailArrow
+            || before.Dash != shape.Dash || before.LineOpacity != shape.LineOpacity)
         {
-            // Del trazo se conserva lo que el modelo no dice: guiones, uniones y remates.
+            // Del trazo se conserva lo que el modelo no dice: guiones a medida, uniones y remates.
             var line = wanted.Element(A + "ln")!;
-            foreach (var kept in copy.Element(A + "ln")?.Elements().Where(e => e.Name.LocalName is "prstDash" or "custDash" or "round" or "bevel" or "miter").ToList() ?? [])
+            foreach (var kept in copy.Element(A + "ln")?.Elements().Where(e => (e.Name.LocalName == "prstDash" && before.Dash == shape.Dash) || e.Name.LocalName is "custDash" or "round" or "bevel" or "miter").ToList() ?? [])
             {
                 SchemaOrder.Set<D.Outline>(line, kept.Name, new XElement(kept));
             }
@@ -408,21 +410,11 @@ internal sealed partial class SlideWriter
         Set("wrap", before.NoWrap, shape.NoWrap, shape.NoWrap ? "none" : "square");
         if (before.Warp != shape.Warp)
         {
-            SchemaOrder.Set<D.BodyProperties>(copy, A + "prstTxWarp", shape.Warp == TextWarp.None ? null : new XElement(A + "prstTxWarp", new XAttribute("prst", WarpPreset(shape.Warp)), new XElement(A + "avLst")));
+            SchemaOrder.Set<D.BodyProperties>(copy, A + "prstTxWarp", DrawingWriter.Parse(DrawingWriter.Warp(shape)).FirstOrDefault());
         }
 
         return XNode.DeepEquals(copy, original) ? null : Fragments.Write(copy, original.Parent!);
     }
-
-    private static string WarpPreset(TextWarp warp) => warp switch
-    {
-        TextWarp.ArchUp => "textArchUp",
-        TextWarp.ArchDown => "textArchDown",
-        TextWarp.Wave => "textWave1",
-        TextWarp.SlantUp => "textSlantUp",
-        TextWarp.SlantDown => "textSlantDown",
-        _ => "textNoShape",
-    };
 
     /// <summary>La imagen y su recorte.</summary>
     private void Picture(XElement drawn, Shape before, Shape shape, TextEdits edits)
@@ -656,9 +648,9 @@ internal sealed partial class SlideWriter
         if (shape.Picture is { Length: > 0 } picture)
         {
             var crop = Crop(shape) is { } rect ? Fragments.Write(rect, Fragments.NewScope) : string.Empty;
-            var blip = PictureLink(picture).ToXml();
+            var blip = DrawingWriter.Blip(PictureLink(picture), shape.PictureLook);
             return $"<p:pic><p:nvPicPr>{Names("Imagen")}<p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill>{blip}{crop}<a:stretch><a:fillRect/></a:stretch></p:blipFill>"
-                + $"<p:spPr>{DrawingWriter.Properties(shape with { Fill = null, Gradient = null, FillPicture = null }, x, y, PictureLink)}</p:spPr></p:pic>";
+                + $"<p:spPr>{DrawingWriter.Properties(shape with { Fill = null, Gradient = null, Pattern = null, FillPicture = null }, x, y, PictureLink)}</p:spPr></p:pic>";
         }
 
         if (shape.Source is PlaceholderSource placeholder)
@@ -689,7 +681,7 @@ internal sealed partial class SlideWriter
     {
         settings ??= string.Create(CultureInfo.InvariantCulture,
             $"<a:bodyPr wrap=\"{(shape.NoWrap ? "none" : "square")}\" lIns=\"{shape.PaddingLeft.Emu}\" tIns=\"{shape.PaddingTop.Emu}\" rIns=\"{shape.PaddingRight.Emu}\" bIns=\"{shape.PaddingBottom.Emu}\" anchor=\"{DrawingWriter.Anchor(shape.TextAnchor)}\"")
-            + $">{(shape.Warp == TextWarp.None ? string.Empty : $"<a:prstTxWarp prst=\"{WarpPreset(shape.Warp)}\"><a:avLst/></a:prstTxWarp>")}{Fit(shape)}</a:bodyPr>";
+            + $">{DrawingWriter.Warp(shape)}{Fit(shape)}</a:bodyPr>";
         var blocks = shape.TextColor is { } own ? shape.RestyleText(f => f.Color is null ? f with { Color = own } : f).Blocks : shape.Blocks;
         return $"<p:txBody>{settings}<a:lstStyle/>{string.Concat(Paragraphs(blocks).Select(p => ParagraphXml(p, levels, Fragments.NewScope)))}</p:txBody>";
     }

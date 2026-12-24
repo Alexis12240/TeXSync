@@ -253,7 +253,7 @@ internal sealed partial class SvgPicture
             return;
         }
 
-        using var bitmap = ToBitmap(image.In(false));
+        using var bitmap = image.In(false).ToBitmap();
         using (_context.PushTransform(inverse))
         {
             _context.DrawImage(bitmap, new Rect(0, 0, size.Width, size.Height), new Rect(left, top, size.Width / k, size.Height / k));
@@ -289,48 +289,7 @@ internal sealed partial class SvgPicture
     {
         using var bitmap = new RenderTargetBitmap(size);
         Onto(bitmap, matrix, draw);
-        var stride = size.Width * 4;
-        var bytes = new byte[stride * size.Height];
-        var handle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
-        try
-        {
-            bitmap.CopyPixels(new PixelRect(size), handle.AddrOfPinnedObject(), bytes.Length, stride);
-        }
-        finally
-        {
-            handle.Free();
-        }
-
-        var (blue, red) = bitmap.Format == PixelFormat.Rgba8888 ? (2, 0) : (0, 2);
-        var image = new FilterImage(size.Width, size.Height, false);
-        SvgFilter.Points(image, i =>
-            (image.Data[i], image.Data[i + 1], image.Data[i + 2], image.Data[i + 3]) = (bytes[i + red] / 255f, bytes[i + 1] / 255f, bytes[i + blue] / 255f, bytes[i + 3] / 255f));
-
-        return image;
-    }
-
-    private static Bitmap ToBitmap(FilterImage image)
-    {
-        var bytes = new byte[image.Data.Length];
-        SvgFilter.Points(image, i =>
-        {
-            var alpha = Math.Clamp(image.Data[i + 3], 0, 1);
-            bytes[i + 3] = (byte)Math.Round(alpha * 255);
-            for (var c = 0; c < 3; c++)
-            {
-                bytes[i + 2 - c] = (byte)Math.Round(Math.Clamp(image.Data[i + c], 0, alpha) * 255);
-            }
-        });
-
-        var handle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
-        try
-        {
-            return new Bitmap(PixelFormat.Bgra8888, AlphaFormat.Premul, handle.AddrOfPinnedObject(), new PixelSize(image.Width, image.Height), new Vector(96, 96), image.Width * 4);
-        }
-        finally
-        {
-            handle.Free();
-        }
+        return FilterImage.From(bitmap);
     }
 
     /// <summary>Aplica los pasos de un filtro a <paramref name="source"/>; el resultado solo ocupa la zona del filtro.</summary>

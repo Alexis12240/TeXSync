@@ -91,6 +91,12 @@ internal sealed record TextLevel
 
     public string? Font { get; init; }
 
+    /// <summary>Relleno, línea y efectos de las letras, juntando los de todos los niveles.</summary>
+    private XElement? Letters { get; init; }
+
+    /// <summary>El aspecto de <see cref="Letters"/>; <c>null</c> si son de un color liso.</summary>
+    public TextPaint? Paint { get; init; }
+
     /// <summary>El espacio antes en puntos para una letra de este tamaño.</summary>
     public double SpaceBefore => Before ?? ((BeforeShare ?? 0) * (Size ?? 18) * 1.2);
 
@@ -179,7 +185,7 @@ internal sealed record TextLevel
         }
 
         var underline = (string?)properties.Attribute("u");
-        return this with
+        var level = this with
         {
             Size = Measures.Integer((string?)properties.Attribute("sz")) is { } size ? size / 100.0 : Size,
             Bold = Flag(properties, "b") ?? Bold,
@@ -201,7 +207,25 @@ internal sealed record TextLevel
             Font = look.Font((string?)properties.Element(A + "latin")?.Attribute("typeface")) ?? Font,
             Kern = Measures.Integer((string?)properties.Attribute("kern")) is { } kern ? kern / 100.0 : Kern,
         };
+        var own = properties.Elements().Where(e => e.Name.LocalName is "ln" or "effectLst" || IsFill(e)).ToList();
+        if (own.Count == 0)
+        {
+            return level;
+        }
+
+        var kept = Letters?.Elements().Where(e => !own.Exists(o => o.Name == e.Name || (IsFill(o) && IsFill(e)))) ?? [];
+        var letters = new XElement(A + "rPr", kept, own);
+        var special = letters.Elements().Any(e => e.Name.LocalName != "solidFill") || letters.Descendants(A + "alpha").Any();
+        return level with { Letters = letters, Paint = special ? look.Paint(letters, level.Color) : null };
     }
+
+    private static bool IsFill(XElement element) => element.Name.LocalName is "solidFill" or "gradFill" or "noFill" or "pattFill" or "blipFill" or "grpFill";
+
+    /// <summary>Cómo se ven las letras si no son de un color liso, para saber si cambian.</summary>
+    public TextPaint? Seen => Seeing(Paint?.On(new RunFormat(Color: Paint.Color)) ?? default, Color);
+
+    /// <summary>Cómo se ven las letras con un formato, si no son de un color liso.</summary>
+    public static TextPaint? Seeing(RunFormat format, string? color) => TextPaint.Of(format, color) is { } look ? new TextPaint(look, true, null) : null;
 
     /// <summary>Estos valores con el formato directo de un fragmento del modelo encima.</summary>
     public TextLevel With(RunFormat format) => this with
@@ -220,7 +244,13 @@ internal sealed record TextLevel
     };
 
     /// <summary>El formato directo que convierte el texto de un estilo con los valores <paramref name="style"/> en este.</summary>
-    public RunFormat Over(TextLevel style) => new(
+    public RunFormat Over(TextLevel style)
+    {
+        var format = Simple(style);
+        return Paint is { } paint ? new TextPaint(paint.Look, paint.Filled, format.Color).On(format) : format;
+    }
+
+    private RunFormat Simple(TextLevel style) => new(
         Bold: Bold == true && style.Bold != true,
         Italic: Italic == true && style.Italic != true,
         Underline: Underlined == true,
@@ -430,7 +460,7 @@ internal sealed record TextLevel
 }
 
 /// <summary>De dónde salen los colores y las fuentes de un texto: el tema de su patrón.</summary>
-internal sealed record TextLook(Func<XElement?, string?> Color, string? Major, string? Minor)
+internal sealed record TextLook(Func<XElement?, string?> Color, string? Major, string? Minor, Func<XElement, string?, TextPaint?> Paint)
 {
     /// <summary>Una familia tipográfica; <c>+mj-lt</c> y <c>+mn-lt</c> son las del tema.</summary>
     public string? Font(string? typeface) => typeface switch

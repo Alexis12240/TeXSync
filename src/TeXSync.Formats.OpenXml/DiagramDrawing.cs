@@ -21,9 +21,9 @@ internal static class DiagramDrawing
         drawing.Descendants(Dsp + "sp").Where(sp => sp.Element(Dsp + "spPr")?.Element(A + "xfrm")?.Element(A + "ext") is { } ext && ext.Attribute("cx") is not null && ext.Attribute("cy") is not null);
 
     /// <summary>Las formas de <see cref="Shapes"/>, con el texto sin poder cambiarse: quien entiende los datos del diagrama lo permite.</summary>
-    public static ImmutableArray<Shape> Read(XElement root, IReadOnlyDictionary<string, string> theme)
+    public static ImmutableArray<Shape> Read(XElement root, IReadOnlyDictionary<string, string> theme, DrawingStyles? styles = null)
     {
-        var read = new DrawingReader(theme, (_, _) => null, (_, shape) => shape);
+        var read = new DrawingReader(theme, (_, _) => null, (_, shape) => shape, styles: styles);
         var shapes = ImmutableArray.CreateBuilder<Shape>();
         foreach (var sp in Shapes(root))
         {

@@ -138,7 +138,7 @@ internal sealed partial class PptxReader
         {
             var index = IndexOf(name);
             var look = new SlideLook(Theme(index), root.Element(P + "clrMap"));
-            index.Theme = look.Colors;
+            (index.Theme, index.Styles) = (look.Colors, look.Theme.Styles);
             _designs[name] = master = new DesignPart(name, root, index, look, null);
         }
 
@@ -156,7 +156,7 @@ internal sealed partial class PptxReader
             }
 
             var look = Override(root, master.Look);
-            index.Theme = look.Colors;
+            (index.Theme, index.Styles) = (look.Colors, look.Theme.Styles);
             _designs[name] = layout = new DesignPart(name, root, index, look, master);
         }
 
@@ -243,7 +243,7 @@ internal sealed partial class PptxReader
         var master = layout?.Master ?? (_index.PartOfType("/slideMaster") is { } first ? Master(first) : null)
             ?? throw new InvalidDataException("La presentación no tiene patrón de diapositivas.");
         var look = Override(root, layout?.Look ?? master.Look);
-        index.Theme = look.Colors;
+        (index.Theme, index.Styles) = (look.Colors, look.Theme.Styles);
         var slide = new SlidePart { Name = name, Xml = xml, HadBom = bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]), Root = root };
         _source.Slides.Add(slide);
         var own = _source.Add(new SlideNode(slide, root));
@@ -280,7 +280,7 @@ internal sealed partial class PptxReader
             slide.Objects.Add(node);
 
             // Una imagen sin giro ni contorno es una imagen del modelo: se recorta, se cambia y se redimensiona como en Word.
-            Inline inline = shape is { Picture: { Length: > 0 } picture, Rotation: 0, Line: null, Geometry: ShapeGeometry.Rectangle, Paths.IsEmpty: true, Role: SlideRole.None }
+            Inline inline = shape is { Picture: { Length: > 0 } picture, IsPlainPicture: true, Role: SlideRole.None }
                 && element == node.Drawn && element.Name == P + "pic"
                 ? new Image(picture, shape.Width, shape.Height, shape.Floating, shape.Crop)
                 : Slides.Place(shape);
@@ -303,7 +303,7 @@ internal sealed partial class PptxReader
         var transform = Transform(shown);
         var (off, ext) = (transform?.Element(A + "off"), transform?.Element(A + "ext"));
         var (width, height) = (DrawingReader.Emu(ext, "cx") ?? default, DrawingReader.Emu(ext, "cy") ?? default);
-        var reader = new DrawingReader(context.Look.Colors, context.Index.Picture, (e, s) => Finish(e, s, context), (e, w, h) => Frame(e, w, h, context));
+        var reader = new DrawingReader(context.Look.Colors, context.Index.Picture, (e, s) => Finish(e, s, context), (e, w, h) => Frame(e, w, h, context), context.Look.Theme.Styles);
         var shape = shown.Name.LocalName switch
         {
             "pic" => reader.Picture(shown, width, height),
@@ -325,7 +325,7 @@ internal sealed partial class PptxReader
     /// <summary>La alternativa que se muestra de un <c>mc:AlternateContent</c>: la primera que se entiende.</summary>
     private static XElement? Alternative(XElement content) =>
         content.Elements().SelectMany(e => e.Elements()).FirstOrDefault(e => e.Name.LocalName is "sp" or "pic" or "cxnSp" or "grpSp"
-            || (e.Name.LocalName == "graphicFrame" && ((string?)e.Descendants(A + "graphicData").FirstOrDefault()?.Attribute("uri") is Charts.Uri or DiagramDrawing.Uri or PptxNames.TableUri
+            || (e.Name.LocalName == "graphicFrame" && ((string?)e.Descendants(A + "graphicData").FirstOrDefault()?.Attribute("uri") is Charts.Uri or ExtendedCharts.Uri or DiagramDrawing.Uri or PptxNames.TableUri
                 || e.Descendants(P + "pic").Any())));
 
     /// <summary>
@@ -388,6 +388,9 @@ internal sealed partial class PptxReader
         n => n is "prstGeom" or "custGeom",
         n => n is "noFill" or "solidFill" or "gradFill" or "blipFill" or "pattFill" or "grpFill",
         n => n == "ln",
+        n => n is "effectLst" or "effectDag",
+        n => n == "scene3d",
+        n => n == "sp3d",
     ];
 
     /// <summary>El elemento del archivo del que sale uno completado con lo que hereda.</summary>
@@ -422,9 +425,7 @@ internal sealed partial class PptxReader
         var role = PptxNames.Role(placeholder);
         if (shape.Picture is not null)
         {
-            // El contorno y la línea de su marco.
-            var frame = new DrawingReader(context.Look.Colors, (_, _) => null, (_, s) => s).Shape(element, shape.Width, shape.Height);
-            return Remember(shape with { Role = role, Line = frame.Line, LineWidth = frame.LineWidth, Geometry = frame.Geometry, Paths = frame.Paths }, original, context);
+            return Remember(shape with { Role = role }, original, context);
         }
 
         if (element.Name.LocalName == "grpSp" || (original.Element(P + "txBody") is null && placeholder is null))
@@ -478,6 +479,13 @@ internal sealed partial class PptxReader
                 break;
             case Charts.Uri when (string?)data!.Elements().FirstOrDefault()?.Attribute(R + "id") is { } id:
                 shape = shape with { Chart = context.Index.Chart(id) };
+                break;
+            case ExtendedCharts.Uri when (string?)data!.Elements().FirstOrDefault()?.Attribute(R + "id") is { } id:
+                // Si es de una clase que no se dibuja, se ve la imagen que el archivo guarda para quien no los conoce.
+                shape = context.Index.Chart(id) is { } chart ? shape with { Chart = chart }
+                    : frame.Parent?.Parent?.Elements().LastOrDefault(e => e.Name.LocalName == "Fallback")?.Descendants(P + "pic").FirstOrDefault() is { } reserve
+                        ? new DrawingReader(context.Look.Colors, context.Index.Picture, (_, s) => s).Picture(reserve, width, height) with { Role = shape.Role }
+                        : shape;
                 break;
             case DiagramDrawing.Uri when data!.Elements().FirstOrDefault() is { } relations:
                 shape = shape with { Diagram = Diagram(relations, width, height, context) };

@@ -213,7 +213,7 @@ public static partial class Slides
         {
             var width = _body.Width * Math.Clamp(shape.Width.Points / _textWidth, 0.05, 1);
             var height = shape.Width.Emu > 0 ? shape.Height * (width.Emu / (double)shape.Width.Emu) : shape.Height;
-            return new Drawing(inline is Image image ? new Image(Picture(image.ResourceId), width, height, Crop: image.Crop) : Place(Mapped(shape)), width, height);
+            return new Drawing(inline is Image image ? new Image(Picture(image.ResourceId), width, height, Crop: image.Crop) { Frame = image.Frame } : Place(Mapped(shape)), width, height);
         }
 
         private Shape Mapped(Shape shape) => shape with
