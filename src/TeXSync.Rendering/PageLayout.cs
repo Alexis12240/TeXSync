@@ -1334,6 +1334,22 @@ internal sealed partial class PageLayout
     internal sealed record Chunk(
         double Height, ImmutableArray<Primitive> Items, ImmutableArray<Floating> Floating, bool IsGap = false, bool BreakAfter = false, bool KeepWithNext = false)
     {
+        private readonly ImmutableArray<Primitive> _items = Items;
+        private readonly Lazy<ImmutableArray<Primitive>>? _drawing;
+
+        public ImmutableArray<Primitive> Items
+        {
+            get => _drawing?.Value ?? _items;
+            init => (_items, _drawing) = (value, null);
+        }
+
+        /// <summary>
+        /// Trozo que no se dibuja hasta que se pide su contenido. Una fila que sigue en muchas páginas se parte en cada una: lo que
+        /// queda se vuelve a partir, y dibujarlo entero cada vez, en cada tabla anidada, no servía de nada.
+        /// </summary>
+        public Chunk(double height, Func<ImmutableArray<Primitive>> draw)
+            : this(height, [], []) => _drawing = new(draw);
+
         /// <summary>La línea termina en un salto de columna: lo que sigue va en la columna siguiente.</summary>
         public bool ColumnBreakAfter { get; init; }
 
@@ -1871,7 +1887,7 @@ internal sealed partial class PageLayout
     };
 
     /// <summary>Celda ya maquetada: su columna, su ancho, su contenido y las filas que abarca si está combinada.</summary>
-    private sealed record LaidOutCell(TableCell Cell, int Column, int Span, double X, double Width, List<(Chunk Chunk, int[] Path)> Lines, double Height, int Rows, Thickness Padding, TablePart? Part)
+    private sealed record LaidOutCell(TableCell Cell, int Column, int Span, double X, double Width, Strip Lines, double Height, int Rows, Thickness Padding, TablePart? Part)
     {
         /// <summary>Ancho de su contenido.</summary>
         public double Inside => Math.Max(Width - Padding.Left - Padding.Right, 1);
@@ -1892,6 +1908,7 @@ internal sealed partial class PageLayout
     /// </summary>
     private void LayoutTable(Table table, double width, List<Chunk> chunks)
     {
+        var surroundings = (_context, _cell, _nesting);
         var look = _document.Styles.StyleOf(table);
         var margins = table.Margins.Or(look?.Margins ?? default);
         var spacing = !_placed && table.CellSpacing is { } apart ? Units.Dip(apart) : (double?)null;
@@ -1930,7 +1947,7 @@ internal sealed partial class PageLayout
                 if (spacing is { } gap)
                 {
                     // Con espacio entre celdas, cada una tiene su recuadro dentro de su hueco.
-                    var own = Sides(new LaidOutCell(cell, column, span, x, w, [], 0, 1, padding, part), r);
+                    var own = Sides(new LaidOutCell(cell, column, span, x, w, new Strip([]), 0, 1, padding, part), r);
                     var around = Around(gap, r, column, span);
                     var (left, right) = gap > 0 ? (Thick(own.Left), Thick(own.Right)) : (0, 0); // Sin separación, el borde va entre las dos celdas.
                     padding = new Thickness(padding.Left + around.Left + left, padding.Top + around.Top + Thick(own.Top), padding.Right + around.Right + right, padding.Bottom + around.Bottom + Thick(own.Bottom));
@@ -1939,10 +1956,10 @@ internal sealed partial class PageLayout
                 var outer = _cell;
                 _cell = part is null ? null : (part, "\u0005" + part);
                 _nesting++;
-                var lines = cell.Merge == VerticalMerge.Continue ? [] : Lines(cell.Blocks, Math.Max(w - padding.Left - padding.Right, 1), [r, c]);
+                var lines = cell.Merge == VerticalMerge.Continue ? new Strip([]) : new Strip(Lines(cell.Blocks, Math.Max(w - padding.Left - padding.Right, 1), [r, c]));
                 _nesting--;
                 _cell = outer;
-                var h = lines.Sum(l => l.Chunk.Height) + padding.Top + padding.Bottom;
+                var h = lines.Height + padding.Top + padding.Bottom;
                 var merged = cell.Merge == VerticalMerge.Restart ? 1 + MergedBelow(table, r, column) : 1;
                 cells.Add(new LaidOutCell(cell, column, span, x, w, lines, h, merged, padding, part));
                 column += span;
@@ -2017,9 +2034,21 @@ internal sealed partial class PageLayout
 
         for (var r = 0; r < table.Rows.Length; r++)
         {
-            var row = r;
             var splits = !_placed && !table.Rows[r].KeepTogether && !table.Rows[r].RepeatHeader && rows[r].TrueForAll(c => c.Rows == 1 && c.Cell.Merge == VerticalMerge.None);
-            chunks.Add(new Chunk(heights[r], Draw(r, rows[r], heights[r]), [], KeepWithNext: KeepsRow(table, rows, r)) { Split = splits ? room => Break(row, rows[row], room) : null });
+            chunks.Add((splits ? Rest(r, rows[r], heights[r]) : Piece(r, rows[r], heights[r])) with { KeepWithNext = KeepsRow(table, rows, r) });
+        }
+
+        // El último corte se recuerda: al escribir en otra parte, la tabla sale de la caché y se parte por los mismos sitios. Los
+        // de una tabla anidada ya van en el de la de fuera.
+        Func<double, (Chunk Head, Chunk Tail)?> Once(Func<double, (Chunk Head, Chunk Tail)?> split)
+        {
+            if (surroundings._nesting > 0)
+            {
+                return split;
+            }
+
+            (double Room, (Chunk Head, Chunk Tail)? Parts)? last = null;
+            return room => (last is { } known && known.Room == room ? known : (last = (room, split(room))).Value).Parts;
         }
 
         // Una fila que no cabe sigue en la página siguiente: cada celda se parte por donde le toca, si en todas cabe algo.
@@ -2030,15 +2059,15 @@ internal sealed partial class PageLayout
             foreach (var cell in cells)
             {
                 var frame = cell.Padding.Top + cell.Padding.Bottom;
-                var (head, tail) = Part(cell.Lines, room - frame - ruled[r], _document.Styles.SplitsRowsAnywhere);
+                var (head, tail) = cell.Lines.Part(room - frame - ruled[r], _document.Styles.SplitsRowsAnywhere);
                 if (head.Count == 0 && tail.Count > 0)
                 {
                     return null;
                 }
 
                 more |= tail.Count > 0;
-                heads.Add(cell with { Lines = head, Height = head.Sum(l => l.Chunk.Height) + frame });
-                tails.Add(cell with { Lines = tail, Height = tail.Sum(l => l.Chunk.Height) + frame });
+                heads.Add(cell with { Lines = head, Height = head.Height + frame });
+                tails.Add(cell with { Lines = tail, Height = tail.Height + frame });
             }
 
             if (!more)
@@ -2047,10 +2076,29 @@ internal sealed partial class PageLayout
             }
 
             var (top, bottom) = (Math.Min(heads.Max(c => c.Height) + ruled[r], room), tails.Max(c => c.Height) + ruled[r] + (r == heights.Length - 1 ? ruled[r + 1] : 0));
-            return (new Chunk(top, Draw(r, heads, top), []), new Chunk(bottom, Draw(r, tails, bottom), []) { Split = left => Break(r, tails, left) });
+            return (Piece(r, heads, top), Rest(r, tails, bottom));
         }
 
+        // Cada trozo recuerda solo sus celdas: si compartieran función, lo que queda de la tabla retendría todas las páginas anteriores.
+        Chunk Piece(int r, List<LaidOutCell> cells, double height) => new(height, () => Draw(r, cells, height));
+        Chunk Rest(int r, List<LaidOutCell> cells, double height) => Piece(r, cells, height) with { Split = Once(room => Break(r, cells, room)) };
+
+        // Se dibuja más tarde, con lo que rodeaba a la tabla al maquetarla: de ello depende el texto de las formas de sus celdas.
         ImmutableArray<Primitive> Draw(int r, List<LaidOutCell> cells, double height)
+        {
+            var now = (_context, _cell, _nesting);
+            (_context, _cell, _nesting) = surroundings;
+            try
+            {
+                return DrawRow(r, cells, height);
+            }
+            finally
+            {
+                (_context, _cell, _nesting) = now;
+            }
+        }
+
+        ImmutableArray<Primitive> DrawRow(int r, List<LaidOutCell> cells, double height)
         {
             var primitives = ImmutableArray.CreateBuilder<Primitive>();
             foreach (var cell in cells)
@@ -2072,7 +2120,7 @@ internal sealed partial class PageLayout
                 var cellIndex = cells.IndexOf(cell);
                 primitives.Add(new CellPrimitive(new Rect(cx, 0, w, box)) { Path = [r, cellIndex], Air = _placed ? 0 : ruled[r] + cells.Max(c => c.Padding.Top) + cells.Max(c => c.Padding.Bottom) });
                 var offset = new Vector(cx + cell.Padding.Left, Math.Max(top, 0) + cell.Padding.Top);
-                foreach (var item in Stack(cell.Lines, cell.Inside).Items)
+                foreach (var item in Stack(cell.Lines.All(), cell.Inside).Items)
                 {
                     primitives.Add(item.Offset(offset));
                 }
@@ -2293,7 +2341,7 @@ internal sealed partial class PageLayout
     }
 
     /// <summary>Pone unos trozos uno debajo de otro.</summary>
-    private (ImmutableArray<Primitive> Items, double Height) Stack(List<(Chunk Chunk, int[] Path)> lines, double width)
+    private (ImmutableArray<Primitive> Items, double Height) Stack(IEnumerable<(Chunk Chunk, int[] Path)> lines, double width)
     {
         var items = ImmutableArray.CreateBuilder<Primitive>();
         var (y, start, block) = (0d, 0d, (int[]?)null);
@@ -2318,43 +2366,71 @@ internal sealed partial class PageLayout
     }
 
     /// <summary>
-    /// Parte los trozos de una celda para que los primeros quepan en <paramref name="room"/>. Salvo <paramref name="anywhere"/>, no separa
-    /// los que van juntos (líneas viudas y huérfanas); el espacio entre párrafos no pasa a la página siguiente.
+    /// Los trozos de una celda, o los que quedan de ella en las páginas siguientes. Lo que queda comparte la lista de la celda
+    /// entera: partirla cuesta lo que cabe en la página y no todo lo que falta.
     /// </summary>
-    private static (List<(Chunk Chunk, int[] Path)> Head, List<(Chunk Chunk, int[] Path)> Tail) Part(List<(Chunk Chunk, int[] Path)> lines, double room, bool anywhere)
+    private sealed class Strip
     {
-        var y = 0d;
-        var n = 0;
-        while (n < lines.Count && y + lines[n].Chunk.Height <= room + 0.01)
+        private readonly List<(Chunk Chunk, int[] Path)> _lines;
+        private readonly int _start;
+
+        /// <summary>Lo que queda del trozo <see cref="_start"/> si se partió.</summary>
+        private readonly Chunk? _rest;
+
+        public Strip(List<(Chunk Chunk, int[] Path)> lines) => (_lines, Height) = (lines, lines.Sum(l => l.Chunk.Height));
+
+        private Strip(List<(Chunk Chunk, int[] Path)> lines, int start, Chunk? rest, double height) => (_lines, _start, _rest, Height) = (lines, start, rest, height);
+
+        public double Height { get; }
+
+        public int Count => _lines.Count - _start;
+
+        private (Chunk Chunk, int[] Path) this[int index] => index == _start && _rest is not null ? (_rest, _lines[index].Path) : _lines[index];
+
+        public IEnumerable<(Chunk Chunk, int[] Path)> All()
         {
-            y += lines[n++].Chunk.Height;
+            for (var i = _start; i < _lines.Count; i++)
+            {
+                yield return this[i];
+            }
         }
 
-        if (n == lines.Count)
+        /// <summary>
+        /// Lo parte para que los primeros trozos quepan en <paramref name="room"/>. Salvo <paramref name="anywhere"/>, no separa
+        /// los que van juntos (líneas viudas y huérfanas); el espacio entre párrafos no pasa a la página siguiente.
+        /// </summary>
+        public (Strip Head, Strip Tail) Part(double room, bool anywhere)
         {
-            return (lines, []);
-        }
+            var (y, n) = (0d, _start);
+            while (n < _lines.Count && y + this[n].Chunk.Height <= room + 0.01)
+            {
+                y += this[n++].Chunk.Height;
+            }
 
-        var (head, tail) = (lines[..n], lines[n..]);
-        if (lines[n].Chunk.Split?.Invoke(room - y) is var (start, rest))
-        {
-            head.Add((start, lines[n].Path));
-            tail[0] = (rest, lines[n].Path);
-            return (head, tail);
-        }
+            if (n == _lines.Count)
+            {
+                return (this, new Strip([]));
+            }
 
-        while (head.Count > 0 && (head[^1].Chunk.IsGap || (!anywhere && head[^1].Chunk.KeepWithNext)))
-        {
-            tail.Insert(0, head[^1]);
-            head.RemoveAt(head.Count - 1);
-        }
+            if (this[n].Chunk.Split?.Invoke(room - y) is var (start, rest))
+            {
+                return (new Strip([.. All().Take(n - _start), (start, this[n].Path)]), new Strip(_lines, n, rest, Height - y - this[n].Chunk.Height + rest.Height));
+            }
 
-        while (tail.Count > 0 && tail[0].Chunk.IsGap)
-        {
-            tail.RemoveAt(0);
-        }
+            while (n > _start && (this[n - 1].Chunk.IsGap || (!anywhere && this[n - 1].Chunk.KeepWithNext)))
+            {
+                n--;
+            }
 
-        return (head, tail);
+            var head = new Strip([.. All().Take(n - _start)]);
+            var height = Height - head.Height;
+            while (n < _lines.Count && this[n].Chunk.IsGap)
+            {
+                height -= this[n++].Chunk.Height;
+            }
+
+            return (head, new Strip(_lines, n, n == _start ? _rest : null, height));
+        }
     }
 
     /// <summary>
