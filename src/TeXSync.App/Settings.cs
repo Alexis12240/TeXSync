@@ -85,6 +85,9 @@ internal static class Settings
     /// <summary>El nombre que llevan los comentarios.</summary>
     public static string UserName { get => Text(Environment.UserName); set => Set(value); }
 
+    /// <summary>Los PDF que se exportan llevan dentro su documento.</summary>
+    public static PdfOriginalChoice PdfOriginal { get => Choice(PdfOriginalChoice.Ask); set => Set(value); }
+
     /// <summary>Lee lo guardado; desde aquí, cada cambio se guarda.</summary>
     public static void Load()
     {

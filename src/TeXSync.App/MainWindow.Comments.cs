@@ -3,6 +3,7 @@ using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Input;
 using TeXSync.Model;
+using TeXSync.Rendering;
 
 namespace TeXSync.App;
 
@@ -30,10 +31,10 @@ public sealed partial class MainWindow
         _commentsPanel.Close = CloseSidePanel;
         _commentsPanel.Chosen = ShowCommentPlace;
         _commentsPanel.Added = AddComment;
-        _commentsPanel.Replied = (id, text) => ChangeComments(id, c => Pages.ReplyToComment(c, text, Author, Initials(Author)), () => _comments.Add(Aside(text, string.Empty) with { ParentId = id }));
-        _commentsPanel.Changed = (id, text) => ChangeComments(id, c => Pages.ChangeComment(c, text), () => [.. _comments.Select(c => c.Id == id ? c with { Text = text } : c)]);
-        _commentsPanel.Resolved = (id, done) => ChangeComments(id, c => Pages.ResolveComment(c, done), () => [.. _comments.Select(c => c.Id == id ? c with { Done = done } : c)]);
-        _commentsPanel.Removed = id => ChangeComments(id, Pages.RemoveComment, () => _comments.RemoveAll(c => c.Id == id || c.ParentId == id));
+        _commentsPanel.Replied = (id, text) => ChangeComments(id, c => Pages.ReplyToComment(c, text, Author, Initials(Author)), () => _comments.Add(Aside(text, string.Empty) with { ParentId = id }), pdf => pdf.ReplyToNote(id, text));
+        _commentsPanel.Changed = (id, text) => ChangeComments(id, c => Pages.ChangeComment(c, text), () => [.. _comments.Select(c => c.Id == id ? c with { Text = text } : c)], pdf => pdf.ChangeNote(id, text));
+        _commentsPanel.Resolved = (id, done) => ChangeComments(id, c => Pages.ResolveComment(c, done), () => [.. _comments.Select(c => c.Id == id ? c with { Done = done } : c)], pdf => pdf.ResolveNote(id, done));
+        _commentsPanel.Removed = id => ChangeComments(id, Pages.RemoveComment, () => _comments.RemoveAll(c => c.Id == id || c.ParentId == id), pdf => pdf.RemoveNote(id));
         Pages.SelectionChanged += (_, _) => _commentsPanel.Retarget(TextToComment());
         _code.CaretMoved += (_, _) => _commentsPanel.Retarget(TextToComment());
 
@@ -65,6 +66,11 @@ public sealed partial class MainWindow
     /// <summary>Las conversaciones del documento, estén donde estén, en su orden.</summary>
     private ImmutableArray<CommentCard> Comments()
     {
+        if (_pdf is { } pdf)
+        {
+            return [.. pdf.Notes().Select(n => new CommentCard(n.Id, n.Author, n.Date?.ToString("O", CultureInfo.InvariantCulture), n.Quote.Length > 0 ? n.Quote : $"Página {n.Page}", n.Text, n.Done, []))];
+        }
+
         if (Pages.Document is null)
         {
             return [];
@@ -96,6 +102,12 @@ public sealed partial class MainWindow
 
     private void NewComment()
     {
+        if (_pdf is { } pdf)
+        {
+            pdf.AskNote();
+            return;
+        }
+
         if (Pages.Document is null || Pages.InNote || Pages.InHeaderFooter)
         {
             return;
@@ -120,7 +132,11 @@ public sealed partial class MainWindow
     private void AddComment(string text)
     {
         string? id;
-        if (CommentsAside)
+        if (_pdf is { } pdf)
+        {
+            id = pdf.AddNote(text);
+        }
+        else if (CommentsAside)
         {
             var comment = Aside(text, TextToComment());
             id = comment.Id;
@@ -139,9 +155,13 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Cambia un comentario donde esté: en el documento o aparte.</summary>
-    private void ChangeComments(string id, Action<Comment> inside, Func<ImmutableArray<SideComment>> aside)
+    private void ChangeComments(string id, Action<Comment> inside, Func<ImmutableArray<SideComment>> aside, Action<PdfView> inPdf)
     {
-        if (CommentsAside)
+        if (_pdf is { } pdf)
+        {
+            inPdf(pdf);
+        }
+        else if (CommentsAside)
         {
             SetComments(aside());
         }
@@ -178,7 +198,11 @@ public sealed partial class MainWindow
     /// <summary>Lleva al texto de un comentario.</summary>
     private void ShowCommentPlace(string id)
     {
-        if (!CommentsAside)
+        if (_pdf is { } pdf)
+        {
+            pdf.GoToNote(id);
+        }
+        else if (!CommentsAside)
         {
             if (Pages.Comments.FirstOrDefault(c => c.Id == id) is { } comment)
             {

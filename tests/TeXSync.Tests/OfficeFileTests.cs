@@ -95,7 +95,7 @@ public sealed class OfficeFileTests
         var document = DocumentFile.Load(new MemoryStream(Package(type, macros)), name);
         Assert.Equal(slides ? DocumentKind.Presentation : DocumentKind.Article, document.Kind);
         Assert.Equal(macros, DocumentFile.HasMacros(document));
-        Assert.Equal(type.Contains("template", StringComparison.OrdinalIgnoreCase), DocumentFile.IsReadOnly(name));
+        Assert.Equal(type.Contains("template", StringComparison.OrdinalIgnoreCase), DocumentFile.IsTemplate(name));
 
         // Como documento normal: sin rastro de la plantilla ni de las macros, y se avisa de las que no caben.
         var (extension, main, part) = slides ? (".pptx", SlidesMain, "ppt/") : (".docx", WordMain, "word/");

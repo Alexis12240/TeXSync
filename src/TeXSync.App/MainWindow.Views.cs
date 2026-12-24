@@ -78,6 +78,23 @@ public sealed partial class MainWindow
     /// <summary>Las páginas que mueve el zoom de la barra de estado.</summary>
     private DocumentView ShownPages => OnScreen(Pages) || !OnScreen(_side) ? Pages : _side;
 
+    /// <summary>El zoom de lo que se ve: un PDF o las páginas del documento.</summary>
+    private double ShownZoom
+    {
+        get => _pdf?.Zoom ?? ShownPages.Zoom;
+        set
+        {
+            if (_pdf is { } pdf)
+            {
+                pdf.Zoom = value;
+            }
+            else
+            {
+                ShownPages.Zoom = value;
+            }
+        }
+    }
+
     /// <summary>¿Se ve? Una vista que no está puesta en ningún lado no cuenta, aunque nadie la haya ocultado.</summary>
     private static bool OnScreen(Control view) => view.IsAttachedToVisualTree() && view.IsEffectivelyVisible;
 
@@ -90,13 +107,13 @@ public sealed partial class MainWindow
             var mode = (ViewMode)i;
             foreach (var key in new[] { Key.D1 + i, Key.NumPad1 + i })
             {
-                KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(key, KeyModifiers.Control), Command = new Command(() => Views.Mode = mode) });
+                KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(key, KeyModifiers.Control), Command = new Command(() => Views.Mode = _pdf is null ? mode : Views.Mode) });
             }
         }
 
         foreach (var key in new[] { Key.D0, Key.NumPad0 })
         {
-            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(key, KeyModifiers.Control), Command = new Command(() => ShownPages.Zoom = 1) });
+            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(key, KeyModifiers.Control), Command = new Command(() => ShownZoom = 1) });
         }
 
         EditViewButton.Click += (_, _) => Views.Mode = ViewMode.Edit;
@@ -191,7 +208,11 @@ public sealed partial class MainWindow
     /// <summary>Lleva el teclado a donde se estaba escribiendo: el código o las páginas.</summary>
     private void FocusText()
     {
-        if (OnScreen(_code) && (_inCode || !OnScreen(Pages)))
+        if (_pdf is { } pdf)
+        {
+            pdf.Focus();
+        }
+        else if (OnScreen(_code) && (_inCode || !OnScreen(Pages)))
         {
             _code.FocusText();
         }
@@ -610,12 +631,12 @@ public sealed partial class MainWindow
 
     private void ShowZoom()
     {
-        var zoom = ShownPages.Zoom;
+        var zoom = ShownZoom;
         var was = _syncing;
         _syncing = true;
         ZoomSlider.Value = zoom * 100;
         _syncing = was;
         ZoomLabel.Content = $"{Math.Round(zoom * 100)} %";
-        ZoomControls.IsVisible = OnScreen(Pages) || OnScreen(_side);
+        ZoomControls.IsVisible = _pdf is not null || OnScreen(Pages) || OnScreen(_side);
     }
 }

@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Layout;
 using Avalonia.Threading;
 using TeXSync.Model;
 
@@ -44,7 +43,7 @@ public sealed partial class MainWindow
     /// <summary>Ya se respondió a la pregunta de guardar: el siguiente cierre no pregunta.</summary>
     private bool _closing;
 
-    private bool Edited => Pages.Document is not null && !ReferenceEquals(Pages.Document, _saved);
+    private bool Edited => _pdf is not null ? _pdf.IsEdited : Pages.Document is not null && !ReferenceEquals(Pages.Document, _saved);
 
     private void BuildFileControls()
     {
@@ -65,6 +64,7 @@ public sealed partial class MainWindow
             _recovery.Stop();
             DeleteRecovery();
             _file?.Dispose();
+            _pdf?.Dispose();
         };
     }
 
@@ -91,35 +91,48 @@ public sealed partial class MainWindow
         WriteSetting(RecentFile, string.Join('\n', list));
     }
 
+    private IEnumerable<MainWindow> OpenWindows() => (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Windows.OfType<MainWindow>() ?? [this];
+
+    private static bool SamePath(string one, string other) => string.Equals(Path.GetFullPath(one), Path.GetFullPath(other), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>La ventana para otro documento: esta si no tiene nada que perder o, si no, una nueva.</summary>
+    private MainWindow FreeWindow() => !HasContent || (_path is null && !Edited) ? this : OpenWindow();
+
     /// <summary>
     /// Abre un archivo del disco: si ya está abierto, va a su ventana; si esta ventana tiene un documento en blanco sin
-    /// tocar, en esta; si no, en otra, para no perder lo que hay en esta.
+    /// tocar, en esta; si no, en otra, para no perder lo que hay en esta. Devuelve la ventana donde quedó; <c>null</c> si no se pudo.
     /// </summary>
-    public void OpenFile(string path)
+    public MainWindow? OpenFile(string path)
     {
-        var windows = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Windows.OfType<MainWindow>() ?? [this];
-        if (windows.FirstOrDefault(w => w._path is { } open && string.Equals(Path.GetFullPath(open), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)) is { } already)
+        if (OpenWindows().FirstOrDefault(w => w._path is { } open && SamePath(open, path)) is { } already)
         {
             already.Activate();
-            return;
+            return already;
         }
 
-        Document document;
         ProjectFile? file = null;
         try
         {
-            file = DocumentFile.IsReadOnly(path) ? null : ProjectFile.Open(path);
-            document = file?.Load() ?? DocumentFile.Load(path);
+            if (DocumentFile.IsPdf(path))
+            {
+                var pdf = ReadPdf(File.ReadAllBytes(path));
+                var reader = FreeWindow();
+                reader.ShowPdf(pdf, path, Path.GetFileName(path));
+                return reader;
+            }
+
+            file = DocumentFile.IsTemplate(path) ? null : ProjectFile.Open(path);
+            var document = file?.Load() ?? DocumentFile.Load(path);
+            var window = FreeWindow();
+            window.Show(document, path, file: file);
+            return window;
         }
         catch (Exception exception) when (FileErrors.IsOpening(exception))
         {
             file?.Dispose();
             Status.Text = $"No se pudo abrir {Path.GetFileName(path)}: {FileErrors.ExplainOpening(exception)}";
-            return;
+            return null;
         }
-
-        var window = Pages.Document is null || (_path is null && !Edited) ? this : OpenWindow();
-        window.Show(document, path, file: file);
     }
 
     // Autoguardado.
@@ -127,7 +140,7 @@ public sealed partial class MainWindow
     private void ScheduleAutoSave()
     {
         _autoSave.Stop();
-        if (Settings.AutoSave && (_path is not null || _isBlank) && Edited)
+        if (_pdf is null && Settings.AutoSave && (_path is not null || _isBlank) && Edited)
         {
             _autoSave.Start();
         }
@@ -226,9 +239,20 @@ public sealed partial class MainWindow
     /// <summary>Escribe la copia de recuperación si hay cambios sin guardar; si no hay, la borra.</summary>
     private void WriteRecovery()
     {
-        if (!Edited || Pages.Document is not { } document)
+        if (!Edited)
         {
             DeleteRecovery();
+            return;
+        }
+
+        if (_pdf is { } pdf)
+        {
+            WriteRecovery(_name, target => File.WriteAllBytes(target, pdf.Save()));
+            return;
+        }
+
+        if (Pages.Document is not { } document)
+        {
             return;
         }
 
@@ -238,21 +262,28 @@ public sealed partial class MainWindow
             return;
         }
 
+        var name = Path.GetExtension(_name).Length > 0 ? _name : _name + DocumentFile.ExtensionFor(DocumentFile.FormatOf(_name, document), document);
+        var native = ProjectFile.IsProject(name) ? Path.ChangeExtension(name, DocumentFile.ExtensionFor(DocumentFile.FormatOf(name, document), document)) : name;
+        WriteRecovery(name, target =>
+        {
+            using var stream = File.Create(target);
+            DocumentFile.Save(document, stream, native);
+        }, Path.GetExtension(native));
+        _recovered = document;
+    }
+
+    /// <param name="write">Escribe la copia en la ruta que se le da.</param>
+    /// <param name="extension">La de la copia, si no es la de su nombre.</param>
+    private void WriteRecovery(string name, Action<string> write, string? extension = null)
+    {
         try
         {
             Directory.CreateDirectory(RecoveryFolder);
             _recoveryLock ??= new FileStream(Path.Combine(RecoveryFolder, _recoveryId + ".lock"), FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
-            var name = Path.GetExtension(_name).Length > 0 ? _name : _name + DocumentFile.ExtensionFor(DocumentFile.FormatOf(_name, document), document);
-            var native = ProjectFile.IsProject(name) ? Path.ChangeExtension(name, DocumentFile.ExtensionFor(DocumentFile.FormatOf(name, document), document)) : name;
-            var target = Path.Combine(RecoveryFolder, _recoveryId + Path.GetExtension(native));
-            using (var stream = File.Create(target + ".tmp"))
-            {
-                DocumentFile.Save(document, stream, native);
-            }
-
+            var target = Path.Combine(RecoveryFolder, _recoveryId + (extension ?? Path.GetExtension(name)));
+            write(target + ".tmp");
             File.Move(target + ".tmp", target, overwrite: true);
             File.WriteAllText(Path.Combine(RecoveryFolder, _recoveryId + ".origen"), (_path ?? string.Empty) + "\n" + name);
-            _recovered = document;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -300,17 +331,26 @@ public sealed partial class MainWindow
                 continue; // Es de otra ventana de TeXSync que sigue abierta.
             }
 
-            var copy = Directory.EnumerateFiles(RecoveryFolder, id + ".*").FirstOrDefault(f => DocumentFile.Extensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase));
+            var copy = Directory.EnumerateFiles(RecoveryFolder, id + ".*").FirstOrDefault(f => DocumentFile.Extensions.Append(DocumentFile.Pdf).Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase));
             try
             {
                 if (copy is not null && File.ReadAllText(origin).Split('\n') is [var path, var name, ..])
                 {
                     var original = path.Length > 0 ? path : null;
-                    var file = original is not null && File.Exists(original) ? ProjectFile.Open(original) : null;
-                    var document = DocumentFile.Load(File.ReadAllBytes(copy), Path.ChangeExtension(name, Path.GetExtension(copy)), Path.GetDirectoryName(file?.DocumentPath ?? original));
-                    var window = Pages.Document is null || (_path is null && !Edited) ? this : OpenWindow();
-                    window.Show(document, original, name, file);
-                    window._saved = null;
+                    var window = FreeWindow();
+                    if (DocumentFile.IsPdf(copy))
+                    {
+                        window.ShowPdf(ReadPdf(File.ReadAllBytes(copy)), original, name);
+                        window._pdf!.MarkEdited();
+                    }
+                    else
+                    {
+                        var file = original is not null && File.Exists(original) ? ProjectFile.Open(original) : null;
+                        var document = DocumentFile.Load(File.ReadAllBytes(copy), Path.ChangeExtension(name, Path.GetExtension(copy)), Path.GetDirectoryName(file?.DocumentPath ?? original));
+                        window.Show(document, original, name, file);
+                        window._saved = null;
+                    }
+
                     window.ShowStatus();
                     window.WriteRecovery();
                     window.Status.Text = $"Recuperado: {name}. Tenía cambios sin guardar cuando TeXSync se cerró; guárdalo para conservarlos.";
@@ -333,15 +373,31 @@ public sealed partial class MainWindow
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
         FlushCode();
-        if (_closing || !Edited)
+        if (_closing)
         {
+            return;
+        }
+
+        if (!Edited)
+        {
+            // Guardado solo, pero sin volver a crear aún el PDF del que salió. Si no se puede, se dice y el siguiente cierre no insiste.
+            if (_remakes is { } remakes && Pages.Document is { } document && !ReferenceEquals(remakes.Written, document))
+            {
+                e.Cancel = _closing = true;
+                await RemakePdfAsync(document);
+                if (ReferenceEquals(_remakes?.Written, document))
+                {
+                    Close();
+                }
+            }
+
             return;
         }
 
         e.Cancel = true;
 
-        // Con el autoguardado puesto y un archivo donde guardar no hay nada que preguntar, salvo que no se pueda.
-        if (Settings.AutoSave && _path is not null && await SaveAsync())
+        // Con el autoguardado puesto y un archivo donde guardar no hay nada que preguntar, salvo que no se pueda. Un PDF no se guarda solo.
+        if (_pdf is null && Settings.AutoSave && _path is not null && await SaveAsync())
         {
             _closing = true;
             Close();
@@ -359,49 +415,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>¿Guardar los cambios? Verdadero: guardar; falso: no guardar; <c>null</c>: seguir con el documento.</summary>
-    private async Task<bool?> AskToSaveAsync()
-    {
-        var dialog = new Window
-        {
-            Title = "TeXSync",
-            SizeToContent = SizeToContent.WidthAndHeight,
-            CanResize = false,
-            ShowInTaskbar = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-        };
-        bool? answer = null;
-        Button Choice(string text, bool? value, bool isDefault = false, bool isCancel = false)
-        {
-            var button = new Button { Content = text, MinWidth = 96, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = isDefault, IsCancel = isCancel };
-            button.Click += (_, _) =>
-            {
-                answer = value;
-                dialog.Close();
-            };
-            return button;
-        }
-
-        dialog.Content = new StackPanel
-        {
-            Margin = new Thickness(20),
-            Spacing = 12,
-            Children =
-            {
-                new TextBlock { Text = $"¿Quieres guardar los cambios en {_name}?", FontSize = 15, MaxWidth = 380, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                new TextBlock { Text = "Si no los guardas, se perderán.", Opacity = 0.7 },
-                new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    Spacing = 8,
-                    HorizontalAlignment = HorizontalAlignment.Right,
-                    Margin = new Thickness(0, 8, 0, 0),
-                    Children = { Choice("Guardar", true, isDefault: true), Choice("No guardar", false), Choice("Cancelar", null, isCancel: true) },
-                },
-            },
-        };
-        await dialog.ShowDialog(this);
-        return answer;
-    }
+    private Task<bool?> AskToSaveAsync() => Prompt.ChooseAsync(this, $"¿Quieres guardar los cambios en {_name}?", "Si no los guardas, se perderán.", [("Guardar", true), ("No guardar", false)]);
 
     // Preferencias.
 

@@ -37,6 +37,55 @@ internal static unsafe partial class Native
         public nint Output; // Nuestro: PDFium solo mira los dos primeros.
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Size
+    {
+        public float Width;
+        public float Height;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Point
+    {
+        public float X, Y;
+    }
+
+    /// <summary>Las cuatro esquinas de un resaltado: arriba izquierda, arriba derecha, abajo izquierda y abajo derecha.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Quad
+    {
+        public Point TopLeft, TopRight, BottomLeft, BottomRight;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SystemTime
+    {
+        public ushort Year, Month, DayOfWeek, Day, Hour, Minute, Second, Milliseconds;
+    }
+
+    /// <summary>Lo que un formulario le pide a quien lo enseña. Casi nada hace falta: TeXSync vuelve a dibujar la página tras cada cambio.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct FormInfo
+    {
+        public int Version;
+        public nint Release;
+        public delegate* unmanaged[Cdecl]<FormInfo*, nint, double, double, double, double, void> Invalidate;
+        public delegate* unmanaged[Cdecl]<FormInfo*, nint, double, double, double, double, void> OutputSelectedRect;
+        public delegate* unmanaged[Cdecl]<FormInfo*, int, void> SetCursor;
+        public delegate* unmanaged[Cdecl]<FormInfo*, int, nint, int> SetTimer;
+        public delegate* unmanaged[Cdecl]<FormInfo*, int, void> KillTimer;
+        public delegate* unmanaged[Cdecl]<FormInfo*, SystemTime> GetLocalTime;
+        public delegate* unmanaged[Cdecl]<FormInfo*, void> OnChange;
+        public delegate* unmanaged[Cdecl]<FormInfo*, nint, int, nint> GetPage;
+        public delegate* unmanaged[Cdecl]<FormInfo*, nint, nint> GetCurrentPage;
+        public delegate* unmanaged[Cdecl]<FormInfo*, nint, int> GetRotation;
+        public delegate* unmanaged[Cdecl]<FormInfo*, byte*, void> ExecuteNamedAction;
+        public delegate* unmanaged[Cdecl]<FormInfo*, char*, uint, int, void> SetTextFieldFocus;
+        public delegate* unmanaged[Cdecl]<FormInfo*, byte*, void> DoUriAction;
+        public delegate* unmanaged[Cdecl]<FormInfo*, int, int, float*, int, void> DoGoToAction;
+        private fixed long _rest[32]; // La plataforma de JavaScript y las funciones de XFA, que esta biblioteca no trae.
+    }
+
     /// <summary>Lee un texto terminado en cero de una función que primero dice cuántos bytes ocupa.</summary>
     public static string Text(Reader read, Encoding encoding)
     {
@@ -89,6 +138,9 @@ internal static unsafe partial class Native
 
     [LibraryImport(Library)]
     public static partial void FPDF_ClosePage(nint page);
+
+    [LibraryImport(Library)]
+    public static partial int FPDF_GetPageSizeByIndexF(nint document, int index, Size* size);
 
     [LibraryImport(Library)]
     public static partial float FPDF_GetPageWidthF(nint page);
@@ -236,4 +288,196 @@ internal static unsafe partial class Native
 
     [LibraryImport(Library)]
     public static partial CULong FPDFAction_GetURIPath(nint document, nint action, byte* buffer, CULong length);
+
+    [LibraryImport(Library)]
+    public static partial int FPDF_MovePages(nint document, int* pages, CULong count, int target);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDFPage_New(nint document, int index, double width, double height);
+
+    [LibraryImport(Library)]
+    public static partial void FPDFPage_Delete(nint document, int index);
+
+    [LibraryImport(Library)]
+    public static partial void FPDFPage_SetRotation(nint page, int rotation);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFPage_InsertObject(nint page, nint item);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFPage_RemoveObject(nint page, nint item);
+
+    [LibraryImport(Library)]
+    public static partial void FPDFPageObj_Destroy(nint item);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFPage_GenerateContent(nint page);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFPageObj_SetMatrix(nint item, Matrix* matrix);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFPageObj_SetFillColor(nint item, uint red, uint green, uint blue, uint alpha);
+
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int FPDFText_SetText(nint item, string text);
+
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial nint FPDFText_LoadStandardFont(nint document, string name);
+
+    [LibraryImport(Library)]
+    public static partial void FPDFFont_Close(nint font);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDFPageObj_CreateTextObj(nint document, nint font, float size);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDFPageObj_NewImageObj(nint document);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFImageObj_SetBitmap(nint* pages, int count, nint image, nint bitmap);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFTextObj_GetFontSize(nint item, float* size);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDFTextObj_GetFont(nint item);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDFText_GetTextObject(nint text, int index);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDFPage_CreateAnnot(nint page, int subtype);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFPage_GetAnnotCount(nint page);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDFPage_GetAnnot(nint page, int index);
+
+    [LibraryImport(Library)]
+    public static partial void FPDFPage_CloseAnnot(nint annotation);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFPage_RemoveAnnot(nint page, int index);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFAnnot_GetSubtype(nint annotation);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFAnnot_GetFlags(nint annotation);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFAnnot_SetFlags(nint annotation, int flags);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFAnnot_SetColor(nint annotation, int type, uint red, uint green, uint blue, uint alpha);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFAnnot_AppendAttachmentPoints(nint annotation, Quad* points);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFAnnot_SetRect(nint annotation, Rect* rect);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFAnnot_GetRect(nint annotation, Rect* rect);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFAnnot_SetBorder(nint annotation, float horizontal, float vertical, float width);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFAnnot_AddInkStroke(nint annotation, Point* points, nuint count);
+
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int FPDFAnnot_SetStringValue(nint annotation, byte* key, string value);
+
+    [LibraryImport(Library)]
+    public static partial CULong FPDFAnnot_GetStringValue(nint annotation, byte* key, byte* buffer, CULong length);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFAnnot_GetFormFieldType(nint form, nint annotation);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFAnnot_GetFormFieldFlags(nint form, nint annotation);
+
+    [LibraryImport(Library)]
+    public static partial CULong FPDFAnnot_GetFormFieldName(nint form, nint annotation, byte* buffer, CULong length);
+
+    [LibraryImport(Library)]
+    public static partial CULong FPDFAnnot_GetFormFieldValue(nint form, nint annotation, byte* buffer, CULong length);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFAnnot_GetOptionCount(nint form, nint annotation);
+
+    [LibraryImport(Library)]
+    public static partial CULong FPDFAnnot_GetOptionLabel(nint form, nint annotation, int index, byte* buffer, CULong length);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFAnnot_IsChecked(nint form, nint annotation);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDFDOC_InitFormFillEnvironment(nint document, FormInfo* info);
+
+    [LibraryImport(Library)]
+    public static partial void FPDFDOC_ExitFormFillEnvironment(nint form);
+
+    [LibraryImport(Library)]
+    public static partial void FORM_OnAfterLoadPage(nint page, nint form);
+
+    [LibraryImport(Library)]
+    public static partial void FORM_OnBeforeClosePage(nint page, nint form);
+
+    [LibraryImport(Library)]
+    public static partial int FORM_OnLButtonDown(nint form, nint page, int modifier, double x, double y);
+
+    [LibraryImport(Library)]
+    public static partial int FORM_OnLButtonUp(nint form, nint page, int modifier, double x, double y);
+
+    [LibraryImport(Library)]
+    public static partial int FORM_SelectAllText(nint form, nint page);
+
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial void FORM_ReplaceSelection(nint form, nint page, string text);
+
+    [LibraryImport(Library)]
+    public static partial int FORM_ForceToKillFocus(nint form);
+
+    [LibraryImport(Library)]
+    public static partial int FORM_SetFocusedAnnot(nint form, nint annotation);
+
+    [LibraryImport(Library)]
+    public static partial int FORM_SetIndexSelected(nint form, nint page, int index, int selected);
+
+    [LibraryImport(Library)]
+    public static partial void FPDF_FFLDraw(nint form, nint bitmap, nint page, int x, int y, int width, int height, int rotate, int flags);
+
+    [LibraryImport(Library)]
+    public static partial int FPDF_GetFormType(nint document);
+
+    [LibraryImport(Library)]
+    public static partial void FPDF_SetFormFieldHighlightAlpha(nint form, byte alpha);
+
+    [LibraryImport(Library)]
+    public static partial int FPDF_GetSignatureCount(nint document);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFDoc_GetAttachmentCount(nint document);
+
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint FPDFDoc_AddAttachment(nint document, string name);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDFDoc_GetAttachment(nint document, int index);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFDoc_DeleteAttachment(nint document, int index);
+
+    [LibraryImport(Library)]
+    public static partial CULong FPDFAttachment_GetName(nint attachment, byte* buffer, CULong length);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFAttachment_SetFile(nint attachment, nint document, byte* contents, CULong length);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFAttachment_GetFile(nint attachment, byte* buffer, CULong length, CULong* needed);
 }

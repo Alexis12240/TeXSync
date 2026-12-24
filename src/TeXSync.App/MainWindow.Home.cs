@@ -32,7 +32,7 @@ public sealed partial class MainWindow
         };
         Home.KeyDown += (_, e) =>
         {
-            if (Pages.Document is not null && (e.Key == Key.Escape || KeyBindings.Any(b => b.Gesture?.Matches(e) == true)))
+            if (HasContent && (e.Key == Key.Escape || KeyBindings.Any(b => b.Gesture?.Matches(e) == true)))
             {
                 CloseHome();
                 e.Handled = e.Key == Key.Escape;
@@ -63,13 +63,13 @@ public sealed partial class MainWindow
     }
 
     /// <summary>El documento de esta ventana, por su nombre; <c>null</c> si no hay.</summary>
-    private string? OpenName => Pages.Document is null ? null : _name;
+    private string? OpenName => HasContent ? _name : null;
 
     /// <summary>Lleva a la pantalla de inicio.</summary>
     public void ShowHome()
     {
         ShowScreen(Home);
-        if (Pages.Document is null)
+        if (!HasContent)
         {
             Title = "TeXSync";
         }
@@ -87,7 +87,7 @@ public sealed partial class MainWindow
     /// <summary>Vuelve al documento, si hay uno, y hace algo: así su resultado se ve donde toca.</summary>
     private void LeaveHome(Action action)
     {
-        if (Home.IsVisible && Pages.Document is not null)
+        if (Home.IsVisible && HasContent)
         {
             CloseHome();
         }

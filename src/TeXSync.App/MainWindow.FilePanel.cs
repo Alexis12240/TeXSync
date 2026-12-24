@@ -11,6 +11,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using TeXSync.Model;
+using TeXSync.Rendering;
 
 namespace TeXSync.App;
 
@@ -105,7 +106,12 @@ public sealed partial class MainWindow
     {
         FilePage.Sheet = null;
         FilePageText.Text = null;
-        if (Pages.Document is { } document)
+        if (_pdf is { } pdf)
+        {
+            FilePage.Sheet = PrintPages.Of(pdf).Arrange([0], 1)[0];
+            FilePageText.Text = pdf.PageCount == 1 ? "1 página" : $"{pdf.PageCount} páginas";
+        }
+        else if (Pages.Document is { } document)
         {
             var preview = await Task.Run(() => FilePreview.Of(document));
             if (ReferenceEquals(document, Pages.Document) && preview.Sheets.Count > 0)
@@ -154,8 +160,30 @@ public sealed partial class MainWindow
             : "Abre una copia en texto seguido, con los títulos de las diapositivas como secciones";
         ConvertKindIcon.Text = article ? "\ue41b" : "\ue873";
         ToolTip.SetTip(FileFolderText, FileFolderText.Text);
-        SaveNowButton.IsVisible = Pages.Document is not null && !IsOnDisk;
-        SaveButton.IsEnabled = SaveAsButton.IsEnabled = PrintButton.IsEnabled = ExportCards.IsEnabled = ConvertKindButton.IsEnabled = Pages.Document is not null;
+        SaveNowButton.IsVisible = HasContent && !IsOnDisk;
+        ExportPdfButton.IsVisible = ThisDocument.IsVisible = _pdf is null;
+        SaveButton.IsEnabled = SaveAsButton.IsEnabled = PrintButton.IsEnabled = ExportCards.IsEnabled = ConvertKindButton.IsEnabled = HasContent;
+    }
+
+    /// <summary>El documento abierto o, de un PDF, el original que lleva o el que se deduce de sus páginas.</summary>
+    private async Task<Document?> DocumentToExportAsync()
+    {
+        if (_pdf is not { } pdf)
+        {
+            return Pages.Document;
+        }
+
+        Status.Text = "Leyendo el PDF...";
+        try
+        {
+            var bytes = pdf.Save();
+            return await Task.Run(() => PdfOriginal.Of(pdf) ?? DocumentFile.Load(bytes, DocumentFile.Pdf, null));
+        }
+        catch (Exception exception) when (FileErrors.IsOpening(exception))
+        {
+            Status.Text = $"No se pudo exportar: {FileErrors.ExplainOpening(exception)}";
+            return null;
+        }
     }
 
     /// <summary>
@@ -164,7 +192,7 @@ public sealed partial class MainWindow
     /// </summary>
     private async void ExportCopy(string format)
     {
-        if (Pages.Document is not { } document)
+        if (await DocumentToExportAsync() is not { } document)
         {
             return;
         }

@@ -1,7 +1,5 @@
 using System.ComponentModel;
-using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 using TeXSync.Rendering;
 
@@ -15,7 +13,7 @@ public sealed partial class MainWindow
 {
     private async void ExportPdf()
     {
-        if (Pages.Document is not { } document)
+        if (Pages.Document is not { } document || await AskForOriginalAsync() is not { } original)
         {
             return;
         }
@@ -34,9 +32,13 @@ public sealed partial class MainWindow
 
         try
         {
+            var title = Path.GetFileNameWithoutExtension(_name);
+            using var buffer = new MemoryStream();
+            var pages = await PdfExport.WriteAsync(document, buffer, title);
+            var bytes = original ? PdfOriginal.Into(buffer.ToArray(), document, title) : buffer.ToArray();
             await using var stream = await file.OpenWriteAsync();
-            var pages = await PdfExport.WriteAsync(document, stream, Path.GetFileNameWithoutExtension(_name));
-            Status.Text = $"Exportado a {file.Name}: {pages} {(pages == 1 ? "página" : "páginas")}.";
+            await stream.WriteAsync(bytes);
+            Status.Text = $"Exportado a {file.Name}: {pages} {(pages == 1 ? "página" : "páginas")}{(original ? ", con su original dentro" : string.Empty)}.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -51,14 +53,14 @@ public sealed partial class MainWindow
     /// </summary>
     private async void Print()
     {
-        if (Pages.Document is not { } document)
+        if (!HasContent)
         {
             return;
         }
 
         var (printers, preferred) = Printers.List();
-        var pages = PrintPages.Of(document);
-        var dialog = new PrintDialog(printers, preferred, pages, Math.Max(Pages.CaretPage, 1), Printers.CanDuplex);
+        var pages = _pdf is { } pdf ? PrintPages.Of(pdf) : PrintPages.Of(Pages.Document!);
+        var dialog = new PrintDialog(printers, preferred, pages, Math.Max(_pdf?.ShownPage ?? Pages.CaretPage, 1), Printers.CanDuplex);
         if (await dialog.ShowDialog<PrintChoice?>(this) is not { } choice)
         {
             FocusText();
@@ -69,7 +71,15 @@ public sealed partial class MainWindow
         var sheets = pages.Arrange(choice.Pages, choice.PerSheet);
         try
         {
-            if (choice.Sides == PrintSides.Manual && sheets.Count > 1)
+            if (_pdf is { } own && choice.PerSheet == 1 && (choice.Sides != PrintSides.Manual || sheets.Count == 1))
+            {
+                // Las páginas del archivo, tal cual: el texto se imprime como texto.
+                var whole = choice.Pages is null ? own.Save() : own.Extract([.. choice.Pages.Select(p => p + 1)]) ?? own.Save();
+                var path = TemporaryPath(title, null);
+                await File.WriteAllBytesAsync(path, whole);
+                Status.Text = Printers.Send(path, choice.Printer, choice.Copies, choice.Sides == PrintSides.Both);
+            }
+            else if (choice.Sides == PrintSides.Manual && sheets.Count > 1)
             {
                 var (fronts, backs) = PrintSheet.ManualDuplex(sheets, choice.Copies);
                 Status.Text = Printers.Send(await TemporaryPdf(fronts, title, "delante"), choice.Printer, 1);
@@ -94,55 +104,38 @@ public sealed partial class MainWindow
     /// <summary>Escribe las hojas en un PDF de la carpeta temporal y devuelve su ruta.</summary>
     private static async Task<string> TemporaryPdf(IReadOnlyList<PrintSheet> sheets, string title, string? part)
     {
-        var path = Path.Combine(Path.GetTempPath(), "TeXSync", title + (part is null ? string.Empty : $" ({part})") + ".pdf");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var path = TemporaryPath(title, part);
         await using var stream = File.Create(path);
         await PdfExport.WriteAsync(sheets, stream, title);
         return path;
     }
 
-    /// <summary>Pausa de la impresión manual a doble cara: verdadero para imprimir los dorsos.</summary>
-    private async Task<bool> AskToTurnSheetsAsync()
+    private static string TemporaryPath(string title, string? part)
     {
-        var dialog = new Window
+        var path = Path.Combine(Path.GetTempPath(), "TeXSync", title + (part is null ? string.Empty : $" ({part})") + ".pdf");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        return path;
+    }
+
+    /// <summary>Pausa de la impresión manual a doble cara: verdadero para imprimir los dorsos.</summary>
+    private async Task<bool> AskToTurnSheetsAsync() =>
+        await Prompt.ChooseAsync(this, "Cuando termine de imprimir la primera cara, saca las hojas, voltéalas y vuelve a ponerlas en la bandeja.", "Luego pulsa Continuar para imprimir la otra cara.", [("Continuar", true)]) == true;
+
+    /// <summary>¿Lleva el PDF su original? <c>null</c>: no exportar.</summary>
+    private async Task<bool?> AskForOriginalAsync()
+    {
+        if (Settings.PdfOriginal != PdfOriginalChoice.Ask)
         {
-            Title = "Imprimir a doble cara",
-            SizeToContent = SizeToContent.WidthAndHeight,
-            CanResize = false,
-            ShowInTaskbar = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-        };
-        var answer = false;
-        Button Choice(string text, bool value, bool isDefault = false, bool isCancel = false)
-        {
-            var button = new Button { Content = text, MinWidth = 96, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = isDefault, IsCancel = isCancel };
-            button.Click += (_, _) =>
-            {
-                answer = value;
-                dialog.Close();
-            };
-            return button;
+            return Settings.PdfOriginal == PdfOriginalChoice.Always;
         }
 
-        dialog.Content = new StackPanel
+        var always = new CheckBox { Content = "Hacer siempre lo mismo" };
+        var answer = await Prompt.ChooseAsync(this, "¿Guardar el original dentro del PDF?", "Así se puede volver a editar completo desde el mismo PDF. Pesa un poco más, y quien lo reciba también puede abrir el original.", [("Con su original", true), ("Solo el PDF", false)], always);
+        if (answer is { } chosen && always.IsChecked == true)
         {
-            Margin = new Thickness(20),
-            Spacing = 12,
-            Children =
-            {
-                new TextBlock { Text = "Cuando termine de imprimir la primera cara, saque las hojas, voltéelas y vuelva a ponerlas en la bandeja.", FontSize = 15, MaxWidth = 380, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                new TextBlock { Text = "Luego pulse Continuar para imprimir la otra cara.", Opacity = 0.7 },
-                new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    Spacing = 8,
-                    HorizontalAlignment = HorizontalAlignment.Right,
-                    Margin = new Thickness(0, 8, 0, 0),
-                    Children = { Choice("Continuar", true, isDefault: true), Choice("Cancelar", false, isCancel: true) },
-                },
-            },
-        };
-        await dialog.ShowDialog(this);
+            Settings.PdfOriginal = chosen ? PdfOriginalChoice.Always : PdfOriginalChoice.Never;
+        }
+
         return answer;
     }
 }

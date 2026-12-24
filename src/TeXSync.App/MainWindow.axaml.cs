@@ -51,6 +51,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        BuildPdfTabs();
         foreach (var tab in Ribbon.Items.OfType<TabItem>())
         {
             RibbonGroups.Wrap((Avalonia.Controls.Border)tab.Content!);
@@ -80,8 +81,8 @@ public sealed partial class MainWindow : Window
         Pages.EditEquation = latex => new EquationDialog(latex).ShowDialog<string?>(this);
         Pages.EditChart = chart => new ChartDialog(chart).ShowDialog<Chart?>(this);
         Pages.EditDiagramText = (lines, items, depth) => new DiagramTextDialog(lines, items, depth).ShowDialog<IReadOnlyList<DiagramLine>?>(this);
-        UndoButton.Click += (_, _) => Act(_inCode ? _code.Undo : Pages.Undo);
-        RedoButton.Click += (_, _) => Act(_inCode ? _code.Redo : Pages.Redo);
+        UndoButton.Click += (_, _) => Act(_pdf is { } pdf ? pdf.Undo : _inCode ? _code.Undo : Pages.Undo);
+        RedoButton.Click += (_, _) => Act(_pdf is { } pdf ? pdf.Redo : _inCode ? _code.Redo : Pages.Redo);
         BoldButton.Click += (_, _) => Act(() => Pages.ToggleFormat(FormatToggle.Bold));
         ItalicButton.Click += (_, _) => Act(() => Pages.ToggleFormat(FormatToggle.Italic));
         UnderlineButton.Click += (_, _) => Act(() => Pages.ToggleFormat(FormatToggle.Underline));
@@ -137,15 +138,16 @@ public sealed partial class MainWindow : Window
         {
             if (!_syncing)
             {
-                ShownPages.Zoom = e.NewValue / 100;
+                ShownZoom = e.NewValue / 100;
             }
         };
-        ZoomOutButton.Click += (_, _) => ShownPages.Zoom = (Math.Round(ShownPages.Zoom * 10) - 1) / 10;
-        ZoomInButton.Click += (_, _) => ShownPages.Zoom = (Math.Round(ShownPages.Zoom * 10) + 1) / 10;
-        ZoomLabel.Click += (_, _) => ShownPages.Zoom = 1;
-        ZoomResetButton.Click += (_, _) => ShownPages.Zoom = 1;
-        ZoomPageButton.Click += (_, _) => ShownPages.ZoomToPage();
-        ZoomWidthButton.Click += (_, _) => ShownPages.ZoomToWidth();
+        ZoomOutButton.Click += (_, _) => ShownZoom = (Math.Round(ShownZoom * 10) - 1) / 10;
+        ZoomInButton.Click += (_, _) => ShownZoom = (Math.Round(ShownZoom * 10) + 1) / 10;
+        ZoomLabel.Click += (_, _) => ShownZoom = 1;
+        ZoomResetButton.Click += (_, _) => ShownZoom = 1;
+        ZoomPageButton.Click += (_, _) => Act(_pdf is { } pdf ? pdf.ZoomToPage : ShownPages.ZoomToPage);
+        ZoomWidthButton.Click += (_, _) => Act(_pdf is { } pdf ? pdf.ZoomToWidth : ShownPages.ZoomToWidth);
+        BannerButton.Click += (_, _) => _bannerAction?.Invoke();
         Pages.ZoomChanged += (_, _) => ShowZoom();
         BuildRibbon();
         BuildLatexControls();
@@ -187,8 +189,8 @@ public sealed partial class MainWindow : Window
             SyncStyleGallery();
 
             CutButton.IsEnabled = CopyButton.IsEnabled = Pages.HasSelection;
-            UndoButton.IsEnabled = _inCode ? _code.CanUndo : Pages.CanUndo;
-            RedoButton.IsEnabled = _inCode ? _code.CanRedo : Pages.CanRedo;
+            UndoButton.IsEnabled = _pdf is not null ? _pdf.CanUndo : _inCode ? _code.CanUndo : Pages.CanUndo;
+            RedoButton.IsEnabled = _pdf is not null ? _pdf.CanRedo : _inCode ? _code.CanRedo : Pages.CanRedo;
             SyncParagraphControls(Pages.CurrentParagraphStyle);
             SyncPictureControls();
             SyncTableControls();
@@ -309,7 +311,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Muestra un documento nuevo en esta ventana si está vacía o, si no, en otra.</summary>
     private void ShowNew(Document document, string title)
     {
-        var window = Pages.Document is null ? this : OpenWindow();
+        var window = HasContent ? OpenWindow() : this;
         window.Show(document, null, title);
         window._isBlank = true;
     }
@@ -353,7 +355,16 @@ public sealed partial class MainWindow : Window
             else
             {
                 await using var stream = await files[0].OpenReadAsync();
-                Show(DocumentFile.Load(stream, files[0].Name), null, files[0].Name);
+                if (DocumentFile.IsPdf(files[0].Name))
+                {
+                    using var buffer = new MemoryStream();
+                    await stream.CopyToAsync(buffer);
+                    FreeWindow().ShowPdf(ReadPdf(buffer.ToArray()), null, files[0].Name);
+                }
+                else
+                {
+                    FreeWindow().Show(DocumentFile.Load(stream, files[0].Name), null, files[0].Name);
+                }
             }
         }
         catch (Exception exception) when (FileErrors.IsOpening(exception))
@@ -365,6 +376,11 @@ public sealed partial class MainWindow : Window
     /// <summary>Guarda en el archivo abierto o, si no tiene uno, pregunta dónde (Ctrl+S). Verdadero si quedó guardado.</summary>
     private async Task<bool> SaveAsync()
     {
+        if (_pdf is not null)
+        {
+            return await SavePdfAsync();
+        }
+
         FlushCode();
         if (Pages.Document is not { } document)
         {
@@ -380,6 +396,7 @@ public sealed partial class MainWindow : Window
         {
             await WaitForAutoSaveAsync();
             MarkSaved(document, _file.Save(document, _comments, Author));
+            await RemakePdfAsync(document);
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -401,6 +418,11 @@ public sealed partial class MainWindow : Window
     /// <summary>Guarda en un archivo nuevo, que pasa a ser el abierto (F12). Verdadero si este documento quedó guardado.</summary>
     private async Task<bool> SaveAsAsync()
     {
+        if (_pdf is not null)
+        {
+            return await SavePdfAsync(elsewhere: true);
+        }
+
         FlushCode();
         if (Pages.Document is not { } document)
         {
@@ -524,23 +546,24 @@ public sealed partial class MainWindow : Window
     /// <param name="file">El archivo de esa ruta, si ya se abrió para leerlo.</param>
     internal void Show(Document document, string? path, string? name = null, ProjectFile? file = null)
     {
+        ClosePdf();
+        _remakes = null;
+        Banner.IsVisible = false;
         _name = name ?? Path.GetFileName(path) ?? "Documento";
         if (path is not null)
         {
             Remember(path);
         }
 
-        // De un PDF o de una plantilla se guarda en otro archivo: aún no tiene el suyo.
-        var isReadOnly = DocumentFile.IsReadOnly(_name);
+        // De una plantilla se guarda en otro archivo: aún no tiene el suyo.
         var template = DocumentFile.IsTemplate(_name) ? _name : null;
-        _path = isReadOnly ? null : path;
+        _path = template is null ? path : null;
         _hasFile = _path is not null;
         _file?.Dispose();
         _file = _path is null ? null : file ?? ProjectFile.Open(_path);
         _comments = _file?.Index.Comments ?? [];
         _isBlank = false;
-        _name = !isReadOnly ? _name
-            : template is null ? Path.GetFileNameWithoutExtension(_name)
+        _name = template is null ? _name
             : document.Kind == DocumentKind.Presentation ? $"Presentación{++_newPresentations}" : $"Documento{++_newDocuments}";
 
         ShowScreen(Main);
@@ -561,11 +584,7 @@ public sealed partial class MainWindow : Window
         SyncFiles();
         SyncRibbon();
         FocusText();
-        if (isReadOnly && template is null)
-        {
-            Status.Text = "Texto deducido del PDF, que no cambia: revísalo y guárdalo en Word, PowerPoint o LaTeX.";
-        }
-        else if (template is not null || DocumentFile.HasMacros(document))
+        if (template is not null || DocumentFile.HasMacros(document))
         {
             Status.Text = (template is null ? string.Empty : $"Documento nuevo a partir de {template}, que no cambia. ")
                 + (DocumentFile.HasMacros(document) ? "Tiene macros: no se ejecutan, y solo se conservan al guardar en un archivo .docm o .pptm." : string.Empty);
@@ -577,7 +596,7 @@ public sealed partial class MainWindow : Window
         var edited = Edited;
         SyncTitleBar();
         Title = $"{(edited ? "• " : string.Empty)}{_name} - TeXSync";
-        Status.Text = $"{(Pages.HasSlides ? "Diapositiva" : "Página")} {Math.Max(Pages.ShownPage, 1)} de {Pages.PageCount}{(Pages.Document?.IsHidden(Pages.ShownPage - 1) == true ? " (oculta)" : string.Empty)}   ·   {_words} palabras{(edited ? "   ·   cambios sin guardar" : string.Empty)}";
+        Status.Text = _pdf is not null ? PdfStatus() : $"{(Pages.HasSlides ? "Diapositiva" : "Página")} {Math.Max(Pages.ShownPage, 1)} de {Pages.PageCount}{(Pages.Document?.IsHidden(Pages.ShownPage - 1) == true ? " (oculta)" : string.Empty)}   ·   {_words} palabras{(edited ? "   ·   cambios sin guardar" : string.Empty)}";
     }
 
     /// <summary>Orden mínima para los atajos de teclado de la ventana.</summary>

@@ -66,6 +66,8 @@ public sealed unsafe class PdfPage : IDisposable
         _bounds = Native.FPDF_GetPageBoundingBox(page, &bounds) != 0 ? bounds : new Native.Rect { Top = (float)Height, Right = (float)Width };
     }
 
+    internal nint Handle => _page;
+
     /// <summary>Ancho con el que se ve, en puntos.</summary>
     public double Width { get; }
 
@@ -408,7 +410,7 @@ public sealed unsafe class PdfPage : IDisposable
     // ---------------------------------------------------------------- Coordenadas
 
     /// <summary>De las del archivo (hacia arriba y sin girar) a las de la página como se ve.</summary>
-    private (double X, double Y) Point(double x, double y)
+    internal (double X, double Y) Point(double x, double y)
     {
         var (left, right, bottom, top) = (_bounds.Left, _bounds.Right, _bounds.Bottom, _bounds.Top);
         return _rotation switch
@@ -429,7 +431,7 @@ public sealed unsafe class PdfPage : IDisposable
         _ => (x, y),
     };
 
-    private PdfBox FromUser(Native.Rect rect)
+    internal PdfBox FromUser(Native.Rect rect)
     {
         var (a, b) = (Point(rect.Left, rect.Bottom), Point(rect.Right, rect.Top));
         return new PdfBox(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y));
@@ -438,17 +440,18 @@ public sealed unsafe class PdfPage : IDisposable
     /// <summary>Un rectángulo de la página como se ve, en las coordenadas del archivo.</summary>
     internal (float Left, float Bottom, float Right, float Top) ToUser(PdfBox box)
     {
-        var (a, b) = (Back(box.Left, box.Top), Back(box.Right, box.Bottom));
+        var (a, b) = (ToUser(box.Left, box.Top), ToUser(box.Right, box.Bottom));
         return ((float)Math.Min(a.X, b.X), (float)Math.Min(a.Y, b.Y), (float)Math.Max(a.X, b.X), (float)Math.Max(a.Y, b.Y));
-
-        (double X, double Y) Back(double x, double y) => _rotation switch
-        {
-            1 => (y + _bounds.Left, x + _bounds.Bottom),
-            2 => (_bounds.Right - x, y + _bounds.Bottom),
-            3 => (_bounds.Right - y, _bounds.Top - x),
-            _ => (x + _bounds.Left, _bounds.Top - y),
-        };
     }
+
+    /// <summary>Un punto de la página como se ve, en las coordenadas del archivo.</summary>
+    internal (double X, double Y) ToUser(double x, double y) => _rotation switch
+    {
+        1 => (y + _bounds.Left, x + _bounds.Bottom),
+        2 => (_bounds.Right - x, y + _bounds.Bottom),
+        3 => (_bounds.Right - y, _bounds.Top - x),
+        _ => (x + _bounds.Left, _bounds.Top - y),
+    };
 
     public void Dispose()
     {

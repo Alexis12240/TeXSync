@@ -504,6 +504,9 @@
     <Style Selector="TabControl#Ribbon.slides">
       <Setter Property="Foreground" Value="{DynamicResource SlidesBrush}" />
     </Style>
+    <Style Selector="TabControl#Ribbon.pdf">
+      <Setter Property="Foreground" Value="{DynamicResource PdfBrush}" />
+    </Style>
     <Style Selector="TabControl#Ribbon > TabItem">
       <Setter Property="FontSize" Value="14" />
       <Setter Property="FontWeight" Value="Normal" />
@@ -703,6 +706,7 @@
       <Setter Property="Foreground" Value="{DynamicResource WordBrush}" />
     </Style>
     <Style Selector="TabControl#Ribbon.latex TextBlock.bigIcon"><Setter Property="Foreground" Value="{DynamicResource LatexBrush}" /></Style>
+    <Style Selector="TabControl#Ribbon.pdf TextBlock.bigIcon"><Setter Property="Foreground" Value="{DynamicResource PdfBrush}" /></Style>
     <Style Selector="TabControl#Ribbon.slides TextBlock.bigIcon"><Setter Property="Foreground" Value="{DynamicResource SlidesBrush}" /></Style>
     <Style Selector=":is(Button).large">
       <Setter Property="MinWidth" Value="60" />
@@ -766,6 +770,10 @@
     </Style>
     <Style Selector="ListBoxItem:selected Border.thumb">
       <Setter Property="BorderBrush" Value="{DynamicResource SlidesBrush}" />
+    </Style>
+
+    <Style Selector="ListBox.pdf ListBoxItem:selected Border.thumb">
+      <Setter Property="BorderBrush" Value="{DynamicResource PdfBrush}" />
     </Style>
 
     <!-- Las muestras de estilos van sobre blanco, como en la página: sus colores son los del documento. -->
@@ -1325,7 +1333,7 @@
           </StackPanel>
         </Border>
       </TabItem>
-      <TabItem Header="Insertar">
+      <TabItem x:Name="InsertTab" Header="Insertar">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
             <DockPanel x:Name="MathGroup" Classes="group">
@@ -1815,7 +1823,7 @@
         </Border>
       </TabItem>
 
-      <TabItem Header="Revisar">
+      <TabItem x:Name="ReviewTab" Header="Revisar">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
             <DockPanel x:Name="ProblemsGroup" Classes="group" IsVisible="False">
@@ -1901,10 +1909,10 @@
         </Border>
       </TabItem>
 
-      <TabItem Header="Vista">
+      <TabItem x:Name="ViewTab" Header="Vista">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
-            <DockPanel Classes="group">
+            <DockPanel x:Name="ShowGroup" Classes="group">
               <TextBlock Classes="groupName" Text="Mostrar" />
               <StackPanel Orientation="Horizontal">
                 <ToggleButton x:Name="RulerButton" Classes="ribbon large" ToolTip.Tip="Regla: márgenes, sangrías y tabulaciones del párrafo. Arrastra las marcas para cambiarlas; un clic pone una tabulación del tipo del cuadro de la izquierda, y arrastrarla fuera la quita">
@@ -1921,8 +1929,8 @@
                 </ToggleButton>
               </StackPanel>
             </DockPanel>
-            <Rectangle Classes="separator" />
-            <DockPanel Classes="group">
+            <Rectangle x:Name="ShowSeparator" Classes="separator" />
+            <DockPanel x:Name="ViewsGroup" Classes="group">
               <TextBlock Classes="groupName" Text="Vistas" />
               <StackPanel Orientation="Horizontal">
                 <ToggleButton x:Name="EditViewButton" Classes="ribbon large" ToolTip.Tip="Solo donde se escribe (Ctrl+1)">
@@ -1959,7 +1967,7 @@
                 </StackPanel>
               </StackPanel>
             </DockPanel>
-            <Rectangle Classes="separator" />
+            <Rectangle x:Name="ViewsSeparator" Classes="separator" />
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Cinta" />
               <StackPanel Orientation="Horizontal">
@@ -2361,6 +2369,14 @@
     <Border x:Name="SideBar" DockPanel.Dock="Right" Width="320" IsVisible="False" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0"
             TextElement.Foreground="{DynamicResource InkBrush}" />
 
+    <Border x:Name="Banner" DockPanel.Dock="Top" IsVisible="False" Background="{DynamicResource PickBrush}" CornerRadius="10" Margin="10,8,10,0" Padding="14,7,8,7" TextElement.Foreground="{DynamicResource InkBrush}">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <TextBlock x:Name="BannerIcon" Classes="icon" FontSize="20" Foreground="{DynamicResource BlueBrush}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Center"><Run x:Name="BannerStrong" FontWeight="SemiBold" /><Run x:Name="BannerText" /></TextBlock>
+        <Button x:Name="BannerButton" Grid.Column="2" Classes="primary short" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
     <app:SlideStrip x:Name="Strip" DockPanel.Dock="Left" Width="186" IsVisible="False" />
 
     <!-- Un lado para escribir y otro para lo que se elija; el código los coloca. Encima, la versión del historial que se mira. -->
@@ -2388,6 +2404,7 @@
       <Border x:Name="SplitGrip" IsHitTestVisible="False" Background="{DynamicResource SubBrush}" Opacity="0.5" CornerRadius="2" HorizontalAlignment="Center" VerticalAlignment="Center"
               IsVisible="{Binding #DeskSplitter.IsVisible}" Grid.Column="{Binding #DeskSplitter.(Grid.Column)}" Grid.Row="{Binding #DeskSplitter.(Grid.Row)}" />
     </Grid>
+    <DockPanel x:Name="PdfPane" IsVisible="False" Background="{DynamicResource CanvasBrush}" TextElement.Foreground="{DynamicResource InkBrush}" />
     <DockPanel x:Name="VersionPane" IsVisible="False" Background="{DynamicResource CanvasBrush}" TextElement.Foreground="{DynamicResource InkBrush}">
       <Border DockPanel.Dock="Top" Background="{DynamicResource PickBrush}" CornerRadius="10" Margin="10,8,10,0" Padding="12,7">
         <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="10">
@@ -2534,6 +2551,7 @@
                 </Button>
             </UniformGrid>
 
+            <StackPanel x:Name="ThisDocument">
             <TextBlock Classes="section" Text="Este documento" AutomationProperties.HeadingLevel="2" />
             <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="12" ClipToBounds="True">
               <StackPanel>
@@ -2558,6 +2576,7 @@
                 </Grid>
               </StackPanel>
             </Border>
+            </StackPanel>
           </StackPanel>
 
           <!-- La primera página, como en los recientes. -->

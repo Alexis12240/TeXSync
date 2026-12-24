@@ -27,7 +27,7 @@ internal sealed partial class SettingsView : UserControl
         _sections =
         [
             ("\ue40a", "Apariencia", Appearance), ("\ue262", "Escritura y fuentes", Writing), ("\uf675", "Editor y vistas", Views),
-            ("\ue86f", "LaTeX", Latex), ("\uea21", "Colaboración", People), ("\ue312", "Atajos", Keyboard),
+            ("\ue86f", "LaTeX", Latex), ("\ueaf3", "Exportar", Exporting), ("\uea21", "Colaboración", People), ("\ue312", "Atajos", Keyboard),
         ];
         foreach (var (section, i) in _sections.Select((s, i) => (s, i)))
         {
@@ -193,6 +193,9 @@ internal sealed partial class SettingsView : UserControl
             }
         }
     }
+
+    private static void Exporting(StackPanel rows) =>
+        Add(rows, SettingsControls.Row("Original dentro del PDF", "Para volver a editarlo completo", SettingsControls.Segments([("Preguntar", PdfOriginalChoice.Ask), ("Siempre", PdfOriginalChoice.Always), ("Nunca", PdfOriginalChoice.Never)], Settings.PdfOriginal, v => Settings.PdfOriginal = v, "Original dentro del PDF")));
 
     private static void People(StackPanel rows)
     {

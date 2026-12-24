@@ -47,7 +47,7 @@ public sealed partial class MainWindow
         };
         ReplaceAllButton.Click += (_, _) =>
         {
-            var count = SearchesCode ? ReplaceAllInCode() : Pages.ReplaceAll(ReplaceBox.Text ?? string.Empty);
+            var count = _pdf is { } pdf ? pdf.MatchCount : SearchesCode ? ReplaceAllInCode() : Pages.ReplaceAll(ReplaceBox.Text ?? string.Empty);
             ShowMatches();
             SearchStatus.Text = count switch
             {
@@ -60,7 +60,11 @@ public sealed partial class MainWindow
         {
             if (!_listing && MatchList.SelectedIndex >= 0)
             {
-                if (SearchesCode)
+                if (_pdf is { } pdf)
+                {
+                    pdf.SelectMatch(MatchList.SelectedIndex);
+                }
+                else if (SearchesCode)
                 {
                     ShowCodeMatch(MatchList.SelectedIndex);
                 }
@@ -124,20 +128,27 @@ public sealed partial class MainWindow
     private void OpenSearch(bool replace)
     {
         SearchPane.IsVisible = true;
-        if ((SearchesCode ? _code.Selected : Pages.SelectedText()) is { Length: > 0 and < 256 } selected && !selected.Contains('\n', StringComparison.Ordinal))
+        ReplacePanel.IsVisible = _pdf is null;
+        if ((_pdf is { } pdf ? pdf.SelectedText : SearchesCode ? _code.Selected : Pages.SelectedText()) is { Length: > 0 and < 256 } selected && !selected.Contains('\n', StringComparison.Ordinal))
         {
             SearchBox.Text = selected;
         }
 
         RunSearch();
-        var box = replace ? ReplaceBox : SearchBox;
+        var box = replace && _pdf is null ? ReplaceBox : SearchBox;
         box.Focus();
         box.SelectAll();
     }
 
     private void CloseSearch()
     {
+        if (!SearchPane.IsVisible)
+        {
+            return;
+        }
+
         SearchPane.IsVisible = false;
+        _pdf?.SetSearch(null, default);
         Pages.SetSearch(null, default);
         FocusText();
     }
@@ -149,8 +160,15 @@ public sealed partial class MainWindow
             return;
         }
 
+        var options = new SearchOptions(MatchCaseBox.IsChecked == true, WholeWordBox.IsChecked == true);
+        if (_pdf is { } pdf)
+        {
+            pdf.SetSearch(SearchBox.Text, options); // Al terminar se enseña lo encontrado.
+            return;
+        }
+
         FindInCode();
-        Pages.SetSearch(SearchesCode ? null : SearchBox.Text, new SearchOptions(MatchCaseBox.IsChecked == true, WholeWordBox.IsChecked == true));
+        Pages.SetSearch(SearchesCode ? null : SearchBox.Text, options);
         ShowMatches();
     }
 
@@ -162,7 +180,11 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (SearchesCode)
+        if (_pdf is { } pdf)
+        {
+            pdf.FindNext(backward);
+        }
+        else if (SearchesCode)
         {
             NextInCode(backward);
         }
@@ -181,7 +203,7 @@ public sealed partial class MainWindow
     private void ShowMatches()
     {
         _listing = true;
-        MatchList.ItemsSource = (SearchesCode ? CodeSnippets() : Pages.MatchSnippets(MaxListed)).Select(s => new TextBlock
+        MatchList.ItemsSource = (_pdf is { } pdf ? pdf.MatchSnippets(MaxListed) : SearchesCode ? CodeSnippets() : Pages.MatchSnippets(MaxListed)).Select(s => new TextBlock
         {
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
@@ -194,7 +216,7 @@ public sealed partial class MainWindow
 
     private string MatchCountText()
     {
-        var count = SearchesCode ? _codeMatches.Count : Pages.MatchCount;
+        var count = _pdf is { } pdf ? pdf.MatchCount : SearchesCode ? _codeMatches.Count : Pages.MatchCount;
         if (string.IsNullOrEmpty(SearchBox.Text))
         {
             return string.Empty;
@@ -209,7 +231,7 @@ public sealed partial class MainWindow
         return current >= 0 ? $"Resultado {current + 1} de {count}" : count == 1 ? "1 resultado" : $"{count} resultados";
     }
 
-    private int CurrentMatch => SearchesCode ? _codeMatch : Pages.CurrentMatch;
+    private int CurrentMatch => _pdf is { } pdf ? pdf.CurrentMatch : SearchesCode ? _codeMatch : Pages.CurrentMatch;
 
     private void FindInCode()
     {

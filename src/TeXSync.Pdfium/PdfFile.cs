@@ -13,7 +13,7 @@ public sealed unsafe class PdfFile : IDisposable
 {
     private const uint WrongPassword = 4;
 
-    private static readonly Lock Gate = new();
+    internal static readonly Lock Gate = new();
     private static bool _started;
 
     private MemoryHandle _bytes; // PDFium lee del búfer mientras el archivo está abierto.
@@ -32,12 +32,7 @@ public sealed unsafe class PdfFile : IDisposable
         nint document = 0;
         try
         {
-            if (!_started)
-            {
-                Native.FPDF_InitLibrary();
-                _started = true;
-            }
-
+            Start();
             document = Native.FPDF_LoadMemDocument64((byte*)pinned.Pointer, (nuint)bytes.Length, 0);
             if (document != 0)
             {
@@ -54,6 +49,16 @@ public sealed unsafe class PdfFile : IDisposable
                 pinned.Dispose();
                 Gate.Exit();
             }
+        }
+    }
+
+    /// <summary>Prepara la biblioteca la primera vez; siempre con el cerrojo.</summary>
+    internal static void Start()
+    {
+        if (!_started)
+        {
+            Native.FPDF_InitLibrary();
+            _started = true;
         }
     }
 
@@ -111,21 +116,27 @@ public sealed unsafe class PdfFile : IDisposable
                 Native.FPDF_ClosePage(page);
             }
 
-            using var output = new MemoryStream();
-            var handle = GCHandle.Alloc(output);
-            try
-            {
-                var writer = new Native.FileWrite { Version = 1, WriteBlock = &WriteBlock, Output = GCHandle.ToIntPtr(handle) };
-                return Native.FPDF_SaveAsCopy(copy, &writer, 0) != 0 ? output.ToArray() : null;
-            }
-            finally
-            {
-                handle.Free();
-            }
+            return Save(copy);
         }
         finally
         {
             Native.FPDF_CloseDocument(copy);
+        }
+    }
+
+    /// <summary>Los bytes de un documento abierto; <c>null</c> si no se puede.</summary>
+    internal static byte[]? Save(nint document)
+    {
+        using var output = new MemoryStream();
+        var handle = GCHandle.Alloc(output);
+        try
+        {
+            var writer = new Native.FileWrite { Version = 1, WriteBlock = &WriteBlock, Output = GCHandle.ToIntPtr(handle) };
+            return Native.FPDF_SaveAsCopy(document, &writer, 0) != 0 ? output.ToArray() : null;
+        }
+        finally
+        {
+            handle.Free();
         }
     }
 

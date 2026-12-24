@@ -138,6 +138,9 @@ public sealed class PrintPages
     /// <summary>Maqueta el documento como al imprimirlo.</summary>
     public static PrintPages Of(Document document) => new(PageLayout.Paginate(document));
 
+    /// <summary>Las de un PDF, dibujadas como están.</summary>
+    public static PrintPages Of(PdfView pdf) => new(pdf.AsPages());
+
     /// <summary>Número de páginas.</summary>
     public int Count => _pages.Length;
 

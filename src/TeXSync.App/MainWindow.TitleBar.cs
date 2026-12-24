@@ -48,7 +48,7 @@ public sealed partial class MainWindow
         // Con el autoguardado puesto no hay que hacer nada: solo se dice en qué va.
         var (icon, state, tip) = _saving is { IsCompleted: false } ? ("\ue627", "Guardando", "Se está guardando en el archivo")
             : IsOnDisk ? ("\uf0be", "Guardado", "Todos los cambios están en el archivo")
-            : _hasFile && Settings.AutoSave ? ("\ue627", "Guardando", "Se guarda solo en cuanto dejas de escribir")
+            : _hasFile && Settings.AutoSave && _pdf is null ? ("\ue627", "Guardando", "Se guarda solo en cuanto dejas de escribir")
             : ("\ue161", "Sin guardar", _hasFile ? "Hay cambios sin guardar (Ctrl+S)" : "Todavía no tiene archivo (Ctrl+S)");
         SaveStateIcon.Text = icon;
         SaveStateText.Text = state;
@@ -74,7 +74,11 @@ public sealed partial class MainWindow
         }
 
         commands.Children.Add(SettingsControls.Command("\ue3c9", "Cambiar el nombre", "F2", () => Run(EditName)));
-        commands.Children.Add(SettingsControls.Command("\ue889", "Historial de cambios", null, () => Run(() => OpenSidePanel(_history))));
+        if (_pdf is null)
+        {
+            commands.Children.Add(SettingsControls.Command("\ue889", "Historial de cambios", null, () => Run(() => OpenSidePanel(_history))));
+        }
+
         return new StackPanel
         {
             Width = 296,
@@ -88,7 +92,7 @@ public sealed partial class MainWindow
                     Children = { new TextBlock { Text = _name, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap }, new TextBlock { Classes = { "detail" }, Text = _path is null ? "Todavía no tiene archivo" : Path.GetDirectoryName(_path), TextWrapping = Avalonia.Media.TextWrapping.Wrap } },
                 },
                 new Avalonia.Controls.Shapes.Rectangle { Classes = { "rule" } },
-                SettingsControls.Row("Guardar solo", "Guarda cada cambio en cuanto dejas de escribir", SettingsControls.Switch(Settings.AutoSave, v => Settings.AutoSave = v, "Guardar solo")),
+                _pdf is null ? SettingsControls.Row("Guardar solo", "Guarda cada cambio en cuanto dejas de escribir", SettingsControls.Switch(Settings.AutoSave, v => Settings.AutoSave = v, "Guardar solo")) : new TextBlock { Classes = { "detail" }, Text = "Un PDF no se guarda solo: usa Ctrl+S cuando termines.", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
                 commands,
             },
         };

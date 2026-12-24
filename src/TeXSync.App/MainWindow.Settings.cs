@@ -209,7 +209,7 @@ public sealed partial class MainWindow
 
     private void EditName()
     {
-        if (Main.IsVisible && Pages.Document is not null)
+        if (Main.IsVisible && HasContent)
         {
             DocumentTitleName.Focus();
         }
@@ -220,7 +220,7 @@ public sealed partial class MainWindow
     {
         var name = text?.Trim().TrimEnd('.') ?? string.Empty;
         var extension = Path.GetExtension(_name);
-        if (name.Length == 0 || name + extension == _name || Pages.Document is null)
+        if (name.Length == 0 || name + extension == _name || !HasContent)
         {
             SyncTitleBar();
             return;
@@ -240,7 +240,15 @@ public sealed partial class MainWindow
                 }
 
                 _saving?.Wait();
-                _file!.Move(target);
+                if (_file is { } file)
+                {
+                    file.Move(target);
+                }
+                else
+                {
+                    File.Move(path, target);
+                }
+
                 Forget(path);
                 Remember(target);
                 _path = target;

@@ -135,16 +135,24 @@ public sealed partial class MainWindow
         var slides = Pages.HasSlides;
         Ribbon.Classes.Set("latex", IsLatex);
         Ribbon.Classes.Set("slides", slides);
-        LatexHomeTab.IsVisible = latex;
-        HomeTab.IsVisible = !latex;
-        ReferencesTab.IsVisible = !slides;
+        var pdf = _pdf is not null;
+        Ribbon.Classes.Set("pdf", pdf);
+        foreach (var tab in _pdfTabs)
+        {
+            tab.IsVisible = pdf;
+        }
+
+        LatexHomeTab.IsVisible = latex && !pdf;
+        HomeTab.IsVisible = !latex && !pdf;
+        InsertTab.IsVisible = LayoutTab.IsVisible = ReviewTab.IsVisible = ShowGroup.IsVisible = ShowSeparator.IsVisible = ViewsGroup.IsVisible = ViewsSeparator.IsVisible = !pdf;
+        ReferencesTab.IsVisible = !slides && !pdf;
         StyleGroup.IsVisible = StyleSeparator.IsVisible = !slides;
         PresentTab.IsVisible = slides;
         LayoutTab.Header = IsLatex ? "Documento" : slides ? "Diseño" : "Disposición";
         ProblemsGroup.IsVisible = ProblemsSeparator.IsVisible = ClassGroup.IsVisible = ClassSeparator.IsVisible = MathGroup.IsVisible = MathSeparator.IsVisible = latex;
         if (Ribbon.SelectedItem is TabItem { IsVisible: false })
         {
-            Ribbon.SelectedItem = latex ? LatexHomeTab : HomeTab;
+            Ribbon.SelectedItem = pdf ? _pdfTabs[0] : latex ? LatexHomeTab : HomeTab;
         }
     }
 
