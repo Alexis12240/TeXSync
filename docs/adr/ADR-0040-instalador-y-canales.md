@@ -20,6 +20,6 @@ TeXSync tiene que servir desde el primer minuto: descargar un `.exe`, abrirlo y 
 ## Consecuencias
 
 - El `.exe` no lleva la firma de un certificado de Windows, que se paga: SmartScreen avisa la primera vez.
-- Si se pierde la clave, hay que publicar a mano una versión con otra. `ChannelFile.PublicKeys` admite varias para poder cambiarla a tiempo.
+- La clave principal no tiene copia. Si se pierde, firma la de reserva, que la app también acepta: un archivo cifrado con una contraseña, guardado fuera del equipo y del repositorio. Si se pierden las dos, hay que volver a instalar a mano.
 - Cada actualización descarga la app entera, no solo lo que cambió.
 - Los pasos para publicar están en [publicar.md](../publicar.md).

@@ -14,6 +14,13 @@ La versión está en `Directory.Build.props`. Con guion (`0.1.0-preliminar.2`) s
 
 2. Poner la línea que enseña en `ChannelFile.PublicKeys` (`src/TeXSync.Distribution/Release.cs`) y subirla. Hasta entonces la app no busca actualizaciones.
 3. Crear en GitHub la rama `actualizaciones`, vacía.
+4. Crear la clave de reserva, por si se pierde el equipo con la principal. La contraseña la teclea quien publica en una ventana de PowerShell: no se ve, y el programa no la acepta de un guion ni de otro programa.
+
+   ```text
+   dotnet run --project tools/TeXSync.Release -- reserva crear "$HOME\TeXSync-reserva.pem"
+   ```
+
+   Añadir la línea que enseña a `ChannelFile.PublicKeys`, junto a la otra. Copiar el archivo fuera del equipo, comprobar la copia con `reserva comprobar` y borrar el original. La contraseña se guarda aparte del archivo.
 
 ## Cada versión
 
@@ -40,6 +47,20 @@ La versión está en `Directory.Build.props`. Con guion (`0.1.0-preliminar.2`) s
    La app lo ve en unas horas, o al momento con «Buscar ahora». Una versión estable se ofrece también en el canal preliminar, para que nadie se quede atrás.
 
 Para retirar una versión, se vuelve a subir el archivo anterior del canal. Quien ya la tenga no baja de versión.
+
+## Si se pierde la clave principal
+
+Solo sirve para quien ya tenga una versión que acepte la de reserva.
+
+1. En el equipo nuevo, crear otra clave principal con `clave`.
+2. En `ChannelFile.PublicKeys`, quitar la perdida y poner la nueva, sin tocar la de reserva. Hacer la versión como siempre.
+3. Firmar el canal con la reserva, en una ventana de PowerShell:
+
+   ```text
+   dotnet run --project tools/TeXSync.Release -- ofrecer preliminar TeXSync-0.1.0-preliminar.9.exe notas.txt preliminar.json D:\TeXSync-reserva.pem
+   ```
+
+4. Seguir firmando con la reserva hasta que todos hayan actualizado: quien aún tenga una versión anterior no conoce la clave nueva.
 
 ## Probar el LaTeX pequeño
 

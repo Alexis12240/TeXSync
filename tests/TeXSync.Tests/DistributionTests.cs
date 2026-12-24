@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using TeXSync.Distribution;
+using TeXSync.Publishing;
 
 namespace TeXSync.Tests;
 
@@ -39,6 +40,30 @@ public sealed class DistributionTests : IDisposable
         Assert.Throws<InvalidDataException>(() => ChannelFile.Write(UpdateChannel.Stable, Offer("0.2.0", "https://example.com/TeXSync-0.2.0.exe"), key));
 
         static string Public(ECDsa key) => Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
+    }
+
+    [Fact]
+    public void The_reserve_key_signs_only_with_its_password_and_never_lands_in_a_repository()
+    {
+        const string password = "una contraseña larga";
+        var path = Path.Combine(_folder, "reserva.pem");
+        var publicPart = ReserveKey.Create(path, password);
+
+        Assert.StartsWith("-----BEGIN ENCRYPTED PRIVATE KEY-----", File.ReadAllText(path), StringComparison.Ordinal);
+        using (var key = ReserveKey.Open(path, password))
+        {
+            var release = Offer("0.2.0-preliminar.1", Release.Downloads + "v0.2.0-preliminar.1/TeXSync-0.2.0-preliminar.1.exe");
+            var file = ChannelFile.Write(UpdateChannel.Preview, release, key);
+            Assert.Equal(release.Version, ChannelFile.Read(file, UpdateChannel.Preview, [publicPart]).Version);
+        }
+
+        Assert.Throws<InvalidDataException>(() => ReserveKey.Open(path, "otra contraseña larga"));
+        Assert.Throws<IOException>(() => ReserveKey.Create(path, password)); // La que hay no se pisa.
+        Assert.Throws<ArgumentException>(() => ReserveKey.Create(Path.Combine(_folder, "corta.pem"), "corta"));
+
+        var repository = Directory.CreateDirectory(Path.Combine(_folder, "repo", ".git")).Parent!.FullName;
+        Assert.Throws<ArgumentException>(() => ReserveKey.Create(Path.Combine(repository, "reserva.pem"), password));
+        Assert.Empty(Directory.GetFiles(repository));
     }
 
     [Fact]
