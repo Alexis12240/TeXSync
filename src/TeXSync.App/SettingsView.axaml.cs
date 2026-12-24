@@ -130,7 +130,7 @@ internal sealed partial class SettingsView : UserControl
         Add(rows, SettingsControls.Row("Hoja en los temas oscuros", "El archivo se imprime y se exporta igual", SettingsControls.Segments([("Blanca", false), ("Oscura", true)], Settings.DarkPage, v => Settings.DarkPage = v, "Hoja en los temas oscuros")));
         Add(rows, SettingsControls.Row("Tamaño de los botones", null, SettingsControls.Density()));
         Add(rows, SettingsControls.Row("Animación al abrir", "Un clic la salta", SettingsControls.Segments([("Completa", IntroLength.Full), ("Breve", IntroLength.Short), ("Ninguna", IntroLength.None)], Settings.Intro, v => Settings.Intro = v, "Animación al abrir")));
-        Add(rows, SettingsControls.Row("Curva del inicio", "Quieta gasta menos batería", SettingsControls.Segments([("En movimiento", true), ("Quieta", false)], Settings.MovingCurve, v => Settings.MovingCurve = v, "Curva del inicio")));
+        Add(rows, SettingsControls.Row("Movimiento del fondo", "La curva del inicio y la barra de arriba. Quieto gasta menos batería", SettingsControls.Segments([("En movimiento", true), ("Quieto", false)], Settings.MovingCurve, v => Settings.MovingCurve = v, "Movimiento del fondo")));
     }
 
     private static void Writing(StackPanel rows)
