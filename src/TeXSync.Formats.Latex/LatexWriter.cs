@@ -141,7 +141,7 @@ internal sealed partial class LatexWriter
             return ("\\begin{itemize}", "itemize");
         }
 
-        var key = (definition!.Sequence, level);
+        var key = (SequenceOf(definition, list), level);
         if (ItemOf(first)?.Level == level && _counters.TryGetValue(key, out var count))
         {
             _counters[key] = count - 1;
@@ -507,7 +507,7 @@ internal sealed partial class LatexWriter
             options.Add("label={" + label + "}");
         }
 
-        var sequence = definition?.Sequence ?? list;
+        var sequence = SequenceOf(definition, list);
         var start = _counters.TryGetValue((sequence, depth), out var done) ? done + 1 : definition?.Level(depth)?.Start ?? 1;
         if (start != 1)
         {
@@ -568,10 +568,14 @@ internal sealed partial class LatexWriter
         return counter is null ? "\\" + command + "*" : "\\" + command + "{" + counter + "}";
     }
 
+    /// <summary>La cuenta que sigue una lista; la que empieza por su propio número lleva la suya.</summary>
+    private static int SequenceOf(ListDefinition? definition, int list) =>
+        definition is null ? list : definition.Levels.Any(l => l.Restarts) ? -list : definition.Sequence;
+
     /// <summary>Lleva la cuenta de cada lista como Word: una lista que se retoma sigue donde se quedó.</summary>
     private void Count(ListDefinition? definition, int list, int level)
     {
-        var sequence = definition?.Sequence ?? list;
+        var sequence = SequenceOf(definition, list);
         _counters[(sequence, level)] = _counters.GetValueOrDefault((sequence, level)) + 1;
         foreach (var deeper in _counters.Keys.Where(k => k.Sequence == sequence && k.Level > level).ToList())
         {

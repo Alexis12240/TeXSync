@@ -1,0 +1,76 @@
+using System.Text;
+using System.Xml;
+using System.Xml.Linq;
+using TeXSync.Model;
+
+namespace TeXSync.Formats.Docx;
+
+/// <summary>Casillas de formulario y guías de pronunciación: se ven como en Word y se escriben como estaban.</summary>
+internal sealed partial class DocxReader
+{
+    /// <summary>La casilla de un <c>w:fldChar</c> (<c>w:ffData/w:checkBox</c>); <c>null</c> si no la tiene. Deja el lector tras él.</summary>
+    private FormCheckBox? ReadCheckBox()
+    {
+        if (_reader.IsEmptyElement)
+        {
+            _reader.Read();
+            return null;
+        }
+
+        using var inner = _reader.ReadSubtree();
+        var box = XElement.Load(inner).Descendants(XName.Get("checkBox", WordNames.Main)).FirstOrDefault();
+        _reader.Read();
+        XElement? Of(string name) => box?.Element(XName.Get(name, WordNames.Main));
+        static string? Value(XElement? element) => element?.Attribute(XName.Get("val", WordNames.Main))?.Value;
+        return box is null ? null : new FormCheckBox((Of("checked") ?? Of("default")) is { } state && IsOn(Value(state)), Measures.HalfPoints(Value(Of("size"))));
+    }
+
+    /// <summary>Un <c>w:ruby</c>: la guía, el texto que lleva debajo y la letra de este. Deja el lector tras él.</summary>
+    private (Ruby Ruby, string Base, RunFormat Format) ReadRuby()
+    {
+        var (guide, text) = (new StringBuilder(), new StringBuilder());
+        var (guideFormat, format) = (default(RunFormat), default(RunFormat));
+        var (raise, alignment, above) = (0d, RubyAlignment.Center, false);
+        var depth = _reader.Depth;
+        if (_reader.IsEmptyElement)
+        {
+            _reader.Read();
+            return (new Ruby(string.Empty, default, 0), string.Empty, default);
+        }
+
+        _reader.Read();
+        while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
+        {
+            if (_reader.NodeType != XmlNodeType.Element)
+            {
+                _reader.Read();
+            }
+            else if (IsWord("rPr"))
+            {
+                var own = ReadRunFormat();
+                (guideFormat, format) = above ? (own, format) : (guideFormat, own);
+            }
+            else if (IsWord("t"))
+            {
+                (above ? guide : text).Append(ConsumeElement());
+            }
+            else
+            {
+                above = IsWord("rt") || (above && !IsWord("rubyBase"));
+                raise = IsWord("hpsRaise") ? Measures.HalfPoints(WordAttribute("val")) ?? 0 : raise;
+                alignment = !IsWord("rubyAlign") ? alignment : WordAttribute("val") switch
+                {
+                    "left" => RubyAlignment.Left,
+                    "right" => RubyAlignment.Right,
+                    "distributeLetter" => RubyAlignment.Letters,
+                    "distributeSpace" => RubyAlignment.Spaces,
+                    _ => RubyAlignment.Center,
+                };
+                _reader.Read();
+            }
+        }
+
+        _reader.Read();
+        return (new Ruby(guide.ToString(), guideFormat, raise, alignment), text.ToString(), format);
+    }
+}

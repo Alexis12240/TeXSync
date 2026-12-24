@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace TeXSync.Model;
 
 /// <summary>
@@ -13,6 +15,9 @@ namespace TeXSync.Model;
 public sealed record Image(string ResourceId, Length Width, Length Height, FloatingPlacement? Floating = null, ImageCrop? Crop = null) : Inline
 {
     public override string PlainText => string.Empty;
+
+    /// <summary>Formato de su fragmento de texto: pide el alto de la letra a su línea y la sube o la baja. No forma parte de la huella.</summary>
+    public RunFormat Format { get; init; }
 
     protected override ulong ContentFingerprint
     {
@@ -46,6 +51,12 @@ public enum AnchorFrame
     Line,
     Character,
     Other,
+
+    /// <summary>El margen izquierdo de la página, desde su borde hasta el texto; los otros tres, igual.</summary>
+    LeftMargin,
+    RightMargin,
+    TopMargin,
+    BottomMargin,
 }
 
 /// <summary>Alineación relativa al marco cuando no hay desplazamiento explícito.</summary>
@@ -74,6 +85,20 @@ public enum TextWrap
     TopAndBottom,
 }
 
+/// <summary>Por qué lados escribe el texto que rodea un objeto.</summary>
+public enum WrapSide
+{
+    Both,
+    Left,
+    Right,
+
+    /// <summary>Solo por el más ancho.</summary>
+    Largest,
+}
+
+/// <summary>Distancia entre un objeto flotante y el texto que lo rodea, a cada lado.</summary>
+public readonly record struct WrapMargins(Length Left, Length Top, Length Right, Length Bottom);
+
 /// <summary>
 /// Posición de una imagen flotante. Cada eje usa un desplazamiento desde su marco o, si es <c>null</c>,
 /// una alineación dentro de él.
@@ -92,6 +117,15 @@ public sealed record FloatingPlacement(
     /// Los que van detrás del texto se apilan entre sí con el mismo número.
     /// </summary>
     public long Order { get; init; }
+
+    /// <summary>Distancia al texto, con lo que sobresalen sus efectos; <c>null</c> si es la de siempre. Como lo que sigue, no forma parte de la huella: se ve, pero aún no se edita.</summary>
+    public WrapMargins? Distance { get; init; }
+
+    /// <summary>Lados por los que escribe el texto.</summary>
+    public WrapSide Side { get; init; }
+
+    /// <summary>Contorno del ajuste estrecho o transparente, en fracciones de su ancho y su alto; vacío si es su rectángulo.</summary>
+    public ImmutableArray<(double X, double Y)> Outline { get; init; } = [];
 
     /// <summary>Añade la colocación (o su ausencia) a la huella de quien la lleva.</summary>
     internal static Fnv64 Add(Fnv64 hash, FloatingPlacement? placement) => placement is not { } f

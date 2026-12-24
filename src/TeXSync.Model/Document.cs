@@ -54,6 +54,9 @@ public sealed record Document(ImmutableArray<Block> Blocks, object? Source = nul
     /// <summary>Maquetas para las diapositivas nuevas; vacío si no es una presentación con objetos en posición fija.</summary>
     public ImmutableArray<SlideLayout> SlideLayouts { get; init; } = [];
 
+    /// <summary>Color de fondo de todas las páginas, RRGGBB; <c>null</c> = blanco. Solo lectura por ahora.</summary>
+    public string? PageColor { get; init; }
+
     /// <summary>Recursos binarios (imágenes) a los que apuntan los nodos por identificador.</summary>
     public ResourceSet Resources { get; init; } = ResourceSet.Empty;
 
@@ -509,6 +512,12 @@ public sealed record PreservedInline(string Kind, string Text) : Inline
     /// parte de la huella.
     /// </summary>
     public TabAlignment? MarginTab { get; init; }
+
+    /// <summary>Si es una casilla de formulario, cómo está. No forma parte de la huella.</summary>
+    public FormCheckBox? CheckBox { get; init; }
+
+    /// <summary>Guía de pronunciación encima de <see cref="Text"/>. No forma parte de la huella.</summary>
+    public Ruby? Ruby { get; init; }
 
     /// <summary>Formato con el que se ve su texto. No forma parte de la huella.</summary>
     public RunFormat Format { get; init; }

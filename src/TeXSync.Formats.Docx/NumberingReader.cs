@@ -56,8 +56,8 @@ internal static class NumberingReader
                 levels[i] = level is null ? new ListLevel(NumberFormat.None, string.Empty) : Level(level);
             }
 
-            // Una sustitución de nivel cambia el inicio o el nivel entero y hace que la lista cuente por su cuenta.
-            var own = false;
+            // Una sustitución de nivel cambia su aspecto, no su cuenta, que sigue la de las demás listas de su definición; solo la
+            // reinicia un inicio propio, y entonces manda el del nivel si también lo cambia.
             foreach (var over in num.Elements<W.LevelOverride>())
             {
                 if (over.LevelIndex?.Value is not { } at || at is < 0 or >= Levels)
@@ -67,18 +67,16 @@ internal static class NumberingReader
 
                 if (over.Level is { } replacement)
                 {
-                    levels[at] = Level(replacement);
-                    own = true;
+                    levels[at] = Level(replacement) with { Start = over.StartOverrideNumberingValue is null ? levels[at].Start : Level(replacement).Start, Restarts = over.StartOverrideNumberingValue is not null };
                 }
 
-                if (over.StartOverrideNumberingValue?.Val?.Value is { } start)
+                else if (over.StartOverrideNumberingValue?.Val?.Value is { } start)
                 {
-                    levels[at] = levels[at] with { Start = start };
-                    own = true;
+                    levels[at] = levels[at] with { Start = start, Restarts = true };
                 }
             }
 
-            lists[id] = new ListDefinition(own ? -id : abstractId, [.. levels]);
+            lists[id] = new ListDefinition(abstractId, [.. levels]);
         }
 
         return lists.ToImmutable();
@@ -96,8 +94,54 @@ internal static class NumberingReader
         "numberInDash" => NumberFormat.Dashed,
         "chicago" => NumberFormat.Symbols,
         "none" => NumberFormat.None,
+        "ordinal" => NumberFormat.Ordinal,
+        "cardinalText" => NumberFormat.CardinalText,
+        "ordinalText" => NumberFormat.OrdinalText,
+        "hex" => NumberFormat.Hexadecimal,
+        "decimalEnclosedCircle" or "decimalEnclosedCircleChinese" => NumberFormat.Circled,
+        "decimalEnclosedParen" => NumberFormat.Parenthesized,
+        "decimalEnclosedFullstop" => NumberFormat.FullStop,
+        "decimalFullWidth" or "decimalFullWidth2" => NumberFormat.FullWidth,
+        "russianLower" => NumberFormat.LowerCyrillic,
+        "russianUpper" => NumberFormat.UpperCyrillic,
+        "hebrew1" => NumberFormat.Hebrew,
+        "arabicAlpha" => NumberFormat.ArabicLetters,
+        "hindiNumbers" => NumberFormat.Hindi,
+        "thaiNumbers" => NumberFormat.Thai,
+        "ideographDigital" or "japaneseDigitalTenThousand" or "taiwaneseDigital" => NumberFormat.CjkDigits,
+        "chineseCounting" or "japaneseCounting" or "taiwaneseCounting" or "chineseCountingThousand" or "taiwaneseCountingThousand" => NumberFormat.CjkCounting,
+        "koreanDigital" => NumberFormat.KoreanDigits,
+        "ganada" => NumberFormat.Ganada,
+        "aiueo" => NumberFormat.Aiueo,
+        "iroha" => NumberFormat.Iroha,
+        "ideographTraditional" => NumberFormat.HeavenlyStems,
+        "ideographZodiac" => NumberFormat.EarthlyBranches,
         _ => NumberFormat.Arabic,
     };
+
+    /// <summary>El aspecto propio del número, sin su letra ni su negrita.</summary>
+    private static RunFormat Look(W.NumberingSymbolRunProperties? run)
+    {
+        if (run is null)
+        {
+            return default;
+        }
+
+        static bool? On(W.OnOffType? toggle) => toggle is null ? null : toggle.Val?.Value != false;
+        var underline = run.GetFirstChild<W.Underline>()?.Val?.InnerText;
+        var (bold, italic) = (On(run.GetFirstChild<W.Bold>()), On(run.GetFirstChild<W.Italic>()));
+        return new RunFormat
+        {
+            Size = Measures.Integer(run.GetFirstChild<W.FontSize>()?.Val?.InnerText) / 2.0,
+            Color = run.GetFirstChild<W.Color>()?.Val?.InnerText is { } color ? color.Equals("auto", StringComparison.OrdinalIgnoreCase) ? "000000" : color : null,
+            Italic = italic == true,
+            Underline = underline is not (null or "none"),
+            UnderlineKind = underline is null or "none" ? UnderlineKind.Line : Measures.UnderlineKind(underline),
+            AllCaps = On(run.GetFirstChild<W.Caps>()) == true,
+            Hidden = On(run.GetFirstChild<W.Vanish>()) == true,
+            Off = (bold == false ? RunToggles.Bold : 0) | (italic == false ? RunToggles.Italic : 0),
+        };
+    }
 
     private static ListLevel Level(W.Level level)
     {
@@ -109,12 +153,14 @@ internal static class NumberingReader
         var indent = level.PreviousParagraphProperties?.GetFirstChild<W.Indentation>() is { } ind
             ? StyleReader.Indent(ind.Left?.Value ?? ind.Start?.Value, ind.Right?.Value ?? ind.End?.Value, ind.FirstLine?.Value, ind.Hanging?.Value)
             : default;
-        return new ListLevel(format, symbol ?? text, level.StartNumberingValue?.Val?.Value ?? 1)
+        return new ListLevel(format, symbol ?? text, level.StartNumberingValue?.Val?.Value ?? 0)
         {
             LeftIndent = indent.Left,
             FirstLineIndent = indent.FirstLine,
             Font = symbol is null ? font : null,
             Bold = level.NumberingSymbolRunProperties?.GetFirstChild<W.Bold>() is { } bold && bold.Val?.Value != false,
+            Look = Look(level.NumberingSymbolRunProperties),
+            RestartAfter = level.LevelRestart?.Val?.Value,
             Suffix = level.LevelSuffix?.Val?.InnerText switch
             {
                 "space" => ListSuffix.Space,

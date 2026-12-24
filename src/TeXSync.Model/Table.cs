@@ -24,6 +24,9 @@ public sealed record Table(string? StyleId, ImmutableArray<Length> Grid, BorderS
     /// <summary>Aire de sus celdas. Como <see cref="Look"/>, no forma parte de la huella: se ve, pero aún no se edita.</summary>
     public CellMargins Margins { get; init; }
 
+    /// <summary>Dónde flota, si no va en el texto. Tampoco forma parte de la huella.</summary>
+    public FloatingPlacement? Floating { get; init; }
+
     /// <summary>Partes de su estilo que enseña.</summary>
     public TableOptions Look { get; init; }
 

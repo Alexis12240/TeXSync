@@ -69,7 +69,7 @@ internal sealed record PageStory(HeaderFooter? Story, HeaderSlot Slot, Immutable
 /// en el margen. Las líneas que deben ir juntas (viudas y huérfanas, conservar
 /// líneas juntas o con el siguiente) pasan juntas a la página siguiente. Aún no hace columnas.
 /// </remarks>
-internal sealed class PageLayout
+internal sealed partial class PageLayout
 {
     /// <summary>Margen izquierdo y derecho de celda por defecto en Word (0,08 in).</summary>
     private const double CellPadding = 0.08 * Units.DipPerInch;
@@ -223,6 +223,9 @@ internal sealed class PageLayout
 
     /// <summary>Tamaño de una letra reducida para que quepa en su forma: PowerPoint lo redondea a puntos enteros.</summary>
     private static double Scaled(double points, double scale) => scale == 1 ? points : Math.Max(Math.Round(points * scale, MidpointRounding.AwayFromZero), 1);
+
+    /// <summary>En cuántas celdas está lo que se maqueta: una tabla dentro de otra empieza en el borde de su celda.</summary>
+    private int _nesting;
 
     /// <summary>Aspecto que el estilo de su tabla da a la celda que se maqueta, y con qué clave se guarda en la caché.</summary>
     private (TablePart Part, string Key)? _cell;
@@ -381,7 +384,7 @@ internal sealed class PageLayout
     /// <summary>Campos de la página mientras se maquetan sus encabezados y pies; <c>null</c> en el cuerpo.</summary>
     private PageFields? _fields;
 
-    private ImmutableArray<LaidOutPage> Run()
+    private ImmutableArray<LaidOutPage> Flow()
     {
         var sections = Sections();
         var sheets = new List<(Sheet Sheet, ImmutableArray<Primitive> Items)>();
@@ -529,7 +532,10 @@ internal sealed class PageLayout
         }
 
         // Objetos flotantes de la página actual que apartan el texto.
-        var exclusions = new List<(Rect Box, TextWrap Wrap)>();
+        var obstacles = new List<Obstacle>();
+
+        // Dónde empieza en esta página el bloque que se coloca, y si empezó en otra.
+        var (blockTop, begun) = (0d, false);
 
         // Notas del pie de la página: sus líneas y el alto que se les guarda. Lo que no quepa sigue en la página siguiente.
         var notes = new List<Chunk>();
@@ -555,6 +561,59 @@ internal sealed class PageLayout
             Region();
             RestartNumbers(LineNumberRestart.NewPage);
             reserved = notes.Count > 0 ? Math.Min(NotesHeight(notes), sheet.Content.Height * 0.8) : 0;
+            obstacles.AddRange(_early.Values.Where(e => e.Page == sheets.Count).Select(e => e.Obstacle));
+            (blockTop, begun) = (y, true);
+        }
+
+        // Apunta lo que flota en la página, o lo deja donde ya se supo que iba si aparta texto anterior a su ancla.
+        Vector Float(Obstacle obstacle, double line)
+        {
+            var known = _early.TryGetValue(obstacle.Source, out var early) && early.Page == sheets.Count ? early.Obstacle : null;
+            var late = obstacle.Area.Bottom > sheet.Content.Top && (begun ? line > sheet.Content.Top + 0.5 : blockTop > sheet.Content.Top + 0.5) && obstacle.Area.Top < (begun ? line : blockTop) - 0.5;
+            _floats[obstacle.Source] = (sheets.Count, known ?? obstacle, late);
+            obstacles.RemoveAll(o => o.Source == obstacle.Source);
+            obstacles.Add(known ?? obstacle);
+            return known is null ? default : known.At - obstacle.At;
+        }
+
+        // Coloca una tabla que flota o un marco, que no ocupan sitio; la tabla que no cabe sigue en la página siguiente.
+        void Put(Aside aside, int index)
+        {
+            var at = PlaceOf(aside, sheet.Page, sheet.Content, Area(), y);
+            var height = 0d;
+            Vector by = default;
+            void Settle(double tall)
+            {
+                if (tall > 0 && Wraps(aside.Placement.Wrap))
+                {
+                    by = Float(ObstacleOf(aside, at, tall, index), blockTop);
+                }
+            }
+
+            var splits = _document.Blocks[index] is Table && aside.Placement.VerticalFrame is AnchorFrame.Paragraph && at.Y + aside.Size.Height > sheet.Content.Bottom - reserved + 0.01;
+            if (!splits)
+            {
+                Settle(aside.Size.Height);
+            }
+
+            foreach (var (chunk, path) in aside.Lines)
+            {
+                if (splits && at.Y + height + chunk.Height > sheet.Content.Bottom - reserved + 0.01 && at.Y + height > sheet.Content.Top + 0.01)
+                {
+                    Settle(height);
+                    Finish();
+                    Start();
+                    (at, height) = (at.WithY(sheet.Content.Top), 0);
+                }
+
+                items.AddRange(chunk.Items.Select(i => i.Place(new Vector(at.X, at.Y + height) + by, path)));
+                height += chunk.Height;
+            }
+
+            if (splits)
+            {
+                Settle(height);
+            }
         }
 
         void Finish()
@@ -568,7 +627,7 @@ internal sealed class PageLayout
             sheets.Add((sheet, Layered(items)));
             spans[section].Last = sheets.Count;
             items.Clear();
-            exclusions.Clear();
+            obstacles.Clear();
         }
 
         Start();
@@ -579,6 +638,19 @@ internal sealed class PageLayout
             var block = _document.Blocks[index];
             var (page, content) = (sheet.Page, Area());
             IReadOnlyList<Chunk> chunks;
+            (blockTop, begun) = (y, false);
+            if (!_placed && AsideAt(index, content.Width) is { } aside)
+            {
+                if (!empty && (breakPending || (block is Paragraph moved && _document.Styles.Resolve(moved).PageBreakBefore)))
+                {
+                    Finish();
+                    Start();
+                }
+
+                Put(aside, index);
+                index += aside.Blocks - 1;
+                continue;
+            }
 
             // Letra capital: su párrafo no ocupa sitio propio; se dibuja al lado de las primeras líneas del siguiente.
             if (block is Paragraph { Format.DropCap: { } drop } capital && index + 1 < _document.Blocks.Length && _document.Blocks[index + 1] is Paragraph)
@@ -595,7 +667,7 @@ internal sealed class PageLayout
                 var drawn = letter.Chunks.Where(c => !c.IsGap).ToList();
                 var width = drawn.SelectMany(c => c.Items).Select(i => i.Bounds.Right).DefaultIfEmpty(0).Max();
                 var height = line * letter.Drop.Lines;
-                var left = letter.Drop.InMargin ? content.X - width - (WrapDistance / 2) : content.X;
+                var left = letter.Drop.InMargin ? content.X - width - Units.FromPoints(4.5) : content.X;
                 var at = top + (line * letter.Drop.Lines) - drawn.Sum(c => c.Height);
                 foreach (var chunk in drawn)
                 {
@@ -609,29 +681,36 @@ internal sealed class PageLayout
 
                 if (!letter.Drop.InMargin)
                 {
-                    // El texto la rodea como a un objeto con ajuste cuadrado: la caja descuenta la distancia que se le suma
-                    // alrededor, para que aparte justo sus líneas y deje un poco de aire a su derecha.
-                    exclusions.Add((new Rect(left - WrapDistance + 4, top + WrapDistance, width, Math.Max(height - (2 * WrapDistance) - 1, 1)), TextWrap.Square));
+                    // El texto la rodea como a un objeto con ajuste cuadrado, con un poco de aire a su derecha.
+                    obstacles.Add(new Obstacle(new Rect(left, top, width + 4, Math.Max(height - 1, 1)), new Point(left, at), TextWrap.Square, WrapSide.Both, (letter.Index, -1)));
                 }
             }
 
-            if (block is Paragraph paragraph && (exclusions.Exists(e => e.Box.Bottom + WrapDistance > y)
+            if (block is Paragraph paragraph && (obstacles.Exists(o => o.Area.Bottom > y)
                 || paragraph.Inlines.Any(i => PlacementOf(i) is { } f && Wraps(f.Wrap))))
             {
                 var before = empty && !opening ? 0 : SpaceBefore(_document.Blocks, index);
-                if (!empty && !breakPending && Reach(paragraph, page, content, y + before) is var reach && reach > content.Bottom - reserved + 0.01 && reach - y - before <= content.Height)
+                if (!empty && !breakPending && !_document.Styles.TablesHangOutside && Reach(paragraph, page, content, y) is var reach && reach > content.Bottom - reserved + 0.01 && reach - y <= content.Height)
                 {
-                    // Un objeto que el texto rodea y no cabe hasta el margen se lleva su párrafo a la página siguiente, como en Word.
+                    // Un objeto que el texto rodea y no cabe hasta el margen se lleva su párrafo a la página siguiente, desde Word 2013.
                     Finish();
                     Start();
-                    (page, content, before) = (sheet.Page, sheet.Content, 0);
+                    (page, content, before) = (sheet.Page, Area(), 0);
                 }
 
-                chunks = LayoutAround(paragraph, page, content, y + before, exclusions);
+                chunks = LayoutAround(paragraph, page, sheet.Content, content, y, y + before, obstacles, index);
             }
             else
             {
                 chunks = LayoutBlock(block, content.Width);
+            }
+
+            // Una tabla al lado de lo que flota se aparta, o baja si no cabe.
+            var aligned = 0d;
+            if (block is Table beside && !breakPending && obstacles.Exists(o => o.Area.Bottom > y) && chunks.Count > 0)
+            {
+                (aligned, var down) = Beside(beside, obstacles, content, y, chunks[0].Height);
+                chunks = down > 0 ? [new Chunk(down, [], []), .. chunks] : chunks;
             }
 
             var carried = 0d;
@@ -642,6 +721,7 @@ internal sealed class PageLayout
             }
 
             var spaced = Spaced(_document.Blocks, index, chunks).ToList();
+            var startedOn = sheets.Count;
             var continued = -1; // Lo que queda de una fila partida: va en la hoja siguiente aunque ahora cupiera.
             for (var c = 0; c < spaced.Count; c++)
             {
@@ -727,7 +807,7 @@ internal sealed class PageLayout
                     reserved = Math.Max(reserved, Math.Min(NotesHeight(notes), Math.Max(sheet.Content.Bottom - y - chunk.Height, 0)));
                 }
 
-                var offset = new Vector(Area().X, y);
+                var offset = new Vector(Area().X + (sheets.Count == startedOn ? aligned : 0), y);
                 foreach (var item in chunk.Items)
                 {
                     items.Add(item.Place(offset, path));
@@ -735,12 +815,9 @@ internal sealed class PageLayout
 
                 foreach (var floating in chunk.Floating)
                 {
-                    var placed = Anchor(floating, sheet.Page, sheet.Content, y);
-                    items.Add(placed.Place(default, path));
-                    if (Wraps(floating.Placement.Wrap))
-                    {
-                        exclusions.Add((placed.Bounds, floating.Placement.Wrap));
-                    }
+                    var drawn = Anchor(floating, sheet.Page, sheet.Content, blockTop, y, Area());
+                    items.Add(drawn.Place(Wraps(floating.Placement.Wrap)
+                        ? Float(ObstacleOf(floating.Placement, BoxOf(floating, sheet.Page, sheet.Content, Area(), blockTop, y), (index, floating.Inline)), y) : default, path));
                 }
 
                 if (block is Paragraph numbered && sections[section].Page.LineNumbers is { } numbering
@@ -765,7 +842,7 @@ internal sealed class PageLayout
             if (block is Paragraph { Section: not null } && index < _document.Blocks.Length - 1)
             {
                 var next = sections[section + 1];
-                if (next.Start == SectionStart.Continuous && exclusions.Count == 0)
+                if (next.Start == SectionStart.Continuous && obstacles.Count == 0)
                 {
                     Balance();
                 }
@@ -877,7 +954,7 @@ internal sealed class PageLayout
     {
         if (sheet.Slide is not { } slide)
         {
-            return [];
+            return Colored(sheet.Page);
         }
 
         var items = ImmutableArray.CreateBuilder<Primitive>();
@@ -1149,6 +1226,7 @@ internal sealed class PageLayout
         {
             for (var b = 0; b < story.Blocks.Length; b++)
             {
+                var start = y;
                 ReadOnlySpan<int> path = [b];
                 if (!_placed && story.Blocks[b] is Paragraph { Frame: { } frame } framed)
                 {
@@ -1166,7 +1244,7 @@ internal sealed class PageLayout
 
                     foreach (var floating in chunk.Floating)
                     {
-                        items.Add(Anchor(floating, page, content, y).Place(default, path));
+                        items.Add(Anchor(floating, page, content, start, y).Place(default, path));
                     }
 
                     y += chunk.Height;
@@ -1220,89 +1298,12 @@ internal sealed class PageLayout
         return value is null ? null : previous?.Field == inline.Field ? string.Empty : value;
     }
 
-    /// <summary>Distancia por defecto entre el texto y un objeto que lo aparta (0,125 in, como Word).</summary>
-    private const double WrapDistance = 0.125 * Units.DipPerInch;
-
-    /// <summary>Ancho mínimo para escribir al lado de un objeto; si queda menos, la línea baja.</summary>
-    private const double MinimumWrapWidth = 0.75 * Units.DipPerInch;
-
-    /// <summary>Verdadero si el texto rodea el objeto o salta por encima y por debajo de él.</summary>
-    private static bool Wraps(TextWrap wrap) => wrap is TextWrap.Square or TextWrap.Tight or TextWrap.Through or TextWrap.TopAndBottom;
-
-    /// <summary>Hasta dónde baja lo que aparta el texto de un párrafo que empieza en <paramref name="top"/> y se mueve con él.</summary>
-    private double Reach(Paragraph paragraph, Rect page, Rect content, double top) =>
-        paragraph.Inlines.Select((inline, i) => (Inline: inline, Index: i))
-            .Where(i => PlacementOf(i.Inline) is { VerticalFrame: not (AnchorFrame.Page or AnchorFrame.Margin) } f && Wraps(f.Wrap))
-            .Select(i => Anchor(new Floating(i.Inline, i.Index, []), page, content, top).Bounds.Bottom)
-            .DefaultIfEmpty(0).Max();
-
-    /// <summary>
-    /// Maqueta un párrafo rodeando los objetos de la página y los suyos propios (anclados a la altura
-    /// <paramref name="top"/>, donde empieza su texto). No se guarda en la caché: depende de su posición.
-    /// </summary>
-    private List<Chunk> LayoutAround(Paragraph paragraph, Rect page, Rect content, double top, List<(Rect Box, TextWrap Wrap)> exclusions)
-    {
-        var around = new List<(Rect, TextWrap)>(exclusions);
-        for (var i = 0; i < paragraph.Inlines.Length; i++)
-        {
-            if (PlacementOf(paragraph.Inlines[i]) is { } f && Wraps(f.Wrap))
-            {
-                around.Add((Anchor(new Floating(paragraph.Inlines[i], i, []), page, content, top).Bounds, f.Wrap));
-            }
-        }
-
-        var chunks = new List<Chunk>();
-        LayoutParagraph(paragraph, content.Width, chunks, (y, height) => FreeBand(around, content, top + y, height));
-        return chunks;
-    }
-
-    /// <summary>
-    /// Franja horizontal libre para una línea en <c>[top, top + height]</c>: la más ancha que dejan los objetos que
-    /// la apartan. Un objeto de ajuste arriba y abajo, o uno que no deja sitio suficiente, baja la línea.
-    /// </summary>
-    private static Band FreeBand(List<(Rect Box, TextWrap Wrap)> exclusions, Rect content, double top, double height)
-    {
-        List<(double Left, double Right)> free = [(content.Left, content.Right)];
-        var down = 0d;
-        var below = 0d;
-        foreach (var (box, wrap) in exclusions)
-        {
-            if (box.Top - WrapDistance >= top + height || box.Bottom + WrapDistance <= top
-                || box.Right + WrapDistance <= content.Left || box.Left - WrapDistance >= content.Right)
-            {
-                continue;
-            }
-
-            below = Math.Max(below, box.Bottom + WrapDistance - top);
-            if (wrap == TextWrap.TopAndBottom)
-            {
-                down = below;
-                continue;
-            }
-
-            var (cutLeft, cutRight) = (box.Left - WrapDistance, box.Right + WrapDistance);
-            free = [.. free.SelectMany<(double Left, double Right), (double Left, double Right)>(f =>
-                cutRight <= f.Left || cutLeft >= f.Right ? [f] : [(f.Left, Math.Max(f.Left, cutLeft)), (Math.Min(f.Right, cutRight), f.Right)])
-                .Where(f => f.Right - f.Left > 0.5)];
-        }
-
-        if (down > 0)
-        {
-            return new Band(0, 0, down);
-        }
-
-        var best = free.OrderByDescending(f => f.Right - f.Left).FirstOrDefault();
-        return free.Count == 0 || best.Right - best.Left < MinimumWrapWidth
-            ? new Band(0, 0, Math.Max(below, 1))
-            : new Band(best.Left - content.Left, best.Right - best.Left, 0);
-    }
-
-    /// <summary>Franja libre para una línea: desplazamiento y ancho dentro de la caja, o cuánto bajar antes de escribirla.</summary>
-    internal readonly record struct Band(double Left, double Width, double Down);
-
     /// <summary>Imagen flotante pendiente de colocar, anclada al párrafo de <see cref="Path"/>.</summary>
     internal sealed record Floating(Inline Source, int Inline, ImmutableArray<int> Path)
     {
+        /// <summary>Distancia de su ancla al borde de la columna.</summary>
+        public double X { get; init; }
+
         public FloatingPlacement Placement => PlacementOf(Source)!;
     }
 
@@ -1393,7 +1394,8 @@ internal sealed class PageLayout
     private void LayoutParagraph(Paragraph paragraph, double width, List<Chunk> chunks, Func<double, double, Band>? band = null)
     {
         var style = StyleOf(paragraph);
-        if (!_placed && paragraph.PlainText.Length == 0)
+        var written = style;
+        if (!_placed && !paragraph.PlainText.AsSpan().ContainsAnyExcept(' ', '\t'))
         {
             style = style with { FontFamily = paragraph.Mark.Font ?? style.FontFamily, FontSize = paragraph.Mark.Size ?? style.FontSize };
         }
@@ -1410,6 +1412,7 @@ internal sealed class PageLayout
             Band = band is null ? null : height => band(chunks.Skip(first).Sum(c => c.Height), height),
             Scale = _context.Scale,
             FitsText = _placed,
+            CountsSpaces = _document.Styles.OnlyStretchesSpaces,
             KeepsSlashes = !_placed,
             StretchesBreaks = !_placed && _document.Styles.KernsOnRequest && !_document.Styles.KeepsBrokenLines,
             KernFrom = _placed || !_document.Styles.KernsOnRequest ? 0 : style.KernFrom ?? double.PositiveInfinity,
@@ -1419,7 +1422,7 @@ internal sealed class PageLayout
         if (_labels.TryGetValue(paragraph, out var label))
         {
             // En una diapositiva el número va al tamaño de la primera letra; en Word, al de la marca de párrafo.
-            text.SetLabel(label.Text, label.Level, _placed && paragraph.Inlines.OfType<TextRun>().FirstOrDefault()?.Format.Size is { } own ? Scaled(own, _context.Scale) : null, _placed);
+            text.SetLabel(label.Text, label.Level, _placed ? default : _document.Styles.Shown(LabelLook(label.Level, paragraph.Mark), style), _placed && paragraph.Inlines.OfType<TextRun>().FirstOrDefault()?.Format.Size is { } own ? Scaled(own, _context.Scale) : null, _placed);
         }
 
         if (_openings.TryGetValue(paragraph, out var opening))
@@ -1429,7 +1432,6 @@ internal sealed class PageLayout
         }
 
         var contents = FieldCode.Parse(paragraph.Field) is { IsList: true };
-        var floating = ImmutableArray.CreateBuilder<Floating>();
         for (var i = 0; i < paragraph.Inlines.Length; i++)
         {
             switch (paragraph.Inlines[i])
@@ -1451,17 +1453,23 @@ internal sealed class PageLayout
                     text.AddAnchor(mark.Name);
                     break;
                 case PreservedInline { Shape.Floating: not null } preserved:
-                    floating.Add(new Floating(preserved, i, []));
+                    text.AppendFloating(new Floating(preserved, i, []));
                     break;
                 case PreservedInline { Shape: { } shape } preserved:
-                    AppendShape(text, shape, i, preserved.Text.Length);
+                    AppendShape(text, shape, i, preserved.Text.Length, _document.Styles.Shown(preserved.Format, written), written);
+                    break;
+                case PreservedInline { CheckBox: { } box } preserved:
+                    text.AppendCheckBox(box, preserved.Text.Length, _document.Styles.Shown(preserved.Format, style));
+                    break;
+                case PreservedInline { Ruby: { } ruby } preserved:
+                    text.AppendRuby(ruby with { Format = _document.Styles.Shown(ruby.Format, style) }, preserved.Text, _document.Styles.Shown(preserved.Format, style));
                     break;
                 case PreservedInline { View: { } view } preserved:
                     var place = i;
-                    var line = view.Width == Length.Zero; // Una línea horizontal ocupa el ancho del texto y deja aire, como las letras, arriba y abajo.
-                    var air = line ? text.Below : 0;
+                    var line = view.Width == Length.Zero; // Una línea horizontal ocupa el ancho del texto y Word le deja aire arriba y abajo.
+                    var air = line ? Units.FromPoints(2.5) : 0;
                     var size = new Size(line ? Math.Max(width - Units.FromPoints(Math.Max(style.LeftIndent, 0) + Math.Max(style.RightIndent, 0)), 1) : Units.Dip(view.Width), Units.Dip(view.Height) + (2 * air));
-                    text.AppendObject(preserved.Text.Length, size, frame => new PicturePrimitive([Draw(view, frame.Deflate(new Thickness(0, air)), place)], frame));
+                    text.AppendObject(preserved.Text.Length, size, frame => new PicturePrimitive([Draw(view, frame.Deflate(new Thickness(0, air)), place)], frame), _document.Styles.Shown(preserved.Format, written), written);
                     break;
                 case PreservedInline { MarginTab: { } side } preserved when !_placed:
                     text.AppendMarginTab(side, _document.Styles.Shown(preserved.Format, style));
@@ -1470,10 +1478,10 @@ internal sealed class PageLayout
                     text.Append(preserved.Text, _placed ? preserved.Format : _document.Styles.Shown(preserved.Format, style), preserved.Kind);
                     break;
                 case Image { Floating: not null } image:
-                    floating.Add(new Floating(image, i, []));
+                    text.AppendFloating(new Floating(image, i, []));
                     break;
                 case Image image:
-                    text.AppendImage(image, i, _cache.Bitmap(_document, image.ResourceId));
+                    text.AppendImage(image, i, _cache.Bitmap(_document, image.ResourceId), _document.Styles.Shown(image.Format, written), written);
                     break;
                 case Equation equation:
                     text.AppendEquation(equation, i);
@@ -1485,6 +1493,11 @@ internal sealed class PageLayout
         }
 
         text.Flush(chunks);
+        if (!_placed && text.EndsInPageBreak && chunks.Count > first + 1)
+        {
+            chunks.RemoveAt(chunks.Count - 1); // Tras un salto de página al final, la marca del párrafo se queda en su línea y no abre otra, como en Word.
+        }
+
         if (style.HeadingLevel is >= 1 and <= 9 and var level && !paragraph.Unlisted && paragraph.PlainText.Trim() is { Length: > 0 } title)
         {
             // La primera línea del título lo lleva, para los marcadores del PDF.
@@ -1497,11 +1510,6 @@ internal sealed class PageLayout
                     break;
                 }
             }
-        }
-
-        if (floating.Count > 0)
-        {
-            chunks[first] = chunks[first] with { Floating = chunks[first].Floating.AddRange(floating) };
         }
 
         if (!_placed && _document.Styles.Shown(paragraph.Mark, style).Hidden
@@ -1642,8 +1650,8 @@ internal sealed class PageLayout
         return link is not null && (link.IsPlain || (_document.Styles.StylesLinks && link.Origin is not null && run.Format.Style is null));
     }
 
-    private void AppendShape(TextBuilder text, Shape shape, int inline, int length) =>
-        text.AppendObject(length, new Size(Units.Dip(shape.Width), Units.Dip(shape.Height)), frame => Draw(shape, frame, inline) with { Inline = inline });
+    private void AppendShape(TextBuilder text, Shape shape, int inline, int length, RunFormat format, ParagraphStyle style) =>
+        text.AppendObject(length, new Size(Units.Dip(shape.Width), Units.Dip(shape.Height)), frame => Draw(shape, frame, inline) with { Inline = inline }, format, style);
 
     /// <summary>
     /// Forma maquetada dentro de <paramref name="frame"/>: su contorno, su texto con el margen interior (arriba, en
@@ -1824,32 +1832,19 @@ internal sealed class PageLayout
     }
 
     /// <summary>Imagen o forma flotante en su marco de referencia, por desplazamiento o alineación.</summary>
-    private Primitive Anchor(Floating floating, Rect page, Rect content, double paragraphTop)
+    private Primitive Anchor(Floating floating, Rect page, Rect content, double paragraphTop, double lineTop, Rect? column = null)
     {
         var f = floating.Placement;
-        var (w, h) = floating.Source switch
-        {
-            Image image => (Units.Dip(image.Width), Units.Dip(image.Height)),
-            PreservedInline { Shape: { } shape } => (Units.Dip(shape.Width), Units.Dip(shape.Height)),
-            _ => (0d, 0d),
-        };
-        var (left, width) = f.HorizontalFrame == AnchorFrame.Page ? (page.X, page.Width) : (content.X, content.Width);
-        var (top, height) = f.VerticalFrame switch
-        {
-            AnchorFrame.Page => (page.Y, page.Height),
-            AnchorFrame.Margin => (content.Y, content.Height),
-            _ => (paragraphTop, 0d),
-        };
-        var x = f.OffsetX is { } ox ? left + Units.Dip(ox) : Align(f.AlignX, left, width, w);
-        var y = f.OffsetY is { } oy ? top + Units.Dip(oy) : Align(f.AlignY, top, height, h);
+        var (frame, _) = FrameOf(f, page, content, column ?? content, paragraphTop, lineTop);
+        var box = BoxOf(floating, page, content, column ?? content, paragraphTop, lineTop);
         if (floating.Source is PreservedInline { Shape: { } drawing })
         {
-            ShapePrimitive drawn = Draw(drawing, new Rect(x, y, w, h), floating.Inline) with { Placement = f, Inline = floating.Inline, Frame = new Point(left, top), Path = floating.Path };
+            ShapePrimitive drawn = Draw(drawing, box, floating.Inline) with { Placement = f, Inline = floating.Inline, Frame = frame, Path = floating.Path };
             return drawn;
         }
 
         var source = (Image)floating.Source;
-        return new ImagePrimitive(_cache.Bitmap(_document, source.ResourceId), new Rect(x, y, w, h), source, floating.Inline, new Point(left, top)) { Path = floating.Path };
+        return new ImagePrimitive(_cache.Bitmap(_document, source.ResourceId), box, source, floating.Inline, frame) { Path = floating.Path };
     }
 
     private static double Align(PositionAlignment align, double start, double size, double extent) => align switch
@@ -1883,29 +1878,23 @@ internal sealed class PageLayout
     {
         var look = _document.Styles.StyleOf(table);
         var margins = table.Margins.Or(look?.Margins ?? default);
-        var hangs = _document.Styles.TablesHangOutside && !_placed && table.Alignment == ParagraphAlignment.Left && table.Rows is [{ Cells: [_, ..] }, ..];
-        var beyond = hangs ? PaddingOf(table.Rows[0].Cells[0], margins) : default;
-        var columns = Columns(table, width + beyond.Left + beyond.Right, table.FitsText && !_placed);
+        var spacing = !_placed && table.CellSpacing is { } apart ? Units.Dip(apart) : (double?)null;
+        var (columns, beyond) = GridOf(table, width);
         var borders = _document.Styles.BordersOf(table);
         var total = columns.Sum();
-        var indent = table.Alignment switch
+        var indent = table.Floating is not null ? -beyond.Left : table.Alignment switch
         {
             ParagraphAlignment.Center => (width - total) / 2,
-            ParagraphAlignment.Right => width - total,
-            _ => Units.Dip(table.Indent),
+            ParagraphAlignment.Right => width - total + beyond.Right,
+            _ => Units.Dip(table.Indent) - beyond.Left,
         };
-        if (hangs)
-        {
-            indent -= beyond.Left;
-        }
-        else if (!_placed && table.Alignment == ParagraphAlignment.Left && table.Rows is [{ Cells: [var edge, ..] }, ..]
+        if (beyond == default && !_placed && table.Alignment == ParagraphAlignment.Left && table.Rows is [{ Cells: [var edge, ..] }, ..]
             && (edge.Borders.Left ?? table.Borders.Left ?? look?.PartOf(table.Look, 0, table.Rows.Length, 0, Math.Max(edge.GridSpan, 1), columns.Length).Borders.Left ?? borders.Left) is { IsVisible: true } side)
         {
             indent += Units.FromPoints(side.WidthPoints); // El borde va dentro del margen.
         }
 
         static double Thick(Border? border) => border is { IsVisible: true } line ? Units.FromPoints(line.WidthPoints) : 0;
-        var spacing = !_placed && table.CellSpacing is { } apart ? Units.Dip(apart) : (double?)null;
         var frame = table.Borders.Or(borders);
 
         // Primero el contenido de cada celda, para conocer el alto de las filas.
@@ -1926,12 +1915,15 @@ internal sealed class PageLayout
                 {
                     // Con espacio entre celdas, cada una tiene su recuadro dentro de su hueco.
                     var own = Sides(new LaidOutCell(cell, column, span, x, w, [], 0, 1, padding, part), r);
-                    padding = new Thickness(padding.Left + gap + Thick(own.Left), padding.Top + gap + Thick(own.Top), padding.Right + gap + Thick(own.Right), padding.Bottom + gap + Thick(own.Bottom));
+                    var around = Around(gap, r, column, span);
+                    padding = new Thickness(padding.Left + around.Left, padding.Top + around.Top + Thick(own.Top), padding.Right + around.Right, padding.Bottom + around.Bottom + Thick(own.Bottom));
                 }
 
                 var outer = _cell;
                 _cell = part is null ? null : (part, "\u0005" + part);
+                _nesting++;
                 var lines = cell.Merge == VerticalMerge.Continue ? [] : Lines(cell.Blocks, Math.Max(w - padding.Left - padding.Right, 1), [r, c]);
+                _nesting--;
                 _cell = outer;
                 var h = lines.Sum(l => l.Chunk.Height) + padding.Top + padding.Bottom;
                 var merged = cell.Merge == VerticalMerge.Restart ? 1 + MergedBelow(table, r, column) : 1;
@@ -1978,6 +1970,10 @@ internal sealed class PageLayout
                 heights[r] += ruled[r] + (r == heights.Length - 1 ? ruled[r + 1] : 0);
             }
         }
+
+        // El espacio entre dos celdas lo ponen a medias; el del borde de la tabla mide lo mismo y es todo de la celda, como en Word.
+        Thickness Around(double gap, int r, int column, int span) =>
+            new(column == 0 ? 2 * gap : gap, r == 0 ? 2 * gap : gap, column + span >= columns.Length ? 2 * gap : gap, r == table.Rows.Length - 1 ? 2 * gap : gap);
 
         // Bordes de una celda: los suyos, los de la tabla, los de la parte del estilo en la que está y los de todo el estilo.
         BorderSet Sides(LaidOutCell cell, int r)
@@ -2050,7 +2046,7 @@ internal sealed class PageLayout
                 // El fondo va primero; el de una celda combinada cubre todas sus filas (las que la continúan no pintan).
                 if (cell.Cell.Merge != VerticalMerge.Continue && Units.Brush(cell.Cell.Shading ?? cell.Part?.Shading) is { } fill)
                 {
-                    primitives.Add(new FillPrimitive(new Rect(cx, 0, w, box).Deflate(spacing ?? 0), fill));
+                    primitives.Add(new FillPrimitive(new Rect(cx, 0, w, box).Deflate(spacing is { } inset ? Around(inset, r, cell.Column, cell.Span) : default), fill));
                 }
 
                 var cellIndex = cells.IndexOf(cell);
@@ -2064,7 +2060,7 @@ internal sealed class PageLayout
                 var sides = Sides(cell, r);
                 if (spacing is { } gap)
                 {
-                    AddBox(primitives, new Rect(cx, r == 0 ? ruled[0] : 0, w, box - (r == 0 ? ruled[0] : 0)).Deflate(gap), sides);
+                    AddBox(primitives, new Rect(cx, r == 0 ? ruled[0] : 0, w, box - (r == 0 ? ruled[0] : 0)).Deflate(Around(gap, r, cell.Column, cell.Span)), sides);
                     AddBox(primitives, new Rect(cx, 0, w, height), new BorderSet(
                         r == 0 ? frame.Top : null, r == heights.Length - 1 ? frame.Bottom : null, cell.Column == 0 ? frame.Left : null, cell.Column + cell.Span >= columns.Length ? frame.Right : null));
                 }
@@ -2233,18 +2229,19 @@ internal sealed class PageLayout
     /// <summary>Los trozos de los bloques de una celda, cada uno con la ruta de su bloque.</summary>
     private List<(Chunk Chunk, int[] Path)> Lines(ImmutableArray<Block> blocks, double width, ReadOnlySpan<int> cell)
     {
-        var lines = new List<(Chunk, int[])>();
+        var lines = new List<(Chunk Chunk, int[])>();
+        var obstacles = new List<Obstacle>();
         for (var b = 0; b < blocks.Length; b++)
         {
             int[] prefix = [.. cell, b];
-            if (!_placed && b > 0 && b == blocks.Length - 1 && blocks[b - 1] is Table && blocks[b] is Paragraph { Inlines: var inlines } && inlines.All(i => i is Bookmark))
+            if (!_placed && b > 0 && b == blocks.Length - 1 && blocks[b - 1] is Table && blocks[b] is Paragraph { Inlines: var inlines } && inlines.All(i => i is Bookmark or TextRun { Text.Length: 0 }))
             {
                 // El párrafo vacío que Word pide detrás de una tabla que acaba la celda no ocupa sitio.
                 lines.AddRange(Spaced(blocks, b, LayoutBlock(blocks[b], width)).Where(c => !c.IsGap).Select(c => (c with { Height = 0, Hang = 0 }, prefix)));
                 continue;
             }
 
-            lines.AddRange(Spaced(blocks, b, LayoutBlock(blocks[b], width)).Select(c => (c, prefix)));
+            lines.AddRange(Spaced(blocks, b, _placed ? LayoutBlock(blocks[b], width) : LayoutInside(blocks, b, width, lines.Sum(l => l.Chunk.Height), obstacles)).Select(c => (c, prefix)));
         }
 
         return lines;
@@ -2254,9 +2251,10 @@ internal sealed class PageLayout
     private (ImmutableArray<Primitive> Items, double Height) Stack(List<(Chunk Chunk, int[] Path)> lines, double width)
     {
         var items = ImmutableArray.CreateBuilder<Primitive>();
-        var y = 0d;
+        var (y, start, block) = (0d, 0d, (int[]?)null);
         foreach (var (chunk, path) in lines)
         {
+            (start, block) = (path == block ? start : y, path);
             foreach (var item in chunk.Items)
             {
                 items.Add(item.Place(new Vector(0, y), path));
@@ -2265,7 +2263,7 @@ internal sealed class PageLayout
             var frame = new Rect(0, 0, width, y);
             foreach (var floating in chunk.Floating)
             {
-                items.Add(Anchor(floating, frame, frame, y).Place(default, path));
+                items.Add(Anchor(floating, frame, frame, start, y).Place(default, path));
             }
 
             y += chunk.Height;
@@ -2319,7 +2317,7 @@ internal sealed class PageLayout
     /// ocupa un carácter de relleno y se maqueta como un objeto del tamaño de la imagen apoyado en la línea base,
     /// igual que en Word: comparte línea con el texto y con otras imágenes y salta de línea si no cabe.
     /// </summary>
-    private sealed class TextBuilder(
+    private sealed partial class TextBuilder(
         ParagraphStyle style, ParagraphAlignment alignment, double width, double defaultTab, ImmutableDictionary<string, string> substitutes)
     {
         private static readonly IBrush Link = new ImmutableSolidColorBrush(Color.FromRgb(0x05, 0x63, 0xC1));
@@ -2343,6 +2341,9 @@ internal sealed class PageLayout
 
         /// <summary>Los marcadores del texto acumulado, por su posición.</summary>
         private readonly List<(int At, string Name)> _anchors = [];
+
+        /// <summary>El texto acaba en un salto de página.</summary>
+        public bool EndsInPageBreak => _text.Length > 0 && _pageBreaks.Count > 0 && _pageBreaks[^1] == _text.Length - 1;
 
         /// <summary>Caracteres del texto acumulado.</summary>
         public int Length => _text.Length;
@@ -2379,6 +2380,9 @@ internal sealed class PageLayout
         /// <summary>Las líneas miden lo que sus letras, aunque sean menores que las del estilo.</summary>
         public bool FitsText { get; init; }
 
+        /// <summary>Los espacios que preceden a un dibujo solo en su línea piden el alto de su letra, como hasta Word 2010.</summary>
+        public bool CountsSpaces { get; init; }
+
         private readonly double _size = Units.FromPoints(style.FontSize);
         private readonly IBrush _foreground = Units.Brush(style.Color) ?? Brushes.Black;
         private readonly FontFamily _family = Family(style.FontFamily, substitutes);
@@ -2402,10 +2406,28 @@ internal sealed class PageLayout
         /// </summary>
         /// <see cref="Ascent"/> es la distancia de su borde superior a la línea base: una imagen se apoya en ella
         /// y una fórmula baja por debajo (el denominador de una fracción).
-        private sealed record InlineObject(int Position, int Length, Size Size, double Ascent, Func<Rect, Primitive> Draw);
+        private sealed record InlineObject(int Position, int Length, Size Size, double Ascent, Func<Rect, Primitive> Draw)
+        {
+            /// <summary>Si es un dibujo, lo que baja su línea y el alto de la letra en la que va, que es lo menos que mide la línea.</summary>
+            public (double Drop, double Letter)? Drawing { get; init; }
+        }
 
-        public void AppendImage(Image image, int inline, Lazy<Bitmap?> bitmap) =>
-            AppendObject(0, new Size(Units.Dip(image.Width), Units.Dip(image.Height)), box => new ImagePrimitive(bitmap, box, image, inline));
+        /// <summary>
+        /// Añade un dibujo, que se apoya en la línea base o donde diga la posición de su fragmento (<see cref="RunFormat.Raise"/>);
+        /// por mucho que baje, su borde de arriba no pasa de la línea base, como en Word.
+        /// </summary>
+        /// <param name="around">Estilo de su párrafo.</param>
+        public void AppendObject(int length, Size size, Func<Rect, Primitive> draw, RunFormat format, ParagraphStyle around)
+        {
+            var raise = Units.FromPoints(format.Raise ?? 0);
+            var family = format.Font is { } font ? Family(font, substitutes) : Family(around.FontFamily, substitutes);
+            var (above, below, _) = FontAscent.Of(Typeface(family, format.Bold, format.Italic).GlyphTypeface);
+            AppendObject(length, size, draw, Math.Max(size.Height + raise, 0));
+            _objects[^1] = _objects[^1] with { Drawing = (-raise, (above + below) * Units.FromPoints(Scaled(format.Size ?? around.FontSize, Scale))) };
+        }
+
+        public void AppendImage(Image image, int inline, Lazy<Bitmap?> bitmap, RunFormat format, ParagraphStyle around) =>
+            AppendObject(0, new Size(Units.Dip(image.Width), Units.Dip(image.Height)), box => new ImagePrimitive(bitmap, box, image, inline), format, around);
 
         /// <summary>
         /// Ecuación al tamaño de letra del párrafo. Una de bloque ocupa sola su línea, centrada y con un poco de
@@ -2493,14 +2515,19 @@ internal sealed class PageLayout
         /// empieza tras él en la tabulación siguiente (o tras un espacio), como en Word. No forma parte del texto:
         /// el cursor no puede ponerse en él.
         /// </summary>
+        /// <param name="text">El número o la viñeta.</param>
+        /// <param name="level">Su nivel de la lista.</param>
+        /// <param name="look">Aspecto del número; lo que no diga es del estilo.</param>
         /// <param name="points">Tamaño del texto al que acompaña; <c>null</c> = el del estilo.</param>
         /// <param name="tight">Si el número no cabe en la sangría, el texto va justo detrás y no en la tabulación siguiente.</param>
-        public void SetLabel(string text, ListLevel level, double? points = null, bool tight = false)
+        public void SetLabel(string text, ListLevel level, RunFormat look, double? points = null, bool tight = false)
         {
-            var family = level.Font is { } font ? Family(font, substitutes) : _family;
-            var typeface = Typeface(family, style.Bold || level.Bold, style.Italic);
-            var size = (points is { } own ? Units.FromPoints(own) : _size) * level.Scale;
-            _label = (new TextLayout(text, typeface, size, _foreground), level.Suffix, level.Alignment);
+            var family = (level.Font ?? look.Font) is { } font ? Family(font, substitutes) : _family;
+            var typeface = Typeface(family, (style.Bold || level.Bold || look.Bold) && !look.Off.HasFlag(RunToggles.Bold), (style.Italic || look.Italic) && !look.Off.HasFlag(RunToggles.Italic));
+            var size = ((points ?? look.Size) is { } own ? Units.FromPoints(own) : _size) * level.Scale;
+            var shown = look.Hidden ? string.Empty : look.AllCaps ? text.ToUpper(CultureInfo.CurrentCulture) : text;
+            _label = (new TextLayout(shown, typeface, size, Units.Brush(look.Color) ?? _foreground, textDecorations: look.Underline ? TextDecorations.Underline : null), level.Suffix, level.Alignment);
+            _labelSpace = level.Suffix == ListSuffix.Space ? new TextLayout(" ", typeface, size, _foreground).WidthIncludingTrailingWhitespace : 0;
             _tight = tight;
         }
 
@@ -2514,21 +2541,22 @@ internal sealed class PageLayout
 
         private bool _tight;
 
+        private double _labelSpace;
+
         /// <summary>Lo que el número o la viñeta empuja el comienzo de la primera línea.</summary>
-        private double LabelAdvance()
+        private double LabelAdvance(double start)
         {
             if (_label is not { } label)
             {
                 return 0;
             }
 
-            var start = _left + _first;
             var end = LabelLeft(start) + label.Layout.WidthIncludingTrailingWhitespace;
             return label.Suffix switch
             {
                 ListSuffix.Tab when _tight => Math.Max(_left, end) - start,
                 ListSuffix.Tab => NextStop(end).Position - start,
-                ListSuffix.Space => end - start + (_size * 0.25),
+                ListSuffix.Space => end - start + _labelSpace,
                 _ => end - start,
             };
         }
@@ -2745,12 +2773,16 @@ internal sealed class PageLayout
         {
             var text = _text.ToString();
             ImmutableArray<(int Position, int Length)> objects = [.. _objects.Select(o => (o.Position, o.Length)).Concat(_breaks.Select(b => (b, 0))).OrderBy(o => o.Item1)];
-            if (Band is null && Hyphenation is null && _first == 0 && _label is null && !Shrinks && !(KeepsSlashes && (text.Contains('/', StringComparison.Ordinal) || text.Contains(" .", StringComparison.Ordinal))))
+            if (Band is null && Hyphenation is null && _first == 0 && _label is null && !Shrinks && !(KeepsSlashes && (text.Contains('/', StringComparison.Ordinal) || text.Contains(" .", StringComparison.Ordinal) || HasDashedNumber(text))))
             {
                 foreach (var line in Layout(text, 0, _body, _left).TextLines)
                 {
                     AddLine(chunks, line, 0, _left, objects, box: _body);
                 }
+            }
+            else if (Band is not null)
+            {
+                FlushAround(chunks, text, objects, Band);
             }
             else
             {
@@ -2771,24 +2803,10 @@ internal sealed class PageLayout
             var estimate = double.IsNaN(LineHeight()) ? Spread(_size * 1.2, _size * 1.2).Height : LineHeight();
             for (var guard = 0; guard < 100_000; guard++)
             {
-                var advance = first ? LabelAdvance() : 0;
+                var advance = first ? LabelAdvance(_left + _first) : 0;
                 var (left, boxWidth) = first ? (_left + _first + advance, Math.Max(_body - _first - advance, 1)) : (_left, _body);
-                if (Band is not null)
-                {
-                    var band = Band(estimate);
-                    if (band.Down > 0)
-                    {
-                        chunks.Add(new Chunk(band.Down, [], [])); // Baja la línea por debajo del objeto.
-                        continue;
-                    }
-
-                    var right = Math.Min(left + boxWidth, band.Left + band.Width);
-                    left = Math.Max(left, band.Left);
-                    boxWidth = Math.Max(right - left, 1);
-                }
-
                 var lines = Layout(text, offset, boxWidth, left).TextLines;
-                if (Band is null && Hyphenation is null && !first)
+                if (Hyphenation is null && !first)
                 {
                     // Sin nada flotante, las líneas tras la primera comparten caja: se añaden de una vez.
                     var from = offset;
@@ -2797,8 +2815,9 @@ internal sealed class PageLayout
                         if (Refit(text, offset, rest, boxWidth, left) is { } tight)
                         {
                             offset += rest.FirstTextSourceIndex;
-                            AddLine(chunks, tight, offset, left, objects, box: boxWidth);
-                            offset += tight.Length;
+                            var end = Tail(text, offset + tight.Length);
+                            AddLine(chunks, tight, offset, left, objects, length: end - offset, box: boxWidth);
+                            offset = end;
                             break;
                         }
 
@@ -2814,7 +2833,7 @@ internal sealed class PageLayout
                 }
 
                 var line = Refit(text, offset, lines[0], boxWidth, left) ?? lines[0];
-                var length = line.Length;
+                var length = Tail(text, offset + line.Length) - offset;
                 Primitive? hyphen = null;
                 if (lines.Count > 1 && line == lines[0] && Hyphenation is { } hyphenation
                     && (hyphenation.ConsecutiveLimit == 0 || hyphenated < hyphenation.ConsecutiveLimit)
@@ -2848,6 +2867,7 @@ internal sealed class PageLayout
             List<Chunk> chunks, TextLine line, int offset, double left, ImmutableArray<(int Position, int Length)> objects, double? label = null, int? length = null, Primitive? extra = null, double? box = null)
         {
             left += alignment == ParagraphAlignment.Right && box is { } room ? Math.Max(room - line.Width, 0) - line.Start : 0;
+            left -= alignment switch { ParagraphAlignment.Right => FixedTail(line), ParagraphAlignment.Center => FixedTail(line) / 2, _ => 0 };
 
             // La línea ya lleva su desplazamiento por alineación (Start): se dibuja desde el borde de la caja.
             var start = offset + line.FirstTextSourceIndex;
@@ -2897,7 +2917,7 @@ internal sealed class PageLayout
             var (natural, lead, letters) = Natural(line);
             var (height, top) = Spread(natural, letters);
             top += lead;
-            chunks.Add(new Chunk(height, top != 0 ? [.. items.Select(i => i.Offset(new Vector(0, top)))] : items.ToImmutable(), [], BreakAfter: breakAfter) { ColumnBreakAfter = columnAfter, Hang = top == lead ? Math.Max(height - natural, 0) : 0 });
+            chunks.Add(new Chunk(height, top != 0 ? [.. items.Select(i => i.Offset(new Vector(0, top)))] : items.ToImmutable(), FloatingIn(line, offset, left, start, end), BreakAfter: breakAfter) { ColumnBreakAfter = columnAfter, Hang = top == lead ? Math.Max(height - natural, 0) : 0 });
         }
 
         /// <summary>Lo más que se encoge un espacio, medido en Word: casi una cuarta parte.</summary>
@@ -2909,7 +2929,7 @@ internal sealed class PageLayout
             var start = offset + line.FirstTextSourceIndex;
             var next = start + line.Length;
             TextLine? longest = null;
-            while (KeepsSlashes && Longer(text, start, next, width, left) is { } longer)
+            while (KeepsSlashes && (Longer(text, start, next, width, left) ?? Dashed(text, start, next, width, left)) is { } longer)
             {
                 longest = longer;
                 next = start + longer.Length;
@@ -3257,7 +3277,7 @@ internal sealed class PageLayout
                 {
                     if (item.Position == at)
                     {
-                        return new ObjectRun(item.Size, item.Ascent, defaults);
+                        return new ObjectRun(item.Size, item.Ascent, defaults) { Drawing = item.Drawing };
                     }
 
                     if (item.Position > at)
@@ -3306,6 +3326,8 @@ internal sealed class PageLayout
         {
             /// <summary>Es una tabulación: no cuenta para el alto de una línea con texto, como en Word.</summary>
             public bool IsTab { get; init; }
+
+            public (double Drop, double Letter)? Drawing { get; init; }
 
             public override Size Size => size;
 
@@ -3365,12 +3387,21 @@ internal sealed class PageLayout
             }
 
             var (ascent, descent, tallest) = (0.0, 0.0, 0.0);
-            var (over, under, picture) = (0.0, 0.0, false);
-            var written = line.TextRuns.Any(r => r is ShapedTextRun);
+            var (over, under, picture, letter) = (0.0, 0.0, false, 0.0);
+            var (bare, before, spaces) = (((double Above, double Below)?)null, 0.0, 0.0);
+            var written = line.TextRuns.Any(r => r is ShapedTextRun shaped && (FitsText || !IsBlank(shaped)));
             foreach (var run in line.TextRuns)
             {
                 switch (run)
                 {
+                    case ShapedTextRun blank when !FitsText && IsBlank(blank):
+                        // En Word los espacios no piden sitio, midan lo que midan; un salto, solo si no hay nada más en su línea.
+                        var (high, low, _) = FontAscent.Of(blank.ShapedBuffer.GlyphTypeface);
+                        var em = blank.Properties is ScaledRunProperties { FullSize: var whole } ? whole : blank.ShapedBuffer.FontRenderingEmSize;
+                        var breaks = blank.Text.Span.ContainsAnyExcept(' ');
+                        (bare, before) = (breaks ? (high * em, low * em) : bare, Math.Max(before, (high + low) * em));
+                        spaces = breaks ? Math.Max(spaces, before) : spaces;
+                        break;
                     case ShapedTextRun { Properties.BaselineAlignment: var place } shaped when place == BaselineAlignment.Baseline || !FitsText:
                         var (above, below, share) = FontAscent.Of(shaped.ShapedBuffer.GlyphTypeface);
                         // Un subíndice o un superíndice pide el sitio de su letra entera, sin reducir, como en Word.
@@ -3381,10 +3412,11 @@ internal sealed class PageLayout
                         (over, under) = (Math.Max(over, above * size), Math.Max(under, below * size));
                         tallest = Math.Max(tallest, size);
                         break;
-                    case ObjectRun { Size.Height: > 0 } item when !item.IsTab || !written:
+                    case ObjectRun { Size.Height: > 0 } item when !item.IsTab || (FitsText && !written):
                         ascent = Math.Max(ascent, item.Baseline);
-                        descent = Math.Max(descent, item.Size.Height - item.Baseline);
-                        picture |= !item.IsTab && item.Baseline >= item.Size.Height;
+                        descent = Math.Max(descent, item.Drawing is { Drop: var drop } ? drop : item.Size.Height - item.Baseline);
+                        picture |= item.Drawing is not null;
+                        (letter, spaces) = (Math.Max(letter, item.Drawing?.Letter ?? 0), item.Drawing is null ? spaces : before);
                         break;
                 }
             }
@@ -3394,11 +3426,16 @@ internal sealed class PageLayout
                 if (!written)
                 {
                     // Una imagen sola se apoya en el fondo de su línea, que mide al menos lo que una de texto.
-                    (over, under) = Mark;
-                    ascent = Math.Max(ascent, over + under - descent);
+                    (over, under) = (letter = Math.Max(letter, CountsSpaces ? spaces : 0), 0);
+                    ascent = Math.Max(ascent, letter - descent);
                 }
 
                 return (ascent + descent, ascent - line.Baseline, over + under);
+            }
+
+            if (!FitsText && ascent == 0 && descent == 0)
+            {
+                (ascent, descent) = bare ?? Mark; // Una línea que solo tiene espacios o tabulaciones mide como una vacía.
             }
 
             var natural = ascent == 0 ? line.Height : FitsText && tallest > 0 ? tallest * SlideLine : ascent + descent;
@@ -3408,8 +3445,8 @@ internal sealed class PageLayout
         /// <summary>Lo que sube y baja de la línea base la letra de la marca del párrafo.</summary>
         private (double Above, double Below) Mark => FontAscent.Of(Typeface(_family, style.Bold, style.Italic).GlyphTypeface) is var (above, below, _) ? (above * _size, below * _size) : default;
 
-        /// <summary>Lo que baja de la línea base la letra de la marca del párrafo.</summary>
-        public double Below => Mark.Below;
+        /// <summary>Un fragmento con solo espacios normales y saltos.</summary>
+        private static bool IsBlank(ShapedTextRun run) => !run.Text.Span.ContainsAnyExcept(" \n\v\f");
 
         /// <summary>Alto de una línea sencilla de PowerPoint respecto al tamaño de su letra.</summary>
         private const double SlideLine = 1.2;

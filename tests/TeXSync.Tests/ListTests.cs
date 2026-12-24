@@ -22,7 +22,7 @@ public sealed class ListTests
         Assert.Equal("▪", lists[1].Levels[2].Text);
         Assert.Equal((NumberFormat.LowerLetter, "%2)"), (lists[2].Levels[1].Format, lists[2].Levels[1].Text));
         Assert.Equal(1, lists[2].Sequence);
-        Assert.NotEqual(lists[2].Sequence, lists[3].Sequence);
+        Assert.Equal((lists[2].Sequence, false, true), (lists[3].Sequence, lists[2].Levels[0].Restarts, lists[3].Levels[0].Restarts)); // La misma cuenta, que empieza otra vez.
         Assert.Equal(new ListItem(1, 1), Assert.IsType<Paragraph>(document.Blocks[2]).List);
     }
 
