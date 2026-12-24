@@ -22,6 +22,23 @@ internal sealed partial class DocumentBuilder
         .SelectMany(r => r.Block is TablePiece table ? table.Rows.SelectMany(c => c).SelectMany(c => c) : [r])
         .SelectMany(r => r.Words.SkipLast(r.Words.Count > 0 && r.Words[^1].Text is [.., '-'] ? 1 : 0)).Select(w => Bare(w.Text))];
 
+    /// <summary>
+    /// Si el documento parte palabras al final de los renglones, como los de LaTeX. En uno que no lo hace, como casi todos los de
+    /// Word, el guion del final es de la palabra: el de «T-cell» o «high-quality». Se sabe porque lo que separa son dos palabras.
+    /// </summary>
+    private bool DividesWords => _dividesWords ??= Seams().Select(s => !AreWords(s.Before, s.After)).DefaultIfEmpty(true).Average(d => d ? 1 : 0) >= 0.5;
+
+    private bool? _dividesWords;
+
+    /// <summary>Si lo que hay a los dos lados de un guion son palabras enteras del documento. Una letra suelta no la deja ningún programa al partir.</summary>
+    private bool AreWords(string before, string after) => (before.Length == 2 || Vocabulary.Contains(Bare(before[..^1]))) && Vocabulary.Contains(Bare(after));
+
+    /// <summary>Lo que hay a los dos lados de cada final de renglón con guion entre dos letras.</summary>
+    private IEnumerable<(string Before, string After)> Seams() => _pages.SelectMany(p => p.Rows.Zip(p.Rows.Skip(1)))
+        .Where(r => r.First.Words.Count > 0 && r.Second.Words.Count > 0)
+        .Select(r => (Before: r.First.Words[^1].Text, After: r.Second.Words[0].Text))
+        .Where(s => s.Before is [.., var letter, '-'] && char.IsLetter(letter) && s.After.Length > 0 && char.IsLower(s.After[0]));
+
     private static string Bare(string word) => word.Trim('.', ',', ';', ':', '(', ')', '«', '»', '"', '“', '”', '¿', '?', '¡', '!', '[', ']').ToLowerInvariant();
 
     /// <summary>Añade un renglón a los anteriores.</summary>
@@ -102,7 +119,8 @@ internal sealed partial class DocumentBuilder
 
         // Un guion propio, como el de «T-01» o «físico-químico», se queda. Se sabe por cómo está escrito en otro renglón.
         var (joined, compound) = (Bare(before[..^1] + after), Bare(before + after));
-        var isDivided = char.IsLetter(before[^2]) && char.IsLower(after[0]) && (Vocabulary.Contains(joined) || !Vocabulary.Contains(compound));
+        var isDivided = char.IsLetter(before[^2]) && char.IsLower(after[0])
+            && (Vocabulary.Contains(joined) || (!Vocabulary.Contains(compound) && (DividesWords || !AreWords(before, after))));
         return (string.Empty, isDivided);
     }
 

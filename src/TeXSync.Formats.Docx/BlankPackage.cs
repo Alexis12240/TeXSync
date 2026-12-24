@@ -105,7 +105,7 @@ internal static class BlankPackage
             }
 
             return
-            $"<w:style w:type=\"paragraph\" w:styleId=\"{id}\"><w:name w:val=\"{name}\"/>" +
+            $"<w:style w:type=\"paragraph\" w:styleId=\"{Escape.Attribute(id)}\"><w:name w:val=\"{name}\"/>" +
             (basedOn.Length > 0 ? $"<w:basedOn w:val=\"{basedOn}\"/>" : string.Empty) +
             "<w:next w:val=\"Normal\"/>" +
             $"<w:uiPriority w:val=\"{priority}\"/>" + (primary ? "<w:qFormat/>" : "<w:unhideWhenUsed/>") +
@@ -181,8 +181,16 @@ internal static class BlankPackage
             styles.Append(CultureInfo.InvariantCulture, $"<w:{side} w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>");
         }
 
+        // Los estilos propios del documento de origen, como el título de diapositiva, que además empieza página. Los que numeran
+        // no: su lista la llevan los párrafos.
+        var known = styles.ToString();
+        var own = (look?.Paragraphs ?? []).Where(s => s.Value is { Name: not null, List: null } && !known.Contains($"w:styleId=\"{Escape.Attribute(s.Key)}\"", StringComparison.Ordinal))
+            .OrderBy(s => s.Key, StringComparer.Ordinal)
+            .Select(s => Paragraph(s.Key, Escape.Attribute(s.Value.Name!), string.Empty, string.Empty, s.Value.Priority, s.Value.Quick, basedOn: string.Empty)).ToList();
+
         return styles
             .Append("</w:tblBorders></w:tblPr></w:style>")
+            .AppendJoin(string.Empty, own)
             .Append("<w:style w:type=\"numbering\" w:default=\"1\" w:styleId=\"NoList\"><w:name w:val=\"No List\"/><w:uiPriority w:val=\"99\"/>")
             .Append("<w:semiHidden/><w:unhideWhenUsed/></w:style>")
             .Append("</w:styles>")
