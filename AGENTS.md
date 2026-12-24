@@ -23,7 +23,10 @@ TeXSync es un editor nativo, libre y autoalojado: LaTeX, Word (`.docx`), PowerPo
 | `TeXSync.Spelling` | nada (solo la BCL) | Ortografía: lector propio de diccionarios Hunspell (los de LibreOffice, incluidos en el ensamblado) y sugerencias. No conoce el modelo: la vista le pasa texto. |
 | `TeXSync.Pdfium` | PDFium | Única entrada a PDFium: abrir un PDF, dibujar una página, leer sus letras y trazos, sacar un trozo y cambiarlo tal cual (`PdfEditor`, [ADR-0037](docs/adr/ADR-0037-pdf-tal-cual.md)). Un solo cerrojo, porque PDFium no admite varios hilos. No conoce el modelo. [ADR-0034](docs/adr/ADR-0034-abrir-pdf.md) |
 | `TeXSync.Rendering` | `Model`, `Pdfium`, Avalonia, RaTeX | Paginar y dibujar el documento (páginas, estilos, tablas, imágenes, ecuaciones) y exportarlo a PDF con el lienzo PDF de Skia ([ADR-0030](docs/adr/ADR-0030-exportar-a-pdf-e-imprimir.md)). RaTeX solo dibuja fórmulas ([ADR-0024](docs/adr/ADR-0024-ecuaciones-latex-y-ratex.md)) y PDFium, figuras en PDF ([ADR-0028](docs/adr/ADR-0028-figuras-en-pdf-con-pdfium.md)) y los PDF abiertos tal cual (`PdfView`, [ADR-0037](docs/adr/ADR-0037-pdf-tal-cual.md)). Las EPS las dibuja un intérprete propio de PostScript ([ADR-0032](docs/adr/ADR-0032-eps-con-interprete-propio.md)). |
-| `TeXSync.App` | `Model`, `Formats.*`, `Rendering`, `Spelling` | Interfaz Avalonia. |
+| `TeXSync.Distribution` | nada (solo la BCL) | Versiones, canales firmados, descargas comprobadas y la carpeta instalada, con su integración en Windows. La usan la app, el instalador y `tools/TeXSync.Release`. [ADR-0038](docs/adr/ADR-0038-instalador-y-canales.md) |
+| `TeXSync.Tex` | `Distribution` | El LaTeX del equipo: encontrarlo o descargar uno pequeño, agregarle los paquetes que falten, compilar y contar sus errores. No conoce el modelo: recibe código. [ADR-0039](docs/adr/ADR-0039-latex-pequeno.md) |
+| `TeXSync.App` | `Model`, `Formats.*`, `Rendering`, `Spelling`, `Distribution`, `Tex` | Interfaz Avalonia. |
+| `TeXSync.Setup` | `Distribution`, `Tex`, Avalonia | El instalador, un solo `.exe` con la app dentro. Compila los mismos archivos de la animación de la app; no los copia. |
 | `tools/*`, `tests/*` | cualquiera | Desarrollo y verificación. |
 
 Reglas:
@@ -61,5 +64,7 @@ dotnet run --project tools/TeXSync.Render -c Release -- edit corpus/
 ```
 
 La última es la pasada de robustez: abre, edita como en la app, guarda y reabre cada documento sin excepciones.
+
+Si cambias el instalador, las actualizaciones o `TeXSync.Tex`, `.github/workflows/instalador.yml` los prueba en un Windows limpio.
 
 La compilación trata los avisos como errores. Las decisiones que cambian fronteras, formatos de almacenamiento o el stack se registran en `docs/adr/`.

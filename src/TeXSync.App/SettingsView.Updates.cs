@@ -53,7 +53,7 @@ internal sealed partial class SettingsView
             {
                 Classes = { "themeTile" },
                 Padding = new Thickness(14, 12),
-                Child = new StackPanel { Spacing = 3, Children = { new TextBlock { Text = name, FontSize = 14.5, FontWeight = FontWeight.SemiBold }, new TextBlock { Classes = { "detail" }, Text = detail, TextWrapping = TextWrapping.Wrap } } },
+                Child = new StackPanel { Spacing = 3, Children = { new TextBlock { Text = name, FontSize = 14.5, FontWeight = FontWeight.SemiBold }, new TextBlock { Classes = { "detail" }, Text = detail, FontWeight = FontWeight.Normal, TextWrapping = TextWrapping.Wrap } } },
             },
         };
         AutomationProperties.SetName(button, $"Canal: {name}. {detail}");

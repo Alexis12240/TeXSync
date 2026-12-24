@@ -7,7 +7,7 @@ namespace TeXSync.Tex;
 /// <summary>Algo que dijo LaTeX al compilar, contado para quien escribe.</summary>
 /// <param name="IsError">Si no, compila igual.</param>
 /// <param name="Line">La línea del código, desde 1.</param>
-/// <param name="Near">El trozo de esa línea que lo causa; vacío si no se sabe.</param>
+/// <param name="Near">La orden de esa línea que lo causa o el archivo que falta, que se pidió ahí o antes; vacío si no se sabe.</param>
 /// <param name="File">El archivo donde está, si no es el principal.</param>
 public sealed record TexIssue(bool IsError, int Line, string Near, string Title, string Reason, string? File = null);
 
@@ -73,12 +73,18 @@ public static partial class TexLog
             if (Error().Match(lines[i]) is { Success: true } error)
             {
                 var message = error.Groups["message"].Value;
-                if (message.StartsWith(" ==>", StringComparison.Ordinal) || message.StartsWith("Emergency stop", StringComparison.Ordinal))
+                if (message.TrimStart().StartsWith("==>", StringComparison.Ordinal) || message.StartsWith("Emergency stop", StringComparison.Ordinal))
                 {
                     continue; // Es la consecuencia de otro, que ya salió.
                 }
 
                 var (line, near) = Context(lines, i + 1);
+                if (!error.Groups["file"].Success)
+                {
+                    issues.Add(Tell(message, near) with { Line = Math.Max(line, 1) });
+                    continue;
+                }
+
                 var file = error.Groups["file"].Value;
                 var isMain = Path.GetFileNameWithoutExtension(file).Equals(name, StringComparison.OrdinalIgnoreCase);
                 var number = isMain || line == 0 ? int.Parse(error.Groups["line"].Value, CultureInfo.InvariantCulture) : line;
@@ -102,7 +108,8 @@ public static partial class TexLog
             {
                 object[] parts = [.. match.Groups.Values.Skip(1).Select(g => g.Value), string.Empty, string.Empty, string.Empty];
                 var isCommand = title.Contains("{near}", StringComparison.Ordinal);
-                return new(true, 0, isCommand ? near : string.Empty, Fill(title), Fill(reason));
+                var file = message.StartsWith("LaTeX Error: File", StringComparison.Ordinal) ? Path.GetFileNameWithoutExtension(match.Groups[1].Value) : string.Empty;
+                return new(true, 0, isCommand ? near : file, Fill(title), Fill(reason));
 
                 string Fill(string text) => string.Format(CultureInfo.InvariantCulture, text.Replace("{near}", near.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal), StringComparison.Ordinal), parts);
             }
@@ -129,7 +136,8 @@ public static partial class TexLog
 
     private static Regex Regex(string pattern) => new(pattern, RegexOptions.CultureInvariant);
 
-    [GeneratedRegex(@"^(?<file>(?:[A-Za-z]:)?[^:\n]+\.\w+):(?<line>\d+): (?<message>.+)$")]
+    /// <summary>Con el archivo y la línea delante o, si a LaTeX le falta un archivo, solo con <c>!</c>.</summary>
+    [GeneratedRegex(@"^(?:(?<file>(?:[A-Za-z]:)?[^:\n]+\.\w+):(?<line>\d+):|!) (?<message>.+)$")]
     private static partial Regex Error();
 
     [GeneratedRegex(@"^l\.(?<line>\d+) ?(?<text>.*)$")]

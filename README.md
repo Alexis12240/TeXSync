@@ -8,7 +8,7 @@ Editor de documentos nativo, libre y autoalojado. Escribes en LaTeX y trabajas e
 
 1. **Base y compatibilidad (en curso).** Modelo documental único, Word sin pérdidas y banco de fidelidad medible.
 2. **Vistas bidireccionales.** LaTeX ↔ modelo ↔ Word/PowerPoint, vista y edición PDF, interfaz completa con íconos Material Symbols y editor de código con OpenMono.
-3. **Instalador y versiones.** Ejecutable nativo (Native AOT) con instalador gratuito que trae el motor LaTeX, e historial por documento.
+3. **Instalador y versiones.** Ejecutable nativo (Native AOT) con instalador gratuito, que ofrece un LaTeX pequeño, actualizaciones por GitHub e historial por documento. [Cómo se publica](docs/publicar.md)
 4. **Colaboración en tiempo real**, sin servidor de pago.
 
 ## Estructura
@@ -20,6 +20,9 @@ TeXSync.slnx
 │   ├── TeXSync.Formats.Docx/   # Word ↔ modelo, conservando byte a byte lo que no se edita
 │   ├── TeXSync.Formats.Pptx/   # PowerPoint ↔ modelo, con la misma regla
 │   ├── TeXSync.Formats.Pdf/    # PDF → modelo: se abre y se guarda en otro formato
+│   ├── TeXSync.Tex/            # El LaTeX del equipo: compilar, paquetes y errores
+│   ├── TeXSync.Distribution/   # Versiones, canales firmados e instalación
+│   ├── TeXSync.Setup/          # El instalador
 │   └── TeXSync.App/            # Aplicación Avalonia
 ├── tools/TeXSync.Fidelity/     # Banco de fidelidad y generador de corpus
 ├── tests/TeXSync.Tests/        # Pruebas de ida y vuelta y de arquitectura

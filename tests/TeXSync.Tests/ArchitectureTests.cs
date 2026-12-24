@@ -107,6 +107,14 @@ public sealed class ArchitectureTests
             $"TeXSync.Rendering no puede depender de {name}: dibuja solo a partir del modelo."));
     }
 
+    [Fact]
+    public void Distribution_and_Tex_know_nothing_of_documents()
+    {
+        // El instalador los lleva dentro: solo lo que hace falta para poner TeXSync y LaTeX en un equipo.
+        Assert.Empty(References(typeof(TeXSync.Distribution.Installation).Assembly));
+        Assert.All(References(typeof(TeXSync.Tex.TexEngine).Assembly), name => Assert.Equal("TeXSync.Distribution", name));
+    }
+
     private static bool IsOpenXml(string name) =>
         name == "DocumentFormat.OpenXml" || name.StartsWith("DocumentFormat.OpenXml.", StringComparison.Ordinal);
 

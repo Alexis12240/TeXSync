@@ -29,7 +29,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- La curva y la animación de arranque son las de la app, no una copia. -->
-    <Compile Include="..\TeXSync.App\AppTheme.cs;..\TeXSync.App\Dome.cs;..\TeXSync.App\Intro.cs;..\TeXSync.App\Motion.cs;..\TeXSync.App\Wordmark.cs" LinkBase="App" />
+    <Compile Include="..\TeXSync.App\AppTheme.cs;..\TeXSync.App\Dome.cs;..\TeXSync.App\Intro.cs;..\TeXSync.App\LiveVisual.cs;..\TeXSync.App\Motion.cs;..\TeXSync.App\Wordmark.cs" LinkBase="App" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />

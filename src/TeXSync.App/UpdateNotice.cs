@@ -54,7 +54,8 @@ internal sealed class UpdateNotice : Border
         }
 
         var ready = Updater.State == UpdateState.Ready;
-        _title.Text = ready ? $"TeXSync {offer.Version} está listo para poner" : $"Hay una versión nueva: {offer.Version}";
+        var version = offer.Version.ToString().Replace('-', '\u2011'); // Que no se parta.
+        _title.Text = ready ? $"TeXSync {version} está listo para poner" : $"Hay una versión nueva: {version}";
         _detail.Text = offer.Notes.FirstOrDefault() ?? "Mejoras y arreglos";
         _action.Content = ready ? "Reiniciar y actualizar" : "Descargar";
         if (!shown)

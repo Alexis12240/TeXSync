@@ -81,6 +81,44 @@ public sealed class TexTests
         Assert.Equal([LatexSeverity.Error, LatexSeverity.Suggestion], problems.Select(p => p.Severity));
     }
 
+    [Fact]
+    public void A_missing_file_is_marked_where_it_was_asked_for()
+    {
+        const string code = "\\documentclass{article}\n\\usepackage{raro}\n\\begin{document}";
+        var issue = Assert.Single(TexLog.Read("! LaTeX Error: File `raro.sty' not found.\n\nType X to quit\n\nEnter file name: \n./a.tex:3: Emergency stop.\n<read *> \n\nl.3 \\begin\n          {document}^^M\n./a.tex:3:  ==> Fatal error occurred", "a"));
+        var problem = Assert.Single(MainWindow.FromTex(code, [issue], []));
+
+        Assert.Equal((2, "raro", "No se encuentra «raro.sty»"), (problem.Line, code.Substring(problem.Start, problem.Length), problem.Title));
+    }
+
+    /// <summary>Con la red real y unos 75 MB: solo cuando se pide (.github/workflows/instalador.yml).</summary>
+    [Fact]
+    public async Task The_small_LaTeX_installs_and_adds_the_packages_a_document_needs()
+    {
+        if (Environment.GetEnvironmentVariable("TEXSYNC_PROBAR_LATEX") is null)
+        {
+            Assert.Skip("Solo con TEXSYNC_PROBAR_LATEX.");
+        }
+
+        var (token, output) = (TestContext.Current.CancellationToken, TestContext.Current.TestOutputHelper!);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await TexEngine.InstallAsync(null, token);
+        output.WriteLine($"Descargado y listo en {clock.Elapsed.TotalSeconds:0} s");
+        Assert.Equal(TexSource.Own, TexEngine.Source);
+
+        using var compiler = TexCompiler.Create();
+        const string code = "\\documentclass{article}\n\\usepackage[spanish]{babel}\n\\usepackage{pgfplots}\n\\usepackage[most]{tcolorbox}\n\\begin{document}\n\\begin{tcolorbox}Hola\\end{tcolorbox}\n\\begin{tikzpicture}\\begin{axis}\\addplot3[surf]{x*y};\\end{axis}\\end{tikzpicture}\n\\end{document}";
+        for (var time = 1; time <= 2; time++)
+        {
+            clock.Restart();
+            var result = await compiler.CompileAsync(new(code, [], null), token);
+            output.WriteLine($"Compilado en {clock.Elapsed.TotalSeconds:0.0} s. Agregó: {string.Join(", ", result.Added)}");
+            Assert.DoesNotContain(result.Issues, i => i.IsError);
+            Assert.NotNull(result.Pdf);
+            Assert.Equal(time == 1, result.Added.Length > 0);
+        }
+    }
+
     private static async Task<TexResult> CheckAsync(string code)
     {
         Skip();

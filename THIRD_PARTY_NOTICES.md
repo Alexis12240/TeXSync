@@ -43,3 +43,7 @@ En `src/TeXSync.App/Assets/Fonts`, sin modificar y con su licencia al lado.
 | [Material Symbols](https://fonts.google.com/icons) | Iconos de toda la interfaz | Apache-2.0 |
 | [OpenMono](https://github.com/anomalyco/openmono) | Letra del código LaTeX | SIL Open Font License 1.1 |
 | [STIX Two Text](https://github.com/stipub/stixfonts) | Títulos de la interfaz | SIL Open Font License 1.1 |
+
+## Lo que se descarga aparte
+
+TeXSync no incluye ni reparte LaTeX. Si se pide, descarga de su sitio oficial [TinyTeX](https://github.com/rstudio/tinytex-releases) (GPL-2.0; cada paquete de TeX Live, con su propia licencia) y lo usa como un programa aparte.

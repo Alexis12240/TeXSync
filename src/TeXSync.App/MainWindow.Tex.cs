@@ -58,6 +58,12 @@ public sealed partial class MainWindow
         foreach (var issue in issues)
         {
             var line = issue.File is null ? Math.Clamp(issue.Line, 1, starts.Count) : 1;
+            if (issue.File is null && issue.Near is [not '\\', ..] && code.LastIndexOf(issue.Near, line < starts.Count ? starts[line] : code.Length - 1, StringComparison.Ordinal) is >= 0 and var asked)
+            {
+                // De un archivo que falta, LaTeX se queja donde deja de poder seguir, no donde se pidió.
+                line = starts.FindLastIndex(s => s <= asked) + 1;
+            }
+
             if (issue.IsError && known.Any(p => p.Severity == LatexSeverity.Error && p.Line == line))
             {
                 continue;
