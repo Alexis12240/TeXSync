@@ -65,7 +65,8 @@ internal static partial class StyleReader
         var byId = new Dictionary<string, W.Style>(StringComparer.Ordinal);
         foreach (var style in styles.Elements<W.Style>())
         {
-            if (style.StyleId?.Value is { } id)
+            // Word busca por su nombre los que no dicen su identificador.
+            if ((style.StyleId?.Value ?? style.StyleName?.Val?.Value) is { } id)
             {
                 byId.TryAdd(id, style);
             }

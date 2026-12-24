@@ -21,8 +21,9 @@ internal sealed partial class DocxWriter
     {
         var document = XDocument.Parse(xml, LoadOptions.PreserveWhitespace);
         var root = document.Root!;
-        var elements = root.Elements(Ns + "style").Where(e => (string?)e.Attribute(Ns + "styleId") is not null)
-            .GroupBy(e => (string)e.Attribute(Ns + "styleId")!, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        static string? Id(XElement style) => (string?)style.Attribute(Ns + "styleId") ?? (string?)style.Element(Ns + "name")?.Attribute(Ns + "val");
+        var elements = root.Elements(Ns + "style").Where(e => Id(e) is not null)
+            .GroupBy(e => Id(e)!, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         foreach (var (id, style) in after.Paragraphs.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
             if (before.Paragraphs.TryGetValue(id, out var old) && elements.TryGetValue(id, out var element))

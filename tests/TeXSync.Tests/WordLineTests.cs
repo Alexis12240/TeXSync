@@ -54,6 +54,35 @@ public sealed class WordLineTests
         }
     }
 
+    /// <summary>Un símbolo insertado se ve, y su renglón mide lo que pide su fuente (12,25 puntos en Symbol de 10) y no la que lo dibuja.</summary>
+    [Theory]
+    [InlineData("Symbol", "F061", "α")]
+    [InlineData("Symbol", "F0B3", "≥")]
+    [InlineData("Symbol", "F0E5", "∑")]
+    [InlineData("Symbol", "F094", "□")]
+    [InlineData("Wingdings", "F0FC", "✓")]
+    [InlineData("Arial", "2603", "\u2603")]
+    public void An_inserted_symbol_is_shown(string font, string code, string shown)
+    {
+        var symbol = $"<w:p><w:r><w:sym w:font=\"{font}\" w:char=\"{code}\"/></w:r></w:p>";
+        var document = OfficeLayoutTests.Load(symbol + symbol + symbol);
+        var lines = Lines(document);
+        Assert.Equal([shown, shown, shown], lines.Select(l => l.Text));
+        if (font == "Symbol")
+        {
+            Assert.Equal(12.25, lines[2].Y - lines[1].Y, 0.1);
+        }
+    }
+
+    /// <summary>Hay programas que escriben estilos sin identificador ni tipo: Word los busca por su nombre.</summary>
+    [Fact]
+    public void A_style_without_an_id_is_found_by_its_name()
+    {
+        var document = OfficeLayoutTests.Load("<w:p><w:pPr><w:pStyle w:val=\"Vacia\"/></w:pPr><w:r><w:t>a</w:t></w:r></w:p>",
+            "<w:style><w:name w:val=\"Vacia\"/><w:basedOn w:val=\"Normal\"/><w:rPr><w:sz w:val=\"2\"/></w:rPr></w:style>");
+        Assert.Equal(1, document.Styles.Resolve((Paragraph)document.Blocks[0]).FontSize);
+    }
+
     /// <summary>Lo que sobresalen los efectos de una imagen en línea y el borde de su fragmento le hacen sitio en el renglón.</summary>
     [Fact]
     public void An_image_in_line_makes_room_for_its_effects_and_its_border()

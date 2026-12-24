@@ -797,6 +797,9 @@ internal class ScaledRunProperties(
     /// <summary>Lo que sube de la línea base sin contar el superíndice, que no hace más alta la línea.</summary>
     public double Lift { get; init; }
 
+    /// <summary>Fuente de símbolos que pide el texto: se dibuja con otra que los tenga, pero la línea mide lo que esta.</summary>
+    public string? Symbols { get; init; }
+
     /// <summary>Con qué se pintan las letras que cambian de ancho, que se dibujan aparte de su línea.</summary>
     public IBrush? Ink { get; init; }
 }

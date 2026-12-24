@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.IO.Compression;
 using TeXSync.Model;
 using W = DocumentFormat.OpenXml.Wordprocessing;
@@ -155,7 +156,7 @@ internal static class NumberingReader
         var fonts = level.NumberingSymbolRunProperties?.GetFirstChild<W.RunFonts>();
         var font = fonts?.Ascii?.Value ?? fonts?.HighAnsi?.Value;
         var text = level.LevelText?.Val?.Value ?? (format == NumberFormat.Bullet ? "•" : string.Empty);
-        var symbol = SymbolFonts.Bullet(text, font);
+        var symbol = SymbolFonts.Bullet(text, font) ?? (text.Length == 1 && font == "Symbol" ? SymbolFonts.Symbol(((int)text[0]).ToString("X4", CultureInfo.InvariantCulture), font) : null);
         var indent = level.PreviousParagraphProperties?.GetFirstChild<W.Indentation>() is { } ind
             ? StyleReader.Indent(ind.Left?.Value ?? ind.Start?.Value, ind.Right?.Value ?? ind.End?.Value, ind.FirstLine?.Value, ind.Hanging?.Value)
             : default;

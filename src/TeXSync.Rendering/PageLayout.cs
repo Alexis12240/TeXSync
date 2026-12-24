@@ -2656,7 +2656,7 @@ internal sealed partial class PageLayout
             var shown = look.Hidden ? string.Empty : look.AllCaps ? text.ToUpper(CultureInfo.CurrentCulture) : text;
             _label = (new TextLayout(shown, typeface, size, Units.Brush(look.Color) ?? _foreground, textDecorations: look.Underline ? TextDecorations.Underline : null, flowDirection: RightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight), level.Suffix, level.Alignment);
             _labelSpace = level.Suffix == ListSuffix.Space ? new TextLayout(" ", typeface, size, _foreground).WidthIncludingTrailingWhitespace : 0;
-            _labelAbove = FitsText ? 0 : (level.SymbolFont is { } symbols ? FontAscent.OfSymbols(symbols) : FontAscent.Of(typeface.GlyphTypeface).Above) * size;
+            _labelAbove = FitsText ? 0 : (level.SymbolFont is { } symbols ? FontAscent.OfSymbols(symbols).Above : FontAscent.Of(typeface.GlyphTypeface).Above) * size;
         }
 
         /// <summary>Borde izquierdo del número: empieza, se centra o termina en la sangría de primera línea.</summary>
@@ -2829,9 +2829,10 @@ internal sealed partial class PageLayout
                 (decorations, spaced) = (Inked(decorations, ink), Inked(spaced, ink));
             }
 
+            var symbolic = !FitsText && format.Font is ("Symbol" or "Wingdings" or "Wingdings 2" or "Wingdings 3" or "Webdings") ? format.Font : null;
             ScaledRunProperties Properties(double factor, bool space) => look is null or { Effects: null, Line: null, Gradient: null }
-                ? new ScaledRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, size * factor, features) { Letters = letters, Lift = lift, Ink = ink }
-                : new EffectRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, ShapeBrushes.OnFont(brush, Typeface(family, bold, italic), size * scale * factor), Units.Brush(format.Highlight), baseline, look, size * factor, features) { Letters = letters, Lift = lift, Ink = ShapeBrushes.OnFont(ink, Typeface(family, bold, italic), size * scale * factor) };
+                ? new ScaledRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, size * factor, features) { Letters = letters, Lift = lift, Symbols = symbolic, Ink = ink }
+                : new EffectRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, ShapeBrushes.OnFont(brush, Typeface(family, bold, italic), size * scale * factor), Units.Brush(format.Highlight), baseline, look, size * factor, features) { Letters = letters, Lift = lift, Symbols = symbolic, Ink = ShapeBrushes.OnFont(ink, Typeface(family, bold, italic), size * scale * factor) };
             var smallCaps = format.SmallCaps && !format.AllCaps;
             if (smallCaps || words)
             {
@@ -3489,7 +3490,8 @@ internal sealed partial class PageLayout
                     }
                 }
 
-                return properties is ScaledRunProperties { Letters: var letters } && letters != LetterMetrics.None && letters.Shape(text.AsMemory(at, end - at), properties) is { } shaped
+                // Los símbolos también: si Avalonia les cambia la letra, pierden de qué fuente eran.
+                return properties is ScaledRunProperties { Letters: var letters, Symbols: var symbols } && (letters != LetterMetrics.None || symbols is not null) && letters.Shape(text.AsMemory(at, end - at), properties) is { } shaped
                     ? shaped
                     : new TextCharacters(text.AsMemory(at, end - at), properties);
             }
@@ -3577,6 +3579,11 @@ internal sealed partial class PageLayout
                         break;
                     case ShapedTextRun shaped:
                         var (above, below, _) = FontAscent.Of(shaped.ShapedBuffer.GlyphTypeface);
+                        if (shaped.Properties is ScaledRunProperties { Symbols: { } own } && FontAscent.OfSymbols(own) is { Above: > 0 } symbols)
+                        {
+                            (above, below) = symbols;
+                        }
+
                         // Un subíndice o un superíndice pide el sitio de su letra entera, sin reducir, como en Word.
                         var size = shaped.Properties is ScaledRunProperties { FullSize: var full } ? full : shaped.ShapedBuffer.FontRenderingEmSize;
                         var raise = shaped.Properties is ScaledRunProperties { Lift: var up } ? up : 0;

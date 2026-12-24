@@ -16,17 +16,17 @@ internal static class FontAscent
 {
     private static readonly ConditionalWeakTable<GlyphTypeface, StrongBox<(double, double, double)>> Known = [];
 
-    private static readonly ConcurrentDictionary<string, double> Symbols = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, (double Above, double Below)> Symbols = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Lo que sube una fuente de símbolos (Symbol, Wingdings), que Avalonia no encuentra por no tener letras y cambia por otra; 0 si
+    /// Lo que sube y baja una fuente de símbolos (Symbol, Wingdings), que Avalonia no encuentra por no tener letras y cambia por otra; 0 si
     /// el equipo no la tiene.
     /// </summary>
-    public static double OfSymbols(string family) => Symbols.GetOrAdd(family, static name =>
+    public static (double Above, double Below) OfSymbols(string family) => Symbols.GetOrAdd(family, static name =>
     {
         using var typeface = SKTypeface.FromFamilyName(name);
         return typeface is not null && typeface.FamilyName.Equals(name, StringComparison.OrdinalIgnoreCase) && typeface.TryGetTableData(0x4F532F32, out var os2) && os2.Length >= 78 // OS/2.
-            ? BinaryPrimitives.ReadUInt16BigEndian(os2.AsSpan(74)) / (double)typeface.UnitsPerEm : 0;
+            ? (BinaryPrimitives.ReadUInt16BigEndian(os2.AsSpan(74)) / (double)typeface.UnitsPerEm, BinaryPrimitives.ReadUInt16BigEndian(os2.AsSpan(76)) / (double)typeface.UnitsPerEm) : default;
     });
 
     public static (double Above, double Below, double Share) Of(GlyphTypeface typeface) => Known.GetValue(typeface, static t => new StrongBox<(double, double, double)>(Read(t))).Value;

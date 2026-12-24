@@ -976,6 +976,7 @@ internal sealed partial class DocxReader
         string? commented = null;
         FormCheckBox? checkBox = null;
         Ruby? ruby = null;
+        string? symbolFont = null;
 
         while (!(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
         {
@@ -1007,6 +1008,14 @@ internal sealed partial class DocxReader
             {
                 (otherKinds ??= []).Add("instrText");
                 (instruction ??= new StringBuilder()).Append(_reader.IsEmptyElement ? ConsumeElement() : _reader.ReadElementContentAsString());
+            }
+            else if (IsWord("sym"))
+            {
+                // Un símbolo insertado: se ve con su fuente si va solo en su fragmento, como lo escribe Word.
+                (otherKinds ??= []).Add("sym");
+                (symbolFont, var symbol) = (WordAttribute("font"), WordAttribute("char"));
+                ConsumeElement();
+                text.Append(SymbolFonts.Symbol(symbol, symbolFont));
             }
             else if (IsWord("ruby"))
             {
@@ -1104,7 +1113,7 @@ internal sealed partial class DocxReader
             : drawing is { } alternate ? Drawings.ReadAlternate(_source.Slice(alternate), drawingScope!, _package) : null;
         var preserved = Register(
             // El texto de una forma es una historia aparte (sus párrafos), no texto del párrafo que la ancla.
-            new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), drawn is null ? text.ToString() : string.Empty) { Wrapper = wrapper, Format = format, Shape = drawn, View = view, MarginTab = otherKinds.Count == 1 && text.ToString() == "\t" ? marginTab : null, CheckBox = checkBox, Ruby = otherKinds.Count == 1 ? ruby : null },
+            new PreservedInline("r:" + string.Join('+', otherKinds.Distinct()), drawn is null ? text.ToString() : string.Empty) { Wrapper = wrapper, Format = otherKinds is ["sym"] && text.Length == 1 && symbolFont is not null ? format with { Font = symbolFont } : format, Shape = drawn, View = view, MarginTab = otherKinds.Count == 1 && text.ToString() == "\t" ? marginTab : null, CheckBox = checkBox, Ruby = otherKinds.Count == 1 ? ruby : null },
             drawn is null ? fragment : fragment with { Inner = shape, Snapshot = drawn, Scope = shapeScope });
         if (fieldChar is not null || instruction is not null)
         {
