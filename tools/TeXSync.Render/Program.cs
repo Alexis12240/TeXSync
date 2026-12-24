@@ -17,7 +17,7 @@ if (args.Length < 2)
     return 2;
 }
 
-AppBuilder.Configure<Application>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+AppBuilder.Configure<Application>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithEmojiFont()
     .SetupWithoutStarting();
 
 if (args[0] == "edit")

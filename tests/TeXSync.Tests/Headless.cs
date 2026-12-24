@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Threading;
+using TeXSync.Rendering;
 
 namespace TeXSync.Tests;
 
@@ -16,7 +17,7 @@ internal static class Headless
         using var ready = new ManualResetEventSlim();
         var thread = new Thread(() =>
         {
-            AppBuilder.Configure<TeXSync.App.App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            AppBuilder.Configure<TeXSync.App.App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithEmojiFont()
                 .SetupWithoutStarting();
 
             // Los subrayados comunes de Avalonia son del primer hilo que los usa: en la app, siempre el de interfaz.
