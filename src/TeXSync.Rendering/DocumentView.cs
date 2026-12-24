@@ -1763,6 +1763,7 @@ internal sealed class PageView : Control
     {
         base.OnAttachedToVisualTree(e);
         Slot.Changed += OnSlotChanged;
+        Resize(); // La hoja pudo cambiar mientras no estaba a la vista.
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)

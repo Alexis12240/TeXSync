@@ -5,6 +5,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using TeXSync.Model;
+using TeXSync.Rendering;
 using Border = Avalonia.Controls.Border;
 using Image = Avalonia.Controls.Image;
 
@@ -60,12 +61,7 @@ public sealed partial class MainWindow
 
     private void ShowFiles()
     {
-        if (FilesBar.IsVisible != Settings.Files)
-        {
-            FilesBar.IsVisible = Settings.Files;
-            FitPages(Views.Mode);
-        }
-
+        FilesBar.IsVisible = Settings.Files;
         FilesButton.Classes.Set("on", Settings.Files);
         SyncFiles();
     }
@@ -289,7 +285,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Pone una imagen donde está el cursor: en la página o, en LaTeX, como una figura con su código.</summary>
-    private void InsertEntry(FileEntry entry)
+    internal void InsertEntry(FileEntry entry)
     {
         CloseSideFile();
         if (!IsLatex)
@@ -302,10 +298,34 @@ public sealed partial class MainWindow
             return;
         }
 
-        _code.InsertBlock($"\\begin{{figure}}[ht]\n  \\centering\n  \\includegraphics[width=0.7\\linewidth]{{{entry.Relative}}}\n  \\caption{{|}}\n\\end{{figure}}");
+        if (LatexPicture(entry) is not { } picture)
+        {
+            Status.Text = $"No se pudo leer la imagen {entry.Name}.";
+            return;
+        }
+
+        _code.InsertBlock($"\\begin{{figure}}[ht]\n  \\centering\n  \\includegraphics[width=0.7\\linewidth]{{{picture}}}\n  \\caption{{|}}\n\\end{{figure}}");
         if (!UsesPackage("graphicx"))
         {
             AddPackage("graphicx");
         }
+    }
+
+    /// <summary>La ruta de una imagen para el código: la suya o, si LaTeX no entiende su formato, la de una copia en PNG a su lado.</summary>
+    private string? LatexPicture(FileEntry entry)
+    {
+        if (entry.ContentType is "image/png" or "image/jpeg" or "application/pdf")
+        {
+            return entry.Relative;
+        }
+
+        string? copy = null;
+        if (entry.Load?.Invoke() is { } bytes && Pictures.ToPng(new Resource(entry.ContentType, bytes)) is { } png)
+        {
+            var name = Path.GetFileNameWithoutExtension(entry.Name) + ".png";
+            ChangeFiles(file => copy = file.AddFile(name, png), $"LaTeX no admite {Path.GetExtension(entry.Name)}: se añadió una copia, {name}.");
+        }
+
+        return copy;
     }
 }

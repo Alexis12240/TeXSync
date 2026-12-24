@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
@@ -340,6 +341,11 @@ internal sealed partial class CodeEditor : UserControl
     public void InsertBlock(string template)
     {
         var document = _editor.Document;
+        if (BodyOffset(document.Text, _editor.SelectionStart, template.StartsWith("\\begin{figure}", StringComparison.Ordinal)) is var place && place != _editor.SelectionStart)
+        {
+            _editor.Select(place, 0);
+        }
+
         var selected = _editor.SelectedText;
         var line = document.GetLineByOffset(_editor.SelectionStart);
         var blank = string.IsNullOrWhiteSpace(document.GetText(line.Offset, line.Length));
@@ -354,6 +360,31 @@ internal sealed partial class CodeEditor : UserControl
         _editor.CaretOffset = at + mark;
         Reveal(at + mark);
         FocusText();
+    }
+
+    /// <summary>
+    /// Dónde cabe un bloque pedido en <paramref name="offset"/>: antes de <c>\begin{document}</c> (un documento recién abierto) o
+    /// después de su final no saldría en el PDF, y una figura no puede ir dentro de otra.
+    /// </summary>
+    private static int BodyOffset(string text, int offset, bool figure)
+    {
+        const string Begin = "\\begin{document}";
+        const string Title = "\\maketitle";
+        const string EndFigure = "\\end{figure}";
+        var begin = text.IndexOf(Begin, StringComparison.Ordinal);
+        if (begin >= 0 && offset < begin + Begin.Length)
+        {
+            var title = text.IndexOf(Title, begin, StringComparison.Ordinal);
+            return title >= 0 ? title + Title.Length : begin + Begin.Length;
+        }
+
+        if (begin >= 0 && text.IndexOf("\\end{document}", begin, StringComparison.Ordinal) is >= 0 and var end && offset >= end)
+        {
+            return end > 0 ? end - 1 : end;
+        }
+
+        return figure && offset > 0 && text.LastIndexOf("\\begin{figure", offset - 1, StringComparison.Ordinal) is >= 0 and var open
+            && text.IndexOf(EndFigure, open, StringComparison.Ordinal) is >= 0 and var close && close >= offset ? close + EndFigure.Length : offset;
     }
 
     /// <summary>Cambia un trozo, como si se escribiera.</summary>
@@ -427,7 +458,10 @@ internal sealed partial class CodeEditor : UserControl
     public void ShowAtTop(int offset)
     {
         var line = _editor.Document.GetLineByOffset(Math.Clamp(offset, 0, _editor.Document.TextLength));
-        _editor.ScrollToVerticalOffset(_editor.TextArea.TextView.GetVisualTopByDocumentLine(line.LineNumber));
+        if (_editor.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault() is { } scroll) // ScrollToVerticalOffset de AvaloniaEdit no hace nada.
+        {
+            scroll.Offset = new Vector(0, _editor.TextArea.TextView.GetVisualTopByDocumentLine(line.LineNumber));
+        }
     }
 
     /// <summary>La jerarquía del texto de ahora; se calcula una vez por cambio.</summary>

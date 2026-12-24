@@ -419,6 +419,17 @@ internal sealed partial class DocumentEditor
         var (resources, id) = Document.Resources.Add(resource, resource.Vector is null ? extension : "png");
         var image = new Image(id, Length.FromInches(size.Width * scale / Units.DipPerInch), Length.FromInches(size.Height * scale / Units.DipPerInch));
         Edit(null, (document, at) => (document with { Resources = resources }).InsertInline(at, image));
+        if (HasSlides && _story is null)
+        {
+            // Sale a la diapositiva como un objeto suyo: elegida, lista para moverla.
+            var slide = CurrentSlide;
+            if (Document.ObjectsOf(slide).LastOrDefault(o => o.Shape.Picture == id) is { Shape: not null } added)
+            {
+                SelectedImage = new ImageSelection(BlockPath.Top(slide), added.Inline);
+                SelectionChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
         return true;
     }
 
