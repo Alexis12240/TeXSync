@@ -1,6 +1,5 @@
-# Prueba el instalador de verdad: instala, revisa lo que deja en Windows, abre la app y lo quita todo. Cambia el usuario actual:
-#Requires -Version 7
-# es para un equipo de pruebas, como los de GitHub.
+# Prueba el instalador de verdad: instala, revisa lo que deja en Windows, abre la app y lo quita todo. Al acabar no queda
+# TeXSync en este usuario, aunque ya estuviera instalado: hay que volver a instalarlo. Los documentos no se tocan.
 param([Parameter(Mandatory)] [string] $Installer)
 $ErrorActionPreference = 'Stop'
 $folder = Join-Path $env:LOCALAPPDATA 'Programs/TeXSync'
