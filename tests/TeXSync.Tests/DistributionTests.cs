@@ -43,6 +43,18 @@ public sealed class DistributionTests : IDisposable
     }
 
     [Fact]
+    public void The_keys_of_the_app_are_different_and_well_written()
+    {
+        Assert.Equal(ChannelFile.PublicKeys.Length, ChannelFile.PublicKeys.Distinct().Count());
+        foreach (var key in ChannelFile.PublicKeys)
+        {
+            using var ecdsa = ECDsa.Create();
+            ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(key), out _);
+            Assert.Equal(256, ecdsa.KeySize);
+        }
+    }
+
+    [Fact]
     public void The_reserve_key_signs_only_with_its_password_and_never_lands_in_a_repository()
     {
         const string password = "una contraseña larga";

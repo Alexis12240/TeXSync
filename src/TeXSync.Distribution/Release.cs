@@ -50,7 +50,11 @@ public static class ChannelFile
     /// Las claves públicas que se aceptan, en base 64. Las crea <c>TeXSync.Release clave</c>.
     /// Para cambiar de clave se publica antes una versión que acepte las dos.
     /// </summary>
-    public static readonly string[] PublicKeys = ["MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEE/MGqh5ln5gsgahIEXYizCe3hnthoB19mSS+WTbpwR46NgiPWCfW7XjubdZeQSiUMKBDY6HhlQUi1oossaI7uA=="];
+    public static readonly string[] PublicKeys =
+    [
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEE/MGqh5ln5gsgahIEXYizCe3hnthoB19mSS+WTbpwR46NgiPWCfW7XjubdZeQSiUMKBDY6HhlQUi1oossaI7uA==", // La principal.
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8t5T2Gxlyj2e9lAY3eCniZw5iOJLOTfiK89omgJ8JfT0edhYMbYh7DrVibX+0FW/E4guB9qJJTrSZn1CFlS4Kg==", // La de reserva.
+    ];
 
     public static Uri Address(UpdateChannel channel) => new($"https://raw.githubusercontent.com/Alexis12240/TeXSync/actualizaciones/{Name(channel)}.json");
 
