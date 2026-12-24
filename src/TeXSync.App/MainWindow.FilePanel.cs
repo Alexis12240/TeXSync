@@ -220,6 +220,7 @@ public sealed partial class MainWindow
 
         try
         {
+            await FinishDrawingsAsync(document);
             System.Collections.Immutable.ImmutableArray<string> warnings;
             if (path is not null)
             {

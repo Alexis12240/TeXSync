@@ -419,9 +419,38 @@ internal sealed partial class PageLayout
         var column = 0;
         var columnTop = 0d;
         var lowest = 0d;
+
+        // Columnas de una diapositiva: cada una empieza a la altura de la primera y lo que sigue va debajo de la más larga.
+        SlideColumn? slideColumn = null;
+        var (besideTop, besideLowest, besideSheet) = (0d, 0d, 0);
+        void Enter(SlideColumn? next)
+        {
+            if (next == slideColumn)
+            {
+                return;
+            }
+
+            besideLowest = slideColumn is null || besideSheet != sheets.Count ? y : Math.Max(besideLowest, y);
+            if (next is null || next.Group != slideColumn?.Group || besideSheet != sheets.Count)
+            {
+                (y, besideTop, besideSheet) = (besideLowest, besideLowest, sheets.Count);
+            }
+            else
+            {
+                y = besideTop;
+            }
+
+            slideColumn = next;
+        }
+
         Rect Area()
         {
             var content = sheet.Content;
+            if (slideColumn is { } own)
+            {
+                return new Rect(content.X + (own.Left * content.Width), content.Y, Math.Max(own.Width * content.Width, 1), content.Height);
+            }
+
             if (sections[section].Page.Columns is not { } columns)
             {
                 return content;
@@ -684,6 +713,7 @@ internal sealed partial class PageLayout
         {
             ReadOnlySpan<int> path = [index];
             var block = _document.Blocks[index];
+            Enter(block.Column);
             var (page, content) = (sheet.Page, Area());
             IReadOnlyList<Chunk> chunks;
             (blockTop, begun) = (y, false);

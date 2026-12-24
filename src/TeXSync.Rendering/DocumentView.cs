@@ -208,6 +208,9 @@ public sealed partial class DocumentView : UserControl
         _editor.Replace(document);
     }
 
+    /// <summary>Muestra el mismo documento con algo que ya se puede ver: no cuenta como un cambio.</summary>
+    public void Refresh(Document document) => _editor?.Refresh(document);
+
     /// <summary>Página del cursor, empezando en 1; 0 sin documento.</summary>
     public int CaretPage => _editor switch
     {

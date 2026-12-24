@@ -82,6 +82,11 @@ internal static partial class LatexIncludes
             }
 
             i = at + command.Length;
+            if (command.Groups["name"].Value.Trim().EndsWith(".pgf", StringComparison.OrdinalIgnoreCase))
+            {
+                continue; // Un dibujo de matplotlib: miles de trazos que nadie edita a mano.
+            }
+
             if (Read(command.Groups["name"].Value.Trim(), context) is not var (path, original, encoding))
             {
                 continue;

@@ -20,6 +20,9 @@ public static partial class Slides
     /// <summary>Tamaño del texto de una diapositiva de Beamer, en puntos.</summary>
     private const double FlowSize = 11;
 
+    /// <summary>El azul del tema por defecto de Beamer.</summary>
+    private const string BeamerBlue = "3333B2";
+
     /// <summary>¿Empieza una diapositiva en este bloque de una presentación en texto seguido?</summary>
     public static bool StartsSlide(Block block) => block is Paragraph { StyleId: TitleStyle } or Paragraph { Format.PageBreakBefore: true };
 
@@ -50,13 +53,12 @@ public static partial class Slides
     public static ImmutableDictionary<string, ParagraphStyle> FlowStyles(ParagraphStyle normal)
     {
         ArgumentNullException.ThrowIfNull(normal);
-        const string color = "3333B2"; // El azul del tema por defecto de Beamer.
         ParagraphStyle Heading(string id, string name, double scale, int priority) => normal with
         {
             Id = id,
             Name = name,
             FontSize = HalfPoint(normal.FontSize * scale),
-            Color = color,
+            Color = BeamerBlue,
             Alignment = ParagraphAlignment.Left,
             FirstLineIndent = 0,
             SpaceBefore = 0,
@@ -71,7 +73,7 @@ public static partial class Slides
             [TitleStyle] = Heading(TitleStyle, "Título de diapositiva", 1.31, 2) with { PageBreakBefore = true, HeadingLevel = 1 },
             [SubtitleStyle] = Heading(SubtitleStyle, "Subtítulo de diapositiva", 1, 3),
             [BlockTitleStyle] = Heading(BlockTitleStyle, "Título de recuadro", 1.09, 4) with { SpaceBefore = 6, SpaceAfter = 3 },
-            ["Title"] = centered with { Id = "Title", Name = "Title", FontSize = HalfPoint(normal.FontSize * 1.31), Color = color, SpaceBefore = normal.FontSize * 3, SpaceAfter = normal.FontSize, Priority = 20 },
+            ["Title"] = centered with { Id = "Title", Name = "Title", FontSize = HalfPoint(normal.FontSize * 1.31), Color = BeamerBlue, SpaceBefore = normal.FontSize * 3, SpaceAfter = normal.FontSize, Priority = 20 },
             ["Subtitle"] = centered with { Id = "Subtitle", Name = "Subtitle", SpaceAfter = normal.FontSize * 0.7, Priority = 21 },
         }.ToImmutableDictionary();
     }
@@ -165,7 +167,7 @@ public static partial class Slides
             Kind = DocumentKind.Article,
             Page = page,
             Headers = HeaderSet.Empty,
-            Blocks = blocks.ToImmutable(),
+            Blocks = [.. blocks.Select(b => b.Column is null ? b : b with { Column = null })],
             Styles = flow.Styles with
             {
                 AddsParagraphSpacing = false,
@@ -192,8 +194,9 @@ public static partial class Slides
             var opening = objects.Exists(s => s.Role == SlideRole.Subtitle);
             var title = objects.Find(s => s.Role == SlideRole.Title);
             Blocks.Add(new Paragraph(TitleStyle, !opening && title is not null ? Joined(title) : []));
-            foreach (var shape in objects.Where(s => opening || !ReferenceEquals(s, title)))
+            foreach (var (shape, column) in Arranged([.. objects.Where(s => opening || !ReferenceEquals(s, title))], opening))
             {
+                _column = column;
                 if (opening && shape.Role is SlideRole.Title or SlideRole.Subtitle)
                 {
                     var style = shape.Role == SlideRole.Title ? "Title" : "Subtitle";
@@ -203,6 +206,88 @@ public static partial class Slides
 
                 Add(shape);
             }
+        }
+
+        /// <summary>La columna de los objetos que se están pasando.</summary>
+        private SlideColumn? _column;
+
+        private int _groups;
+
+        private Length Room => width * (_column?.Width ?? 1);
+
+        private void Put(Block block) => Blocks.Add(_column is null ? block : block with { Column = _column });
+
+        /// <summary>
+        /// Los objetos en el orden en que se leen. Los que están unos al lado de otros van en dos o tres columnas; si son más,
+        /// son piezas sueltas de un dibujo y se quedan de arriba abajo.
+        /// </summary>
+        private List<(Shape Shape, SlideColumn? Column)> Arranged(List<Shape> shapes, bool opening)
+        {
+            shapes = [.. shapes.Where(Shows)];
+            var all = shapes.ConvertAll(s => (s, (SlideColumn?)null));
+            if (opening || shapes.Count < 2 || shapes.Exists(s => s.Floating is null))
+            {
+                return all;
+            }
+
+            var arranged = new List<(Shape, SlideColumn?)>();
+            for (var at = 0; at < shapes.Count;)
+            {
+                // Una franja: lo que se solapa en altura con lo anterior.
+                var (end, bottom) = (at + 1, Bottom(shapes[at]));
+                while (end < shapes.Count && Top(shapes[end]) < bottom - (Math.Min(shapes[end].Height.Emu, shapes[end - 1].Height.Emu) * 0.3))
+                {
+                    bottom = Math.Max(bottom, Bottom(shapes[end++]));
+                }
+
+                var columns = new List<List<Shape>>();
+                var right = long.MinValue;
+                foreach (var shape in shapes[at..end].OrderBy(Left))
+                {
+                    if (columns.Count == 0 || Left(shape) < right - (document.Page!.Width.Emu * 0.03))
+                    {
+                        if (columns.Count == 0)
+                        {
+                            columns.Add([]);
+                        }
+                    }
+                    else
+                    {
+                        columns.Add([]);
+                    }
+
+                    columns[^1].Add(shape);
+                    right = Math.Max(right, Left(shape) + shape.Width.Emu);
+                }
+
+                var page = (double)document.Page!.Width.Emu;
+                var widths = columns.ConvertAll(c => (c.Max(s => Left(s) + s.Width.Emu) - c.Min(Left)) / page);
+                if (columns.Count is 2 or 3 && widths.TrueForAll(w => w > 0.15))
+                {
+                    _groups++;
+                    var fit = Math.Min(1, (1 - (0.02 * (columns.Count - 1))) / widths.Sum());
+                    var (left, gap) = (0d, (1 - (widths.Sum() * fit)) / (columns.Count - 1));
+                    for (var i = 0; i < columns.Count; i++)
+                    {
+                        var column = new SlideColumn(_groups, i, left, widths[i] * fit);
+                        arranged.AddRange(columns[i].OrderBy(Top).Select(s => (s, (SlideColumn?)column)));
+                        left += column.Width + gap;
+                    }
+                }
+                else
+                {
+                    arranged.AddRange(all[at..end]);
+                }
+
+                at = end;
+            }
+
+            return arranged;
+
+            static long Left(Shape shape) => shape.Floating?.OffsetX?.Emu ?? 0;
+            static long Top(Shape shape) => shape.Floating?.OffsetY?.Emu ?? 0;
+            static long Bottom(Shape shape) => Top(shape) + shape.Height.Emu;
+            static bool Shows(Shape shape) => shape.Picture is { Length: > 0 } || shape.IsDrawnWhole || !shape.Children.IsEmpty || shape.Blocks.Any(b => b is not Paragraph paragraph || HasContent(paragraph));
         }
 
         private static bool HasContent(Paragraph paragraph) => paragraph.Inlines.Any(i => i is Equation || i.PlainText.Trim().Length > 0);
@@ -221,7 +306,8 @@ public static partial class Slides
                 inlines.AddRange(Inlines(paragraph));
             }
 
-            return inlines.ToImmutable();
+            // El color de los títulos ya lo pone el estilo.
+            return [.. inlines.Select(i => i is TextRun { Format.Color: BeamerBlue } run ? run with { Format = run.Format with { Color = null } } : i)];
         }
 
         private void Add(Shape shape)
@@ -229,12 +315,12 @@ public static partial class Slides
             if (shape.Picture is { Length: > 0 } picture)
             {
                 var fit = Fit(shape.Width * scale, shape.Height * scale);
-                Blocks.Add(Centered(new Image(picture, fit.Width, fit.Height, Crop: shape.Crop) { Frame = shape.IsPlainPicture ? null : shape }));
+                Put(Centered(new Image(picture, fit.Width, fit.Height, Crop: shape.Crop) { Frame = shape.IsPlainPicture ? null : shape }));
             }
             else if (shape.IsDrawnWhole)
             {
                 var fit = Fit(shape.Width * scale, shape.Height * scale);
-                Blocks.Add(Centered(Place(shape with { Width = fit.Width, Height = fit.Height, Floating = null, Source = null })));
+                Put(Centered(Place(shape with { Width = fit.Width, Height = fit.Height, Floating = null, Source = null })));
             }
             else
             {
@@ -250,10 +336,10 @@ public static partial class Slides
                 switch (block)
                 {
                     case Table table:
-                        Blocks.Add(Mapped(table));
+                        Put(Mapped(table));
                         break;
                     case Paragraph paragraph when HasContent(paragraph):
-                        Blocks.Add(Mapped(paragraph, ref list));
+                        Put(Mapped(paragraph, ref list));
                         break;
                 }
             }
@@ -263,7 +349,7 @@ public static partial class Slides
 
         private (Length Width, Length Height) Fit(Length w, Length h)
         {
-            var fit = Math.Min(1, Math.Min(width.Emu / (double)Math.Max(1, w.Emu), height.Emu * 0.65 / Math.Max(1, h.Emu)));
+            var fit = Math.Min(1, Math.Min(Room.Emu / (double)Math.Max(1, w.Emu), height.Emu * 0.65 / Math.Max(1, h.Emu)));
             return (w * fit, h * fit);
         }
 
@@ -307,7 +393,7 @@ public static partial class Slides
         private Table Mapped(Table table)
         {
             var natural = Sum(table.Grid) * scale;
-            var fit = natural.Emu > width.Emu ? scale * width.Emu / natural.Emu : scale;
+            var fit = natural.Emu > Room.Emu ? scale * Room.Emu / natural.Emu : scale;
             var list = 0;
             return Bare(table) with
             {

@@ -24,6 +24,9 @@ public static partial class Slides
 
         private const double Smallest = 0.4;
 
+        /// <summary>El de una diapositiva de Beamer, que ya se pensó para una sola, puede bajar más.</summary>
+        private const double Crowded = 0.5;
+
         /// <summary>Espacio entre dos piezas, en puntos.</summary>
         private const double Gap = 10;
 
@@ -59,7 +62,10 @@ public static partial class Slides
         }
 
         /// <summary>Lo que va en una diapositiva: un texto seguido, una tabla o un dibujo.</summary>
-        private abstract record Item;
+        private abstract record Item
+        {
+            public SlideColumn? Column { get; init; }
+        }
 
         private sealed record Text(List<Paragraph> Paragraphs) : Item;
 
@@ -117,7 +123,7 @@ public static partial class Slides
                         title = [];
                         if (_article || paragraph.StyleId == TitleStyle)
                         {
-                            title = Plain(paragraph.Inlines, f => f with { Size = null, Font = null, Bold = false, Color = null });
+                            title = Plain(paragraph.Inlines, f => f with { Size = null, Font = null, Bold = false, Color = _article ? null : f.Color ?? style.Color });
                             continue;
                         }
                     }
@@ -148,6 +154,25 @@ public static partial class Slides
 
         private void Collect(Block block, List<Item> items)
         {
+            if (block.Column is { } column)
+            {
+                var own = new List<Item>();
+                Collect(block with { Column = null }, own);
+                foreach (var item in own)
+                {
+                    if (item is Text { Paragraphs: var added } && items.LastOrDefault() is Text { Paragraphs: var last } text && text.Column == column)
+                    {
+                        last.AddRange(added);
+                    }
+                    else
+                    {
+                        items.Add(item with { Column = column });
+                    }
+                }
+
+                return;
+            }
+
             switch (block)
             {
                 case Paragraph paragraph:
@@ -198,7 +223,7 @@ public static partial class Slides
 
         private static void AddText(Paragraph paragraph, List<Item> items)
         {
-            if (items.LastOrDefault() is Text text)
+            if (items.LastOrDefault() is Text { Column: null } text)
             {
                 text.Paragraphs.Add(paragraph);
             }
@@ -368,7 +393,8 @@ public static partial class Slides
 
         private void AddContent(ImmutableArray<Inline> title, List<Item> items)
         {
-            if (!_article)
+            // Una de Beamer cabe en su diapositiva; si no hay forma, se reparte antes que quedar cortada.
+            if (!_article && (Scale(items) >= Crowded || items.Exists(i => i.Column is not null)))
             {
                 Add(title, items);
                 return;
@@ -399,7 +425,10 @@ public static partial class Slides
                 if (current.Count > 0 && !below && Scale(next) < Readable)
                 {
                     next = [item];
-                    if (item is not Text && current[^1] is Text { Paragraphs: [.. var before, var caption] } && _captions.Contains(caption))
+                    if (item is not Text && current[^1] is Text { Paragraphs: [.. var before, var caption] }
+                        && (_captions.Contains(caption)
+                            ? !(before.Count == 0 && current.Count > 1 && current[^2] is Grid or Drawing) // Esa es la leyenda de lo que tiene encima.
+                            : caption.PlainText.TrimEnd().EndsWith(':'))) // «Como se ve en el diagrama:» tampoco se separa de él.
                     {
                         next.Insert(0, new Text([caption]));
                         current.RemoveAt(current.Count - 1);
@@ -491,7 +520,8 @@ public static partial class Slides
         private Length Half => _body.Width * 0.49;
 
         /// <summary>Un texto y un solo dibujo que no es muy apaisado van uno al lado del otro.</summary>
-        private bool SideBySide(List<Item> items) => _body.Width > _body.Height && items is [Text, Drawing] or [Drawing, Text]
+        private bool SideBySide(List<Item> items) => _body.Width > _body.Height && items.TrueForAll(i => i.Column is null) && items is [Text, Drawing] or [Drawing, Text]
+            && items.OfType<Text>().First().Paragraphs.Exists(p => !_captions.Contains(p)) // Una leyenda sola va debajo.
             && items.OfType<Drawing>().First() is var drawing && drawing.Width.Emu < drawing.Height.Emu * 1.6;
 
         /// <summary>La mayor escala con la que caben las piezas en el sitio del contenido.</summary>
@@ -503,7 +533,7 @@ public static partial class Slides
                 var scale = step / 20d;
                 var needed = beside
                     ? items.OfType<Text>().Sum(t => HeightOf(t, scale, Half.Points))
-                    : items.Sum(i => HeightOf(i, scale, _body.Width.Points)) + (Gap * (items.Count - 1));
+                    : HeightOf(items, scale);
                 if (needed <= _body.Height.Points)
                 {
                     return scale;
@@ -511,6 +541,26 @@ public static partial class Slides
             }
 
             return Smallest;
+        }
+
+        /// <summary>Lo que ocupan las piezas una debajo de otra; de las columnas cuenta la más larga.</summary>
+        private double HeightOf(List<Item> items, double scale)
+        {
+            var (bottom, top, last) = (0d, 0d, 0d);
+            SlideColumn? column = null;
+            foreach (var item in items)
+            {
+                if (item.Column != column)
+                {
+                    (top, last) = item.Column is { } next && next.Group == column?.Group ? (top, top) : (bottom, bottom);
+                    column = item.Column;
+                }
+
+                last += HeightOf(item, scale, _body.Width.Points * (column?.Width ?? 1)) + Gap;
+                bottom = Math.Max(bottom, last);
+            }
+
+            return bottom - Gap;
         }
 
         /// <summary>Alto aproximado de una pieza, en puntos: el modelo no mide letras.</summary>
@@ -560,8 +610,18 @@ public static partial class Slides
             var order = 2L;
             var placed = false;
             var objects = new List<Inline>();
+            var (columnTop, lowest) = (y, y);
+            SlideColumn? column = null;
             foreach (var item in items)
             {
+                if (item.Column != column)
+                {
+                    y = item.Column is { } next && next.Group == column?.Group ? columnTop : lowest;
+                    columnTop = y;
+                    column = item.Column;
+                    (x, width) = (_body.X + (_body.Width * (column?.Left ?? 0)), _body.Width * (column?.Width ?? 1));
+                }
+
                 var room = beside ? height : Length.FromPoints(HeightOf(item, scale, width.Points));
                 switch (item)
                 {
@@ -600,6 +660,7 @@ public static partial class Slides
                 else
                 {
                     y += room + Length.FromPoints(Gap);
+                    lowest = y > lowest ? y : lowest;
                 }
             }
 

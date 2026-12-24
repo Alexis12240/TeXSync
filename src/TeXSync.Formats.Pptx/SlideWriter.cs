@@ -219,7 +219,33 @@ internal sealed partial class SlideWriter
 
     /// <summary>PowerPoint guarda una forma con ecuaciones como alternativa para las versiones que las entienden (2010 en adelante).</summary>
     private static string Alternative(string text) => !text.Contains("<a14:m ", StringComparison.Ordinal) || text.StartsWith("<mc:", StringComparison.Ordinal) ? text
-        : $"<mc:AlternateContent xmlns:mc=\"{PptxNames.Compatibility}\"><mc:Choice xmlns:a14=\"{Math2010}\" Requires=\"a14\">{text}</mc:Choice><mc:Fallback/></mc:AlternateContent>";
+        : $"<mc:AlternateContent xmlns:mc=\"{PptxNames.Compatibility}\"><mc:Choice xmlns:a14=\"{Math2010}\" Requires=\"a14\">{text}</mc:Choice><mc:Fallback>{InWords(text)}</mc:Fallback></mc:AlternateContent>";
+
+    /// <summary>La forma con sus ecuaciones escritas en una línea: sin ella, LibreOffice y otros programas no enseñan ni su texto.</summary>
+    private static string InWords(string text) => Equations().Replace(text, m => new XElement("t", Linear(XElement.Parse(m.Value))).ToString(SaveOptions.DisableFormatting) is var line
+        ? "<a:r><a:t>" + line["<t>".Length..^"</t>".Length] + "</a:t></a:r>" : string.Empty);
+
+    /// <summary>Una ecuación en una línea, como en un teclado: <c>(a+b)/2</c>, <c>x_i</c>, <c>√(x)</c>.</summary>
+    private static string Linear(XElement math)
+    {
+        string Part(string name) => string.Concat(math.Elements().Where(e => e.Name.LocalName == name).Select(Linear));
+        string Grouped(string name) => Part(name) is { Length: > 1 } part ? "(" + part + ")" : Part(name);
+        string Mark(string name, string otherwise) => math.Descendants().FirstOrDefault(e => e.Name.LocalName == name && e.Parent?.Parent == math)?.Attributes().FirstOrDefault(a => a.Name.LocalName == "val")?.Value ?? otherwise;
+        string Script(string mark, string name) => Part(name).Length > 0 ? mark + Grouped(name) : string.Empty;
+        return math.Name.LocalName switch
+        {
+            "t" => math.Value,
+            "f" => Grouped("num") + "/" + Grouped("den"),
+            "nary" => Mark("chr", "∫") + Script("_", "sub") + Script("^", "sup") + " " + Part("e"),
+            "sSub" or "sSup" or "sSubSup" => Part("e") + Script("_", "sub") + Script("^", "sup"),
+            "rad" => Part("deg") + "√(" + Part("e") + ")",
+            "d" => Mark("begChr", "(") + string.Join(", ", math.Elements().Where(e => e.Name.LocalName == "e").Select(Linear)) + Mark("endChr", ")"),
+            _ => string.Concat(math.Elements().Select(Linear)),
+        };
+    }
+
+    [GeneratedRegex("<a14:m .*?</a14:m>", RegexOptions.Singleline)]
+    private static partial Regex Equations();
 
     /// <summary>Esquina del objeto en la diapositiva o en su grupo.</summary>
     private (Length X, Length Y) Position(Shape shape)

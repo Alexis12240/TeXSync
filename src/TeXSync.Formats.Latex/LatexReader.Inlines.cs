@@ -165,6 +165,26 @@ internal sealed partial class LatexReader
             // Una orden.
             var name = LatexLexer.Command(_s, at, end, out next);
             next = Overlay(next, end);
+            if (Drawing(name, at, end) is { } drawing)
+            {
+                if (drawing.IsBlock && !single)
+                {
+                    if (items.Count > 0 || run.Length > 0)
+                    {
+                        break; // Va en su propio renglón, a todo lo ancho.
+                    }
+
+                    Keep(drawing.Image, at, drawing.End);
+                    at = drawing.End;
+                    break;
+                }
+
+                Flush();
+                Keep(drawing.Image, at, drawing.End);
+                at = drawing.End;
+                continue;
+            }
+
             if (!single && (EndsParagraph(name) || (page && EndsWithFill(name, at))))
             {
                 break;
@@ -583,7 +603,7 @@ internal sealed partial class LatexReader
 
         if (model is null)
         {
-            return _colors.GetValueOrDefault(value) ?? LatexCommands.Colors.GetValueOrDefault(value);
+            return _colors.GetValueOrDefault(value) ?? LatexCommands.Colors.GetValueOrDefault(value) ?? Mixed(value);
         }
 
         if (model == "HTML")
@@ -600,6 +620,31 @@ internal sealed partial class LatexReader
             ("cmyk", 4) => Hex([.. numbers[..3].Select(n => (1 - n) * (1 - numbers[3]))]),
             _ => null,
         };
+    }
+
+    /// <summary>Una mezcla de xcolor: <c>blue!60</c> con blanco, <c>blue!60!black</c> y así seguido.</summary>
+    private string? Mixed(string value)
+    {
+        var parts = value.Split('!', StringSplitOptions.TrimEntries);
+        if (parts.Length < 2 || Named(parts[0]) is not { } mixed)
+        {
+            return null;
+        }
+
+        for (var i = 1; i < parts.Length; i += 2)
+        {
+            if (!double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out var percent) || (i + 1 < parts.Length ? Named(parts[i + 1]) : [255, 255, 255]) is not { } other)
+            {
+                return null;
+            }
+
+            var share = Math.Clamp(percent, 0, 100) / 100;
+            mixed = [.. mixed.Zip(other, (a, b) => (a * share) + (b * (1 - share)))];
+        }
+
+        return string.Concat(mixed.Select(c => ((int)Math.Round(c, MidpointRounding.AwayFromZero)).ToString("X2", CultureInfo.InvariantCulture)));
+
+        double[]? Named(string name) => (_colors.GetValueOrDefault(name) ?? LatexCommands.Colors.GetValueOrDefault(name)) is { Length: 6 } hex ? [.. Convert.FromHexString(hex).Select(c => (double)c)] : null;
     }
 
     // ---------------------------------------------------------------- Fórmulas
@@ -936,7 +981,7 @@ internal sealed partial class LatexReader
             "pc" => 12,
             "em" => _fontSize,
             "ex" => _fontSize * 0.43,
-            "\\textwidth" => _textWidth,
+            "\\textwidth" => _box ?? _textWidth,
             "\\linewidth" or "\\columnwidth" or "\\hsize" => LineWidth,
             "\\textheight" => _textHeight,
             "\\paperwidth" => _page.Width.Points,

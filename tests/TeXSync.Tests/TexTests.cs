@@ -117,6 +117,13 @@ public sealed class TexTests
             Assert.NotNull(result.Pdf);
             Assert.Equal(time == 1, result.Added.Length > 0);
         }
+
+        // Un dibujo pide los suyos por su cuenta.
+        clock.Restart();
+        var drawing = LatexFile.Load(System.Text.Encoding.UTF8.GetBytes("\\documentclass{article}\n\\usepackage{circuitikz}\n\\begin{document}\n\\begin{circuitikz}\\draw (0,0) to[R] (2,0);\\end{circuitikz}\n\\end{document}"));
+        var drawn = TexDrawings.Complete(drawing);
+        output.WriteLine($"Dibujado en {clock.Elapsed.TotalSeconds:0.0} s");
+        Assert.Contains(drawn.Resources.Ids, id => drawn.Resources.Find(id)!.ContentType == "application/pdf");
     }
 
     private static async Task<TexResult> CheckAsync(string code)

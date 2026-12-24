@@ -51,6 +51,9 @@ internal sealed class LatexSource
     /// <summary>Ruta escrita en el <c>.tex</c> de cada imagen del archivo, por identificador de recurso.</summary>
     public Dictionary<string, string> Images { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Los dibujos del documento que aún no ha hecho LaTeX.</summary>
+    public List<PendingDrawing> PendingDrawings { get; } = [];
+
     /// <summary>La orden que cambia a cada fuente que el archivo sabe usar.</summary>
     public Dictionary<string, string> FontCommands { get; } = new(StringComparer.OrdinalIgnoreCase);
 

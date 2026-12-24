@@ -13,7 +13,7 @@ public sealed class Resource
         _bytes = new Lazy<byte[]>(load, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
-    private Resource(Resource original, Resource? vector) => (ContentType, _bytes, Vector, Page) = (original.ContentType, original._bytes, vector, original.Page);
+    private Resource(Resource original, Resource? vector) => (ContentType, _bytes, Vector, Page, Drawing) = (original.ContentType, original._bytes, vector, original.Page, original.Drawing);
 
     public Resource(string contentType, byte[] bytes) : this(contentType, () => bytes)
     {
@@ -26,6 +26,9 @@ public sealed class Resource
 
     /// <summary>Página que se muestra de un PDF de varias (<c>\includegraphics[page=3]</c>), empezando en 1.</summary>
     public int Page { get; init; } = 1;
+
+    /// <summary>El código de LaTeX que dibuja esta imagen; <c>null</c> si no viene de ninguno.</summary>
+    public LatexDrawing? Drawing { get; init; }
 
     /// <summary>
     /// El dibujo vectorial (SVG) del que esta imagen es una copia en píxeles, como los guarda Word: quien entiende el

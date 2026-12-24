@@ -22,8 +22,9 @@ Registra aquí las decisiones sobre fronteras entre módulos, formatos de almace
 | [0035](ADR-0035-codigo-y-vistas.md) | Vigente | Editar LaTeX en su código, dentro de la ventana, con AvaloniaEdit. El documento sigue siendo uno: el código se vuelve a leer con sus páginas. |
 | [0036](ADR-0036-proyectos-historial-y-comentarios.md) | Vigente | Proyectos `.tsync` como ZIP con el documento, sus archivos y sus versiones; historial y comentarios aparte para los demás formatos; el original se guarda antes de escribir encima. |
 | [0037](ADR-0037-pdf-tal-cual.md) | Vigente | Un PDF se abre y se cambia sin convertirlo, y al exportar puede llevar dentro su original. |
-| [0038](ADR-0038-instalador-y-canales.md) | Vigente | Un solo `.exe` que instala y actualiza sin permisos de administrador; canales estable y preliminar firmados, en GitHub. |
+| [0038](ADR-0038-dibujos-de-latex.md) | Vigente | LaTeX hace solo los dibujos (TikZ, pgfplots y otros paquetes); van a Word y PowerPoint como imagen con su código dentro, y vuelven como código. |
 | [0039](ADR-0039-latex-pequeno.md) | Vigente | El LaTeX del equipo o uno pequeño descargado, que agrega solo los paquetes que falten y comprueba lo que se escribe. |
+| [0040](ADR-0040-instalador-y-canales.md) | Vigente | Un solo `.exe` que instala y actualiza sin permisos de administrador; canales estable y preliminar firmados, en GitHub. |
 | [0001](ADR-0001-contrato-binario-ffi-v1.md) | Histórica | ABI C v1, mensajes FlatBuffers con identificador `TSV1`, concurrencia por handle y propiedad de los búferes. |
 | [0002](ADR-0002-convergencia-de-texto.md) | Histórica | Convergencia de réplicas Automerge y validación de deltas. WebRTC y SQLite quedan diferidos. |
 | [0003](ADR-0003-contenido-academico.md) | Histórica | Figuras, ecuaciones y citas ancladas al cuerpo del documento. |

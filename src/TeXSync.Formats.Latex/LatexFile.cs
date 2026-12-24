@@ -57,6 +57,13 @@ public static class LatexFile
         return document.Source is LatexSource;
     }
 
+    /// <summary>De qué archivo se leyó un documento de LaTeX; <c>null</c> si no se abrió desde el disco.</summary>
+    public static string? PathOf(Document document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return (document.Source as LatexSource)?.Path;
+    }
+
     /// <summary>Los archivos de la carpeta de <paramref name="path"/> que usa el documento, además de él: los que trae con <c>\input</c>, su bibliografía y sus imágenes.</summary>
     public static IReadOnlyList<string> FilesOf(Document document, string path)
     {

@@ -1,4 +1,4 @@
-# ADR-0038: Un solo instalador y canales firmados en GitHub
+# ADR-0040: Un solo instalador y canales firmados en GitHub
 
 - **Estado:** Vigente.
 - **Fecha:** 2026-12-24

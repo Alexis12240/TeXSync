@@ -24,7 +24,24 @@ public sealed partial class MainWindow
     {
         _texTimer.Tick += (_, _) => TryTex();
         TexPdfButton.Click += (_, _) => MakeTexPdf();
-        _tex.Adding += names => Dispatcher.UIThread.Post(() =>
+        _tex.Adding += ShowAdding;
+        TexDrawings.Adding += ShowAdding;
+        TexEngine.Changed += TexArrived;
+        Closed += (_, _) =>
+        {
+            TexEngine.Changed -= TexArrived;
+            TexDrawings.Adding -= ShowAdding;
+            StopTex();
+            _tex.Dispose();
+        };
+
+        void TexArrived() => Dispatcher.UIThread.Post(() =>
+        {
+            CheckSoon();
+            RetryDrawings();
+        });
+
+        void ShowAdding(IReadOnlyList<string> names) => Dispatcher.UIThread.Post(() =>
         {
             if (names.Count > 0)
             {
@@ -35,15 +52,6 @@ public sealed partial class MainWindow
                 ShowStatus();
             }
         });
-        TexEngine.Changed += TexArrived;
-        Closed += (_, _) =>
-        {
-            TexEngine.Changed -= TexArrived;
-            StopTex();
-            _tex.Dispose();
-        };
-
-        void TexArrived() => Dispatcher.UIThread.Post(CheckSoon);
     }
 
     /// <summary>Lo que LaTeX dijo de este código, donde lo dijo. Si el revisor ya señala un error en esa línea, basta con el suyo, que trae arreglo.</summary>
@@ -108,6 +116,10 @@ public sealed partial class MainWindow
             {
                 _texSaid = (code, result.Issues);
                 CheckCode();
+                if (!result.Added.IsEmpty)
+                {
+                    RetryDrawings();
+                }
             }
         }
         catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
@@ -163,6 +175,11 @@ public sealed partial class MainWindow
             var result = await Task.Run(() => _tex.CompileAsync(JobOf(code, document, directory)));
             _texSaid = (code, result.Issues);
             CheckCode();
+            if (!result.Added.IsEmpty)
+            {
+                RetryDrawings();
+            }
+
             var errors = result.Issues.Count(i => i.IsError);
             if (errors > 0)
             {

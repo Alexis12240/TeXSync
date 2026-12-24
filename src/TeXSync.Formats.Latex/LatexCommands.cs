@@ -110,6 +110,23 @@ internal static class LatexCommands
         ["tabular"] = "o", ["tabular*"] = "mo", ["tabularx"] = "mo", ["tabulary"] = "m", ["longtable"] = "o", ["supertabular"] = "o",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
+    /// <summary>Entornos que son un dibujo: solo LaTeX sabe cómo queda (<see cref="LatexDrawings"/>).</summary>
+    public static readonly FrozenSet<string> DrawingEnvironments = new[]
+    {
+        "tikzpicture", "pgfpicture", "circuitikz", "forest", "tikzcd", "quantikz", "ganttchart", "sankeydiagram", "tikztimingtable", "picture", "dependency", "neuralnetwork", "scheme",
+        "venndiagram2sets", "venndiagram3sets", "bytefield", "chronology", "musicpicture", "timingdiagram", "sequencediagram", "overpic",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Órdenes que son un dibujo.</summary>
+    public static readonly FrozenSet<string> DrawingCommands = new[]
+    {
+        "tikz", "chemfig", "smartdiagram", "qrcode", "wheelchart", "includestandalone", "schemestart", "pgfuseplot", "pgfplotstabletypeset", "begintikzpicture", "psvectorian", "ydiagram", "young", "Qcircuit",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Órdenes que cambian el tamaño o el sitio de lo que llevan dentro: si es un dibujo, son parte de él.</summary>
+    public static readonly FrozenSet<string> DrawingBoxes =
+        new[] { "resizebox", "scalebox", "rotatebox", "reflectbox", "adjustbox", "maxsizebox", "clipbox", "trimbox", "fbox", "frame", "makebox", "framebox", "raisebox", "centerline", "subcaptionbox" }.ToFrozenSet(StringComparer.Ordinal);
+
     /// <summary>Entornos de texto literal: dentro no hay órdenes.</summary>
     public static readonly FrozenSet<string> Verbatim =
         new[] { "verbatim", "verbatim*", "Verbatim", "lstlisting", "minted", "comment", "filecontents", "filecontents*", "alltt" }.ToFrozenSet(StringComparer.Ordinal);

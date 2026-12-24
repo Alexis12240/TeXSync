@@ -32,6 +32,9 @@ internal sealed partial class LatexReader
     private int _headingList = HeadingList;
 
     /// <summary>Lo que está abierto al leer bloques: un entorno o un grupo, con el formato y la alineación que hay dentro.</summary>
+    /// <summary>Lo que separa una figura del texto de encima (<c>\intextsep</c>), en puntos.</summary>
+    private const double FloatGap = 12;
+
     private sealed class Frame
     {
         public required string Name { get; init; }
@@ -47,8 +50,19 @@ internal sealed partial class LatexReader
 
         public ParagraphFormat Indent { get; set; } = ParagraphFormat.None;
 
+        /// <summary>Ancho de la caja en la que está (<c>minipage</c>, <c>subfigure</c>, <c>column</c>), en puntos; <c>null</c> = el del texto.</summary>
+        public double? Box { get; set; }
+
+        /// <summary>Las columnas de un <c>columns</c> de Beamer y la que se está leyendo.</summary>
+        public ImmutableArray<SlideColumn> Columns { get; init; } = [];
+
+        public SlideColumn? Column { get; set; }
+
         /// <summary>Lo último numerado al abrirlo, que vuelve a serlo al cerrarlo.</summary>
         public SourceBlock? Numbered { get; init; }
+
+        /// <summary>Ya se leyó algún párrafo en él.</summary>
+        public bool HasContent { get; set; }
 
         /// <summary>Etiquetas de las subfiguras de un flotante, que esperan su leyenda.</summary>
         public List<string> Parts { get; } = [];
@@ -211,6 +225,7 @@ internal sealed partial class LatexReader
                 _pendingCommands.Clear();
             }
 
+            node = frames.Peek().Column is { } column && !generated ? node with { Column = column } : node;
             var block = new SourceBlock
             {
                 Story = story,
@@ -332,7 +347,15 @@ internal sealed partial class LatexReader
             if (text.Inlines.Count > 0)
             {
                 var paragraph = new Paragraph(null, [.. text.Inlines.Select(i => (Inline)i.Node)]);
-                Add(Style(paragraph, frame, text.Alignment), at, text.End, frame.Scope, frame.Format, text.Inlines);
+                noIndent |= IsBlockDrawing(at);
+                paragraph = Style(paragraph, frame, text.Alignment);
+                if (!frame.HasContent && LatexCommands.Floats.Contains(frame.Name) && text.Inlines.Exists(i => i.Node is Image))
+                {
+                    paragraph = paragraph with { Format = paragraph.Format with { SpaceBefore = FloatGap } };
+                }
+
+                frame.HasContent = true;
+                Add(paragraph, at, text.End, frame.Scope, frame.Format, text.Inlines);
             }
 
             frame.Format = text.Trailing;
@@ -357,6 +380,7 @@ internal sealed partial class LatexReader
             }
 
             var frame = frames.Peek();
+            _box = frame.Box;
             if (c == '}')
             {
                 if (frame.Name == "{")
@@ -378,6 +402,8 @@ internal sealed partial class LatexReader
                     Alignment = frame.Alignment,
                     Indent = frame.Indent,
                     Stretch = frame.Stretch,
+                    Box = frame.Box,
+                    Column = frame.Column,
                 });
                 at++;
                 continue;
@@ -386,6 +412,12 @@ internal sealed partial class LatexReader
             if (c == '\\')
             {
                 var name = LatexLexer.Command(_s, at, end, out var next);
+                if (Drawing(name, at, end) is not null)
+                {
+                    Read(label: false); // Un dibujo es parte de un párrafo, como una imagen.
+                    continue;
+                }
+
                 if (inBody && PageOrder(name, ref next, end, frame))
                 {
                     pageBreak |= _break is not null;
@@ -680,7 +712,13 @@ internal sealed partial class LatexReader
 
                     case "part" or "section" or "subsection" or "subsubsection" when _kind == DocumentKind.Presentation:
                         // En beamer una sección no se ve en la diapositiva: solo cuenta para el índice.
-                        LatexLexer.Arguments(_s, ref next, end, "a*om");
+                        if (LatexLexer.Arguments(_s, ref next, end, "a*om")[^1] is { } slideTitle && !HasFrames && name is "section" or "subsection")
+                        {
+                            SlideText(Slides.TitleStyle, at, slideTitle.Start.Value - 1, slideTitle.End.Value, frame.Scope);
+                            at = next;
+                            continue;
+                        }
+
                         extras.Add(at..next);
                         at = next;
                         continue;
@@ -797,6 +835,11 @@ internal sealed partial class LatexReader
                     extras.Add(at..next);
                     at = next;
                     continue;
+                }
+
+                if (name == "column" && NextColumn(frame) is { } column)
+                {
+                    frame.Box = column.Width * _textWidth; // \column{0.5\textwidth}, sin entorno.
                 }
 
                 if (IsInvisible(name, out signature) || IsDefinition(name))
@@ -979,6 +1022,9 @@ internal sealed partial class LatexReader
             Format = format,
             Alignment = own ?? outer.Alignment,
             Indent = indent,
+            Box = BoxWidth(name, at) ?? outer.Box,
+            Columns = name == "columns" ? SlideColumns(next) : outer.Columns,
+            Column = name == "column" ? NextColumn(outer) : outer.Column,
             Stretch = LatexCommands.Floats.Contains(name) ? _lineSpread : StretchOf(name, ref argument, next) ?? outer.Stretch,
             Numbered = _numbered,
         };
@@ -1043,6 +1089,9 @@ internal sealed partial class LatexReader
             Format = outer.Format,
             Alignment = outer.Alignment,
             Indent = ParagraphFormat.None with { LeftIndent = left },
+            Box = (outer.Box ?? _box) - left,
+            Columns = outer.Columns,
+            Column = outer.Column,
             Stretch = outer.Stretch,
             Numbered = _numbered,
         };

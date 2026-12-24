@@ -188,6 +188,7 @@ internal static class DocumentFile
     /// </summary>
     private static Document ForOffice(Document document, string format)
     {
+        document = TexDrawings.Complete(document);
         if (format == Word)
         {
             document = document.AsArticle(RegionalPage);
