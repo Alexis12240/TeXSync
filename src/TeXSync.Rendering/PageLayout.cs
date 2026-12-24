@@ -3083,7 +3083,7 @@ internal sealed partial class PageLayout
                 {
                     var x = line.GetDistanceFromCharacterHit(new CharacterHit(position - offset));
                     var fill = leader switch { TabLeader.Hyphen => '-', TabLeader.Underscore => '_', TabLeader.MiddleDot => '·', _ => '.' };
-                    items.Add(new LeaderPrimitive(new Rect(left + x - (RightToLeft ? tab : 0), 0, tab, line.Baseline), fill, properties.Typeface, properties.FontRenderingEmSize, properties.ForegroundBrush ?? _foreground));
+                    items.Add(new LeaderPrimitive(new Rect(left + x - (RightToLeft ? tab : 0), 0, tab, line.Baseline), fill, properties.Typeface, properties.FontRenderingEmSize, InkOf(properties)));
                 }
             }
 
@@ -3288,7 +3288,7 @@ internal sealed partial class PageLayout
             {
                 var cut = next + points[i];
                 var properties = PropertiesAt(cut - 1);
-                var dash = new TextLayout("-", properties.Typeface, properties.FontRenderingEmSize, properties.ForegroundBrush ?? _foreground);
+                var dash = new TextLayout("-", properties.Typeface, properties.FontRenderingEmSize, InkOf(properties));
                 var room = width - dash.WidthIncludingTrailingWhitespace;
 
                 var lines = Layout(text[..cut], offset, room, left, ragged: true).TextLines;

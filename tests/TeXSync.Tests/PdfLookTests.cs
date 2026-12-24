@@ -159,6 +159,22 @@ public sealed class PdfLookTests
         Assert.All(read.Blocks.Cast<Paragraph>(), p => Assert.True(p.Format.RightIndent is null && p.Breaks is not null, $"{p.Format.RightIndent} {p.PlainText}"));
     }
 
+    /// <summary>Word solo admite medios puntos: a 11, un renglón lleno de letras de 10,91 no cabría.</summary>
+    [Fact]
+    public async Task Saving_in_Word_and_opening_again_keeps_a_full_line()
+    {
+        var full = Text(new string('m', 25) + " " + new string('m', 24) + "nnii");
+        var document = TeX(full, new Paragraph(null, [new TextRun("Letra menor.") { Format = new RunFormat { Size = 9.96 } }]));
+        using var file = new MemoryStream();
+        DocxFile.Save(document with { Source = null }, file);
+        file.Position = 0;
+        var word = DocxFile.Load(file);
+
+        Assert.Equal(2, Lines(await Export(document)).Count);
+        AssertSame(await Export(document), await Export(word), 0.5);
+        Assert.Equal(1, ((TextRun)((Paragraph)word.Blocks[1]).Inlines[0]).Format.LetterScale); // No hereda el ancho del texto normal.
+    }
+
     [Fact]
     public async Task An_empty_page_is_not_an_error()
     {

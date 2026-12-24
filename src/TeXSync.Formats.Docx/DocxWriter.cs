@@ -1521,6 +1521,10 @@ internal sealed partial class DocxWriter
             var halfPoints = after.Size is { } size ? Math.Round(size * 2).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
             Set<W.RunProperties>(properties, "sz", halfPoints is null ? null : Val("sz", halfPoints));
             Set<W.RunProperties>(properties, "szCs", halfPoints is null ? null : Val("szCs", halfPoints));
+            if (after.Size is { } exact && after.LetterScale is null && Math.Abs((exact * 2) - Math.Round(exact * 2)) > 0.001)
+            {
+                Set<W.RunProperties>(properties, "w", Val("w", BlankPackage.WidthAtHalfPoint(exact).ToString(System.Globalization.CultureInfo.InvariantCulture))); // También al 100 %: su estilo puede llevar otro.
+            }
         }
 
         if (before.Color != after.Color)
