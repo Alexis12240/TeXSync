@@ -91,6 +91,9 @@ internal static class Settings
     /// <summary>Los PDF que se exportan llevan dentro su documento.</summary>
     public static PdfOriginalChoice PdfOriginal { get => Choice(PdfOriginalChoice.Ask); set => Set(value); }
 
+    /// <summary>Los últimos márgenes puestos en Configurar página: superior, inferior, izquierdo y derecho en pulgadas, y 1 si son simétricos.</summary>
+    public static string LastMargins { get => Text(string.Empty); set => Set(value); }
+
     /// <summary>Lee lo guardado; desde aquí, cada cambio se guarda.</summary>
     public static void Load()
     {

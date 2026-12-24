@@ -176,4 +176,37 @@ public sealed class PageAndIndentTests
         var edited = document.ReplaceBlock(2, (Paragraph)document.Blocks[2] with { Inlines = [new TextRun("Cambiado.")] });
         Assert.Contains(body, LatexFile.Export(edited).Tex, StringComparison.Ordinal);
     }
+
+    // ---------------------------------------------------------------- Órdenes
+
+    [Fact]
+    public void A_page_change_from_here_on_starts_a_section_and_is_undone_at_once()
+    {
+        var editor = new DocumentEditor(New(new Paragraph(null, [new TextRun("Uno")]), new Paragraph(null, [new TextRun("Dos")])));
+        editor.PlaceCaret(1, string.Empty);
+
+        editor.SetPage(p => p.WithOrientation(PageOrientation.Landscape), PageScope.Onwards, new PageBinding(Mirrored: true));
+
+        var section = Assert.Single(editor.Document.Blocks.OfType<Paragraph>(), p => p.Section is not null).Section!;
+        Assert.Equal((PageOrientation.Portrait, PageOrientation.Landscape), (section.Page!.Orientation, editor.Document.Page!.Orientation));
+        Assert.True(editor.Document.Binding.Mirrored);
+        editor.Undo();
+        Assert.Equal((2, default(PageBinding)), (editor.Document.Blocks.Length, editor.Document.Binding));
+    }
+
+    [Fact]
+    public void A_hanging_indent_leaves_the_first_line_where_the_text_began()
+    {
+        var editor = new DocumentEditor(New(new Paragraph(null, [new TextRun("Autora. Título.")]) { Format = new ParagraphFormat(LeftIndent: 18) }));
+        editor.PlaceCaret(0, string.Empty);
+        (double, double) Indents() => (editor.CurrentParagraphStyle!.LeftIndent, editor.CurrentParagraphStyle.FirstLineIndent);
+
+        editor.StepHanging(1);
+        Assert.Equal((54, -36), Indents());
+        editor.StepHanging(1);
+        Assert.Equal((90, -72), Indents());
+        editor.StepHanging(-1);
+        editor.StepHanging(-1);
+        Assert.Equal((18, 0), Indents());
+    }
 }

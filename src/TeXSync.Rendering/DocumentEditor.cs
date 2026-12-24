@@ -337,7 +337,6 @@ internal sealed partial class DocumentEditor
         }
     }
 
-    /// <summary>Cambia la página de las secciones de la selección o de la del cursor, o la de todas.</summary>
     /// <summary>Cambia la división con guiones de todo el documento, como un paso del historial.</summary>
     public void SetHyphenation(Hyphenation hyphenation)
     {
@@ -348,7 +347,9 @@ internal sealed partial class DocumentEditor
         }
     }
 
-    public void SetPage(Func<PageSetup, PageSetup> change, bool wholeDocument = false)
+    /// <summary>Cambia la página de las secciones de la selección o de la del cursor, la de todas, o la de lo que sigue.</summary>
+    /// <param name="binding">Encuadernación nueva, que es de todo el documento; <c>null</c> la deja igual.</param>
+    public void SetPage(Func<PageSetup, PageSetup> change, PageScope scope = PageScope.Section, PageBinding? binding = null)
     {
         CloseHeaderFooter();
         if (Caret is not { } caret)
@@ -357,10 +358,19 @@ internal sealed partial class DocumentEditor
         }
 
         // Todas las diapositivas de una presentación tienen el mismo tamaño.
-        var (from, to) = wholeDocument || HasSlides
-            ? (new TextPosition(BlockPath.Top(0), 0), new TextPosition(BlockPath.Top(Math.Max(Document.Blocks.Length - 1, 0)), 0))
-            : (Anchor ?? caret, caret);
-        Commit(null, Document.SetPage(from, to, change), Caret, Anchor, null);
+        var document = Document with { Binding = binding ?? Document.Binding };
+        var anchor = Anchor;
+        if (scope == PageScope.Onwards && !HasSlides && caret.Paragraph.Steps.Length == 1)
+        {
+            // Lo que sigue pasa a otra sección, que empieza en una página nueva.
+            (document, caret) = document.InsertSectionBreak(anchor is { } start && start < caret ? start : caret, SectionStart.NextPage);
+            anchor = null;
+        }
+
+        var end = new TextPosition(BlockPath.Top(Math.Max(document.Blocks.Length - 1, 0)), 0);
+        var (from, to) = scope == PageScope.Document || HasSlides ? (new TextPosition(BlockPath.Top(0), 0), end)
+            : scope == PageScope.Onwards ? (caret, end) : (anchor ?? caret, caret);
+        Commit(null, document.SetPage(from, to, change), caret, anchor, null);
     }
 
     /// <summary>Página de la sección del cursor.</summary>

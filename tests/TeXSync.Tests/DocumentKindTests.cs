@@ -28,7 +28,7 @@ public sealed class DocumentKindTests
             Height = Length.FromMillimeters(height),
             Orientation = width > height ? PageOrientation.Landscape : PageOrientation.Portrait,
             Margins = p.Margins with { Top = side, Bottom = side, Left = side, Right = side },
-        }, wholeDocument: true);
+        }, PageScope.Document);
         return editor.Whole;
     }
 

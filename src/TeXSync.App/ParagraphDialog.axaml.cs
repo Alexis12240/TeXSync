@@ -17,7 +17,7 @@ public sealed partial class ParagraphDialog : Window
     private const double PointsPerCm = 72 / 2.54;
 
     /// <summary>Qué cambiar: la alineación (si se tocó) y el formato directo de cada párrafo.</summary>
-    public sealed record Result(ParagraphAlignment? Alignment, Func<ParagraphFormat, ParagraphFormat> Change);
+    public sealed record Result(ParagraphAlignment? Alignment, Func<ParagraphStyle, ParagraphFormat, ParagraphFormat> Change);
 
     private readonly object?[] _start;
 
@@ -32,7 +32,7 @@ public sealed partial class ParagraphDialog : Window
     {
         InitializeComponent();
         AlignmentBox.SelectedIndex = (int)alignment;
-        LeftBox.Value = Cm(style.LeftIndent);
+        LeftBox.Value = Cm(style.TextLeft);
         RightBox.Value = Cm(style.RightIndent);
         SpecialBox.SelectedIndex = style.FirstLineIndent switch { > 0.005 => 1, < -0.005 => 2, _ => 0 };
         SpecialByBox.Value = Cm(Math.Abs(style.FirstLineIndent));
@@ -64,7 +64,15 @@ public sealed partial class ParagraphDialog : Window
         }
 
         AlignmentBox.SelectionChanged += (_, _) => Refresh();
-        SpecialBox.SelectionChanged += (_, _) => Refresh();
+        SpecialBox.SelectionChanged += (_, _) =>
+        {
+            if (SpecialBox.SelectedIndex > 0 && SpecialByBox.Value is null or 0)
+            {
+                SpecialByBox.Value = 1.27m; // La de Word.
+            }
+
+            Refresh();
+        };
         LineRuleBox.SelectionChanged += (_, _) => ChooseLineRule();
         OkButton.Click += (_, _) => Close(Build());
         CancelButton.Click += (_, _) => Close(null);
@@ -150,7 +158,7 @@ public sealed partial class ParagraphDialog : Window
         var (multiple, exact, minimum) = Line();
         Preview.Show(new ParagraphPreview.Shape(
             (ParagraphAlignment)Math.Max(AlignmentBox.SelectedIndex, 0),
-            Points(LeftBox.Value),
+            Points(LeftBox.Value) - Math.Min(FirstLine(), 0),
             Points(RightBox.Value),
             FirstLine(),
             (double)(BeforeBox.Value ?? 0),
@@ -176,13 +184,12 @@ public sealed partial class ParagraphDialog : Window
         var pageBreak = Toggle(13, PageBreakBox);
         var noNumbers = Toggle(14, NoNumbersBox);
         var noHyphens = Toggle(15, NoHyphensBox);
-        return new Result(alignment, format =>
+        return new Result(alignment, (style, format) =>
         {
+            format = left is null && first is null ? format : format.WithIndents(style, left, first);
             format = format with
             {
-                LeftIndent = left ?? format.LeftIndent,
                 RightIndent = right ?? format.RightIndent,
-                FirstLineIndent = first ?? format.FirstLineIndent,
                 SpaceBefore = before ?? format.SpaceBefore,
                 SpaceAfter = after ?? format.SpaceAfter,
                 ContextualSpacing = contextual ?? format.ContextualSpacing,

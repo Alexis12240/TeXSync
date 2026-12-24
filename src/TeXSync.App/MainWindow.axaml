@@ -1663,7 +1663,15 @@
                 </Button>
               </Grid>
               <Grid ColumnDefinitions="Auto,Auto,16,Auto,Auto" RowDefinitions="Auto,Auto,Auto" VerticalAlignment="Center">
-                <TextBlock Grid.ColumnSpan="2" FontSize="13" Text="Aplicar sangría" Margin="0,0,0,2" />
+                <DockPanel Grid.ColumnSpan="2" Margin="0,0,0,2">
+                  <Button x:Name="SpecialIndentButton" DockPanel.Dock="Right" Classes="ribbon" Padding="4,0" MinHeight="0" ToolTip.Tip="Sangría especial: de primera línea o francesa">
+                    <StackPanel Orientation="Horizontal" Spacing="3">
+                      <TextBlock Classes="text" Text="Especial" />
+                      <TextBlock Classes="chevron" />
+                    </StackPanel>
+                  </Button>
+                  <TextBlock FontSize="13" Text="Sangría" VerticalAlignment="Center" />
+                </DockPanel>
                 <TextBlock Grid.Column="3" Grid.ColumnSpan="2" FontSize="13" Text="Espaciado" Margin="0,0,0,2" />
                 <TextBlock Grid.Row="1" FontSize="13" Text="Izquierda:" VerticalAlignment="Center" Margin="0,0,6,0" />
                 <NumericUpDown x:Name="IndentLeftBox" Grid.Row="1" Grid.Column="1" Classes="ribbon" Width="96" Value="0" Minimum="-55.87" Maximum="55.87"

@@ -1184,7 +1184,16 @@ public sealed partial class DocumentView : UserControl
     public void PageBreak() => _editor?.PageBreak();
 
     /// <summary>Cambia márgenes, orientación o tamaño de la página de la selección o del cursor.</summary>
-    public void SetPage(Func<PageSetup, PageSetup> change, bool wholeDocument = false) => _editor?.SetPage(change, wholeDocument);
+    public void SetPage(Func<PageSetup, PageSetup> change, PageScope scope = PageScope.Section, PageBinding? binding = null) => _editor?.SetPage(change, scope, binding);
+
+    /// <summary>Encuadernación del documento: márgenes simétricos y lado del margen de encuadernación.</summary>
+    public PageBinding Binding => _editor?.Document.Binding ?? default;
+
+    /// <summary>Aumenta o disminuye la sangría izquierda un paso; en una lista, cambia de nivel, como en Word.</summary>
+    public void StepIndent(int by) => _editor?.StepIndent(by);
+
+    /// <summary>Aumenta o disminuye la sangría francesa un paso.</summary>
+    public void StepHanging(int by) => _editor?.StepHanging(by);
 
     /// <summary>División con guiones del documento; <c>null</c> sin documento.</summary>
     public Hyphenation? Hyphenation => _editor?.Document.Hyphenation;
@@ -1298,6 +1307,12 @@ public sealed partial class DocumentView : UserControl
                 break;
             case Key.M when command && editor.HasSlides:
                 editor.AddSlide();
+                break;
+            case Key.M when command:
+                editor.StepIndent(shift ? -1 : 1);
+                break;
+            case Key.T when command:
+                editor.StepHanging(shift ? -1 : 1);
                 break;
             case Key.D when command && shift && editor.HasSlides:
                 editor.DuplicateSlide();

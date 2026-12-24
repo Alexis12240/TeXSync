@@ -65,6 +65,28 @@ internal sealed partial class DocumentEditor
             Units.FromPoints(style.RightIndent), [.. style.Tabs.Where(t => t.Alignment != TabAlignment.Clear)], margins);
     }
 
+    /// <summary>Paso de las órdenes de sangría: la tabulación predeterminada de Word (1,27 cm).</summary>
+    public const double IndentStep = 36;
+
+    /// <summary>Lleva la sangría izquierda al paso siguiente o al anterior; en una lista, cambia de nivel, como en Word.</summary>
+    public void StepIndent(int by)
+    {
+        if (CurrentList is not null)
+        {
+            ChangeListLevel(by);
+            return;
+        }
+
+        FormatParagraphs((style, format) => format with { LeftIndent = Step(style.LeftIndent, by) });
+    }
+
+    /// <summary>Mete o saca un paso las líneas del párrafo menos la primera (Ctrl+T y Ctrl+Mayús+T).</summary>
+    public void StepHanging(int by) => FormatParagraphs((style, format) =>
+        format.WithIndents(style, first: Step(-Math.Min(style.FirstLineIndent, 0), by) is > 0 and var hang ? -hang : by < 0 && style.FirstLineIndent > 0 ? style.FirstLineIndent : 0));
+
+    private static double Step(double value, int by) =>
+        by > 0 ? (Math.Floor((value / IndentStep) + 1e-6) + 1) * IndentStep : Math.Max((Math.Ceiling((value / IndentStep) - 1e-6) - 1) * IndentStep, 0);
+
     /// <summary>Lleva una marca de sangría a <paramref name="x"/>, en todos los párrafos de la selección.</summary>
     public void MoveIndent(IndentMarker marker, double x)
     {

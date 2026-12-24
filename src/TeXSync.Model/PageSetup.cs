@@ -9,6 +9,16 @@ public enum PageOrientation
 /// <summary>Márgenes de página. Arriba y abajo pueden ser negativos (el texto no empuja el encabezado).</summary>
 public readonly record struct PageMargins(Length Top, Length Right, Length Bottom, Length Left, Length Header, Length Footer, Length Gutter);
 
+/// <summary>A qué parte del documento se aplica un cambio de página, como Aplicar a de Word.</summary>
+public enum PageScope
+{
+    Section,
+
+    /// <summary>Del cursor en adelante, que pasa a ser otra sección.</summary>
+    Onwards,
+    Document,
+}
+
 /// <summary>Cómo se encuadernan las páginas: un ajuste de todo el documento, como en Word.</summary>
 /// <param name="Mirrored">
 /// Márgenes simétricos (<c>w:mirrorMargins</c>), para imprimir a dos caras: el izquierdo es el interior y el derecho, el
