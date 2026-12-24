@@ -40,12 +40,12 @@ internal sealed class TitleTide : LiveVisual
                 float x = p.x / size.x;
                 float y = p.y / size.y;
                 // El degradado se estira y se encoge, algo inclinado, sin perder su orden: oscuro a la izquierda.
-                float at = x + 0.16 * sin(0.42 * time) * (1 - 0.5 * x) + 0.07 * sin(5 * x - 0.6 * time + 0.9 * y) - 0.03 * y;
+                float at = x + 0.24 * sin(0.5 * time) * (1 - 0.5 * x) + 0.09 * sin(5 * x - 0.7 * time + 0.9 * y) - 0.03 * y;
                 float3 color = mix(mix(night, navy, smoothstep(0, 0.45, at)), blue, smoothstep(0.4, 1.05, at));
                 // Una luz ancha que la recorre. Es tenue: las letras blancas siguen leyéndose.
-                float2 d = float2((x - 0.55 - 0.42 * sin(0.27 * time)) / 0.26, (y - 0.5 - 0.5 * sin(0.38 * time)) / 1.9);
+                float2 d = float2((x - 0.55 - 0.45 * sin(0.36 * time)) / 0.26, (y - 0.5 - 0.5 * sin(0.38 * time)) / 1.9);
                 float near = max(1 - dot(d, d), 0);
-                return half4(half3(mix(color, sky, 0.34 * near * near)), 1);
+                return half4(half3(mix(color, sky, 0.42 * near * near)), 1);
             }
             """));
 

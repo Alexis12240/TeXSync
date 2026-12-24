@@ -165,8 +165,8 @@ internal sealed class Dome : LiveVisual
 
                 half4 color = ramp.eval(float2(r * 511 + 0.5, 0.5));
                 float inside = clamp((0.93 - r) / 0.13, 0, 1);
-                float first = light(p, float2(width * (0.62 + 0.2 * sin(0.21 * time)), center + radius * (0.66 + 0.08 * sin(0.33 * time + 1))), width * 0.3);
-                float second = light(p, float2(width * (0.3 + 0.17 * sin(0.17 * time + 2.2)), center + radius * (0.7 + 0.07 * cos(0.29 * time))), width * 0.26);
+                float first = light(p, float2(width * (0.62 + 0.26 * sin(0.27 * time)), center + radius * (0.66 + 0.08 * sin(0.33 * time + 1))), width * 0.3);
+                float second = light(p, float2(width * (0.3 + 0.24 * sin(0.23 * time + 2.2)), center + radius * (0.7 + 0.07 * cos(0.29 * time))), width * 0.26);
                 color.rgb = half3(mix(float3(color.rgb), glow * color.a, 0.62 * first * inside));
                 color.rgb = half3(mix(float3(color.rgb), glow * color.a, 0.6 * second * inside));
                 return color;
@@ -215,7 +215,7 @@ internal sealed class Dome : LiveVisual
 
         protected override void Advance(double elapsed)
         {
-            _time += _sways ? elapsed / 800 : 0;
+            _time += _sways ? elapsed / 560 : 0;
             if (_going is not { } going)
             {
                 return;
