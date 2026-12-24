@@ -109,6 +109,8 @@ internal sealed partial class DocumentBuilder
                 return (box.Top, box.Bottom);
             case RulePiece { Rule.Box: var line }:
                 return (line.Top - 2, line.Bottom);
+            case EquationPiece { Box: var formula }:
+                return (formula.Top - (_points * 0.3), formula.Bottom + (_points * 0.3)); // El aire que se le deja al componerla.
             case FigurePiece { Figure.Box: var picture }:
                 return (picture.Top, picture.Bottom);
             default:

@@ -97,6 +97,12 @@ internal sealed record PageContent(double Width, double Height, List<Row> Rows, 
     /// <summary>Los recuadros de color con texto dentro.</summary>
     public IReadOnlyList<(PdfBox Box, string Color)> Fills { get; init; } = [];
 
+    /// <summary>Las rayas horizontales, que pueden ser de una fracción o de una raíz.</summary>
+    public IReadOnlyList<PdfBox> Bars { get; init; } = [];
+
+    /// <summary>Dónde hay letras que no se sabe cuáles son.</summary>
+    public IReadOnlyList<PdfBox> Unread { get; init; } = [];
+
     /// <summary>Lo que se repite en el margen de arriba, que es el encabezado, y en el de abajo.</summary>
     public List<Row> Header { get; } = [];
 
@@ -136,7 +142,7 @@ internal static class PageReader
             [
                 .. rows.Concat(figures.Select(f => new Row(f.Box, new FigurePiece(f)))).Concat(tables.Select(t => new Row(t.Box, t.Table)))
                     .Concat(TableFinder.Join(rules.Where(r => IsLoose(r.Box))).Where(r => r.Box.Width > 60).Select(r => new Row(r.Box, new RulePiece(r)))).OrderBy(r => r.Top),
-            ], IsPicture: false) { Fills = fills };
+            ], IsPicture: false) { Fills = fills, Bars = [.. rules.Where(r => r.Box.Height < TableFinder.Thin && r.Box.Width > r.Box.Height * 2).Select(r => r.Box)], Unread = page.Unread };
 
         static bool IsUnder(PdfBox rule, PdfGlyph glyph) => rule.Height < TableFinder.Thin && rule.Top - glyph.Baseline is > -1 and < 3.5 && (glyph.Left + glyph.Right) / 2 is var middle && rule.Left < middle && middle < rule.Right;
 

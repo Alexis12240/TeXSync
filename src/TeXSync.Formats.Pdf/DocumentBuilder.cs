@@ -131,7 +131,7 @@ internal sealed partial class DocumentBuilder
             Right: _kind == DocumentKind.Article ? g.First().Width - SetupOf(g.First()).Margins.Right.Points : g.Select(p => p.Rows.Max(r => r.Right)).Order().ElementAt(g.Count() * 4 / 5)));
         var pages = _pages.Select((page, i) => (Number: i + 1, page.IsPicture, Page: page, Pieces: PageReader.Columns(page.Rows,
                 page.Rows.Select(r => r.Left).Append(edges.GetValueOrDefault(IsWide(page)).Left).Min(), RightOf(page, edges.GetValueOrDefault(IsWide(page)).Right))
-            .SelectMany((column, at) => new ParagraphReader(_pitch, box => _file.Extract(i + 1, box)).Read(column).Select(p => p with { Column = at })).ToList())).ToList();
+            .SelectMany((column, at) => new ParagraphReader(_pitch, page, box => _file.Extract(i + 1, box)).Read(column).Select(p => p with { Column = at })).ToList())).ToList();
         FindHeadings([.. pages.SelectMany(p => p.Pieces.OfType<TextPiece>().Select(t => (t, p.Number)))]);
         var room = 0d; // Lo que quedó en blanco al final de la página anterior.
         for (var i = 0; i < pages.Count; i++)
@@ -434,6 +434,14 @@ internal sealed partial class DocumentBuilder
                 {
                     Alignment = isNumbered ? ParagraphAlignment.Right : ParagraphAlignment.Center,
                     Format = ParagraphFormat.None with { LineSpacing = 1, RightIndent = isNumbered ? Indent(end) : null }, // El interlineado también estira el renglón de una imagen.
+                });
+                break;
+            case EquationPiece equation:
+                Close();
+                Put(new Paragraph(null, [new Equation(equation.Latex, Display: true) { Numbers = equation.Number is { } own ? [new EquationNumber(own) { Automatic = false }] : [] }])
+                {
+                    Alignment = ParagraphAlignment.Center,
+                    Format = ParagraphFormat.None with { LineSpacing = 1 },
                 });
                 break;
             case RulePiece { Rule: var rule }:

@@ -90,6 +90,11 @@ public sealed unsafe class PdfPage : IDisposable
 
     private readonly List<PdfBox> _turned = [];
 
+    /// <summary>Dónde hay letras que el PDF no dice cuáles son; se llena al leer <see cref="Glyphs"/>.</summary>
+    public IReadOnlyList<PdfBox> Unread => _unread;
+
+    private readonly List<PdfBox> _unread = [];
+
     /// <summary>Las letras en el orden del archivo, sin espacios: quien las lee los deduce del hueco. Solo el texto horizontal.</summary>
     public IReadOnlyList<PdfGlyph> Glyphs()
     {
@@ -133,6 +138,12 @@ public sealed unsafe class PdfPage : IDisposable
                 }
                 else
                 {
+                    Native.Rect lost;
+                    if (code is not ('\r' or '\n') && Native.FPDFText_GetLooseCharBox(text, i, &lost) != 0)
+                    {
+                        _unread.Add(FromUser(lost));
+                    }
+
                     continue;
                 }
 

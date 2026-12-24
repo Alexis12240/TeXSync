@@ -326,7 +326,7 @@ public sealed class PdfImportTests
             Of("Se", 62, 323.8, 11, roman), Of("presupone", 80, 323.8, 11, roman),
         ]);
         PdfBox? box = null;
-        var pieces = new ParagraphReader(1.2, b => (box = b) is null ? null : [1]).Read(new Column(rows, 62, 550));
+        var pieces = new ParagraphReader(1.2, new PageContent(612, 792, rows, IsPicture: false), b => (box = b) is null ? null : [1]).Read(new Column(rows, 62, 550));
 
         Assert.IsType<FigurePiece>(pieces[1]);
         Assert.Equal(3, pieces.Count);
