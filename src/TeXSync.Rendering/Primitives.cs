@@ -763,7 +763,7 @@ internal sealed record ImagePrimitive(Lazy<Bitmap?>? Picture, Rect Box, Image So
 
         if (Source.Crop is not { } crop)
         {
-            context.DrawImage(Bitmap, new Rect(Bitmap.Size), Box);
+            DarkPaper.DrawPhoto(context, Bitmap, new Rect(Bitmap.Size), Box);
             return;
         }
 
@@ -787,7 +787,7 @@ internal sealed record ImagePrimitive(Lazy<Bitmap?>? Picture, Rect Box, Image So
             Box.Y + ((source.Y - visible.Y) * sy),
             source.Width * sx,
             source.Height * sy);
-        context.DrawImage(Bitmap, source, target);
+        DarkPaper.DrawPhoto(context, Bitmap, source, target);
     }
 }
 

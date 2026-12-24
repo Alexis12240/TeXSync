@@ -27,6 +27,8 @@ internal sealed partial class CodeEditor : UserControl
         WordWrap = true,
     };
 
+    private readonly Bars _bars;
+
     /// <summary>El texto lo está poniendo la app, no quien escribe.</summary>
     private bool _setting;
 
@@ -36,11 +38,11 @@ internal sealed partial class CodeEditor : UserControl
         var sheet = new Border { CornerRadius = new CornerRadius(8), Margin = new Thickness(8, 6, 8, 8), ClipToBounds = true, Child = _editor };
         sheet[!Border.BackgroundProperty] = new DynamicResourceExtension("CardBrush");
         Content = sheet;
-        _editor[!FontFamilyProperty] = new DynamicResourceExtension("Code");
+        LetterFamily = null;
         _editor[!TextEditor.LineNumbersForegroundProperty] = new DynamicResourceExtension("SubBrush");
         _editor[!ForegroundProperty] = new DynamicResourceExtension("InkBrush");
         _editor.Background = Brushes.Transparent;
-        _editor.TextArea.TextView.Margin = new Thickness(10, 0, 0, 0);
+        _editor.TextArea.TextView.Margin = new Thickness(6, 0, 0, 0);
         foreach (var line in _editor.TextArea.LeftMargins.OfType<Avalonia.Controls.Shapes.Line>())
         {
             line.IsVisible = false;
@@ -51,6 +53,9 @@ internal sealed partial class CodeEditor : UserControl
         _editor.Options.IndentationSize = 2;
         _editor.Options.ConvertTabsToSpaces = true;
         _editor.TextArea.TextView.LineTransformers.Add(new Colors(this));
+        _editor.TextArea.TextView.BackgroundRenderers.Add(new Guides(this));
+        _bars = new Bars(this);
+        _editor.TextArea.LeftMargins.Add(_bars);
         AutomationProperties.SetName(_editor.TextArea, "Código LaTeX");
         _editor.TextChanged += (_, _) =>
         {
@@ -61,7 +66,7 @@ internal sealed partial class CodeEditor : UserControl
         };
         _editor.TextArea.Caret.PositionChanged += (_, _) => CaretMoved?.Invoke(this, EventArgs.Empty);
         _editor.TextArea.TextView.ScrollOffsetChanged += (_, _) => Scrolled?.Invoke(this, EventArgs.Empty);
-        ActualThemeVariantChanged += (_, _) => _editor.TextArea.TextView.Redraw();
+        ActualThemeVariantChanged += (_, _) => Recolor();
 
         // Los atajos de siempre escriben su orden.
         AddHandler(KeyDownEvent, (_, e) =>
@@ -122,6 +127,22 @@ internal sealed partial class CodeEditor : UserControl
     {
         get => _editor.FontSize;
         set => _editor.FontSize = Math.Clamp(value, 8, 40);
+    }
+
+    /// <summary>La letra del código; <c>null</c>, la de TeXSync.</summary>
+    public FontFamily? LetterFamily
+    {
+        set
+        {
+            if (value is null)
+            {
+                _editor[!FontFamilyProperty] = new DynamicResourceExtension("Code");
+            }
+            else
+            {
+                _editor.FontFamily = value;
+            }
+        }
     }
 
     public int Caret => _editor.CaretOffset;
@@ -311,7 +332,36 @@ internal sealed partial class CodeEditor : UserControl
         _editor.ScrollToVerticalOffset(_editor.TextArea.TextView.GetVisualTopByDocumentLine(line.LineNumber));
     }
 
-    /// <summary>Colorea cada línea: las órdenes, lo que va entre signos de dólar y los comentarios.</summary>
+    /// <summary>La jerarquía del texto de ahora; se calcula una vez por cambio.</summary>
+    private CodeOutline Outline
+    {
+        get
+        {
+            var version = _editor.Document.Version;
+            if (field is null || !ReferenceEquals(version, _outlined))
+            {
+                _outlined = version;
+                field = CodeOutline.Of(_editor.Document.Text);
+            }
+
+            return field;
+        }
+    }
+
+    private AvaloniaEdit.Document.ITextSourceVersion? _outlined;
+
+    /// <summary>Vuelve a dibujar el código con los colores de la configuración.</summary>
+    public void Recolor()
+    {
+        _bars.IsVisible = Settings.CodeBars;
+        _editor.TextArea.TextView.Redraw();
+        _bars.InvalidateVisual();
+    }
+
+    /// <summary>
+    /// Colorea cada línea: las órdenes, lo que va entre signos de dólar y los comentarios, y encima lo que abre o cierra un
+    /// nivel, con el color de ese nivel.
+    /// </summary>
     private sealed class Colors(CodeEditor owner) : DocumentColorizingTransformer
     {
         protected override void ColorizeLine(DocumentLine line)
@@ -319,30 +369,95 @@ internal sealed partial class CodeEditor : UserControl
             var text = CurrentContext.Document.GetText(line);
             foreach (Match match in Token().Matches(text))
             {
-                var (brush, italic) = match.Value[0] switch
-                {
-                    '%' => ("SubBrush", true),
-                    '$' => ("SlidesBrush", false),
-                    _ => ("LatexBrush", false),
-                };
                 if (match.Value is "\\%" or "\\$" or "\\\\")
                 {
                     continue;
                 }
 
-                ChangeLinePart(line.Offset + match.Index, line.Offset + match.Index + match.Length, element =>
-                {
-                    if (owner.TryFindResource(brush, out var found) && found is IBrush color)
-                    {
-                        element.TextRunProperties.SetForegroundBrush(color);
-                    }
+                var part = match.Value[0] switch { '%' => 2, '$' => 1, _ => 0 };
+                var brush = CodeColors.Part(part) is { } own ? new SolidColorBrush(own) : owner.TryFindResource(CodeColors.Parts[part].Brush, out var found) ? found as IBrush : null;
+                Paint(line.Offset + match.Index, match.Length, brush, italic: part == 2);
+            }
 
-                    if (italic)
-                    {
-                        var face = element.TextRunProperties.Typeface;
-                        element.TextRunProperties.SetTypeface(new Typeface(face.FontFamily, FontStyle.Italic, face.Weight));
-                    }
-                });
+            if (!Settings.CodeLevels)
+            {
+                return;
+            }
+
+            foreach (var mark in owner.Outline.Marks.Between(line.Offset, line.EndOffset))
+            {
+                Paint(mark.Start, Math.Min(mark.Length, line.EndOffset - mark.Start), new SolidColorBrush(CodeColors.Level(mark.Level)), bold: mark.IsHeading);
+            }
+        }
+
+        private void Paint(int start, int length, IBrush? brush, bool italic = false, bool bold = false) => ChangeLinePart(start, start + length, element =>
+        {
+            if (brush is not null)
+            {
+                element.TextRunProperties.SetForegroundBrush(brush);
+            }
+
+            if (italic || bold)
+            {
+                var face = element.TextRunProperties.Typeface;
+                element.TextRunProperties.SetTypeface(new Typeface(face.FontFamily, italic ? FontStyle.Italic : face.Style, bold ? FontWeight.Bold : face.Weight));
+            }
+        });
+    }
+
+    /// <summary>Una barra por cada nivel que rodea la línea: de un vistazo se ve dónde empieza y acaba cada parte.</summary>
+    private sealed class Bars(CodeEditor owner) : AvaloniaEdit.Editing.AbstractMargin
+    {
+        private const int Most = 6;
+        private const double Step = 5;
+
+        protected override Size MeasureOverride(Size availableSize) => new((Most * Step) + 4, 0);
+
+        protected override void OnTextViewVisualLinesChanged() => InvalidateVisual();
+
+        public override void Render(DrawingContext context)
+        {
+            if (TextView is not { VisualLinesValid: true } view)
+            {
+                return;
+            }
+
+            var depths = owner.Outline.Depths;
+            foreach (var line in view.VisualLines)
+            {
+                var top = line.VisualTop - view.VerticalOffset;
+                for (var level = 0; level < Math.Min(Most, depths.ElementAtOrDefault(line.FirstDocumentLine.LineNumber - 1)); level++)
+                {
+                    context.FillRectangle(new SolidColorBrush(CodeColors.Level(level)), new Rect(6 + (level * Step), top, 2.5, line.Height));
+                }
+            }
+        }
+    }
+
+    /// <summary>Las rayas de la sangría: cada una, del color del entorno que la pide.</summary>
+    private sealed class Guides(CodeEditor owner) : IBackgroundRenderer
+    {
+        public KnownLayer Layer => KnownLayer.Background;
+
+        public void Draw(TextView textView, DrawingContext drawingContext)
+        {
+            if (!Settings.CodeGuides || !textView.VisualLinesValid)
+            {
+                return;
+            }
+
+            var outline = owner.Outline;
+            foreach (var line in textView.VisualLines)
+            {
+                var number = line.FirstDocumentLine.LineNumber - 1;
+                var text = textView.Document.GetText(line.FirstDocumentLine);
+                var indent = text.TakeWhile(c => c is ' ' or '\t').Sum(c => c == '\t' ? textView.Options.IndentationSize : 1);
+                for (var i = 0; i * outline.IndentUnit < indent && i < outline.Environments.ElementAtOrDefault(number); i++)
+                {
+                    var x = (i * outline.IndentUnit * textView.WideSpaceWidth) - textView.HorizontalOffset;
+                    var level = outline.Depths[number] - outline.Environments[number] + i;
+                    drawingContext.FillRectangle(new SolidColorBrush(CodeColors.Level(level), 0.55), new Rect(Math.Round(x) + 1, line.VisualTop - textView.VerticalOffset, 1.5, line.Height));
+                }
             }
         }
     }

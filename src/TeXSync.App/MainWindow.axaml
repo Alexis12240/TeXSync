@@ -75,6 +75,134 @@
       <Setter Property="Foreground" Value="#0A1330" />
       <Setter Property="TextElement.FontWeight" Value="SemiBold" />
     </Style>
+    <!-- El nombre del documento: texto de la barra hasta que se toca. -->
+    <Style Selector="TextBox.name">
+      <Setter Property="WindowDecorationProperties.ElementRole" Value="User" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="CaretBrush" Value="White" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Padding" Value="5,0,1,0" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="MinWidth" Value="20" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox.name:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="#24FFFFFF" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBox.name:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="#33FFFFFF" />
+      <Setter Property="BorderBrush" Value="#88FFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="TextBox.name:pointerover, TextBox.name:focus">
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Border.selectionBar">
+      <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource InkBrush}" />
+      <Setter Property="BoxShadow" Value="0 6 18 0 #40000000" />
+    </Style>
+    <Style Selector="Rectangle.rule">
+      <Setter Property="Height" Value="1" />
+      <Setter Property="Fill" Value="{DynamicResource LineBrush}" />
+    </Style>
+
+    <!-- Las piezas de la configuración. -->
+    <Style Selector="Button.line">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="8" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.line:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.line:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="Border.setting">
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+    </Style>
+    <Style Selector="Border.segments">
+      <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="3" />
+    </Style>
+    <Style Selector="RadioButton.option">
+      <Setter Property="Theme" Value="{x:Null}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border x:Name="Option" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}">
+            <ContentPresenter Content="{TemplateBinding Content}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="RadioButton.segment">
+      <Setter Property="Height" Value="30" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="9,0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource SubBrush}" />
+    </Style>
+    <Style Selector="RadioButton.segment:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="RadioButton.segment:checked">
+      <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="RadioButton.segment:checked /template/ Border#Option">
+      <Setter Property="BoxShadow" Value="0 1 2 0 #33000000" />
+    </Style>
+    <Style Selector="RadioButton.section">
+      <Setter Property="Height" Value="40" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="10,0" />
+    </Style>
+    <Style Selector="RadioButton.section:pointerover, RadioButton.section:checked">
+      <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+    </Style>
+    <Style Selector="RadioButton.section:checked">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Border.themeTile">
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="RadioButton.tile:checked TextBlock">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="RadioButton.tile Border.themeTile, RadioButton.dot /template/ Border#Option">
+      <Setter Property="BorderThickness" Value="2.5" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <Style Selector="RadioButton.tile:checked Border.themeTile, RadioButton.dot:checked /template/ Border#Option">
+      <Setter Property="BorderBrush" Value="{DynamicResource BlueBrush}" />
+    </Style>
+    <Style Selector="RadioButton.dot">
+      <Setter Property="CornerRadius" Value="18" />
+      <Setter Property="Padding" Value="2" />
+    </Style>
+    <Style Selector="RadioButton.dot:not(:checked) /template/ Border#Option">
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
     <Style Selector="Border.soon">
       <Setter Property="Background" Value="#FFF0C9" />
       <Setter Property="CornerRadius" Value="5" />
@@ -627,9 +755,8 @@
               <TextBlock x:Name="SaveStateText" Classes="wide" FontSize="13" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <TextBlock x:Name="DocumentTitle" Foreground="White" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
-            <Run x:Name="DocumentTitleName" FontWeight="SemiBold" /><Run x:Name="DocumentTitleExtension" Foreground="#C9D6FF" />
-          </TextBlock>
+          <TextBlock x:Name="DocumentTitleExtension" DockPanel.Dock="Right" Foreground="#C9D6FF" FontSize="14" VerticalAlignment="Center" />
+          <TextBox x:Name="DocumentTitleName" Classes="name" Margin="0,0,-2,0" MaxLength="100" AutomationProperties.Name="Nombre del documento" />
         </DockPanel>
       </Grid>
       <app:ViewSwitch x:Name="Views" Grid.Column="1" Height="34" Margin="8,0" ClipToBounds="False" />
@@ -646,7 +773,7 @@
         <Button x:Name="ShowRibbonButton" Classes="bar" IsVisible="False" ToolTip.Tip="Mostrar la cinta (Ctrl+F1 la deja fija)" AutomationProperties.Name="Mostrar la cinta">
           <TextBlock Classes="icon" Text="&#xe8f0;" />
         </Button>
-        <Button x:Name="SettingsButton" Classes="bar" ToolTip.Tip="Configuración: tema y autoguardado" AutomationProperties.Name="Configuración">
+        <Button x:Name="SettingsButton" Classes="bar" ToolTip.Tip="Configuración (Ctrl+,)" AutomationProperties.Name="Configuración">
           <TextBlock Classes="icon" Text="&#xe8b8;" />
         </Button>
         <Button x:Name="ExportButton" Classes="bar export" Content="Exportar" ToolTip.Tip="Exportar a Word, PDF, PowerPoint o LaTeX" />
@@ -668,7 +795,8 @@
       </DockPanel>
     </Border>
 
-    <Panel x:Name="RibbonHost" DockPanel.Dock="Top" ZIndex="5" Background="{DynamicResource CanvasBrush}">
+    <LayoutTransformControl x:Name="RibbonScale" DockPanel.Dock="Top" ZIndex="5">
+    <Panel Background="{DynamicResource CanvasBrush}">
     <TabControl x:Name="Ribbon" SelectedIndex="0">
       <!-- A la izquierda queda el sitio del botón Archivo, que abre su panel y no es una pestaña. -->
       <TabControl.Resources>
@@ -1032,7 +1160,7 @@
                   <TextBlock Text="Sección" FontFamily="{StaticResource Serif}" FontSize="15" FontWeight="SemiBold" />
                 </Button>
                 <Button x:Name="TexSubsectionButton" Classes="ribbon style" Margin="1,0" ToolTip.Tip="\subsection">
-                  <TextBlock Text="Subsección" FontFamily="{StaticResource Serif}" FontSize="12" FontWeight="SemiBold" />
+                  <TextBlock Text="Subsección" FontFamily="{StaticResource Serif}" FontSize="11" FontWeight="SemiBold" />
                 </Button>
                 <Button x:Name="TexAbstractButton" Classes="ribbon style" Margin="1,0" ToolTip.Tip="abstract">
                   <TextBlock Text="Resumen" FontFamily="{StaticResource Serif}" FontSize="13" FontStyle="Italic" />
@@ -1707,9 +1835,15 @@
             </DockPanel>
             <Rectangle Classes="separator" />
             <DockPanel Classes="group">
-              <TextBlock Classes="groupName" Text="Tema" />
+              <TextBlock Classes="groupName" Text="Colores" />
               <StackPanel Orientation="Horizontal">
-                <StackPanel x:Name="ThemeButtons" Orientation="Horizontal" Spacing="2" />
+                <Button x:Name="ThemeButton" Classes="ribbon large" ToolTip.Tip="Los colores de la app: ocho temas y cinco colores">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe40a;" />
+                    <TextBlock Classes="label" Text="Tema" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
               </StackPanel>
             </DockPanel>
             <Rectangle Classes="separator" />
@@ -2020,6 +2154,7 @@
     </Button>
     <Button x:Name="FileButton" Content="_Archivo" TabIndex="-1" ToolTip.Tip="Nuevo, abrir, guardar, exportar e imprimir (Alt+A)" />
     </Panel>
+    </LayoutTransformControl>
 
     <!-- Panel de navegación: buscar, resultados y reemplazar, como el de Word. -->
     <Border x:Name="SearchPane" DockPanel.Dock="Left" Width="300" IsVisible="False" Padding="12"
@@ -2211,7 +2346,7 @@
                   <TextBlock Classes="icon" Text="&#xe161;" FontSize="24" Width="32" Foreground="{DynamicResource BlueBrush}" VerticalAlignment="Center" />
                   <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
                     <TextBlock Text="Autoguardado" FontWeight="SemiBold" />
-                    <TextBlock Classes="detail" Text="Guarda solo, unos segundos después de cada cambio" />
+                    <TextBlock Classes="detail" Text="Guarda cada cambio en cuanto dejas de escribir" />
                   </StackPanel>
                   <ToggleSwitch x:Name="AutoSaveButton" Grid.Column="2" OnContent="Sí" OffContent="No" MinWidth="0" AutomationProperties.Name="Autoguardado" />
                 </Grid>
@@ -2235,6 +2370,7 @@
 
   <app:HomeView x:Name="Home" IsVisible="False" />
   <app:NewProjectView x:Name="NewProject" IsVisible="False" />
+  <app:SettingsView x:Name="SettingsPane" IsVisible="False" />
 
   <StackPanel x:Name="CaptionButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
     <Button x:Name="MinimizeButton" Classes="caption" WindowDecorationProperties.ElementRole="MinimizeButton" AutomationProperties.Name="Minimizar">

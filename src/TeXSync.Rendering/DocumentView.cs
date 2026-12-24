@@ -855,6 +855,28 @@ public sealed partial class DocumentView : UserControl
 
     private bool _showMarks;
 
+    /// <summary>El color de la hoja en pantalla, si no es blanca: lo escrito se aclara a la vez.</summary>
+    public Color? Paper
+    {
+        get;
+        set
+        {
+            if (field == value)
+            {
+                return;
+            }
+
+            field = value;
+            Dark = value is { } color ? new DarkPaper(color) : null;
+            foreach (var slot in _slots)
+            {
+                slot.RaiseChanged();
+            }
+        }
+    }
+
+    internal DarkPaper? Dark { get; private set; }
+
     /// <summary>Muestra la regla horizontal sobre las páginas.</summary>
     public bool ShowRuler
     {
@@ -1719,6 +1741,7 @@ internal sealed class PageView : Control
 
     public override void Render(DrawingContext context)
     {
+        using var dark = _owner.Dark?.Page(context, new Rect(Slot.Page.Size));
         var page = Slot.Page;
         context.FillRectangle(Brushes.White, new Rect(page.Size));
         foreach (var item in page.Backdrop)

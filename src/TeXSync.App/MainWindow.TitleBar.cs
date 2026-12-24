@@ -6,7 +6,7 @@ using Avalonia.Interactivity;
 namespace TeXSync.App;
 
 /// <summary>
-/// Barra del título propia: deshacer, nombre del archivo, si está guardado, configuración, exportar y los botones de la
+/// Barra del título propia: deshacer, nombre del archivo, que se cambia ahí mismo, si está guardado, configuración, exportar y los botones de la
 /// ventana. Windows sabe qué es cada parte por su <c>ElementRole</c>, así que arrastrar, el doble clic y los diseños de
 /// ajuste sobre Maximizar son los del sistema.
 /// </summary>
@@ -18,19 +18,8 @@ public sealed partial class MainWindow
     private void BuildTitleBar()
     {
         TitleBar.SizeChanged += (_, e) => TitleBar.Classes.Set("narrow", e.NewSize.Width < NarrowWidth);
-        SaveStateButton.Click += async (_, _) =>
-        {
-            if (!IsOnDisk)
-            {
-                await SaveAsync();
-            }
-
-            FocusText();
-        };
+        SaveStateButton.Flyout = new LiveFlyout { Fill = SaveCard, Placement = PlacementMode.BottomEdgeAlignedLeft };
         ExportButton.Click += (_, _) => OpenFilePanel(export: true);
-
-        var menu = new LiveMenu { Fill = FillSettings, Placement = PlacementMode.BottomEdgeAlignedRight };
-        SettingsButton.Flyout = menu;
 
         MinimizeButton.Click += (_, _) => WindowState = WindowState.Minimized;
         MaximizeButton.Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
@@ -54,13 +43,17 @@ public sealed partial class MainWindow
         var extension = Path.GetExtension(_name);
         DocumentTitleName.Text = _name[..^extension.Length];
         DocumentTitleExtension.Text = extension;
-        ToolTip.SetTip(DocumentTitle, _path ?? _name);
+        ToolTip.SetTip(DocumentTitleName, _path ?? _name);
 
-        var state = IsOnDisk ? "Guardado" : "Sin guardar";
-        SaveStateIcon.Text = IsOnDisk ? "\uf0be" : "\ue161";
+        // Con el autoguardado puesto no hay que hacer nada: solo se dice en qué va.
+        var (icon, state, tip) = _saving is { IsCompleted: false } ? ("\ue627", "Guardando", "Se está guardando en el archivo")
+            : IsOnDisk ? ("\uf0be", "Guardado", "Todos los cambios están en el archivo")
+            : _hasFile && Settings.AutoSave ? ("\ue627", "Guardando", "Se guarda solo en cuanto dejas de escribir")
+            : ("\ue161", "Sin guardar", _hasFile ? "Hay cambios sin guardar (Ctrl+S)" : "Todavía no tiene archivo (Ctrl+S)");
+        SaveStateIcon.Text = icon;
         SaveStateText.Text = state;
-        AutomationProperties.SetName(SaveStateButton, IsOnDisk ? state : $"{state}. Guardar ahora");
-        ToolTip.SetTip(SaveStateButton, IsOnDisk ? "Todos los cambios están en el archivo" : _hasFile ? "Hay cambios sin guardar. Pulsa para guardarlos (Ctrl+S)" : "Todavía no tiene archivo. Pulsa para guardarlo (Ctrl+S)");
+        AutomationProperties.SetName(SaveStateButton, state);
+        ToolTip.SetTip(SaveStateButton, tip);
 
         var format = DocumentFile.FormatOf(_name, Pages.Document);
         Ribbon.Classes.Set("latex", format == DocumentFile.Latex);
@@ -71,20 +64,38 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>Lo que ya se puede configurar: el tema y el autoguardado.</summary>
-    private void FillSettings(List<Control> items)
+    /// <summary>Dónde está el archivo y cómo se guarda, bajo el estado de la barra.</summary>
+    private StackPanel SaveCard()
     {
-        items.Add(Heading("Tema"));
-        foreach (var theme in AppTheme.All)
+        var commands = new StackPanel();
+        if (!IsOnDisk)
         {
-            var item = new MenuItem { Header = theme.Name, ToggleType = MenuItemToggleType.Radio, IsChecked = theme == AppTheme.Current };
-            item.Click += (_, _) => theme.Choose(Application.Current!);
-            items.Add(item);
+            commands.Children.Add(SettingsControls.Command("\ue161", _hasFile ? "Guardar ahora" : "Guardar", "Ctrl+S", () => Run(() => _ = SaveAsync())));
         }
 
-        items.Add(new Separator());
-        var save = new MenuItem { Header = "Autoguardado", ToggleType = MenuItemToggleType.CheckBox, IsChecked = AutoSaveButton.IsChecked == true };
-        save.Click += (_, _) => AutoSaveButton.IsChecked = AutoSaveButton.IsChecked != true;
-        items.Add(save);
+        commands.Children.Add(SettingsControls.Command("\ue3c9", "Cambiar el nombre", "F2", () => Run(EditName)));
+        return new StackPanel
+        {
+            Width = 296,
+            Spacing = 12,
+            Margin = new Thickness(4),
+            Children =
+            {
+                new StackPanel
+                {
+                    Spacing = 2,
+                    Children = { new TextBlock { Text = _name, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap }, new TextBlock { Classes = { "detail" }, Text = _path is null ? "Todavía no tiene archivo" : Path.GetDirectoryName(_path), TextWrapping = Avalonia.Media.TextWrapping.Wrap } },
+                },
+                new Avalonia.Controls.Shapes.Rectangle { Classes = { "rule" } },
+                SettingsControls.Row("Guardar solo", "Guarda cada cambio en cuanto dejas de escribir", SettingsControls.Switch(Settings.AutoSave, v => Settings.AutoSave = v, "Guardar solo")),
+                commands,
+            },
+        };
+
+        void Run(Action action)
+        {
+            SaveStateButton.Flyout!.Hide();
+            action();
+        }
     }
 }

@@ -36,14 +36,7 @@
   <Border x:Name="Veil" Background="#880A1330" Padding="16">
     <Border x:Name="Dialog" MaxWidth="860" VerticalAlignment="Center" Background="{DynamicResource CardBrush}" CornerRadius="14" ClipToBounds="True" BoxShadow="0 30 80 0 #80000000">
       <Grid ColumnDefinitions="Auto,*">
-        <Border x:Name="Side" Width="300">
-          <Border.Background>
-            <LinearGradientBrush StartPoint="20%,0%" EndPoint="80%,100%">
-              <GradientStop Color="#050A1D" Offset="0" />
-              <GradientStop Color="#1A3AA6" Offset="0.7" />
-              <GradientStop Color="#4672EA" Offset="1" />
-            </LinearGradientBrush>
-          </Border.Background>
+        <Border x:Name="Side" Width="300" Background="{DynamicResource SideBrush}">
           <Border Background="White" CornerRadius="3" Width="216" VerticalAlignment="Center" BoxShadow="0 14 34 0 #6607102E">
             <r:SheetPreview x:Name="Preview" FillsWidth="True" ClipToBounds="True" />
           </Border>

@@ -15,15 +15,17 @@ public sealed partial class MainWindow
 {
     private static readonly string SettingsFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TeXSync");
     private static readonly string RecentFile = Path.Combine(SettingsFolder, "recientes.txt");
-    private static readonly string AutoSaveFile = Path.Combine(SettingsFolder, "autoguardado.txt");
 
     /// <summary>Las copias de recuperación: no se sincronizan con el perfil, como las de Word.</summary>
     private static readonly string RecoveryFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TeXSync", "Recuperación");
 
     private const int MaxRecent = 15;
 
-    /// <summary>Autoguardado: unos segundos después del último cambio, para no guardar con cada letra.</summary>
-    private readonly DispatcherTimer _autoSave = new() { Interval = TimeSpan.FromSeconds(3) };
+    /// <summary>Autoguardado: un momento después del último cambio, para no guardar con cada letra.</summary>
+    private readonly DispatcherTimer _autoSave = new() { Interval = TimeSpan.FromSeconds(1.5) };
+
+    /// <summary>El autoguardado que está escribiendo el archivo: nadie más lo toca hasta que acabe.</summary>
+    private Task? _saving;
 
     /// <summary>Copia de recuperación cada dos minutos si hay cambios sin guardar.</summary>
     private readonly DispatcherTimer _recovery = new() { Interval = TimeSpan.FromMinutes(2) };
@@ -46,16 +48,8 @@ public sealed partial class MainWindow
 
     private void BuildFileControls()
     {
-        AutoSaveButton.IsChecked = ReadSetting(AutoSaveFile) == "1";
-        AutoSaveButton.IsCheckedChanged += (_, _) =>
-        {
-            WriteSetting(AutoSaveFile, AutoSaveButton.IsChecked == true ? "1" : "0");
-            ScheduleAutoSave();
-            if (AutoSaveButton.IsChecked == true && _path is null && Pages.Document is not null)
-            {
-                Status.Text = "El autoguardado empieza cuando el documento tenga un archivo: guárdalo una vez (Ctrl+S).";
-            }
-        };
+        AutoSaveButton.IsChecked = Settings.AutoSave;
+        AutoSaveButton.IsCheckedChanged += (_, _) => Settings.AutoSave = AutoSaveButton.IsChecked == true;
         _autoSave.Tick += (_, _) =>
         {
             _autoSave.Stop();
@@ -129,28 +123,46 @@ public sealed partial class MainWindow
     private void ScheduleAutoSave()
     {
         _autoSave.Stop();
-        if (AutoSaveButton.IsChecked == true && _path is not null && Edited)
+        if (Settings.AutoSave && _path is not null && Edited)
         {
             _autoSave.Start();
         }
     }
 
-    private void AutoSave()
+    /// <summary>Guarda aparte, sin parar a quien escribe. Lo escrito mientras tanto se guarda en la siguiente.</summary>
+    private async void AutoSave()
     {
-        if (AutoSaveButton.IsChecked != true || _path is null || !Edited || Pages.Document is not { } document)
+        FlushCode();
+        if (!Settings.AutoSave || _path is not { } path || !Edited || Pages.Document is not { } document)
         {
+            return;
+        }
+
+        if (_saving is { IsCompleted: false })
+        {
+            _autoSave.Start();
             return;
         }
 
         try
         {
-            var warnings = DocumentFile.Save(document, _path);
-            MarkSaved(document, warnings);
-            Status.Text = warnings.IsEmpty ? $"Guardado automáticamente: {_name}" : SavedText(_name, warnings);
+            var save = Task.Run(() => DocumentFile.Save(document, path));
+            _saving = save;
+            SyncTitleBar();
+            var warnings = await save;
+            _saving = null;
+            if (_path == path)
+            {
+                MarkSaved(document, warnings);
+                Status.Text = warnings.IsEmpty ? Status.Text : SavedText(_name, warnings);
+                ScheduleAutoSave();
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Status.Text = $"El autoguardado no pudo guardar: {FileErrors.Explain(exception, _path)}";
+            _saving = null;
+            SyncTitleBar();
+            Status.Text = $"No se pudo guardar solo: {FileErrors.Explain(exception, path)}";
         }
     }
 
@@ -270,6 +282,15 @@ public sealed partial class MainWindow
         }
 
         e.Cancel = true;
+
+        // Con el autoguardado puesto y un archivo donde guardar no hay nada que preguntar, salvo que no se pueda.
+        if (Settings.AutoSave && _path is not null && await SaveAsync())
+        {
+            _closing = true;
+            Close();
+            return;
+        }
+
         switch (await AskToSaveAsync())
         {
             case true when await SaveAsync():

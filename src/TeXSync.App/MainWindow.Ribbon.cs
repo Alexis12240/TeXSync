@@ -25,8 +25,6 @@ internal enum RibbonMode
 /// <summary>Las cuatro formas de la cinta y las pestañas de cada formato.</summary>
 public sealed partial class MainWindow
 {
-    private static readonly string RibbonFile = Path.Combine(SettingsFolder, "cinta.txt");
-
     /// <summary>Lo que ocupa la cinta completa debajo de sus pestañas, para que flote sin empujar la hoja.</summary>
     private const double PanelHeight = 114;
 
@@ -52,7 +50,7 @@ public sealed partial class MainWindow
         KeyBindings.Add(new KeyBinding
         {
             Gesture = new KeyGesture(Key.F1, KeyModifiers.Control),
-            Command = new Command(() => SetRibbon(_ribbonMode is RibbonMode.Full or RibbonMode.Line ? RibbonMode.Tabs : RibbonMode.Full)),
+            Command = new Command(() => Settings.Ribbon = _ribbonMode is RibbonMode.Full or RibbonMode.Line ? RibbonMode.Tabs : RibbonMode.Full),
         });
 
         // Recogida, un clic en una pestaña la abre y otro la cierra.
@@ -78,7 +76,6 @@ public sealed partial class MainWindow
         PresentHereButton.Click += (_, _) => Present(fromStart: false);
         HideSlideButton.Click += (_, _) => Act(() => Pages.HideSlide(Pages.Document?.IsHidden(Pages.CaretPage - 1) != true));
         Strip.Follow(Pages);
-        SetRibbon(Enum.TryParse<RibbonMode>(ReadSetting(RibbonFile), out var saved) ? saved : RibbonMode.Full, remember: false);
     }
 
     private MenuItem RibbonChoice((RibbonMode Mode, string Icon, string Name, string Detail) choice)
@@ -93,19 +90,14 @@ public sealed partial class MainWindow
             ToggleType = MenuItemToggleType.Radio,
             IsChecked = _ribbonMode == choice.Mode,
         };
-        item.Click += (_, _) => SetRibbon(choice.Mode);
+        item.Click += (_, _) => Settings.Ribbon = choice.Mode;
         return item;
     }
 
-    /// <summary>Cambia la forma de la cinta y la recuerda para la próxima vez.</summary>
-    internal void SetRibbon(RibbonMode mode, bool remember = true)
+    /// <summary>Cambia la forma de la cinta de esta ventana; la de todas es <see cref="Settings.Ribbon"/>.</summary>
+    internal void SetRibbon(RibbonMode mode)
     {
         _ribbonMode = mode;
-        if (remember)
-        {
-            WriteSetting(RibbonFile, mode.ToString());
-        }
-
         Ribbon.Classes.Set("line", mode == RibbonMode.Line);
         foreach (var tab in Ribbon.Items.OfType<TabItem>())
         {
@@ -131,10 +123,9 @@ public sealed partial class MainWindow
         }
 
         _ribbonOpen = open && floats;
-        RibbonHost.IsVisible = _ribbonMode != RibbonMode.Hidden || _ribbonOpen;
+        RibbonScale.IsVisible = _ribbonMode != RibbonMode.Hidden || _ribbonOpen;
         Ribbon.Classes.Set("closed", floats && !_ribbonOpen);
-        RibbonHost.Margin = new Thickness(0, 0, 0, _ribbonOpen ? -PanelHeight - (_ribbonMode == RibbonMode.Hidden ? 38 : 0) : 0);
-        RibbonHost.Classes.Set("floating", _ribbonOpen);
+        RibbonScale.Margin = new Thickness(0, 0, 0, _ribbonOpen ? -(PanelHeight + (_ribbonMode == RibbonMode.Hidden ? 38 : 0)) * (Settings.Compact ? CompactScale : 1) : 0);
     }
 
     /// <summary>Las pestañas y los grupos que tienen sentido en el formato y en la vista de ahora.</summary>

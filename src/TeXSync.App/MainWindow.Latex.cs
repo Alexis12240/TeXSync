@@ -25,7 +25,11 @@ public sealed partial class MainWindow
             ReadCode();
             _code.FocusText();
         };
-        AutoCompileButton.IsCheckedChanged += (_, _) => FlushCode();
+        AutoCompileButton.IsCheckedChanged += (_, _) =>
+        {
+            Settings.Compile = AutoCompileButton.IsChecked == true;
+            FlushCode();
+        };
         LatexPdfButton.Click += (_, _) => Views.Mode = ViewMode.Preview;
 
         Both(TexBoldButton, "\\textbf{", "}", () => Pages.ToggleFormat(FormatToggle.Bold));
@@ -150,7 +154,7 @@ public sealed partial class MainWindow
 
             var line = lines[i].Trim();
             var environments = Environments().Matches(CommentStart().Replace(line, string.Empty)).Where(m => m.Groups[2].Value != "document").ToList();
-            var opened = environments.FirstOrDefault(m => m.Groups[1].Value == "begin" && LiteralEnvironment().IsMatch(m.Groups[2].Value))?.Groups[2].Value;
+            var opened = environments.FirstOrDefault(m => m.Groups[1].Value == "begin" && CodeOutline.Literal().IsMatch(m.Groups[2].Value))?.Groups[2].Value;
             var closes = environments.TakeWhile(m => m.Groups[1].Value == "end").Count();
             var indent = Math.Max(0, depth - closes);
             lines[i] = line.Length == 0 ? string.Empty : new string(' ', indent * 2) + line;
@@ -177,7 +181,4 @@ public sealed partial class MainWindow
 
     [GeneratedRegex(@"(?<!\\)%.*$")]
     private static partial Regex CommentStart();
-
-    [GeneratedRegex(@"^(?:[vV]erbatim|lstlisting|minted|comment|alltt|filecontents)\*?$")]
-    private static partial Regex LiteralEnvironment();
 }

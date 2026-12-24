@@ -110,13 +110,7 @@ public sealed partial class MainWindow : Window
         Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows(), Pictures.ToPng);
         Pages.ReadHtml = HtmlClipboard.Read;
         Pages.ReadRtf = RtfClipboard.Read;
-        Pages.FindMisspellings = Spelling.Find;
         Pages.WriteRtf = clipping => RtfClipboard.Write(clipping, Pictures.ToPng);
-        foreach (var theme in AppTheme.All)
-        {
-            ThemeButtons.Children.Add(ThemeButton(theme));
-        }
-
         Pages.DocumentChanged += (_, _) =>
         {
             CountWords();
@@ -148,6 +142,8 @@ public sealed partial class MainWindow : Window
         BuildRibbon();
         BuildLatexControls();
         BuildViews();
+        BuildSettings();
+        BuildName();
 
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.N, KeyModifiers.Control), Command = new Command(New) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.O, KeyModifiers.Control), Command = new Command(() => OnOpen(null, new RoutedEventArgs())) });
@@ -289,27 +285,6 @@ public sealed partial class MainWindow : Window
         };
     }
 
-    /// <summary>Botón de tema: una muestra con sus colores de cabecera, cinta y fondo, y su nombre.</summary>
-    private static Button ThemeButton(AppTheme theme)
-    {
-        static Rectangle Swatch(IBrush fill, double height) => new() { Fill = fill, Height = height, Width = 44 };
-        var swatch = new Avalonia.Controls.Border
-        {
-            BorderThickness = new Thickness(1),
-            BorderBrush = Brushes.Gray,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Child = new StackPanel { Children = { Swatch(AppTheme.Gradient(vertical: false), 10), Swatch(new SolidColorBrush(theme.Card), 14), Swatch(new SolidColorBrush(theme.Canvas), 16) } },
-        };
-        var button = new Button
-        {
-            Classes = { "ribbon", "large" },
-            Content = new StackPanel { Spacing = 4, Children = { swatch, new TextBlock { Text = theme.Name, Classes = { "label" } } } },
-        };
-        ToolTip.SetTip(button, $"Tema {theme.Name}");
-        button.Click += (_, _) => theme.Choose(Application.Current!);
-        return button;
-    }
-
     /// <summary>Documentos nuevos creados en esta sesión, para numerar sus nombres (Documento1, Documento2...).</summary>
     private static int _newDocuments;
 
@@ -390,6 +365,7 @@ public sealed partial class MainWindow : Window
 
         try
         {
+            await WaitForAutoSaveAsync();
             MarkSaved(document, DocumentFile.Save(document, _path));
             return true;
         }
@@ -397,6 +373,15 @@ public sealed partial class MainWindow : Window
         {
             Status.Text = $"No se pudo guardar: {FileErrors.Explain(exception, _path)}";
             return false;
+        }
+    }
+
+    /// <summary>Deja acabar al autoguardado; si falló, el que guarda ahora lo dirá.</summary>
+    private async Task WaitForAutoSaveAsync()
+    {
+        if (_saving is { } saving)
+        {
+            await saving.ContinueWith(_ => { }, TaskScheduler.Default);
         }
     }
 

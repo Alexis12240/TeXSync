@@ -42,6 +42,9 @@ public static class OfficeFonts
         }
     }
 
+    /// <summary>¿Está en este equipo?</summary>
+    public static bool IsInstalled(string name) => SystemFamilies.Value.Contains(name);
+
     /// <summary>
     /// La primera de esas familias que haya. Toda letra se pide por aquí: Avalonia recuerda la que puso en lugar de una que
     /// no encontró, y cargarla después ya no la cambia.

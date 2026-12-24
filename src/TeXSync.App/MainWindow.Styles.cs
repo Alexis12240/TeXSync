@@ -39,12 +39,14 @@ public sealed partial class MainWindow
     /// <summary>Pone en la cinta las muestras que caben junto a los demás grupos de Inicio.</summary>
     private void FitStyleGallery()
     {
-        if (RibbonGroups.Of(HomeTab) is not { OpenWidth: > 0 and var width })
+        // Además de sus muestras, el grupo tiene la flecha y sus márgenes.
+        const double rest = 40;
+        if (RibbonGroups.Of(HomeTab) is not { } groups || groups.WidthWithout(StyleGroup) is not (> 0 and var width))
         {
             return;
         }
 
-        var others = width - (StyleGallery.Children.Count * StyleCardWidth);
+        var others = width + rest;
         var room = (int)((Ribbon.Bounds.Width - 24 - others) / StyleCardWidth);
         var count = Math.Min(Math.Max(room, FewestStyles), _galleryStyles.Count);
         if (count == StyleGallery.Children.Count)
@@ -55,6 +57,7 @@ public sealed partial class MainWindow
         StyleGallery.Children.Clear();
         StyleGallery.Children.AddRange(_galleryStyles.Take(count).Select(s => StyleCard(s)));
         SyncStyleGallery();
+        groups.Reopen(StyleGroup);
     }
 
     private void SyncStyleGallery()

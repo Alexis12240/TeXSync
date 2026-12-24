@@ -33,8 +33,8 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>Autor de los comentarios nuevos: el usuario del sistema.</summary>
-    private static string Author => Environment.UserName;
+    /// <summary>Autor de los comentarios nuevos.</summary>
+    private static string Author => Settings.UserName;
 
     /// <summary>Iniciales de un nombre: la primera letra de cada palabra, como las pone Word.</summary>
     internal static string Initials(string name) =>

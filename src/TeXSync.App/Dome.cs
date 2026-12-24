@@ -5,13 +5,15 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace TeXSync.App;
 
 /// <summary>
 /// La curva azul de la pantalla de inicio: la parte de abajo de una elipse enorme, algo ondulada, con el degradado del icono
 /// y dos luces dentro, que se deshace en el fondo. Se calcula a un quinto de su tamaño y se estira: así sale suave y cuesta
-/// poco. Está quieta; moverla es cosa de la animación de arranque.
+/// poco. Se mece despacio si así se configura.
 /// </summary>
 internal sealed class Dome : Control
 {
@@ -27,11 +29,43 @@ internal sealed class Dome : Control
     private WriteableBitmap? _picture;
     private bool _dark;
 
+    private readonly DispatcherTimer _clock = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(66) };
+    private AppAccent? _accent;
+    private double _phase;
+    private double _painted;
+
     public Dome()
     {
         ClipToBounds = true;
         IsHitTestVisible = false;
         ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+        _clock.Tick += (_, _) =>
+        {
+            if (IsEffectivelyVisible)
+            {
+                _phase += 0.012;
+                InvalidateVisual();
+            }
+        };
+    }
+
+    /// <summary>La curva se mece despacio. Si Windows tiene las animaciones apagadas se queda quieta.</summary>
+    public bool Moves
+    {
+        get;
+        set
+        {
+            field = value;
+            Run();
+        }
+    }
+
+    private void Run() => _clock.IsEnabled = Moves && Motion.Enabled && this.IsAttachedToVisualTree();
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        Run();
     }
 
     public override void Render(DrawingContext context)
@@ -43,11 +77,13 @@ internal sealed class Dome : Control
 
         var (width, height) = ((int)Math.Ceiling(Bounds.Width / Coarse), (int)Math.Ceiling(Math.Min(Bounds.Height, CenterY + (Radius * 1.1)) / Coarse));
         var dark = ActualThemeVariant == ThemeVariant.Dark;
-        if (_picture is null || _picture.PixelSize != new PixelSize(width, height) || _dark != dark)
+        if (_picture is null || _picture.PixelSize != new PixelSize(width, height) || _dark != dark || _accent != AppTheme.Accent || _painted != _phase)
         {
             _picture?.Dispose();
             _dark = dark;
-            _picture = Paint(width, height, dark);
+            _accent = AppTheme.Accent;
+            _painted = _phase;
+            _picture = Paint(width, height, dark, _phase);
         }
 
         using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
@@ -59,11 +95,12 @@ internal sealed class Dome : Control
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        _clock.Stop();
         _picture?.Dispose();
         _picture = null;
     }
 
-    private static WriteableBitmap Paint(int width, int height, bool dark)
+    private static WriteableBitmap Paint(int width, int height, bool dark, double phase)
     {
         var (colors, glow) = Colors(dark);
         var pixels = new int[width * height];
@@ -77,8 +114,8 @@ internal sealed class Dome : Control
         {
             var px = (x + 0.5) * Coarse;
             var u = (px - (full / 2)) / across;
-            var bend = Wave * ((0.55 * Math.Sin(5.2 * u)) + (0.38 * Math.Sin((9.1 * u) + 1.7)) + (0.34 * Math.Sin((2.4 * u) + 0.6)) - 0.24);
-            var soft = 1 + (0.088 * Math.Sin((6.6 * u) + 0.9)); // El borde no se deshace igual de rápido en todas partes.
+            var bend = Wave * ((0.55 * Math.Sin((5.2 * u) + phase)) + (0.38 * Math.Sin((9.1 * u) + 1.7 - (0.7 * phase))) + (0.34 * Math.Sin((2.4 * u) + 0.6)) - 0.24);
+            var soft = 1 + (0.088 * Math.Sin((6.6 * u) + 0.9 + phase)); // El borde no se deshace igual de rápido en todas partes.
             for (var y = 0; y < height; y++)
             {
                 var py = (y + 0.5) * Coarse;
@@ -129,10 +166,10 @@ internal sealed class Dome : Control
     /// <summary>El color según lo lejos que se está del centro, de 0 a 1 en el borde, y el de las luces.</summary>
     private static ((double R, double G, double B, double A)[] Colors, Color Glow) Colors(bool dark)
     {
-        var night = AppTheme.BrandColors[0];
-        var navy = AppTheme.BrandColors[1];
-        var blue = AppTheme.BrandColors[2];
-        var sky = AppTheme.BrandColors[3];
+        var night = AppTheme.Accent.Stops[0];
+        var navy = AppTheme.Accent.Stops[1];
+        var blue = AppTheme.Accent.Stops[2];
+        var sky = AppTheme.Accent.Stops[3];
         var rim = dark ? Mix(blue, sky, 0.22) : sky;
         var stops = new (double At, Color Color, double Alpha)[] { (0, night, 1), (0.5, night, 1), (0.69, navy, 1), (0.83, blue, 1), (0.905, rim, 1), (0.95, sky, 0.36), (1, sky, 0) };
         var colors = new (double, double, double, double)[512];

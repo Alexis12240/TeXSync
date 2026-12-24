@@ -57,4 +57,33 @@ public sealed class CodeViewTests
         Assert.Equal(
             "\\begin{document}\nTexto\n\\begin{itemize}\n  \\item Uno\n  \\begin{verbatim}\n   tal  cual\n\\end{verbatim}\n  \\item Dos % \\begin{x}\n\\end{itemize}\n\\end{document}\n",
             MainWindow.Tidy("\\begin{document}\n  Texto\n\\begin{itemize}\n\\item Uno\n\\begin{verbatim}\n   tal  cual\n\\end{verbatim}\n    \\item Dos % \\begin{x}\n\\end{itemize}\n\\end{document}\n"));
+
+    [Fact]
+    public void The_outline_counts_sections_and_environments()
+    {
+        var outline = CodeOutline.Of("\\begin{document}\n\\section{Uno [a]} x\n\\begin{itemize}\n    \\item % \\begin{no}\n\\end{itemize}\n\\subsection{Dos}\n\\begin{verbatim}\n\\section{no}\n\\end{verbatim}\n\\section{Tres}\n\\end{document}");
+        Assert.Equal([0, 1, 2, 2, 2, 2, 3, 3, 3, 1, 0], outline.Depths);
+        Assert.Equal([0, 1, 1, 1, 2, 2, 0], outline.Marks.All.Select(m => m.Level));
+        Assert.Equal("\\section{Uno [a]}".Length, outline.Marks.All[0].Length);
+        Assert.Equal(4, outline.IndentUnit);
+    }
+
+    /// <summary>Los colores del código se leen en todos los temas, también los que elija el usuario.</summary>
+    [Fact]
+    public void Code_colors_are_readable_in_every_theme() => Headless.Run(() =>
+    {
+        var application = Avalonia.Application.Current!;
+        foreach (var theme in AppTheme.All)
+        {
+            theme.Apply(application);
+            foreach (var color in CodeColors.Palettes.SelectMany(p => theme.IsDark ? p.Dark : p.Light).Select(Avalonia.Media.Color.Parse))
+            {
+                Assert.True(CodeColors.Readable(color) == color, $"{theme.Name}: {color}");
+            }
+
+            Assert.NotEqual(theme.Card, CodeColors.Readable(theme.Card));
+        }
+
+        AppTheme.All[0].Apply(application);
+    });
 }

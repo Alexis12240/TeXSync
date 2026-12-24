@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="TeXSync.App.SettingsView"
+             KeyboardNavigation.TabNavigation="Cycle" TextElement.Foreground="{DynamicResource InkBrush}" AutomationProperties.Name="Configuración">
+  <Border x:Name="Veil" Background="#880A1330" Padding="16,56,16,16">
+    <Border x:Name="Dialog" MaxWidth="900" MaxHeight="600" Background="{DynamicResource CardBrush}" CornerRadius="14" ClipToBounds="True" BoxShadow="0 30 80 0 #80000000">
+      <Grid ColumnDefinitions="Auto,*">
+        <Border x:Name="Side" Width="222" Background="{DynamicResource SoftBrush}" Padding="10,16">
+          <StackPanel Spacing="2">
+            <TextBlock Text="Configuración" FontSize="17" FontWeight="SemiBold" Margin="10,4,10,12" AutomationProperties.HeadingLevel="1" />
+            <StackPanel x:Name="Sections" Spacing="2" />
+          </StackPanel>
+        </Border>
+        <DockPanel Grid.Column="1" Margin="26,20,14,0">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+            <TextBlock x:Name="Title" FontFamily="{StaticResource Serif}" FontWeight="Medium" FontSize="25" />
+            <Button x:Name="CloseButton" Grid.Column="1" Classes="line" Width="36" Height="36" Padding="0" HorizontalContentAlignment="Center" ToolTip.Tip="Cerrar (Esc)" AutomationProperties.Name="Cerrar">
+              <TextBlock Classes="icon" Text="&#xe5cd;" />
+            </Button>
+          </Grid>
+          <ScrollViewer x:Name="Scroll" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="Rows" Margin="0,0,16,20" />
+          </ScrollViewer>
+        </DockPanel>
+      </Grid>
+    </Border>
+  </Border>
+</UserControl>

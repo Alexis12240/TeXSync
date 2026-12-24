@@ -66,8 +66,18 @@ internal sealed class RibbonGroups : Panel
         }
     }
 
-    /// <summary>Lo que ocuparían todos los grupos abiertos.</summary>
-    public double OpenWidth => _groups.Children.Where(c => c.IsVisible).Sum(c => WidthOf(c is Button { Tag: DockPanel group } ? group : c));
+    /// <summary>Lo que ocuparían, abiertos, todos los grupos menos <paramref name="group"/>.</summary>
+    public double WidthWithout(DockPanel group) =>
+        _groups.Children.Where(c => c.IsVisible).Select(c => c is Button { Tag: DockPanel folded } ? folded : c).Where(c => c != group).Sum(WidthOf);
+
+    /// <summary>El contenido de <paramref name="group"/> cambió: si estaba recogido se abre, para ver si ahora cabe.</summary>
+    public void Reopen(DockPanel group)
+    {
+        if (_folded.ContainsKey(group))
+        {
+            Open(group);
+        }
+    }
 
     /// <summary>Los grupos de una pestaña, por uno de ellos, aunque esté recogido.</summary>
     public static RibbonGroups? Of(TabItem tab) => (tab.Content as Border)?.Child as RibbonGroups;

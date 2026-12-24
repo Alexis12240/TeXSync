@@ -40,6 +40,38 @@ public sealed class WindowShellTests
         window.Close();
     });
 
+    /// <summary>Cambiar el nombre mueve el archivo; con el autoguardado, cerrar no pregunta y deja lo escrito en él.</summary>
+    [Fact]
+    public void The_name_in_the_bar_is_the_name_of_the_file()
+    {
+        var folder = Directory.CreateTempSubdirectory("texsync").FullName;
+        try
+        {
+            var (first, second) = (Path.Combine(folder, "Uno.tex"), Path.Combine(folder, "Dos.tex"));
+            File.WriteAllText(first, "\\documentclass{article}\n\\begin{document}\nHola.\n\\end{document}\n");
+            File.WriteAllText(Path.Combine(folder, "Tres.tex"), "x");
+            Headless.Run(() =>
+            {
+                var window = new MainWindow();
+                window.Show();
+                window.Show(DocumentFile.Load(first), first);
+                window.Rename("Tres");
+                Assert.True(File.Exists(first));
+                window.Rename("Dos");
+                Assert.Equal("Dos", window.DocumentTitleName.Text);
+                Assert.True(File.Exists(second) && !File.Exists(first));
+                window.Pages.TypeText("Digo: ");
+                window.Close();
+                Dispatcher.UIThread.RunJobs();
+            });
+            Assert.Contains("Digo: Hola.", File.ReadAllText(second), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public void The_file_panel_replaces_the_document_until_escape() => Headless.Run(() =>
     {
@@ -59,7 +91,6 @@ public sealed class WindowShellTests
 
     /// <summary>Configuración, Interlineado y el menú contextual se llenan al abrirse: sus opciones deben tener sitio en pantalla.</summary>
     [Theory]
-    [InlineData("SettingsButton")]
     [InlineData("LineSpacingButton")]
     [InlineData("Pages")]
     public void A_menu_filled_when_it_opens_shows_its_options(string name) => Headless.Run(() =>

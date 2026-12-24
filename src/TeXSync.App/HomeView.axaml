@@ -72,7 +72,7 @@
   </UserControl.Styles>
 
   <Panel>
-    <app:Dome />
+    <app:Dome x:Name="Dome" />
     <DockPanel>
       <!-- La barra: lo que no es un botón arrastra la ventana. -->
       <Border DockPanel.Dock="Top" Height="56" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">

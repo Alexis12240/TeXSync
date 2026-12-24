@@ -30,7 +30,6 @@ public sealed partial class MainWindow
             WriteSetting(RecentFile, string.Empty);
             Home.Refresh(RecentPaths(), OpenName);
         };
-        Home.SettingsButton.Flyout = new LiveMenu { Fill = FillSettings, Placement = PlacementMode.BottomEdgeAlignedRight };
         Home.KeyDown += (_, e) =>
         {
             if (Pages.Document is not null && (e.Key == Key.Escape || KeyBindings.Any(b => b.Gesture?.Matches(e) == true)))

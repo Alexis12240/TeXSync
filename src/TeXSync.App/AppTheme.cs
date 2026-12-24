@@ -1,14 +1,37 @@
 using Avalonia;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Styling;
+using Avalonia.Themes.Fluent;
 
 namespace TeXSync.App;
 
+/// <summary>El color de la app: el degradado de la barra y del inicio, y el azul (o el color que sea) de lo elegido.</summary>
+/// <param name="Stops">Del más oscuro al más claro.</param>
+/// <param name="Light">Legible sobre los temas claros.</param>
+/// <param name="Dark">Legible sobre los oscuros.</param>
+/// <param name="LightPick">Lo elegido en los temas claros; <c>null</c>, el del tema.</param>
+internal sealed record AppAccent(string Name, Color[] Stops, Color Light, Color Dark, Color? LightPick, Color? DarkPick)
+{
+    public static readonly AppAccent[] All =
+    [
+        new("Azul del icono", Colors("#050A1D", "#0C1A50", "#1A3AA6", "#4672EA"), Color.Parse("#1E40AF"), Color.Parse("#9BB8FF"), null, null),
+        new("Petróleo", Colors("#03151A", "#063642", "#0A5F6D", "#2F9AA5"), Color.Parse("#0A5F6D"), Color.Parse("#7FD3DC"), Color.Parse("#D8ECEE"), Color.Parse("#24444A")),
+        new("Violeta", Colors("#0B0620", "#23115A", "#4527A0", "#8063E6"), Color.Parse("#4527A0"), Color.Parse("#BFAEFF"), Color.Parse("#E7E1FA"), Color.Parse("#3B3162")),
+        new("Vino", Colors("#19050F", "#470E2A", "#86204C", "#CB5B86"), Color.Parse("#86204C"), Color.Parse("#FFA9C6"), Color.Parse("#F7DFE8"), Color.Parse("#52283A")),
+        new("Carbón", Colors("#0B0C0F", "#22252D", "#444A59", "#868DA0"), Color.Parse("#3A4150"), Color.Parse("#C9CEDB"), Color.Parse("#E0E3EA"), Color.Parse("#3C404B")),
+    ];
+
+    /// <summary>El de los botones principales, igual en todos los temas.</summary>
+    public Color Brand => this == All[0] ? Light : Stops[2];
+
+    private static Color[] Colors(params string[] colors) => [.. colors.Select(Color.Parse)];
+}
+
 /// <summary>
 /// Tema de la interfaz: los únicos colores de la ventana. Los controles los usan como recursos dinámicos (CanvasBrush,
-/// InkBrush...), así que un tema nuevo son solo valores y cambiar de tema no reconstruye la ventana. El degradado de la
-/// marca y el color de cada formato no dependen del tema elegido, solo de si es claro u oscuro. La elección se guarda en
-/// <c>%APPDATA%/TeXSync/tema.txt</c>.
+/// InkBrush...), así que un tema nuevo son solo valores y cambiar de tema no reconstruye la ventana. El color de cada
+/// formato no depende del tema elegido, solo de si es claro u oscuro; el de la app se elige aparte (<see cref="AppAccent"/>).
 /// </summary>
 /// <param name="Canvas">Fondo de la ventana, detrás de las páginas.</param>
 /// <param name="Card">Superficies: la cinta, los paneles y la barra de estado.</param>
@@ -17,7 +40,7 @@ namespace TeXSync.App;
 /// <param name="Sub">Texto secundario.</param>
 /// <param name="Line">Bordes y separadores.</param>
 /// <param name="Pick">Lo elegido o activado.</param>
-/// <param name="Blue">El azul de la marca legible sobre las superficies: iconos, vínculos y foco.</param>
+/// <param name="Paper">La hoja, si también se oscurece.</param>
 internal sealed record AppTheme(
     string Name,
     ThemeVariant Variant,
@@ -28,43 +51,44 @@ internal sealed record AppTheme(
     Color Sub,
     Color Line,
     Color Pick,
-    Color Blue)
+    Color Paper)
 {
+    /// <summary>El tema que sigue al de Windows: claro de día y Noche en oscuro.</summary>
+    public const string System = "Sistema";
+
     public static readonly AppTheme[] All =
     [
-        new("Claro", ThemeVariant.Light, Color.Parse("#ECEEF2"), Color.Parse("#FFFFFF"), Color.Parse("#F2F4F7"), Color.Parse("#141828"), Color.Parse("#555C72"), Color.Parse("#D8DCE5"), Color.Parse("#E3E9FB"), Color.Parse("#1E40AF")),
-        new("Grafito", ThemeVariant.Dark, Color.Parse("#1A1918"), Color.Parse("#272624"), Color.Parse("#34322F"), Color.Parse("#EFEDE8"), Color.Parse("#B8B3AA"), Color.Parse("#454139"), Color.Parse("#4A4133"), Color.Parse("#A9C1FF")),
-        new("Noche", ThemeVariant.Dark, Color.Parse("#0D111C"), Color.Parse("#171D2C"), Color.Parse("#222A3D"), Color.Parse("#E9EDF8"), Color.Parse("#A3AECB"), Color.Parse("#2E3850"), Color.Parse("#253763"), Color.Parse("#9BB8FF")),
-        new("Sepia", ThemeVariant.Light, Color.Parse("#F3EAD8"), Color.Parse("#FBF5E7"), Color.Parse("#F1E7D2"), Color.Parse("#30261A"), Color.Parse("#6A5A41"), Color.Parse("#D6C7A8"), Color.Parse("#ECDCB8"), Color.Parse("#1E40AF")),
+        new("Claro", ThemeVariant.Light, Color.Parse("#ECEEF2"), Color.Parse("#FFFFFF"), Color.Parse("#F2F4F7"), Color.Parse("#141828"), Color.Parse("#555C72"), Color.Parse("#D8DCE5"), Color.Parse("#E3E9FB"), Colors.White),
+        new("Niebla", ThemeVariant.Light, Color.Parse("#D5DCE6"), Color.Parse("#F4F7FB"), Color.Parse("#E4EAF2"), Color.Parse("#17202F"), Color.Parse("#4D5B71"), Color.Parse("#C3CDDA"), Color.Parse("#D3E0F5"), Colors.White),
+        new("Papel", ThemeVariant.Light, Color.Parse("#E6DBC5"), Color.Parse("#FBF5E7"), Color.Parse("#F1E7D2"), Color.Parse("#30261A"), Color.Parse("#6A5A41"), Color.Parse("#D6C7A8"), Color.Parse("#ECDCB8"), Colors.White),
+        new("Pizarra", ThemeVariant.Dark, Color.Parse("#2A303B"), Color.Parse("#363D4A"), Color.Parse("#414957"), Color.Parse("#EDF0F5"), Color.Parse("#BDC5D3"), Color.Parse("#4F5868"), Color.Parse("#33425C"), Color.Parse("#3C4452")),
+        new("Grafito", ThemeVariant.Dark, Color.Parse("#1A1918"), Color.Parse("#272624"), Color.Parse("#34322F"), Color.Parse("#EFEDE8"), Color.Parse("#B8B3AA"), Color.Parse("#454139"), Color.Parse("#4A4133"), Color.Parse("#262930")),
+        new("Noche", ThemeVariant.Dark, Color.Parse("#0D111C"), Color.Parse("#171D2C"), Color.Parse("#222A3D"), Color.Parse("#E9EDF8"), Color.Parse("#A3AECB"), Color.Parse("#2E3850"), Color.Parse("#253763"), Color.Parse("#1C2334")),
+        new("Contraste", ThemeVariant.Dark, Color.Parse("#000000"), Color.Parse("#0B0B0C"), Color.Parse("#212124"), Color.Parse("#FFFFFF"), Color.Parse("#DCDCE2"), Color.Parse("#8B8B95"), Color.Parse("#1F3A8F"), Color.Parse("#0B0B0C")),
     ];
-
-    /// <summary>Los azules del icono, del más oscuro al más claro.</summary>
-    public static readonly Color[] BrandColors = [Color.Parse("#050A1D"), Color.Parse("#0C1A50"), Color.Parse("#1A3AA6"), Color.Parse("#4672EA")];
-
-    /// <summary>El degradado de la barra del título y del panel Archivo.</summary>
-    private static readonly GradientStops Brand = [new(BrandColors[0], 0), new(BrandColors[1], 0.45), new(BrandColors[2], 1)];
-
-    private static readonly string SettingsFile = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TeXSync", "tema.txt");
 
     /// <summary>El tema aplicado.</summary>
     public static AppTheme Current { get; private set; } = All[0];
 
-    /// <summary>Tema guardado o, si no hay ninguno, el claro.</summary>
-    public static AppTheme Saved()
+    /// <summary>El color aplicado.</summary>
+    public static AppAccent Accent { get; private set; } = AppAccent.All[0];
+
+    public bool IsDark => Variant == ThemeVariant.Dark;
+
+    /// <summary>Pone el tema elegido y lo mantiene al día cuando cambia la configuración o el tema de Windows.</summary>
+    public static void Follow(Application application)
     {
-        try
+        ApplyChosen(application);
+        Settings.Changed += key =>
         {
-            var name = File.Exists(SettingsFile) ? File.ReadAllText(SettingsFile).Trim() : null;
-            return All.FirstOrDefault(t => t.Name == name) ?? All[0];
-        }
-        catch (IOException)
+            if (key is nameof(Settings.Theme) or nameof(Settings.Accent))
+            {
+                ApplyChosen(application);
+            }
+        };
+        if (application.PlatformSettings is { } platform)
         {
-            return All[0];
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return All[0];
+            platform.ColorValuesChanged += (_, _) => ApplyChosen(application);
         }
     }
 
@@ -73,54 +97,61 @@ internal sealed record AppTheme(
     {
         StartPoint = RelativePoint.TopLeft,
         EndPoint = vertical ? new RelativePoint(0, 1, RelativeUnit.Relative) : new RelativePoint(1, 0, RelativeUnit.Relative),
-        GradientStops = Brand,
+        GradientStops = [new(Accent.Stops[0], 0), new(Accent.Stops[1], 0.45), new(Accent.Stops[2], 1)],
     };
 
+    /// <summary>El tema de este nombre; con el del sistema, el que toque ahora.</summary>
+    public static AppTheme Named(string name, bool systemIsDark) =>
+        All.FirstOrDefault(t => t.Name == name) ?? All.First(t => t.Name == (systemIsDark ? "Noche" : "Claro"));
+
+    private static void ApplyChosen(Application application) =>
+        Named(Settings.Theme, application.PlatformSettings?.GetColorValues().ThemeVariant == PlatformThemeVariant.Dark)
+            .Apply(application, AppAccent.All.FirstOrDefault(a => a.Name == Settings.Accent));
+
     /// <summary>Pone los colores del tema en toda la aplicación.</summary>
-    public void Apply(Application application)
+    public void Apply(Application application, AppAccent? accent = null)
     {
         Current = this;
+        Accent = accent ?? AppAccent.All[0];
         application.RequestedThemeVariant = Variant;
-        var dark = Variant == ThemeVariant.Dark;
+        var dark = IsDark;
+        var blue = dark ? Accent.Dark : Accent.Light;
+        var pick = (dark ? Accent.DarkPick : Accent.LightPick) ?? Pick;
+        var strong = Name is "Pizarra"; // Su fondo es más claro que el de los demás oscuros.
+        var deep = Name is "Niebla" or "Papel";
         var resources = application.Resources;
         resources["TitleBarBrush"] = Gradient(vertical: false);
         resources["FileNavBrush"] = Gradient(vertical: true);
+        resources["SideBrush"] = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0.2, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(0.8, 1, RelativeUnit.Relative),
+            GradientStops = [new(Accent.Stops[0], 0), new(Accent.Stops[2], 0.7), new(Accent.Stops[3], 1)],
+        };
+        if (application.Styles.OfType<FluentTheme>().FirstOrDefault() is { } fluent && fluent.Palettes.TryGetValue(Variant, out var palette))
+        {
+            palette.Accent = Accent == AppAccent.All[0] ? Color.Parse(dark ? "#4672EA" : "#1E40AF") : dark ? Accent.Stops[3] : Accent.Stops[2];
+        }
+
         foreach (var (key, color) in new[]
         {
-            ("CanvasBrush", Canvas), ("CardBrush", Card), ("SoftBrush", Soft), ("InkBrush", Ink), ("SubBrush", Sub), ("LineBrush", Line), ("PickBrush", Pick), ("BlueBrush", Blue),
-            ("WordBrush", Color.Parse(dark ? "#9BB8FF" : "#1E40AF")),
-            ("LatexBrush", Color.Parse(dark ? "#5FD0C3" : "#0F766E")),
-            ("SlidesBrush", Color.Parse(dark ? "#FFAB7D" : "#B8420E")),
-            ("PdfBrush", Color.Parse(dark ? "#FF9C94" : "#B3261E")),
+            ("CanvasBrush", Canvas), ("CardBrush", Card), ("SoftBrush", Soft), ("InkBrush", Ink), ("SubBrush", Sub), ("LineBrush", Line), ("PickBrush", pick), ("BlueBrush", blue),
+            ("BrandBrush", Accent.Brand),
+            ("WordBrush", strong ? Color.Parse("#BDD2FF") : Color.Parse(dark ? "#9BB8FF" : "#1E40AF")),
+            ("LatexBrush", strong ? Color.Parse("#86E3D7") : deep ? Color.Parse("#0A5A54") : Color.Parse(dark ? "#5FD0C3" : "#0F766E")),
+            ("SlidesBrush", strong ? Color.Parse("#FFC09C") : deep ? Color.Parse("#93330A") : Color.Parse(dark ? "#FFAB7D" : "#B8420E")),
+            ("PdfBrush", strong ? Color.Parse("#FFB4AD") : deep ? Color.Parse("#A01D16") : Color.Parse(dark ? "#FF9C94" : "#B3261E")),
 
             // Los menús, sobre la misma superficie que la cinta.
-            ("MenuFlyoutPresenterBackground", Card), ("MenuFlyoutPresenterBorderBrush", Line),
-            ("MenuFlyoutItemBackgroundPointerOver", Pick), ("MenuFlyoutItemBackgroundPressed", Pick),
+            ("MenuFlyoutPresenterBackground", Card), ("MenuFlyoutPresenterBorderBrush", Line), ("FlyoutPresenterBackground", Card), ("FlyoutBorderThemeBrush", Line),
+            ("MenuFlyoutItemBackgroundPointerOver", pick), ("MenuFlyoutItemBackgroundPressed", pick),
 
             // El marco del foco con el teclado, en todos los controles.
-            ("SystemControlFocusVisualPrimaryBrush", Blue),
+            ("SystemControlFocusVisualPrimaryBrush", blue),
             ("SystemControlFocusVisualSecondaryBrush", Card),
         })
         {
             resources[key] = new SolidColorBrush(color);
-        }
-    }
-
-    /// <summary>Aplica el tema y lo guarda para la próxima vez.</summary>
-    public void Choose(Application application)
-    {
-        Apply(application);
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);
-            File.WriteAllText(SettingsFile, Name);
-        }
-        catch (IOException)
-        {
-            // Sin poder guardarlo, el tema vale para esta sesión.
-        }
-        catch (UnauthorizedAccessException)
-        {
         }
     }
 }

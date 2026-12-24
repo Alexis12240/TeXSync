@@ -50,7 +50,7 @@ public sealed class RibbonTests
     {
         var window = new MainWindow { Width = 900 };
         window.Show();
-        window.SetRibbon(RibbonMode.Full, remember: false);
+        window.SetRibbon(RibbonMode.Full);
         window.ShowScreen(window.Main);
         Settle();
         var folded = window.Ribbon.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("folded")).ToList();
@@ -80,7 +80,7 @@ public sealed class RibbonTests
         window.ShowScreen(window.Main);
         var heights = new[] { RibbonMode.Full, RibbonMode.Line, RibbonMode.Tabs, RibbonMode.Hidden }.Select(mode =>
         {
-            window.SetRibbon(mode, remember: false);
+            window.SetRibbon(mode);
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
             return window.Desk.Bounds.Height;

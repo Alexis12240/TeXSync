@@ -1,0 +1,139 @@
+using System.Runtime.CompilerServices;
+
+namespace TeXSync.App;
+
+/// <summary>
+/// La configuración de TeXSync, una sola para todas las ventanas, en <c>%APPDATA%/TeXSync/ajustes.txt</c>: una línea
+/// <c>nombre=valor</c> por cada ajuste cambiado. Mientras nadie llame a <see cref="Load"/>, como en las pruebas, vive solo
+/// en la memoria y no toca la del usuario.
+/// </summary>
+internal static class Settings
+{
+    private static readonly string File = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TeXSync", "ajustes.txt");
+
+    private static readonly Dictionary<string, string> Values = new(StringComparer.Ordinal);
+
+    private static bool _persists;
+
+    /// <summary>Se produce al cambiar un ajuste, con su nombre.</summary>
+    public static event Action<string>? Changed;
+
+    /// <summary>El tema elegido, por su nombre; <see cref="AppTheme.System"/> sigue el de Windows.</summary>
+    public static string Theme { get => Text(AppTheme.System); set => Set(value); }
+
+    /// <summary>El color de la app, por su nombre.</summary>
+    public static string Accent { get => Text(AppAccent.All[0].Name); set => Set(value); }
+
+    /// <summary>Con un tema oscuro, la hoja también se ve oscura.</summary>
+    public static bool DarkPage { get => Flag(false); set => Set(value); }
+
+    /// <summary>La cinta y sus botones, más pequeños.</summary>
+    public static bool Compact { get => Flag(false); set => Set(value); }
+
+    /// <summary>La curva del inicio se mueve despacio.</summary>
+    public static bool MovingCurve { get => Flag(true); set => Set(value); }
+
+    public static RibbonMode Ribbon { get => Choice(RibbonMode.Full); set => Set(value); }
+
+    public static bool AutoSave { get => Flag(true); set => Set(value); }
+
+    /// <summary>Word y PowerPoint se abren con la pantalla dividida.</summary>
+    public static bool SplitPages { get => Flag(false); set => Set(value); }
+
+    /// <summary>LaTeX se abre con la pantalla dividida.</summary>
+    public static bool SplitCode { get => Flag(true); set => Set(value); }
+
+    public static bool LinkSides { get => Flag(true); set => Set(value); }
+
+    /// <summary>La barra que aparece junto al texto seleccionado.</summary>
+    public static bool SelectionBar { get => Flag(true); set => Set(value); }
+
+    public static string CodeFont { get => Text("OpenMono"); set => Set(value); }
+
+    public static int CodeSize { get => int.TryParse(Text("14"), out var size) ? size : 14; set => Set(value); }
+
+    /// <summary>Cada sección y cada entorno del código lleva el color de su nivel.</summary>
+    public static bool CodeLevels { get => Flag(true); set => Set(value); }
+
+    /// <summary>Junto a los números de línea, una barra por cada nivel que rodea la línea.</summary>
+    public static bool CodeBars { get => Flag(true); set => Set(value); }
+
+    /// <summary>En la sangría, una raya por cada entorno abierto.</summary>
+    public static bool CodeGuides { get => Flag(true); set => Set(value); }
+
+    /// <summary>El conjunto de colores del código, por su nombre.</summary>
+    public static string CodePalette { get => Text(CodeColors.Palettes[0].Name); set => Set(value); }
+
+    /// <summary>Los colores cambiados uno a uno, separados por comas; vacío el que no se cambió (<see cref="CodeColors.Set"/>).</summary>
+    public static string CodeOwnColors { get => Text(string.Empty); set => Set(value); }
+
+    /// <summary>Las faltas de ortografía se subrayan mientras se escribe.</summary>
+    public static bool Spelling { get => Flag(true); set => Set(value); }
+
+    /// <summary>Idioma de los documentos nuevos (<c>es-MX</c>); vacío, el del sistema.</summary>
+    public static string Language { get => Text(string.Empty); set => Set(value); }
+
+    /// <summary>Las páginas siguen al código de LaTeX mientras se escribe.</summary>
+    public static bool Compile { get => Flag(true); set => Set(value); }
+
+    /// <summary>El nombre que llevan los comentarios.</summary>
+    public static string UserName { get => Text(Environment.UserName); set => Set(value); }
+
+    /// <summary>Lee lo guardado; desde aquí, cada cambio se guarda.</summary>
+    public static void Load()
+    {
+        _persists = true;
+        try
+        {
+            if (!System.IO.File.Exists(File))
+            {
+                return;
+            }
+
+            foreach (var line in System.IO.File.ReadLines(File))
+            {
+                if (line.IndexOf('=', StringComparison.Ordinal) is > 0 and var at)
+                {
+                    Values[line[..at]] = line[(at + 1)..];
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Sin poder leerla, se empieza con la de siempre.
+        }
+    }
+
+    private static string Text(string initial, [CallerMemberName] string key = "") => Values.GetValueOrDefault(key, initial);
+
+    private static bool Flag(bool initial, [CallerMemberName] string key = "") => Values.TryGetValue(key, out var value) ? value == "1" : initial;
+
+    private static T Choice<T>(T initial, [CallerMemberName] string key = "")
+        where T : struct, Enum => Enum.TryParse<T>(Values.GetValueOrDefault(key), out var value) && Enum.IsDefined(value) ? value : initial;
+
+    private static void Set(object value, [CallerMemberName] string key = "")
+    {
+        var text = value is bool flag ? flag ? "1" : "0" : value.ToString()!.ReplaceLineEndings(" ");
+        if (Values.TryGetValue(key, out var old) && old == text)
+        {
+            return;
+        }
+
+        Values[key] = text;
+        Changed?.Invoke(key);
+        if (!_persists)
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(File)!);
+            System.IO.File.WriteAllLines(File, Values.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => $"{v.Key}={v.Value}"));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Sin poder guardarlo, vale para esta sesión.
+        }
+    }
+}

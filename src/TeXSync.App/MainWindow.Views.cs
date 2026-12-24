@@ -114,6 +114,7 @@ public sealed partial class MainWindow
             }
         };
 
+        LinkSidesButton.IsCheckedChanged += (_, _) => Settings.LinkSides = LinkSidesButton.IsChecked == true;
         _code.Written += (_, _) =>
         {
             _codePending = true;
@@ -199,7 +200,7 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>Prepara las vistas para un documento recién abierto: LaTeX se abre dividido; los demás, solo sus páginas.</summary>
+    /// <summary>Prepara las vistas para un documento recién abierto: dividida o no, según la configuración.</summary>
     private void OpenViews()
     {
         _codeTimer.Stop();
@@ -212,7 +213,7 @@ public sealed partial class MainWindow
         FillSideBox();
         ShowCode(fresh: true);
         _side.Document = null;
-        var mode = IsLatex ? ViewMode.Split : ViewMode.Edit;
+        var mode = (IsLatex ? Settings.SplitCode : Settings.SplitPages) ? ViewMode.Split : ViewMode.Edit;
         if (Views.Mode == mode)
         {
             ArrangeViews();

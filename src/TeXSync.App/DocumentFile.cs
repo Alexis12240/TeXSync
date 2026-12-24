@@ -177,7 +177,7 @@ internal static class DocumentFile
     public static PageSetup RegionalPage => PageSetup.ForRegion(RegionInfo.CurrentRegion.TwoLetterISORegionName);
 
     /// <summary>Idioma de un documento nuevo.</summary>
-    public static string Language => CultureInfo.CurrentCulture.Name is { Length: > 0 } name ? name : "es-ES";
+    public static string Language => Settings.Language is { Length: > 0 } chosen ? chosen : CultureInfo.CurrentCulture.Name is { Length: > 0 } name ? name : "es-ES";
 
     /// <summary>
     /// Con el tipo que guarda su formato (en Word todo es un artículo, y en PowerPoint, una presentación) y las figuras en
