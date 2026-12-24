@@ -68,6 +68,22 @@ public sealed class SplitViewTests
         window.Close();
     });
 
+    /// <summary>Al abrir, la hoja se ajusta antes de tener sitio y crece después: agrandarla desde el centro la dejaba por el final.</summary>
+    [Fact]
+    public void Fitting_the_width_keeps_the_beginning_in_sight() => Headless.Run(() =>
+    {
+        var view = new DocumentView { Document = DocxFile.New(PageSetup.Default, "es-ES") with { Blocks = [.. Enumerable.Range(1, 12).Select(i => (Block)new Paragraph(null, [new TextRun($"Párrafo {i}")]))] } };
+        var window = new Window { Width = 620, Height = 540, Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        view.Zoom = 0;
+        view.ZoomToWidth();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(view.Zoom > 0.5);
+        Assert.Equal(0, view.TopBlock);
+        window.Close();
+    });
+
     /// <summary>LaTeX no entiende un SVG ni un GIF: en el código va una copia que sí sale en las páginas y en el PDF.</summary>
     [Fact]
     public void A_picture_latex_does_not_read_goes_in_as_a_copy_that_it_does()

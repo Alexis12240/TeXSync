@@ -105,7 +105,8 @@ public sealed partial class DocumentView : UserControl
     {
         if (_slots.Count > 0)
         {
-            Zoom = (_scroll.Viewport.Width - 32) / _slots.Max(s => s.Page.Size.Width);
+            // Desde arriba: lo que se lee sigue en su sitio, aunque la hoja crezca mucho.
+            ZoomAround((_scroll.Viewport.Width - 32) / _slots.Max(s => s.Page.Size.Width), new Point(_scroll.Viewport.Width / 2, 0));
         }
     }
 
