@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Chrome;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -62,6 +63,8 @@ public sealed class WindowShellTests
 
         void Check(Control screen, int least)
         {
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(); // Se busca bajo el puntero en lo último que se dibujó.
             Dispatcher.UIThread.RunJobs();
             var seen = 0;
             foreach (var control in screen.GetVisualDescendants().OfType<Control>().Where(c => c is Button or TextBox && c.IsEffectivelyVisible && c.IsEffectivelyEnabled))
