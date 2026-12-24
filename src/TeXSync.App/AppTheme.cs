@@ -119,6 +119,7 @@ internal sealed record AppTheme(
         var pick = (dark ? Accent.DarkPick : Accent.LightPick) ?? Pick;
         var strong = Name is "Pizarra"; // Su fondo es más claro que el de los demás oscuros.
         var deep = Name is "Niebla" or "Papel";
+        var off = Mix(Card, Sub, 0.68);
         var resources = application.Resources;
         resources["TitleBarBrush"] = Gradient(vertical: false);
         resources["FileNavBrush"] = Gradient(vertical: true);
@@ -149,6 +150,16 @@ internal sealed record AppTheme(
             ("MenuFlyoutPresenterBackground", Card), ("MenuFlyoutPresenterBorderBrush", Line), ("FlyoutPresenterBackground", Card), ("FlyoutBorderThemeBrush", Line),
             ("MenuFlyoutItemBackgroundPointerOver", pick), ("MenuFlyoutItemBackgroundPressed", pick),
 
+            // Las cajas de texto: su fondo no se vuelve negro al escribir, y lo que dice qué va en ellas se lee.
+            ("TextControlBackground", Card), ("TextControlBackgroundPointerOver", Card), ("TextControlBackgroundFocused", Card),
+            ("TextControlForeground", Ink), ("TextControlForegroundPointerOver", Ink), ("TextControlForegroundFocused", Ink),
+            ("TextControlBorderBrush", Mix(Card, Sub, 0.6)), ("TextControlBorderBrushPointerOver", Sub),
+            ("TextControlPlaceholderForeground", Sub), ("TextControlPlaceholderForegroundPointerOver", Sub), ("TextControlPlaceholderForegroundFocused", Sub),
+
+            // Lo que ahora no se puede usar se ve apagado, pero se lee.
+            ("ButtonForegroundDisabled", off), ("ToggleButtonForegroundDisabled", off), ("ToggleButtonForegroundCheckedDisabled", off), ("ComboBoxForegroundDisabled", off),
+            ("MenuFlyoutItemForegroundDisabled", off), ("TextControlForegroundDisabled", off), ("CheckBoxForegroundUncheckedDisabled", off), ("CheckBoxForegroundCheckedDisabled", off),
+
             // El marco del foco con el teclado, en todos los controles.
             ("SystemControlFocusVisualPrimaryBrush", blue),
             ("SystemControlFocusVisualSecondaryBrush", Card),
@@ -156,5 +167,8 @@ internal sealed record AppTheme(
         {
             resources[key] = new SolidColorBrush(color);
         }
+
+        static Color Mix(Color from, Color to, double part) => Color.FromRgb(Between(from.R, to.R, part), Between(from.G, to.G, part), Between(from.B, to.B, part));
+        static byte Between(byte from, byte to, double part) => (byte)Math.Round(from + ((to - from) * part));
     }
 }

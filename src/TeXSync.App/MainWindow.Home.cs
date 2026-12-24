@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Threading;
 using TeXSync.Model;
 
 namespace TeXSync.App;
@@ -58,7 +59,7 @@ public sealed partial class MainWindow
         NewProject.Created = path =>
         {
             CloseNewProject();
-            LeaveHome(() => OpenFile(path));
+            LeaveHome(() => _ = OpenFileAsync(path));
         };
     }
 
@@ -75,7 +76,22 @@ public sealed partial class MainWindow
             {
                 Home.Focus(); // Antes de abrirse la ventana no lo recibe, y las teclas también la saltan.
                 Home.Intro.Start();
+                DispatcherTimer.RunOnce(WarmUp, TimeSpan.FromMilliseconds(120));
             };
+        }
+    }
+
+    /// <summary>
+    /// Maqueta una vez la ventana del documento mientras se ve la animación, que va en otro hilo: crear la cinta es lo que más
+    /// tarda, y así no se espera por ella al abrir el primero.
+    /// </summary>
+    private void WarmUp()
+    {
+        if (Home.IsVisible && !Main.IsVisible)
+        {
+            Main.IsVisible = true; // Debajo del inicio, que es opaco, y no llega a dibujarse.
+            UpdateLayout();
+            Main.IsVisible = false;
         }
     }
 
@@ -155,7 +171,7 @@ public sealed partial class MainWindow
     {
         if (File.Exists(path))
         {
-            LeaveHome(() => OpenFile(path));
+            LeaveHome(() => _ = OpenFileAsync(path));
             return;
         }
 

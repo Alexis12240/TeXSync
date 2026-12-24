@@ -10,6 +10,8 @@
     <!-- Código LaTeX: OpenMono (OFL 1.1). -->
     <FontFamily x:Key="Code">avares://TeXSync.App/Assets/Fonts#OpenMono</FontFamily>
     <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI Variable Text, Segoe UI, Inter, sans-serif</FontFamily>
+    <!-- Lo que dice qué va en una caja vacía: más suave que lo escrito, pero se lee. -->
+    <x:Double x:Key="TextControlPlaceholderOpacity">0.88</x:Double>
     <!-- El azul de la marca, igual en todos los temas: siempre con texto blanco encima. -->
     <SolidColorBrush x:Key="BrandBrush" Color="#1E40AF" />
   </Application.Resources>

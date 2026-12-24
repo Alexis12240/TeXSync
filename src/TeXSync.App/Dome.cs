@@ -21,6 +21,9 @@ internal sealed class Dome : LiveVisual
         /// <summary>Al abrir la app: llena la ventana.</summary>
         public static Pose Opening { get; } = new(1080, 1480, 1.95);
 
+        /// <summary>Mientras se abre un documento: llena una ventana de este alto, con el borde azul abajo, listo para subir.</summary>
+        public static Pose Covering(double height) => new(height - 1110, 1480, 1.95);
+
         /// <summary>En el inicio: el fondo de arriba.</summary>
         public static Pose Home { get; } = new(-228, 562, 0.8);
 
@@ -54,6 +57,9 @@ internal sealed class Dome : LiveVisual
     /// <summary>Toma los colores de la app, que cambiaron.</summary>
     internal void Recolor() => Send(Colors(ActualThemeVariant == ThemeVariant.Dark));
 
+    /// <summary>Dónde está, o adónde va.</summary>
+    internal Pose Now => _pose;
+
     /// <summary>Se pone ahí, sin moverse.</summary>
     internal void Place(Pose pose)
     {
@@ -63,28 +69,31 @@ internal sealed class Dome : LiveVisual
     }
 
     /// <summary>Va hasta ahí, ondulándose más por el camino.</summary>
-    internal void MoveTo(Pose to, double milliseconds, Action? done = null)
+    /// <param name="cues">Lo que se hace por el camino: en qué parte de él, de 0 a 1, y qué.</param>
+    internal void MoveTo(Pose to, double milliseconds, params (double At, Action Action)[] cues)
     {
         if (!Motion.Enabled || TopLevel.GetTopLevel(this) is not { IsVisible: true })
         {
             Place(to);
-            done?.Invoke();
+            foreach (var (_, action) in cues)
+            {
+                action();
+            }
+
             return;
         }
 
         _pose = to;
-        Send(new Go(to, milliseconds));
-        if (done is not null)
+        var move = ++_move;
+
+        // Lo dice quien dibuja: con un reloj aparte, los cuadros lentos descolocarían lo que va con la curva.
+        Send(new Go(to, milliseconds, new(cues.Select(c => (c.At, (Action)(() =>
         {
-            var move = ++_move;
-            DispatcherTimer.RunOnce(() =>
+            if (move == _move)
             {
-                if (move == _move)
-                {
-                    done();
-                }
-            }, TimeSpan.FromMilliseconds(milliseconds + 60));
-        }
+                c.Action();
+            }
+        }))))));
     }
 
     protected override LivePainter CreatePainter() => new Painter();
@@ -133,7 +142,7 @@ internal sealed class Dome : LiveVisual
 
     private sealed record Sway(bool Moves);
 
-    private sealed record Go(Pose To, double Milliseconds);
+    private sealed record Go(Pose To, double Milliseconds, Queue<(double At, Action Action)>? Cues = null);
 
     private sealed class Painter : LivePainter
     {
@@ -181,7 +190,10 @@ internal sealed class Dome : LiveVisual
         private Go? _going;
         private double _gone;
         private double _swell = 1;
-        private double _time;
+        private double _time = _shared;
+
+        /// <summary>Por dónde va el vaivén: la curva que releva a otra sigue con su misma forma. Solo se usa en el hilo de composición.</summary>
+        private static double _shared;
 
         protected override double? Pace => _going is not null ? 0 : !_sways ? null : Slow ? 66 : 33;
 
@@ -205,7 +217,7 @@ internal sealed class Dome : LiveVisual
                     _sways = sway.Moves;
                     break;
                 case Go { Milliseconds: 0 } go:
-                    (_pose, _going, _swell) = (go.To, null, 1);
+                    (_pose, _going, _swell, _time) = (go.To, null, 1, _shared);
                     break;
                 case Go go:
                     (_from, _going, _gone) = (_pose, go, 0);
@@ -216,6 +228,7 @@ internal sealed class Dome : LiveVisual
         protected override void Advance(double elapsed)
         {
             _time += _sways ? elapsed / 560 : 0;
+            _shared = _time;
             if (_going is not { } going)
             {
                 return;
@@ -225,6 +238,11 @@ internal sealed class Dome : LiveVisual
             var t = Math.Min(_gone / going.Milliseconds, 1);
             _pose = Pose.Between(_from, going.To, Rise.Ease(t));
             _swell = 1 + (1.5 * Math.Sin(Math.PI * t));
+            while (going.Cues is { Count: > 0 } cues && cues.Peek().At <= t)
+            {
+                Dispatcher.UIThread.Post(cues.Dequeue().Action);
+            }
+
             if (t >= 1)
             {
                 (_pose, _going, _swell) = (going.To, null, 1);

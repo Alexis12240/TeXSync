@@ -9,6 +9,8 @@
       En desarrollo no se referencia el compilador AOT: así dotnet build/run/watch no lo descargan.
     -->
     <PublishAot Condition="'$(_IsPublishing)' == 'true'">true</PublishAot>
+    <!-- Sin AOT (-p:PublishAot=false), al menos ya compilado: abre en la mitad de tiempo que compilando al vuelo. -->
+    <PublishReadyToRun Condition="'$(_IsPublishing)' == 'true' and '$(PublishAot)' != 'true'">true</PublishReadyToRun>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
     <!-- Copia solo las librerías nativas del sistema donde se compila (no las de 14 plataformas). -->
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier>

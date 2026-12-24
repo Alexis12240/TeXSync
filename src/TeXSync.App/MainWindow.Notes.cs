@@ -71,7 +71,7 @@ public sealed partial class MainWindow
         SyncNotes();
         if (Pages.HasSlides && Views.Mode == ViewMode.Edit)
         {
-            Dispatcher.UIThread.Post(Pages.ZoomToPage, DispatcherPriority.Loaded);
+            Dispatcher.UIThread.Post(FitSlide, DispatcherPriority.Loaded);
         }
     }
 

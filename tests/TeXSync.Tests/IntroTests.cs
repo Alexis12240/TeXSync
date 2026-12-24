@@ -16,7 +16,7 @@ public sealed class IntroTests
     {
         var window = Open(length, null);
         window.Show();
-        Assert.Equal((plays, !plays), (window.Home.Intro.Plays, window.Home.Body.IsVisible));
+        Assert.Equal((plays, !plays), (window.Home.Intro.Plays, window.Home.Body.Opacity == 1));
 
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         Assert.False(window.Home.Intro.Plays);
