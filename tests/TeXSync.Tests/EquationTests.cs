@@ -97,6 +97,33 @@ public sealed class EquationTests
         Assert.Equal(expected, Assert.IsType<Equation>(Single(Packages.Load(bytes))).Latex);
     }
 
+    /// <summary>Word no pone en su renglón una ecuación con texto en el mismo párrafo, y estira el renglón que la precede.</summary>
+    [Fact]
+    public void A_display_equation_inside_a_paragraph_goes_apart_in_Word()
+    {
+        var latex = TeXSync.Formats.Latex.LatexFile.Load(System.Text.Encoding.UTF8.GetBytes("""
+            \documentclass{article}
+            \begin{document}
+            Queda así: \[ a=b \] donde sale.
+
+            \begin{enumerate}
+            \item Uno \[ c=d \] sigue.
+            \end{enumerate}
+            \end{document}
+            """));
+        using var file = new MemoryStream();
+        TeXSync.Formats.Docx.DocxFile.Save(latex, file);
+        file.Position = 0;
+        var word = TeXSync.Formats.Docx.DocxFile.Load(file);
+        var paragraphs = word.Blocks.OfType<Paragraph>().Where(p => p.Inlines.Length > 0).ToList();
+
+        Assert.Equal(["Queda así:", "a=b", "donde sale.", "Uno", "c=d", "sigue."], paragraphs.Select(p => p.Inlines is [Equation equation] ? equation.Latex : p.PlainText));
+        Assert.Equal(1, paragraphs.Count(p => word.Styles.ListOf(p) is not null));
+        Assert.Equal(word.Styles.Resolve(paragraphs[3]).LeftIndent, word.Styles.Resolve(paragraphs[5]).LeftIndent);
+        Assert.Equal(0, word.Styles.Resolve(paragraphs[2]).FirstLineIndent);
+        Assert.True(word.Styles.KeepsBrokenLines); // Tampoco estira un renglón que acaba en un salto de línea.
+    }
+
     [Fact]
     public void New_display_equations_are_written_as_omath_para()
     {

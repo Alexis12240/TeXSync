@@ -53,7 +53,7 @@ internal sealed partial class DocxWriter
         if (document.Source is not DocxSource source)
         {
             // De otro formato: su contenido pasa a un documento nuevo de Word, con el aspecto de sus estilos.
-            document = DocxReader.Import(BlankPackage.Create(document.Page ?? PageSetup.Default, document.Styles.DefaultParagraph.Language ?? "es-ES", document.Styles)).Receive(document);
+            document = DocxReader.Import(BlankPackage.Create(document.Page ?? PageSetup.Default, document.Styles.DefaultParagraph.Language ?? "es-ES", document.Styles)).Receive(DisplayEquations.Apart(document));
             source = (DocxSource)document.Source!;
         }
 
