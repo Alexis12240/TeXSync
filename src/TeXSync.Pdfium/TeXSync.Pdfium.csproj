@@ -3,11 +3,14 @@
     <IsAotCompatible>true</IsAotCompatible>
     <!-- Las llamadas a la biblioteca nativa (LibraryImport). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- El sistema para el que se publica, que puede no ser en el que se compila. -->
+    <_Destino>$(RuntimeIdentifier)</_Destino>
+    <_Destino Condition="'$(_Destino)' == ''">$(NETCoreSdkRuntimeIdentifier)</_Destino>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Solo la biblioteca nativa del sistema donde se compila (ADR-0028). -->
-    <PackageReference Include="bblanchon.PDFium.Win32" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
-    <PackageReference Include="bblanchon.PDFium.Linux" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
-    <PackageReference Include="bblanchon.PDFium.macOS" Condition="$([MSBuild]::IsOSPlatform('OSX'))" />
+    <!-- Solo la biblioteca nativa de ese sistema (ADR-0028). -->
+    <PackageReference Include="bblanchon.PDFium.Win32" Condition="$(_Destino.StartsWith('win'))" />
+    <PackageReference Include="bblanchon.PDFium.Linux" Condition="$(_Destino.StartsWith('linux'))" />
+    <PackageReference Include="bblanchon.PDFium.macOS" Condition="$(_Destino.StartsWith('osx'))" />
   </ItemGroup>
 </Project>
