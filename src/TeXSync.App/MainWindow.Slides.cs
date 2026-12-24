@@ -33,31 +33,33 @@ public sealed partial class MainWindow
     private void BuildSlideControls()
     {
         NewSlideButton.Click += (_, _) => Act(() => Pages.AddSlide());
-        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        menu.Opening += (_, _) =>
+        var menu = new LiveMenu
         {
-            menu.Items.Clear();
-            MenuItem Command(string icon, string title, Action action, bool enabled = true)
+            Placement = PlacementMode.BottomEdgeAlignedLeft,
+            Fill = items =>
             {
-                var item = Item(icon, title, null, action);
-                item.IsEnabled = enabled;
-                item.Click += (_, _) => Act(action);
-                return item;
-            }
+                MenuItem Command(string icon, string title, Action action, bool enabled = true)
+                {
+                    var item = Item(icon, title, null, action);
+                    item.IsEnabled = enabled;
+                    item.Click += (_, _) => Act(action);
+                    return item;
+                }
 
-            menu.Items.Add(Heading("Nueva diapositiva"));
-            foreach (var layout in Pages.Document?.SlideLayouts ?? [])
-            {
-                menu.Items.Add(Command("\ue41b", layout.Name, () => Pages.AddSlide(layout)));
-            }
+                items.Add(Heading("Nueva diapositiva"));
+                foreach (var layout in Pages.Document?.SlideLayouts ?? [])
+                {
+                    items.Add(Command("\ue41b", layout.Name, () => Pages.AddSlide(layout)));
+                }
 
-            menu.Items.Add(new Separator());
-            menu.Items.Add(Command("\ue14d", "Duplicar esta", Pages.DuplicateSlide));
-            menu.Items.Add(Command("\ue5d8", "Mover hacia el principio", () => Pages.MoveSlide(-1), Pages.CaretPage > 1));
-            menu.Items.Add(Command("\ue5db", "Mover hacia el final", () => Pages.MoveSlide(1), Pages.CaretPage < Pages.PageCount));
-            var hidden = Pages.Document?.IsHidden(Pages.CaretPage - 1) == true;
-            menu.Items.Add(Command(hidden ? "\ue8f4" : "\ue8f5", hidden ? "Mostrar al presentar" : "Ocultar al presentar", () => Pages.HideSlide(!hidden)));
-            menu.Items.Add(Command("\ue872", "Eliminar esta", Pages.RemoveSlide, Pages.PageCount > 1));
+                items.Add(new Separator());
+                items.Add(Command("\ue14d", "Duplicar esta", Pages.DuplicateSlide));
+                items.Add(Command("\ue5d8", "Mover hacia el principio", () => Pages.MoveSlide(-1), Pages.CaretPage > 1));
+                items.Add(Command("\ue5db", "Mover hacia el final", () => Pages.MoveSlide(1), Pages.CaretPage < Pages.PageCount));
+                var hidden = Pages.Document?.IsHidden(Pages.CaretPage - 1) == true;
+                items.Add(Command(hidden ? "\ue8f4" : "\ue8f5", hidden ? "Mostrar al presentar" : "Ocultar al presentar", () => Pages.HideSlide(!hidden)));
+                items.Add(Command("\ue872", "Eliminar esta", Pages.RemoveSlide, Pages.PageCount > 1));
+            },
         };
         SlideMenuButton.Flyout = menu;
         PresentButton.Click += (_, _) => Present(fromStart: true);

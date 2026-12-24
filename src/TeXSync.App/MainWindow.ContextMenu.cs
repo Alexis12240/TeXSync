@@ -12,17 +12,15 @@ public sealed partial class MainWindow
 {
     private void BuildContextMenu()
     {
-        var menu = new MenuFlyout { Placement = PlacementMode.Pointer };
-        menu.Opening += (_, _) => FillContextMenu(menu);
+        var menu = new LiveMenu { Fill = FillContextMenu, Placement = PlacementMode.Pointer };
         Pages.ContextFlyout = menu;
     }
 
-    private void FillContextMenu(MenuFlyout menu)
+    private void FillContextMenu(List<Control> items)
     {
-        menu.Items.Clear();
         var selected = Pages.HasSelection;
-        var items = new List<object>
-        {
+        items.AddRange(
+        [
             Wire(Item("", "Cortar", null, selected ? () => _ = Pages.CutAsync() : null)),
             Wire(Item("", "Copiar", null, selected ? () => _ = Pages.CopyAsync() : null)),
             Wire(Item("", "Pegar", null, () => _ = Pages.PasteAsync())),
@@ -30,7 +28,7 @@ public sealed partial class MainWindow
             new Separator(),
             Item("", "Fuente...", null, null), // El cuadro Fuente aún no existe.
             Wire(Item("", "Párrafo...", null, OpenParagraphDialog)),
-        };
+        ]);
         items.Add(new Separator());
         items.AddRange(LinkMenuItems());
         items.AddRange(CommentMenuItems());
@@ -84,7 +82,7 @@ public sealed partial class MainWindow
         // Como en Word, una palabra mal escrita pone arriba sus sugerencias, Omitir todo y Agregar al diccionario.
         if (Pages.MisspellingAtCaret is ({ } word, var language))
         {
-            var spelling = new List<object>();
+            var spelling = new List<Control>();
             var suggestions = Spelling.Suggest(word, language);
             foreach (var suggestion in suggestions)
             {
@@ -106,11 +104,6 @@ public sealed partial class MainWindow
             })));
             spelling.Add(new Separator());
             items.InsertRange(0, spelling);
-        }
-
-        foreach (var item in items)
-        {
-            menu.Items.Add(item);
         }
     }
 

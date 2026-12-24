@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using System.ComponentModel;
 using System.Diagnostics;
 using Avalonia.Input;
@@ -16,7 +17,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Opciones de vínculo del menú contextual: editar, abrir y quitar el del cursor, o crear uno.</summary>
-    private IEnumerable<object> LinkMenuItems()
+    private IEnumerable<Control> LinkMenuItems()
     {
         if (Pages.LinkAtCaret() is not { } target)
         {

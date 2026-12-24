@@ -64,22 +64,23 @@ public sealed partial class MainWindow
         ChangeCaseButton.Flyout = cases;
 
         // Tipos de subrayado: el elegido se aplica y queda marcado; «Más subrayados» abre el cuadro Fuente.
-        var underlines = new MenuFlyout();
-        underlines.Opening += (_, _) =>
+        var underlines = new LiveMenu
         {
-            underlines.Items.Clear();
-            var current = Pages.CurrentFormat is { Underline: true } format ? format.UnderlineKind : (UnderlineKind?)null;
-            foreach (var (name, kind) in FontDialog.Underlines.Skip(1))
+            Fill = items =>
             {
-                var item = new MenuItem { Header = name, ToggleType = MenuItemToggleType.Radio, IsChecked = kind == current };
-                item.Click += (_, _) => Act(() => Pages.ChangeFormat(f => f with { Underline = true, UnderlineKind = kind!.Value }));
-                underlines.Items.Add(item);
-            }
+                var current = Pages.CurrentFormat is { Underline: true } format ? format.UnderlineKind : (UnderlineKind?)null;
+                foreach (var (name, kind) in FontDialog.Underlines.Skip(1))
+                {
+                    var item = new MenuItem { Header = name, ToggleType = MenuItemToggleType.Radio, IsChecked = kind == current };
+                    item.Click += (_, _) => Act(() => Pages.ChangeFormat(f => f with { Underline = true, UnderlineKind = kind!.Value }));
+                    items.Add(item);
+                }
 
-            underlines.Items.Add(new Separator());
-            var more = new MenuItem { Header = "Más subrayados..." };
-            more.Click += (_, _) => OpenFontDialog();
-            underlines.Items.Add(more);
+                items.Add(new Separator());
+                var more = new MenuItem { Header = "Más subrayados..." };
+                more.Click += (_, _) => OpenFontDialog();
+                items.Add(more);
+            },
         };
         UnderlineMenuButton.Flyout = underlines;
         FontLauncher.Click += (_, _) => OpenFontDialog();

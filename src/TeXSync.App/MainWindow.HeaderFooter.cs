@@ -38,14 +38,16 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Menú de Encabezado o de Pie de página: editarlo o quitarlo.</summary>
-    private MenuFlyout StoryMenu(string edit, string remove, bool footer)
+    private LiveMenu StoryMenu(string edit, string remove, bool footer)
     {
-        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        menu.Opening += (_, _) =>
+        var menu = new LiveMenu
         {
-            menu.Items.Clear();
-            menu.Items.Add(Option(edit, () => Pages.EditHeaderFooter(footer)));
-            menu.Items.Add(Option(remove, () => Pages.RemoveHeaderFooter(footer), Pages.HasHeaderFooter(footer)));
+            Placement = PlacementMode.BottomEdgeAlignedLeft,
+            Fill = items =>
+            {
+                items.Add(Option(edit, () => Pages.EditHeaderFooter(footer)));
+                items.Add(Option(remove, () => Pages.RemoveHeaderFooter(footer), Pages.HasHeaderFooter(footer)));
+            },
         };
         return menu;
     }
@@ -61,26 +63,28 @@ public sealed partial class MainWindow
     /// Número de página: arriba o abajo, a la izquierda, centrado o a la derecha, o en el cursor si ya se edita un
     /// encabezado o pie; y el formato de los de la sección.
     /// </summary>
-    private MenuFlyout PageNumberMenu()
+    private LiveMenu PageNumberMenu()
     {
-        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        menu.Opening += (_, _) =>
+        var menu = new LiveMenu
         {
-            menu.Items.Clear();
-            foreach (var (title, footer) in new[] { ("Principio de página", false), ("Final de página", true) })
+            Placement = PlacementMode.BottomEdgeAlignedLeft,
+            Fill = items =>
             {
-                var place = new MenuItem { Header = title };
-                place.Items.Add(Option("Izquierda", () => Pages.AddPageNumber(footer, ParagraphAlignment.Left)));
-                place.Items.Add(Option("Centro", () => Pages.AddPageNumber(footer, ParagraphAlignment.Center)));
-                place.Items.Add(Option("Derecha", () => Pages.AddPageNumber(footer, ParagraphAlignment.Right)));
-                menu.Items.Add(place);
-            }
+                foreach (var (title, footer) in new[] { ("Principio de página", false), ("Final de página", true) })
+                {
+                    var place = new MenuItem { Header = title };
+                    place.Items.Add(Option("Izquierda", () => Pages.AddPageNumber(footer, ParagraphAlignment.Left)));
+                    place.Items.Add(Option("Centro", () => Pages.AddPageNumber(footer, ParagraphAlignment.Center)));
+                    place.Items.Add(Option("Derecha", () => Pages.AddPageNumber(footer, ParagraphAlignment.Right)));
+                    items.Add(place);
+                }
 
-            menu.Items.Add(Option("Posición actual", Pages.InsertPageNumber, Pages.InHeaderFooter));
-            menu.Items.Add(new Separator());
-            var format = new MenuItem { Header = "Formato de los números de página..." };
-            format.Click += (_, _) => OpenPageNumbering();
-            menu.Items.Add(format);
+                items.Add(Option("Posición actual", Pages.InsertPageNumber, Pages.InHeaderFooter));
+                items.Add(new Separator());
+                var format = new MenuItem { Header = "Formato de los números de página..." };
+                format.Click += (_, _) => OpenPageNumbering();
+                items.Add(format);
+            },
         };
         return menu;
     }

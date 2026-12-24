@@ -25,17 +25,19 @@ public sealed partial class MainWindow
 
     private void BuildPictureControls()
     {
-        var wrap = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        wrap.Opening += (_, _) =>
+        var wrap = new LiveMenu
         {
-            wrap.Items.Clear();
-            var current = Pages.CurrentPlacement?.Wrap;
-            foreach (var (title, mode) in WrapOptions)
+            Placement = PlacementMode.BottomEdgeAlignedLeft,
+            Fill = items =>
             {
-                var item = new MenuItem { Header = title, ToggleType = MenuItemToggleType.Radio, IsChecked = Pages.CurrentDrawing is not null && current == mode };
-                item.Click += (_, _) => Act(() => Pages.WrapDrawing(mode));
-                wrap.Items.Add(item);
-            }
+                var current = Pages.CurrentPlacement?.Wrap;
+                foreach (var (title, mode) in WrapOptions)
+                {
+                    var item = new MenuItem { Header = title, ToggleType = MenuItemToggleType.Radio, IsChecked = Pages.CurrentDrawing is not null && current == mode };
+                    item.Click += (_, _) => Act(() => Pages.WrapDrawing(mode));
+                    items.Add(item);
+                }
+            },
         };
         WrapTextButton.Flyout = wrap;
         EditChartButton.Click += (_, _) => Act(() => _ = Pages.EditChartAsync());
@@ -63,16 +65,18 @@ public sealed partial class MainWindow
             Item(null, "Traer adelante", null, () => Pages.Arrange(Arrangement.BringForward)),
             Item(null, "Traer al frente", null, () => Pages.Arrange(Arrangement.BringToFront)),
             Item(null, "Traer delante del texto", null, () => Pages.WrapDrawing(TextWrap.InFrontOfText)));
-        var group = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        group.Opening += (_, _) =>
+        var group = new LiveMenu
         {
-            group.Items.Clear();
-            var join = new MenuItem { Header = "Agrupar", IsEnabled = Pages.CanGroup };
-            join.Click += (_, _) => Act(Pages.Group);
-            var split = new MenuItem { Header = "Desagrupar", IsEnabled = Pages.CanUngroup };
-            split.Click += (_, _) => Act(Pages.Ungroup);
-            group.Items.Add(join);
-            group.Items.Add(split);
+            Placement = PlacementMode.BottomEdgeAlignedLeft,
+            Fill = items =>
+            {
+                var join = new MenuItem { Header = "Agrupar", IsEnabled = Pages.CanGroup };
+                join.Click += (_, _) => Act(Pages.Group);
+                var split = new MenuItem { Header = "Desagrupar", IsEnabled = Pages.CanUngroup };
+                split.Click += (_, _) => Act(Pages.Ungroup);
+                items.Add(join);
+                items.Add(split);
+            },
         };
         GroupButton.Flyout = group;
 

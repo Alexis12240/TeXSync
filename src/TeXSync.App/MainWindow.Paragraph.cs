@@ -67,8 +67,7 @@ public sealed partial class MainWindow
             Pages.FormatParagraphs((style, format) => format with { LeftIndent = Math.Max((Math.Ceiling((style.LeftIndent / IndentStep) - 1e-6) - 1) * IndentStep, 0) });
         });
 
-        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        menu.Opening += (_, _) => FillLineSpacingMenu(menu);
+        var menu = new LiveMenu { Fill = FillLineSpacingMenu, Placement = PlacementMode.BottomEdgeAlignedLeft };
         LineSpacingButton.Flyout = menu;
 
         IndentLeftBox.ValueChanged += (_, e) => ApplyParagraphBox(e.NewValue, (format, value) => format with { LeftIndent = value * PointsPerCm });
@@ -93,9 +92,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Opciones de interlineado, con la actual marcada, y agregar o quitar espacio antes y después.</summary>
-    private void FillLineSpacingMenu(MenuFlyout menu)
+    private void FillLineSpacingMenu(List<Control> items)
     {
-        menu.Items.Clear();
         if (Pages.CurrentParagraphStyle is not { } style)
         {
             return;
@@ -110,19 +108,19 @@ public sealed partial class MainWindow
                 IsChecked = style.ExactLineHeight is null && style.MinimumLineHeight is null && Math.Abs(style.LineSpacing - spacing) < 0.01,
             };
             item.Click += (_, _) => Act(() => Pages.FormatParagraphs((_, format) => format with { LineSpacing = spacing, ExactLineHeight = null, MinimumLineHeight = null }));
-            menu.Items.Add(item);
+            items.Add(item);
         }
 
-        menu.Items.Add(new Separator());
+        items.Add(new Separator());
         var options = new MenuItem { Header = "Opciones de interlineado..." };
         options.Click += (_, _) => OpenParagraphDialog();
-        menu.Items.Add(options);
-        menu.Items.Add(new Separator());
+        items.Add(options);
+        items.Add(new Separator());
         var before = style.SpaceBefore > 0;
         var after = style.SpaceAfter > 0;
-        menu.Items.Add(SpaceItem(before ? "Quitar espacio antes del párrafo" : "Agregar espacio antes del párrafo",
+        items.Add(SpaceItem(before ? "Quitar espacio antes del párrafo" : "Agregar espacio antes del párrafo",
             format => format with { SpaceBefore = before ? 0 : AddedSpace }));
-        menu.Items.Add(SpaceItem(after ? "Quitar espacio después del párrafo" : "Agregar espacio después del párrafo",
+        items.Add(SpaceItem(after ? "Quitar espacio después del párrafo" : "Agregar espacio después del párrafo",
             format => format with { SpaceAfter = after ? 0 : AddedSpace }));
     }
 

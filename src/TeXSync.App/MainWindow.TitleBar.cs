@@ -29,8 +29,7 @@ public sealed partial class MainWindow
         };
         ExportButton.Click += (_, _) => OpenFilePanel(export: true);
 
-        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
-        menu.Opening += (_, _) => FillSettings(menu);
+        var menu = new LiveMenu { Fill = FillSettings, Placement = PlacementMode.BottomEdgeAlignedRight };
         SettingsButton.Flyout = menu;
 
         MinimizeButton.Click += (_, _) => WindowState = WindowState.Minimized;
@@ -73,20 +72,19 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Lo que ya se puede configurar: el tema y el autoguardado.</summary>
-    private void FillSettings(MenuFlyout menu)
+    private void FillSettings(List<Control> items)
     {
-        menu.Items.Clear();
-        menu.Items.Add(Heading("Tema"));
+        items.Add(Heading("Tema"));
         foreach (var theme in AppTheme.All)
         {
             var item = new MenuItem { Header = theme.Name, ToggleType = MenuItemToggleType.Radio, IsChecked = theme == AppTheme.Current };
             item.Click += (_, _) => theme.Choose(Application.Current!);
-            menu.Items.Add(item);
+            items.Add(item);
         }
 
-        menu.Items.Add(new Separator());
+        items.Add(new Separator());
         var save = new MenuItem { Header = "Autoguardado", ToggleType = MenuItemToggleType.CheckBox, IsChecked = AutoSaveButton.IsChecked == true };
         save.Click += (_, _) => AutoSaveButton.IsChecked = AutoSaveButton.IsChecked != true;
-        menu.Items.Add(save);
+        items.Add(save);
     }
 }

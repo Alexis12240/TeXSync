@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using System.Globalization;
 using Avalonia.Input;
 using TeXSync.Model;
@@ -19,7 +20,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Opciones de comentario del menú contextual.</summary>
-    private IEnumerable<object> CommentMenuItems()
+    private IEnumerable<Control> CommentMenuItems()
     {
         if (Pages.CommentAtCaret is { } comment)
         {

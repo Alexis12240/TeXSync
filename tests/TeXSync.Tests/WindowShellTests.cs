@@ -57,6 +57,44 @@ public sealed class WindowShellTests
         window.Close();
     });
 
+    /// <summary>Configuración, Interlineado y el menú contextual se llenan al abrirse: sus opciones deben tener sitio en pantalla.</summary>
+    [Theory]
+    [InlineData("SettingsButton")]
+    [InlineData("LineSpacingButton")]
+    [InlineData("Pages")]
+    public void A_menu_filled_when_it_opens_shows_its_options(string name) => Headless.Run(() =>
+    {
+        var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Informe.docx");
+        var owner = window.FindControl<Control>(name)!;
+        var menu = (MenuFlyout)((owner as Button)?.Flyout ?? owner.ContextFlyout)!;
+        for (var time = 0; time < 2; time++)
+        {
+            menu.ShowAt(owner);
+            Dispatcher.UIThread.RunJobs();
+            var options = menu.Items.OfType<MenuItem>().ToList();
+            Assert.NotEmpty(options);
+            Assert.All(options, o => Assert.True(o.Bounds is { Width: > 40, Height: > 15 }, $"{o.Header}: {o.Bounds}"));
+            menu.Hide();
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        window.Close();
+    });
+
+    [Fact]
+    public void The_new_menu_creates_what_it_says() => Headless.Run(() =>
+    {
+        var window = new MainWindow();
+        window.Show();
+        window.OpenFilePanel();
+        var slides = ((MenuFlyout)window.NewButton.Flyout!).Items.OfType<MenuItem>().Last();
+        slides.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Assert.False(window.FilePanel.IsVisible);
+        Assert.NotEmpty(window.Pages.Document!.SlideLayouts);
+        Assert.Equal("Sin guardar", window.SaveStateText.Text);
+        window.Close();
+    });
+
     /// <summary>En todos los temas, el texto se lee sobre cada fondo (4,5 a 1, el mínimo de WCAG AA).</summary>
     [Fact]
     public void Every_theme_has_enough_contrast() => Headless.Run(() =>

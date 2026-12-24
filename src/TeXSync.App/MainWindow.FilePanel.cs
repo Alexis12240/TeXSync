@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
@@ -40,8 +41,10 @@ public sealed partial class MainWindow
         };
 
         var create = new MenuFlyout { Placement = PlacementMode.RightEdgeAlignedTop };
-        create.Items.Add(Item("\ue89c", "Documento", "Ctrl+N", () => FromFilePanel(New)));
-        create.Items.Add(Item("\ue41b", "Presentación", null, () => FromFilePanel(NewPresentation)));
+        var document = Item("\ue89c", "Documento", null, () => FromFilePanel(New));
+        document.InputGesture = new KeyGesture(Key.N, KeyModifiers.Control);
+        create.Items.Add(Wire(document));
+        create.Items.Add(Wire(Item("\ue41b", "Presentación", null, () => FromFilePanel(NewPresentation))));
         NewButton.Flyout = create;
 
         // Esc vuelve; un atajo de la ventana, como Ctrl+S, también, para que se vea lo que hizo.
@@ -118,7 +121,7 @@ public sealed partial class MainWindow
             : _path is not null && !File.Exists(_path) ? "El archivo ya no está en esa carpeta"
             : Edited ? "Tiene cambios sin guardar"
             : _path is null ? "Guardado"
-            : $"Guardado. Última modificación: {File.GetLastWriteTime(_path):g}";
+            : $"Guardado. Última modificación: {File.GetLastWriteTime(_path).ToString("d MMM yyyy, H:mm", CultureInfo.GetCultureInfo("es"))}";
 
         var article = Pages.Document?.Kind != DocumentKind.Presentation;
         ConvertKindLabel.Text = article ? "Convertir en presentación" : "Convertir en artículo";
