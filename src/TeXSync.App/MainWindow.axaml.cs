@@ -25,8 +25,6 @@ public sealed partial class MainWindow : Window
 {
     private static readonly FilePickerFileType ImageFiles = new("Imagen") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.tif", "*.tiff", "*.svg"] };
 
-    private static readonly double[] Sizes = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
-
     private string _name = string.Empty;
 
     /// <summary>Archivo abierto, para guardar en él con Ctrl+S; <c>null</c> si aún no tiene uno.</summary>
@@ -54,6 +52,7 @@ public sealed partial class MainWindow : Window
 
         BuildTitleBar();
         BuildFilePanel();
+        BuildHome();
         PasteButton.Click += async (_, _) =>
         {
             await Pages.PasteAsync();
@@ -85,23 +84,9 @@ public sealed partial class MainWindow : Window
         AlignRightButton.Click += (_, _) => Act(() => Pages.SetAlignment(ParagraphAlignment.Right));
         JustifyButton.Click += (_, _) => Act(() => Pages.SetAlignment(ParagraphAlignment.Justify));
 
-        FontBox.ItemsSource = FontManager.Current.SystemFonts.Select(f => f.Name).Concat(OfficeFonts.Families).Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList();
-        SizeBox.ItemsSource = Sizes.Select(Points).ToList();
-
-        // Al escribir con la lista abierta se busca en ella: se aplica al cerrarla (Intro o clic), no con cada letra.
-        FontBox.SelectionChanged += (_, _) => ApplyFont();
-        SizeBox.SelectionChanged += (_, _) => ApplySize();
-        foreach (var box in new[] { FontBox, SizeBox })
-        {
-            box.DropDownOpened += (_, _) => box.Focus();
-            box.DropDownClosed += (_, _) =>
-            {
-                ApplyFont();
-                ApplySize();
-                Pages.Focus();
-            };
-        }
-
+        BuildFontBoxes();
+        BuildStyleGallery();
+        SelectAllButton.Click += (_, _) => Act(Pages.SelectAll);
         BuildLayoutMenus();
         BuildSlideControls();
         BuildFontControls();
@@ -175,23 +160,6 @@ public sealed partial class MainWindow : Window
         SyncRibbon();
     }
 
-    private void ApplyFont()
-    {
-        if (!_syncing && !FontBox.IsDropDownOpen && FontBox.SelectedItem is string font && font != FontBox.PlaceholderText)
-        {
-            Act(() => Pages.SetFont(font));
-        }
-    }
-
-    private void ApplySize()
-    {
-        if (!_syncing && !SizeBox.IsDropDownOpen && SizeBox.SelectedItem is string size && size != SizeBox.PlaceholderText
-            && double.TryParse(size, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.CurrentCulture, out var points))
-        {
-            Act(() => Pages.SetSize(points));
-        }
-    }
-
     private static string Points(double size) => size.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture);
 
     /// <summary>Ejecuta una orden de la cinta y devuelve el foco al documento para seguir escribiendo.</summary>
@@ -209,16 +177,13 @@ public sealed partial class MainWindow : Window
         try
         {
             var hasDocument = Pages.Document is not null;
-            foreach (var control in new Control[] { PasteButton, UndoButton, RedoButton, FontBox, SizeBox, BoldButton, ItalicButton, UnderlineButton, AlignLeftButton, AlignCenterButton, AlignRightButton, JustifyButton,
+            foreach (var control in new Control[] { PasteButton, UndoButton, RedoButton, FontBox, SizeBox, GrowFontButton, ShrinkFontButton, SelectAllButton, BoldButton, ItalicButton, UnderlineButton, AlignLeftButton, AlignCenterButton, AlignRightButton, JustifyButton,
                 PageBreakButton, BlankPageButton, MarginsButton, OrientationButton, PaperButton, BreaksButton, LineNumbersButton, PageSetupLauncher })
             {
                 control.IsEnabled = hasDocument;
             }
 
-            foreach (var button in StyleGallery.Children.OfType<ToggleButton>())
-            {
-                button.IsChecked = Equals(button.Tag, Pages.CurrentParagraphStyle?.Id);
-            }
+            SyncStyleGallery();
 
             CutButton.IsEnabled = CopyButton.IsEnabled = Pages.HasSelection;
             UndoButton.IsEnabled = Pages.CanUndo;
@@ -236,12 +201,8 @@ public sealed partial class MainWindow : Window
             }
 
             var font = format.Font ?? style.FontFamily ?? "Times New Roman";
-            var fonts = (List<string>)FontBox.ItemsSource!;
-            FontBox.SelectedItem = fonts.Contains(font) ? font : null;
-            FontBox.PlaceholderText = font;
-            var size = Points(format.Size ?? style.FontSize);
-            SizeBox.SelectedItem = ((List<string>)SizeBox.ItemsSource!).Contains(size) ? size : null;
-            SizeBox.PlaceholderText = size;
+            ShowInBox(FontBox, font);
+            ShowInBox(SizeBox, Points(format.Size ?? style.FontSize));
 
             BoldButton.IsChecked = format.Bold || style.Bold;
             ItalicButton.IsChecked = format.Italic || style.Italic;
@@ -259,71 +220,13 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>Galería de estilos del documento, cada uno con una muestra en su letra, como en Word.</summary>
-    private void FillStyleGallery(StyleSheet styles)
-    {
-        StyleGallery.Children.Clear();
-        foreach (var style in styles.Gallery())
-        {
-            var sample = new TextBlock
-            {
-                Text = "AaBbCc",
-                FontFamily = OfficeFonts.Family(Fonts.WithSubstitutes(style.FontFamily ?? Fonts.Default)),
-                FontSize = Math.Clamp(style.FontSize, 9, 18),
-                FontWeight = style.Bold ? FontWeight.Bold : FontWeight.Normal,
-                FontStyle = style.Italic ? FontStyle.Italic : FontStyle.Normal,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                TextTrimming = TextTrimming.None,
-            };
-            if (style.Color is { Length: 6 } color && Color.TryParse("#" + color, out var parsed))
-            {
-                sample.Foreground = new SolidColorBrush(parsed);
-            }
-
-            var name = StyleName(style);
-            var button = new ToggleButton
-            {
-                Classes = { "ribbon", "style" },
-                Tag = style.Id,
-                Content = new StackPanel
-                {
-                    Spacing = 2,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Children =
-                    {
-                        sample,
-                        new TextBlock { Text = name, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
-                    },
-                },
-            };
-            ToolTip.SetTip(button, name);
-            button.Click += (_, _) => Act(() => Pages.SetStyle(style.Id));
-            var modify = new MenuItem { Header = "Modificar..." };
-            modify.Click += (_, _) => ModifyStyle(style.Id);
-            var update = new MenuItem { Header = $"Actualizar {name} para que coincida con la selección" };
-            update.Click += (_, _) =>
-            {
-                Pages.SetStyle(style.Id);
-                Act(Pages.UpdateStyleToMatchSelection);
-                RefreshStyles();
-            };
-            button.ContextMenu = new ContextMenu { ItemsSource = new[] { update, modify } };
-            StyleGallery.Children.Add(button);
-        }
-
-        var create = new Button { Classes = { "ribbon" }, Content = new TextBlock { Classes = { "icon" }, Text = "\ue145", FontSize = 16 }, VerticalAlignment = VerticalAlignment.Center };
-        ToolTip.SetTip(create, "Crear un estilo con el formato del párrafo del cursor");
-        create.Click += (_, _) => CreateStyle();
-        StyleGallery.Children.Add(create);
-    }
-
     /// <summary>Vuelve a llenar la galería con los estilos del documento, tras crear o cambiar uno.</summary>
     private void RefreshStyles()
     {
         if (Pages.Document is { } document)
         {
             AllowOnlyInFlow();
-        FillStyleGallery(document.Styles);
+            FillStyleGallery(document.Styles);
             SyncRibbon();
         }
     }
@@ -441,12 +344,15 @@ public sealed partial class MainWindow : Window
         return window;
     }
 
-    private async void OnOpen(object? sender, RoutedEventArgs e)
+    private async void OnOpen(object? sender, RoutedEventArgs e) => await OpenAsync();
+
+    /// <summary>Elige un archivo y lo abre.</summary>
+    private async Task OpenAsync(bool pdf = false)
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Abrir documento",
-            FileTypeFilter = DocumentFile.OpenTypes,
+            Title = pdf ? "Abrir un PDF" : "Abrir documento",
+            FileTypeFilter = pdf ? [DocumentFile.PdfFiles] : DocumentFile.OpenTypes,
         });
         if (files.Count == 0)
         {
@@ -629,6 +535,7 @@ public sealed partial class MainWindow : Window
             : template is null ? Path.GetFileNameWithoutExtension(_name)
             : document.Kind == DocumentKind.Presentation ? $"Presentación{++_newPresentations}" : $"Documento{++_newDocuments}";
 
+        ShowScreen(Main);
         Pages.Document = document;
         _saved = Pages.Document; // Con sus números de página ya puestos.
         CountWords();

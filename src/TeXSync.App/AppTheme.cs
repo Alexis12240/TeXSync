@@ -38,8 +38,11 @@ internal sealed record AppTheme(
         new("Sepia", ThemeVariant.Light, Color.Parse("#F3EAD8"), Color.Parse("#FBF5E7"), Color.Parse("#F1E7D2"), Color.Parse("#30261A"), Color.Parse("#6A5A41"), Color.Parse("#D6C7A8"), Color.Parse("#ECDCB8"), Color.Parse("#1E40AF")),
     ];
 
-    /// <summary>El degradado del icono, de la barra del título y del panel Archivo.</summary>
-    private static readonly GradientStops Brand = [new(Color.Parse("#050A1D"), 0), new(Color.Parse("#0C1A50"), 0.45), new(Color.Parse("#1A3AA6"), 1)];
+    /// <summary>Los azules del icono, del más oscuro al más claro.</summary>
+    public static readonly Color[] BrandColors = [Color.Parse("#050A1D"), Color.Parse("#0C1A50"), Color.Parse("#1A3AA6"), Color.Parse("#4672EA")];
+
+    /// <summary>El degradado de la barra del título y del panel Archivo.</summary>
+    private static readonly GradientStops Brand = [new(BrandColors[0], 0), new(BrandColors[1], 0.45), new(BrandColors[2], 1)];
 
     private static readonly string SettingsFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TeXSync", "tema.txt");

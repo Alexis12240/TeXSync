@@ -14,13 +14,10 @@ public sealed class App : Application
         {
             AppTheme.Saved().Apply(this);
             var window = new MainWindow();
+            window.ShowHome();
             if (desktop.Args is [var path, ..])
             {
-                window.OpenFile(path);
-            }
-            else
-            {
-                window.New();
+                window.OpenFile(path); // Si no se puede abrir, queda el inicio con el motivo.
             }
 
             window.RecoverDocuments();

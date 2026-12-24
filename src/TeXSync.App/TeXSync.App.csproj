@@ -21,8 +21,11 @@
     </ItemGroup>
   </Target>
   <ItemGroup>
-    <!-- Material Symbols para los iconos. OpenMono queda para el editor de LaTeX. -->
+    <!-- Material Symbols para los iconos, STIX Two Text para los títulos y OpenMono para el código LaTeX. -->
     <AvaloniaResource Include="Assets\Fonts\MaterialSymbolsOutlined.ttf" />
+    <AvaloniaResource Include="Assets\Fonts\STIXTwoText-Medium.ttf" />
+    <AvaloniaResource Include="Assets\Fonts\STIXTwoText-SemiBold.ttf" />
+    <AvaloniaResource Include="Assets\Fonts\OpenMono-Regular.ttf" />
     <AvaloniaResource Include="..\..\texsync-icon-pack\Assets\Square44x44Logo.scale-200.png" Link="Assets\AppIcon.png" />
   </ItemGroup>
   <ItemGroup>

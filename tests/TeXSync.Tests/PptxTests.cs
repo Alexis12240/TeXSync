@@ -30,7 +30,8 @@ public sealed class PptxTests
         return PptxFile.Load(new MemoryStream(bytes));
     }
 
-    private static List<string> Errors(byte[] package)
+    /// <summary>Errores de esquema de toda la presentación, según el validador del SDK oficial de OpenXML.</summary>
+    internal static List<string> Errors(byte[] package)
     {
         using var opened = PresentationDocument.Open(new MemoryStream(package), isEditable: false);
         return [.. new OpenXmlValidator(DocumentFormat.OpenXml.FileFormatVersions.Office2019).Validate(opened).Select(e => $"{e.Part?.Uri} {e.Path?.XPath}: {e.Description}")];

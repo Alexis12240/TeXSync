@@ -13,8 +13,6 @@ namespace TeXSync.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private static readonly FilePickerFileType PdfFiles = new("PDF") { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] };
-
     private async void ExportPdf()
     {
         if (Pages.Document is not { } document)
@@ -27,7 +25,7 @@ public sealed partial class MainWindow
             Title = "Exportar a PDF",
             DefaultExtension = "pdf",
             SuggestedFileName = Path.GetFileNameWithoutExtension(_name),
-            FileTypeChoices = [PdfFiles],
+            FileTypeChoices = [DocumentFile.PdfFiles],
         });
         if (file is null)
         {

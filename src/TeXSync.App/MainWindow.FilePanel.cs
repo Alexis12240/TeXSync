@@ -15,8 +15,8 @@ using TeXSync.Model;
 namespace TeXSync.App;
 
 /// <summary>
-/// El panel Archivo: ocupa la ventana, con las órdenes a la izquierda y el documento, sus copias en otros formatos y los
-/// recientes a la derecha. Cualquier orden vuelve antes al documento, donde se ve su resultado; Esc también.
+/// El panel Archivo: ocupa la ventana, con las órdenes a la izquierda y el documento, sus copias en otros formatos y su
+/// primera página a la derecha. Cualquier orden vuelve antes al documento, donde se ve su resultado; Esc también.
 /// </summary>
 public sealed partial class MainWindow
 {
@@ -33,19 +33,19 @@ public sealed partial class MainWindow
         ExportWordButton.Click += (_, _) => FromFilePanel(() => ExportCopy(DocumentFile.Word));
         ExportSlidesButton.Click += (_, _) => FromFilePanel(() => ExportCopy(DocumentFile.PowerPoint));
         ExportLatexButton.Click += (_, _) => FromFilePanel(() => ExportCopy(DocumentFile.Latex));
-        ClearRecentButton.Click += (_, _) =>
+        SaveNowButton.Click += async (_, _) =>
         {
-            WriteSetting(RecentFile, string.Empty);
-            FillRecent();
-            BackButton.Focus();
+            // Sin salir de aquí: se ve cómo pasa a guardado.
+            await SaveAsync();
+            ShowFileCard();
         };
-
-        var create = new MenuFlyout { Placement = PlacementMode.RightEdgeAlignedTop };
-        var document = Item("\ue89c", "Documento", null, () => FromFilePanel(New));
-        document.InputGesture = new KeyGesture(Key.N, KeyModifiers.Control);
-        create.Items.Add(Wire(document));
-        create.Items.Add(Wire(Item("\ue41b", "Presentación", null, () => FromFilePanel(NewPresentation))));
-        NewButton.Flyout = create;
+        GoHomeButton.Click += (_, _) => ShowHome();
+        NewButton.Click += (_, _) => FromFilePanel(ShowNewProject);
+        FileContent.SizeChanged += (_, e) =>
+        {
+            FilePageCard.IsVisible = e.NewSize.Width >= 760;
+            ExportCards.Columns = e.NewSize.Width >= 480 ? 2 : 1;
+        };
 
         // Esc vuelve; un atajo de la ventana, como Ctrl+S, también, para que se vea lo que hizo.
         FilePanel.KeyDown += (_, e) =>
@@ -66,10 +66,8 @@ public sealed partial class MainWindow
     internal async void OpenFilePanel(bool export = false)
     {
         ShowFileCard();
-        FillRecent();
-        Main.IsVisible = false;
-        FilePanel.IsVisible = true;
-        CaptionButtons.Classes.Add("onCard");
+        ShowFilePage();
+        ShowScreen(FilePanel);
         FileScroll.Offset = default;
         FilePanel.Focus();
         if (Motion.Enabled)
@@ -80,16 +78,41 @@ public sealed partial class MainWindow
         // El marco del foco se dibuja donde está el botón al recibirlo: por eso, al terminar de entrar.
         if (FilePanel.IsFocused)
         {
-            (export ? ExportWordButton : BackButton).Focus(NavigationMethod.Directional);
+            (export ? ExportWordButton : BackButton).Focus();
         }
     }
 
     internal void CloseFilePanel()
     {
-        FilePanel.IsVisible = false;
-        Main.IsVisible = true;
-        CaptionButtons.Classes.Remove("onCard");
+        ShowScreen(Main);
         Pages.Focus();
+    }
+
+    /// <summary>Enseña una de las tres pantallas de la ventana: el documento, el panel Archivo o el inicio.</summary>
+    private void ShowScreen(Control screen)
+    {
+        foreach (var one in new Control[] { Main, FilePanel, Home })
+        {
+            one.IsVisible = one == screen;
+        }
+
+        CaptionButtons.Classes.Set("onCard", screen == FilePanel);
+    }
+
+    /// <summary>La primera página del documento, que se maqueta sin hacer esperar al panel.</summary>
+    private async void ShowFilePage()
+    {
+        FilePage.Sheet = null;
+        FilePageText.Text = null;
+        if (Pages.Document is { } document)
+        {
+            var preview = await Task.Run(() => FilePreview.Of(document));
+            if (ReferenceEquals(document, Pages.Document) && preview.Sheets.Count > 0)
+            {
+                FilePage.Sheet = preview.Sheets[0];
+                FilePageText.Text = $"{preview.Detail}, {_words} {(_words == 1 ? "palabra" : "palabras")}";
+            }
+        }
     }
 
     private void FromFilePanel(Action action)
@@ -115,7 +138,7 @@ public sealed partial class MainWindow
         var format = DocumentFile.FormatOf(_name, Pages.Document);
         FileTitle.Text = Path.GetFileNameWithoutExtension(_name);
         FileNameText.Text = _name;
-        SetSheet(FileSheet, FileSheetText, format);
+        FileSheets.Set(FileSheet, FileSheetText, format);
         FileFolderText.Text = _path is null ? "Todavía no tiene archivo" : Path.GetDirectoryName(Path.GetFullPath(_path));
         FileStateText.Text = !_hasFile ? "Sin guardar"
             : _path is not null && !File.Exists(_path) ? "El archivo ya no está en esa carpeta"
@@ -128,21 +151,10 @@ public sealed partial class MainWindow
         ConvertKindDetail.Text = article
             ? "Abre una copia con una diapositiva por sección"
             : "Abre una copia en texto seguido, con los títulos de las diapositivas como secciones";
+        ConvertKindIcon.Text = article ? "\ue41b" : "\ue873";
+        ToolTip.SetTip(FileFolderText, FileFolderText.Text);
+        SaveNowButton.IsVisible = Pages.Document is not null && !IsOnDisk;
         SaveButton.IsEnabled = SaveAsButton.IsEnabled = PrintButton.IsEnabled = ExportCards.IsEnabled = ConvertKindButton.IsEnabled = Pages.Document is not null;
-    }
-
-    private static void SetSheet(Avalonia.Controls.Border sheet, TextBlock label, string format)
-    {
-        (string Class, string Text) = format switch
-        {
-            DocumentFile.Latex => ("latex", "TEX"),
-            DocumentFile.PowerPoint => ("slides", "PPT"),
-            DocumentFile.Pdf => ("pdf", "PDF"),
-            _ => ("word", "W"),
-        };
-        sheet.Classes.RemoveAll(["word", "latex", "slides", "pdf"]);
-        sheet.Classes.Add(Class);
-        label.Text = Text;
     }
 
     /// <summary>
@@ -200,59 +212,6 @@ public sealed partial class MainWindow
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             Status.Text = $"No se pudo exportar: {FileErrors.Explain(exception, path)}";
-        }
-    }
-
-    /// <summary>Los últimos documentos. Uno que ya no está se quita de la lista al pulsarlo.</summary>
-    private void FillRecent()
-    {
-        RecentList.Children.Clear();
-        var paths = RecentPaths();
-        ClearRecentButton.IsVisible = paths.Count > 0;
-        if (paths.Count == 0)
-        {
-            RecentList.Children.Add(new TextBlock { Classes = { "detail" }, Text = "Aquí aparecerán los documentos que abras o guardes.", Margin = new Thickness(10, 0) });
-            return;
-        }
-
-        foreach (var path in paths)
-        {
-            var exists = File.Exists(path);
-            var folder = exists ? Path.GetDirectoryName(path) : "Ya no está en " + Path.GetDirectoryName(path);
-            var label = new TextBlock();
-            var sheet = new Avalonia.Controls.Border { Classes = { "sheet" }, Child = label };
-            SetSheet(sheet, label, DocumentFile.IsPdf(path) ? DocumentFile.Pdf : DocumentFile.FormatOf(path));
-            var text = new StackPanel
-            {
-                VerticalAlignment = VerticalAlignment.Center,
-                Children =
-                {
-                    new TextBlock { Text = Path.GetFileName(path), FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
-                    new TextBlock { Classes = { "detail" }, Text = folder, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis },
-                },
-            };
-            Grid.SetColumn(text, 1);
-            var row = new Button
-            {
-                Classes = { "row" },
-                Opacity = exists ? 1 : 0.6,
-                Content = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 14, Children = { sheet, text } },
-            };
-            ToolTip.SetTip(row, path);
-            AutomationProperties.SetName(row, $"{Path.GetFileName(path)}, {folder}");
-            row.Click += (_, _) => FromFilePanel(() =>
-            {
-                if (File.Exists(path))
-                {
-                    OpenFile(path);
-                }
-                else
-                {
-                    Forget(path);
-                    Status.Text = $"Ya no existe: {path}. Se quitó de los recientes.";
-                }
-            });
-            RecentList.Children.Add(row);
         }
     }
 }

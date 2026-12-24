@@ -1,0 +1,249 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:TeXSync.App"
+             xmlns:r="using:TeXSync.Rendering"
+             x:Class="TeXSync.App.HomeView"
+             Focusable="True" IsTabStop="False" KeyboardNavigation.TabNavigation="Cycle"
+             Background="{DynamicResource CardBrush}" TextElement.Foreground="{DynamicResource InkBrush}" AutomationProperties.Name="Inicio">
+  <UserControl.Styles>
+    <!-- Cada hoja para empezar algo: el papel, y debajo qué es. -->
+    <Style Selector="Button.start">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="ClipToBounds" Value="False" />
+      <Setter Property="VerticalAlignment" Value="Bottom" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.start:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.start:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="Button.start > StackPanel">
+      <Setter Property="Spacing" Value="12" />
+    </Style>
+    <Style Selector="Button.start TextBlock.name">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.start TextBlock.detail">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.paper">
+      <Setter Property="Width" Value="140" />
+      <Setter Property="Height" Value="180" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Background" Value="White" />
+      <Setter Property="TextElement.Foreground" Value="#1A1D29" />
+      <Setter Property="BoxShadow" Value="0 14 34 0 #4007102E, 0 2 5 0 #3307102E" />
+      <Setter Property="RenderTransform" Value="none" />
+    </Style>
+    <Style Selector="UserControl.motion Border.paper">
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.3" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.start:pointerover Border.paper.lift, Button.start:focus-visible Border.paper.lift">
+      <Setter Property="RenderTransform" Value="translateY(-8px) rotate(-0.6deg)" />
+    </Style>
+    <Style Selector="Panel.fan > Border.paper">
+      <Setter Property="Width" Value="106" />
+      <Setter Property="Height" Value="137" />
+      <Setter Property="BoxShadow" Value="0 8 20 0 #4D07102E, 0 1 3 0 #3307102E" />
+      <Setter Property="VerticalAlignment" Value="Bottom" />
+      <Setter Property="Margin" Value="0,0,0,7" />
+    </Style>
+    <Style Selector="Panel.fan > Border.paper.left"><Setter Property="RenderTransform" Value="translate(-32px, 2px) rotate(-9deg)" /></Style>
+    <Style Selector="Panel.fan > Border.paper.right"><Setter Property="RenderTransform" Value="translate(34px, 0px) rotate(8deg)" /></Style>
+    <Style Selector="Panel.fan > Border.paper.front"><Setter Property="RenderTransform" Value="translateY(5px)" /></Style>
+    <Style Selector="Button.start:pointerover Border.paper.left, Button.start:focus-visible Border.paper.left"><Setter Property="RenderTransform" Value="translate(-39px, -2px) rotate(-13deg)" /></Style>
+    <Style Selector="Button.start:pointerover Border.paper.right, Button.start:focus-visible Border.paper.right"><Setter Property="RenderTransform" Value="translate(40px, -4px) rotate(12deg)" /></Style>
+    <Style Selector="Button.start:pointerover Border.paper.front, Button.start:focus-visible Border.paper.front"><Setter Property="RenderTransform" Value="translateY(-3px)" /></Style>
+
+    <!-- El elegido de los recientes, que es el que se ve a la derecha. -->
+    <Style Selector="Button.recent.picked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Panel>
+    <app:Dome />
+    <DockPanel>
+      <!-- La barra: lo que no es un botón arrastra la ventana. -->
+      <Border DockPanel.Dock="Top" Height="56" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">
+        <Grid x:Name="Bar" MaxWidth="1080" ColumnDefinitions="Auto,*,Auto" Margin="28,0">
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Border CornerRadius="7" ClipToBounds="True" BorderBrush="#33FFFFFF" BorderThickness="1" Width="30" Height="30">
+              <Image Source="/Assets/AppIcon.png" RenderOptions.BitmapInterpolationMode="HighQuality" />
+            </Border>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" TextElement.FontFamily="{StaticResource Serif}" TextElement.FontSize="21" TextElement.FontWeight="Medium" TextElement.Foreground="White">
+              <TextBlock Text="T" />
+              <TextBlock Text="E" Margin="-3,0,-2,0" RenderTransform="translateY(4.2px)" />
+              <TextBlock Text="XSync" />
+            </StackPanel>
+          </StackPanel>
+          <StackPanel x:Name="Actions" Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <Button x:Name="ReturnButton" Classes="bar" IsVisible="False" ToolTip.Tip="Volver al documento abierto (Esc)">
+              <StackPanel Orientation="Horizontal" Spacing="7" Margin="5,0">
+                <TextBlock Classes="icon" Text="&#xe5c4;" />
+                <TextBlock x:Name="ReturnText" FontSize="14" MaxWidth="220" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="BrowseButton" Classes="bar" ToolTip.Tip="Abrir un documento de Word, PowerPoint, LaTeX o PDF (Ctrl+O)">
+              <StackPanel Orientation="Horizontal" Spacing="7" Margin="5,0">
+                <TextBlock Classes="icon" Text="&#xe2c8;" />
+                <TextBlock Text="Abrir archivo" FontSize="14" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="SettingsButton" Classes="bar" ToolTip.Tip="Tema y autoguardado">
+              <StackPanel Orientation="Horizontal" Spacing="7" Margin="5,0">
+                <TextBlock Classes="icon" Text="&#xe8b8;" />
+                <TextBlock Text="Configuración" FontSize="14" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border x:Name="Notice" DockPanel.Dock="Bottom" IsVisible="False" Background="#0A1330" CornerRadius="9" Padding="16,10" Margin="24,8,24,18" MaxWidth="720" HorizontalAlignment="Center">
+        <TextBlock x:Name="NoticeText" Foreground="White" FontSize="14" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      </Border>
+
+      <ScrollViewer x:Name="Scroll">
+        <StackPanel x:Name="Page" MaxWidth="1080" Margin="28,0,28,36">
+          <TextBlock Text="¿Qué vas a escribir?" FontFamily="{StaticResource Serif}" FontWeight="Medium" FontSize="46" LineHeight="50" Foreground="White" Margin="0,12,0,28" AutomationProperties.HeadingLevel="1" />
+
+          <Viewbox StretchDirection="DownOnly" ClipToBounds="False" HorizontalAlignment="Left">
+            <Grid x:Name="Sheets" ColumnDefinitions="Auto,*,Auto,*,Auto,*,Auto,*,Auto" ClipToBounds="False">
+              <Button x:Name="WordStart" Classes="start" AutomationProperties.Name="Documento en blanco">
+                <StackPanel>
+                  <Border Classes="paper lift">
+                    <Panel Margin="12">
+                      <Border Width="10" Height="10" BorderBrush="#B9BFCE" BorderThickness="0,0,1,1" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                      <Border Width="10" Height="10" BorderBrush="#B9BFCE" BorderThickness="1,0,0,1" HorizontalAlignment="Right" VerticalAlignment="Top" />
+                      <Border Width="1.5" Height="15" Background="#1A1D29" Margin="11,13,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                    </Panel>
+                  </Border>
+                  <StackPanel Spacing="3">
+                    <TextBlock Classes="name" Text="Documento" />
+                    <TextBlock Classes="detail" Text="En blanco" />
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+              <Button x:Name="LatexStart" Grid.Column="2" Classes="start" AutomationProperties.Name="LaTeX en blanco">
+                <StackPanel>
+                  <Border Classes="paper lift">
+                    <StackPanel x:Name="Code" Margin="0,12,0,0" TextElement.FontFamily="{StaticResource Code}" TextElement.FontSize="7.4" />
+                  </Border>
+                  <StackPanel Spacing="3">
+                    <TextBlock Classes="name" Text="LaTeX" />
+                    <TextBlock Classes="detail" Text="En blanco" />
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+              <Button x:Name="SlidesStart" Grid.Column="4" Classes="start" AutomationProperties.Name="Presentación en blanco">
+                <StackPanel>
+                  <Border Classes="paper lift" Width="208" Height="118">
+                    <Border.Background>
+                      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                        <GradientStop Color="#0A1330" Offset="0" />
+                        <GradientStop Color="#1E40AF" Offset="0.7" />
+                        <GradientStop Color="#5B8CFF" Offset="1" />
+                      </LinearGradientBrush>
+                    </Border.Background>
+                    <StackPanel VerticalAlignment="Center" Margin="15,0" Spacing="4">
+                      <TextBlock Text="Título" Foreground="White" FontFamily="{StaticResource Serif}" FontWeight="SemiBold" FontSize="17" />
+                      <TextBlock Text="Subtítulo" Foreground="White" FontSize="7" />
+                    </StackPanel>
+                  </Border>
+                  <StackPanel Spacing="3">
+                    <TextBlock Classes="name" Text="Presentación" />
+                    <TextBlock Classes="detail" Text="En blanco" />
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+              <Button x:Name="PdfStart" Grid.Column="6" Classes="start" AutomationProperties.Name="Abrir un PDF para editarlo">
+                <StackPanel>
+                  <Border Classes="paper lift">
+                    <Panel>
+                      <Border CornerRadius="3" ClipToBounds="True"><r:SheetPreview x:Name="PdfPage" FillsWidth="True" /></Border>
+                      <Border Background="#B3261E" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,0,0" Padding="9,4">
+                        <TextBlock Text="PDF" Foreground="White" FontSize="12" FontWeight="SemiBold" />
+                      </Border>
+                    </Panel>
+                  </Border>
+                  <StackPanel Spacing="3">
+                    <TextBlock Classes="name" Text="Abrir un PDF" />
+                    <TextBlock Classes="detail" Text="Para leerlo y editarlo" />
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+              <Button x:Name="TemplateStart" Grid.Column="8" Classes="start" AutomationProperties.Name="Con plantilla">
+                <StackPanel>
+                  <Panel Classes="fan" Width="180" Height="180">
+                    <Border Classes="paper left"><r:SheetPreview x:Name="FanLeft" FillsWidth="True" ClipToBounds="True" /></Border>
+                    <Border Classes="paper right"><r:SheetPreview x:Name="FanRight" FillsWidth="True" ClipToBounds="True" /></Border>
+                    <Border Classes="paper front"><r:SheetPreview x:Name="FanFront" FillsWidth="True" ClipToBounds="True" /></Border>
+                  </Panel>
+                  <StackPanel Spacing="3">
+                    <TextBlock Classes="name" Text="Con plantilla" />
+                    <TextBlock Classes="detail" Text="Práctica, tesis, reporte" />
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+            </Grid>
+          </Viewbox>
+
+          <Grid x:Name="Below" ColumnDefinitions="*,Auto" Margin="0,36,0,0">
+            <StackPanel>
+              <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8">
+                <TextBlock Text="Recientes" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" AutomationProperties.HeadingLevel="2" />
+                <Button x:Name="ClearButton" Grid.Column="1" Classes="row" Content="Borrar la lista" FontSize="13" Foreground="{DynamicResource SubBrush}" HorizontalAlignment="Left" Margin="8,0,0,0" />
+                <Border x:Name="SearchLine" Grid.Column="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Classes="icon" Text="&#xe8b6;" Foreground="{DynamicResource SubBrush}" VerticalAlignment="Center" />
+                    <TextBox x:Name="SearchBox" Width="172" MinHeight="32" Padding="6,5" BorderThickness="0" Background="Transparent" PlaceholderText="Buscar" AutomationProperties.Name="Buscar en recientes">
+                      <TextBox.Resources>
+                        <SolidColorBrush x:Key="TextControlBackgroundFocused">Transparent</SolidColorBrush>
+                        <SolidColorBrush x:Key="TextControlBackgroundPointerOver">Transparent</SolidColorBrush>
+                        <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                      </TextBox.Resources>
+                    </TextBox>
+                  </StackPanel>
+                </Border>
+              </Grid>
+              <StackPanel x:Name="RecentList" Spacing="2" />
+            </StackPanel>
+
+            <Border x:Name="Card" Grid.Column="1" Width="328" Margin="44,0,0,0" Background="{DynamicResource SoftBrush}" CornerRadius="12" Padding="18,18,18,16" VerticalAlignment="Top">
+              <StackPanel Spacing="12">
+                <Border x:Name="CardPaper" Background="White" CornerRadius="4" BoxShadow="0 6 20 0 #2407102E" MinHeight="164">
+                  <Panel>
+                    <TextBlock x:Name="CardNote" Foreground="#5A6075" FontSize="13" Margin="16" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <r:SheetPreview x:Name="CardPage" FillsWidth="True" ClipToBounds="True" MaxHeight="300" />
+                    <StackPanel MaxHeight="300" ClipToBounds="True">
+                      <Image x:Name="CardPicture" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                    </StackPanel>
+                  </Panel>
+                </Border>
+                <UniformGrid x:Name="CardStrip" Columns="3" ColumnSpacing="8" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="CardName" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="CardDetail" Classes="detail" />
+                  </StackPanel>
+                  <Button x:Name="OpenButton" Grid.Column="1" Classes="primary" Content="Abrir" VerticalAlignment="Center" />
+                </Grid>
+              </StackPanel>
+            </Border>
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+  </Panel>
+</UserControl>

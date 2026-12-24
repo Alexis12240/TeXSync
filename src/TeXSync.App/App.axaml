@@ -5,6 +5,10 @@
   <Application.Resources>
     <!-- Iconos de la cinta: Material Symbols (Apache 2.0), por punto de código. -->
     <FontFamily x:Key="Icons">avares://TeXSync.App/Assets/Fonts#Material Symbols Outlined</FontFamily>
+    <!-- Títulos de la app y muestras de texto: STIX Two Text (OFL 1.1). -->
+    <FontFamily x:Key="Serif">avares://TeXSync.App/Assets/Fonts#STIX Two Text</FontFamily>
+    <!-- Código LaTeX: OpenMono (OFL 1.1). -->
+    <FontFamily x:Key="Code">avares://TeXSync.App/Assets/Fonts#OpenMono</FontFamily>
     <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI Variable Text, Segoe UI, Inter, sans-serif</FontFamily>
     <!-- El azul de la marca, igual en todos los temas: siempre con texto blanco encima. -->
     <SolidColorBrush x:Key="BrandBrush" Color="#1E40AF" />
@@ -18,6 +22,10 @@
     </FluentTheme>
     <Style Selector="Window">
       <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
+    </Style>
+    <!-- Lo seleccionado va sobre el azul del acento: en blanco se lee. -->
+    <Style Selector="TextBox">
+      <Setter Property="SelectionForegroundBrush" Value="White" />
     </Style>
   </Application.Styles>
 </Application>

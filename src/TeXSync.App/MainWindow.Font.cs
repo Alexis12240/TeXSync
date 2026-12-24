@@ -1,9 +1,12 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using TeXSync.Model;
+using TeXSync.Rendering;
 
 namespace TeXSync.App;
 
@@ -44,6 +47,98 @@ public sealed partial class MainWindow
     private string? _fontColor = "C00000";
 
     private string? _highlight = "FFFF00";
+
+    /// <summary>
+    /// Tipo y tamaño de letra: se eligen en la lista o se escriben, y se aplican al cerrar la lista o con Intro. Esc, o irse
+    /// a otro sitio, vuelve a mostrar los del cursor. Junto al tamaño, los botones de un paso más y uno menos.
+    /// </summary>
+    private void BuildFontBoxes()
+    {
+        FontBox.ItemsSource = FontManager.Current.SystemFonts.Select(f => f.Name).Concat(OfficeFonts.Families).Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+        FontBox.ItemTemplate = new FuncDataTemplate<string>((name, _) => new TextBlock { Text = name, FontSize = 14, FontFamily = name is null || IsSymbolFont(name) ? FontFamily.Default : OfficeFonts.Family(name) });
+        SizeBox.ItemsSource = Editing.FontSizes.Select(Points).ToList();
+        foreach (var (box, apply) in new (ComboBox, Action<bool>)[] { (FontBox, ApplyFont), (SizeBox, ApplySize) })
+        {
+            box.DropDownClosed += (_, _) =>
+            {
+                apply(false);
+                Pages.Focus();
+                SyncRibbon();
+            };
+            box.AddHandler(KeyDownEvent, (_, e) =>
+            {
+                if (e.Key is Key.Enter or Key.Escape && !box.IsDropDownOpen)
+                {
+                    if (e.Key == Key.Enter)
+                    {
+                        apply(true);
+                    }
+
+                    Pages.Focus();
+                    SyncRibbon();
+                    e.Handled = true;
+                }
+            }, RoutingStrategies.Tunnel);
+            box.LostFocus += (_, _) =>
+            {
+                if (!box.IsDropDownOpen && !box.IsKeyboardFocusWithin)
+                {
+                    SyncRibbon();
+                }
+            };
+        }
+
+        GrowFontButton.Click += (_, _) => Act(() => Pages.StepFontSize(larger: true));
+        ShrinkFontButton.Click += (_, _) => Act(() => Pages.StepFontSize(larger: false));
+
+        // Las teclas de Word: < y > en un teclado español, y coma y punto en uno inglés.
+        foreach (var (key, modifiers, larger) in new[]
+        {
+            (Key.Oem102, KeyModifiers.Control | KeyModifiers.Shift, true), (Key.OemPeriod, KeyModifiers.Control | KeyModifiers.Shift, true),
+            (Key.Oem102, KeyModifiers.Control, false), (Key.OemComma, KeyModifiers.Control | KeyModifiers.Shift, false),
+        })
+        {
+            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(key, modifiers), Command = new Command(() => Act(() => Pages.StepFontSize(larger))) });
+        }
+    }
+
+    /// <summary>Las letras de dibujos: su nombre escrito con ellas no se leería.</summary>
+    private static bool IsSymbolFont(string name) => name.Contains("dings", StringComparison.OrdinalIgnoreCase) || name is "Symbol" or "Marlett" or "MT Extra" or "MS Outlook" || name.Contains("Icons", StringComparison.Ordinal) || name.Contains("MDL2", StringComparison.Ordinal);
+
+    /// <summary>Muestra en la caja lo del cursor, esté o no en su lista, si no se está escribiendo en ella.</summary>
+    private static void ShowInBox(ComboBox box, string text)
+    {
+        if (box.IsDropDownOpen || box.IsKeyboardFocusWithin)
+        {
+            return;
+        }
+
+        box.SelectedItem = ((List<string>)box.ItemsSource!).Contains(text) ? text : null;
+        box.Text = text;
+    }
+
+    /// <param name="typed">Con Intro se aplica siempre: la selección puede tener otras además de la del cursor.</param>
+    private void ApplyFont(bool typed)
+    {
+        // Lo escrito vale si es una de las que hay; si no, se queda la que estaba.
+        if (((List<string>)FontBox.ItemsSource!).Find(f => string.Equals(f, FontBox.Text?.Trim(), StringComparison.OrdinalIgnoreCase)) is { } font
+            && (typed || font != (Pages.CurrentFormat?.Font ?? Pages.CurrentParagraphStyle?.FontFamily)))
+        {
+            Pages.SetFont(font);
+        }
+    }
+
+    private void ApplySize(bool typed)
+    {
+        if (double.TryParse(SizeBox.Text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.CurrentCulture, out var points) && points is >= 1 and <= 1638)
+        {
+            points = Math.Round(points * 2) / 2; // Word guarda medios puntos.
+            if (typed || points != (Pages.CurrentFormat?.Size ?? Pages.CurrentParagraphStyle?.FontSize))
+            {
+                Pages.SetSize(points);
+            }
+        }
+    }
 
     private void BuildFontControls()
     {

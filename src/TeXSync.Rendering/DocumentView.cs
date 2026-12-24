@@ -700,6 +700,12 @@ public sealed partial class DocumentView : UserControl
     /// <summary>Aplica un tamaño de letra, en puntos, a la selección.</summary>
     public void SetSize(double points) => _editor?.SetSize(points);
 
+    /// <summary>Agranda o reduce un paso la letra de la selección o de lo que se escriba.</summary>
+    public void StepFontSize(bool larger) => _editor?.StepFontSize(larger);
+
+    /// <summary>Selecciona todo el texto de donde está el cursor.</summary>
+    public void SelectAll() => _editor?.SelectAll();
+
     /// <summary>Color de fuente de la selección; <c>null</c> = automático.</summary>
     public void SetColor(string? color) => _editor?.SetColor(color);
 

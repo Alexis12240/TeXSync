@@ -145,10 +145,16 @@ public sealed class PrintPages
     public IReadOnlyList<PrintSheet> Arrange(IReadOnlyCollection<int>? pages, int perSheet) => PrintSheet.Arrange(_pages, pages, perSheet);
 }
 
-/// <summary>Vista previa de una hoja para imprimir: el papel blanco con su sombra, reducido a lo que quepa.</summary>
+/// <summary>
+/// Vista previa de una hoja: el papel blanco con su sombra, reducido a lo que quepa. Con <see cref="FillsWidth"/>, el papel
+/// ocupa todo el ancho y lo que no quepa a lo alto se corta, para enseñar el principio de la página.
+/// </summary>
 public sealed class SheetPreview : Control
 {
     private PrintSheet? _sheet;
+
+    /// <summary>El papel llena el ancho del control, sin sombra.</summary>
+    public bool FillsWidth { get; init; }
 
     /// <summary>La hoja que se muestra; <c>null</c> deja la vista vacía.</summary>
     public PrintSheet? Sheet
@@ -157,14 +163,33 @@ public sealed class SheetPreview : Control
         set
         {
             _sheet = value;
+            InvalidateMeasure();
             InvalidateVisual();
         }
     }
+
+    protected override Size MeasureOverride(Size availableSize) =>
+        FillsWidth && _sheet is { } sheet && double.IsFinite(availableSize.Width)
+            ? new Size(availableSize.Width, Math.Min(availableSize.Width * sheet.Size.Height / sheet.Size.Width, availableSize.Height))
+            : base.MeasureOverride(availableSize);
 
     public override void Render(DrawingContext context)
     {
         if (_sheet is not { } sheet || Bounds.Width < 16 || Bounds.Height < 16)
         {
+            return;
+        }
+
+        if (FillsWidth)
+        {
+            var whole = Bounds.Width / sheet.Size.Width;
+            using (context.PushClip(new Rect(Bounds.Size)))
+            using (context.PushTransform(Matrix.CreateScale(whole, whole)))
+            {
+                context.FillRectangle(Brushes.White, new Rect(0, 0, sheet.Size.Width, Math.Max(sheet.Size.Height, Bounds.Height / whole)));
+                sheet.Draw(context);
+            }
+
             return;
         }
 

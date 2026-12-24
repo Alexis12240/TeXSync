@@ -1,0 +1,84 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:r="using:TeXSync.Rendering"
+             x:Class="TeXSync.App.NewProjectView"
+             KeyboardNavigation.TabNavigation="Cycle" TextElement.Foreground="{DynamicResource InkBrush}" AutomationProperties.Name="Proyecto nuevo">
+  <UserControl.Styles>
+    <Style Selector="RadioButton.chip">
+      <Setter Property="Theme" Value="{x:Null}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border x:Name="Chip" Background="Transparent" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="12,0" Height="36">
+            <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="Margin" Value="0,0,6,6" />
+    </Style>
+    <Style Selector="RadioButton.chip:pointerover /template/ Border#Chip">
+      <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+    </Style>
+    <Style Selector="RadioButton.chip:checked">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="RadioButton.chip:checked /template/ Border#Chip">
+      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BlueBrush}" />
+    </Style>
+    <Style Selector="TextBlock.field">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="Foreground" Value="{DynamicResource SubBrush}" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border x:Name="Veil" Background="#880A1330" Padding="16">
+    <Border x:Name="Dialog" MaxWidth="860" VerticalAlignment="Center" Background="{DynamicResource CardBrush}" CornerRadius="14" ClipToBounds="True" BoxShadow="0 30 80 0 #80000000">
+      <Grid ColumnDefinitions="Auto,*">
+        <Border x:Name="Side" Width="300">
+          <Border.Background>
+            <LinearGradientBrush StartPoint="20%,0%" EndPoint="80%,100%">
+              <GradientStop Color="#050A1D" Offset="0" />
+              <GradientStop Color="#1A3AA6" Offset="0.7" />
+              <GradientStop Color="#4672EA" Offset="1" />
+            </LinearGradientBrush>
+          </Border.Background>
+          <Border Background="White" CornerRadius="3" Width="216" VerticalAlignment="Center" BoxShadow="0 14 34 0 #6607102E">
+            <r:SheetPreview x:Name="Preview" FillsWidth="True" ClipToBounds="True" />
+          </Border>
+        </Border>
+
+        <ScrollViewer Grid.Column="1">
+          <StackPanel Margin="26,24" Spacing="16">
+            <TextBlock Text="Proyecto nuevo" FontFamily="{StaticResource Serif}" FontWeight="Medium" FontSize="27" AutomationProperties.HeadingLevel="1" />
+            <WrapPanel x:Name="Formats" />
+            <StackPanel>
+              <TextBlock Classes="field" Text="Nombre" />
+              <TextBox x:Name="NameBox" FontSize="16" CornerRadius="8" Padding="12,9" MaxLength="100" AutomationProperties.Name="Nombre" />
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Classes="field" Text="Plantilla" />
+              <WrapPanel x:Name="Choices" />
+            </StackPanel>
+            <Border Background="{DynamicResource SoftBrush}" CornerRadius="10" Padding="14,12">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                <Border x:Name="Sheet" Classes="sheet"><TextBlock x:Name="SheetText" /></Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                  <TextBlock x:Name="FileText" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock x:Name="PlaceText" Classes="detail" />
+                </StackPanel>
+                <Button x:Name="FolderButton" Grid.Column="2" Classes="quiet" Content="Cambiar" ToolTip.Tip="Elegir otra carpeta" AutomationProperties.Name="Cambiar la carpeta" />
+              </Grid>
+            </Border>
+            <TextBlock x:Name="Problem" IsVisible="False" Foreground="{DynamicResource PdfBrush}" FontSize="13" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+              <Button x:Name="CancelButton" Classes="quiet" Content="Cancelar" />
+              <Button x:Name="CreateButton" Classes="primary" Content="Crear" />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Border>
+</UserControl>

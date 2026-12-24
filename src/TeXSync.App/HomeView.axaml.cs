@@ -1,0 +1,289 @@
+using System.Globalization;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using TeXSync.Rendering;
+
+namespace TeXSync.App;
+
+/// <summary>
+/// La pantalla de inicio: empezar algo en blanco o con plantilla, abrir un PDF, y los documentos recientes con su primera
+/// página a la vista. Solo dice qué se eligió; abrir y crear es cosa de la ventana.
+/// </summary>
+public sealed partial class HomeView : UserControl
+{
+    private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es");
+
+    private static readonly string[] CodeSample =
+    [
+        "\\documentclass{article}", "\\title{Título}", string.Empty, "\\begin{document}", "\\maketitle", string.Empty, "\\section{Introducción}", "Escribe aquí.", string.Empty, "\\end{document}",
+    ];
+
+    /// <summary>Las primeras páginas de las plantillas, para las hojas de arriba: se dibujan una vez.</summary>
+    private static Task<(FilePreview Report, FilePreview Practice, FilePreview Thesis, FilePreview Article)>? _samples;
+
+    private readonly Dictionary<(string Path, DateTime Written), FilePreview?> _previews = [];
+    private IReadOnlyList<string> _recent = [];
+    private string? _picked;
+
+    public HomeView()
+    {
+        InitializeComponent();
+        Classes.Set("motion", Motion.Enabled);
+        WordStart.Click += (_, _) => Start?.Invoke(DocumentFile.Word);
+        LatexStart.Click += (_, _) => Start?.Invoke(DocumentFile.Latex);
+        SlidesStart.Click += (_, _) => Start?.Invoke(DocumentFile.PowerPoint);
+        PdfStart.Click += (_, _) => Browse?.Invoke(true);
+        TemplateStart.Click += (_, _) => WithTemplate?.Invoke();
+        BrowseButton.Click += (_, _) => Browse?.Invoke(false);
+        ReturnButton.Click += (_, _) => Return?.Invoke();
+        ClearButton.Click += (_, _) => ClearRecent?.Invoke();
+        OpenButton.Click += (_, _) => OpenPicked();
+        SearchBox.TextChanged += (_, _) => FillRecent();
+        SearchBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                OpenPicked();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape && SearchBox.Text is { Length: > 0 })
+            {
+                SearchBox.Text = string.Empty;
+                e.Handled = true;
+            }
+        };
+        SizeChanged += (_, e) => Fit(e.NewSize.Width);
+        FillCode();
+    }
+
+    /// <summary>Se eligió algo en blanco de este formato.</summary>
+    internal Action<string>? Start { get; set; }
+
+    /// <summary>Elegir un archivo del disco; verdadero, solo PDF.</summary>
+    internal Action<bool>? Browse { get; set; }
+
+    internal Action? WithTemplate { get; set; }
+
+    internal Action<string>? Open { get; set; }
+
+    internal Action<string>? Forget { get; set; }
+
+    internal Action? ClearRecent { get; set; }
+
+    internal Action? Return { get; set; }
+
+    /// <summary>Pone al día la pantalla al entrar en ella.</summary>
+    /// <param name="recent">Rutas, de la más reciente a la más antigua.</param>
+    /// <param name="open">Nombre del documento abierto en esta ventana, al que se puede volver; <c>null</c> si no hay.</param>
+    internal async void Refresh(IReadOnlyList<string> recent, string? open)
+    {
+        _recent = recent;
+        ReturnButton.IsVisible = open is not null;
+        ReturnText.Text = $"Volver a {open}";
+        ShowNotice(null);
+        FillRecent();
+        if (PdfPage.Sheet is null)
+        {
+            // Maquetar las muestras no hace esperar a la pantalla: llegan cuando estén.
+            var (report, practice, thesis, article) = await (_samples ??= Task.Run(() => (
+                Sample(DocumentFile.Word, "Reporte técnico"), Sample(DocumentFile.Word, "Práctica de laboratorio"), Sample(DocumentFile.Latex, "Tarea con ecuaciones"), Sample(DocumentFile.Latex, "Artículo"))));
+            (PdfPage.Sheet, FanFront.Sheet, FanRight.Sheet, FanLeft.Sheet) = (report.Sheets[0], practice.Sheets[0], thesis.Sheets[0], article.Sheets[0]);
+        }
+
+        static FilePreview Sample(string format, string name) => FilePreview.Of(Templates.For(format).First(t => t.Name == name).Create(name));
+    }
+
+    /// <summary>Un aviso abajo, como un archivo que no se pudo abrir.</summary>
+    internal void ShowNotice(string? text)
+    {
+        Notice.IsVisible = text is { Length: > 0 };
+        NoticeText.Text = text;
+    }
+
+    /// <summary>Reparte el ancho: las hojas llenan la columna, la vista previa sale si cabe y los botones no pisan los de la ventana.</summary>
+    private void Fit(double width)
+    {
+        var column = Math.Min(width - 56, 1080);
+        Sheets.Width = Math.Max(column, 832);
+        Card.IsVisible = column >= 800 && _picked is not null;
+        Actions.Margin = new Avalonia.Thickness(0, 0, Math.Max(0, 138 - ((width - column) / 2)), 0);
+    }
+
+    private void FillCode()
+    {
+        for (var i = 0; i < CodeSample.Length; i++)
+        {
+            var line = CodeSample[i];
+            var command = line.StartsWith('\\') ? line.IndexOf('{', StringComparison.Ordinal) is var brace && brace > 0 ? brace : line.Length : 0;
+            Code.Children.Add(new TextBlock
+            {
+                LineHeight = 13.3,
+                Inlines =
+                [
+                    new Run($"{i + 1,4}  ") { Foreground = new SolidColorBrush(Color.Parse("#6F778C")) },
+                    new Run(line[..command]) { Foreground = new SolidColorBrush(Color.Parse("#0F766E")) },
+                    new Run(line[command..]),
+                ],
+            });
+        }
+    }
+
+    private void FillRecent()
+    {
+        var search = SearchBox.Text?.Trim() ?? string.Empty;
+        var shown = _recent.Where(p => p.Contains(search, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        ClearButton.IsVisible = SearchLine.IsVisible = _recent.Count > 0;
+        RecentList.Children.Clear();
+        foreach (var path in shown)
+        {
+            RecentList.Children.Add(Row(path));
+        }
+
+        if (shown.Count == 0)
+        {
+            RecentList.Children.Add(new TextBlock
+            {
+                Classes = { "detail" },
+                Margin = new Avalonia.Thickness(0, 6),
+                Text = _recent.Count == 0 ? "Aquí aparecerán los documentos que abras o guardes, con su primera página a la vista." : $"Ningún reciente tiene «{search}» en su nombre o su carpeta.",
+            });
+        }
+
+        Pick(_picked is not null && shown.Contains(_picked) ? _picked : shown.FirstOrDefault());
+    }
+
+    private Button Row(string path)
+    {
+        var file = new FileInfo(path);
+        var label = new TextBlock();
+        var sheet = new Border { Classes = { "sheet" }, Child = label };
+        var format = DocumentFile.IsPdf(path) ? DocumentFile.Pdf : DocumentFile.FormatOf(path);
+        FileSheets.Set(sheet, label, format);
+        var place = $"{FileSheets.KindOf(format)} en {FileSheets.ShortFolder(path)}";
+        var when = file.Exists ? Ago(file.LastWriteTime, DateTime.Now) : "Ya no está ahí";
+        var text = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock { Text = Path.GetFileNameWithoutExtension(path), FontSize = 15, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
+                new TextBlock { Classes = { "detail" }, Text = place, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis },
+            },
+        };
+        var date = new TextBlock { Classes = { "detail" }, Text = when, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(text, 1);
+        Grid.SetColumn(date, 2);
+        var row = new Button
+        {
+            Classes = { "row", "recent" },
+            Tag = path,
+            Padding = new Avalonia.Thickness(10),
+            Opacity = file.Exists ? 1 : 0.6,
+            Content = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 16, Children = { sheet, text, date } },
+        };
+        ToolTip.SetTip(row, path);
+        AutomationProperties.SetName(row, $"{Path.GetFileName(path)}, {place}, {when}");
+        AutomationProperties.SetHelpText(row, "Intro lo abre");
+
+        // Un clic lo enseña al lado; dos, o Intro, lo abren.
+        row.Click += (_, _) => Pick(path);
+        row.DoubleTapped += (_, _) => Open?.Invoke(path);
+        row.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                Open?.Invoke(path);
+                e.Handled = true;
+            }
+        };
+        var open = new MenuItem { Header = "Abrir" };
+        open.Click += (_, _) => Open?.Invoke(path);
+        var forget = new MenuItem { Header = "Quitar de la lista" };
+        forget.Click += (_, _) => Forget?.Invoke(path);
+        row.ContextMenu = new ContextMenu { ItemsSource = new[] { open, forget } };
+        return row;
+    }
+
+    private void OpenPicked()
+    {
+        if (_picked is { } path)
+        {
+            Open?.Invoke(path);
+        }
+    }
+
+    /// <summary>Elige un reciente y enseña su primera página, que se lee sin parar la pantalla.</summary>
+    private async void Pick(string? path)
+    {
+        _picked = path;
+        foreach (var row in RecentList.Children.OfType<Button>())
+        {
+            row.Classes.Set("picked", Equals(row.Tag, path));
+        }
+
+        Fit(Bounds.Width);
+        if (path is null)
+        {
+            return;
+        }
+
+        CardName.Text = Path.GetFileName(path);
+        var file = new FileInfo(path);
+        var key = (path, file.Exists ? file.LastWriteTimeUtc : default);
+        if (!_previews.TryGetValue(key, out var preview))
+        {
+            ShowPreview(null, "Preparando la vista previa...");
+            preview = file.Exists ? await Task.Run(() => FilePreview.Read(path)) : null;
+            _previews[key] = preview;
+            if (_picked != path)
+            {
+                return; // Mientras tanto se eligió otro.
+            }
+        }
+
+        ShowPreview(preview, file.Exists ? "Sin vista previa. Se puede abrir igual." : "El archivo ya no está en esa carpeta.");
+    }
+
+    private void ShowPreview(FilePreview? preview, string otherwise)
+    {
+        CardPage.Sheet = preview?.Sheets.Count > 0 ? preview.Sheets[0] : null;
+        (CardPicture.Source as Bitmap)?.Dispose();
+        CardPicture.Source = preview?.Picture is { } png ? new Bitmap(new MemoryStream(png)) : null;
+        CardNote.Text = preview is null ? otherwise : null;
+        CardDetail.Text = preview?.Detail;
+
+        // De una presentación, también las diapositivas que siguen.
+        CardStrip.Children.Clear();
+        foreach (var slide in preview is { Sheets: [{ Size: var size }, ..] sheets } && size.Width > size.Height ? sheets.Skip(1) : [])
+        {
+            CardStrip.Children.Add(new Border { CornerRadius = new Avalonia.CornerRadius(3), ClipToBounds = true, Child = new SheetPreview { FillsWidth = true, Sheet = slide } });
+        }
+
+        CardStrip.IsVisible = CardStrip.Children.Count > 0;
+        CardPaper.MinHeight = preview is null ? 164 : 0;
+    }
+
+    /// <summary>Cuándo se guardó, como se dice al hablar: «Hace 12 min», «Ayer», «Lunes», «12 dic».</summary>
+    internal static string Ago(DateTime when, DateTime now)
+    {
+        var days = (now.Date - when.Date).Days;
+        var minutes = (int)(now - when).TotalMinutes;
+        var text = (days, minutes) switch
+        {
+            (<= 0, < 1) => "Ahora",
+            (<= 0, < 60) => $"Hace {minutes} min",
+            (<= 0, _) => $"Hace {minutes / 60} h",
+            (1, _) => "Ayer",
+            ( < 7, _) => when.ToString("dddd", Spanish),
+            _ when when.Year == now.Year => when.ToString("d MMM", Spanish),
+            _ => when.ToString("d MMM yyyy", Spanish),
+        };
+        return char.ToUpper(text[0], Spanish) + text[1..];
+    }
+}

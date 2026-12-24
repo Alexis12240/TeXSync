@@ -81,20 +81,6 @@ public sealed class WindowShellTests
         window.Close();
     });
 
-    [Fact]
-    public void The_new_menu_creates_what_it_says() => Headless.Run(() =>
-    {
-        var window = new MainWindow();
-        window.Show();
-        window.OpenFilePanel();
-        var slides = ((MenuFlyout)window.NewButton.Flyout!).Items.OfType<MenuItem>().Last();
-        slides.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        Assert.False(window.FilePanel.IsVisible);
-        Assert.NotEmpty(window.Pages.Document!.SlideLayouts);
-        Assert.Equal("Sin guardar", window.SaveStateText.Text);
-        window.Close();
-    });
-
     /// <summary>En todos los temas, el texto se lee sobre cada fondo (4,5 a 1, el mínimo de WCAG AA).</summary>
     [Fact]
     public void Every_theme_has_enough_contrast() => Headless.Run(() =>

@@ -598,6 +598,11 @@ internal sealed partial class DocumentEditor
     /// <summary>Aplica un tamaño de letra, en puntos, a la selección.</summary>
     public void SetSize(double points) => Restyle(document => (from, to) => document.SetSize(from, to, points), f => f with { Size = Math.Clamp(points, 1, 1638) });
 
+    /// <summary>Agranda o reduce un paso la letra de la selección, cada parte desde su propio tamaño (<see cref="Editing.StepFontSize"/>).</summary>
+    public void StepFontSize(bool larger) => Restyle(
+        document => (from, to) => document.StepFontSize(from, to, larger),
+        f => f with { Size = Editing.NextFontSize(f.Size ?? CurrentParagraphStyle?.FontSize ?? Document.Styles.DefaultParagraph.FontSize, larger) });
+
     /// <summary>Color de fuente de la selección; <c>null</c> = automático.</summary>
     public void SetColor(string? color) => Restyle(document => (from, to) => document.SetColor(from, to, color), f => f with { Color = color });
 

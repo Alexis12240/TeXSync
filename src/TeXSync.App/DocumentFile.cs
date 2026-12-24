@@ -37,7 +37,7 @@ internal static class DocumentFile
     private static readonly FilePickerFileType PowerPointMacroFiles = new("Presentación de PowerPoint con macros") { Patterns = ["*.pptm"] };
     private static readonly FilePickerFileType TemplateFiles = new("Plantillas de Word y PowerPoint") { Patterns = ["*.dotx", "*.dotm", "*.potx", "*.potm"] };
 
-    private static readonly FilePickerFileType PdfFiles = new("PDF") { Patterns = ["*.pdf"] };
+    public static readonly FilePickerFileType PdfFiles = new("PDF") { Patterns = ["*.pdf"], MimeTypes = ["application/pdf"] };
 
     public static IReadOnlyList<FilePickerFileType> OpenTypes { get; } =
     [
