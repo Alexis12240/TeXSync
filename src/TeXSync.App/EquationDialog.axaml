@@ -23,7 +23,7 @@
 
     <TextBlock DockPanel.Dock="Top" Text="LaTeX" FontWeight="SemiBold" Margin="0,0,0,6" />
     <TextBox x:Name="Source" DockPanel.Dock="Top" Height="96" AcceptsReturn="True" TextWrapping="Wrap"
-             FontFamily="Cascadia Mono, Consolas, Courier New, monospace" FontSize="14"
+             FontFamily="{StaticResource Code}" FontSize="14"
              PlaceholderText="Por ejemplo: x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}" />
     <TextBlock x:Name="Problem" DockPanel.Dock="Top" Foreground="#CC0000" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
 
