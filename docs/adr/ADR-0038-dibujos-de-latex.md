@@ -17,6 +17,7 @@ TikZ, pgfplots, circuitikz, forest, chemfig y muchos otros paquetes son programa
 6. **Hacer un dibujo no es editar**: no entra en el historial ni marca el documento como cambiado.
 7. **Compila sin `shell-escape`** y en una carpeta temporal. Lo que pide fuentes del sistema va con XeLaTeX, porque LuaLaTeX puede ejecutar programas.
 8. **Las columnas de Beamer** (`SlideColumn`) se ven y se guardan en PowerPoint unas al lado de otras. Al volver, dos o tres objetos a la misma altura son columnas.
+9. **Un artículo al que se le cambia la clase a `beamer`** y no tiene diapositivas da una por cada sección, como al convertirlo, aunque LaTeX no lo haría.
 
 ## Consecuencias
 

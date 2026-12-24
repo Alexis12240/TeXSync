@@ -105,6 +105,15 @@ public sealed class LatexDrawingTests
     }
 
     [Fact]
+    public void An_article_whose_class_becomes_beamer_has_a_slide_for_each_section()
+    {
+        var talk = Read("\\section{Uno}\nTexto.\n\n\\subsection{Dos}\nMás.", kind: "beamer");
+        Assert.Equal(["Uno", "Dos"], talk.Blocks.OfType<Paragraph>().Where(p => p.StyleId == Slides.TitleStyle).Select(p => p.PlainText));
+        Assert.Equal(2, talk.AsSlides(PptxFile.New("es-ES")).Blocks.Length);
+        Assert.Contains("\\section{Uno}", LatexFile.Export(talk).Tex, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void LaTeX_draws_what_is_missing_and_it_does_not_count_as_a_change()
     {
         Assert.SkipUnless(TexDrawings.IsAvailable, "LaTeX no está instalado.");

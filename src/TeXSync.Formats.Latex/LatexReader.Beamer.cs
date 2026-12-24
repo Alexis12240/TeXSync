@@ -44,6 +44,16 @@ internal sealed partial class LatexReader
     }
 
     private int _columnGroups;
+    private bool? _hasFrames;
+
+    /// <summary>
+    /// ¿Hay diapositivas escritas? Un artículo al que se le acaba de cambiar la clase no las tiene: cada sección es una, como
+    /// al convertirlo.
+    /// </summary>
+    private bool HasFrames => _hasFrames ??= FrameStart().IsMatch(_s, _source.Body.Start);
+
+    [GeneratedRegex(@"\\(?:begin\s*\{frame\*?\}|frame(?![a-zA-Z]))")]
+    private static partial Regex FrameStart();
 
     /// <summary>Las columnas de un <c>columns</c>, repartidas a lo ancho como la clase: lo que sobra va entre ellas.</summary>
     /// <param name="at">Tras <c>\begin{columns}</c>.</param>

@@ -65,7 +65,11 @@ internal sealed class DarkPaper
         }
         else
         {
-            context.DrawImage(bitmap, source, target);
+            // Reducida sin promediar, una imagen pierde sus líneas finas: los ejes de una gráfica, las flechas de un diagrama.
+            using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.MediumQuality }))
+            {
+                context.DrawImage(bitmap, source, target);
+            }
         }
     }
 

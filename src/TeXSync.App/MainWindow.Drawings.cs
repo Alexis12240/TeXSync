@@ -90,6 +90,7 @@ public partial class MainWindow
             {
                 _saved = Pages.Document;
                 _autoSave.Stop();
+                ShowStatus();
             }
         }
 

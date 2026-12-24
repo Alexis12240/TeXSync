@@ -24,6 +24,9 @@ public static partial class Slides
 
         private const double Smallest = 0.4;
 
+        /// <summary>El de una diapositiva de Beamer, que ya se pensó para una sola, puede bajar más.</summary>
+        private const double Crowded = 0.5;
+
         /// <summary>Espacio entre dos piezas, en puntos.</summary>
         private const double Gap = 10;
 
@@ -390,7 +393,8 @@ public static partial class Slides
 
         private void AddContent(ImmutableArray<Inline> title, List<Item> items)
         {
-            if (!_article)
+            // Una de Beamer cabe en su diapositiva; si no hay forma, se reparte antes que quedar cortada.
+            if (!_article && (Scale(items) >= Crowded || items.Exists(i => i.Column is not null)))
             {
                 Add(title, items);
                 return;
