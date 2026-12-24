@@ -220,23 +220,40 @@ internal sealed class ProjectFile : IDisposable
     public bool IsOwner => _folder is not null;
 
     /// <summary>Copia un archivo junto al documento; si ya hay uno con ese nombre, con otro.</summary>
-    public void AddFile(string source) => Change(() =>
+    public void AddFile(string source)
     {
-        var name = System.IO.Path.GetFileNameWithoutExtension(source);
-        var extension = System.IO.Path.GetExtension(source);
-        var target = System.IO.Path.Combine(Home, name + extension);
-        if (string.Equals(System.IO.Path.GetFullPath(source), target, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(System.IO.Path.GetFullPath(source), System.IO.Path.Combine(Home, System.IO.Path.GetFileName(source)), StringComparison.OrdinalIgnoreCase))
         {
-            return;
+            Change(() => File.Copy(source, Free(System.IO.Path.GetFileName(source))));
+        }
+    }
+
+    /// <summary>Escribe un archivo nuevo junto al documento; si ya hay uno igual, vale ese, y si es otro, con otro nombre.</summary>
+    /// <returns>Su nombre.</returns>
+    public string AddFile(string name, byte[] content)
+    {
+        var target = Free(name, content);
+        if (!File.Exists(target))
+        {
+            Change(() => File.WriteAllBytes(target, content));
         }
 
-        for (var i = 2; File.Exists(target); i++)
+        return System.IO.Path.GetFileName(target);
+    }
+
+    /// <summary>Un sitio libre junto al documento para un archivo con ese nombre, o el que ya tiene ese contenido.</summary>
+    private string Free(string file, byte[]? content = null)
+    {
+        var name = System.IO.Path.GetFileNameWithoutExtension(file);
+        var extension = System.IO.Path.GetExtension(file);
+        var target = System.IO.Path.Combine(Home, name + extension);
+        for (var i = 2; File.Exists(target) && (content is null || !File.ReadAllBytes(target).AsSpan().SequenceEqual(content)); i++)
         {
             target = System.IO.Path.Combine(Home, $"{name}-{i}{extension}");
         }
 
-        File.Copy(source, target);
-    });
+        return target;
+    }
 
     /// <summary>Escribe un archivo de texto del documento.</summary>
     public void WriteFile(string relative, string text) => Change(() => File.WriteAllText(Inside(Home, relative), text));

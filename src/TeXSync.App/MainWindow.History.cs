@@ -83,7 +83,6 @@ public sealed partial class MainWindow
         if (!SideBar.IsVisible)
         {
             SideBar.IsVisible = true;
-            FitPages(Views.Mode);
             _ = Motion.EnterAsync(SideBar, 40, 0, 260);
         }
 
@@ -95,7 +94,6 @@ public sealed partial class MainWindow
         CloseVersion();
         SideBar.IsVisible = false;
         SideBar.Child = null;
-        FitPages(Views.Mode);
         SyncSidePanel();
         FocusText();
     }

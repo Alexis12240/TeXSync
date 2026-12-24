@@ -47,6 +47,12 @@ public sealed partial class DocumentView
 
             _pages.ScrollIntoView(page);
             _scroll.UpdateLayout();
+            if (page == 0 && !_slots[0].Page.Items.Any(i => i.Path.Length > 0 && i.Bounds.Top < item.Bounds.Top))
+            {
+                _scroll.Offset = _scroll.Offset.WithY(0); // Con el margen de la primera hoja.
+                return;
+            }
+
             if (_pages.ContainerFromIndex(page)?.TranslatePoint(new Point(0, item.Bounds.Top * Zoom), _scroll) is { } at)
             {
                 _scroll.Offset = _scroll.Offset.WithY(Math.Max(0, _scroll.Offset.Y + at.Y - 8));

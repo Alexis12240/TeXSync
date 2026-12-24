@@ -70,6 +70,17 @@ public sealed partial class MainWindow
     /// <summary>El documento abierto ya tiene su zoom de partida: una presentación se abre con la diapositiva entera.</summary>
     private bool _fitted;
 
+    /// <summary>En la vista dividida, las páginas ocupan el ancho de su lado hasta que se les pone otro zoom.</summary>
+    private bool _fitsWidth;
+
+    private bool _fitting;
+
+    /// <summary>El bloque que estaba arriba antes de cambiar de vista: los dos lados se abren por él.</summary>
+    private int? _place;
+
+    /// <summary>Se están colocando las vistas, así que lo que se desplacen no es de quien lee.</summary>
+    private bool _placing;
+
     /// <summary>Hasta cuándo un desplazamiento es respuesta a otro, y no de quien lee.</summary>
     private long _following;
 
@@ -193,6 +204,16 @@ public sealed partial class MainWindow
         Pages.Scrolled += (_, _) => FollowScroll(Pages);
         _side.Scrolled += (_, _) => FollowScroll(_side);
         _side.ZoomChanged += (_, _) => ShowZoom();
+        foreach (var view in new[] { Pages, _side })
+        {
+            view.ZoomChanged += (_, _) => _fitsWidth &= _fitting;
+        }
+
+        foreach (var host in new[] { MainHost, SideHost })
+        {
+            host.SizeChanged += (_, _) => FitWidth();
+        }
+
         ArrangeViews();
     }
 
@@ -235,6 +256,7 @@ public sealed partial class MainWindow
         FillSideBox();
         ShowCode(fresh: true);
         _side.Document = null;
+        (_place, _placing) = (null, true); // Por el principio, no por donde iba el documento anterior.
         var mode = (IsLatex ? Settings.SplitCode : Settings.SplitPages) ? ViewMode.Split : ViewMode.Edit;
         if (Views.Mode == mode)
         {
@@ -322,6 +344,12 @@ public sealed partial class MainWindow
     {
         var mode = Views.Mode;
         FlushCode();
+        if (!_placing)
+        {
+            _place = TopBlock();
+        }
+
+        _placing = true;
         EditViewButton.IsChecked = mode == ViewMode.Edit;
         SplitViewButton.IsChecked = mode == ViewMode.Split;
         PreviewViewButton.IsChecked = mode == ViewMode.Preview;
@@ -350,6 +378,7 @@ public sealed partial class MainWindow
         Divide(mode);
         FitPages(mode);
         RefreshSide();
+        Dispatcher.UIThread.Post(PlaceViews, DispatcherPriority.Loaded);
         ShowZoom();
         SyncSlideStrip();
         SyncRibbonTabs();
@@ -399,21 +428,86 @@ public sealed partial class MainWindow
                 Dispatcher.UIThread.Post(Pages.ZoomToPage, DispatcherPriority.Loaded);
             }
 
+            _side.Zoom = Pages.Zoom;
             return;
         }
 
         _zoomBefore ??= Pages.Zoom;
-        Dispatcher.UIThread.Post(() =>
+        _fitsWidth = true;
+    }
+
+    /// <summary>Ajusta las páginas al ancho de su lado, que cambia con la ventana, los paneles y el divisor.</summary>
+    private void FitWidth()
+    {
+        if (Views.Mode != ViewMode.Split || !_fitsWidth)
         {
-            if (Views.Mode == ViewMode.Split)
+            return;
+        }
+
+        _fitting = true;
+        _following = Environment.TickCount64 + 250;
+        foreach (var view in new[] { Pages, _side }.Where(v => OnScreen(v)))
+        {
+            var top = view.TopBlock;
+            view.ZoomToWidth();
+            view.Zoom = Math.Min(view.Zoom, 1);
+            if (!_placing && top is { } block && view.TopBlock != block)
             {
-                foreach (var view in new[] { Pages, _side }.Where(v => OnScreen(v)))
-                {
-                    view.ZoomToWidth();
-                    view.Zoom = Math.Min(view.Zoom, 1);
-                }
+                view.ShowBlock(block);
             }
-        }, DispatcherPriority.Loaded);
+        }
+
+        _fitting = false;
+    }
+
+    /// <summary>El bloque por el que va lo que se lee; <c>null</c> si no se sabe.</summary>
+    private int? TopBlock() => IsLatex && OnScreen(_code) ? BlockAt(_code.TopOffset)
+        : OnScreen(Pages) ? Pages.TopBlock
+        : OnScreen(_side) && _sideKind is SideKind.Page or SideKind.Code ? _side.TopBlock
+        : _place;
+
+    /// <summary>Con las vistas ya en su sitio, ajusta su zoom y las lleva todas al bloque que se estaba leyendo.</summary>
+    private void PlaceViews()
+    {
+        FitWidth();
+        foreach (var view in new[] { Pages, _side })
+        {
+            ShowPlace(view);
+        }
+
+        ShowCodePlace();
+        _placing = false;
+    }
+
+    /// <summary>Lleva unas páginas al sitio que se lee. Las diapositivas de un artículo y otro archivo tienen otros bloques.</summary>
+    private void ShowPlace(DocumentView view)
+    {
+        if (_place is { } place && OnScreen(view) && view.TopBlock != place && (view == Pages || _sideKind is SideKind.Page or SideKind.Code))
+        {
+            Follow(() => view.ShowBlock(place));
+        }
+    }
+
+    private void ShowCodePlace()
+    {
+        if (_place is { } place && OnScreen(_code) && BlockAt(_code.TopOffset) != place && OffsetOf(place) is { } offset)
+        {
+            Follow(() => _code.ShowAtTop(place == 0 ? 0 : offset));
+        }
+    }
+
+    /// <summary>Pone un documento en el otro lado; si estaba vacío, con su zoom y por donde se va leyendo.</summary>
+    private void ShowSide(Document document)
+    {
+        var first = _side.Document is null;
+        _following = Environment.TickCount64 + 250;
+        _side.Update(document);
+        if (first)
+        {
+            _side.UpdateLayout();
+            FitWidth();
+            ShowPlace(_side);
+        }
     }
 
     /// <summary>Pone al día lo que se ve al otro lado, y el código aunque no se vea si es donde se escribe.</summary>
@@ -439,8 +533,13 @@ public sealed partial class MainWindow
             });
             if (ReferenceEquals(document, Pages.Document) && !IsLatex)
             {
-                _code.Show(text, fresh: _code.Text.Length == 0);
+                var first = _code.Text.Length == 0;
+                _code.Show(text, fresh: first);
                 _starts = starts;
+                if (first)
+                {
+                    Dispatcher.UIThread.Post(ShowCodePlace, DispatcherPriority.Loaded);
+                }
             }
         }
 
@@ -453,18 +552,18 @@ public sealed partial class MainWindow
         switch (kind)
         {
             case SideKind.Page:
-                _side.Update(document);
+                ShowSide(document);
                 break;
             case SideKind.Slides:
                 var slides = await Task.Run(() => DocumentFile.Converted(document));
                 if (ReferenceEquals(document, Pages.Document) && _sideKind == SideKind.Slides)
                 {
-                    _side.Update(slides);
+                    ShowSide(slides);
                 }
 
                 break;
             case SideKind.Other when _reference is { } reference:
-                _side.Update(reference.Document);
+                ShowSide(reference.Document);
                 break;
         }
     }
@@ -607,7 +706,7 @@ public sealed partial class MainWindow
     /// <summary>Al desplazar un lado, el otro va al mismo sitio del documento.</summary>
     private void FollowScroll(Control moved)
     {
-        if (Views.Mode != ViewMode.Split || LinkSidesButton.IsChecked != true || Environment.TickCount64 < _following || _codePending || _sideKind is SideKind.Other or SideKind.Slides)
+        if (Views.Mode != ViewMode.Split || LinkSidesButton.IsChecked != true || _placing || Environment.TickCount64 < _following || _codePending || _sideKind is SideKind.Other or SideKind.Slides)
         {
             return;
         }

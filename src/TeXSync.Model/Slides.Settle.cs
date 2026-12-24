@@ -47,7 +47,7 @@ public static partial class Slides
     }
 
     private static bool IsSettled(Block block, bool last) => block is Paragraph paragraph && (last || paragraph.Section is not null)
-        && paragraph.Inlines.All(i => AsShape(i) is { } shape && Sound(shape));
+        && paragraph.Inlines.All(i => AsShape(i) is { Floating: not null } shape && Sound(shape));
 
     /// <summary>El texto de la forma no lleva objetos dentro; una tabla va sola en la suya.</summary>
     private static bool Sound(Shape shape) => shape.Children.All(Sound)

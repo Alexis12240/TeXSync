@@ -52,6 +52,23 @@ public sealed class SlideEditorTests
         Assert.Single(editor.Document.Blocks);
     }
 
+    /// <summary>Sin sitio propio solo se veía en PowerPoint: en las páginas y en el PDF quedaba fuera de la diapositiva.</summary>
+    [Fact]
+    public void An_inserted_picture_is_an_object_in_the_middle_of_the_slide()
+    {
+        var editor = New();
+        editor.AddSlide();
+        Assert.True(editor.InsertImage(System.Text.Encoding.UTF8.GetBytes("<svg xmlns='http://www.w3.org/2000/svg' width='4000' height='2000'><rect width='4000' height='2000' fill='red'/></svg>"), "image/svg+xml", "svg"));
+
+        var (inline, picture) = editor.Document.ObjectsOf(1).Last();
+        var page = editor.Document.PageOf(1);
+        Assert.NotNull(picture.Picture);
+        Assert.Equal(new ImageSelection(BlockPath.Top(1), inline), editor.SelectedImage);
+        Assert.Equal((page.Width.Emu - picture.Width.Emu) / 2, picture.Floating!.OffsetX!.Value.Emu);
+        Assert.True(picture.Width.Emu <= page.Width.Emu && picture.Height.Emu <= page.Height.Emu);
+        Assert.True(PageImages.Pixel(PageImages.Draw(editor.Document with { Blocks = [editor.Document.Blocks[1]] }), 0.5, 0.5) is { Red: > 200, Green: < 60 });
+    }
+
     [Fact]
     public void Keys_that_join_or_split_paragraphs_never_join_or_split_slides()
     {
