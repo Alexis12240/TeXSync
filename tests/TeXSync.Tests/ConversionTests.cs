@@ -37,8 +37,9 @@ public sealed class ConversionTests
         }
 
         var document = Load(package);
-        // En Word, cada número de la bibliografía lleva sus corchetes.
-        Assert.Equal(tex.PlainText.Trim().Replace("[1, 2]", "[1], [2]", StringComparison.Ordinal), document.PlainText.Trim());
+        // En Word, cada número de la bibliografía lleva sus corchetes, y una ecuación de bloque parte su párrafo.
+        static string Text(Document document) => string.Join(' ', document.PlainText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal(Text(tex).Replace("[1, 2]", "[1], [2]", StringComparison.Ordinal), Text(document));
         Assert.Equal(tex.Blocks.OfType<Table>().Count(), document.Blocks.OfType<Table>().Count());
         Assert.Equal(Equations(tex), Equations(document));
         Assert.Equal(tex.Blocks.OfType<Paragraph>().Count(p => p.StyleId == "Heading1"), document.Blocks.OfType<Paragraph>().Count(p => p.StyleId is "Heading1" or "UnlistedHeading1"));
