@@ -49,6 +49,32 @@
       <Setter Property="BorderBrush" Value="#40FFFFFF" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
+    <!-- El selector de vistas: sobre la pastilla blanca, la opción elegida se lee en azul oscuro. -->
+    <Style Selector="app|ViewSwitch">
+      <Setter Property="ToolTip.ShowDelay" Value="600" />
+      <Setter Property="Width" Value="324" />
+    </Style>
+    <Style Selector="DockPanel.narrow app|ViewSwitch, Grid.narrow app|ViewSwitch">
+      <Setter Property="Width" Value="144" />
+    </Style>
+    <Style Selector="RadioButton.view">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="Transparent" CornerRadius="7">
+            <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="RadioButton.view:checked">
+      <Setter Property="Foreground" Value="#0A1330" />
+      <Setter Property="TextElement.FontWeight" Value="SemiBold" />
+    </Style>
     <Style Selector="Border.soon">
       <Setter Property="Background" Value="#FFF0C9" />
       <Setter Property="CornerRadius" Value="5" />
@@ -429,8 +455,10 @@
       <Setter Property="FontSize" Value="28" />
       <Setter Property="LineHeight" Value="29" />
       <Setter Property="HorizontalAlignment" Value="Center" />
-      <Setter Property="Foreground" Value="{Binding $parent[TabControl].Foreground}" />
+      <Setter Property="Foreground" Value="{DynamicResource WordBrush}" />
     </Style>
+    <Style Selector="TabControl#Ribbon.latex TextBlock.bigIcon"><Setter Property="Foreground" Value="{DynamicResource LatexBrush}" /></Style>
+    <Style Selector="TabControl#Ribbon.slides TextBlock.bigIcon"><Setter Property="Foreground" Value="{DynamicResource SlidesBrush}" /></Style>
     <Style Selector=":is(Button).large">
       <Setter Property="MinWidth" Value="60" />
       <Setter Property="Height" Value="75" />
@@ -445,8 +473,58 @@
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="TextAlignment" Value="Center" />
     </Style>
+    <!-- La cinta de una línea: los mismos grupos, sin nombre y con sus botones en una fila. -->
+    <Style Selector="TabControl#Ribbon.line Border.panel">
+      <Setter Property="Height" Value="46" />
+      <Setter Property="Padding" Value="4,5" />
+    </Style>
+    <Style Selector="TabControl#Ribbon.closed Border.panel">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="DockPanel.group.flat > TextBlock.groupName, DockPanel.group.flat > Grid.groupFoot, DockPanel.group.flat :is(Button).large TextBlock.label, DockPanel.group.flat StackPanel.column TextBlock.text">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="DockPanel.group.flat StackPanel.lines, DockPanel.group.flat StackPanel.column, DockPanel.group.flat :is(Button).large > StackPanel, Button.large.folded.flat > StackPanel">
+      <Setter Property="Orientation" Value="Horizontal" />
+    </Style>
+    <Style Selector="DockPanel.group.flat :is(Button).large, Button.large.folded.flat">
+      <Setter Property="MinWidth" Value="32" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="5,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="DockPanel.group.flat :is(Button).large TextBlock.bigIcon, Button.large.folded.flat TextBlock.bigIcon">
+      <Setter Property="FontSize" Value="21" />
+      <Setter Property="LineHeight" Value="21" />
+    </Style>
+    <Style Selector="DockPanel.group.flat ToggleButton.style, DockPanel.group.flat Button.style">
+      <Setter Property="Height" Value="32" />
+    </Style>
+    <Style Selector="Button.large.folded.flat TextBlock.label">
+      <Setter Property="Margin" Value="5,0,2,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Las diapositivas en pequeño. -->
+    <Style Selector="ListBox.slides ListBoxItem">
+      <Setter Property="Padding" Value="10,7,14,2" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.slides ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.thumb">
+      <Setter Property="BorderThickness" Value="3" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="BoxShadow" Value="0 1 5 0 #30000000" />
+    </Style>
+    <Style Selector="ListBoxItem:selected Border.thumb">
+      <Setter Property="BorderBrush" Value="{DynamicResource SlidesBrush}" />
+    </Style>
+
     <!-- Las muestras de estilos van sobre blanco, como en la página: sus colores son los del documento. -->
-    <Style Selector="ToggleButton.style">
+    <Style Selector="ToggleButton.style, Button.style">
       <Setter Property="Width" Value="68" />
       <Setter Property="Height" Value="62" />
       <Setter Property="MinHeight" Value="0" />
@@ -458,7 +536,7 @@
       <Setter Property="Background" Value="White" />
       <Setter Property="Foreground" Value="#1A1D29" />
     </Style>
-    <Style Selector="ToggleButton.style:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.style:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.style:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="ToggleButton.style:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.style:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.style:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.style:checked /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="White" />
       <Setter Property="Foreground" Value="#1A1D29" />
       <Setter Property="BorderBrush" Value="{DynamicResource BlueBrush}" />
@@ -554,7 +632,7 @@
           </TextBlock>
         </DockPanel>
       </Grid>
-      <!-- La columna del centro es del selector Editar / Dividida / Vista previa. -->
+      <app:ViewSwitch x:Name="Views" Grid.Column="1" Height="34" Margin="8,0" ClipToBounds="False" />
       <!-- A la derecha quedan 138 para los botones de la ventana, que van encima de todo. -->
       <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,138,0">
         <Button x:Name="InviteButton" Classes="bar soon outlined" IsEnabled="False" ToolTip.ShowOnDisabled="True"
@@ -565,6 +643,9 @@
             <Border Classes="soon wide"><TextBlock Text="Próximamente" FontSize="11" FontWeight="SemiBold" Foreground="#5C4000" /></Border>
           </StackPanel>
         </Button>
+        <Button x:Name="ShowRibbonButton" Classes="bar" IsVisible="False" ToolTip.Tip="Mostrar la cinta (Ctrl+F1 la deja fija)" AutomationProperties.Name="Mostrar la cinta">
+          <TextBlock Classes="icon" Text="&#xe8f0;" />
+        </Button>
         <Button x:Name="SettingsButton" Classes="bar" ToolTip.Tip="Configuración: tema y autoguardado" AutomationProperties.Name="Configuración">
           <TextBlock Classes="icon" Text="&#xe8b8;" />
         </Button>
@@ -574,7 +655,7 @@
 
     <Border DockPanel.Dock="Bottom" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="12,1">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+        <StackPanel x:Name="ZoomControls" DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
           <Button x:Name="ZoomOutButton" Classes="zoom" Content="−" ToolTip.Tip="Alejar" />
           <Slider x:Name="ZoomSlider" Width="120" Minimum="10" Maximum="500" Value="100"
                   VerticalAlignment="Center" ToolTip.Tip="Zoom" />
@@ -587,13 +668,13 @@
       </DockPanel>
     </Border>
 
-    <Panel DockPanel.Dock="Top">
+    <Panel x:Name="RibbonHost" DockPanel.Dock="Top" ZIndex="5" Background="{DynamicResource CanvasBrush}">
     <TabControl x:Name="Ribbon" SelectedIndex="0">
       <!-- A la izquierda queda el sitio del botón Archivo, que abre su panel y no es una pestaña. -->
       <TabControl.Resources>
         <Thickness x:Key="TabControlTopPlacementItemMargin">84,0,8,0</Thickness>
       </TabControl.Resources>
-      <TabItem Header="Inicio">
+      <TabItem x:Name="HomeTab" Header="Inicio">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
             <DockPanel Classes="group">
@@ -634,12 +715,29 @@
                 <Button x:Name="NewSlideButton" Classes="ribbon large" ToolTip.Tip="Nueva diapositiva tras esta (Ctrl+M)">
                   <StackPanel Spacing="2">
                     <TextBlock Classes="bigIcon" Text="&#xe02e;" />
-                    <TextBlock Classes="label" Text="Nueva" />
+                    <TextBlock Classes="label" Text="Nueva&#x0a;diapositiva" />
                   </StackPanel>
                 </Button>
-                <Button x:Name="SlideMenuButton" Classes="ribbon" Padding="2" VerticalAlignment="Stretch" ToolTip.Tip="Elegir la maqueta de la nueva diapositiva, o duplicar, mover, ocultar o eliminar esta">
-                  <TextBlock Classes="chevron" />
-                </Button>
+                <StackPanel Classes="column">
+                  <Button x:Name="SlideMenuButton" Classes="ribbon small" ToolTip.Tip="Elegir la maqueta de la nueva diapositiva, o mover u ocultar esta">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe8ed;" />
+                      <TextBlock Classes="text" Text="Diseño y orden" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="DuplicateSlideButton" Classes="ribbon small" ToolTip.Tip="Duplicar esta diapositiva (Ctrl+Mayús+D)">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe14d;" />
+                      <TextBlock Classes="text" Text="Duplicar" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="RemoveSlideButton" Classes="ribbon small" ToolTip.Tip="Eliminar esta diapositiva">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe92e;" />
+                      <TextBlock Classes="text" Text="Eliminar" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
                 <Button x:Name="PresentButton" Classes="ribbon large" ToolTip.Tip="Presentar a pantalla completa desde el principio (F5) o desde la diapositiva que se ve (Mayús+F5)">
                   <StackPanel Spacing="2">
                     <TextBlock Classes="bigIcon" Text="&#xe41b;" />
@@ -804,7 +902,7 @@
                 </StackPanel>
               </StackPanel>
             </DockPanel>
-            <Rectangle Classes="separator" />
+            <Rectangle x:Name="StyleSeparator" Classes="separator" />
             <DockPanel x:Name="StyleGroup" Classes="group">
               <TextBlock Classes="groupName" Text="Estilos" />
               <StackPanel Orientation="Horizontal" Spacing="3">
@@ -844,9 +942,175 @@
         </Border>
       </TabItem>
 
+      <TabItem x:Name="LatexHomeTab" Header="Inicio" IsVisible="False">
+        <Border Classes="panel">
+          <StackPanel Orientation="Horizontal">
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Compilar" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="CompileButton" Classes="ribbon large" ToolTip.Tip="Vuelve a leer el código y pone al día la página">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe037;" />
+                    <TextBlock Classes="label" Text="Compilar" />
+                  </StackPanel>
+                </Button>
+                <StackPanel Classes="column">
+                  <ToggleButton x:Name="AutoCompileButton" Classes="ribbon small" IsChecked="True" ToolTip.Tip="La página se pone al día sola mientras escribes">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe863;" />
+                      <TextBlock Classes="text" Text="Automático" />
+                    </StackPanel>
+                  </ToggleButton>
+                  <Button x:Name="LatexPdfButton" Classes="ribbon small" ToolTip.Tip="Solo las páginas, como quedan en el PDF (Ctrl+3)">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe415;" />
+                      <TextBlock Classes="text" Text="Ver el resultado" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Fuente" />
+              <StackPanel Orientation="Horizontal">
+                <StackPanel Classes="lines">
+                  <StackPanel Classes="line" Orientation="Horizontal">
+                  <Button x:Name="TexBoldButton" Classes="ribbon" ToolTip.Tip="Negrita, \textbf (Ctrl+B)">
+                    <TextBlock Classes="icon" Text="&#xe238;" />
+                  </Button>
+                  <Button x:Name="TexItalicButton" Classes="ribbon" ToolTip.Tip="Cursiva, \textit (Ctrl+I)">
+                    <TextBlock Classes="icon" Text="&#xe23f;" />
+                  </Button>
+                  <Button x:Name="TexUnderlineButton" Classes="ribbon" ToolTip.Tip="Subrayado, \underline (Ctrl+U)">
+                    <TextBlock Classes="icon" Text="&#xe249;" />
+                  </Button>
+                  </StackPanel>
+                  <StackPanel Classes="line" Orientation="Horizontal">
+                  <Button x:Name="TexSuperscriptButton" Classes="ribbon" ToolTip.Tip="Superíndice, \textsuperscript">
+                    <TextBlock Classes="icon" Text="&#xf112;" />
+                  </Button>
+                  <Button x:Name="TexMonoButton" Classes="ribbon" ToolTip.Tip="Letra de código, \texttt">
+                    <TextBlock Classes="icon" Text="&#xe86f;" />
+                  </Button>
+                  <Button x:Name="TexQuotesButton" Classes="ribbon" ToolTip.Tip="Comillas">
+                    <TextBlock Classes="icon" Text="&#xe244;" />
+                  </Button>
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Párrafo" />
+              <StackPanel Orientation="Horizontal">
+                <StackPanel Classes="lines">
+                  <StackPanel Classes="line" Orientation="Horizontal">
+                  <Button x:Name="TexListButton" Classes="ribbon" ToolTip.Tip="Lista con viñetas, itemize">
+                    <TextBlock Classes="icon" Text="&#xe241;" />
+                  </Button>
+                  <Button x:Name="TexNumbersButton" Classes="ribbon" ToolTip.Tip="Lista numerada, enumerate">
+                    <TextBlock Classes="icon" Text="&#xe242;" />
+                  </Button>
+                  </StackPanel>
+                  <StackPanel Classes="line" Orientation="Horizontal">
+                  <Button x:Name="TexCenterButton" Classes="ribbon" ToolTip.Tip="Centrar, center">
+                    <TextBlock Classes="icon" Text="&#xe234;" />
+                  </Button>
+                  <Button x:Name="TexCommentButton" Classes="ribbon" ToolTip.Tip="Convertir las líneas en comentario, o quitarlo (Ctrl+/)">
+                    <TextBlock Classes="icon" Text="&#xe24c;" />
+                  </Button>
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Estilos" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="TexSectionButton" Classes="ribbon style" Margin="1,0" ToolTip.Tip="\section">
+                  <TextBlock Text="Sección" FontFamily="{StaticResource Serif}" FontSize="15" FontWeight="SemiBold" />
+                </Button>
+                <Button x:Name="TexSubsectionButton" Classes="ribbon style" Margin="1,0" ToolTip.Tip="\subsection">
+                  <TextBlock Text="Subsección" FontFamily="{StaticResource Serif}" FontSize="12" FontWeight="SemiBold" />
+                </Button>
+                <Button x:Name="TexAbstractButton" Classes="ribbon style" Margin="1,0" ToolTip.Tip="abstract">
+                  <TextBlock Text="Resumen" FontFamily="{StaticResource Serif}" FontSize="13" FontStyle="Italic" />
+                </Button>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Edición" />
+              <StackPanel Orientation="Horizontal">
+                <StackPanel Classes="column">
+                  <Button x:Name="TexFindButton" Classes="ribbon small" ToolTip.Tip="Buscar en el código (Ctrl+F)">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe8b6;" />
+                      <TextBlock Classes="text" Text="Buscar" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="TexReplaceButton" Classes="ribbon small" ToolTip.Tip="Reemplazar en el código (Ctrl+H)">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe881;" />
+                      <TextBlock Classes="text" Text="Reemplazar" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="TexTidyButton" Classes="ribbon small" ToolTip.Tip="Sangra cada línea según sus entornos; el resultado no cambia">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe236;" />
+                      <TextBlock Classes="text" Text="Ordenar código" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </TabItem>
       <TabItem Header="Insertar">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
+            <DockPanel x:Name="MathGroup" Classes="group">
+              <TextBlock Classes="groupName" Text="Matemáticas" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="TexEquationButton" Classes="ribbon large" ToolTip.Tip="Una ecuación en su línea, equation">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe24a;" />
+                    <TextBlock Classes="label" Text="Ecuación&#x0a;numerada" />
+                  </StackPanel>
+                </Button>
+                <StackPanel Classes="column">
+                  <Button x:Name="TexFractionButton" Classes="ribbon small" ToolTip.Tip="\frac">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe145;" />
+                      <TextBlock Classes="text" Text="Fracción" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="TexExponentButton" Classes="ribbon small" ToolTip.Tip="^{ }">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xf112;" />
+                      <TextBlock Classes="text" Text="Exponente" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+                <StackPanel Classes="column">
+                  <Button x:Name="TexIntegralButton" Classes="ribbon small" ToolTip.Tip="\int">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe24a;" />
+                      <TextBlock Classes="text" Text="Integral" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="TexSumButton" Classes="ribbon small" ToolTip.Tip="\sum">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe24a;" />
+                      <TextBlock Classes="text" Text="Suma" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle x:Name="MathSeparator" Classes="separator" />
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Páginas" />
               <StackPanel Orientation="Horizontal">
@@ -973,7 +1237,7 @@
             </DockPanel>
             <Rectangle Classes="separator" />
             <DockPanel Classes="group">
-              <TextBlock Classes="groupName" Text="Encabezado y pie de página" />
+              <TextBlock Classes="groupName" Text="Encabezado y pie" />
               <StackPanel Orientation="Horizontal">
                 <StackPanel Classes="column">
                   <Button x:Name="HeaderButton" Classes="ribbon small" IsEnabled="False" ToolTip.Tip="Encabezado: editar o quitar el de la página del cursor">
@@ -1023,9 +1287,47 @@
         </Border>
       </TabItem>
 
-      <TabItem Header="Disposición">
+      <TabItem x:Name="LayoutTab" Header="Disposición">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
+            <DockPanel x:Name="ClassGroup" Classes="group">
+              <TextBlock Classes="groupName" Text="Clase" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="ArticleClassButton" Classes="ribbon large" ToolTip.Tip="\documentclass{article}">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xef42;" />
+                    <TextBlock Classes="label" Text="Artículo" />
+                  </StackPanel>
+                </Button>
+                <StackPanel Classes="column">
+                  <Button x:Name="ThesisClassButton" Classes="ribbon small" ToolTip.Tip="\documentclass{report}, con capítulos">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xea19;" />
+                      <TextBlock Classes="text" Text="Tesis" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="BeamerClassButton" Classes="ribbon small" ToolTip.Tip="\documentclass{beamer}">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe41b;" />
+                      <TextBlock Classes="text" Text="Presentación" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="TwoColumnsButton" Classes="ribbon small" ToolTip.Tip="Pone o quita la opción twocolumn">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe8ec;" />
+                      <TextBlock Classes="text" Text="Dos columnas" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+                <Button x:Name="PackagesButton" Classes="ribbon large" ToolTip.Tip="Añade los paquetes más usados con \usepackage">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe72c;" />
+                    <TextBlock Classes="label" Text="Paquetes" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle x:Name="ClassSeparator" Classes="separator" />
             <DockPanel Classes="group">
               <Grid Classes="groupFoot" ColumnDefinitions="*,Auto">
                 <TextBlock Classes="groupName" Text="Configurar página" Grid.ColumnSpan="2" />
@@ -1116,7 +1418,42 @@
         </Border>
       </TabItem>
 
-      <TabItem Header="Referencias">
+      <TabItem x:Name="PresentTab" Header="Presentar" IsVisible="False">
+        <Border Classes="panel">
+          <StackPanel Orientation="Horizontal">
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Comenzar" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="PresentStartButton" Classes="ribbon large" ToolTip.Tip="Presentar a pantalla completa desde la primera (F5)">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe037;" />
+                    <TextBlock Classes="label" Text="Desde el&#x0a;principio" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="PresentHereButton" Classes="ribbon large" ToolTip.Tip="Presentar desde la diapositiva que se ve (Mayús+F5)">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe41b;" />
+                    <TextBlock Classes="label" Text="Desde&#x0a;esta" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Preparar" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="HideSlideButton" Classes="ribbon large" ToolTip.Tip="Oculta esta diapositiva al presentar, o vuelve a mostrarla">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe8f5;" />
+                    <TextBlock Classes="label" Text="Ocultar&#x0a;diapositiva" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </TabItem>
+      <TabItem x:Name="ReferencesTab" Header="Referencias">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
             <DockPanel Classes="group">
@@ -1315,6 +1652,57 @@
                     <TextBlock Classes="label" Text="Marcas de&#x0a;formato" />
                   </StackPanel>
                 </ToggleButton>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Vistas" />
+              <StackPanel Orientation="Horizontal">
+                <ToggleButton x:Name="EditViewButton" Classes="ribbon large" ToolTip.Tip="Solo donde se escribe (Ctrl+1)">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe745;" />
+                    <TextBlock Classes="label" Text="Editar" />
+                  </StackPanel>
+                </ToggleButton>
+                <ToggleButton x:Name="SplitViewButton" Classes="ribbon large" ToolTip.Tip="El documento a un lado y, al otro, su código, sus páginas u otro archivo (Ctrl+2)">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xf675;" />
+                    <TextBlock Classes="label" Text="Dividida" />
+                  </StackPanel>
+                </ToggleButton>
+                <ToggleButton x:Name="PreviewViewButton" Classes="ribbon large" ToolTip.Tip="Solo el resultado (Ctrl+3)">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe8f4;" />
+                    <TextBlock Classes="label" Text="Vista&#x0a;previa" />
+                  </StackPanel>
+                </ToggleButton>
+                <StackPanel Classes="column">
+                  <Button x:Name="SwapSidesButton" Classes="ribbon small" ToolTip.Tip="Pone a la izquierda lo de la derecha">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe8d4;" />
+                      <TextBlock Classes="text" Text="Cambiar de lado" />
+                    </StackPanel>
+                  </Button>
+                  <ToggleButton x:Name="StackSidesButton" Classes="ribbon small" ToolTip.Tip="Pone un lado encima del otro">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xf673;" />
+                      <TextBlock Classes="text" Text="Arriba y abajo" />
+                    </StackPanel>
+                  </ToggleButton>
+                </StackPanel>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle Classes="separator" />
+            <DockPanel Classes="group">
+              <TextBlock Classes="groupName" Text="Cinta" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="RibbonViewButton" Classes="ribbon large" ToolTip.Tip="Completa, en una línea, solo pestañas u oculta (Ctrl+F1)">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe8f0;" />
+                    <TextBlock Classes="label" Text="Forma" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
               </StackPanel>
             </DockPanel>
             <Rectangle Classes="separator" />
@@ -1627,6 +2015,9 @@
         </Border>
       </TabItem>
     </TabControl>
+    <Button x:Name="RibbonModeButton" Classes="ribbon" Height="32" Margin="0,3,12,0" HorizontalAlignment="Right" VerticalAlignment="Top" ToolTip.Tip="Forma de la cinta (Ctrl+F1 la recoge)" AutomationProperties.Name="Forma de la cinta">
+      <TextBlock Classes="icon" Text="&#xe316;" />
+    </Button>
     <Button x:Name="FileButton" Content="_Archivo" TabIndex="-1" ToolTip.Tip="Nuevo, abrir, guardar, exportar e imprimir (Alt+A)" />
     </Panel>
 
@@ -1665,7 +2056,32 @@
       </DockPanel>
     </Border>
 
-    <r:DocumentView x:Name="Pages" Background="{DynamicResource CanvasBrush}" />
+    <app:SlideStrip x:Name="Strip" DockPanel.Dock="Left" Width="186" IsVisible="False" />
+
+    <!-- Un lado para escribir y otro para lo que se elija; el código los coloca. -->
+    <Grid x:Name="Desk" Background="{DynamicResource CanvasBrush}">
+      <Border x:Name="MainHost">
+        <r:DocumentView x:Name="Pages" Background="{DynamicResource CanvasBrush}" />
+      </Border>
+      <DockPanel x:Name="SidePane" IsVisible="False">
+        <Grid x:Name="SideHeader" DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" Margin="4,8,12,4" TextElement.Foreground="{DynamicResource InkBrush}">
+          <ComboBox x:Name="SideBox" Classes="ribbon" Height="32" MinWidth="190" FontWeight="SemiBold" HorizontalAlignment="Left" ToolTip.Tip="Qué se ve en este lado" AutomationProperties.Name="Qué se ve en este lado" />
+          <ToggleButton x:Name="LinkSidesButton" Grid.Column="1" Classes="ribbon" IsChecked="True" ToolTip.Tip="Mover los dos lados juntos" AutomationProperties.Name="Mover los dos lados juntos">
+            <TextBlock Classes="icon" Text="&#xe250;" />
+          </ToggleButton>
+          <Button x:Name="HeaderSwapButton" Grid.Column="2" Classes="ribbon" ToolTip.Tip="Cambiar de lado" AutomationProperties.Name="Cambiar de lado">
+            <TextBlock Classes="icon" Text="&#xe8d4;" />
+          </Button>
+          <Button x:Name="CloseSideButton" Grid.Column="3" Classes="ribbon" ToolTip.Tip="Cerrar este lado (Ctrl+1)" AutomationProperties.Name="Cerrar este lado">
+            <TextBlock Classes="icon" Text="&#xe5cd;" />
+          </Button>
+        </Grid>
+        <Border x:Name="SideHost" />
+      </DockPanel>
+      <GridSplitter x:Name="DeskSplitter" IsVisible="False" Background="Transparent" MinWidth="0" MinHeight="0" AutomationProperties.Name="Repartir el espacio entre los dos lados" />
+      <Border x:Name="SplitGrip" IsHitTestVisible="False" Background="{DynamicResource SubBrush}" Opacity="0.5" CornerRadius="2" HorizontalAlignment="Center" VerticalAlignment="Center"
+              IsVisible="{Binding #DeskSplitter.IsVisible}" Grid.Column="{Binding #DeskSplitter.(Grid.Column)}" Grid.Row="{Binding #DeskSplitter.(Grid.Row)}" />
+    </Grid>
   </DockPanel>
 
   <!-- Archivo: ocupa la ventana entera, menos sus botones. -->

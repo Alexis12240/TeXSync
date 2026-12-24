@@ -78,7 +78,7 @@ public sealed partial class MainWindow
             Act(() => Pages.MarkIndexEntry(choice.Entry, choice.Everywhere ? selected.Trim() : null));
         }
 
-        Pages.Focus();
+        FocusText();
     }
 
     private async Task FormatNotesAsync()
@@ -88,12 +88,12 @@ public sealed partial class MainWindow
             Act(() => Pages.SetNoteNumbering(choice.AtEnd, choice.Numbering, choice.Everywhere));
         }
 
-        Pages.Focus();
+        FocusText();
     }
 
     private void InsertNote(bool atEnd)
     {
         Act(() => Pages.InsertNote(atEnd));
-        Pages.Focus();
+        FocusText();
     }
 }

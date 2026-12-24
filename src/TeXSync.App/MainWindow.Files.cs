@@ -263,6 +263,7 @@ public sealed partial class MainWindow
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
+        FlushCode();
         if (_closing || !Edited)
         {
             return;

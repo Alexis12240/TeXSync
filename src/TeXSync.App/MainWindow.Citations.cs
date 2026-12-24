@@ -49,7 +49,7 @@ public sealed partial class MainWindow
             Act(() => Pages.InsertCitation(request));
         }
 
-        Pages.Focus();
+        FocusText();
     }
 
     /// <summary>Abre el administrador de fuentes; devuelve si quedan fuentes que citar.</summary>

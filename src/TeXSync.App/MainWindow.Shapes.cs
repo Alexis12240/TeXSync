@@ -128,6 +128,6 @@ public sealed partial class MainWindow
     {
         Pages.ShapeToDraw = shape;
         Status.Text = $"Arrastre en la página para dibujar {(name.StartsWith("el ", StringComparison.Ordinal) ? name : $"«{name}»")}; Esc cancela.";
-        Pages.Focus();
+        FocusText();
     }
 }

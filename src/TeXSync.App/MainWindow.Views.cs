@@ -1,0 +1,619 @@
+using System.Collections.Immutable;
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using TeXSync.Formats.Latex;
+using TeXSync.Model;
+using TeXSync.Rendering;
+
+namespace TeXSync.App;
+
+/// <summary>
+/// Las vistas del documento: donde se escribe, lo que se elige para el otro lado y el resultado. En LaTeX se escribe en el
+/// código y las páginas, que también se pueden editar, van al otro lado; en los demás formatos, al revés. El documento es uno
+/// solo, el de <c>Pages</c>: lo escrito en el código se vuelve a leer con él, y lo cambiado en las páginas se escribe en el código.
+/// </summary>
+public sealed partial class MainWindow
+{
+    /// <summary>Lo que se puede ver en el otro lado.</summary>
+    private enum SideKind
+    {
+        Code,
+        Page,
+        Slides,
+        Other,
+    }
+
+    private readonly CodeEditor _code = new();
+
+    internal CodeEditor CodePane => _code;
+
+    /// <summary>Páginas que solo se miran: las de este documento, convertidas en diapositivas o las de otro archivo.</summary>
+    private readonly DocumentView _side = new() { ReadOnly = true };
+
+    private readonly DispatcherTimer _codeTimer = new();
+    private readonly DispatcherTimer _sideTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
+    private readonly DispatcherTimer _caretTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
+
+    private SideKind _sideKind = SideKind.Page;
+
+    /// <summary>Lo elegido para el otro lado en los documentos que no son de LaTeX.</summary>
+    private SideKind _chosenSide = SideKind.Code;
+
+    /// <summary>El otro archivo que se consulta, y su nombre.</summary>
+    private (Document Document, string Name)? _reference;
+
+    /// <summary>Dónde empieza cada bloque en el código que se ve; vacío si no se sabe.</summary>
+    private ImmutableArray<int> _starts = [];
+
+    /// <summary>Hay algo escrito en el código que las páginas aún no tienen.</summary>
+    private bool _codePending;
+
+    /// <summary>El cambio que llega a las páginas viene del código, así que no hay que volver a escribirlo en él.</summary>
+    private bool _fromCode;
+
+    /// <summary>Lo último donde se escribió fue el código.</summary>
+    private bool _inCode;
+
+    private bool _stacked;
+    private bool _swapped;
+
+    /// <summary>El zoom de las páginas antes de dividir la pantalla, para volver a él.</summary>
+    private double? _zoomBefore;
+
+    /// <summary>El documento abierto ya tiene su zoom de partida: una presentación se abre con la diapositiva entera.</summary>
+    private bool _fitted;
+
+    /// <summary>Hasta cuándo un desplazamiento es respuesta a otro, y no de quien lee.</summary>
+    private long _following;
+
+    private bool IsLatex => DocumentFile.FormatOf(_name, Pages.Document) == DocumentFile.Latex;
+
+    /// <summary>Las páginas que mueve el zoom de la barra de estado.</summary>
+    private DocumentView ShownPages => OnScreen(Pages) || !OnScreen(_side) ? Pages : _side;
+
+    /// <summary>¿Se ve? Una vista que no está puesta en ningún lado no cuenta, aunque nadie la haya ocultado.</summary>
+    private static bool OnScreen(Control view) => view.IsAttachedToVisualTree() && view.IsEffectivelyVisible;
+
+    private void BuildViews()
+    {
+        _side.Background = null;
+        Views.ModeChanged += (_, _) => ArrangeViews();
+        for (var i = 0; i < 3; i++)
+        {
+            var mode = (ViewMode)i;
+            foreach (var key in new[] { Key.D1 + i, Key.NumPad1 + i })
+            {
+                KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(key, KeyModifiers.Control), Command = new Command(() => Views.Mode = mode) });
+            }
+        }
+
+        foreach (var key in new[] { Key.D0, Key.NumPad0 })
+        {
+            KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(key, KeyModifiers.Control), Command = new Command(() => ShownPages.Zoom = 1) });
+        }
+
+        EditViewButton.Click += (_, _) => Views.Mode = ViewMode.Edit;
+        SplitViewButton.Click += (_, _) => Views.Mode = ViewMode.Split;
+        PreviewViewButton.Click += (_, _) => Views.Mode = ViewMode.Preview;
+        SwapSidesButton.Click += (_, _) => ToggleSide(ref _swapped);
+        HeaderSwapButton.Click += (_, _) => ToggleSide(ref _swapped);
+        StackSidesButton.Click += (_, _) => ToggleSide(ref _stacked);
+        CloseSideButton.Click += (_, _) => Views.Mode = ViewMode.Edit;
+        SideBox.SelectionChanged += (_, _) =>
+        {
+            if (!_syncing && SideBox.SelectedItem is ComboBoxItem { Tag: SideKind kind })
+            {
+                ChooseSide(kind);
+            }
+        };
+
+        _code.Written += (_, _) =>
+        {
+            _codePending = true;
+            _codeTimer.Stop();
+            if (AutoCompileButton.IsChecked == true)
+            {
+                _codeTimer.Start();
+            }
+        };
+        _codeTimer.Interval = TimeSpan.FromMilliseconds(300);
+        _codeTimer.Tick += (_, _) => ReadCode();
+        _code.GotFocus += (_, _) => EnterCode(true);
+        Pages.GotFocus += (_, _) => EnterCode(false);
+        _code.CaretMoved += (_, _) =>
+        {
+            _caretTimer.Stop();
+            _caretTimer.Start();
+        };
+        _caretTimer.Tick += (_, _) =>
+        {
+            _caretTimer.Stop();
+            if (_inCode && !_codePending)
+            {
+                CaretFromCode();
+            }
+        };
+
+        // Una orden de la cinta se aplica donde está el cursor del código, así que antes las páginas se ponen al día.
+        Ribbon.AddHandler(PointerPressedEvent, (_, _) => FlushCode(), RoutingStrategies.Tunnel);
+        Ribbon.AddHandler(KeyDownEvent, (_, _) => FlushCode(), RoutingStrategies.Tunnel);
+
+        _sideTimer.Tick += (_, _) =>
+        {
+            _sideTimer.Stop();
+            RefreshSide();
+        };
+        Pages.DocumentChanged += (_, _) =>
+        {
+            if (!_fromCode)
+            {
+                _sideTimer.Stop();
+                _sideTimer.Start();
+            }
+            else if (!IsLatex || _sideKind != SideKind.Page)
+            {
+                _sideTimer.Start();
+            }
+        };
+        Pages.SelectionChanged += (_, _) =>
+        {
+            if (!_inCode && LinkSidesButton.IsChecked == true && OnScreen(_code) && Pages.CaretBlock is { } block && OffsetOf(block) is { } offset)
+            {
+                Follow(() => _code.Reveal(offset));
+            }
+        };
+
+        _code.Scrolled += (_, _) => FollowScroll(_code);
+        Pages.Scrolled += (_, _) => FollowScroll(Pages);
+        _side.Scrolled += (_, _) => FollowScroll(_side);
+        _side.ZoomChanged += (_, _) => ShowZoom();
+        ArrangeViews();
+    }
+
+    private void EnterCode(bool code)
+    {
+        if (_inCode != code)
+        {
+            _inCode = code;
+            SyncRibbon();
+        }
+    }
+
+    /// <summary>Lleva el teclado a donde se estaba escribiendo: el código o las páginas.</summary>
+    private void FocusText()
+    {
+        if (OnScreen(_code) && (_inCode || !OnScreen(Pages)))
+        {
+            _code.FocusText();
+        }
+        else
+        {
+            Pages.Focus();
+        }
+    }
+
+    /// <summary>Prepara las vistas para un documento recién abierto: LaTeX se abre dividido; los demás, solo sus páginas.</summary>
+    private void OpenViews()
+    {
+        _codeTimer.Stop();
+        _codePending = false;
+        _inCode = false;
+        _starts = [];
+        _zoomBefore = null;
+        _fitted = false;
+        _sideKind = IsLatex ? SideKind.Page : _chosenSide;
+        FillSideBox();
+        ShowCode(fresh: true);
+        _side.Document = null;
+        var mode = IsLatex ? ViewMode.Split : ViewMode.Edit;
+        if (Views.Mode == mode)
+        {
+            ArrangeViews();
+        }
+        else
+        {
+            Views.Mode = mode;
+        }
+    }
+
+    private void FillSideBox()
+    {
+        var deck = Pages.HasSlides;
+        List<(SideKind Kind, string Name)> choices =
+        [
+            .. IsLatex ? [] : new[] { (SideKind.Code, "Código LaTeX") },
+            (SideKind.Page, deck ? "Diapositivas" : "Página"),
+            .. deck ? [] : new[] { (SideKind.Slides, "Como presentación") },
+            (SideKind.Other, _reference is { } other ? other.Name : "Otro archivo..."),
+        ];
+        var was = _syncing;
+        _syncing = true;
+        SideBox.ItemsSource = choices.Select(c => new ComboBoxItem { Content = c.Name, Tag = c.Kind }).ToList();
+        SideBox.SelectedIndex = Math.Max(0, choices.FindIndex(c => c.Kind == _sideKind));
+        _syncing = was;
+    }
+
+    private async void ChooseSide(SideKind kind)
+    {
+        if (kind == SideKind.Other && !await PickReferenceAsync())
+        {
+            FillSideBox();
+            return;
+        }
+
+        _sideKind = kind;
+        if (!IsLatex)
+        {
+            _chosenSide = kind == SideKind.Other ? _chosenSide : kind;
+        }
+
+        _side.Document = null;
+        FillSideBox();
+        ArrangeViews();
+    }
+
+    /// <summary>Elige el archivo que se consulta al lado. No se puede cambiar desde ahí.</summary>
+    private async Task<bool> PickReferenceAsync()
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Archivo para consultar", FileTypeFilter = DocumentFile.OpenTypes });
+        if (files is not [var file, ..])
+        {
+            return false;
+        }
+
+        try
+        {
+            await using var stream = await file.OpenReadAsync();
+            _reference = (file.TryGetLocalPath() is { } path ? DocumentFile.Load(path) : DocumentFile.Load(stream, file.Name), file.Name);
+            return true;
+        }
+        catch (Exception exception) when (FileErrors.IsOpening(exception))
+        {
+            Status.Text = $"No se pudo abrir {file.Name}: {FileErrors.ExplainOpening(exception)}";
+            return false;
+        }
+    }
+
+    private void ToggleSide(ref bool option)
+    {
+        option = !option;
+        if (Views.Mode == ViewMode.Split)
+        {
+            ArrangeViews();
+        }
+        else
+        {
+            Views.Mode = ViewMode.Split;
+        }
+    }
+
+    /// <summary>Coloca lo que se ve en cada lado según el selector y lo pone al día.</summary>
+    private void ArrangeViews()
+    {
+        var mode = Views.Mode;
+        FlushCode();
+        EditViewButton.IsChecked = mode == ViewMode.Edit;
+        SplitViewButton.IsChecked = mode == ViewMode.Split;
+        PreviewViewButton.IsChecked = mode == ViewMode.Preview;
+        StackSidesButton.IsChecked = _stacked;
+
+        // En la vista previa de los demás formatos se ven sus páginas como quedan, sin poder cambiarlas por error.
+        var side = mode == ViewMode.Preview && _sideKind == SideKind.Code ? SideKind.Page : _sideKind;
+        Control main = IsLatex ? _code : Pages;
+        Control other = side == SideKind.Code ? _code : side == SideKind.Page && IsLatex ? Pages : _side;
+        _code.ReadOnly = !IsLatex;
+        MainHost.Child = null;
+        SideHost.Child = null;
+        MainHost.IsVisible = mode != ViewMode.Preview;
+        SidePane.IsVisible = mode != ViewMode.Edit;
+        SideHeader.IsVisible = DeskSplitter.IsVisible = mode == ViewMode.Split;
+        if (mode != ViewMode.Preview)
+        {
+            MainHost.Child = main;
+        }
+
+        if (mode != ViewMode.Edit)
+        {
+            SideHost.Child = other;
+        }
+
+        Divide(mode);
+        FitPages(mode);
+        RefreshSide();
+        ShowZoom();
+        SyncSlideStrip();
+        SyncRibbonTabs();
+        if (Main.IsVisible)
+        {
+            Dispatcher.UIThread.Post(FocusText, DispatcherPriority.Loaded);
+        }
+    }
+
+    /// <summary>Reparte el sitio: a los lados o uno sobre otro, y en qué orden.</summary>
+    private void Divide(ViewMode mode)
+    {
+        var parts = mode == ViewMode.Split ? "*,Auto,*" : "*";
+        Desk.ColumnDefinitions = _stacked && mode == ViewMode.Split ? [] : new ColumnDefinitions(parts);
+        Desk.RowDefinitions = _stacked && mode == ViewMode.Split ? new RowDefinitions(parts) : [];
+        DeskSplitter.ResizeDirection = _stacked ? GridResizeDirection.Rows : GridResizeDirection.Columns;
+        DeskSplitter.Width = _stacked ? double.NaN : 12;
+        DeskSplitter.Height = _stacked ? 12 : double.NaN;
+        SplitGrip.Width = _stacked ? 40 : 4;
+        SplitGrip.Height = _stacked ? 4 : 40;
+        void Put(Control control, int place)
+        {
+            Grid.SetColumn(control, _stacked ? 0 : place);
+            Grid.SetRow(control, _stacked ? place : 0);
+        }
+
+        var split = mode == ViewMode.Split;
+        Put(MainHost, split && _swapped ? 2 : 0);
+        Put(DeskSplitter, split ? 1 : 0);
+        Put(SidePane, split && !_swapped ? 2 : 0);
+    }
+
+    /// <summary>Al dividir, la hoja se hace más pequeña en vez de quedar cortada; al volver, recupera su zoom.</summary>
+    private void FitPages(ViewMode mode)
+    {
+        var fresh = !_fitted;
+        _fitted = true;
+        if (mode != ViewMode.Split)
+        {
+            if (_zoomBefore is { } before)
+            {
+                Pages.Zoom = before;
+                _zoomBefore = null;
+            }
+            else if (fresh && Pages.HasSlides)
+            {
+                Dispatcher.UIThread.Post(Pages.ZoomToPage, DispatcherPriority.Loaded);
+            }
+
+            return;
+        }
+
+        _zoomBefore ??= Pages.Zoom;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (Views.Mode == ViewMode.Split)
+            {
+                foreach (var view in new[] { Pages, _side }.Where(v => OnScreen(v)))
+                {
+                    view.ZoomToWidth();
+                    view.Zoom = Math.Min(view.Zoom, 1);
+                }
+            }
+        }, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Pone al día lo que se ve al otro lado, y el código aunque no se vea si es donde se escribe.</summary>
+    private async void RefreshSide()
+    {
+        if (Pages.Document is not { } document)
+        {
+            return;
+        }
+
+        if (IsLatex)
+        {
+            ShowCode();
+        }
+        else if (OnScreen(_code))
+        {
+            // Escribir en LaTeX un documento largo tarda: se hace aparte y solo cuenta lo último.
+            var path = _path;
+            var (text, starts) = await Task.Run(() =>
+            {
+                var code = LatexCode.Of(document, path, DocumentFile.Painter);
+                return (code, StartsOf(code, document));
+            });
+            if (ReferenceEquals(document, Pages.Document) && !IsLatex)
+            {
+                _code.Show(text, fresh: _code.Text.Length == 0);
+                _starts = starts;
+            }
+        }
+
+        if (!OnScreen(_side))
+        {
+            return;
+        }
+
+        var kind = Views.Mode == ViewMode.Preview && _sideKind == SideKind.Code ? SideKind.Page : _sideKind;
+        switch (kind)
+        {
+            case SideKind.Page:
+                _side.Update(document);
+                break;
+            case SideKind.Slides:
+                var slides = await Task.Run(() => DocumentFile.Converted(document));
+                if (ReferenceEquals(document, Pages.Document) && _sideKind == SideKind.Slides)
+                {
+                    _side.Update(slides);
+                }
+
+                break;
+            case SideKind.Other when _reference is { } reference:
+                _side.Update(reference.Document);
+                break;
+        }
+    }
+
+    // ---- El código de un documento de LaTeX ----
+
+    /// <summary>Escribe en el código lo que ha cambiado en las páginas.</summary>
+    private void ShowCode(bool fresh = false)
+    {
+        if (!IsLatex || _codePending || Pages.Document is not { } document)
+        {
+            if (fresh)
+            {
+                _code.Show(string.Empty, fresh: true);
+            }
+
+            return;
+        }
+
+        var text = LatexCode.Of(document, _path, DocumentFile.Painter);
+        var changed = _code.Show(text, fresh);
+        if (changed is null && !_starts.IsEmpty)
+        {
+            return;
+        }
+
+        _starts = LatexCode.BlockStarts(document) is { IsEmpty: false } own && fresh ? own : StartsOf(text, document);
+        if (changed is { } end && _inCode && !fresh)
+        {
+            _code.Select(end, 0);
+        }
+    }
+
+    /// <summary>Dónde empieza en el código cada bloque del documento; se vuelve a leer, porque el código puede ser nuevo.</summary>
+    private static ImmutableArray<int> StartsOf(string code, Document document)
+    {
+        var starts = LatexCode.BlockStarts(LatexFile.Load(System.Text.Encoding.UTF8.GetBytes(code)));
+        return starts.Length == document.Blocks.Length || starts.IsEmpty ? starts
+            : [.. document.Blocks.Select((_, i) => starts[(int)((long)i * starts.Length / document.Blocks.Length)])];
+    }
+
+    /// <summary>Vuelve a leer el código escrito y enseña sus páginas.</summary>
+    private void ReadCode()
+    {
+        _codeTimer.Stop();
+        if (!_codePending || Pages.Document is not { } document || !IsLatex)
+        {
+            return;
+        }
+
+        var watch = Stopwatch.StartNew();
+        _codePending = false;
+        if (LatexCode.Apply(document, _code.Text, _path, DocumentFile.Painter) is not { } read)
+        {
+            Status.Text = "Primero guarda (Ctrl+S): hay cambios en los archivos que este trae con \\input.";
+            ShowCode();
+            return;
+        }
+
+        _starts = LatexCode.BlockStarts(read);
+        _fromCode = true;
+        try
+        {
+            Pages.Update(read);
+        }
+        finally
+        {
+            _fromCode = false;
+        }
+
+        CaretFromCode();
+
+        // Cuanto más tarda en leerse, más se espera a que se deje de escribir.
+        _codeTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(watch.ElapsedMilliseconds * 3, 300, 2000));
+    }
+
+    /// <summary>Deja el documento al día con el código y su cursor, antes de guardarlo o de aplicarle una orden.</summary>
+    internal void FlushCode()
+    {
+        if (_codePending)
+        {
+            ReadCode();
+        }
+        else if (_inCode && _caretTimer.IsEnabled)
+        {
+            _caretTimer.Stop();
+            CaretFromCode();
+        }
+    }
+
+    /// <summary>Pone el cursor de las páginas donde está el del código, para que la cinta actúe ahí.</summary>
+    private void CaretFromCode()
+    {
+        if (!_inCode || BlockAt(_code.Caret) is not { } block || _code.Caret > _code.Text.Length)
+        {
+            return;
+        }
+
+        var start = Math.Max(_starts[block], _code.Caret - 60);
+        var line = _code.Text[start.._code.Caret];
+        Pages.PlaceCaret(block, line[(line.LastIndexOfAny(['{', '}', '\n', '$', '\\', '%']) + 1)..]);
+        if (LinkSidesButton.IsChecked == true && OnScreen(Pages))
+        {
+            Follow(Pages.RevealCaret);
+        }
+    }
+
+    private int? BlockAt(int offset)
+    {
+        var best = -1;
+        for (var i = 0; i < _starts.Length; i++)
+        {
+            if (_starts[i] >= 0 && _starts[i] <= offset && (best < 0 || _starts[i] >= _starts[best]))
+            {
+                best = i;
+            }
+        }
+
+        return best < 0 ? null : best;
+    }
+
+    private int? OffsetOf(int block)
+    {
+        while (block >= 0 && block < _starts.Length && _starts[block] < 0)
+        {
+            block--;
+        }
+
+        return block >= 0 && block < _starts.Length ? _starts[block] : null;
+    }
+
+    // ---- Los dos lados juntos ----
+
+    private void Follow(Action scroll)
+    {
+        _following = Environment.TickCount64 + 250;
+        scroll();
+    }
+
+    /// <summary>Al desplazar un lado, el otro va al mismo sitio del documento.</summary>
+    private void FollowScroll(Control moved)
+    {
+        if (Views.Mode != ViewMode.Split || LinkSidesButton.IsChecked != true || Environment.TickCount64 < _following || _codePending || _sideKind is SideKind.Other or SideKind.Slides)
+        {
+            return;
+        }
+
+        var block = moved == _code ? BlockAt(_code.TopOffset) : ((DocumentView)moved).TopBlock;
+        if (block is not { } top)
+        {
+            return;
+        }
+
+        foreach (var view in new[] { Pages, _side }.Where(v => v != moved && OnScreen(v)))
+        {
+            Follow(() => view.ShowBlock(top));
+        }
+
+        if (moved != _code && OnScreen(_code) && OffsetOf(top) is { } offset)
+        {
+            Follow(() => _code.ShowAtTop(offset));
+        }
+    }
+
+    private void ShowZoom()
+    {
+        var zoom = ShownPages.Zoom;
+        var was = _syncing;
+        _syncing = true;
+        ZoomSlider.Value = zoom * 100;
+        _syncing = was;
+        ZoomLabel.Content = $"{Math.Round(zoom * 100)} %";
+        ZoomControls.IsVisible = OnScreen(Pages) || OnScreen(_side);
+    }
+}

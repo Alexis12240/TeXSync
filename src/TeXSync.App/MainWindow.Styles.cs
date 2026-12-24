@@ -39,13 +39,12 @@ public sealed partial class MainWindow
     /// <summary>Pone en la cinta las muestras que caben junto a los demás grupos de Inicio.</summary>
     private void FitStyleGallery()
     {
-        if (StyleGroup.Parent is not Control groups)
+        if (RibbonGroups.Of(HomeTab) is not { OpenWidth: > 0 and var width })
         {
             return;
         }
 
-        groups.Measure(new Avalonia.Size(double.PositiveInfinity, double.PositiveInfinity));
-        var others = groups.DesiredSize.Width - (StyleGallery.Children.Count * StyleCardWidth);
+        var others = width - (StyleGallery.Children.Count * StyleCardWidth);
         var room = (int)((Ribbon.Bounds.Width - 24 - others) / StyleCardWidth);
         var count = Math.Min(Math.Max(room, FewestStyles), _galleryStyles.Count);
         if (count == StyleGallery.Children.Count)

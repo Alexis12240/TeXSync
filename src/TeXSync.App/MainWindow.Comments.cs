@@ -53,7 +53,7 @@ public sealed partial class MainWindow
             Act(() => Pages.AddComment(text, Author, Initials(Author)));
         }
 
-        Pages.Focus();
+        FocusText();
     }
 
     private async void OpenComment(Comment comment)
@@ -85,7 +85,7 @@ public sealed partial class MainWindow
             });
         }
 
-        Pages.Focus();
+        FocusText();
 
         static string Heading(Comment comment) =>
             (comment.Author ?? "Sin autor") + (DateTimeOffset.TryParse(comment.Date, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
@@ -105,6 +105,6 @@ public sealed partial class MainWindow
         var current = Pages.CommentAtCaret;
         var index = current is null ? (direction > 0 ? -1 : 0) : comments.ToList().FindIndex(c => c.Id == current.Id);
         Pages.GoToComment(comments[(index + direction + comments.Count) % comments.Count]);
-        Pages.Focus();
+        FocusText();
     }
 }

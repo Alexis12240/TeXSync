@@ -53,15 +53,15 @@ public sealed partial class MainWindow
                 }
 
                 items.Add(new Separator());
-                items.Add(Command("\ue14d", "Duplicar esta", Pages.DuplicateSlide));
                 items.Add(Command("\ue5d8", "Mover hacia el principio", () => Pages.MoveSlide(-1), Pages.CaretPage > 1));
                 items.Add(Command("\ue5db", "Mover hacia el final", () => Pages.MoveSlide(1), Pages.CaretPage < Pages.PageCount));
                 var hidden = Pages.Document?.IsHidden(Pages.CaretPage - 1) == true;
                 items.Add(Command(hidden ? "\ue8f4" : "\ue8f5", hidden ? "Mostrar al presentar" : "Ocultar al presentar", () => Pages.HideSlide(!hidden)));
-                items.Add(Command("\ue872", "Eliminar esta", Pages.RemoveSlide, Pages.PageCount > 1));
             },
         };
         SlideMenuButton.Flyout = menu;
+        DuplicateSlideButton.Click += (_, _) => Act(Pages.DuplicateSlide);
+        RemoveSlideButton.Click += (_, _) => Act(Pages.RemoveSlide);
         PresentButton.Click += (_, _) => Present(fromStart: true);
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F5), Command = new Command(() => Present(fromStart: true)) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F5, KeyModifiers.Shift), Command = new Command(() => Present(fromStart: false)) });
@@ -83,7 +83,7 @@ public sealed partial class MainWindow
         {
             Pages.GoToSlide(show.Slides.Page);
             Activate();
-            Pages.Focus();
+            FocusText();
         };
         show.Show(this);
         return show;
@@ -92,6 +92,7 @@ public sealed partial class MainWindow
     private void SyncSlideControls()
     {
         SlideGroup.IsVisible = SlideSeparator.IsVisible = Pages.HasSlides;
+        RemoveSlideButton.IsEnabled = Pages.PageCount > 1;
         if (Pages.HasSlides)
         {
             foreach (var control in new Control[] { PageBreakButton, BlankPageButton, MarginsButton, BreaksButton, LineNumbersButton, TrackChangesButton, BibliographyButton })

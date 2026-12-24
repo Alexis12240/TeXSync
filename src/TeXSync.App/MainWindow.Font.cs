@@ -62,7 +62,7 @@ public sealed partial class MainWindow
             box.DropDownClosed += (_, _) =>
             {
                 apply(false);
-                Pages.Focus();
+                FocusText();
                 SyncRibbon();
             };
             box.AddHandler(KeyDownEvent, (_, e) =>
@@ -74,7 +74,7 @@ public sealed partial class MainWindow
                         apply(true);
                     }
 
-                    Pages.Focus();
+                    FocusText();
                     SyncRibbon();
                     e.Handled = true;
                 }

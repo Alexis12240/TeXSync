@@ -60,6 +60,7 @@ public static class LatexFile
         }
 
         var export = WithSources(document, source, LatexSourceWriter.Write(document, source, figureFolder, painter));
+        export = export with { Figures = export.Figures.AddRange(source.Loose.Where(l => !export.Figures.Any(f => f.Path == l.Key) && export.Tex.Contains(Path.ChangeExtension(l.Key, null), StringComparison.Ordinal)).Select(l => new LatexFigure(l.Key, l.Value))) };
         if (source.Includes.Count == 0)
         {
             return export;
@@ -124,8 +125,7 @@ public static class LatexFile
     public static ImmutableArray<string> Save(Document document, string path, LatexPainter? painter = null)
     {
         ArgumentNullException.ThrowIfNull(path);
-        var folder = Path.GetFileNameWithoutExtension(path) + "-figuras";
-        var export = Export(document, folder, painter);
+        var export = Export(document, LatexCode.FigureFolder(path), painter);
         var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
         var source = document.Source as LatexSource;
         var figures = export.Figures.AsEnumerable();

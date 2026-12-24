@@ -47,7 +47,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         foreach (var tab in Ribbon.Items.OfType<TabItem>())
         {
-            RibbonScroller.Wrap((Avalonia.Controls.Border)tab.Content!);
+            RibbonGroups.Wrap((Avalonia.Controls.Border)tab.Content!);
         }
 
         BuildTitleBar();
@@ -56,17 +56,17 @@ public sealed partial class MainWindow : Window
         PasteButton.Click += async (_, _) =>
         {
             await Pages.PasteAsync();
-            Pages.Focus();
+            FocusText();
         };
         CutButton.Click += async (_, _) =>
         {
             await Pages.CutAsync();
-            Pages.Focus();
+            FocusText();
         };
         CopyButton.Click += async (_, _) =>
         {
             await Pages.CopyAsync();
-            Pages.Focus();
+            FocusText();
         };
         ImageButton.Click += OnInsertImage;
         BuildShapeControls();
@@ -74,8 +74,8 @@ public sealed partial class MainWindow : Window
         Pages.EditEquation = latex => new EquationDialog(latex).ShowDialog<string?>(this);
         Pages.EditChart = chart => new ChartDialog(chart).ShowDialog<Chart?>(this);
         Pages.EditDiagramText = (lines, items, depth) => new DiagramTextDialog(lines, items, depth).ShowDialog<IReadOnlyList<DiagramLine>?>(this);
-        UndoButton.Click += (_, _) => Act(Pages.Undo);
-        RedoButton.Click += (_, _) => Act(Pages.Redo);
+        UndoButton.Click += (_, _) => Act(_inCode ? _code.Undo : Pages.Undo);
+        RedoButton.Click += (_, _) => Act(_inCode ? _code.Redo : Pages.Redo);
         BoldButton.Click += (_, _) => Act(() => Pages.ToggleFormat(FormatToggle.Bold));
         ItalicButton.Click += (_, _) => Act(() => Pages.ToggleFormat(FormatToggle.Italic));
         UnderlineButton.Click += (_, _) => Act(() => Pages.ToggleFormat(FormatToggle.Underline));
@@ -135,22 +135,19 @@ public sealed partial class MainWindow : Window
         {
             if (!_syncing)
             {
-                Pages.Zoom = e.NewValue / 100;
+                ShownPages.Zoom = e.NewValue / 100;
             }
         };
-        ZoomOutButton.Click += (_, _) => Pages.Zoom = (Math.Round(Pages.Zoom * 10) - 1) / 10;
-        ZoomInButton.Click += (_, _) => Pages.Zoom = (Math.Round(Pages.Zoom * 10) + 1) / 10;
-        ZoomLabel.Click += (_, _) => Pages.Zoom = 1;
-        ZoomResetButton.Click += (_, _) => Pages.Zoom = 1;
-        ZoomPageButton.Click += (_, _) => Pages.ZoomToPage();
-        ZoomWidthButton.Click += (_, _) => Pages.ZoomToWidth();
-        Pages.ZoomChanged += (_, _) =>
-        {
-            _syncing = true;
-            ZoomSlider.Value = Pages.Zoom * 100;
-            _syncing = false;
-            ZoomLabel.Content = $"{Math.Round(Pages.Zoom * 100)} %";
-        };
+        ZoomOutButton.Click += (_, _) => ShownPages.Zoom = (Math.Round(ShownPages.Zoom * 10) - 1) / 10;
+        ZoomInButton.Click += (_, _) => ShownPages.Zoom = (Math.Round(ShownPages.Zoom * 10) + 1) / 10;
+        ZoomLabel.Click += (_, _) => ShownPages.Zoom = 1;
+        ZoomResetButton.Click += (_, _) => ShownPages.Zoom = 1;
+        ZoomPageButton.Click += (_, _) => ShownPages.ZoomToPage();
+        ZoomWidthButton.Click += (_, _) => ShownPages.ZoomToWidth();
+        Pages.ZoomChanged += (_, _) => ShowZoom();
+        BuildRibbon();
+        BuildLatexControls();
+        BuildViews();
 
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.N, KeyModifiers.Control), Command = new Command(New) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.O, KeyModifiers.Control), Command = new Command(() => OnOpen(null, new RoutedEventArgs())) });
@@ -166,7 +163,7 @@ public sealed partial class MainWindow : Window
     private void Act(Action action)
     {
         action();
-        Pages.Focus();
+        FocusText();
         SyncRibbon();
     }
 
@@ -186,8 +183,8 @@ public sealed partial class MainWindow : Window
             SyncStyleGallery();
 
             CutButton.IsEnabled = CopyButton.IsEnabled = Pages.HasSelection;
-            UndoButton.IsEnabled = Pages.CanUndo;
-            RedoButton.IsEnabled = Pages.CanRedo;
+            UndoButton.IsEnabled = _inCode ? _code.CanUndo : Pages.CanUndo;
+            RedoButton.IsEnabled = _inCode ? _code.CanRedo : Pages.CanRedo;
             SyncParagraphControls(Pages.CurrentParagraphStyle);
             SyncPictureControls();
             SyncTableControls();
@@ -247,7 +244,7 @@ public sealed partial class MainWindow : Window
             RefreshStyles();
         }
 
-        Pages.Focus();
+        FocusText();
     }
 
     private async void CreateStyle()
@@ -270,7 +267,7 @@ public sealed partial class MainWindow : Window
             RefreshStyles();
         }
 
-        Pages.Focus();
+        FocusText();
     }
 
     /// <summary>Nombre en español de los estilos integrados de Word, que el archivo guarda en inglés.</summary>
@@ -380,6 +377,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Guarda en el archivo abierto o, si no tiene uno, pregunta dónde (Ctrl+S). Verdadero si quedó guardado.</summary>
     private async Task<bool> SaveAsync()
     {
+        FlushCode();
         if (Pages.Document is not { } document)
         {
             return false;
@@ -405,6 +403,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Guarda en un archivo nuevo, que pasa a ser el abierto (F12). Verdadero si este documento quedó guardado.</summary>
     private async Task<bool> SaveAsAsync()
     {
+        FlushCode();
         if (Pages.Document is not { } document)
         {
             return false;
@@ -545,9 +544,10 @@ public sealed partial class MainWindow : Window
         HeaderButton.IsEnabled = FooterButton.IsEnabled = PageNumberButton.IsEnabled = true;
         EquationButton.IsEnabled = SymbolButton.IsEnabled = DateTimeButton.IsEnabled = true;
         FillStyleGallery(document.Styles);
+        OpenViews();
         ShowStatus();
         SyncRibbon();
-        Pages.Focus();
+        FocusText();
         if (isReadOnly && template is null)
         {
             Status.Text = "Texto deducido del PDF, que no cambia: revísalo y guárdalo en Word, PowerPoint o LaTeX.";

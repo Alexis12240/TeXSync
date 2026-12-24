@@ -82,7 +82,7 @@ public sealed partial class MainWindow
     private void CloseHome()
     {
         ShowScreen(Main);
-        Pages.Focus();
+        FocusText();
     }
 
     /// <summary>Vuelve al documento, si hay uno, y hace algo: así su resultado se ve donde toca.</summary>
@@ -105,7 +105,14 @@ public sealed partial class MainWindow
     private void CloseNewProject()
     {
         NewProject.IsVisible = false;
-        (Home.IsVisible ? (InputElement)Home : Pages).Focus();
+        if (Home.IsVisible)
+        {
+            Home.Focus();
+        }
+        else
+        {
+            FocusText();
+        }
     }
 
     private void StartBlank(string format) => LeaveHome(() =>

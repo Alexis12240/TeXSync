@@ -54,7 +54,7 @@ internal sealed partial class LatexReader
         public List<string> Parts { get; } = [];
     }
 
-    private LatexReader(string text, Encoding encoding, string? directory)
+    private LatexReader(string text, Encoding encoding, string? directory, Dictionary<string, ReadOnlyMemory<byte>>? loose = null)
     {
         var newLine = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         var includes = new List<LatexInclude>();
@@ -67,6 +67,7 @@ internal sealed partial class LatexReader
             Directory = directory,
             NewLine = newLine,
             Includes = includes,
+            Loose = loose ?? [],
         };
     }
 
@@ -76,6 +77,10 @@ internal sealed partial class LatexReader
         var (text, encoding) = Decode(bytes);
         return new LatexReader(text, encoding, directory).Read(name);
     }
+
+    /// <summary>Interpreta un texto escrito en la app. <paramref name="loose"/> son sus imágenes y fuentes que aún no están en el disco.</summary>
+    public static Document Import(string text, Encoding encoding, string? directory, string? name, Dictionary<string, ReadOnlyMemory<byte>> loose) =>
+        new LatexReader(text, encoding, directory, loose).Read(name);
 
     /// <summary>UTF-8 (con o sin marca) o, si no es válido, Latin-1, que usan muchos <c>.tex</c> antiguos.</summary>
     private static (string Text, Encoding Encoding) Decode(byte[] bytes)

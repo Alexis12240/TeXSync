@@ -33,6 +33,9 @@ internal sealed class LatexSource
     /// <summary>Archivos que trae con <c>\input</c>, por el número de su marca.</summary>
     public List<LatexInclude> Includes { get; init; } = [];
 
+    /// <summary>Imágenes y fuentes que el texto cita y aún no están en el disco, por su ruta: se escriben al guardar.</summary>
+    public Dictionary<string, ReadOnlyMemory<byte>> Loose { get; init; } = [];
+
     /// <summary>Fin de línea del archivo, para que lo nuevo use el mismo.</summary>
     public required string NewLine { get; init; }
 

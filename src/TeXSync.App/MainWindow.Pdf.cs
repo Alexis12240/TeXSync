@@ -61,7 +61,7 @@ public sealed partial class MainWindow
         var dialog = new PrintDialog(printers, preferred, pages, Math.Max(Pages.CaretPage, 1), Printers.CanDuplex);
         if (await dialog.ShowDialog<PrintChoice?>(this) is not { } choice)
         {
-            Pages.Focus();
+            FocusText();
             return;
         }
 
@@ -88,7 +88,7 @@ public sealed partial class MainWindow
             Status.Text = $"No se pudo imprimir: {exception.Message}";
         }
 
-        Pages.Focus();
+        FocusText();
     }
 
     /// <summary>Escribe las hojas en un PDF de la carpeta temporal y devuelve su ruta.</summary>

@@ -66,6 +66,7 @@ public sealed partial class DocumentView : UserControl
         {
             _ruler.InvalidateVisual();
             OnScrolled(e);
+            Scrolled?.Invoke(this, EventArgs.Empty);
         };
         LayoutUpdated += (_, _) => _ruler.InvalidateVisual();
         Focusable = true;
@@ -173,7 +174,7 @@ public sealed partial class DocumentView : UserControl
                 _editor.SelectionChanged -= OnSelectionChanged;
             }
 
-            _editor = value is null ? null : new DocumentEditor(value);
+            _editor = value is null ? null : new DocumentEditor(value) { ReadOnly = ReadOnly };
             if (_editor is not null)
             {
                 _editor.FindMisspellings = _findMisspellings;
@@ -187,6 +188,24 @@ public sealed partial class DocumentView : UserControl
             SyncPages();
             RestartBlink();
         }
+    }
+
+    /// <summary>Solo se mira: se puede desplazar, seleccionar y copiar, sin cursor ni cambios.</summary>
+    public bool ReadOnly { get; init; }
+
+    /// <summary>
+    /// Muestra <paramref name="document"/>, otra versión del que hay, sin perder el sitio, el cursor ni el historial; solo se
+    /// vuelve a maquetar lo que cambió.
+    /// </summary>
+    public void Update(Document document)
+    {
+        if (_editor is null)
+        {
+            Document = document;
+            return;
+        }
+
+        _editor.Replace(document);
     }
 
     /// <summary>Página del cursor, empezando en 1; 0 sin documento.</summary>
@@ -1560,6 +1579,12 @@ public sealed partial class DocumentView : UserControl
 
     private void RestartBlink()
     {
+        if (ReadOnly)
+        {
+            _caretOn = false;
+            return;
+        }
+
         _caretOn = true;
         _blink.Stop();
         if (_editor is not null)
@@ -1579,7 +1604,7 @@ public sealed partial class DocumentView : UserControl
     }
 
     /// <summary>Desplaza la vista para que se vea el cursor tras una acción del teclado.</summary>
-    private void RevealCaret()
+    public void RevealCaret()
     {
         FollowCaret();
         if (_editor?.CaretBox() is not (var page, var box))

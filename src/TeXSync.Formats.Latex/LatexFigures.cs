@@ -8,6 +8,10 @@ internal static class LatexFigures
     /// <summary>Las que LaTeX incluye y TeXSync puede mostrar, en el orden en que LaTeX prueba las extensiones.</summary>
     private static readonly (string Extension, string ContentType)[] Formats = [(".pdf", "application/pdf"), (".png", "image/png"), (".jpg", "image/jpeg"), (".jpeg", "image/jpeg"), (".eps", "application/postscript"), (".ps", "application/postscript")];
 
+    /// <summary>La imagen <paramref name="path"/> entre las que aún no están en el disco.</summary>
+    public static (string ContentType, ReadOnlyMemory<byte> Bytes)? FindLoose(Dictionary<string, ReadOnlyMemory<byte>> loose, string path) =>
+        loose.TryGetValue(path, out var bytes) && Formats.FirstOrDefault(f => path.EndsWith(f.Extension, StringComparison.OrdinalIgnoreCase)) is { ContentType: { } type } ? (type, bytes) : null;
+
     /// <summary>La imagen <paramref name="path"/>, con o sin extensión, en la carpeta del archivo o las de <c>\graphicspath</c>.</summary>
     public static (string ContentType, ReadOnlyMemory<byte> Bytes)? Find(string? directory, IEnumerable<string> folders, string path)
     {

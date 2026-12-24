@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
-using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TeXSync.App;
@@ -45,33 +44,50 @@ public sealed class RibbonTests
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
     });
 
-    /// <summary>Con la ventana en su tamaño de siempre, las flechas llevan a los grupos que no caben y se quitan al llegar.</summary>
+    /// <summary>En una ventana estrecha los grupos de la derecha se recogen en su botón, y vuelven al ensancharla.</summary>
     [Fact]
-    public void Arrows_reach_the_groups_that_do_not_fit() => Headless.Run(() =>
+    public void Groups_that_do_not_fit_fold_into_a_button() => Headless.Run(() =>
     {
         var window = new MainWindow { Width = 900 };
         window.Show();
-        Dispatcher.UIThread.RunJobs();
-        var ribbon = window.FindControl<TabControl>("Ribbon")!;
-        var find = window.FindControl<Button>("FindButton")!;
-        var arrows = ribbon.GetVisualDescendants().OfType<RepeatButton>().Where(b => b.Classes.Contains("ribbonArrow")).ToArray();
-        Assert.Equal([false, true], arrows.Select(a => a.IsVisible));
-        Assert.True(Right(find) > window.Bounds.Width);
-
-        for (var i = 0; i < 20 && arrows[1].IsVisible; i++)
-        {
-            arrows[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Dispatcher.UIThread.RunJobs();
-        }
-
-        Assert.Equal([true, false], arrows.Select(a => a.IsVisible));
-        Assert.True(Right(find) <= window.Bounds.Width);
+        window.SetRibbon(RibbonMode.Full, remember: false);
+        window.ShowScreen(window.Main);
+        Settle();
+        var folded = window.Ribbon.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("folded")).ToList();
+        Assert.Contains(folded, b => (b.Flyout as Flyout)?.Content is Border { Child: { } group } && group.IsLogicalAncestorOf(window.FindButton));
+        Assert.All(folded, b => Assert.True(b.TranslatePoint(new Point(b.Bounds.Width, 0), window)!.Value.X <= window.Bounds.Width));
 
         window.Width = 3000;
-        Dispatcher.UIThread.RunJobs();
-        Assert.Equal([false, false], arrows.Select(a => a.IsVisible));
+        Settle();
+        Assert.True(window.FindButton.IsEffectivelyVisible);
+        window.Close();
 
-        double Right(Control control) => control.TranslatePoint(new Point(control.Bounds.Width, 0), window)!.Value.X;
+        void Settle()
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+            }
+        }
+    });
+
+    [Fact]
+    public void A_collapsed_ribbon_leaves_its_room_to_the_document() => Headless.Run(() =>
+    {
+        var window = new MainWindow { Width = 1280, Height = 800 };
+        window.Show();
+        window.ShowScreen(window.Main);
+        var heights = new[] { RibbonMode.Full, RibbonMode.Line, RibbonMode.Tabs, RibbonMode.Hidden }.Select(mode =>
+        {
+            window.SetRibbon(mode, remember: false);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            return window.Desk.Bounds.Height;
+        }).ToArray();
+        Assert.Equal(heights.Order(), heights);
+        Assert.Equal(4, heights.Distinct().Count());
+        window.Close();
     });
 
     [Fact]

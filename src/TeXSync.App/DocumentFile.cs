@@ -159,7 +159,7 @@ internal static class DocumentFile
     }
 
     /// <summary>LaTeX no admite gráficos ni imágenes SVG, EMF, GIF...: las lleva dibujadas.</summary>
-    private static readonly LatexPainter Painter = new(Pictures.ToPng, Pictures.Draw);
+    public static readonly LatexPainter Painter = new(Pictures.ToPng, Pictures.Draw);
 
     /// <summary>
     /// El documento convertido al otro tipo, como quedaría guardado y vuelto a abrir: un artículo pasa a presentación de

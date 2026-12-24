@@ -9,6 +9,7 @@ El código original de TeXSync se publica bajo [Apache License 2.0](LICENSE). Lo
 | Paquete | Uso | Licencia |
 | --- | --- | --- |
 | Avalonia, Avalonia.Desktop, Avalonia.Themes.Fluent | Interfaz de la aplicación | MIT |
+| Avalonia.AvaloniaEdit | Editor del código LaTeX | MIT |
 | SkiaSharp, HarfBuzzSharp (vía Avalonia) | Dibujo y maquetación de texto | MIT |
 | DocumentFormat.OpenXml | Validador y generador de corpus (solo herramientas y pruebas) | MIT |
 | bblanchon.PDFium.Win32, .Linux y .macOS | Binarios de [PDFium](https://pdfium.googlesource.com/pdfium/), para dibujar figuras en PDF y abrir archivos PDF | Apache-2.0 (PDFium y sus componentes: BSD-3-Clause, Apache-2.0 y otras permisivas) |
@@ -35,9 +36,10 @@ En `src/TeXSync.Rendering/LatinModern`, sin modificar, de [Latin Modern](https:/
 | --- | --- | --- |
 | Latin Modern 2.004, de B. Jackowski y J. M. Nowacki (GUST) | La letra de los documentos de LaTeX | GUST Font License 1.0 (LPPL 1.3c o posterior) |
 
-## Previstos para el paso 2
+En `src/TeXSync.App/Assets/Fonts`, sin modificar y con su licencia al lado.
 
 | Recurso | Uso | Licencia |
 | --- | --- | --- |
-| [Material Symbols](https://fonts.google.com/icons) | Íconos de toda la interfaz | Apache-2.0 |
-| [OpenMono](https://github.com/anomalyco/openmono) | Fuente del editor de código LaTeX | SIL Open Font License 1.1 |
+| [Material Symbols](https://fonts.google.com/icons) | Iconos de toda la interfaz | Apache-2.0 |
+| [OpenMono](https://github.com/anomalyco/openmono) | Letra del código LaTeX | SIL Open Font License 1.1 |
+| [STIX Two Text](https://github.com/stipub/stixfonts) | Títulos de la interfaz | SIL Open Font License 1.1 |

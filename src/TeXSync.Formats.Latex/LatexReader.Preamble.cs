@@ -36,7 +36,8 @@ internal sealed partial class LatexReader
     private string _class = string.Empty;
     private bool _titlePages;
 
-    private (string ContentType, ReadOnlyMemory<byte> Bytes)? FindFigure(string path) => LatexFigures.Find(_source.Directory, _figureFolders, path);
+    private (string ContentType, ReadOnlyMemory<byte> Bytes)? FindFigure(string path) =>
+        LatexFigures.FindLoose(_source.Loose, path) ?? LatexFigures.Find(_source.Directory, _figureFolders, path);
 
     private static bool IsDefinition(string name) => name is "def" or "gdef" or "edef" or "xdef" or "let";
 

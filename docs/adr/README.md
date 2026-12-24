@@ -19,6 +19,7 @@ Registra aquí las decisiones sobre fronteras entre módulos, formatos de almace
 | [0032](ADR-0032-eps-con-interprete-propio.md) | Vigente | Figuras EPS dibujadas con un intérprete propio de PostScript, sin Ghostscript; a Word pasan como PNG y en LaTeX sigue el original. |
 | [0033](ADR-0033-articulos-y-presentaciones.md) | Vigente | Artículo o presentación como dato del documento (`Document.Kind`), que fija el formato o la clase y no la página. Cómo se convierte uno en otro. |
 | [0034](ADR-0034-abrir-pdf.md) | Vigente | Abrir un PDF como documento: se deducen párrafos, títulos, listas, tablas y figuras en `TeXSync.Formats.Pdf`. PDFium pasa a su propio módulo, `TeXSync.Pdfium`. El PDF nunca se sobrescribe. |
+| [0035](ADR-0035-codigo-y-vistas.md) | Vigente | Editar LaTeX en su código, dentro de la ventana, con AvaloniaEdit. El documento sigue siendo uno: el código se vuelve a leer con sus páginas. |
 | [0001](ADR-0001-contrato-binario-ffi-v1.md) | Histórica | ABI C v1, mensajes FlatBuffers con identificador `TSV1`, concurrencia por handle y propiedad de los búferes. |
 | [0002](ADR-0002-convergencia-de-texto.md) | Histórica | Convergencia de réplicas Automerge y validación de deltas. WebRTC y SQLite quedan diferidos. |
 | [0003](ADR-0003-contenido-academico.md) | Histórica | Figuras, ecuaciones y citas ancladas al cuerpo del documento. |

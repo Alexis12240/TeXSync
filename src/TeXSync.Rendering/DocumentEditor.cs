@@ -930,6 +930,28 @@ internal sealed partial class DocumentEditor
 
     // ---- Cursor y selección ----
 
+    /// <summary>Pone el cursor en un bloque del cuerpo, detrás de <paramref name="before"/> si está en su texto o, si no, al final.</summary>
+    public void PlaceCaret(int block, string before)
+    {
+        if (_story is not null || _note is not null || block < 0 || block >= Document.Blocks.Length || Document.Blocks[block] is not Paragraph paragraph)
+        {
+            return;
+        }
+
+        var text = paragraph.PlainText;
+        var offset = before.Length == 0 ? 0 : text.Length;
+        for (var length = Math.Min(before.Length, 24); length > 1; length--)
+        {
+            if (text.IndexOf(before[^length..], StringComparison.Ordinal) is >= 0 and var at)
+            {
+                offset = at + length;
+                break;
+            }
+        }
+
+        SetCaret(new TextPosition(BlockPath.Top(block), offset), extend: false);
+    }
+
     /// <summary>Selecciona todo el contenedor del cursor (el cuerpo o la celda).</summary>
     public void SelectAll()
     {
@@ -1244,6 +1266,11 @@ internal sealed partial class DocumentEditor
     /// <summary>Arrastre con el botón pulsado: mueve o redimensiona la imagen, o extiende la selección.</summary>
     public void Drag(int page, Point point)
     {
+        if (ReadOnly && (_textDrag ?? (object?)_edgeDrag ?? _drag) is not null)
+        {
+            return;
+        }
+
         if (_textDrag is { } text)
         {
             var moved = point - text.Start;
@@ -1580,13 +1607,37 @@ internal sealed partial class DocumentEditor
         Commit(kind, document, caret, null, null);
     }
 
+    /// <summary>Solo se mira: se puede seleccionar y copiar, y ningún cambio se aplica.</summary>
+    public bool ReadOnly { get; init; }
+
+    /// <summary>
+    /// Cambia el documento por <paramref name="document"/>, una versión nueva de él escrita fuera de estas páginas (en su
+    /// código). El cursor se queda donde estaba; en el historial, los cambios seguidos cuentan como uno.
+    /// </summary>
+    public void Replace(Document document)
+    {
+        if (ReferenceEquals(document, Whole))
+        {
+            return;
+        }
+
+        if (_lastEdit != nameof(Replace))
+        {
+            PushUndo(Snapshot());
+        }
+
+        _lastEdit = nameof(Replace);
+        _redo.Clear();
+        Apply(new State(document, null, _story is null && _note is null ? Caret : null, null, null));
+    }
+
     /// <summary>
     /// Fija un documento nuevo y apila el anterior en el historial. Las pulsaciones seguidas del mismo tipo
     /// (escribir, borrar) se agrupan en un solo paso, como en Word.
     /// </summary>
     private void Commit(string? kind, Document document, TextPosition? caret, TextPosition? anchor, ImageSelection? image)
     {
-        if (ReferenceEquals(document, Document))
+        if (ReadOnly || ReferenceEquals(document, Document))
         {
             return;
         }

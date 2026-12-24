@@ -25,7 +25,7 @@ public sealed partial class MainWindow
                 await SaveAsync();
             }
 
-            Pages.Focus();
+            FocusText();
         };
         ExportButton.Click += (_, _) => OpenFilePanel(export: true);
 

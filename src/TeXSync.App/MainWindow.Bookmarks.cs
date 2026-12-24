@@ -33,7 +33,7 @@ public sealed partial class MainWindow
                 break;
         }
 
-        Pages.Focus();
+        FocusText();
     }
 
     private async Task InsertCrossReferenceAsync()
@@ -49,6 +49,6 @@ public sealed partial class MainWindow
             Act(() => Pages.InsertCrossReference(choice.Target, choice.Shows));
         }
 
-        Pages.Focus();
+        FocusText();
     }
 }

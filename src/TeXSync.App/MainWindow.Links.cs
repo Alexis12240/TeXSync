@@ -40,7 +40,7 @@ public sealed partial class MainWindow
         var dialog = new LinkDialog(text, target, editable, document.BookmarkNames(), existing: target.Length > 0);
         if (await dialog.ShowDialog<LinkChoice?>(this) is not { } choice)
         {
-            Pages.Focus();
+            FocusText();
             return;
         }
 
@@ -55,7 +55,7 @@ public sealed partial class MainWindow
                 Pages.SetLink(choice.Text, choice.Target);
             }
         });
-        Pages.Focus();
+        FocusText();
     }
 
     /// <summary>

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Input;
@@ -14,6 +15,13 @@ public sealed partial class MainWindow
 
     private bool _listing;
 
+    /// <summary>Lo encontrado en el código, y cuál es el de ahora; -1 si ninguno.</summary>
+    private List<(int Start, int Length)> _codeMatches = [];
+    private int _codeMatch = -1;
+
+    /// <summary>En LaTeX se busca en el código, que es donde se escribe, mientras se vea.</summary>
+    private bool SearchesCode => IsLatex && OnScreen(_code);
+
     private void BuildSearchControls()
     {
         FindButton.Click += (_, _) => OpenSearch(replace: false);
@@ -26,12 +34,20 @@ public sealed partial class MainWindow
         PreviousMatchButton.Click += (_, _) => Next(backward: true);
         ReplaceButton.Click += (_, _) =>
         {
-            Pages.ReplaceCurrent(ReplaceBox.Text ?? string.Empty);
+            if (SearchesCode)
+            {
+                ReplaceInCode();
+            }
+            else
+            {
+                Pages.ReplaceCurrent(ReplaceBox.Text ?? string.Empty);
+            }
+
             ShowMatches();
         };
         ReplaceAllButton.Click += (_, _) =>
         {
-            var count = Pages.ReplaceAll(ReplaceBox.Text ?? string.Empty);
+            var count = SearchesCode ? ReplaceAllInCode() : Pages.ReplaceAll(ReplaceBox.Text ?? string.Empty);
             ShowMatches();
             SearchStatus.Text = count switch
             {
@@ -44,7 +60,15 @@ public sealed partial class MainWindow
         {
             if (!_listing && MatchList.SelectedIndex >= 0)
             {
-                Pages.SelectMatch(MatchList.SelectedIndex);
+                if (SearchesCode)
+                {
+                    ShowCodeMatch(MatchList.SelectedIndex);
+                }
+                else
+                {
+                    Pages.SelectMatch(MatchList.SelectedIndex);
+                }
+
                 SearchStatus.Text = MatchCountText();
             }
         };
@@ -74,6 +98,14 @@ public sealed partial class MainWindow
                 ShowMatches();
             }
         };
+        _code.Written += (_, _) =>
+        {
+            if (SearchPane.IsVisible && SearchesCode)
+            {
+                FindInCode();
+                ShowMatches();
+            }
+        };
         Pages.SelectionChanged += (_, _) =>
         {
             if (SearchPane.IsVisible)
@@ -92,7 +124,7 @@ public sealed partial class MainWindow
     private void OpenSearch(bool replace)
     {
         SearchPane.IsVisible = true;
-        if (Pages.SelectedText() is { Length: > 0 and < 256 } selected && !selected.Contains('\n', StringComparison.Ordinal))
+        if ((SearchesCode ? _code.Selected : Pages.SelectedText()) is { Length: > 0 and < 256 } selected && !selected.Contains('\n', StringComparison.Ordinal))
         {
             SearchBox.Text = selected;
         }
@@ -107,7 +139,7 @@ public sealed partial class MainWindow
     {
         SearchPane.IsVisible = false;
         Pages.SetSearch(null, default);
-        Pages.Focus();
+        FocusText();
     }
 
     private void RunSearch()
@@ -117,7 +149,8 @@ public sealed partial class MainWindow
             return;
         }
 
-        Pages.SetSearch(SearchBox.Text, new SearchOptions(MatchCaseBox.IsChecked == true, WholeWordBox.IsChecked == true));
+        FindInCode();
+        Pages.SetSearch(SearchesCode ? null : SearchBox.Text, new SearchOptions(MatchCaseBox.IsChecked == true, WholeWordBox.IsChecked == true));
         ShowMatches();
     }
 
@@ -129,10 +162,18 @@ public sealed partial class MainWindow
             return;
         }
 
-        Pages.FindNext(backward);
+        if (SearchesCode)
+        {
+            NextInCode(backward);
+        }
+        else
+        {
+            Pages.FindNext(backward);
+        }
+
         SearchStatus.Text = MatchCountText();
         _listing = true;
-        MatchList.SelectedIndex = Pages.CurrentMatch < MaxListed ? Pages.CurrentMatch : -1;
+        MatchList.SelectedIndex = CurrentMatch < MaxListed ? CurrentMatch : -1;
         _listing = false;
     }
 
@@ -140,20 +181,20 @@ public sealed partial class MainWindow
     private void ShowMatches()
     {
         _listing = true;
-        MatchList.ItemsSource = Pages.MatchSnippets(MaxListed).Select(s => new TextBlock
+        MatchList.ItemsSource = (SearchesCode ? CodeSnippets() : Pages.MatchSnippets(MaxListed)).Select(s => new TextBlock
         {
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
             Inlines = [new Run(s.Before), new Run(s.Match) { FontWeight = FontWeight.Bold, Background = Brushes.Gold }, new Run(s.After)],
         }).ToList();
-        MatchList.SelectedIndex = Pages.CurrentMatch < MaxListed ? Pages.CurrentMatch : -1;
+        MatchList.SelectedIndex = CurrentMatch < MaxListed ? CurrentMatch : -1;
         _listing = false;
         SearchStatus.Text = MatchCountText();
     }
 
     private string MatchCountText()
     {
-        var count = Pages.MatchCount;
+        var count = SearchesCode ? _codeMatches.Count : Pages.MatchCount;
         if (string.IsNullOrEmpty(SearchBox.Text))
         {
             return string.Empty;
@@ -164,7 +205,83 @@ public sealed partial class MainWindow
             return "No hay resultados";
         }
 
-        var current = Pages.CurrentMatch;
+        var current = CurrentMatch;
         return current >= 0 ? $"Resultado {current + 1} de {count}" : count == 1 ? "1 resultado" : $"{count} resultados";
+    }
+
+    private int CurrentMatch => SearchesCode ? _codeMatch : Pages.CurrentMatch;
+
+    private void FindInCode()
+    {
+        _codeMatches = [];
+        _codeMatch = -1;
+        if (!SearchesCode || string.IsNullOrEmpty(SearchBox.Text))
+        {
+            return;
+        }
+
+        var pattern = Regex.Escape(SearchBox.Text);
+        pattern = WholeWordBox.IsChecked == true ? $@"(?<!\w){pattern}(?!\w)" : pattern;
+        _codeMatches = [.. Regex.Matches(_code.Text, pattern, MatchCaseBox.IsChecked == true ? RegexOptions.None : RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Select(m => (m.Index, m.Length))];
+    }
+
+    private void ShowCodeMatch(int index)
+    {
+        _codeMatch = index;
+        _code.Select(_codeMatches[index].Start, _codeMatches[index].Length);
+    }
+
+    private void NextInCode(bool backward)
+    {
+        if (_codeMatches.Count == 0)
+        {
+            return;
+        }
+
+        var next = _codeMatch >= 0 ? _codeMatch + (backward ? -1 : 1)
+            : backward ? _codeMatches.FindLastIndex(m => m.Start < _code.Caret) : _codeMatches.FindIndex(m => m.Start >= _code.Caret);
+        ShowCodeMatch((next + _codeMatches.Count) % _codeMatches.Count);
+    }
+
+    private void ReplaceInCode()
+    {
+        if (_codeMatch < 0)
+        {
+            NextInCode(backward: false);
+            return;
+        }
+
+        var (start, length) = _codeMatches[_codeMatch];
+        _code.Replace(start, length, ReplaceBox.Text ?? string.Empty);
+        NextInCode(backward: false);
+    }
+
+    private int ReplaceAllInCode()
+    {
+        var found = _codeMatches;
+        var text = new System.Text.StringBuilder(_code.Text);
+        foreach (var (start, length) in Enumerable.Reverse(found))
+        {
+            text.Remove(start, length).Insert(start, ReplaceBox.Text);
+        }
+
+        if (found.Count > 0)
+        {
+            _code.Rewrite(text.ToString());
+        }
+
+        return found.Count;
+    }
+
+    private List<(string Before, string Match, string After)> CodeSnippets()
+    {
+        var text = _code.Text;
+        return [.. _codeMatches.Take(MaxListed).Select(m =>
+        {
+            var from = Math.Max(text.LastIndexOf('\n', Math.Max(m.Start - 1, 0)) + 1, m.Start - 30);
+            var end = m.Start + m.Length;
+            var to = text.IndexOf('\n', end) is >= 0 and var line ? Math.Min(line, end + 40) : Math.Min(text.Length, end + 40);
+            return (text[Math.Min(from, m.Start)..m.Start], text.Substring(m.Start, m.Length), text[end..to].TrimEnd('\r'));
+        })];
     }
 }

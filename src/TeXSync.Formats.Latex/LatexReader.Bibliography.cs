@@ -20,7 +20,7 @@ internal sealed partial class LatexReader
     private void FindBibliography(string? name)
     {
         _source.HasBibliographyFiles = BibliographyFiles().IsMatch(_s);
-        if (_source.Directory is not { } directory || BibliographyFiles().Matches(_s) is not { Count: > 0 } commands)
+        if ((_source.Directory is null && _source.Loose.Count == 0) || BibliographyFiles().Matches(_s) is not { Count: > 0 } commands)
         {
             return;
         }
@@ -31,10 +31,10 @@ internal sealed partial class LatexReader
         foreach (var file in commands.SelectMany(m => m.Groups[1].Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)))
         {
             var relative = file.EndsWith(".bib", StringComparison.OrdinalIgnoreCase) ? file : file + ".bib";
-            var path = Path.Combine(directory, relative);
-            if (File.Exists(path))
+            var saved = _source.Directory is { } home && Path.Combine(home, relative) is var path && File.Exists(path) ? path : null;
+            if (_source.Loose.TryGetValue(relative, out var loose) || saved is not null)
             {
-                var bib = Decode(File.ReadAllBytes(path)).Text;
+                var bib = Decode(loose.IsEmpty ? File.ReadAllBytes(saved!) : loose.ToArray()).Text;
                 if (files++ == 0)
                 {
                     (_source.BibPath, _source.BibText) = (relative, bib);
@@ -48,7 +48,7 @@ internal sealed partial class LatexReader
         _works = [.. entries.Values.Select(e => e.ToWork())];
 
         string? tex = null;
-        if (name is not null && Path.Combine(directory, name + ".bbl") is var composed && File.Exists(composed))
+        if (name is not null && _source.Directory is { } directory && Path.Combine(directory, name + ".bbl") is var composed && File.Exists(composed))
         {
             var (bbl, _) = Decode(File.ReadAllBytes(composed));
             tex = bbl.Contains("\\begin{thebibliography}", StringComparison.Ordinal) ? bbl : null; // biblatex guarda otra cosa.

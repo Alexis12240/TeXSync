@@ -65,6 +65,7 @@ public sealed partial class MainWindow
     /// <summary>Abre el panel; con <paramref name="export"/>, con el foco ya en los formatos para exportar.</summary>
     internal async void OpenFilePanel(bool export = false)
     {
+        FlushCode();
         ShowFileCard();
         ShowFilePage();
         ShowScreen(FilePanel);
@@ -85,11 +86,11 @@ public sealed partial class MainWindow
     internal void CloseFilePanel()
     {
         ShowScreen(Main);
-        Pages.Focus();
+        FocusText();
     }
 
     /// <summary>Enseña una de las tres pantallas de la ventana: el documento, el panel Archivo o el inicio.</summary>
-    private void ShowScreen(Control screen)
+    internal void ShowScreen(Control screen)
     {
         foreach (var one in new Control[] { Main, FilePanel, Home })
         {
