@@ -1785,6 +1785,12 @@ internal sealed partial class DocxWriter
             Set<W.SectionProperties>(sectPr, "cols", after.Columns is { } columns ? ColumnsElement(columns) : null);
         }
 
+        if (before.VerticalAlignment != after.VerticalAlignment)
+        {
+            var place = after.VerticalAlignment switch { PageAlignment.Center => "center", PageAlignment.Justify => "both", PageAlignment.Bottom => "bottom", _ => null };
+            Set<W.SectionProperties>(sectPr, "vAlign", place is null ? null : new XElement(Ns + "vAlign", new XAttribute(Ns + "val", place)));
+        }
+
         if (before.Numbering != after.Numbering)
         {
             // Lo que el modelo no conoce del original (un formato raro) se conserva si no se cambió.

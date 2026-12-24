@@ -101,6 +101,16 @@
               <TextBlock Grid.Row="1" Text="Pie de página:" />
               <NumericUpDown x:Name="FooterBox" Grid.Row="1" Grid.Column="1" />
             </Grid>
+            <TextBlock Classes="heading" Text="Página" />
+            <Grid Classes="fields" ColumnDefinitions="Auto,Auto">
+              <TextBlock Text="Alineación vertical:" />
+              <ComboBox x:Name="VerticalBox" Grid.Column="1">
+                <ComboBoxItem Content="Superior" />
+                <ComboBoxItem Content="Centrada" />
+                <ComboBoxItem Content="Justificada" />
+                <ComboBoxItem Content="Inferior" />
+              </ComboBox>
+            </Grid>
           </StackPanel>
         </TabItem>
       </TabControl>

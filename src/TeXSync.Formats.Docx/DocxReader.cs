@@ -1631,6 +1631,13 @@ internal sealed partial class DocxReader
             Borders = PageBorders(sectPr.GetFirstChild<W.PageBorders>()),
             LineNumbers = LineNumbers(sectPr.GetFirstChild<W.LineNumberType>()),
             Columns = Columns(sectPr.GetFirstChild<W.Columns>()),
+            VerticalAlignment = sectPr.GetFirstChild<W.VerticalTextAlignmentOnPage>()?.Val?.InnerText switch
+            {
+                "center" => PageAlignment.Center,
+                "both" => PageAlignment.Justify,
+                "bottom" => PageAlignment.Bottom,
+                _ => PageAlignment.Top,
+            },
             Numbering = Numbering(sectPr.GetFirstChild<W.PageNumberType>()),
             Footnotes = Notes(_footnotes, sectPr.GetFirstChild<W.FootnoteProperties>()),
             Endnotes = Notes(_endnotes, sectPr.GetFirstChild<W.EndnoteProperties>()),

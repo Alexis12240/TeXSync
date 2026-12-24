@@ -63,7 +63,7 @@ internal static class LatexCommands
         ["clearpage"] = "", ["cleardoublepage"] = "", ["newpage"] = "", ["pagebreak"] = "o", ["nobibliography"] = "m", ["boldmath"] = "", ["unboldmath"] = "",
         ["fancyhead"] = "om", ["fancyfoot"] = "om", ["fancyhf"] = "om", ["lhead"] = "om", ["chead"] = "om", ["rhead"] = "om", ["lfoot"] = "om", ["cfoot"] = "om", ["rfoot"] = "om",
         ["newgeometry"] = "m", ["restoregeometry"] = "", ["fancypagestyle"] = "mom", ["setstretch"] = "m", ["AddToHookNext"] = "mm", ["columnsep"] = "d", ["columnseprule"] = "d",
-        ["newpapersize"] = "mm", ["nextpagestyle"] = "mm", ["cleartoevenpage"] = "", ["sectionpage"] = "m", // Las que define TeXSync al exportar.
+        ["newpapersize"] = "mm", ["nextpagestyle"] = "mm", ["cleartoevenpage"] = "", ["sectionpage"] = "m", ["pagealign"] = "m", // Las que define TeXSync al exportar.
         ["newblock"] = "", ["penalty"] = "d", ["BibitemOpen"] = "", ["BibitemShut"] = "m",
         ["looseness"] = "d", ["parskip"] = "d", ["parindent"] = "d", ["leftskip"] = "d", ["rightskip"] = "d", ["hangindent"] = "d", ["hangpara"] = "mm", ["baselineskip"] = "d", ["tabcolsep"] = "d", ["hbadness"] = "d", ["rowcolors"] = "mmm",
     }.ToFrozenDictionary(StringComparer.Ordinal);
@@ -73,7 +73,7 @@ internal static class LatexCommands
     {
         "par", "endgraf", "item", "bibitem", "end", "maketitle", "caption", "captionof", "newpage", "clearpage", "cleardoublepage", "tableofcontents", "listoffigures", "listoftables", "starttoc",
         "bibliography", "printbibliography", "input", "include", "appendix", "smallskip", "medskip", "bigskip", "vfill", "part", "chapter", "section", "subsection",
-        "subsubsection", "paragraph", "subparagraph", "hrule", "newgeometry", "restoregeometry", "newpapersize", "nextpagestyle", "cleartoevenpage", "onecolumn", "twocolumn",
+        "subsubsection", "paragraph", "subparagraph", "hrule", "newgeometry", "restoregeometry", "newpapersize", "nextpagestyle", "pagealign", "cleartoevenpage", "onecolumn", "twocolumn",
         "frontmatter", "mainmatter", "backmatter",
     }.ToFrozenSet(StringComparer.Ordinal);
 

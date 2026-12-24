@@ -177,6 +177,60 @@ public sealed class PageAndIndentTests
         Assert.Contains(body, LatexFile.Export(edited).Tex, StringComparison.Ordinal);
     }
 
+    // ---------------------------------------------------------------- Alineación vertical
+
+    /// <summary>Una portada en su sección, con la alineación dada, y el texto después.</summary>
+    private static Document Cover(PageAlignment alignment) => New(
+        new Paragraph(null, [new TextRun("Portada")]) { Section = new Section(PageSetup.Default with { VerticalAlignment = alignment }, HeaderSet.Empty, SectionStart.NextPage) },
+        new Paragraph(null, [new TextRun("Texto")]));
+
+    private static PageAlignment[] Alignments(Document document) =>
+        [.. document.Blocks.OfType<Paragraph>().Select(p => p.Section?.Page).OfType<PageSetup>().Append(document.Page!).Select(p => p.VerticalAlignment)];
+
+    [Theory]
+    [InlineData(PageAlignment.Center)]
+    [InlineData(PageAlignment.Bottom)]
+    [InlineData(PageAlignment.Justify)]
+    public void The_vertical_alignment_of_a_cover_goes_to_word_and_latex(PageAlignment alignment)
+    {
+        Assert.Equal([alignment, PageAlignment.Top], Alignments(Word(Cover(alignment))));
+        Assert.Equal([alignment, PageAlignment.Top], Alignments(Latex(Cover(alignment))));
+    }
+
+    [Theory]
+    [InlineData("\\begin{titlepage}\n\\centering\n\\vspace*{\\fill}\nPortada\n\\vspace*{\\fill}\n\\end{titlepage}\nTexto", PageAlignment.Center)]
+    [InlineData("\\begin{titlepage}\n\\null\\vfill\n\\begin{center}\nPortada\n\\end{center}\n\\vfill\\null\n\\end{titlepage}\nTexto", PageAlignment.Center)]
+    [InlineData("\\vspace*{\\stretch{1}}\nPortada\n\n\\vspace{\\stretch{1}}\n\\clearpage\nTexto", PageAlignment.Center)]
+    [InlineData("\\begin{titlepage}\n\\vspace*{\\fill}\nPortada\n\\end{titlepage}\nTexto", PageAlignment.Bottom)]
+    public void A_cover_centered_by_hand_in_latex_is_centered_in_word(string body, PageAlignment alignment)
+    {
+        var document = Read(body);
+
+        var word = Word(document);
+        Assert.Equal([alignment, PageAlignment.Top], Alignments(word));
+        Assert.Equal(["Portada", "Texto"], word.Blocks.Select(b => b.PlainText.Trim()));
+
+        // Cambiar el texto no toca la portada; quitarle la alineación quita su espacio.
+        var edited = document.ReplaceBlock(1, (Paragraph)document.Blocks[1] with { Inlines = [new TextRun("Cambiado")] });
+        Assert.Contains(body[..^"Texto".Length], LatexFile.Export(edited).Tex, StringComparison.Ordinal);
+        var cover = (Paragraph)document.Blocks[0];
+        var top = document.ReplaceBlock(0, cover with { Section = cover.Section! with { Page = cover.Section.Page! with { VerticalAlignment = PageAlignment.Top } } });
+        Assert.All(Alignments(Latex(top)), a => Assert.Equal(PageAlignment.Top, a));
+    }
+
+    [Fact]
+    public void Elastic_space_inside_a_page_does_not_align_it() =>
+        Assert.Equal([PageAlignment.Top], Alignments(Read("Uno\n\n\\vfill\n\nDos\n\n\\vspace*{\\fill}\n\nTres")).Distinct());
+
+    [Fact]
+    public void A_centered_page_leaves_the_same_space_above_and_below()
+    {
+        var pages = PageLayout.Paginate(Cover(PageAlignment.Center));
+        var line = pages[0].Items.OfType<TextPrimitive>().Single().Bounds;
+        Assert.Equal(line.Top - pages[0].Content.Top, pages[0].Content.Bottom - line.Bottom, 2.0);
+        Assert.True(pages[1].Items.OfType<TextPrimitive>().First().Bounds.Top < pages[1].Content.Top + 1);
+    }
+
     // ---------------------------------------------------------------- Órdenes
 
     [Fact]

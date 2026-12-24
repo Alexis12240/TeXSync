@@ -39,6 +39,16 @@ internal sealed partial class LatexWriter
         \makeatother
         """;
 
+    private const string PageAlignCommand = """
+        % Dónde queda el texto de cada página: t arriba, c centrado, b abajo, s repartido entre los párrafos.
+        \makeatletter
+        \newcommand{\pagealign}[1]{\parskip=1\parskip\relax\let\@texttop\relax\def\@textbottom{\vskip\z@\@plus.0001fil}%
+          \if#1c\def\@texttop{\vskip\z@\@plus1fill}\let\@textbottom\@texttop\fi
+          \if#1b\def\@texttop{\vskip\z@\@plus1fill}\let\@textbottom\relax\fi
+          \if#1s\let\@textbottom\relax\advance\parskip\z@\@plus1pt\relax\fi}
+        \makeatother
+        """;
+
     private const string SectionPagesCommand = """
         % Páginas que tiene cada sección.
         \makeatletter
@@ -60,6 +70,9 @@ internal sealed partial class LatexWriter
     private double _columnSep;
     private bool _columnRule;
     private bool? _usesSectionPages;
+
+    /// <summary>La alineación vertical que está puesta en el texto escrito.</summary>
+    private PageAlignment _pageAlignment;
 
     /// <summary>Los márgenes o algún encabezado o pie dependen de si la página es par.</summary>
     private bool TwoSided => _document.EvenAndOddHeaders || _document.Binding.Mirrored;
@@ -550,8 +563,27 @@ internal sealed partial class LatexWriter
             Define("\\raggedbottom"); // twoside estira las páginas; Word no.
         }
 
-        return SectionMark("start") + NumberingChange(PageNumbering.Default, first.Page.Numbering, first.Page.Numbering.Start, continuous: false) + NotesChange(0, null, first.Page.Footnotes)
+        return AlignPage(0) + SectionMark("start") + NumberingChange(PageNumbering.Default, first.Page.Numbering, first.Page.Numbering.Start, continuous: false) + NotesChange(0, null, first.Page.Footnotes)
             + (first.FirstStyle is { } style ? "\\thispagestyle{" + style + "}\n" : string.Empty) + OpenColumns(0);
+    }
+
+    /// <summary>La alineación vertical de las páginas de una sección, si no es la que ya estaba.</summary>
+    private string AlignPage(int section)
+    {
+        var alignment = Sections[section].Page.VerticalAlignment;
+        if (alignment == _pageAlignment)
+        {
+            return string.Empty;
+        }
+
+        _pageAlignment = alignment;
+        Define(PageAlignCommand);
+        if (alignment is PageAlignment.Center or PageAlignment.Bottom && (_noteCounts ??= CountNotes())[section] > 0)
+        {
+            Warn("notas al pie en una página centrada o alineada abajo: en LaTeX van junto al texto");
+        }
+
+        return "\\pagealign{" + alignment switch { PageAlignment.Center => "c", PageAlignment.Bottom => "b", PageAlignment.Justify => "s", _ => "t" } + "}\n";
     }
 
     public string CloseDocument() => SectionMark("end") + CloseColumns(Sections.Length - 1);
@@ -570,6 +602,11 @@ internal sealed partial class LatexWriter
             if (Geometry(before, paper: true) != Geometry(next, paper: true))
             {
                 Warn("sección continua con otros márgenes: en LaTeX siguen los de la página en que empieza");
+            }
+
+            if (before.Page.VerticalAlignment != next.Page.VerticalAlignment)
+            {
+                Warn("sección continua con otra alineación vertical: en LaTeX sigue la de la página en que empieza");
             }
 
             tex.Append(NumberingChange(before.Page.Numbering, next.Page.Numbering, start, continuous: true)).Append(NotesChange(index + 1, before.Page.Footnotes, next.Page.Footnotes));
@@ -610,7 +647,7 @@ internal sealed partial class LatexWriter
         }
 
         Enter(index + 1, next.Page);
-        tex.Append(SectionMark("start")).Append(NumberingChange(before.Page.Numbering, next.Page.Numbering, start, continuous: false)).Append(NotesChange(index + 1, before.Page.Footnotes, next.Page.Footnotes));
+        tex.Append(AlignPage(index + 1)).Append(SectionMark("start")).Append(NumberingChange(before.Page.Numbering, next.Page.Numbering, start, continuous: false)).Append(NotesChange(index + 1, before.Page.Footnotes, next.Page.Footnotes));
         if (next.Style != before.Style || (moved && next.Style != EmptyStyle))
         {
             // Tras cambiar los márgenes se repite: así toma el ancho nuevo. Con un solo estilo, es «fancy».

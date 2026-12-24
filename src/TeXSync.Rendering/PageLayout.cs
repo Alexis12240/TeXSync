@@ -631,9 +631,41 @@ internal sealed partial class PageLayout
             }
         }
 
-        void Finish()
+        // Baja lo escrito según la alineación vertical de la página, salvo lo que flota en un sitio fijo de la hoja.
+        void AlignVertically(bool last)
+        {
+            var alignment = sections[sheet.SectionIndex].Page.VerticalAlignment;
+            var spare = NotesTop() - lowest;
+            if (alignment == PageAlignment.Top || spare <= 0.01 || (alignment == PageAlignment.Justify && (last || breakPending || columnPending)))
+            {
+                return;
+            }
+
+            var order = new Dictionary<int, int>();
+            for (var i = 0; i < items.Count; i++)
+            {
+                order.TryAdd(items[i].Path.IsEmpty ? -1 : items[i].Path[0], order.Count);
+            }
+
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (items[i].Floating is null or { VerticalFrame: AnchorFrame.Paragraph or AnchorFrame.Line })
+                {
+                    var by = alignment switch
+                    {
+                        PageAlignment.Center => spare / 2,
+                        PageAlignment.Bottom => spare,
+                        _ => spare * order[items[i].Path.IsEmpty ? -1 : items[i].Path[0]] / Math.Max(1, order.Count - 1),
+                    };
+                    items[i] = items[i].Offset(new Vector(0, by));
+                }
+            }
+        }
+
+        void Finish(bool last = false)
         {
             Separators();
+            AlignVertically(last);
             if (notes.Count > 0)
             {
                 notes = PlaceNotes(items, notes, sheet.Content, NotesTop());
@@ -886,7 +918,7 @@ internal sealed partial class PageLayout
                     continue;
                 }
 
-                Finish();
+                Finish(last: true);
                 spans[section - 1].Last = sheets.Count;
                 firstOfSection = true;
                 var number = next.Page.Numbering.Start ?? nextNumber;
@@ -931,7 +963,7 @@ internal sealed partial class PageLayout
             }
         }
 
-        Finish();
+        Finish(last: true);
         while (notes.Count > 0)
         {
             Start();

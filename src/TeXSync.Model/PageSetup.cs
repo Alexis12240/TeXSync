@@ -6,6 +6,17 @@ public enum PageOrientation
     Landscape,
 }
 
+/// <summary>Dónde queda el texto de una página que no la llena, entre sus márgenes (<c>w:vAlign</c>).</summary>
+public enum PageAlignment
+{
+    Top,
+    Center,
+
+    /// <summary>Las páginas llenas reparten entre los párrafos lo que les sobra.</summary>
+    Justify,
+    Bottom,
+}
+
 /// <summary>Márgenes de página. Arriba y abajo pueden ser negativos (el texto no empuja el encabezado).</summary>
 public readonly record struct PageMargins(Length Top, Length Right, Length Bottom, Length Left, Length Header, Length Footer, Length Gutter);
 
@@ -148,6 +159,9 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
     /// <summary>Columnas de texto de la sección; <c>null</c> si tiene una sola.</summary>
     public TextColumns? Columns { get; init; }
 
+    /// <summary>Alineación vertical del texto en las páginas de la sección, como la de una portada centrada.</summary>
+    public PageAlignment VerticalAlignment { get; init; }
+
     /// <summary>Formato y comienzo de los números de página de la sección.</summary>
     public PageNumbering Numbering { get; init; } = PageNumbering.Default;
 
@@ -247,6 +261,11 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
                 {
                     hash = hash.Add((ulong)width.Emu).Add((ulong)space.Emu);
                 }
+            }
+
+            if (VerticalAlignment != PageAlignment.Top)
+            {
+                hash = hash.Add("vAlign").Add((ulong)VerticalAlignment);
             }
 
             if (Numbering != PageNumbering.Default)

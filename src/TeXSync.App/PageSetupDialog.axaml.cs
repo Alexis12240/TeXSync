@@ -56,6 +56,9 @@ public sealed partial class PageSetupDialog : Window
         GutterSideBox.SelectionChanged += (_, _) => Refresh();
         PagesBox.SelectionChanged += (_, _) => Refresh();
 
+        VerticalBox.SelectedIndex = (int)page.VerticalAlignment;
+        VerticalBox.SelectionChanged += (_, _) => Refresh();
+
         PaperBox.ItemsSource = Papers.Select(p => $"{p.Name}  ({p.Width / 10:0.##} × {p.Height / 10:0.##} cm)").Append(CustomPaper).ToList();
         PaperBox.SelectionChanged += (_, _) => ChoosePaper();
 
@@ -180,7 +183,11 @@ public sealed partial class PageSetupDialog : Window
             return;
         }
 
-        for (var line = top + 2; line < top + textHeight - 2; line += 4)
+        // Con otra alineación vertical, unas pocas líneas: así se ve dónde quedan.
+        var alignment = (PageAlignment)Math.Max(VerticalBox.SelectedIndex, 0);
+        var few = alignment is PageAlignment.Center or PageAlignment.Bottom ? Math.Min(textHeight, 26) : textHeight;
+        var start = top + ((textHeight - few) / (alignment == PageAlignment.Center ? 2 : 1));
+        for (var line = start + 2; line < start + few - 2; line += 4)
         {
             Add(new Rectangle { Width = textWidth, Height = 1.5, Fill = Brushes.LightGray }, left, line);
         }
@@ -195,6 +202,7 @@ public sealed partial class PageSetupDialog : Window
         var changed = values.Select((v, i) => v != _start[i]).ToArray();
         var orientation = Landscape ? PageOrientation.Landscape : PageOrientation.Portrait;
         var turned = orientation != _initial.Orientation;
+        var alignment = (PageAlignment)VerticalBox.SelectedIndex;
         Length Pick(int index, Length current) => changed[index] ? FromCm(values[index]) : current;
         return page =>
         {
@@ -204,6 +212,7 @@ public sealed partial class PageSetupDialog : Window
                 Orientation = turned ? orientation : page.Orientation,
                 Width = Pick(5, page.Width),
                 Height = Pick(6, page.Height),
+                VerticalAlignment = alignment != _initial.VerticalAlignment ? alignment : page.VerticalAlignment,
                 Margins = m with
                 {
                     Top = Pick(0, m.Top),

@@ -165,7 +165,7 @@ internal sealed partial class LatexReader
             // Una orden.
             var name = LatexLexer.Command(_s, at, end, out next);
             next = Overlay(next, end);
-            if (!single && EndsParagraph(name))
+            if (!single && (EndsParagraph(name) || (page && EndsWithFill(name, at))))
             {
                 break;
             }
