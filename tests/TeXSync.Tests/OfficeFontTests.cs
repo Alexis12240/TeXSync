@@ -39,6 +39,27 @@ public sealed partial class OfficeFontTests
         Assert.StartsWith(family, new Typeface(OfficeFonts.Family(family, "Calibri")).GlyphTypeface.FamilyName, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Los archivos de Aptos Display también dan nombre a Aptos, y Aptos Narrow solo tiene variantes estrechas: cada una se ve con
+    /// sus letras, se pida antes la que se pida.
+    /// </summary>
+    [Fact]
+    public void Sister_families_keep_their_own_letters_in_any_order()
+    {
+        string[] sisters = ["Aptos Display", "Aptos Narrow", "Aptos"];
+        if (sisters.Except(OfficeFonts.Families).Any())
+        {
+            Assert.Skip("Office no ha descargado estas letras en este equipo.");
+        }
+
+        foreach (var weight in new[] { FontWeight.Normal, FontWeight.Bold })
+        {
+            Assert.Equal(sisters, sisters.Select(f => new Typeface(OfficeFonts.Family(f, "Calibri"), FontStyle.Normal, weight).GlyphTypeface.FamilyName));
+        }
+
+        Assert.DoesNotContain(FontManager.Current.SystemFonts, f => f.Name == "Aptos Narrow");
+    }
+
     /// <summary>Windows agrupa Arial Black con Arial; Word la pide como familia.</summary>
     [Theory]
     [InlineData("Arial Black", "ariblk.ttf")]

@@ -17,6 +17,14 @@ public static class OfficeFonts
 
     private static readonly ConcurrentDictionary<string, Lazy<string?>> Loaded = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Las familias del sistema. Se leen una vez y antes de pedir ninguna letra: Avalonia apunta entre ellas también las que buscó
+    /// y no encontró.
+    /// </summary>
+    private static readonly Lazy<HashSet<string>> SystemFamilies = new(() => FontManager.Current.SystemFonts.Select(f => f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase));
+
+    private static int _collections;
+
     /// <summary>Familias que hay en este equipo.</summary>
     public static IEnumerable<string> Families
     {
@@ -37,30 +45,23 @@ public static class OfficeFonts
     /// La primera de esas familias que haya. Toda letra se pide por aquí: Avalonia recuerda la que puso en lugar de una que
     /// no encontró, y cargarla después ya no la cambia.
     /// </summary>
-    public static FontFamily Family(params IEnumerable<string> names)
-    {
-        return new FontFamily(string.Join(", ", names.SelectMany(name => Load(name) is { } own ? new[] { name, own } : [name]).ToList()));
-    }
+    public static FontFamily Family(params IEnumerable<string> names) => new FontFamily(string.Join(", ", names.Select(name => Load(name) ?? name)));
 
-    /// <summary>Deja la familia disponible como si estuviera instalada, si Office la tiene y el sistema no.</summary>
-    /// <returns>
-    /// El nombre con el que queda si no es el suyo: Office descarga cada variante por separado, y de una familia puede tener solo
-    /// la mediana o la negrita, que dentro del archivo se llama de otro modo. Entonces se usa la más cercana a la normal.
-    /// </returns>
+    /// <summary>Carga la familia si Office la tiene y el sistema no.</summary>
+    /// <returns>Cómo pedírsela a Avalonia, o <c>null</c> si basta con su nombre.</returns>
     /// <remarks>Quien la pide mientras otro hilo la carga espera a que esté entera: con solo la negrita leída, el texto mediría otra cosa.</remarks>
     private static string? Load(string family) => Loaded.GetOrAdd(family, static name => new Lazy<string?>(() => Read(name))).Value;
 
     private static string? Read(string name)
     {
-        if (!OperatingSystem.IsWindows() || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Trim('.', ' ').Length == 0
-            || FontManager.Current.SystemFonts is not FontCollectionBase fonts
-            || fonts.Any(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        if (SystemFamilies.Value.Contains(name) || !OperatingSystem.IsWindows() || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Trim('.', ' ').Length == 0)
         {
             return null;
         }
 
         try
         {
+            var fonts = new Collection(new Uri($"fonts:texsync{Interlocked.Increment(ref _collections)}"));
             var read = new List<GlyphTypeface>();
             var folder = Path.Combine(Folder, name);
             foreach (var file in Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.ttf") : Installed(name))
@@ -72,13 +73,31 @@ public static class OfficeFonts
                 }
             }
 
-            return read.Exists(t => t.FamilyName.Equals(name, StringComparison.OrdinalIgnoreCase)) ? null
-                : read.MinBy(t => (t.Style != FontStyle.Normal, Math.Abs((int)t.Weight - (int)FontWeight.Normal)))?.FamilyName;
+            if (read.Count == 0)
+            {
+                return null;
+            }
+
+            // Office descarga cada variante por separado, y de una familia puede tener solo la mediana o la negrita, que dentro del
+            // archivo se llama de otro modo: entonces se usa la más cercana a la normal.
+            var own = read.Find(t => t.FamilyName.Equals(name, StringComparison.OrdinalIgnoreCase))
+                ?? read.MinBy(t => (t.Style != FontStyle.Normal, Math.Abs((int)t.Weight - (int)FontWeight.Normal)))!;
+            FontManager.Current.AddFontCollection(fonts);
+            return $"{fonts.Key}#{own.FamilyName}";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Una familia, aparte de las del sistema: allí, los archivos de Aptos Display también dan nombre a Aptos, y la que se
+    /// cargara después se quedaría con esas letras; y una variante que no está se cambia por otra familia y no por la más parecida.
+    /// </summary>
+    private sealed class Collection(Uri key) : FontCollectionBase
+    {
+        public override Uri Key => key;
     }
 
     /// <summary>
