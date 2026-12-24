@@ -12,7 +12,7 @@
     </Grid>
     <TextBlock Text="Formato de número" FontWeight="SemiBold" />
     <ComboBox x:Name="Picture" HorizontalAlignment="Stretch" />
-    <TextBlock x:Name="Code" FontFamily="Consolas, monospace" FontSize="12" Opacity="0.7" />
+    <TextBlock x:Name="Code" FontFamily="{StaticResource Code}" FontSize="12" Opacity="0.7" />
     <TextBlock x:Name="Result" FontSize="16" />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
       <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
