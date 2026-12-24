@@ -90,6 +90,10 @@ internal sealed record AppTheme(
             ("SlidesBrush", Color.Parse(dark ? "#FFAB7D" : "#B8420E")),
             ("PdfBrush", Color.Parse(dark ? "#FF9C94" : "#B3261E")),
 
+            // Los menús, sobre la misma superficie que la cinta.
+            ("MenuFlyoutPresenterBackground", Card), ("MenuFlyoutPresenterBorderBrush", Line),
+            ("MenuFlyoutItemBackgroundPointerOver", Pick), ("MenuFlyoutItemBackgroundPressed", Pick),
+
             // El marco del foco con el teclado, en todos los controles.
             ("SystemControlFocusVisualPrimaryBrush", Blue),
             ("SystemControlFocusVisualSecondaryBrush", Card),
