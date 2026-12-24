@@ -813,7 +813,7 @@ internal sealed partial class DocxWriter
         var (from, to) = (Drawings.Extent.Of(before), Drawings.Extent.Of(after));
         var original = _source.Slice(drawing).ToString();
         WriteDrawing(origin, fragment, drawing, from, to, xml =>
-            WithFallback(ExtendedChartDrawings.KeepReserve(original, Shapes.ReplaceText(before.Warp == after.Warp ? xml : Shapes.SetWarp(xml, after.Warp), fragment.Scope!, texts), d => Drawings.Patch(d, fragment.Scope!, from, to)), fragment.Scope!, after));
+            WithFallback(ExtendedChartDrawings.KeepReserve(original, Shapes.ReplaceText(before.Warp == after.Warp ? xml : Shapes.SetWarp(xml, after), fragment.Scope!, texts), d => Drawings.Patch(d, fragment.Scope!, from, to)), fragment.Scope!, after));
     }
 
     /// <summary>
@@ -1582,6 +1582,15 @@ internal sealed partial class DocxWriter
                 ? new XElement(w14 + "props3d", new XAttribute(XNamespace.Xmlns + "w14", w14), W14("extrusionH", "0"), W14("contourW", "0"), W14("prstMaterial", "warmMatte"),
                     new XElement(w14 + "bevelT", W14("w", "38100"), W14("h", "38100"), W14("prst", "circle")))
                 : null);
+        }
+
+        if (before.Paint != after.Paint && after.Paint is not null)
+        {
+            // Los efectos que siguen como se leyeron van con todo su detalle.
+            foreach (var (name, element) in TextPaints.ToWord(after))
+            {
+                SchemaOrder.Set<W.RunProperties>(properties, w14 + name, element);
+            }
         }
 
         if (before.Highlight != after.Highlight)

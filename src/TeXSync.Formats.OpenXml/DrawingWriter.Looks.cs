@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Xml.Linq;
 using TeXSync.Model;
 
 namespace TeXSync.Formats.OpenXml;
@@ -151,6 +152,27 @@ internal static partial class DrawingWriter
         }
 
         return blip.Insert(blip.IndexOf('>', StringComparison.Ordinal) + 1, xml.ToString());
+    }
+
+    /// <summary>Los elementos de un trozo de DrawingML escrito aquí.</summary>
+    public static List<XElement> Parse(string xml)
+    {
+        var root = XElement.Parse($"<x xmlns:a=\"{OfficeNames.Drawing}\">{xml}</x>");
+        var parts = root.Elements().ToList();
+        parts.ForEach(p => p.Remove());
+        return parts;
+    }
+
+    /// <summary>El curvado del texto de una forma con sus ajustes; vacío si va recto.</summary>
+    public static string Warp(Shape shape)
+    {
+        if (shape.Warp == TextWarp.None)
+        {
+            return string.Empty;
+        }
+
+        var guides = shape.WarpAdjusts.Select((value, i) => $"<a:gd name=\"adj{(shape.WarpAdjusts.Length > 1 ? (i + 1).ToString(CultureInfo.InvariantCulture) : string.Empty)}\" fmla=\"val {value}\"/>");
+        return $"<a:prstTxWarp prst=\"text{(shape.Warp == TextWarp.Wave ? "Wave1" : shape.Warp.ToString())}\"><a:avLst>{string.Concat(guides)}</a:avLst></a:prstTxWarp>";
     }
 
     /// <summary>La línea: su color o degradado, sus rayas, sus uniones y sus puntas.</summary>

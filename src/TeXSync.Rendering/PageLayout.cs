@@ -1755,7 +1755,9 @@ internal sealed class PageLayout
         return new ShapePrimitive(items.ToImmutable(), frame)
         {
             Geometry = shape.Geometry,
-            Warp = shape.Warp,
+            WarpCurves = shape.Warp == TextWarp.None ? [] : shape.WarpCurves.IsEmpty ? ShapeOutlines.Curves(shape.Warp) : shape.WarpCurves,
+            Flow = shape.Blocks.OfType<Paragraph>().FirstOrDefault() is not { } led ? 0
+                : (led.Alignment ?? StyleOf(led).Alignment) switch { ParagraphAlignment.Center => 0.5, ParagraphAlignment.Right => 1, _ => 0 },
             Paths = shape.Outline(),
             Angle = shape.Rotation,
             Corner = shape.Corner,
@@ -1770,18 +1772,6 @@ internal sealed class PageLayout
             Overflows = _placed,
         };
     }
-
-    /// <summary>Relleno degradado de las letras, de arriba abajo, de <paramref name="start"/> (o negro) a <paramref name="end"/>.</summary>
-    private static LinearGradientBrush Gradient(string? start, string end) => new()
-    {
-        StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-        EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-        GradientStops =
-        {
-            new Avalonia.Media.GradientStop(((ISolidColorBrush?)Units.Brush(start))?.Color ?? Colors.Black, 0),
-            new Avalonia.Media.GradientStop(((ISolidColorBrush?)Units.Brush(end))?.Color ?? Colors.Black, 1),
-        },
-    };
 
     /// <summary>La forma que dibuja una imagen que no es un simple rectángulo; <c>null</c> en las demás.</summary>
     private ShapePrimitive? Framed(Image image, Rect box, int inline) =>
@@ -2605,7 +2595,7 @@ internal sealed class PageLayout
                 "ins" => (Inserted, TextDecorations.Underline),
                 "del" => (Deleted, TextDecorations.Strikethrough),
                 "preserved" => (Brushes.Gray, null),
-                _ => (format.Gradient is { } end ? Gradient(format.Color, end) : Units.Brush(format.Color) ?? _foreground, Decorations(format)),
+                _ => (Units.Brush(format.Color) ?? _foreground, Decorations(format)),
             };
             var family = format.Font is { } font ? Family(font, substitutes) : _family;
             var size = format.Size is { } points ? Units.FromPoints(Scaled(points, Scale)) : _size;
@@ -2619,13 +2609,17 @@ internal sealed class PageLayout
             };
             var words = format.Underline && format.UnderlineKind == UnderlineKind.Words && kind is null;
             var spaced = words ? Decorations(format, underline: false) : decorations;
-            var outline = kind is null && Units.Brush(format.Outline) is { } stroke ? new Pen(stroke, Math.Max(size / 40, 0.75)) : null;
-            var effects = kind is null ? format.Effects : TextEffects.None;
+            var look = kind is null ? TextPaint.Of(format, brush is ISolidColorBrush { Color: var ink } ? $"{ink.R:X2}{ink.G:X2}{ink.B:X2}" : null) : null;
+            if (look is not null)
+            {
+                look = look with { Width = Model.Length.FromPoints(size * 0.375 * Math.Max(text.Length, 1)), Height = Model.Length.FromPoints(size * 0.75) };
+                brush = ShapeBrushes.Fill(look, _ => null) ?? Brushes.Transparent;
+            }
+
             var features = Units.FeaturesOf(text, kerns: size >= Units.FromPoints(KernFrom) - 0.01);
-            var glow = kind is null ? Units.Brush(format.Glow) : null;
-            ScaledRunProperties Properties(double factor, bool space) => outline is null && effects == TextEffects.None && glow is null
+            ScaledRunProperties Properties(double factor, bool space) => look is null or { Effects: null, Line: null }
                 ? new ScaledRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, size * factor, features)
-                : new EffectRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, outline, effects, glow, size * factor, features);
+                : new EffectRunProperties(Typeface(family, bold, italic), size * scale * factor, space ? spaced : decorations, brush, Units.Brush(format.Highlight), baseline, look, size * factor, features);
             var smallCaps = format.SmallCaps && !format.AllCaps;
             if (smallCaps || words)
             {

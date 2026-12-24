@@ -20,7 +20,8 @@ internal sealed class SlideLook
         }
 
         Colors = colors.ToImmutable();
-        Text = new TextLook(new DrawingReader(Colors, (_, _) => null, (_, shape) => shape).Color, theme.Styles.Major, theme.Styles.Minor);
+        var reader = new DrawingReader(Colors, (_, _) => null, (_, shape) => shape, styles: theme.Styles);
+        Text = new TextLook(reader.Color, theme.Styles.Major, theme.Styles.Minor, (letters, color) => TextPaints.Read(letters, reader, color));
     }
 
     public ThemePart Theme { get; }

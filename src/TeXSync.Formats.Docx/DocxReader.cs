@@ -1808,6 +1808,7 @@ internal sealed class DocxReader
         }
 
         string? highlight = null, shading = null;
+        List<XElement>? effects = null;
 
         while (_reader.Read() && !(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
         {
@@ -1815,18 +1816,12 @@ internal sealed class DocxReader
                 && _reader.LocalName is "textOutline" or "textFill" or "shadow" or "reflection" or "glow" or "props3d")
             {
                 // Los efectos de texto de Word 2010 (WordArt): contorno, relleno degradado, sombra, reflejo, iluminado y bisel.
-                var name = _reader.LocalName;
-                var (colors, gradient, inside) = TextEffectColors();
-                format = name switch
+                using var effect = _reader.ReadSubtree();
+                if (TextPaints.FromWord(XElement.Load(effect)) is { } read)
                 {
-                    "textOutline" => format with { Outline = colors.FirstOrDefault() },
-                    "textFill" when gradient && colors.Count >= 2 => format with { Gradient = colors[^1] },
-                    "shadow" => format with { Effects = format.Effects | TextEffects.Shadow },
-                    "reflection" => format with { Effects = format.Effects | TextEffects.Reflection },
-                    "glow" => format with { Glow = colors.FirstOrDefault() ?? "FFC000" },
-                    "props3d" when inside.Contains("bevelT") => format with { Effects = format.Effects | TextEffects.Bevel },
-                    _ => format,
-                };
+                    (effects ??= []).Add(read);
+                }
+
                 continue;
             }
 
@@ -1921,52 +1916,16 @@ internal sealed class DocxReader
         _reader.Read();
         _formatChange = change;
 
+        if (effects is not null && TextPaints.Read(TextPaints.Gather(effects), new DrawingReader(_package.Theme, (_, _) => null, (_, shape) => shape, styles: _package.Styles), format.Color) is { } paint)
+        {
+            format = paint.On(format);
+        }
+
         // El resaltado se ve por encima del sombreado; sin él, el sombreado del texto hace de resaltado.
         return format with { Highlight = highlight ?? shading };
     }
 
     private static bool IsOn(string? value) => value is null or "1" or "true" or "on";
-
-    /// <summary>
-    /// Los colores de un efecto de texto de Word 2010 (<c>w14:textOutline</c>, <c>w14:textFill</c>), por orden, y si es
-    /// un degradado, y los nombres de los elementos de dentro. Deja el lector en el cierre del elemento. Sin relleno
-    /// (<c>w14:noFill</c>) no hay colores.
-    /// </summary>
-    private (List<string> Colors, bool Gradient, HashSet<string> Names) TextEffectColors()
-    {
-        var colors = new List<string>();
-        var gradient = false;
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        if (_reader.IsEmptyElement)
-        {
-            return (colors, gradient, names);
-        }
-
-        var depth = _reader.Depth;
-        while (_reader.Read() && !(_reader.NodeType == XmlNodeType.EndElement && _reader.Depth == depth))
-        {
-            if (_reader.NodeType != XmlNodeType.Element || _reader.NamespaceURI != CommentThreads.W14)
-            {
-                continue;
-            }
-
-            names.Add(_reader.LocalName);
-            gradient |= _reader.LocalName == "gradFill";
-            var value = _reader.GetAttribute("val", CommentThreads.W14);
-            var rgb = _reader.LocalName switch
-            {
-                "srgbClr" => value,
-                "schemeClr" => _package.Theme.GetValueOrDefault(value switch { "tx1" => "dk1", "bg1" => "lt1", "tx2" => "dk2", "bg2" => "lt2", _ => value ?? string.Empty }),
-                _ => null,
-            };
-            if (rgb is { Length: 6 })
-            {
-                colors.Add(rgb.ToUpperInvariant());
-            }
-        }
-
-        return (colors, gradient, names);
-    }
 
     private const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 

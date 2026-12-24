@@ -293,6 +293,9 @@ public readonly record struct RunFormat(
     /// <summary>Estilo de carácter de Word (<c>w:rStyle</c>); <c>null</c> si no tiene.</summary>
     public string? Style { get; init; }
 
+    /// <summary>Detalle del relleno, el contorno y los efectos de un WordArt; <c>null</c> si son los sencillos.</summary>
+    public TextPaint? Paint { get; init; }
+
     /// <summary>Texto oculto (<c>w:vanish</c>): está en el documento, pero no se ve ni ocupa sitio.</summary>
     public bool Hidden { get; init; }
 
@@ -351,6 +354,11 @@ public readonly record struct RunFormat(
         if (Glow is { } glow)
         {
             hash = hash.Add("gl").Add(glow);
+        }
+
+        if (Paint is { } paint)
+        {
+            hash = hash.Add("tp").Add(paint.Key);
         }
 
         if (Style is { } style)

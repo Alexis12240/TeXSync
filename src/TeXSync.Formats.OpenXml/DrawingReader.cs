@@ -62,7 +62,10 @@ internal sealed partial class DrawingReader(
                 "b" => ShapeTextAnchor.Bottom,
                 _ => ShapeTextAnchor.Top,
             },
-            Warp = Warp((string?)body?.Element(A + "prstTxWarp")?.Attribute("prst")),
+            Warp = Warp(body?.Element(A + "prstTxWarp")),
+            WarpCurves = ShapeGeometries.Custom(PresetShapes.Custom(body?.Element(A + "prstTxWarp")), width, height),
+            WarpAdjusts = [.. (body?.Element(A + "prstTxWarp")?.Element(A + "avLst")?.Elements(A + "gd") ?? [])
+                .Select(g => Measures.Integer(((string?)g.Attribute("fmla"))?.Replace("val ", string.Empty, StringComparison.Ordinal))).OfType<long>()],
             PaddingLeft = Emu(body, "lIns") ?? Length.FromInches(0.1),
             PaddingTop = Emu(body, "tIns") ?? Length.FromInches(0.05),
             PaddingRight = Emu(body, "rIns") ?? Length.FromInches(0.1),
@@ -146,13 +149,11 @@ internal sealed partial class DrawingReader(
     /// <summary>Giro de un <c>a:xfrm</c>, en grados.</summary>
     private static double Turn(XElement? transform) => Degrees((Measures.Integer((string?)transform?.Attribute("rot")) ?? 0) / 60_000.0);
 
-    private static TextWarp Warp(string? preset) => preset switch
+    /// <summary>El curvado de un <c>a:prstTxWarp</c>. Se llaman igual que en el modelo, con <c>text</c> delante.</summary>
+    private static TextWarp Warp(XElement? warp) => (string?)warp?.Attribute("prst") switch
     {
-        "textArchUp" or "textArchUpPour" or "textCircle" or "textCirclePour" => TextWarp.ArchUp,
-        "textArchDown" or "textArchDownPour" => TextWarp.ArchDown,
-        "textWave1" or "textWave2" or "textWave4" or "textDoubleWave1" => TextWarp.Wave,
-        "textSlantUp" => TextWarp.SlantUp,
-        "textSlantDown" => TextWarp.SlantDown,
+        "textWave1" => TextWarp.Wave,
+        { } name when name.StartsWith("text", StringComparison.Ordinal) && Enum.TryParse<TextWarp>(name.AsSpan(4), out var known) => known,
         _ => TextWarp.None,
     };
 

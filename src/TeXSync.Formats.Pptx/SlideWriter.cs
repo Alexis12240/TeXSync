@@ -410,21 +410,11 @@ internal sealed partial class SlideWriter
         Set("wrap", before.NoWrap, shape.NoWrap, shape.NoWrap ? "none" : "square");
         if (before.Warp != shape.Warp)
         {
-            SchemaOrder.Set<D.BodyProperties>(copy, A + "prstTxWarp", shape.Warp == TextWarp.None ? null : new XElement(A + "prstTxWarp", new XAttribute("prst", WarpPreset(shape.Warp)), new XElement(A + "avLst")));
+            SchemaOrder.Set<D.BodyProperties>(copy, A + "prstTxWarp", DrawingWriter.Parse(DrawingWriter.Warp(shape)).FirstOrDefault());
         }
 
         return XNode.DeepEquals(copy, original) ? null : Fragments.Write(copy, original.Parent!);
     }
-
-    private static string WarpPreset(TextWarp warp) => warp switch
-    {
-        TextWarp.ArchUp => "textArchUp",
-        TextWarp.ArchDown => "textArchDown",
-        TextWarp.Wave => "textWave1",
-        TextWarp.SlantUp => "textSlantUp",
-        TextWarp.SlantDown => "textSlantDown",
-        _ => "textNoShape",
-    };
 
     /// <summary>La imagen y su recorte.</summary>
     private void Picture(XElement drawn, Shape before, Shape shape, TextEdits edits)
@@ -691,7 +681,7 @@ internal sealed partial class SlideWriter
     {
         settings ??= string.Create(CultureInfo.InvariantCulture,
             $"<a:bodyPr wrap=\"{(shape.NoWrap ? "none" : "square")}\" lIns=\"{shape.PaddingLeft.Emu}\" tIns=\"{shape.PaddingTop.Emu}\" rIns=\"{shape.PaddingRight.Emu}\" bIns=\"{shape.PaddingBottom.Emu}\" anchor=\"{DrawingWriter.Anchor(shape.TextAnchor)}\"")
-            + $">{(shape.Warp == TextWarp.None ? string.Empty : $"<a:prstTxWarp prst=\"{WarpPreset(shape.Warp)}\"><a:avLst/></a:prstTxWarp>")}{Fit(shape)}</a:bodyPr>";
+            + $">{DrawingWriter.Warp(shape)}{Fit(shape)}</a:bodyPr>";
         var blocks = shape.TextColor is { } own ? shape.RestyleText(f => f.Color is null ? f with { Color = own } : f).Blocks : shape.Blocks;
         return $"<p:txBody>{settings}<a:lstStyle/>{string.Concat(Paragraphs(blocks).Select(p => ParagraphXml(p, levels, Fragments.NewScope)))}</p:txBody>";
     }

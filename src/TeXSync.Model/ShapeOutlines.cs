@@ -172,4 +172,27 @@ public static class ShapeOutlines
         steps.Add(new PathStep(PathCommand.Close));
         return [new ShapePath([.. steps])];
     }
+
+    /// <summary>Las curvas de los curvados que se eligen en el menú, con sus ajustes de siempre; ninguna en los demás.</summary>
+    public static ImmutableArray<ShapePath> Curves(TextWarp warp)
+    {
+        const double Round = 0.27614; // Lo que se aleja el punto de control de un cuarto de elipse, en fracciones de la caja.
+        static ShapePath Line(double left, double right) => new([new(PathCommand.Move, 0, left), new(PathCommand.Line, 1, right)]);
+        static ShapePath Wave(double y) => new([new(PathCommand.Move, 0, y), new(PathCommand.Curve, 1, y, 1 / 3.0, y - (5 / 12.0), 2 / 3.0, y + (5 / 12.0))]);
+        static ShapePath Arch(double top) => new(
+        [
+            new(PathCommand.Move, 0, 0.5),
+            new(PathCommand.Curve, 0.5, top, 0, 0.5 + ((top - 0.5) * 2 * Round), 0.5 - Round, top),
+            new(PathCommand.Curve, 1, 0.5, 0.5 + Round, top, 1, 0.5 + ((top - 0.5) * 2 * Round)),
+        ]);
+        return warp switch
+        {
+            TextWarp.ArchUp => [Arch(0)],
+            TextWarp.ArchDown => [Arch(1)],
+            TextWarp.Wave => [Wave(0.125), Wave(0.875)],
+            TextWarp.SlantUp => [Line(0.55556, 0), Line(1, 0.44444)],
+            TextWarp.SlantDown => [Line(0, 0.55556), Line(0.44444, 1)],
+            _ => [],
+        };
+    }
 }

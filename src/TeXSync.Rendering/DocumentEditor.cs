@@ -725,7 +725,7 @@ internal sealed partial class DocumentEditor
     }
 
     /// <summary>Curvado del texto de la forma seleccionada (Transformar de WordArt).</summary>
-    public void SetTextWarp(TextWarp warp) => ChangeSelectedShape(shape => shape with { Warp = warp });
+    public void SetTextWarp(TextWarp warp) => ChangeSelectedShape(shape => shape with { Warp = warp, WarpCurves = [], WarpAdjusts = [] });
 
     /// <summary>Curvado del texto de la forma seleccionada, o <c>null</c> si no hay una.</summary>
     public TextWarp? CurrentWarp => CurrentDrawing is PreservedInline { Shape: { } shape } ? shape.Warp : null;

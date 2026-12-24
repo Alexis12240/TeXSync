@@ -84,72 +84,23 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
 
     public override void Draw(DrawingContext context)
     {
-        // Los efectos de los WordArt, con la geometría de las mismas letras: debajo, el iluminado, la sombra y el reflejo.
-        var effects = Effects();
-        foreach (var (properties, letters, at) in effects)
+        // Los efectos de los WordArt, con la geometría de las mismas letras: debajo de la línea, salvo el bisel, que va encima.
+        var special = Effects();
+        foreach (var (run, properties, letters, at) in special.Where(e => e.Properties.Look.Effects is { Bevel: null }))
         {
-            var size = properties.FontRenderingEmSize;
-            var color = (properties.ForegroundBrush as ISolidColorBrush)?.Color ?? (properties.ForegroundBrush is IGradientBrush { GradientStops.Count: > 0 } gradient ? gradient.GradientStops[0].Color : (Color?)null) ?? Colors.Black;
-            if (properties.Glow is ISolidColorBrush { Color: var glow })
-            {
-                using (context.PushTransform(at))
-                {
-                    foreach (var (width, alpha) in new[] { (0.22, 0.25), (0.12, 0.4) })
-                    {
-                        context.DrawGeometry(null, new Pen(new SolidColorBrush(glow, alpha), size * width, lineJoin: PenLineJoin.Round), letters);
-                    }
-                }
-            }
-
-            if (properties.Effects.HasFlag(TextEffects.Shadow))
-            {
-                using (context.PushTransform(at * Matrix.CreateTranslation(size * 0.04, size * 0.04)))
-                {
-                    context.DrawGeometry(new SolidColorBrush(Colors.Black, 0.4), null, letters);
-                }
-            }
-
-            if (properties.Effects.HasFlag(TextEffects.Reflection))
-            {
-                // Volteado bajo las letras, pegado a ellas, y desvanecido en la mitad de su alto.
-                var bottom = letters.Bounds.Bottom + at.M32;
-                var fade = new LinearGradientBrush
-                {
-                    StartPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-                    EndPoint = new RelativePoint(0, 0.5, RelativeUnit.Relative),
-                    GradientStops = { new Avalonia.Media.GradientStop(Color.FromArgb(140, color.R, color.G, color.B), 0), new Avalonia.Media.GradientStop(Color.FromArgb(0, color.R, color.G, color.B), 1) },
-                };
-                using (context.PushTransform(at * new Matrix(1, 0, 0, -1, 0, 2 * bottom)))
-                {
-                    context.DrawGeometry(fade, null, letters);
-                }
-            }
+            Layered(context, run, properties, letters, at, below: true);
         }
 
         Line.Draw(context, Origin);
-
-        // Encima, el contorno y el bisel: un brillo dentro del borde de arriba a la izquierda y una sombra en el de abajo.
-        foreach (var (properties, letters, at) in effects)
+        foreach (var (run, properties, letters, at) in special)
         {
-            var size = properties.FontRenderingEmSize;
-            using (context.PushTransform(at))
+            if (properties.Look.Effects is { Bevel: not null })
             {
-                if (properties.Effects.HasFlag(TextEffects.Bevel))
-                {
-                    using (context.PushGeometryClip(letters))
-                    {
-                        var (shift, width) = (size * 0.025, size * 0.045);
-                        foreach (var (dx, light) in new[] { (shift, true), (-shift, false) })
-                        {
-                            using (context.PushTransform(Matrix.CreateTranslation(dx, dx)))
-                            {
-                                context.DrawGeometry(null, new Pen(new SolidColorBrush(light ? Colors.White : Colors.Black, light ? 0.55 : 0.35), width, lineJoin: PenLineJoin.Round), letters);
-                            }
-                        }
-                    }
-                }
-
-                if (properties.Outline is { } pen)
+                Layered(context, run, properties, letters, at, below: false);
+            }
+            else if (ShapeBrushes.Pen(properties.Look) is { } pen)
+            {
+                using (context.PushTransform(at))
                 {
                     context.DrawGeometry(null, pen, letters);
                 }
@@ -157,25 +108,74 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
         }
     }
 
+    /// <param name="below">Solo lo que va debajo de las letras: ellas las dibuja la línea.</param>
+    private static void Layered(DrawingContext context, ShapedTextRun run, EffectRunProperties properties, Geometry letters, Matrix at, bool below)
+    {
+        var pen = ShapeBrushes.Pen(properties.Look);
+        void Letters(DrawingContext target)
+        {
+            if (below && target == context)
+            {
+                return;
+            }
+
+            using (target.PushTransform(at))
+            {
+                target.DrawGeometry(properties.ForegroundBrush, pen, letters);
+            }
+        }
+
+        properties.Layers(run).Draw(context, letters.Bounds.TransformToAABB(at), 0, pen?.Thickness ?? 0, Letters, _ => { }, _ => { });
+    }
+
     /// <summary>
     /// Las letras de los tramos con efectos y dónde van: la geometría de los glifos va desde su origen de arriba, así que
     /// se bajan hasta la línea base de la línea.
     /// </summary>
-    private List<(EffectRunProperties Properties, Geometry Letters, Matrix At)> Effects()
+    private List<(ShapedTextRun Run, EffectRunProperties Properties, Geometry Letters, Matrix At)> Effects()
     {
-        var effects = new List<(EffectRunProperties, Geometry, Matrix)>();
+        var effects = new List<(ShapedTextRun, EffectRunProperties, Geometry, Matrix)>();
         var x = Origin.X + Line.Start;
         foreach (var run in Line.TextRuns)
         {
-            if (run is ShapedTextRun { Properties: EffectRunProperties properties } shaped && shaped.GlyphRun.BuildGeometry() is { } letters)
+            if (run is ShapedTextRun { Properties: EffectRunProperties properties } shaped && shaped.GlyphRun.BuildGeometry() is { Bounds.Width: > 0 } letters)
             {
-                effects.Add((properties, letters, Matrix.CreateTranslation(x, Origin.Y + Line.Baseline - shaped.GlyphRun.BaselineOrigin.Y)));
+                effects.Add((shaped, properties, letters, Matrix.CreateTranslation(x, Origin.Y + Line.Baseline - shaped.GlyphRun.BaselineOrigin.Y)));
             }
 
             x += run is DrawableTextRun drawable ? drawable.Size.Width : 0;
         }
 
         return effects;
+    }
+
+    /// <summary>Las letras de la línea, una a una, para curvarlas.</summary>
+    public List<WarpedText.Letters> Letters()
+    {
+        var letters = new List<WarpedText.Letters>();
+        var x = Origin.X + Line.Start;
+        foreach (var run in Line.TextRuns)
+        {
+            if (run is ShapedTextRun { GlyphRun: var glyphs, Properties: var properties })
+            {
+                var pen = properties is EffectRunProperties { Look: var look } ? ShapeBrushes.Pen(look) : null;
+                var at = x;
+                foreach (var glyph in glyphs.GlyphInfos)
+                {
+                    var one = new GlyphRun(glyphs.GlyphTypeface, glyphs.FontRenderingEmSize, glyphs.Characters, [glyph], biDiLevel: glyphs.BiDiLevel);
+                    if (one.BuildGeometry() is { Bounds.Width: > 0 } outline)
+                    {
+                        letters.Add(new WarpedText.Letters(outline, Matrix.CreateTranslation(at, Origin.Y + Line.Baseline - one.BaselineOrigin.Y), properties.ForegroundBrush, pen));
+                    }
+
+                    at += glyph.GlyphAdvance;
+                }
+            }
+
+            x += run is DrawableTextRun drawable ? drawable.Size.Width : 0;
+        }
+
+        return letters;
     }
 
     /// <summary>Desplazamiento del párrafo más cercano a una coordenada horizontal de la página.</summary>
@@ -280,8 +280,11 @@ internal sealed partial record ShapePrimitive(ImmutableArray<Primitive> Items, R
 {
     public ShapeGeometry Geometry { get; init; }
 
-    /// <summary>Curvado del texto de dentro, como los WordArt.</summary>
-    public TextWarp Warp { get; init; }
+    /// <summary>Curvas que siguen las letras del texto, o entre las que se estiran; vacío si va recto.</summary>
+    public ImmutableArray<ShapePath> WarpCurves { get; init; } = [];
+
+    /// <summary>Dónde empieza el texto en una curva más larga: 0 al principio, 0,5 centrado, 1 al final.</summary>
+    public double Flow { get; init; }
 
     /// <summary>Contorno libre, en fracciones de la caja; vacío si es el de <see cref="Geometry"/>.</summary>
     public ImmutableArray<ShapePath> Paths { get; init; } = [];
@@ -374,10 +377,10 @@ internal sealed partial record ShapePrimitive(ImmutableArray<Primitive> Items, R
     /// <summary>El texto y las formas de dentro, recortados a la caja si el documento es de Word.</summary>
     private void DrawItems(DrawingContext context)
     {
-        if (Warp == TextWarp.None)
+        if (WarpCurves.IsEmpty)
         {
             // El texto no sale de la caja, salvo el iluminado, la sombra y el reflejo de las letras, como en Word.
-            var effects = Items.OfType<TextPrimitive>().Any(l => l.Line.TextRuns.Any(r => r is ShapedTextRun { Properties: EffectRunProperties { Effects: not TextEffects.None } or EffectRunProperties { Glow: not null } }));
+            var effects = Items.OfType<TextPrimitive>().Any(l => l.Line.TextRuns.Any(r => r is ShapedTextRun { Properties: EffectRunProperties { Look.Effects: not null } }));
             using (context.PushClip(Overflows ? Box.Inflate(100_000) : effects ? Box.Inflate(new Thickness(Box.Height / 4, Box.Height / 4, Box.Height / 4, Box.Height)) : Box))
             {
                 foreach (var item in Items.Where(i => i is not ImagePrimitive))
@@ -453,129 +456,33 @@ internal sealed partial record ShapePrimitive(ImmutableArray<Primitive> Items, R
     }
 
     /// <summary>
-    /// El texto curvado, como lo dibuja Word. En los arcos las letras siguen media elipse de la caja con su tamaño (o
-    /// encogidas si no caben); en los demás el texto entero se estira entre las curvas de arriba y de abajo del
-    /// efecto. Cada letra se dibuja aparte con su transformación, recortando la línea a su ancho, para conservar su
-    /// letra, color y efectos.
+    /// El texto curvado, con los efectos de sus letras. Debajo va el mismo texto sin curvar, tan transparente que no se ve,
+    /// para que en el PDF se pueda buscar y copiar.
     /// </summary>
-    private void DrawWarped(DrawingContext context, IReadOnlyList<TextPrimitive> lines)
+    private void DrawWarped(DrawingContext context, List<TextPrimitive> lines)
     {
-        var glyphs = new List<(TextPrimitive Line, Rect Box)>();
-        foreach (var line in lines)
-        {
-            var first = line.Line.FirstTextSourceIndex;
-            for (var i = first; i < first + line.Line.Length - line.Line.NewLineLength; i++)
-            {
-                var bounds = line.Line.GetTextBounds(i, 1);
-                if (bounds.Count > 0 && bounds[0].Rectangle is { Width: > 0 } box)
-                {
-                    glyphs.Add((line, new Rect(line.Origin.X + box.X, line.Origin.Y, box.Width, line.Line.Height)));
-                }
-            }
-        }
-
-        if (glyphs.Count == 0)
+        void Warped(DrawingContext target) => WarpedText.Draw(target, Box, WarpCurves, [.. lines.Select(l => (l.Origin.Y + l.Line.Baseline, l.Letters()))], Flow);
+        var text = lines.Select(l => l.Bounds).Where(b => b.Width > 0).ToList();
+        if (text.Count == 0)
         {
             return;
         }
 
-        var left = glyphs.Min(g => g.Box.Left);
-        var right = glyphs.Max(g => g.Box.Right);
-        var top = lines.Min(l => l.Origin.Y);
-        var text = new Rect(left, top, Math.Max(right - left, 1), Math.Max(lines.Max(l => l.Origin.Y + l.Line.Height) - top, 1));
-        var arc = Warp is TextWarp.ArchUp or TextWarp.ArchDown ? Arc() : null;
-        var scale = arc is null ? 1 : Math.Min(1, arc[^1].Length / text.Width);
-        var firstBaseline = lines[0].Origin.Y + lines[0].Line.Baseline;
-        foreach (var (line, box) in glyphs)
+        var ink = text.Aggregate((a, b) => a.Union(b));
+        using (context.PushOpacity(1 / 255.0))
+        using (context.PushTransform(Matrix.CreateTranslation(-ink.X, -ink.Y) * Matrix.CreateScale(Box.Width / ink.Width, Box.Height / Math.Max(ink.Height, 1)) * Matrix.CreateTranslation(Box.X, Box.Y)))
         {
-            var center = box.Center.X;
-            var baseline = line.Origin.Y + line.Line.Baseline;
-            Matrix transform;
-            if (arc is not null)
-            {
-                var (point, angle) = Along(arc, (arc[^1].Length / 2) + ((center - text.Center.X) * scale));
-                transform = Matrix.CreateTranslation(-center, -baseline) * Matrix.CreateScale(scale, scale)
-                    * Matrix.CreateTranslation(0, (baseline - firstBaseline) * scale) * Matrix.CreateRotation(angle) * Matrix.CreateTranslation(point.X, point.Y);
-            }
-            else
-            {
-                // Afín en cada letra: ancho del texto al de la caja, alto entre las dos curvas y la pendiente de ambas.
-                var u = (center - text.Left) / text.Width;
-                var (upper, lower, upperSlope, lowerSlope) = Edges(u);
-                var v = (box.Center.Y - text.Top) / text.Height;
-                var stretch = Box.Width / text.Width;
-                var tall = (lower - upper) / text.Height;
-                var shear = (upperSlope + (v * (lowerSlope - upperSlope))) / text.Width;
-                transform = new Matrix(stretch, shear, 0, tall, Box.Left - (text.Left * stretch), upper - (shear * center) - (text.Top * tall));
-            }
-
-            using (context.PushTransform(transform))
-            using (context.PushClip(new Rect(box.Left - 0.25, box.Top - box.Height, box.Width + 0.5, box.Height * 3)))
-            {
-                line.Draw(context);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Media elipse inscrita en la caja, de izquierda a derecha (por arriba en el arco hacia arriba, por abajo en el
-    /// otro), muestreada con la distancia recorrida hasta cada punto.
-    /// </summary>
-    private (Point Point, double Length)[] Arc()
-    {
-        const int Steps = 256;
-        var points = new (Point Point, double Length)[Steps + 1];
-        var (cx, cy, rx, ry) = (Box.Center.X, Box.Center.Y, Box.Width / 2, Box.Height / 2);
-        var up = Warp == TextWarp.ArchUp;
-        for (var i = 0; i <= Steps; i++)
-        {
-            var theta = Math.PI + ((up ? 1 : -1) * Math.PI * i / Steps);
-            var point = new Point(cx + (rx * Math.Cos(theta)), cy + (ry * Math.Sin(theta)));
-            points[i] = (point, i == 0 ? 0 : points[i - 1].Length + Point.Distance(points[i - 1].Point, point));
+            lines.ForEach(l => l.Line.Draw(context, l.Origin));
         }
 
-        return points;
-    }
-
-    /// <summary>Punto del arco a <paramref name="distance"/> de su comienzo y el ángulo de su tangente (fuera de él, se prolonga).</summary>
-    private static (Point Point, double Angle) Along((Point Point, double Length)[] arc, double distance)
-    {
-        var i = 1;
-        while (i < arc.Length - 1 && arc[i].Length < distance)
+        var run = lines.SelectMany(l => l.Line.TextRuns).OfType<ShapedTextRun>().FirstOrDefault(r => r.Properties is EffectRunProperties { Look.Effects: not null });
+        if (run?.Properties is EffectRunProperties properties)
         {
-            i++;
+            properties.Layers(run).Draw(context, Box, Angle, 0, Warped, _ => { }, _ => { });
+            return;
         }
 
-        var (from, to) = (arc[i - 1], arc[i]);
-        var step = Math.Max(to.Length - from.Length, 1e-9);
-        var direction = (to.Point - from.Point) / step;
-        return (from.Point + (direction * (distance - from.Length)), Math.Atan2(direction.Y, direction.X));
-    }
-
-    /// <summary>
-    /// Las curvas de arriba y de abajo del efecto a una fracción <paramref name="u"/> del ancho, y sus pendientes (en
-    /// unidades de alto por fracción del ancho), como las formas de texto de Word (<c>textWave1</c>, <c>textSlantUp</c>,
-    /// <c>textSlantDown</c>, con sus ajustes por defecto).
-    /// </summary>
-    private (double Upper, double Lower, double UpperSlope, double LowerSlope) Edges(double u)
-    {
-        var (y, h) = (Box.Top, Box.Height);
-        switch (Warp)
-        {
-            case TextWarp.Wave:
-                var amplitude = 0.125 * h;
-                var wave = amplitude * (1 - Math.Sin(2 * Math.PI * u));
-                var slope = -amplitude * 2 * Math.PI * Math.Cos(2 * Math.PI * u);
-                return (y + wave, y + wave + h - (2 * amplitude), slope, slope);
-            case TextWarp.SlantUp:
-                var rise = 0.55556 * h;
-                return (y + (rise * (1 - u)), y + h - (rise * u), -rise, -rise);
-            case TextWarp.SlantDown:
-                var fall = 0.55556 * h;
-                return (y + (fall * u), y + h - (fall * (1 - u)), fall, fall);
-            default:
-                return (y, y + h, 0, 0);
-        }
+        Warped(context);
     }
 
     /// <summary>Punto de la caja a partir de fracciones de su ancho y alto, con los volteos aplicados.</summary>
@@ -869,17 +776,18 @@ internal class ScaledRunProperties(
 }
 
 /// <summary>
-/// Propiedades de un tramo de texto con efectos en las letras (WordArt): el contorno y el bisel se dibujan sobre ellas;
-/// el iluminado, la sombra y el reflejo, debajo.
+/// Propiedades de un tramo de texto con contorno o efectos en las letras (WordArt), que son los de una forma.
 /// </summary>
 internal sealed class EffectRunProperties(
     Typeface typeface, double size, TextDecorationCollection? decorations, IBrush? foreground, IBrush? background, BaselineAlignment baseline,
-    IPen? outline, TextEffects effects, IBrush? glow, double fullSize, FontFeatureCollection features)
+    Shape look, double fullSize, FontFeatureCollection features)
     : ScaledRunProperties(typeface, size, decorations, foreground, background, baseline, fullSize, features)
 {
-    public IPen? Outline { get; } = outline;
+    private readonly Dictionary<ShapedTextRun, EffectLayers> _layers = [];
 
-    public TextEffects Effects { get; } = effects;
+    public Shape Look { get; } = look;
 
-    public IBrush? Glow { get; } = glow;
+    /// <summary>Los efectos de un tramo, que se calculan una vez.</summary>
+    public EffectLayers Layers(ShapedTextRun run) =>
+        _layers.TryGetValue(run, out var layers) ? layers : _layers[run] = new EffectLayers(Look.Effects ?? new ShapeEffects());
 }

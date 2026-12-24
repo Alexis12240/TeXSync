@@ -172,28 +172,11 @@ internal static partial class Shapes
         return shape is null ? null : shape with { Floating = floating };
     }
 
-    /// <summary>El curvado del texto como <c>a:prstTxWarp</c> con el prefijo dado (vacío sin curvado).</summary>
-    private static string WarpElement(TextWarp warp, string prefix) => warp switch
-    {
-        TextWarp.None => string.Empty,
-        _ => $"<{prefix}prstTxWarp prst=\"{WarpName(warp)}\"><{prefix}avLst/></{prefix}prstTxWarp>",
-    };
-
-    private static string WarpName(TextWarp warp) => warp switch
-    {
-        TextWarp.ArchUp => "textArchUp",
-        TextWarp.ArchDown => "textArchDown",
-        TextWarp.Wave => "textWave1",
-        TextWarp.SlantUp => "textSlantUp",
-        TextWarp.SlantDown => "textSlantDown",
-        _ => "textNoShape",
-    };
-
     /// <summary>
     /// Cambia el curvado del texto de la primera forma de un dibujo: quita su <c>a:prstTxWarp</c> y, si hay curvado,
     /// pone el nuevo al principio de su <c>wps:bodyPr</c>. El resto del dibujo queda igual.
     /// </summary>
-    public static string SetWarp(string xml, TextWarp warp)
+    public static string SetWarp(string xml, Shape shape)
     {
         var body = BodyProperties().Match(xml);
         if (!body.Success)
@@ -201,8 +184,7 @@ internal static partial class Shapes
             return xml;
         }
 
-        var element = warp == TextWarp.None ? string.Empty
-            : $"<a:prstTxWarp xmlns:a=\"{A.NamespaceName}\" prst=\"{WarpName(warp)}\"><a:avLst/></a:prstTxWarp>";
+        var element = DrawingWriter.Warp(shape).Replace("<a:prstTxWarp ", $"<a:prstTxWarp xmlns:a=\"{A.NamespaceName}\" ", StringComparison.Ordinal);
         if (body.Groups["empty"].Success)
         {
             var open = body.Value[..^2].TrimEnd();
@@ -394,7 +376,7 @@ internal static partial class Shapes
             xml.Append(CultureInfo.InvariantCulture, $"<wps:txbx><w:txbxContent xmlns:w=\"{W.NamespaceName}\"></w:txbxContent></wps:txbx>");
         }
 
-        xml.Append(CultureInfo.InvariantCulture, $"<wps:bodyPr rot=\"0\" vert=\"horz\" wrap=\"square\" lIns=\"{Emu(shape.PaddingLeft)}\" tIns=\"{Emu(shape.PaddingTop)}\" rIns=\"{Emu(shape.PaddingRight)}\" bIns=\"{Emu(shape.PaddingBottom)}\" anchor=\"{DrawingWriter.Anchor(shape.TextAnchor)}\" anchorCtr=\"0\">{WarpElement(shape.Warp, "a:")}<a:noAutofit/></wps:bodyPr></wps:wsp>");
+        xml.Append(CultureInfo.InvariantCulture, $"<wps:bodyPr rot=\"0\" vert=\"horz\" wrap=\"square\" lIns=\"{Emu(shape.PaddingLeft)}\" tIns=\"{Emu(shape.PaddingTop)}\" rIns=\"{Emu(shape.PaddingRight)}\" bIns=\"{Emu(shape.PaddingBottom)}\" anchor=\"{DrawingWriter.Anchor(shape.TextAnchor)}\" anchorCtr=\"0\">{DrawingWriter.Warp(shape)}<a:noAutofit/></wps:bodyPr></wps:wsp>");
         var result = xml.ToString();
         return boxed && !line && text is not null ? ReplaceText(result, Namespaces.None, new Dictionary<int, string> { [0] = text }) : result;
     }

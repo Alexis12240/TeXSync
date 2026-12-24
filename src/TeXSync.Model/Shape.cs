@@ -49,6 +49,41 @@ public enum TextWarp
     Wave,
     SlantUp,
     SlantDown,
+    Plain,
+    Stop,
+    Triangle,
+    TriangleInverted,
+    Chevron,
+    ChevronInverted,
+    RingInside,
+    RingOutside,
+    Circle,
+    Button,
+    ArchUpPour,
+    ArchDownPour,
+    CirclePour,
+    ButtonPour,
+    CurveUp,
+    CurveDown,
+    CanUp,
+    CanDown,
+    Wave2,
+    DoubleWave1,
+    Wave4,
+    Inflate,
+    Deflate,
+    InflateBottom,
+    DeflateBottom,
+    InflateTop,
+    DeflateTop,
+    DeflateInflate,
+    DeflateInflateDeflate,
+    FadeRight,
+    FadeLeft,
+    FadeUp,
+    FadeDown,
+    CascadeUp,
+    CascadeDown,
 }
 
 /// <summary>Papel de un objeto de una diapositiva: qué marcador de posición ocupa.</summary>
@@ -87,6 +122,15 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
 
     /// <summary>Curvado del texto de dentro (<c>a:prstTxWarp</c>); <see cref="TextWarp.None"/> lo deja recto.</summary>
     public TextWarp Warp { get; init; }
+
+    /// <summary>
+    /// Curvas del <see cref="Warp"/>, en fracciones de la caja: una (o tres) que siguen las letras, o parejas entre las que se
+    /// estiran. Vacío si son las de siempre (<see cref="ShapeOutlines.Curves"/>).
+    /// </summary>
+    public ImmutableArray<ShapePath> WarpCurves { get; init; } = [];
+
+    /// <summary>Ajustes del curvado con las unidades de Office; vacío si son los de siempre.</summary>
+    public ImmutableArray<long> WarpAdjusts { get; init; } = [];
 
     /// <summary>La forma con el formato de todo su texto (y el de las formas de su grupo) cambiado por <paramref name="change"/>.</summary>
     public Shape RestyleText(Func<RunFormat, RunFormat> change)
