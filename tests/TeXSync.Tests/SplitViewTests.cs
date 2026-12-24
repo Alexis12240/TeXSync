@@ -1,8 +1,12 @@
 using System.Diagnostics;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using TeXSync.App;
 using TeXSync.Formats.Docx;
+using TeXSync.Formats.Pptx;
 using TeXSync.Model;
 using TeXSync.Rendering;
 
@@ -45,12 +49,12 @@ public sealed class SplitViewTests
         Assert.Contains("Párrafo 121", window.CodePane.Text[window.CodePane.TopOffset..][..200], StringComparison.Ordinal);
         Assert.Equal(120, window.Pages.TopBlock);
 
-        Choose(window, "Página");
+        Choose(window, "Otra parte de este archivo");
         Until(() => window.SideHost.Child is DocumentView { TopBlock: 120 });
         Assert.Equal(120, window.Pages.TopBlock);
 
         // Las diapositivas llegan después de convertirlas, y son más anchas que la hoja.
-        Choose(window, "Como presentación");
+        Choose(window, "Diapositivas");
         Until(() => window.SideHost.Child is DocumentView { Document: not null });
         var side = (DocumentView)window.SideHost.Child!;
         void Fits() => Assert.True(Units.Dip(side.Document!.PageOf(0).Width) * side.Zoom <= window.SideHost.Bounds.Width);
@@ -81,6 +85,93 @@ public sealed class SplitViewTests
         Dispatcher.UIThread.RunJobs();
         Assert.True(view.Zoom > 0.5);
         Assert.Equal(0, view.TopBlock);
+        window.Close();
+    });
+
+    /// <summary>Con el puntero de verdad: un clic cambia de vista, arrastrar divide la pantalla poco a poco y un borde cierra un lado.</summary>
+    [Fact]
+    public void The_switch_and_the_divider_split_the_screen_as_they_move() => Headless.Run(() =>
+    {
+        var window = new MainWindow { Width = Wide, Height = 800 };
+        window.Show();
+        window.Show(PptxFile.New("es-ES"), null, "Clase.pptx");
+        window.Views.Mode = ViewMode.Edit;
+        Draw();
+
+        Point Choice(double at) => window.Views.TranslatePoint(new Point(window.Views.Bounds.Width * (at + 0.5) / 3, 17), window)!.Value;
+        void Draw()
+        {
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        void Click(double at)
+        {
+            window.MouseDown(Choice(at), MouseButton.Left);
+            window.MouseUp(Choice(at), MouseButton.Left);
+            Draw();
+        }
+
+        Click(1);
+        Assert.Equal(ViewMode.Split, window.Views.Mode);
+        Click(2);
+        Assert.Equal(ViewMode.Preview, window.Views.Mode);
+        Click(0);
+        Assert.Equal(ViewMode.Edit, window.Views.Mode);
+
+        window.MouseDown(Choice(0), MouseButton.Left);
+        window.MouseMove(Choice(0.5));
+        Draw();
+        Assert.Equal(ViewMode.Split, window.Views.Mode);
+        Assert.InRange(window.MainHost.Bounds.Width / window.Desk.Bounds.Width, 0.7, 0.78);
+        window.MouseMove(Choice(1.2));
+        window.MouseUp(Choice(1.2), MouseButton.Left);
+        Draw();
+        Assert.Equal(ViewMode.Split, window.Views.Mode);
+        Assert.InRange(window.MainHost.Bounds.Width / window.Desk.Bounds.Width, 0.45, 0.5);
+
+        var divider = window.DeskSplitter.TranslatePoint(new Point(6, 200), window)!.Value;
+        window.MouseDown(divider, MouseButton.Left);
+        window.MouseMove(divider.WithX(800));
+        window.MouseMove(divider.WithX(Wide - 2));
+        window.MouseUp(divider.WithX(Wide - 2), MouseButton.Left);
+        Draw();
+        Assert.Equal(ViewMode.Edit, window.Views.Mode);
+        window.Close();
+    });
+
+    [Fact]
+    public void A_presentation_shows_one_slide_at_a_time_until_it_is_far() => Headless.Run(() =>
+    {
+        var view = new DocumentView { OneSlide = true, Document = PptxFile.New("es-ES") };
+        for (var i = 0; i < 4; i++)
+        {
+            view.AddSlide();
+        }
+
+        var window = new Window { Width = 1000, Height = 700, Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        view.GoToSlide(0);
+        view.ZoomToPage();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(0, view.TopBlock);
+        window.MouseWheel(new Point(500, 350), new Vector(0, -1));
+        window.MouseWheel(new Point(500, 350), new Vector(0, -0.5));
+        window.MouseWheel(new Point(500, 350), new Vector(0, -0.5));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, view.TopBlock);
+        Assert.Equal(3, view.ShownPage);
+        window.Height = 600;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, view.TopBlock);
+        Assert.Equal(0.5, view.Progress, 3);
+
+        view.Zoom = 0.1;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(0, view.TopBlock); // Caben todas.
         window.Close();
     });
 

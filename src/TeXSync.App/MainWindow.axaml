@@ -2401,7 +2401,7 @@
     <Panel>
     <Grid x:Name="Desk" Background="{DynamicResource CanvasBrush}">
       <Border x:Name="MainHost">
-        <r:DocumentView x:Name="Pages" Background="{DynamicResource CanvasBrush}" />
+        <r:DocumentView x:Name="Pages" OneSlide="True" Background="{DynamicResource CanvasBrush}" />
       </Border>
       <DockPanel x:Name="SidePane" IsVisible="False">
         <Grid x:Name="SideHeader" DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" Margin="4,8,12,4" TextElement.Foreground="{DynamicResource InkBrush}">

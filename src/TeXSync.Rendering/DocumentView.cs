@@ -47,11 +47,11 @@ public sealed partial class DocumentView : UserControl
         _pages = new ItemsControl
         {
             ItemsSource = _slots,
-            ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel { Margin = new Thickness(0, 24) }),
+            ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel { Margin = new Thickness(0, _slideHeight > 0 ? 0 : Gap) }),
             // Al reciclar contenedores durante el desplazamiento, Avalonia construye la plantilla con null.
             ItemTemplate = new FuncDataTemplate<PageSlot?>((slot, _) => slot is null ? null : new Avalonia.Controls.Border
             {
-                Margin = new Thickness(0, 0, 0, 24),
+                Margin = GapOf(slot),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 BoxShadow = PaperShadow,
                 Child = new LayoutTransformControl { LayoutTransform = _scale, Child = new PageView(this, slot) },
@@ -68,6 +68,7 @@ public sealed partial class DocumentView : UserControl
             OnScrolled(e);
             Scrolled?.Invoke(this, EventArgs.Empty);
         };
+        BuildOneSlide();
         LayoutUpdated += (_, _) => _ruler.InvalidateVisual();
         Focusable = true;
         Cursor = new Cursor(StandardCursorType.Ibeam);
@@ -146,6 +147,7 @@ public sealed partial class DocumentView : UserControl
 
         _scroll.UpdateLayout();
         _scroll.Offset = new Vector(((offset.X + anchor.X) * ratio) - anchor.X, ((offset.Y + anchor.Y) * ratio) - anchor.Y);
+        SpaceSlides();
         _ruler.InvalidateVisual();
         ZoomChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -154,6 +156,7 @@ public sealed partial class DocumentView : UserControl
     {
         if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.Delta.Y == 0)
         {
+            e.Handled = WheelSlide(e);
             return;
         }
 
@@ -1630,6 +1633,8 @@ public sealed partial class DocumentView : UserControl
         {
             _slots.RemoveAt(_slots.Count - 1);
         }
+
+        SpaceSlides();
     }
 
     private void RestartBlink()

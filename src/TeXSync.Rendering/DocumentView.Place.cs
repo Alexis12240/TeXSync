@@ -17,6 +17,11 @@ public sealed partial class DocumentView
     {
         get
         {
+            if (_slideHeight > 0)
+            {
+                return SlideInView;
+            }
+
             foreach (var index in _pages.GetRealizedContainers().Select(_pages.IndexFromContainer).Order())
             {
                 if (index >= _slots.Count || _pages.ContainerFromIndex(index)?.TranslatePoint(default, _scroll) is not { } top)
@@ -38,6 +43,12 @@ public sealed partial class DocumentView
     /// <summary>Desplaza la vista hasta que <paramref name="block"/> quede arriba. No mueve el cursor.</summary>
     public void ShowBlock(int block)
     {
+        if (_slideHeight > 0)
+        {
+            ShowSlide(block);
+            return;
+        }
+
         for (var page = 0; page < _slots.Count; page++)
         {
             if (_slots[page].Page.Items.Where(i => i.Path.Length > 0 && i.Path[0] >= block).MinBy(i => (i.Path[0], i.Bounds.Top)) is not { } item)

@@ -454,11 +454,27 @@ internal sealed partial class CodeEditor : UserControl
         }
     }
 
+    /// <summary>Cuánto se ha avanzado, de 0 a 1.</summary>
+    public double Progress
+    {
+        get => Scroller is { } scroll && scroll.Extent.Height - scroll.Viewport.Height is > 1 and var room ? Math.Clamp(scroll.Offset.Y / room, 0, 1) : 0;
+        set
+        {
+            if (Scroller is { } scroll)
+            {
+                scroll.Offset = new Vector(0, Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height) * value);
+            }
+        }
+    }
+
+    // ScrollToVerticalOffset de AvaloniaEdit no hace nada.
+    private ScrollViewer? Scroller => _editor.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+
     /// <summary>Desplaza el código hasta que la línea de esa posición quede arriba.</summary>
     public void ShowAtTop(int offset)
     {
         var line = _editor.Document.GetLineByOffset(Math.Clamp(offset, 0, _editor.Document.TextLength));
-        if (_editor.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault() is { } scroll) // ScrollToVerticalOffset de AvaloniaEdit no hace nada.
+        if (Scroller is { } scroll)
         {
             scroll.Offset = new Vector(0, _editor.TextArea.TextView.GetVisualTopByDocumentLine(line.LineNumber));
         }

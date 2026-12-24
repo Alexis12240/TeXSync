@@ -25,8 +25,15 @@ public sealed partial class MainWindow
     private enum SideKind
     {
         Code,
+
+        /// <summary>Lo que sale al exportar: las mismas páginas, juntas con las que se escriben.</summary>
         Page,
-        Slides,
+
+        /// <summary>Otra parte del mismo documento: se desplaza por su cuenta.</summary>
+        Apart,
+
+        /// <summary>El documento como el otro tipo: un artículo en diapositivas y una presentación en páginas.</summary>
+        Converted,
         Other,
     }
 
@@ -47,7 +54,7 @@ public sealed partial class MainWindow
     private SideKind _chosenSide = SideKind.Code;
 
     /// <summary>El otro archivo que se consulta, y su nombre.</summary>
-    private (Document Document, string Name)? _reference;
+    private (Document Document, string Name, string? Path)? _reference;
 
     /// <summary>Dónde empieza cada bloque en el código que se ve; vacío si no se sabe.</summary>
     private ImmutableArray<int> _starts = [];
@@ -62,6 +69,9 @@ public sealed partial class MainWindow
     private bool _inCode;
 
     private bool _stacked;
+
+    /// <summary>La parte de la pantalla, de 0 a 1, de donde se escribe.</summary>
+    private double _share = 0.5;
     private bool _swapped;
 
     /// <summary>El zoom de las páginas antes de dividir la pantalla, para volver a él.</summary>
@@ -112,7 +122,26 @@ public sealed partial class MainWindow
     private void BuildViews()
     {
         _side.Background = null;
-        Views.ModeChanged += (_, _) => ArrangeViews();
+        Views.ModeChanged += (_, _) =>
+        {
+            var opening = _placing;
+            ArrangeViews();
+            if (!opening && !Views.IsDragging && Views.Mode != ViewMode.Edit)
+            {
+                _ = Motion.EnterAsync(SidePane, _stacked ? 0 : _swapped ? -80 : 80, _stacked ? 60 : 0, 320);
+            }
+        };
+        Views.Sliding += share =>
+        {
+            _share = Math.Clamp(share ?? 0.5, 0.14, 0.86);
+            Divide(Views.Mode);
+        };
+        DeskSplitter.DragCompleted += (_, _) => EndSplitterDrag();
+        DeskSplitter.DoubleTapped += (_, _) =>
+        {
+            _share = 0.5;
+            Divide(Views.Mode);
+        };
         for (var i = 0; i < 3; i++)
         {
             var mode = (ViewMode)i;
@@ -136,9 +165,9 @@ public sealed partial class MainWindow
         CloseSideButton.Click += (_, _) => Views.Mode = ViewMode.Edit;
         SideBox.SelectionChanged += (_, _) =>
         {
-            if (!_syncing && SideBox.SelectedItem is ComboBoxItem { Tag: SideKind kind })
+            if (!_syncing && SideBox.SelectedItem is ComboBoxItem { Tag: { } choice })
             {
-                ChooseSide(kind);
+                ChooseSide(choice as SideKind? ?? SideKind.Other, choice as string);
             }
         };
 
@@ -274,20 +303,32 @@ public sealed partial class MainWindow
         List<(SideKind Kind, string Name)> choices =
         [
             .. IsLatex ? [] : new[] { (SideKind.Code, "Código LaTeX") },
-            (SideKind.Page, deck ? "Diapositivas" : "Página"),
-            .. deck ? [] : new[] { (SideKind.Slides, "Como presentación") },
-            (SideKind.Other, _reference is { } other ? other.Name : "Otro archivo..."),
+            (SideKind.Page, IsLatex ? "Página" : "PDF para entregar"),
+            .. IsLatex ? [] : new[] { (SideKind.Apart, "Otra parte de este archivo") },
+            (SideKind.Converted, deck ? "Página" : "Diapositivas"),
         ];
         var was = _syncing;
         _syncing = true;
-        SideBox.ItemsSource = choices.Select(c => new ComboBoxItem { Content = c.Name, Tag = c.Kind }).ToList();
-        SideBox.SelectedIndex = Math.Max(0, choices.FindIndex(c => c.Kind == _sideKind));
+        var items = choices.Select(c => new ComboBoxItem { Content = c.Name, Tag = c.Kind }).ToList();
+        items.Add(new ComboBoxItem { Content = "Consultar otro archivo", IsEnabled = false, FontSize = 12 });
+        if (_reference is { } other)
+        {
+            items.Add(new ComboBoxItem { Content = other.Name, Tag = SideKind.Other });
+        }
+
+        var recent = RecentPaths().Where(p => !string.Equals(p, _path, StringComparison.OrdinalIgnoreCase) && !string.Equals(p, _reference?.Path, StringComparison.OrdinalIgnoreCase) && File.Exists(p));
+        items.AddRange(recent.Take(5).Select(p => new ComboBoxItem { Content = Path.GetFileName(p), Tag = p }));
+        items.Add(new ComboBoxItem { Content = "Elegir un archivo...", Tag = string.Empty });
+        SideBox.ItemsSource = items;
+        SideBox.SelectedItem = items.Find(i => i.Tag is SideKind kind && kind == _sideKind) ?? items[0];
+        LinkSidesButton.IsVisible = _sideKind is not (SideKind.Apart or SideKind.Other);
         _syncing = was;
     }
 
-    private async void ChooseSide(SideKind kind)
+    /// <param name="path">El archivo que se consulta, si no es el que ya estaba; vacío para elegirlo.</param>
+    private async void ChooseSide(SideKind kind, string? path = null)
     {
-        if (kind == SideKind.Other && !await PickReferenceAsync())
+        if (path is not null && !(path.Length > 0 ? await OpenReferenceAsync(path) : await PickReferenceAsync()))
         {
             FillSideBox();
             return;
@@ -316,12 +357,34 @@ public sealed partial class MainWindow
         try
         {
             await using var stream = await file.OpenReadAsync();
-            _reference = (file.TryGetLocalPath() is { } path ? DocumentFile.Load(path) : DocumentFile.Load(stream, file.Name), file.Name);
+            if (file.TryGetLocalPath() is { } path)
+            {
+                return await OpenReferenceAsync(path);
+            }
+
+            _reference = (DocumentFile.Load(stream, file.Name), file.Name, null);
             return true;
         }
         catch (Exception exception) when (FileErrors.IsOpening(exception))
         {
             Status.Text = $"No se pudo abrir {file.Name}: {FileErrors.ExplainOpening(exception)}";
+            return false;
+        }
+    }
+
+    private async Task<bool> OpenReferenceAsync(string path)
+    {
+        var name = Path.GetFileName(path);
+        Status.Text = $"Abriendo {name}...";
+        try
+        {
+            _reference = (await Task.Run(() => DocumentFile.Load(path)), name, path);
+            ShowStatus();
+            return true;
+        }
+        catch (Exception exception) when (FileErrors.IsOpening(exception))
+        {
+            Status.Text = $"No se pudo abrir {name}: {FileErrors.ExplainOpening(exception)}";
             return false;
         }
     }
@@ -391,7 +454,8 @@ public sealed partial class MainWindow
     /// <summary>Reparte el sitio: a los lados o uno sobre otro, y en qué orden.</summary>
     private void Divide(ViewMode mode)
     {
-        var parts = mode == ViewMode.Split ? "*,Auto,*" : "*";
+        var first = _swapped ? 1 - _share : _share;
+        var parts = mode == ViewMode.Split ? FormattableString.Invariant($"{first:0.####}*,Auto,{1 - first:0.####}*") : "*";
         Desk.ColumnDefinitions = _stacked && mode == ViewMode.Split ? [] : new ColumnDefinitions(parts);
         Desk.RowDefinitions = _stacked && mode == ViewMode.Split ? new RowDefinitions(parts) : [];
         DeskSplitter.ResizeDirection = _stacked ? GridResizeDirection.Rows : GridResizeDirection.Columns;
@@ -409,6 +473,23 @@ public sealed partial class MainWindow
         Put(MainHost, split && _swapped ? 2 : 0);
         Put(DeskSplitter, split ? 1 : 0);
         Put(SidePane, split && !_swapped ? 2 : 0);
+    }
+
+    /// <summary>La división se queda donde se suelta; llevada hasta un borde, cierra ese lado.</summary>
+    private void EndSplitterDrag()
+    {
+        var (whole, main) = _stacked ? (Desk.Bounds.Height, MainHost.Bounds.Height) : (Desk.Bounds.Width, MainHost.Bounds.Width);
+        var share = main / Math.Max(1, whole - DeskSplitter.Bounds.Width);
+        var mode = share > 0.93 ? ViewMode.Edit : share < 0.07 ? ViewMode.Preview : ViewMode.Split;
+        _share = mode != ViewMode.Split || Math.Abs(share - 0.5) < 0.015 ? 0.5 : share;
+        if (mode == ViewMode.Split)
+        {
+            Divide(mode);
+        }
+        else
+        {
+            Views.Mode = mode;
+        }
     }
 
     /// <summary>Al dividir, la hoja se hace más pequeña en vez de quedar cortada; al volver, recupera su zoom.</summary>
@@ -463,7 +544,7 @@ public sealed partial class MainWindow
     /// <summary>El bloque por el que va lo que se lee; <c>null</c> si no se sabe.</summary>
     private int? TopBlock() => IsLatex && OnScreen(_code) ? BlockAt(_code.TopOffset)
         : OnScreen(Pages) ? Pages.TopBlock
-        : OnScreen(_side) && _sideKind is SideKind.Page or SideKind.Code ? _side.TopBlock
+        : OnScreen(_side) && _sideKind is SideKind.Page or SideKind.Apart or SideKind.Code ? _side.TopBlock
         : _place;
 
     /// <summary>Con las vistas ya en su sitio, ajusta su zoom y las lleva todas al bloque que se estaba leyendo.</summary>
@@ -476,13 +557,18 @@ public sealed partial class MainWindow
         }
 
         ShowCodePlace();
+        if (_sideKind == SideKind.Converted && _side.Document is not null)
+        {
+            FollowProgress(IsLatex ? _code : Pages);
+        }
+
         _placing = false;
     }
 
     /// <summary>Lleva unas páginas al sitio que se lee. Las diapositivas de un artículo y otro archivo tienen otros bloques.</summary>
     private void ShowPlace(DocumentView view)
     {
-        if (_place is { } place && OnScreen(view) && view.TopBlock != place && (view == Pages || _sideKind is SideKind.Page or SideKind.Code))
+        if (_place is { } place && OnScreen(view) && view.TopBlock != place && (view == Pages || _sideKind is SideKind.Page or SideKind.Apart or SideKind.Code))
         {
             Follow(() => view.ShowBlock(place));
         }
@@ -506,7 +592,14 @@ public sealed partial class MainWindow
         {
             _side.UpdateLayout();
             FitWidth();
-            ShowPlace(_side);
+            if (_sideKind == SideKind.Converted)
+            {
+                FollowProgress(IsLatex ? _code : Pages);
+            }
+            else
+            {
+                ShowPlace(_side);
+            }
         }
     }
 
@@ -551,12 +644,12 @@ public sealed partial class MainWindow
         var kind = Views.Mode == ViewMode.Preview && _sideKind == SideKind.Code ? SideKind.Page : _sideKind;
         switch (kind)
         {
-            case SideKind.Page:
+            case SideKind.Page or SideKind.Apart:
                 ShowSide(document);
                 break;
-            case SideKind.Slides:
+            case SideKind.Converted:
                 var slides = await Task.Run(() => DocumentFile.Converted(document));
-                if (ReferenceEquals(document, Pages.Document) && _sideKind == SideKind.Slides)
+                if (ReferenceEquals(document, Pages.Document) && _sideKind == SideKind.Converted)
                 {
                     ShowSide(slides);
                 }
@@ -706,8 +799,15 @@ public sealed partial class MainWindow
     /// <summary>Al desplazar un lado, el otro va al mismo sitio del documento.</summary>
     private void FollowScroll(Control moved)
     {
-        if (Views.Mode != ViewMode.Split || LinkSidesButton.IsChecked != true || _placing || Environment.TickCount64 < _following || _codePending || _sideKind is SideKind.Other or SideKind.Slides)
+        if (Views.Mode != ViewMode.Split || LinkSidesButton.IsChecked != true || _placing || Environment.TickCount64 < _following || _codePending || _sideKind is SideKind.Other or SideKind.Apart)
         {
+            return;
+        }
+
+        if (_sideKind == SideKind.Converted)
+        {
+            // Los bloques son otros: van a la misma altura del documento.
+            FollowProgress(moved);
             return;
         }
 
@@ -725,6 +825,23 @@ public sealed partial class MainWindow
         if (moved != _code && OnScreen(_code) && OffsetOf(top) is { } offset)
         {
             Follow(() => _code.ShowAtTop(offset));
+        }
+    }
+
+    private void FollowProgress(Control moved)
+    {
+        var progress = moved == _code ? _code.Progress : ((DocumentView)moved).Progress;
+        if (moved != _side && OnScreen(_side))
+        {
+            Follow(() => _side.Progress = progress);
+        }
+        else if (moved == _side && OnScreen(Pages))
+        {
+            Follow(() => Pages.Progress = progress);
+        }
+        else if (moved == _side && OnScreen(_code))
+        {
+            Follow(() => _code.Progress = progress);
         }
     }
 
