@@ -1062,6 +1062,7 @@ internal sealed partial class DocxWriter
             var tblPr = ApplyTable(new XElement(Ns + "tblPr"), empty, table);
             Set<W.TableProperties>(tblPr, "tblW", new XElement(Ns + "tblW", new XAttribute(Ns + "w", "0"), new XAttribute(Ns + "type", "auto")));
             Set<W.TableProperties>(tblPr, "tblLook", new XElement(Ns + "tblLook", new XAttribute(Ns + "val", "04A0")));
+            ApplyPlace(tblPr, table);
             _out.Write(Serialize(tblPr));
             _out.Write(Serialize(ApplyGrid(new XElement(Ns + "tblGrid"), table)));
         }
