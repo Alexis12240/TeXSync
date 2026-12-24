@@ -1,8 +1,11 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Chrome;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using TeXSync.App;
 using TeXSync.Formats.Docx;
 using TeXSync.Formats.Pptx;
@@ -38,6 +41,41 @@ public sealed class WindowShellTests
         Assert.Equal("Todavía no tiene archivo", window.FileFolderText.Text);
         Assert.Equal("Sin guardar", window.FileStateText.Text);
         window.Close();
+    });
+
+    /// <summary>
+    /// Windows se queda con los clics de la franja de arriba, para arrastrar la ventana, salvo en lo que dice que es un control.
+    /// En Linux no pasa: los botones de vista, sin decirlo, solo fallaban en Windows.
+    /// </summary>
+    [Fact]
+    public void Every_control_at_the_top_takes_its_own_clicks() => Headless.Run(() =>
+    {
+        var window = Open(PptxFile.New("es-ES"), "Clase.pptx");
+        Check(window.Main, 8);
+        window.OpenFilePanel();
+        Check(window.FilePanel, 0);
+        window.ShowHome();
+        Check(window.Home, 2);
+        window.OpenSettings();
+        Check(window.SettingsPane, 0);
+        window.Close();
+
+        void Check(Control screen, int least)
+        {
+            Dispatcher.UIThread.RunJobs();
+            var seen = 0;
+            foreach (var control in screen.GetVisualDescendants().OfType<Control>().Where(c => c is Button or TextBox && c.IsEffectivelyVisible && c.IsEffectivelyEnabled))
+            {
+                if (control.TranslatePoint(control.Bounds.WithX(0).WithY(0).Center, window) is { Y: < 46 } at && window.InputHitTest(at) is Visual hit && (hit == control || control.IsVisualAncestorOf(hit)))
+                {
+                    var role = hit.GetSelfAndVisualAncestors().Select(WindowDecorationProperties.GetElementRole).First(r => r != WindowDecorationsElementRole.None);
+                    Assert.True(role == WindowDecorationsElementRole.User, $"{control.GetType().Name} {control.Name}: {role}");
+                    seen++;
+                }
+            }
+
+            Assert.True(seen >= least, $"{screen.Name}: {seen}");
+        }
     });
 
     /// <summary>Cambiar el nombre mueve el archivo; con el autoguardado, cerrar no pregunta y deja lo escrito en él.</summary>

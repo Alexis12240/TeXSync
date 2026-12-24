@@ -51,6 +51,8 @@
     </Style>
     <!-- El selector de vistas: sobre la pastilla blanca, la opción elegida se lee en azul oscuro. -->
     <Style Selector="app|ViewSwitch">
+      <!-- Sin esto, en Windows un clic en él arrastra la ventana. -->
+      <Setter Property="WindowDecorationProperties.ElementRole" Value="User" />
       <Setter Property="ToolTip.ShowDelay" Value="600" />
       <Setter Property="Width" Value="324" />
     </Style>
@@ -856,7 +858,8 @@
     </Style>
   </Window.Styles>
 
-  <Panel Margin="{Binding $parent[Window].OffScreenMargin}">
+  <!-- Los 46 de arriba son de Windows salvo donde se diga: lo demás es de la app. -->
+  <Panel Margin="{Binding $parent[Window].OffScreenMargin}" WindowDecorationProperties.ElementRole="User">
   <DockPanel x:Name="Main">
     <!-- Barra del título. Lo que no es un botón arrastra la ventana, y con doble clic la maximiza. -->
     <Grid x:Name="TitleBar" DockPanel.Dock="Top" Height="46" ColumnDefinitions="*,Auto,*" Background="{DynamicResource TitleBarBrush}"
