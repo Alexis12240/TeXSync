@@ -83,7 +83,7 @@ internal static class BlankPackage
     private static string Styles(PageSetup page, string language, StyleSheet? look)
     {
         // Las tabulaciones de Encabezado y Pie centran y alinean a la derecha dentro del ancho del texto.
-        var text = page.Width - page.Margins.Left - page.Margins.Right - page.Margins.Gutter;
+        var text = page.TextWidth();
         var tabs = $"<w:tabs><w:tab w:val=\"center\" w:pos=\"{Twips(text * 0.5)}\"/><w:tab w:val=\"right\" w:pos=\"{Twips(text)}\"/></w:tabs>";
         var normal = look?.Paragraphs["Normal"];
         var body = normal is null ? "Calibri" : normal.FontFamily ?? OtherFont;

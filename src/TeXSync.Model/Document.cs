@@ -30,6 +30,9 @@ public sealed record Document(ImmutableArray<Block> Blocks, object? Source = nul
     /// <summary>Encabezados y pies distintos en páginas pares e impares (ajuste del documento).</summary>
     public bool EvenAndOddHeaders { get; init; }
 
+    /// <summary>Márgenes simétricos y lado del margen de encuadernación (ajuste del documento).</summary>
+    public PageBinding Binding { get; init; }
+
     /// <summary>Control de cambios activado: lo que se escribe y se borra queda marcado como revisión (ajuste del documento).</summary>
     public bool TrackRevisions { get; init; }
 

@@ -63,9 +63,9 @@ internal static class LatexCommands
         ["clearpage"] = "", ["cleardoublepage"] = "", ["newpage"] = "", ["pagebreak"] = "o", ["nobibliography"] = "m", ["boldmath"] = "", ["unboldmath"] = "",
         ["fancyhead"] = "om", ["fancyfoot"] = "om", ["fancyhf"] = "om", ["lhead"] = "om", ["chead"] = "om", ["rhead"] = "om", ["lfoot"] = "om", ["cfoot"] = "om", ["rfoot"] = "om",
         ["newgeometry"] = "m", ["restoregeometry"] = "", ["fancypagestyle"] = "mom", ["setstretch"] = "m", ["AddToHookNext"] = "mm", ["columnsep"] = "d", ["columnseprule"] = "d",
-        ["newpapersize"] = "mm", ["nextpagestyle"] = "mm", ["cleartoevenpage"] = "", ["sectionpage"] = "m", // Las que define TeXSync al exportar.
+        ["newpapersize"] = "mm", ["nextpagestyle"] = "mm", ["cleartoevenpage"] = "", ["sectionpage"] = "m", ["pagealign"] = "m", // Las que define TeXSync al exportar.
         ["newblock"] = "", ["penalty"] = "d", ["BibitemOpen"] = "", ["BibitemShut"] = "m",
-        ["looseness"] = "d", ["parskip"] = "d", ["parindent"] = "d", ["baselineskip"] = "d", ["tabcolsep"] = "d", ["hbadness"] = "d", ["rowcolors"] = "mmm",
+        ["looseness"] = "d", ["parskip"] = "d", ["parindent"] = "d", ["leftskip"] = "d", ["rightskip"] = "d", ["hangindent"] = "d", ["hangpara"] = "mm", ["baselineskip"] = "d", ["tabcolsep"] = "d", ["hbadness"] = "d", ["rowcolors"] = "mmm",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Órdenes que empiezan algo fuera del párrafo: si aparecen dentro de uno, lo terminan.</summary>
@@ -73,7 +73,7 @@ internal static class LatexCommands
     {
         "par", "endgraf", "item", "bibitem", "end", "maketitle", "caption", "captionof", "newpage", "clearpage", "cleardoublepage", "tableofcontents", "listoffigures", "listoftables", "starttoc",
         "bibliography", "printbibliography", "input", "include", "appendix", "smallskip", "medskip", "bigskip", "vfill", "part", "chapter", "section", "subsection",
-        "subsubsection", "paragraph", "subparagraph", "hrule", "newgeometry", "restoregeometry", "newpapersize", "nextpagestyle", "cleartoevenpage", "onecolumn", "twocolumn",
+        "subsubsection", "paragraph", "subparagraph", "hrule", "newgeometry", "restoregeometry", "newpapersize", "nextpagestyle", "pagealign", "cleartoevenpage", "onecolumn", "twocolumn",
         "frontmatter", "mainmatter", "backmatter",
     }.ToFrozenSet(StringComparer.Ordinal);
 
@@ -88,7 +88,7 @@ internal static class LatexCommands
     {
         ["center"] = "", ["flushleft"] = "", ["flushright"] = "", ["quote"] = "", ["quotation"] = "", ["verse"] = "", ["abstract"] = "", ["figure"] = "o", ["figure*"] = "o", ["table"] = "o", ["table*"] = "o",
         ["sidewaysfigure"] = "o", ["sidewaystable"] = "o", ["wrapfigure"] = "omom", ["wraptable"] = "omom", ["subfigure"] = "om", ["subtable"] = "om", ["minipage"] = "ooom", ["multicols"] = "m", ["multicols*"] = "m",
-        ["titlepage"] = "", ["frontmatter"] = "", ["sloppypar"] = "", ["samepage"] = "", ["adjustwidth"] = "mm", ["landscape"] = "", ["spacing"] = "m", ["proof"] = "o", ["acks"] = "", ["keywords"] = "", ["document"] = "",
+        ["titlepage"] = "", ["frontmatter"] = "", ["sloppypar"] = "", ["samepage"] = "", ["adjustwidth"] = "mm", ["adjustwidth*"] = "mm", ["addmargin"] = "om", ["addmargin*"] = "om", ["hangparas"] = "mm", ["landscape"] = "", ["spacing"] = "m", ["proof"] = "o", ["acks"] = "", ["keywords"] = "", ["document"] = "",
         ["threeparttable"] = "o", ["subequations"] = "", ["singlespace"] = "", ["onehalfspace"] = "", ["doublespace"] = "", ["tablenotes"] = "o",
         ["tiny"] = "", ["scriptsize"] = "", ["footnotesize"] = "", ["small"] = "", ["large"] = "", ["Large"] = "", ["LARGE"] = "", ["huge"] = "", ["Huge"] = "", ["em"] = "", ["it"] = "", ["bf"] = "", ["bfseries"] = "", ["itshape"] = "",
     }.ToFrozenDictionary(StringComparer.Ordinal);

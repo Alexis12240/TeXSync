@@ -72,15 +72,15 @@ internal sealed partial class LatexSourceWriter
             || document.Page?.Numbering != source.Original!.Page?.Numbering || document.Page?.Footnotes != source.Original!.Page?.Footnotes || document.Page?.Columns != source.Original!.Page?.Columns);
 
     /// <summary>La página sin la numeración de sus notas, que no cambia el papel ni los márgenes.</summary>
-    private static PageSetup? WithoutNotes(PageSetup? page) => page is null ? null : page with { Footnotes = NoteNumbering.Footnotes, Endnotes = NoteNumbering.Endnotes };
+    private static PageSetup? OnlySheet(PageSetup? page) => page is null ? null : page with { Footnotes = NoteNumbering.Footnotes, Endnotes = NoteNumbering.Endnotes, VerticalAlignment = PageAlignment.Top };
 
     private LatexExport Write()
     {
         var first = SectionsOf(_document).First();
         var before = SectionsOf(_source.Original!).First();
         // Las páginas de las demás secciones se dan con \newgeometry, que necesita geometry desde el principio.
-        var samePage = WithoutNotes(first.Page) == WithoutNotes(before.Page) && first.EvenAndOdd == before.EvenAndOdd
-            && (!_newSections || LatexWriter.IsLoaded(Slice(0, _source.Body.Start), "geometry") || SectionsOf(_document).All(s => s.Page is { } page && WithoutNotes(page)! with { Columns = null, Numbering = PageNumbering.Default } == WithoutNotes(first.Page)! with { Columns = null, Numbering = PageNumbering.Default }));
+        var samePage = OnlySheet(first.Page) == OnlySheet(before.Page) && first.EvenAndOdd == before.EvenAndOdd && _document.Binding == _source.Original!.Binding
+            && (!_newSections || LatexWriter.IsLoaded(Slice(0, _source.Body.Start), "geometry") || SectionsOf(_document).All(s => s.Page is { } page && OnlySheet(page)! with { Columns = null, Numbering = PageNumbering.Default } == OnlySheet(first.Page)! with { Columns = null, Numbering = PageNumbering.Default }));
         var sameHeaders = !_newSections && first.Headers == before.Headers && first.EvenAndOdd == before.EvenAndOdd;
         PatchTitle();
         var opening = _newSections ? New("\n" + _writer.OpenDocument()).TrimEnd() : string.Empty;

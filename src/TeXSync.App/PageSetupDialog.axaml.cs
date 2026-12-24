@@ -7,40 +7,34 @@ namespace TeXSync.App;
 
 /// <summary>
 /// Cuadro Configurar página: márgenes, orientación, tamaño de papel (de la lista o personalizado) y distancia
-/// de encabezado y pie, para la sección del cursor o todo el documento. Solo cambia los valores que se tocaron,
+/// de encabezado y pie, para la sección del cursor, lo que sigue o todo el documento, y encuadernación (todo el documento). Solo cambia los valores que se tocaron,
 /// así que las demás medidas de cada sección se conservan exactas.
 /// </summary>
 public sealed partial class PageSetupDialog : Window
 {
-    /// <summary>Tamaños de papel habituales, en milímetros y en vertical.</summary>
-    internal static readonly (string Name, double Width, double Height)[] PaperSizes =
-    [
-        ("Carta", 215.9, 279.4),
-        ("Oficio", 215.9, 355.6),
-        ("Ejecutivo", 184.15, 266.7),
-        ("Tabloide", 279.4, 431.8),
-        ("A3", 297, 420),
-        ("A4", 210, 297),
-        ("A5", 148, 210),
-        ("B5 (JIS)", 182, 257),
-    ];
+    /// <summary>Los tamaños con nombre, en el orden de la lista.</summary>
+    private static readonly PaperSize[] Papers = [.. PaperSize.Offered];
+
+    /// <summary>Lo menos que puede medir el texto a lo ancho y a lo alto: 1 cm.</summary>
+    private const double SmallestText = 1;
 
     private const string CustomPaper = "Tamaño personalizado";
 
     /// <summary>Qué cambiar y dónde.</summary>
-    public sealed record Result(Func<PageSetup, PageSetup> Change, bool WholeDocument);
+    /// <param name="ChangesMargins">Se tocó alguno de los cuatro márgenes.</param>
+    public sealed record Result(Func<PageSetup, PageSetup> Change, PageScope Scope, PageBinding Binding, bool ChangesMargins);
 
     private readonly PageSetup _initial;
     private readonly decimal[] _start;
     private bool _updating;
 
     public PageSetupDialog()
-        : this(PageSetup.Default, 0)
+        : this(PageSetup.Default, default, 0)
     {
     }
 
     /// <param name="tab">Pestaña inicial: 0 Márgenes, 1 Papel, 2 Diseño.</param>
-    public PageSetupDialog(PageSetup page, int tab)
+    public PageSetupDialog(PageSetup page, PageBinding binding, int tab)
     {
         InitializeComponent();
         _initial = page;
@@ -57,10 +51,18 @@ public sealed partial class PageSetupDialog : Window
         LandscapeButton.IsChecked = page.Orientation == PageOrientation.Landscape;
         LandscapeButton.IsCheckedChanged += (_, _) => Turn();
 
-        PaperBox.ItemsSource = PaperSizes.Select(p => p.Name).Append(CustomPaper).ToList();
+        GutterSideBox.SelectedIndex = binding.GutterAtTop ? 1 : 0;
+        PagesBox.SelectedIndex = binding.Mirrored ? 1 : 0;
+        GutterSideBox.SelectionChanged += (_, _) => Refresh();
+        PagesBox.SelectionChanged += (_, _) => Refresh();
+
+        VerticalBox.SelectedIndex = (int)page.VerticalAlignment;
+        VerticalBox.SelectionChanged += (_, _) => Refresh();
+
+        PaperBox.ItemsSource = Papers.Select(p => $"{p.Name}  ({p.Width / 10:0.##} × {p.Height / 10:0.##} cm)").Append(CustomPaper).ToList();
         PaperBox.SelectionChanged += (_, _) => ChoosePaper();
 
-        OkButton.Click += (_, _) => Close(new Result(Change(), ApplyTo.SelectedIndex == 1));
+        OkButton.Click += (_, _) => Close(new Result(Change(), (PageScope)Math.Max(ApplyTo.SelectedIndex, 0), Binding, Boxes.Take(4).Zip(_start).Any(b => b.First.Value != b.Second)));
         CancelButton.Click += (_, _) => Close(null);
         Refresh();
     }
@@ -70,6 +72,11 @@ public sealed partial class PageSetupDialog : Window
     private static decimal Cm(Length length) => Math.Round((decimal)length.Inches * 2.54m, 2);
 
     private static Length FromCm(decimal? cm) => Length.FromMillimeters((double)(cm ?? 0) * 10);
+
+    private bool Mirrored => PagesBox.SelectedIndex == 1;
+
+    /// <summary>Con márgenes simétricos la encuadernación va siempre en el lado interior, como en Word.</summary>
+    private PageBinding Binding => new(Mirrored, !Mirrored && GutterSideBox.SelectedIndex == 1);
 
     private bool Landscape => LandscapeButton.IsChecked == true;
 
@@ -87,12 +94,12 @@ public sealed partial class PageSetupDialog : Window
 
     private void ChoosePaper()
     {
-        if (_updating || PaperBox.SelectedIndex is var index && (index < 0 || index >= PaperSizes.Length))
+        if (_updating || PaperBox.SelectedIndex is var index && (index < 0 || index >= Papers.Length))
         {
             return;
         }
 
-        var (_, width, height) = PaperSizes[index];
+        var (width, height) = (Papers[index].Width, Papers[index].Height);
         var (shortSide, longSide) = ((decimal)Math.Round(width / 10, 2), (decimal)Math.Round(height / 10, 2));
         _updating = true;
         (WidthBox.Value, HeightBox.Value) = Landscape ? (longSide, shortSide) : (shortSide, longSide);
@@ -110,14 +117,27 @@ public sealed partial class PageSetupDialog : Window
 
         var (width, height) = ((double)(WidthBox.Value ?? 0), (double)(HeightBox.Value ?? 0));
         var (shortSide, longSide) = (Math.Min(width, height), Math.Max(width, height));
-        var match = Array.FindIndex(PaperSizes, p => Math.Abs(p.Width / 10 - shortSide) < 0.05 && Math.Abs(p.Height / 10 - longSide) < 0.05);
+        var match = Array.FindIndex(Papers, p => Math.Abs(p.Width / 10 - shortSide) < 0.05 && Math.Abs(p.Height / 10 - longSide) < 0.05);
         _updating = true;
-        PaperBox.SelectedIndex = match >= 0 ? match : PaperSizes.Length;
+        PaperBox.SelectedIndex = match >= 0 ? match : Papers.Length;
         _updating = false;
+        (LeftLabel.Text, RightLabel.Text) = Mirrored ? ("Interior:", "Exterior:") : ("Izquierdo:", "Derecho:");
+        GutterSideBox.IsEnabled = !Mirrored;
+        var (textWidth, textHeight) = TextSize(width, height);
+        Problem.IsVisible = textWidth < SmallestText || textHeight < SmallestText;
+        OkButton.IsEnabled = !Problem.IsVisible;
         DrawPreview(width, height);
     }
 
-    /// <summary>La hoja a escala, con el área de texto marcada y unas líneas de muestra.</summary>
+    private static double Of(NumericUpDown box) => (double)(box.Value ?? 0);
+
+    private (double Width, double Height) TextSize(double width, double height)
+    {
+        var top = Binding.GutterAtTop;
+        return (width - Of(LeftBox) - Of(RightBox) - (top ? 0 : Of(GutterBox)), height - Of(TopBox) - Of(BottomBox) - (top ? Of(GutterBox) : 0));
+    }
+
+    /// <summary>La hoja a escala, o las dos de un pliego con márgenes simétricos, con el área de texto marcada y unas líneas de muestra.</summary>
     private void DrawPreview(double width, double height)
     {
         Preview.Children.Clear();
@@ -126,43 +146,53 @@ public sealed partial class PageSetupDialog : Window
             return;
         }
 
-        var scale = 140 / Math.Max(width, height);
+        var sheets = Mirrored ? 2 : 1;
+        var scale = 140 / Math.Max(width * sheets, height);
         var (w, h) = (width * scale, height * scale);
-        var (x, y) = ((150 - w) / 2, (150 - h) / 2);
-        var page = new Rectangle { Width = w, Height = h, Fill = Brushes.White, Stroke = Brushes.Gray, StrokeThickness = 1 };
-        Canvas.SetLeft(page, x);
-        Canvas.SetTop(page, y);
-        Preview.Children.Add(page);
+        for (var i = 0; i < sheets; i++)
+        {
+            // En el pliego, la par va a la izquierda y su margen interior queda a la derecha.
+            DrawSheet((150 - (w * sheets)) / 2 + (i * w), (150 - h) / 2, w, h, scale, swapped: Mirrored && i == 0);
+        }
+    }
 
-        double Value(NumericUpDown box) => (double)(box.Value ?? 0) * scale;
-        var left = x + Value(LeftBox) + Value(GutterBox);
-        var top = y + Value(TopBox);
-        var textWidth = w - Value(LeftBox) - Value(GutterBox) - Value(RightBox);
-        var textHeight = h - Value(TopBox) - Value(BottomBox);
+    private void DrawSheet(double x, double y, double w, double h, double scale, bool swapped)
+    {
+        void Add(Rectangle shape, double left, double top)
+        {
+            Canvas.SetLeft(shape, left);
+            Canvas.SetTop(shape, top);
+            Preview.Children.Add(shape);
+        }
+
+        Add(new Rectangle { Width = w, Height = h, Fill = Brushes.White, Stroke = Brushes.Gray, StrokeThickness = 1 }, x, y);
+        var gutter = Of(GutterBox) * scale;
+        var atTop = Binding.GutterAtTop;
+        if (gutter > 0)
+        {
+            var band = new Rectangle { Width = atTop ? w : gutter, Height = atTop ? gutter : h, Fill = Brushes.LightSteelBlue };
+            Add(band, swapped ? x + w - gutter : x, y);
+        }
+
+        var left = x + (swapped ? Of(RightBox) * scale : (Of(LeftBox) * scale) + (atTop ? 0 : gutter));
+        var top = y + (Of(TopBox) * scale) + (atTop ? gutter : 0);
+        var (textWidth, textHeight) = TextSize(w / scale, h / scale);
+        (textWidth, textHeight) = (textWidth * scale, textHeight * scale);
         if (textWidth <= 2 || textHeight <= 2)
         {
             return;
         }
 
-        for (var line = top + 2; line < top + textHeight - 2; line += 4)
+        // Con otra alineación vertical, unas pocas líneas: así se ve dónde quedan.
+        var alignment = (PageAlignment)Math.Max(VerticalBox.SelectedIndex, 0);
+        var few = alignment is PageAlignment.Center or PageAlignment.Bottom ? Math.Min(textHeight, 26) : textHeight;
+        var start = top + ((textHeight - few) / (alignment == PageAlignment.Center ? 2 : 1));
+        for (var line = start + 2; line < start + few - 2; line += 4)
         {
-            var sample = new Rectangle { Width = textWidth, Height = 1.5, Fill = Brushes.LightGray };
-            Canvas.SetLeft(sample, left);
-            Canvas.SetTop(sample, line);
-            Preview.Children.Add(sample);
+            Add(new Rectangle { Width = textWidth, Height = 1.5, Fill = Brushes.LightGray }, left, line);
         }
 
-        var area = new Rectangle
-        {
-            Width = textWidth,
-            Height = textHeight,
-            Stroke = Brushes.SteelBlue,
-            StrokeThickness = 0.75,
-            StrokeDashArray = [3, 2],
-        };
-        Canvas.SetLeft(area, left);
-        Canvas.SetTop(area, top);
-        Preview.Children.Add(area);
+        Add(new Rectangle { Width = textWidth, Height = textHeight, Stroke = Brushes.SteelBlue, StrokeThickness = 0.75, StrokeDashArray = [3, 2] }, left, top);
     }
 
     /// <summary>Cambio que aplica solo los valores que difieren de los de partida.</summary>
@@ -172,6 +202,7 @@ public sealed partial class PageSetupDialog : Window
         var changed = values.Select((v, i) => v != _start[i]).ToArray();
         var orientation = Landscape ? PageOrientation.Landscape : PageOrientation.Portrait;
         var turned = orientation != _initial.Orientation;
+        var alignment = (PageAlignment)VerticalBox.SelectedIndex;
         Length Pick(int index, Length current) => changed[index] ? FromCm(values[index]) : current;
         return page =>
         {
@@ -181,6 +212,7 @@ public sealed partial class PageSetupDialog : Window
                 Orientation = turned ? orientation : page.Orientation,
                 Width = Pick(5, page.Width),
                 Height = Pick(6, page.Height),
+                VerticalAlignment = alignment != _initial.VerticalAlignment ? alignment : page.VerticalAlignment,
                 Margins = m with
                 {
                     Top = Pick(0, m.Top),

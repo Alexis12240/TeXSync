@@ -29,6 +29,9 @@ internal sealed partial class LatexReader
     private int _fontSize = 10;
     private int _numberedLevels = 3;
     private double _parIndent = 15;
+
+    /// <summary>Sangrías de todo el texto (<c>\leftskip</c> y <c>\rightskip</c> en el preámbulo).</summary>
+    private double _leftSkip, _rightSkip;
     private double _parSkip;
     private string? _language;
 
@@ -268,13 +271,18 @@ internal sealed partial class LatexReader
                         break;
                     }
 
-                    foreach (var (option, _) in SplitOptions(declared[0] is { } o ? _s[o] : string.Empty))
+                    foreach (var (option, value) in SplitOptions(declared[0] is { } o ? _s[o] : string.Empty))
                     {
                         _twoColumn |= option == "twocolumn";
                         _twoSided = option == "twoside" || (_twoSided && option != "oneside");
                         _titlePages = option == "titlepage" || (_titlePages && option != "notitlepage");
                         _fontSize = option switch { "10pt" => 10, "11pt" => 11, "12pt" => 12, _ => _fontSize };
-                        _paper.ApplyPaper(option);
+                        _paper.ApplyPaper(option == "paper" ? value : option);
+                        if (option == "BCOR" && Measure(value) is { } binding)
+                        {
+                            _paper.Sides["bindingoffset"] = binding; // KOMA-Script.
+                        }
+
                         _language ??= Language(option);
                     }
 
@@ -364,7 +372,7 @@ internal sealed partial class LatexReader
                     _normalStretch = StretchOf(name, ref at, end) ?? _normalStretch;
                     break;
 
-                case "parindent" or "parskip" or "textwidth" or "textheight":
+                case "parindent" or "parskip" or "leftskip" or "rightskip" or "textwidth" or "textheight" or "oddsidemargin" or "evensidemargin" or "topmargin" or "headheight" or "headsep" or "footskip":
                     if (LatexLexer.Arguments(_s, ref at, end, "d")[0] is { } dimension)
                     {
                         SetLength(name, _s[dimension].TrimStart('=', ' '), _paper.Sides);
@@ -381,7 +389,7 @@ internal sealed partial class LatexReader
     private void SetLength(string name, string value, Dictionary<string, double> margins)
     {
         // «6pt plus 2pt» es elástica: cuenta su medida natural.
-        if (Measure(value.Split(" plus", 2)[0]) is not { } points)
+        if (Natural(value) is not { } points)
         {
             return;
         }
@@ -396,6 +404,15 @@ internal sealed partial class LatexReader
                 break;
             case "topskip":
                 _topSkip = points;
+                break;
+            case "leftskip":
+                _leftSkip = points;
+                break;
+            case "rightskip":
+                _rightSkip = points;
+                break;
+            case "oddsidemargin" or "evensidemargin" or "topmargin" or "headheight" or "headsep" or "footskip" or "paperwidth" or "paperheight":
+                margins[name] = points;
                 break;
             case "textwidth":
                 margins["width"] = points;
@@ -431,6 +448,8 @@ internal sealed partial class LatexReader
             FontFamily = _mainFont,
             FontSize = NormalSize,
             Alignment = _alignment,
+            LeftIndent = _leftSkip,
+            RightIndent = _rightSkip,
             FirstLineIndent = _parIndent,
             SpaceAfter = _parSkip,
             LineSpacing = LineSpacingOf(_normalStretch),

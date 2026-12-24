@@ -120,6 +120,18 @@ public sealed record ParagraphFormat(
         };
     }
 
+    /// <summary>
+    /// El formato con otras sangrías, dadas como en el cuadro Párrafo de Word: la izquierda es la del borde del texto, y con
+    /// sangría francesa las demás líneas se meten desde ahí. Lo que es <c>null</c> queda como en <paramref name="style"/>.
+    /// </summary>
+    /// <param name="style">Formato efectivo del párrafo.</param>
+    /// <param name="first">Sangría especial: positiva, de primera línea; negativa, francesa.</param>
+    public ParagraphFormat WithIndents(ParagraphStyle style, double? left = null, double? first = null)
+    {
+        var special = first ?? style.FirstLineIndent;
+        return this with { LeftIndent = Math.Round((left ?? style.TextLeft) - Math.Min(special, 0), 2), FirstLineIndent = first ?? FirstLineIndent };
+    }
+
     /// <summary>Tabulaciones del estilo con las del párrafo encima, ordenadas por posición.</summary>
     public static ImmutableArray<TabStop> MergeTabs(ImmutableArray<TabStop> inherited, ImmutableArray<TabStop> own)
     {

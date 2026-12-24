@@ -59,11 +59,33 @@ internal sealed partial class DocumentEditor
         var left = line.Origin.X - line.Indent;
         var setup = CurrentPage;
         var margins = _story is null && _note is null && setup.Columns is null
-            && Math.Abs(left - Units.Dip(setup.Margins.Left)) < 1 && Math.Abs(line.BoxWidth - (Pages[page].Size.Width - Units.Dip(setup.Margins.Left) - Units.Dip(setup.Margins.Right))) < 1;
+            && Math.Abs(left - Pages[page].Content.Left) < 1 && Math.Abs(line.BoxWidth - Pages[page].Content.Width) < 1;
         return new RulerState(
             page, Pages[page].Size.Width, left, line.BoxWidth, Units.FromPoints(style.LeftIndent), Units.FromPoints(style.FirstLineIndent),
             Units.FromPoints(style.RightIndent), [.. style.Tabs.Where(t => t.Alignment != TabAlignment.Clear)], margins);
     }
+
+    /// <summary>Paso de las órdenes de sangría: la tabulación predeterminada de Word (1,27 cm).</summary>
+    public const double IndentStep = 36;
+
+    /// <summary>Lleva la sangría izquierda al paso siguiente o al anterior; en una lista, cambia de nivel, como en Word.</summary>
+    public void StepIndent(int by)
+    {
+        if (CurrentList is not null)
+        {
+            ChangeListLevel(by);
+            return;
+        }
+
+        FormatParagraphs((style, format) => format with { LeftIndent = Step(style.LeftIndent, by) });
+    }
+
+    /// <summary>Mete o saca un paso las líneas del párrafo menos la primera (Ctrl+T y Ctrl+Mayús+T).</summary>
+    public void StepHanging(int by) => FormatParagraphs((style, format) =>
+        format.WithIndents(style, first: Step(-Math.Min(style.FirstLineIndent, 0), by) is > 0 and var hang ? -hang : by < 0 && style.FirstLineIndent > 0 ? style.FirstLineIndent : 0));
+
+    private static double Step(double value, int by) =>
+        by > 0 ? (Math.Floor((value / IndentStep) + 1e-6) + 1) * IndentStep : Math.Max((Math.Ceiling((value / IndentStep) - 1e-6) - 1) * IndentStep, 0);
 
     /// <summary>Lleva una marca de sangría a <paramref name="x"/>, en todos los párrafos de la selección.</summary>
     public void MoveIndent(IndentMarker marker, double x)
@@ -118,10 +140,14 @@ internal sealed partial class DocumentEditor
         }
 
         var width = Points(ruler.PageWidth);
-        var at = Math.Clamp(Points(right ? ruler.PageWidth - x : x), 0, width / 2);
+        var at = Length.FromPoints(Math.Clamp(Points(right ? ruler.PageWidth - x : x), 0, width / 2));
+        var outer = right != Pages[ruler.Page].Swapped;
+        var gutterAtTop = Document.Binding.GutterAtTop;
         SetPage(page => page with
         {
-            Margins = right ? page.Margins with { Right = Length.FromPoints(at) } : page.Margins with { Left = Length.FromPoints(at) },
+            // El borde interior del texto incluye el margen de encuadernación.
+            Margins = outer ? page.Margins with { Right = at }
+                : page.Margins with { Left = gutterAtTop ? at : Length.FromPoints(Math.Max(0, (at - page.Margins.Gutter).Points)) },
         });
     }
 

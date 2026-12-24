@@ -165,7 +165,7 @@ internal sealed partial class LatexReader
             // Una orden.
             var name = LatexLexer.Command(_s, at, end, out next);
             next = Overlay(next, end);
-            if (!single && EndsParagraph(name))
+            if (!single && (EndsParagraph(name) || (page && EndsWithFill(name, at))))
             {
                 break;
             }
@@ -939,6 +939,8 @@ internal sealed partial class LatexReader
             "\\textwidth" => _textWidth,
             "\\linewidth" or "\\columnwidth" or "\\hsize" => LineWidth,
             "\\textheight" => _textHeight,
+            "\\paperwidth" => _page.Width.Points,
+            "\\paperheight" => _page.Height.Points,
             _ => null,
         };
         return i == 0 && unit.Length > 0 && unit[0] != '\\' ? null : number * factor;

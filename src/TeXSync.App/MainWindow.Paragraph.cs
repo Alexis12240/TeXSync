@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using TeXSync.Model;
 
 namespace TeXSync.App;
@@ -9,8 +10,8 @@ namespace TeXSync.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    /// <summary>Paso de Aumentar y Disminuir sangría: la tabulación predeterminada de Word (1,27 cm).</summary>
-    private const double IndentStep = 36;
+    /// <summary>Sangría especial que ofrece el menú: la de Word (1,27 cm).</summary>
+    private const double SpecialIndent = 36;
 
     /// <summary>Espacio que añade "Agregar espacio antes/después del párrafo".</summary>
     private const double AddedSpace = 12;
@@ -45,35 +46,17 @@ public sealed partial class MainWindow
 
         NumberingMenuButton.Flyout = numbers;
 
-        // En una lista, las sangrías cambian de nivel, como en Word.
-        IncreaseIndentButton.Click += (_, _) => Act(() =>
-        {
-            if (Pages.CurrentList is not null)
-            {
-                Pages.ChangeListLevel(1);
-                return;
-            }
-
-            Pages.FormatParagraphs((style, format) => format with { LeftIndent = (Math.Floor((style.LeftIndent / IndentStep) + 1e-6) + 1) * IndentStep });
-        });
-        DecreaseIndentButton.Click += (_, _) => Act(() =>
-        {
-            if (Pages.CurrentList is not null)
-            {
-                Pages.ChangeListLevel(-1);
-                return;
-            }
-
-            Pages.FormatParagraphs((style, format) => format with { LeftIndent = Math.Max((Math.Ceiling((style.LeftIndent / IndentStep) - 1e-6) - 1) * IndentStep, 0) });
-        });
+        IncreaseIndentButton.Click += (_, _) => Act(() => Pages.StepIndent(1));
+        DecreaseIndentButton.Click += (_, _) => Act(() => Pages.StepIndent(-1));
+        SpecialIndentButton.Flyout = new LiveMenu { Fill = FillSpecialIndentMenu, Placement = PlacementMode.BottomEdgeAlignedLeft };
 
         var menu = new LiveMenu { Fill = FillLineSpacingMenu, Placement = PlacementMode.BottomEdgeAlignedLeft };
         LineSpacingButton.Flyout = menu;
 
-        IndentLeftBox.ValueChanged += (_, e) => ApplyParagraphBox(e.NewValue, (format, value) => format with { LeftIndent = value * PointsPerCm });
-        IndentRightBox.ValueChanged += (_, e) => ApplyParagraphBox(e.NewValue, (format, value) => format with { RightIndent = value * PointsPerCm });
-        SpaceBeforeBox.ValueChanged += (_, e) => ApplyParagraphBox(e.NewValue, (format, value) => format with { SpaceBefore = value });
-        SpaceAfterBox.ValueChanged += (_, e) => ApplyParagraphBox(e.NewValue, (format, value) => format with { SpaceAfter = value });
+        IndentLeftBox.ValueChanged += (_, e) => ApplyParagraphBox(e.NewValue, (style, format, value) => format.WithIndents(style, left: value * PointsPerCm));
+        IndentRightBox.ValueChanged += (_, e) => ApplyParagraphBox(e.NewValue, (_, format, value) => format with { RightIndent = value * PointsPerCm });
+        SpaceBeforeBox.ValueChanged += (_, e) => ApplyParagraphBox(e.NewValue, (_, format, value) => format with { SpaceBefore = value });
+        SpaceAfterBox.ValueChanged += (_, e) => ApplyParagraphBox(e.NewValue, (_, format, value) => format with { SpaceAfter = value });
     }
 
     /// <summary>Abre el cuadro Párrafo con el formato del párrafo del cursor y aplica lo que se cambió en él.</summary>
@@ -87,8 +70,37 @@ public sealed partial class MainWindow
         var result = await new ParagraphDialog(style, Pages.SelectedParagraphStyles, Pages.CurrentAlignment ?? style.Alignment).ShowDialog<ParagraphDialog.Result?>(this);
         if (result is not null)
         {
-            Act(() => Pages.FormatParagraphs((_, format) => result.Change(format), result.Alignment));
+            Act(() => Pages.FormatParagraphs(result.Change, result.Alignment));
         }
+    }
+
+    /// <summary>Sangría especial: ninguna, de primera línea o francesa, con la del párrafo marcada y su medida si no es la de siempre.</summary>
+    private void FillSpecialIndentMenu(List<Control> items)
+    {
+        if (Pages.CurrentParagraphStyle is not { } style)
+        {
+            return;
+        }
+
+        foreach (var (title, sign, keys) in new[] { ("Ninguna", 0, (KeyGesture?)null), ("Primera línea", 1, null), ("Francesa", -1, new KeyGesture(Key.T, KeyModifiers.Control)) })
+        {
+            var chosen = Math.Abs(style.FirstLineIndent) < 0.005 ? sign == 0 : Math.Sign(style.FirstLineIndent) == sign;
+            var size = chosen && sign != 0 ? Math.Abs(style.FirstLineIndent) : SpecialIndent;
+            var item = new MenuItem
+            {
+                Header = sign == 0 ? title : $"{title} ({Cm(size / 72)})",
+                ToggleType = MenuItemToggleType.Radio,
+                IsChecked = chosen,
+                InputGesture = keys,
+            };
+            item.Click += (_, _) => Act(() => Pages.FormatParagraphs((own, format) => format.WithIndents(own, first: sign * size)));
+            items.Add(item);
+        }
+
+        items.Add(new Separator());
+        var options = new MenuItem { Header = "Opciones de sangría..." };
+        options.Click += (_, _) => OpenParagraphDialog();
+        items.Add(options);
     }
 
     /// <summary>Opciones de interlineado, con la actual marcada, y agregar o quitar espacio antes y después.</summary>
@@ -131,18 +143,18 @@ public sealed partial class MainWindow
         return item;
     }
 
-    private void ApplyParagraphBox(decimal? value, Func<ParagraphFormat, double, ParagraphFormat> change)
+    private void ApplyParagraphBox(decimal? value, Func<ParagraphStyle, ParagraphFormat, double, ParagraphFormat> change)
     {
         if (!_syncing && value is { } number)
         {
-            Pages.FormatParagraphs((_, format) => change(format, (double)number));
+            Pages.FormatParagraphs((style, format) => change(style, format, (double)number));
         }
     }
 
     /// <summary>Pone el grupo Párrafo de Disposición al día con el párrafo del cursor.</summary>
     private void SyncParagraphControls(ParagraphStyle? style)
     {
-        foreach (var control in new Control[] { ParagraphLauncher, LayoutParagraphLauncher, BulletsButton, NumberingButton, BulletsMenuButton, NumberingMenuButton, IncreaseIndentButton, DecreaseIndentButton, LineSpacingButton, IndentLeftBox, IndentRightBox, SpaceBeforeBox, SpaceAfterBox })
+        foreach (var control in new Control[] { ParagraphLauncher, LayoutParagraphLauncher, BulletsButton, NumberingButton, BulletsMenuButton, NumberingMenuButton, IncreaseIndentButton, DecreaseIndentButton, LineSpacingButton, SpecialIndentButton, IndentLeftBox, IndentRightBox, SpaceBeforeBox, SpaceAfterBox })
         {
             control.IsEnabled = style is not null;
         }
@@ -152,7 +164,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        IndentLeftBox.Value = (decimal)Math.Round(style.LeftIndent / PointsPerCm, 2);
+        IndentLeftBox.Value = (decimal)Math.Round(style.TextLeft / PointsPerCm, 2);
         IndentRightBox.Value = (decimal)Math.Round(style.RightIndent / PointsPerCm, 2);
         SpaceBeforeBox.Value = (decimal)Math.Round(style.SpaceBefore, 1);
         SpaceAfterBox.Value = (decimal)Math.Round(style.SpaceAfter, 1);

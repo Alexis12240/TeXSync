@@ -244,20 +244,11 @@ internal sealed partial class LatexWriter
             _ => string.Empty,
         });
 
-        void Length(string name, double value, double usual)
+        if (_styles.ListOf(paragraph) is null && !inTable)
         {
-            if (!inTable && Math.Abs(value - usual) > Unnoticed)
-            {
-                tex.Append(Invariant($"\\setlength{{\\{name}}}{{{Number(value)}pt}}"));
-            }
-        }
-
-        if (_styles.ListOf(paragraph) is null)
-        {
-            Length("leftskip", style.LeftIndent, 0);
-            // \centering, \raggedleft y \raggedright ponen su propio margen derecho.
-            Length("rightskip", AlignmentOf(paragraph) == ParagraphAlignment.Justify ? style.RightIndent : 0, 0);
-            Length("parindent", style.FirstLineIndent, AlignmentOf(paragraph) is ParagraphAlignment.Center or ParagraphAlignment.Right or ParagraphAlignment.Left && !IsRagged ? 0 : Normal.FirstLineIndent);
+            var alignment = AlignmentOf(paragraph);
+            tex.Append(Skip("leftskip", style.LeftIndent, 0, alignment)).Append(Skip("rightskip", style.RightIndent, 0, alignment));
+            tex.Append(Skip("parindent", style.FirstLineIndent, alignment is ParagraphAlignment.Center or ParagraphAlignment.Right or ParagraphAlignment.Left && !IsRagged ? 0 : Normal.FirstLineIndent, alignment));
         }
 
         if (Math.Abs(style.FontSize - (_surrounding ?? BaseSize)) >= 0.25)
@@ -267,6 +258,21 @@ internal sealed partial class LatexWriter
 
         tex.Append(FontCommand(style.FontFamily));
         return tex.ToString();
+    }
+
+    /// <summary>
+    /// La orden que pone una sangría, o vacía si es la que ya hay. <c>\centering</c>, <c>\raggedleft</c> y <c>\raggedright</c> alinean con
+    /// espacio elástico en los lados sueltos: la sangría lo conserva.
+    /// </summary>
+    private static string Skip(string name, double value, double usual, ParagraphAlignment alignment)
+    {
+        if (Math.Abs(value - usual) < 0.01)
+        {
+            return string.Empty;
+        }
+
+        var loose = (name, alignment) is ("leftskip", ParagraphAlignment.Center or ParagraphAlignment.Right) or ("rightskip", ParagraphAlignment.Center or ParagraphAlignment.Left);
+        return Invariant($"\\setlength{{\\{name}}}{{{Number(value)}bp{(loose ? " plus 1fil" : string.Empty)}}}");
     }
 
     private string Justifying()
@@ -306,7 +312,7 @@ internal sealed partial class LatexWriter
     private static bool SameFont(string font, string other) => Fonts.WithSubstitutes(font).Contains(other, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>El espacio y las medidas propias de un párrafo que se escribe en un <c>.tex</c> abierto.</summary>
-    private (string Space, string Declarations) OwnSpacing(ParagraphFormat format)
+    private (string Space, string Declarations) OwnSpacing(ParagraphFormat format, ParagraphAlignment alignment)
     {
         var declarations = new StringBuilder();
         if (format.LineSpacing is { } lines)
@@ -318,7 +324,7 @@ internal sealed partial class LatexWriter
 
         foreach (var (name, value) in ((string, double?)[])[("leftskip", format.LeftIndent), ("rightskip", format.RightIndent), ("parindent", format.FirstLineIndent)])
         {
-            declarations.Append(value is { } points ? Invariant($"\\setlength{{\\{name}}}{{{Number(points)}pt}}") : string.Empty);
+            declarations.Append(value is { } points ? Skip(name, points, double.NaN, alignment) : string.Empty);
         }
 
         return (format.SpaceBefore is { } before && before > ParagraphSkip ? Invariant($"\\vspace{{{Number(before - ParagraphSkip)}pt}}\n") : string.Empty, declarations.ToString());
@@ -416,7 +422,7 @@ internal sealed partial class LatexWriter
         }
 
         tex.Append(IsRagged ? "\\raggedright\n" : string.Empty);
-        tex.Append(Invariant($"\\setlength{{\\parindent}}{{{Number(Normal.FirstLineIndent)}pt}}\n\\setlength{{\\parskip}}{{{Number(ParagraphSkip)}pt}}\n"));
+        tex.Append(Invariant($"\\setlength{{\\parindent}}{{{Number(Normal.FirstLineIndent)}bp}}\n\\setlength{{\\parskip}}{{{Number(ParagraphSkip)}pt}}\n"));
         tex.Append("% Los saltos de página caen como en Word: las mismas líneas por página y ninguna viuda ni huérfana.\n");
         tex.Append(Invariant($"\\setlength{{\\topskip}}{{{Number(TopSkip)}pt}}\n\\makeatletter\\setlength{{\\maxdepth}}{{0pt}}\\setlength{{\\@maxdepth}}{{0pt}}\\makeatother\n"));
         tex.Append("\\raggedbottom\\widowpenalty=10000\\clubpenalty=10000\n");

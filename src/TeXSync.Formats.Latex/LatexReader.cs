@@ -117,6 +117,7 @@ internal sealed partial class LatexReader
             Headers = last.Headers,
             LastSectionStart = last.Start,
             EvenAndOddHeaders = EvenAndOdd,
+            Binding = new PageBinding(_twoSided && !_asymmetric, _gutterAtTop),
             Styles = Styles(),
             Resources = _resources,
             Works = _works,
@@ -130,6 +131,7 @@ internal sealed partial class LatexReader
         }
 
         document = Resolve(document);
+        (_source.TwoSided, _source.Landscape) = (_twoSided, _paper.Landscape);
         _source.Original = document;
         return document;
     }
@@ -162,6 +164,7 @@ internal sealed partial class LatexReader
         var inBody = ReferenceEquals(story, _source.Body);
         var pageBreak = false;
         var noIndent = false;
+        (double Indent, int After)? hanging = null; // \hangindent y \hangafter: solo para este párrafo.
         var pendingItem = false;
         var itemText = string.Empty;
         double? space = null; // El de las órdenes que preceden al siguiente párrafo.
@@ -234,6 +237,7 @@ internal sealed partial class LatexReader
             Complete(block, numbered || (pendingItem && node is Paragraph { List: { } item } && _listLevels.GetValueOrDefault((item.List, item.Level))?.Format is not (null or NumberFormat.Bullet)));
             extras.Clear();
             pageBreak = noIndent = pendingItem = false;
+            hanging = null;
         }
 
         Paragraph Style(Paragraph paragraph, Frame frame, ParagraphAlignment? own)
@@ -246,9 +250,14 @@ internal sealed partial class LatexReader
                 format = format with { PageBreakBefore = true };
             }
 
-            if (item is null && _parIndent != 0 && format.FirstLineIndent is null && (noIndent || aligned is not null || frame.Scope is not null || _depth > 0))
+            if (item is null && _parIndent != 0 && format.FirstLineIndent is null && (noIndent || aligned is not null || !KeepsIndent(frame.Scope) || _depth > 0))
             {
                 format = format with { FirstLineIndent = 0 };
+            }
+
+            if (hanging is var (hang, after) && after > 0)
+            {
+                format = format with { LeftIndent = (format.LeftIndent ?? _leftSkip) + hang, FirstLineIndent = (format.FirstLineIndent ?? _parIndent) - hang };
             }
 
             return paragraph with { Alignment = aligned, Format = Stretched(format, frame), List = item };
@@ -406,6 +415,15 @@ internal sealed partial class LatexReader
                 if (IndentOf(name, ref next, end, frame.Indent) is { } indent)
                 {
                     frame.Indent = indent;
+                    extras.Add(at..next);
+                    at = next;
+                    continue;
+                }
+
+                if (HangOf(name, ref next, end, hanging) is { } hung)
+                {
+                    hanging = hung;
+                    noIndent |= name == "hangpara";
                     extras.Add(at..next);
                     at = next;
                     continue;
@@ -916,6 +934,20 @@ internal sealed partial class LatexReader
         _ => null,
     };
 
+    /// <summary>
+    /// Entornos que solo agrupan o cambian los márgenes: sus párrafos conservan la sangría de primera línea; los demás
+    /// (citas, teoremas, cajas) empiezan sin ella.
+    /// </summary>
+    private static bool KeepsIndent(Scope? scope)
+    {
+        while (scope is { Name: "{" or "adjustwidth" or "adjustwidth*" or "addmargin" or "addmargin*" or "spacing" or "singlespace" or "onehalfspace" or "doublespace" or "landscape" or "sloppypar", Alignment: null })
+        {
+            scope = scope.Outer;
+        }
+
+        return scope is null;
+    }
+
     private Frame OpenEnvironment(string name, int at, int next, Frame outer, Theorem? theorem)
     {
         var argument = at + "\\begin{}".Length + name.Length;
@@ -930,7 +962,7 @@ internal sealed partial class LatexReader
         var indent = name switch
         {
             "quote" or "quotation" or "verse" or "abstract" => outer.Indent with { LeftIndent = (outer.Indent.LeftIndent ?? 0) + 25, RightIndent = (outer.Indent.RightIndent ?? 0) + 25 },
-            _ => outer.Indent,
+            _ => IndentOf(name, argument, next, outer.Indent),
         };
         return new Frame
         {

@@ -44,6 +44,15 @@ internal sealed partial class LatexReader
     private double _columnRule;
     private SectionStart? _break;
 
+    /// <summary>La alineación vertical que pide <c>\pagealign</c>.</summary>
+    private PageAlignment _pageAlignment;
+
+    /// <summary>
+    /// Páginas alineadas a mano con espacio elástico: si lo hay al principio de la que viene, si lo hay en la abierta y si
+    /// lo último leído es uno, que la centra si ahí acaba la página.
+    /// </summary>
+    private bool _fillsNext, _fillsOpen, _fillsEnd;
+
     /// <summary>Órdenes de página leídas desde el último bloque.</summary>
     private readonly List<Range> _pendingCommands = [];
 
@@ -314,6 +323,10 @@ internal sealed partial class LatexReader
                     : _footnotes with { Start = 1, Restart = NoteRestart.Continuous };
                 return true;
 
+            case "pagealign": // De TeXSync.
+                _pageAlignment = Text(Read("m", ref next)[0]) switch { "c" => PageAlignment.Center, "b" => PageAlignment.Bottom, "s" => PageAlignment.Justify, _ => PageAlignment.Top };
+                return true;
+
             case "sectionpage":
                 Read("m", ref next);
                 return true;
@@ -394,7 +407,7 @@ internal sealed partial class LatexReader
     {
         if (name is not ("begin" or "end"))
         {
-            return PageCommand(name, ref next, end);
+            return PageCommand(name, ref next, end) || PageFill(name, ref next, end);
         }
 
         var after = next;
@@ -416,6 +429,51 @@ internal sealed partial class LatexReader
         }
 
         return true;
+    }
+
+    [GeneratedRegex(@"\G\s*(?:\\vfill(?![A-Za-z])|\\vspace\s*\*?\s*\{\s*(?:\\fill|\\stretch\s*\{[^{}]*\})\s*\})")]
+    private static partial Regex Fill();
+
+    [GeneratedRegex(@"\G\s*\\(?:null(?![A-Za-z])|[mh]box\s*\{\s*\})(?=\s*\\(?:end|newpage|clearpage|cleardoublepage)(?![A-Za-z]))")]
+    private static partial Regex EmptyEnd();
+
+    [GeneratedRegex(@"\G\s*(?:\\(?:null(?![A-Za-z])|[mh]box\s*\{\s*\})\s*)?(?:\n[ \t]*\n|\\(?:end|par|newpage|clearpage|cleardoublepage)(?![A-Za-z]))")]
+    private static partial Regex AfterLastFill();
+
+    /// <summary>
+    /// Espacio elástico que alinea la página, como el de una portada: <c>\vspace*{\fill}</c> o <c>\null\vfill</c> al principio,
+    /// que LaTeX no quita, y cualquiera al final. <c>false</c>, sin avanzar, si es otra cosa.
+    /// </summary>
+    private bool PageFill(string name, ref int next, int end)
+    {
+        if (_kind == DocumentKind.Presentation || name is not ("vfill" or "vspace" or "null" or "mbox" or "hbox"))
+        {
+            return false;
+        }
+
+        var starts = _open is null || _break is not null;
+        var from = name is "vfill" or "vspace" ? _s.LastIndexOf('\\', next - 1) : name == "null" ? next : _s.IndexOf('}', next, end - next) + 1;
+        if ((name is "mbox" or "hbox" && (from == 0 || _s[next..from].Trim() is not ("{}" or "{ }"))) || Fill().Match(_s, from) is not { Success: true } fill || fill.Index + fill.Length > end)
+        {
+            return false;
+        }
+
+        // Al principio de una página LaTeX quita el espacio que no va tras algo ni lleva asterisco.
+        _fillsNext |= starts && (name is not ("vfill" or "vspace") || fill.Value.Contains('*'));
+        _fillsEnd = !starts;
+        next = fill.Index + fill.Length;
+        next = !starts && EmptyEnd().Match(_s, next) is { Success: true } empty && empty.Index + empty.Length <= end ? empty.Index + empty.Length : next;
+        return true;
+    }
+
+    /// <summary>El espacio elástico que hay en <paramref name="at"/> es lo último de la página o del párrafo.</summary>
+    private bool EndsWithFill(string name, int at) => name == "vspace" && _kind != DocumentKind.Presentation && Fill().Match(_s, at) is { Success: true } fill && AfterLastFill().IsMatch(_s, fill.Index + fill.Length);
+
+    /// <summary>La página abierta acaba: con espacio elástico también al final, su texto queda centrado.</summary>
+    private void EndFilledPage()
+    {
+        _open = _fillsOpen && _fillsEnd ? _open! with { Page = _open.Page with { VerticalAlignment = PageAlignment.Center } } : _open;
+        _fillsEnd = false;
     }
 
     private void OpenPageGroup(string environment, ref int next, int end, Frame frame)
@@ -549,7 +607,7 @@ internal sealed partial class LatexReader
 
     // ---------------------------------------------------------------- Secciones
 
-    private SectionState Noted(SectionStart start) => new(_page with { Columns = _columns, Numbering = _numbering, Footnotes = _footnotes }, _pageStyle, _firstStyle, start);
+    private SectionState Noted(SectionStart start) => new(_page with { Columns = _columns, Numbering = _numbering, Footnotes = _footnotes, VerticalAlignment = _fillsOpen ? PageAlignment.Bottom : _pageAlignment }, _pageStyle, _firstStyle, start);
 
     /// <summary>
     /// Antes de añadir un bloque del cuerpo: abre una sección si lo anotado cambia algo. Devuelve si la abrió, y entonces
@@ -563,6 +621,13 @@ internal sealed partial class LatexReader
             return false;
         }
 
+        if (_open is null || _break is not null)
+        {
+            EndFilledPage();
+            (_fillsOpen, _fillsNext) = (_fillsNext, false);
+        }
+
+        _fillsEnd = false;
         var opened = false;
         var used = true;
         var now = Noted(_break ?? SectionStart.Continuous);
@@ -655,6 +720,7 @@ internal sealed partial class LatexReader
     private (PageSetup Page, HeaderSet Headers, SectionStart Start) FinishSections()
     {
         _open ??= Noted(SectionStart.NextPage);
+        EndFilledPage();
         _source.SectionCommands.AddRange(_pendingCommands); // Las que van tras el último bloque, como \end{multicols}.
         var shown = HeaderSet.Empty;
         var keys = new Dictionary<HeaderSlot, string>();

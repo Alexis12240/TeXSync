@@ -39,6 +39,16 @@ internal sealed partial class LatexWriter
         \makeatother
         """;
 
+    private const string PageAlignCommand = """
+        % Dónde queda el texto de cada página: t arriba, c centrado, b abajo, s repartido entre los párrafos.
+        \makeatletter
+        \newcommand{\pagealign}[1]{\parskip=1\parskip\relax\let\@texttop\relax\def\@textbottom{\vskip\z@\@plus.0001fil}%
+          \if#1c\def\@texttop{\vskip\z@\@plus1fill}\let\@textbottom\@texttop\fi
+          \if#1b\def\@texttop{\vskip\z@\@plus1fill}\let\@textbottom\relax\fi
+          \if#1s\let\@textbottom\relax\advance\parskip\z@\@plus1pt\relax\fi}
+        \makeatother
+        """;
+
     private const string SectionPagesCommand = """
         % Páginas que tiene cada sección.
         \makeatletter
@@ -61,8 +71,11 @@ internal sealed partial class LatexWriter
     private bool _columnRule;
     private bool? _usesSectionPages;
 
-    /// <summary>Hay algún encabezado o pie que depende de si la página es par.</summary>
-    private bool TwoSided => _document.EvenAndOddHeaders;
+    /// <summary>La alineación vertical que está puesta en el texto escrito.</summary>
+    private PageAlignment _pageAlignment;
+
+    /// <summary>Los márgenes o algún encabezado o pie dependen de si la página es par.</summary>
+    private bool TwoSided => _document.EvenAndOddHeaders || _document.Binding.Mirrored;
 
     private bool InColumns => _page.Columns is not null;
 
@@ -74,11 +87,14 @@ internal sealed partial class LatexWriter
 
     private ImmutableArray<SectionPlan> Sections => _sections.IsDefault ? _sections = PlanSections() : _sections;
 
-    private static double TextWidthOf(PageSetup page)
+    private double TextWidthOf(PageSetup page)
     {
-        var width = (page.Width - page.Margins.Left - page.Margins.Right).Points;
+        var width = page.TextWidth(_document.Binding).Points;
         return Math.Max(72, page.Columns is { } columns ? (width - (columns.Spacing.Points * (columns.Count - 1))) / columns.Count : width);
     }
+
+    /// <summary>Distancia del borde de la hoja al texto, en puntos.</summary>
+    private double LeftEdge => (_page.Width - _page.Margins.Right - _page.TextWidth(_document.Binding)).Points;
 
     /// <summary>El párrafo que cierra cada sección, con su número.</summary>
     public int? SectionEndingAt(Block block)
@@ -162,7 +178,7 @@ internal sealed partial class LatexWriter
 
         // Se carga después del cuerpo: el preámbulo ya está escrito, así que se añade el paquete aquí.
         var tex = new StringBuilder("\\usepackage{fancyhdr}\n");
-        if (TwoSided && Source is { Original.EvenAndOddHeaders: false })
+        if (TwoSided && Source is { TwoSided: false })
         {
             tex.Append("\\makeatletter\\@twosidetrue\\makeatother\n"); // Lo que en un documento nuevo es la opción twoside.
         }
@@ -225,7 +241,7 @@ internal sealed partial class LatexWriter
         if (story.Blocks.Any(b => b is not Paragraph))
         {
             // Con tablas ocupa todo el ancho, como en Word.
-            var width = (_page.Width - _page.Margins.Left - _page.Margins.Right).Points;
+            var width = _page.TextWidth(_document.Binding).Points;
             var inner = new StringBuilder();
             WriteBlocks(inner, story.Blocks, inTable: true, width);
             var content = string.Join("\\par ", inner.ToString().Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Replace("\n", " ", StringComparison.Ordinal);
@@ -299,6 +315,11 @@ internal sealed partial class LatexWriter
         var options = new List<string>();
         if (paper)
         {
+            if (Source is { Landscape: true })
+            {
+                options.Add("landscape=false"); // El tamaño ya va girado: geometry lo giraría otra vez.
+            }
+
             options.Add("paperwidth=" + Millimeters(page.Width));
             options.Add("paperheight=" + Millimeters(page.Height));
         }
@@ -315,18 +336,41 @@ internal sealed partial class LatexWriter
         var headSep = pushed - margins.Header.Points - headHeight;
         if (margins.Header.Emu > 0 && headSep > -4)
         {
-            options.Add("headheight=" + Number(headHeight) + "pt");
-            options.Add("headsep=" + Number(headSep) + "pt");
+            options.Add("headheight=" + Number(headHeight) + "bp");
+            options.Add("headsep=" + Number(headSep) + "bp");
         }
 
         var foot = Tallest(headers.Footer, headers.EvenFooter, headers.TitlePage ? headers.FirstFooter : null);
         var footSkip = Math.Abs(margins.Bottom.Points) - margins.Footer.Points - (foot > 20 ? foot - 14 : 0);
         if (margins.Footer.Emu > 0 && footSkip > 0)
         {
-            options.Add("footskip=" + Number(footSkip) + "pt");
+            options.Add("footskip=" + Number(footSkip) + "bp");
         }
 
-        if (TwoSided)
+        if (margins.Gutter > Length.Zero && _document.Binding.GutterAtTop)
+        {
+            // geometry no tiene encuadernación por arriba: la hoja útil empieza más abajo.
+            options.Add("layoutwidth=" + Millimeters(page.Width));
+            options.Add("layoutheight=" + Millimeters(page.Height - margins.Gutter));
+            options.Add("layoutvoffset=" + Millimeters(margins.Gutter));
+        }
+        else if (margins.Gutter > Length.Zero && !_document.Binding.Mirrored && (TwoSided || Source is { TwoSided: true }))
+        {
+            // Con asymmetric, bindingoffset solo cuenta en las páginas impares; así, en todas.
+            options.Add("layoutwidth=" + Millimeters(page.Width - margins.Gutter));
+            options.Add("layoutheight=" + Millimeters(page.Height));
+            options.Add("layouthoffset=" + Millimeters(margins.Gutter));
+        }
+        else if (margins.Gutter > Length.Zero)
+        {
+            options.Add("bindingoffset=" + Millimeters(margins.Gutter));
+        }
+
+        if (_document.Binding.Mirrored)
+        {
+            options.Add("twoside");
+        }
+        else if (TwoSided || Source is { TwoSided: true })
         {
             options.Add("asymmetric"); // Los márgenes no se intercambian en las páginas pares.
         }
@@ -519,8 +563,27 @@ internal sealed partial class LatexWriter
             Define("\\raggedbottom"); // twoside estira las páginas; Word no.
         }
 
-        return SectionMark("start") + NumberingChange(PageNumbering.Default, first.Page.Numbering, first.Page.Numbering.Start, continuous: false) + NotesChange(0, null, first.Page.Footnotes)
+        return AlignPage(0) + SectionMark("start") + NumberingChange(PageNumbering.Default, first.Page.Numbering, first.Page.Numbering.Start, continuous: false) + NotesChange(0, null, first.Page.Footnotes)
             + (first.FirstStyle is { } style ? "\\thispagestyle{" + style + "}\n" : string.Empty) + OpenColumns(0);
+    }
+
+    /// <summary>La alineación vertical de las páginas de una sección, si no es la que ya estaba.</summary>
+    private string AlignPage(int section)
+    {
+        var alignment = Sections[section].Page.VerticalAlignment;
+        if (alignment == _pageAlignment)
+        {
+            return string.Empty;
+        }
+
+        _pageAlignment = alignment;
+        Define(PageAlignCommand);
+        if (alignment is PageAlignment.Center or PageAlignment.Bottom && (_noteCounts ??= CountNotes())[section] > 0)
+        {
+            Warn("notas al pie en una página centrada o alineada abajo: en LaTeX van junto al texto");
+        }
+
+        return "\\pagealign{" + alignment switch { PageAlignment.Center => "c", PageAlignment.Bottom => "b", PageAlignment.Justify => "s", _ => "t" } + "}\n";
     }
 
     public string CloseDocument() => SectionMark("end") + CloseColumns(Sections.Length - 1);
@@ -539,6 +602,11 @@ internal sealed partial class LatexWriter
             if (Geometry(before, paper: true) != Geometry(next, paper: true))
             {
                 Warn("sección continua con otros márgenes: en LaTeX siguen los de la página en que empieza");
+            }
+
+            if (before.Page.VerticalAlignment != next.Page.VerticalAlignment)
+            {
+                Warn("sección continua con otra alineación vertical: en LaTeX sigue la de la página en que empieza");
             }
 
             tex.Append(NumberingChange(before.Page.Numbering, next.Page.Numbering, start, continuous: true)).Append(NotesChange(index + 1, before.Page.Footnotes, next.Page.Footnotes));
@@ -579,7 +647,7 @@ internal sealed partial class LatexWriter
         }
 
         Enter(index + 1, next.Page);
-        tex.Append(SectionMark("start")).Append(NumberingChange(before.Page.Numbering, next.Page.Numbering, start, continuous: false)).Append(NotesChange(index + 1, before.Page.Footnotes, next.Page.Footnotes));
+        tex.Append(AlignPage(index + 1)).Append(SectionMark("start")).Append(NumberingChange(before.Page.Numbering, next.Page.Numbering, start, continuous: false)).Append(NotesChange(index + 1, before.Page.Footnotes, next.Page.Footnotes));
         if (next.Style != before.Style || (moved && next.Style != EmptyStyle))
         {
             // Tras cambiar los márgenes se repite: así toma el ancho nuevo. Con un solo estilo, es «fancy».

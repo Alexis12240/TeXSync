@@ -52,7 +52,7 @@ internal sealed partial class LatexWriter
             return inline;
         }
 
-        var left = placement.OffsetX is { } x ? x.Points - (placement.HorizontalFrame == AnchorFrame.Page ? _page.Margins.Left.Points : 0) : 0;
+        var left = placement.OffsetX is { } x ? x.Points - (placement.HorizontalFrame == AnchorFrame.Page ? LeftEdge : 0) : 0;
         var side = placement.OffsetX is null ? placement.AlignX : Math.Abs(left + (width.Points / 2) - (_textWidth / 2)) < _textWidth * 0.08 ? PositionAlignment.Center
             : left + (width.Points / 2) < _textWidth / 2 ? PositionAlignment.Start : PositionAlignment.End;
         if (placement.Wrap == TextWrap.TopAndBottom || side == PositionAlignment.Center)
@@ -80,7 +80,7 @@ internal sealed partial class LatexWriter
             _ => 0,
         });
 
-        var left = placement.HorizontalFrame == AnchorFrame.Page ? 0 : margins.Left.Points;
+        var left = placement.HorizontalFrame == AnchorFrame.Page ? 0 : LeftEdge;
         var x = Along(left, placement.HorizontalFrame == AnchorFrame.Page ? page.Width : page.Width - left - margins.Right.Points, width, placement.OffsetX, placement.AlignX);
         var anchored = false;
         double y;

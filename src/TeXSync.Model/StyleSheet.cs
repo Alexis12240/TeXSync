@@ -58,6 +58,9 @@ public sealed record ParagraphStyle(
     /// <summary>Sangría de la primera línea respecto a la izquierda; negativa = francesa.</summary>
     public double FirstLineIndent { get; init; }
 
+    /// <summary>Donde empieza el texto por la izquierda: con sangría francesa, su primera línea.</summary>
+    public double TextLeft => LeftIndent + Math.Min(FirstLineIndent, 0);
+
     /// <summary>Posiciones de tabulación, ordenadas.</summary>
     public ImmutableArray<TabStop> Tabs { get; init; } = [];
 

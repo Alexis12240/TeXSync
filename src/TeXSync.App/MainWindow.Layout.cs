@@ -10,14 +10,15 @@ namespace TeXSync.App;
 /// <summary>Menús de la pestaña Disposición (Márgenes, Orientación, Tamaño, Saltos) e Insertar › Páginas.</summary>
 public sealed partial class MainWindow
 {
-    /// <summary>Márgenes predefinidos de Word, en pulgadas: superior, inferior, izquierdo y derecho.</summary>
-    private static readonly (string Name, double Top, double Bottom, double Left, double Right)[] MarginPresets =
+    /// <summary>Márgenes predefinidos de Word, en pulgadas: superior, inferior, izquierdo (o interior) y derecho (o exterior).</summary>
+    private static readonly (string Name, double Top, double Bottom, double Left, double Right, bool Mirrored)[] MarginPresets =
     [
-        ("Normal", 1, 1, 1, 1),
-        ("Estrecho", 0.5, 0.5, 0.5, 0.5),
-        ("Moderado", 1, 1, 0.75, 0.75),
-        ("Ancho", 1, 1, 2, 2),
-        ("Clásico", 1, 1, 1.25, 1.25),
+        ("Normal", 1, 1, 1, 1, false),
+        ("Estrecho", 0.5, 0.5, 0.5, 0.5, false),
+        ("Moderado", 1, 1, 0.75, 0.75, false),
+        ("Ancho", 1, 1, 2, 2, false),
+        ("Reflejado", 1, 1, 1.25, 1, true),
+        ("Clásico", 1, 1, 1.25, 1.25, false),
     ];
 
     private void BuildLayoutMenus()
@@ -30,20 +31,13 @@ public sealed partial class MainWindow
             Pages.PageBreak();
         });
 
-        MarginsButton.Flyout = Menu(
-            MarginPresets.Select(p => Item("", p.Name,
-                $"Superior: {Cm(p.Top)}   Inferior: {Cm(p.Bottom)}\nIzquierda: {Cm(p.Left)}   Derecha: {Cm(p.Right)}",
-                () => SetMargins(p.Top, p.Bottom, p.Left, p.Right)))
-            .Append(Item(null, "Márgenes personalizados...", null, () => OpenPageSetup(0))));
+        MarginsButton.Flyout = Live(MarginItems);
 
         OrientationButton.Flyout = Menu(
             Item("", "Vertical", null, () => Pages.SetPage(p => p.WithOrientation(PageOrientation.Portrait))),
             Item("", "Horizontal", null, () => Pages.SetPage(p => p.WithOrientation(PageOrientation.Landscape))));
 
-        PaperButton.Flyout = Menu(
-            PageSetupDialog.PaperSizes.Select(s => Item("", s.Name, $"{Cm(s.Width / 25.4)} x {Cm(s.Height / 25.4)}",
-                () => Pages.SetPage(p => p.WithPaper(Length.FromMillimeters(s.Width), Length.FromMillimeters(s.Height)))))
-            .Append(Item(null, "Más tamaños de papel...", null, () => OpenPageSetup(1))));
+        PaperButton.Flyout = Live(PaperItems);
 
         BreaksButton.Flyout = Menu(
             Heading("Saltos de página"),
@@ -100,14 +94,68 @@ public sealed partial class MainWindow
             return;
         }
 
-        var result = await new PageSetupDialog(page, tab).ShowDialog<PageSetupDialog.Result?>(this);
+        var result = await new PageSetupDialog(page, Pages.Binding, tab).ShowDialog<PageSetupDialog.Result?>(this);
         if (result is not null)
         {
-            Act(() => Pages.SetPage(result.Change, result.WholeDocument));
+            Act(() => Pages.SetPage(result.Change, result.Scope, result.Binding));
+            if (result.ChangesMargins && Pages.CurrentPage?.Margins is { } margins)
+            {
+                Settings.LastMargins = string.Join(' ', new[] { margins.Top, margins.Bottom, margins.Left, margins.Right }.Select(m => m.Inches.ToString("0.####", CultureInfo.InvariantCulture))) + (Pages.Binding.Mirrored ? " 1" : " 0");
+            }
         }
     }
 
-    private void SetMargins(double top, double bottom, double left, double right) => Pages.SetPage(page => page with
+    /// <summary>Los márgenes predefinidos, con los de la sección marcados, y los últimos que se pusieron a mano.</summary>
+    private IEnumerable<MenuItem> MarginItems()
+    {
+        var presets = MarginPresets.AsEnumerable();
+        if (Settings.LastMargins.Split(' ').Select(v => double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var inches) ? inches : double.NaN).ToArray() is [var top, var bottom, var left, var right, var mirrored]
+            && double.IsFinite(top + bottom + left + right))
+        {
+            presets = presets.Prepend(("Última personalizada", top, bottom, left, right, mirrored == 1));
+        }
+
+        var (now, binding) = (Pages.CurrentPage?.Margins ?? default, Pages.Binding);
+        foreach (var p in presets)
+        {
+            var (inner, outer) = p.Mirrored ? ("Interior", "Exterior") : ("Izquierda", "Derecha");
+            var current = binding.Mirrored == p.Mirrored && Near(now.Top, p.Top) && Near(now.Bottom, p.Bottom) && Near(now.Left, p.Left) && Near(now.Right, p.Right);
+            yield return Item("\ue9c8", p.Name, $"Superior: {Cm(p.Top)}   Inferior: {Cm(p.Bottom)}\n{inner}: {Cm(p.Left)}   {outer}: {Cm(p.Right)}",
+                () => SetMargins(p.Top, p.Bottom, p.Left, p.Right, p.Mirrored), current);
+        }
+
+        yield return Item(null, "Márgenes personalizados...", null, () => OpenPageSetup(0));
+    }
+
+    private static bool Near(Length length, double inches) => Math.Abs(length.Inches - inches) < 0.01;
+
+    /// <summary>Los tamaños de papel más usados y los demás en submenús, con el de la sección marcado.</summary>
+    private IEnumerable<MenuItem> PaperItems()
+    {
+        var current = Pages.CurrentPage is { } page ? PaperSize.Of(page) : null;
+        MenuItem Of(PaperSize paper, bool large) => Item(large ? "\ue873" : null, paper.Name, $"{Cm(paper.Width / 25.4)} x {Cm(paper.Height / 25.4)}",
+            () => Pages.SetPage(p => p.WithPaper(Length.FromMillimeters(paper.Width), Length.FromMillimeters(paper.Height))), paper == current);
+        foreach (var paper in PaperSize.Offered.Where(p => p.Group == PaperGroup.Common || (p == current && Pages.CurrentPage is not null)))
+        {
+            yield return Of(paper, large: true);
+        }
+
+        foreach (var (group, title) in new[] { (PaperGroup.SeriesA, "Serie A"), (PaperGroup.SeriesB, "Serie B"), (PaperGroup.Envelope, "Sobres"), (PaperGroup.Other, "Otros tamaños") })
+        {
+            var more = Item(null, title, null, null);
+            more.IsEnabled = true;
+            foreach (var paper in PaperSize.Offered.Where(p => p.Group == group))
+            {
+                more.Items.Add(Wire(Of(paper, large: false)));
+            }
+
+            yield return more;
+        }
+
+        yield return Item(null, "Más tamaños de papel...", null, () => OpenPageSetup(1));
+    }
+
+    private void SetMargins(double top, double bottom, double left, double right, bool mirrored) => Pages.SetPage(page => page with
     {
         Margins = page.Margins with
         {
@@ -116,17 +164,16 @@ public sealed partial class MainWindow
             Left = Length.FromInches(left),
             Right = Length.FromInches(right),
         },
-    });
+    }, binding: Pages.Binding with { Mirrored = mirrored });
 
     /// <summary>Numera las líneas de la sección, conservando el intervalo y el primer número si ya tenía.</summary>
     private void NumberLines(LineNumberRestart restart) =>
         Pages.SetPage(p => p with { LineNumbers = (p.LineNumbers ?? new LineNumbering()) with { Restart = restart } });
 
-    /// <summary>Salto de columna: con una sola columna, el texto sigue en la línea siguiente, como en Word.</summary>
     /// <summary>Dos columnas desiguales, como las de Word: la estrecha ocupa un tercio del ancho del texto.</summary>
     private static TextColumns Uneven(PageSetup page, bool narrowFirst)
     {
-        var text = page.Width - page.Margins.Left - page.Margins.Right - page.Margins.Gutter - TextColumns.DefaultSpacing;
+        var text = page.TextWidth() - TextColumns.DefaultSpacing;
         var narrow = text * (1d / 3);
         var wide = text - narrow;
         return new TextColumns(2, TextColumns.DefaultSpacing)
@@ -135,6 +182,7 @@ public sealed partial class MainWindow
         };
     }
 
+    /// <summary>Salto de columna: con una sola columna, el texto sigue en la línea siguiente, como en Word.</summary>
     private void ColumnBreak() => Pages.TypeText("\v");
 
     private static string Cm(double inches) => (inches * 2.54).ToString("0.##", CultureInfo.CurrentCulture) + " cm";
@@ -156,9 +204,17 @@ public sealed partial class MainWindow
         return menu;
     }
 
+    /// <summary>Lo mismo, con las opciones que tocan cada vez que se abre.</summary>
+    private LiveMenu Live(Func<IEnumerable<MenuItem>> items) => new()
+    {
+        Placement = PlacementMode.BottomEdgeAlignedLeft,
+        Fill = list => list.AddRange(items().Select(Wire)),
+    };
+
     /// <summary>Opción de menú con icono grande, nombre en negrita y descripción, como en Word.</summary>
     /// <param name="action"><c>null</c> si TeXSync aún no lo admite: se muestra desactivada.</param>
-    private static MenuItem Item(string? icon, string title, string? detail, Action? action)
+    /// <param name="chosen">Es lo que hay ahora: lleva una marca.</param>
+    private static MenuItem Item(string? icon, string title, string? detail, Action? action, bool chosen = false)
     {
         var text = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = title, FontWeight = detail is null ? FontWeight.Normal : FontWeight.SemiBold } } };
         if (detail is not null)
@@ -179,6 +235,8 @@ public sealed partial class MainWindow
         {
             Header = large is null ? text : new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { large, text } },
             Icon = detail is null ? Glyph(18) : null,
+            ToggleType = chosen ? MenuItemToggleType.Radio : MenuItemToggleType.None,
+            IsChecked = chosen,
             IsEnabled = action is not null,
             Tag = action,
         };

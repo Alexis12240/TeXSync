@@ -79,7 +79,7 @@ internal sealed partial class DocxWriter
         var stylesChanged = source.Styles is { } loaded && StylesChanged(loaded, document.Styles);
         var styles = shared.LinkStyleUsed || stylesChanged ? PackageIndex.Read(input).PartOfType("/styles") : null;
         var numbering = PackageIndex.Read(input).PartOfType("/numbering") is { } part && PackageIndex.Entry(input, part) is not null ? part : null;
-        var settingsChanged = document.Hyphenation != source.Hyphenation || document.EvenAndOddHeaders != source.EvenAndOddHeaders || document.TrackRevisions != source.TrackRevisions;
+        var settingsChanged = SettingsChanged(document, source);
         var settings = settingsChanged ? PackageIndex.Read(input).PartOfType("/settings") : null;
         if (settingsChanged && (settings is null || PackageIndex.Entry(input, settings) is null))
         {
@@ -206,7 +206,7 @@ internal sealed partial class DocxWriter
     private const string SettingsContentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml";
 
     /// <summary>
-    /// <c>settings.xml</c> con la división con guiones y Pares e impares diferentes del documento: se quitan <c>w:autoHyphenation</c>,
+    /// <c>settings.xml</c> con la división con guiones, Pares e impares diferentes y la encuadernación del documento: se quitan <c>w:autoHyphenation</c>,
     /// <c>w:consecutiveHyphenLimit</c>, <c>w:hyphenationZone</c> y <c>w:doNotHyphenateCaps</c> y se escriben los
     /// que no tienen el valor por defecto, en su sitio. El resto de la parte queda igual.
     /// </summary>
@@ -244,6 +244,8 @@ internal sealed partial class DocxWriter
         }
 
         SchemaOrder.Set<W.Settings>(root, w + "evenAndOddHeaders", edited.EvenAndOddHeaders ? new XElement(w + "evenAndOddHeaders") : null);
+        SchemaOrder.Set<W.Settings>(root, w + "mirrorMargins", edited.Binding.Mirrored ? new XElement(w + "mirrorMargins") : null);
+        SchemaOrder.Set<W.Settings>(root, w + "gutterAtTop", edited.Binding.GutterAtTop ? new XElement(w + "gutterAtTop") : null);
         SchemaOrder.Set<W.Settings>(root, w + "trackRevisions", edited.TrackRevisions ? new XElement(w + "trackRevisions") : null);
 
         return document.Declaration + document.ToString(SaveOptions.DisableFormatting);
@@ -259,6 +261,10 @@ internal sealed partial class DocxWriter
     private static bool SourcesChanged(Document document, DocxSource source) =>
         !document.Works.SequenceEqual(source.Works) || (document.CitationStyle != source.CitationStyle && (!document.Works.IsEmpty || source.SourcesPart is not null));
 
+    /// <summary>Cambió algún ajuste del documento: hay que escribir <c>settings.xml</c>.</summary>
+    private static bool SettingsChanged(Document document, DocxSource source) =>
+        document.Hyphenation != source.Hyphenation || document.EvenAndOddHeaders != source.EvenAndOddHeaders || document.Binding != source.Binding || document.TrackRevisions != source.TrackRevisions;
+
     private static bool IsUntouched(Document document, DocxSource source)
     {
         if (SourcesChanged(document, source))
@@ -266,7 +272,7 @@ internal sealed partial class DocxWriter
             return false;
         }
 
-        if (document.Blocks.Length != source.BlockKeys.Count || !TailUntouched(document, source) || document.Hyphenation != source.Hyphenation || document.EvenAndOddHeaders != source.EvenAndOddHeaders || document.TrackRevisions != source.TrackRevisions)
+        if (document.Blocks.Length != source.BlockKeys.Count || !TailUntouched(document, source) || SettingsChanged(document, source))
         {
             return false;
         }
@@ -1737,6 +1743,11 @@ internal sealed partial class DocxWriter
         {
             SetTwips(size, "w", before.Width, after.Width);
             SetTwips(size, "h", before.Height, after.Height);
+            if (before.Width != after.Width || before.Height != after.Height)
+            {
+                size.SetAttributeValue(Ns + "code", null); // Es el papel de antes: la impresora lo usaría en vez del nuevo.
+            }
+
             if (before.Orientation != after.Orientation || (created && after.Orientation == PageOrientation.Landscape))
             {
                 size.SetAttributeValue(Ns + "orient", after.Orientation == PageOrientation.Landscape ? "landscape" : size.Attribute(Ns + "orient") is null ? null : "portrait");
@@ -1772,6 +1783,12 @@ internal sealed partial class DocxWriter
         if (!Equals(before.Columns, after.Columns))
         {
             Set<W.SectionProperties>(sectPr, "cols", after.Columns is { } columns ? ColumnsElement(columns) : null);
+        }
+
+        if (before.VerticalAlignment != after.VerticalAlignment)
+        {
+            var place = after.VerticalAlignment switch { PageAlignment.Center => "center", PageAlignment.Justify => "both", PageAlignment.Bottom => "bottom", _ => null };
+            Set<W.SectionProperties>(sectPr, "vAlign", place is null ? null : new XElement(Ns + "vAlign", new XAttribute(Ns + "val", place)));
         }
 
         if (before.Numbering != after.Numbering)

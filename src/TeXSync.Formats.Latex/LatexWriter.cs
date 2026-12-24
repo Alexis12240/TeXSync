@@ -661,6 +661,7 @@ internal sealed partial class LatexWriter
         {
             ParagraphAlignment.Center => "center",
             ParagraphAlignment.Right => "flushright",
+            ParagraphAlignment.Left when !inTable && paragraph.Alignment is not null && Normal.Alignment == ParagraphAlignment.Justify => "flushleft",
             _ => null,
         };
         if (inTable && environment is not null)
@@ -670,7 +671,7 @@ internal sealed partial class LatexWriter
             return;
         }
 
-        var (space, declarations) = inTable || _isBeamer ? (string.Empty, string.Empty) : OwnSpacing(paragraph.Format);
+        var (space, declarations) = inTable || _isBeamer ? (string.Empty, string.Empty) : OwnSpacing(paragraph.Format, paragraph.Alignment ?? style.Alignment);
         tex.Append(space).Append(environment is null ? string.Empty : "\\begin{" + environment + "}\n")
             .Append(declarations.Length > 0 ? "{" + declarations + " " + content + "\\par}" : content)
             .Append(environment is null ? "\n\n" : "\n\\end{" + environment + "}\n\n");

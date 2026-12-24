@@ -6,8 +6,41 @@ public enum PageOrientation
     Landscape,
 }
 
+/// <summary>Dónde queda el texto de una página que no la llena, entre sus márgenes (<c>w:vAlign</c>).</summary>
+public enum PageAlignment
+{
+    Top,
+    Center,
+
+    /// <summary>Las páginas llenas reparten entre los párrafos lo que les sobra.</summary>
+    Justify,
+    Bottom,
+}
+
 /// <summary>Márgenes de página. Arriba y abajo pueden ser negativos (el texto no empuja el encabezado).</summary>
 public readonly record struct PageMargins(Length Top, Length Right, Length Bottom, Length Left, Length Header, Length Footer, Length Gutter);
+
+/// <summary>A qué parte del documento se aplica un cambio de página, como Aplicar a de Word.</summary>
+public enum PageScope
+{
+    Section,
+
+    /// <summary>Del cursor en adelante, que pasa a ser otra sección.</summary>
+    Onwards,
+    Document,
+}
+
+/// <summary>Cómo se encuadernan las páginas: un ajuste de todo el documento, como en Word.</summary>
+/// <param name="Mirrored">
+/// Márgenes simétricos (<c>w:mirrorMargins</c>), para imprimir a dos caras: el izquierdo es el interior y el derecho, el
+/// exterior, así que en las páginas pares se cambian de lado, también el de encuadernación.
+/// </param>
+/// <param name="GutterAtTop">El margen de encuadernación va arriba (<c>w:gutterAtTop</c>) y no en el lado interior.</param>
+public readonly record struct PageBinding(bool Mirrored = false, bool GutterAtTop = false)
+{
+    /// <summary>En esta página el margen interior está a la derecha.</summary>
+    public bool Swaps(int page) => Mirrored && page % 2 == 0;
+}
 
 /// <summary>
 /// Borde de página. Cada lado está a <c>Space</c> puntos del borde del papel si <see cref="FromPageEdge"/>, o
@@ -126,6 +159,9 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
     /// <summary>Columnas de texto de la sección; <c>null</c> si tiene una sola.</summary>
     public TextColumns? Columns { get; init; }
 
+    /// <summary>Alineación vertical del texto en las páginas de la sección, como la de una portada centrada.</summary>
+    public PageAlignment VerticalAlignment { get; init; }
+
     /// <summary>Formato y comienzo de los números de página de la sección.</summary>
     public PageNumbering Numbering { get; init; } = PageNumbering.Default;
 
@@ -186,6 +222,9 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
         };
     }
 
+    /// <summary>Ancho del texto: el de la página sin los márgenes ni el de encuadernación.</summary>
+    public Length TextWidth(PageBinding binding = default) => Width - Margins.Left - Margins.Right - (binding.GutterAtTop ? Length.Zero : Margins.Gutter);
+
     /// <summary>Otro tamaño de papel (dado en vertical), conservando la orientación.</summary>
     public PageSetup WithPaper(Length width, Length height)
     {
@@ -222,6 +261,11 @@ public sealed record PageSetup(Length Width, Length Height, PageOrientation Orie
                 {
                     hash = hash.Add((ulong)width.Emu).Add((ulong)space.Emu);
                 }
+            }
+
+            if (VerticalAlignment != PageAlignment.Top)
+            {
+                hash = hash.Add("vAlign").Add((ulong)VerticalAlignment);
             }
 
             if (Numbering != PageNumbering.Default)
