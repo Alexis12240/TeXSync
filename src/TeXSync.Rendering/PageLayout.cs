@@ -69,7 +69,7 @@ internal sealed record PageStory(HeaderFooter? Story, HeaderSlot Slot, Immutable
 /// en el margen. Las líneas que deben ir juntas (viudas y huérfanas, conservar
 /// líneas juntas o con el siguiente) pasan juntas a la página siguiente. Aún no hace columnas.
 /// </remarks>
-internal sealed class PageLayout
+internal sealed partial class PageLayout
 {
     /// <summary>Margen izquierdo y derecho de celda por defecto en Word (0,08 in).</summary>
     private const double CellPadding = 0.08 * Units.DipPerInch;
@@ -655,7 +655,7 @@ internal sealed class PageLayout
                 }
 
                 // Un grupo que debe ir junto empieza página nueva si no cabe en esta; si no cabe ni en una entera, se parte.
-                var need = chunk.Height - chunk.Hang;
+                var need = chunk.Height - chunk.Hang - chunk.Give;
                 if (!kept && chunk.KeepWithNext && Kept(index, spaced, c, content.Width) is var group && group <= sheet.Content.Height)
                 {
                     need = group;
@@ -756,7 +756,7 @@ internal sealed class PageLayout
                 gap = 0;
                 lowest = Math.Max(lowest, y);
                 empty = opening = false;
-                breakPending = chunk.BreakAfter;
+                breakPending = chunk.BreakAfter || chunk.EndsPage(sheet.Content.Bottom - y);
                 columnPending = chunk.ColumnBreakAfter;
                 kept = chunk.KeepWithNext;
             }
@@ -1024,7 +1024,7 @@ internal sealed class PageLayout
                 gaps = 0;
                 if (!chunk.KeepWithNext)
                 {
-                    return height - chunk.Hang;
+                    return height - chunk.Hang - chunk.Give;
                 }
             }
 
@@ -1321,7 +1321,7 @@ internal sealed class PageLayout
     /// <param name="KeepWithNext">
     /// Va en la misma página que el trozo siguiente (líneas viudas y huérfanas, conservar líneas juntas o con el siguiente).
     /// </param>
-    internal sealed record Chunk(
+    internal sealed partial record Chunk(
         double Height, ImmutableArray<Primitive> Items, ImmutableArray<Floating> Floating, bool IsGap = false, bool BreakAfter = false, bool KeepWithNext = false)
     {
         /// <summary>La línea termina en un salto de columna: lo que sigue va en la columna siguiente.</summary>
@@ -1415,6 +1415,7 @@ internal sealed class PageLayout
             KernFrom = _placed || !_document.Styles.KernsOnRequest ? 0 : style.KernFrom ?? double.PositiveInfinity,
             Shrinks = !_placed && alignment == ParagraphAlignment.Justify && !_document.Styles.OnlyStretchesSpaces,
             Hyphenation = _document.Hyphenation.Automatic && !style.SuppressHyphenation ? _document.Hyphenation : null,
+            Breaks = BreaksOf(paragraph, style, width),
         };
         if (_labels.TryGetValue(paragraph, out var label))
         {
@@ -1517,6 +1518,7 @@ internal sealed class PageLayout
         }
 
         Keep(chunks, first, style);
+        ReleaseWritten(chunks, first);
         Frame(paragraph, style, width, chunks, first);
 
         if (style.SpaceAfter > 0)
@@ -2319,7 +2321,7 @@ internal sealed class PageLayout
     /// ocupa un carácter de relleno y se maqueta como un objeto del tamaño de la imagen apoyado en la línea base,
     /// igual que en Word: comparte línea con el texto y con otras imágenes y salta de línea si no cabe.
     /// </summary>
-    private sealed class TextBuilder(
+    private sealed partial class TextBuilder(
         ParagraphStyle style, ParagraphAlignment alignment, double width, double defaultTab, ImmutableDictionary<string, string> substitutes)
     {
         private static readonly IBrush Link = new ImmutableSolidColorBrush(Color.FromRgb(0x05, 0x63, 0xC1));
@@ -2725,7 +2727,7 @@ internal sealed class PageLayout
         {
             var text = _text.ToString();
             ImmutableArray<(int Position, int Length)> objects = [.. _objects.Select(o => (o.Position, o.Length)).Concat(_breaks.Select(b => (b, 0))).OrderBy(o => o.Item1)];
-            if (Band is null && Hyphenation is null && _first == 0 && _label is null && !Shrinks && !(KeepsSlashes && (text.Contains('/', StringComparison.Ordinal) || text.Contains(" .", StringComparison.Ordinal))))
+            if (Breaks.Count == 0 && Band is null && Hyphenation is null && _first == 0 && _label is null && !Shrinks && !(KeepsSlashes && (text.Contains('/', StringComparison.Ordinal) || text.Contains(" .", StringComparison.Ordinal))))
             {
                 foreach (var line in Layout(text, 0, _body, _left).TextLines)
                 {
@@ -2767,6 +2769,20 @@ internal sealed class PageLayout
                     boxWidth = Math.Max(right - left, 1);
                 }
 
+                if (Band is null && AsWritten(text, offset, boxWidth, left) is { } written)
+                {
+                    AddLine(chunks, written.Line, offset, left, objects, first ? left - advance : null, written.Length, written.Hyphen);
+                    chunks[^1] = chunks[^1] with { IsAsWritten = true, Room = written.Room };
+                    offset += written.Length;
+                    first = false;
+                    if (offset >= text.Length)
+                    {
+                        return;
+                    }
+
+                    continue;
+                }
+
                 var lines = Layout(text, offset, boxWidth, left).TextLines;
                 if (Band is null && Hyphenation is null && !first)
                 {
@@ -2806,8 +2822,8 @@ internal sealed class PageLayout
                 hyphenated = hyphen is null ? 0 : hyphenated + 1;
                 AddLine(chunks, line, offset, left, objects, first ? left - advance : null, length, hyphen);
                 offset += length;
-                var (whole, _, written) = Natural(line);
-                estimate = Spread(whole, written).Height;
+                var (whole, _, letters) = Natural(line);
+                estimate = Spread(whole, letters).Height;
                 first = false;
                 if (lines.Count == 1 || line.Length == 0 || offset >= text.Length)
                 {

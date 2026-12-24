@@ -149,6 +149,9 @@ public sealed record Paragraph(string? StyleId, ImmutableArray<Inline> Inlines) 
     /// </summary>
     public ParagraphFrame? Frame { get; init; }
 
+    /// <summary>Dónde cortaba sus renglones el archivo original; <c>null</c> si no lo dice. No forma parte de la huella.</summary>
+    public LineBreaks? Breaks { get; init; }
+
     /// <summary>Cambio de formato de párrafo controlado: el estilo y formato de antes, quién y cuándo; <c>null</c> si no lo hay.</summary>
     public ParagraphRevision? FormatChange { get; init; }
 

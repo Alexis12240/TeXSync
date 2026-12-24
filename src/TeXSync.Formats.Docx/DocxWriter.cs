@@ -109,6 +109,13 @@ internal sealed partial class DocxWriter
             media.AddPart(WordFonts.Relationship, "fontTable.xml", WordFonts.ContentType, fonts.Table, fonts.Files);
         }
 
+        var lines = WordLines.Write(document);
+        var linesPart = WordLines.PartOf(input, PackageIndex.Read(input));
+        if (lines is not null && linesPart is null)
+        {
+            media.AddPart(WordSources.Relationship, "lines.xml", "application/xml", lines);
+        }
+
         // Partes nuevas del documento y de cada encabezado o pie reescrito, con sus relaciones.
         var allMedia = new List<NewParts> { media };
         if (sourcesProperties is not null)
@@ -149,6 +156,10 @@ internal sealed partial class DocxWriter
             else if (entry.FullName == sourcesPart)
             {
                 WriteText(target, WordSources.Write(document.Works, document.CitationStyle, PackageIndex.ReadText(input, entry)));
+            }
+            else if (lines is not null && entry.FullName == linesPart)
+            {
+                target.Write(lines);
             }
             else if (entry.FullName == threadsPart)
             {
