@@ -1213,6 +1213,12 @@
                     <TextBlock Classes="label" Text="Compilar" />
                   </StackPanel>
                 </Button>
+                <Button x:Name="TexPdfButton" Classes="ribbon large" ToolTip.Tip="Hace el PDF con el LaTeX de este equipo, con todos sus paquetes, y lo abre en otra ventana">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xe415;" />
+                    <TextBlock Classes="label" Text="PDF con LaTeX" />
+                  </StackPanel>
+                </Button>
                 <StackPanel Classes="column">
                   <ToggleButton x:Name="AutoCompileButton" Classes="ribbon small" IsChecked="True" ToolTip.Tip="La página se pone al día sola mientras escribes">
                     <StackPanel Orientation="Horizontal" Spacing="7">

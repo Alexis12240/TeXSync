@@ -1,0 +1,187 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:TeXSync.App"
+        x:Class="TeXSync.Setup.SetupWindow"
+        Title="Instalar TeXSync" Width="940" Height="600" CanResize="False" WindowStartupLocation="CenterScreen"
+        Icon="avares://TeXSync.Setup/Assets/AppIcon.png"
+        FontFamily="{DynamicResource ContentControlThemeFontFamily}" Background="{DynamicResource CardBrush}" TextElement.Foreground="{DynamicResource InkBrush}"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="46" WindowDecorations="BorderOnly">
+  <Window.Styles>
+    <Style Selector="TextBlock.icon">
+      <Setter Property="FontFamily" Value="{StaticResource Icons}" />
+      <Setter Property="FontSize" Value="20" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.headline">
+      <Setter Property="FontFamily" Value="{StaticResource Serif}" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="FontSize" Value="40" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="TextAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.name"><Setter Property="FontSize" Value="15" /></Style>
+    <Style Selector="TextBlock.detail">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource SubBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Button.primary, Button.quiet">
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="Padding" Value="26,0" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{DynamicResource BrandBrush}" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="MinWidth" Value="190" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#3554BC" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.quiet">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource BlueBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <Style Selector="Button.quiet:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.quiet:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource BlueBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <!-- Sobre la curva: contorno blanco. -->
+    <Style Selector="Button.onCurve">
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="BorderBrush" Value="#66FFFFFF" />
+    </Style>
+    <Style Selector="Button.onCurve:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.onCurve:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#26FFFFFF" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="BorderBrush" Value="White" />
+    </Style>
+    <Style Selector="Button.caption">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Width" Value="46" />
+      <Setter Property="Height" Value="46" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Focusable" Value="False" />
+    </Style>
+    <Style Selector="StackPanel.onCard > Button.caption">
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="Button.caption:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.caption:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#33808AA5" />
+      <Setter Property="Foreground" Value="{Binding $parent[Button].Foreground}" />
+    </Style>
+    <Style Selector="Button.caption.close:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.caption.close:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#C42B1C" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Border.option">
+      <Setter Property="Padding" Value="0,14" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+    </Style>
+  </Window.Styles>
+
+  <Panel>
+    <app:Dome x:Name="Curve" />
+    <Border Height="46" VerticalAlignment="Top" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar" />
+
+    <!-- Bienvenida. -->
+    <Grid x:Name="Welcome" RowDefinitions="318,*" IsVisible="False">
+      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" Margin="0,0,0,34">
+        <app:Wordmark x:Name="Logo" HorizontalAlignment="Center" TextElement.Foreground="White" TextElement.FontFamily="{StaticResource Serif}" TextElement.FontWeight="Medium" AutomationProperties.Name="TeXSync" />
+        <TextBlock Text="LaTeX, Word, PowerPoint y PDF, en el mismo editor" Foreground="#DBE6FF" FontSize="17" HorizontalAlignment="Center" />
+      </StackPanel>
+      <StackPanel x:Name="WelcomeBelow" Grid.Row="1" Spacing="18" Margin="0,30,0,0" HorizontalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
+          <Button x:Name="InstallButton" Classes="primary" Content="Instalar" IsDefault="True" />
+          <Button x:Name="OptionsButton" Classes="quiet" Content="Elegir opciones" />
+        </StackPanel>
+        <TextBlock x:Name="Summary" Classes="detail" MaxWidth="560" TextAlignment="Center" LineHeight="20" />
+        <TextBlock x:Name="VersionText" Classes="detail" TextAlignment="Center" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Opciones. -->
+    <DockPanel x:Name="Options" IsVisible="False" Margin="120,34,120,40">
+      <TextBlock DockPanel.Dock="Top" Classes="headline" FontSize="30" Text="Opciones" Foreground="White" Height="116" />
+      <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+        <Button x:Name="BackButton" Classes="quiet" Content="Atrás" />
+        <Button x:Name="InstallNowButton" Classes="primary" Content="Instalar" />
+      </StackPanel>
+      <StackPanel>
+        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,14">
+          <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
+            <TextBlock Classes="name" Text="Carpeta" />
+            <TextBlock x:Name="FolderText" Classes="detail" />
+          </StackPanel>
+          <Button x:Name="FolderButton" Grid.Column="1" Classes="quiet" Content="Cambiar" MinHeight="36" Padding="16,0" FontSize="14" AutomationProperties.Name="Cambiar la carpeta" />
+        </Grid>
+        <Border Classes="option">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
+              <TextBlock Classes="name" Text="Acceso directo en el escritorio" />
+              <TextBlock Classes="detail" Text="En el menú Inicio aparece siempre" />
+            </StackPanel>
+            <ToggleSwitch x:Name="DesktopSwitch" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="Acceso directo en el escritorio" />
+          </Grid>
+        </Border>
+        <Border Classes="option">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Margin="0,0,20,0" VerticalAlignment="Center">
+              <TextBlock Classes="name" Text="LaTeX" />
+              <TextBlock x:Name="LatexText" Classes="detail" />
+            </StackPanel>
+            <ToggleSwitch x:Name="LatexSwitch" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="Descargar LaTeX" />
+          </Grid>
+        </Border>
+      </StackPanel>
+    </DockPanel>
+
+    <!-- Mientras instala, sobre la curva entera. -->
+    <StackPanel x:Name="Working" IsVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" Width="520" Spacing="16" TextElement.Foreground="White">
+      <TextBlock x:Name="StepText" Classes="headline" AutomationProperties.LiveSetting="Polite" />
+      <TextBlock x:Name="StepDetail" FontSize="15" Foreground="#DBE6FF" TextAlignment="Center" TextWrapping="Wrap" />
+      <Border x:Name="Track" Height="6" CornerRadius="3" Background="#33FFFFFF" ClipToBounds="True" Margin="0,8,0,0">
+        <Border x:Name="Fill" CornerRadius="3" Background="White" HorizontalAlignment="Left" Width="0" />
+      </Border>
+      <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center" MinHeight="44">
+        <Button x:Name="RetryButton" Classes="quiet onCurve" Content="Reintentar" IsVisible="False" />
+        <Button x:Name="SkipButton" Classes="quiet onCurve" IsVisible="False" />
+      </StackPanel>
+    </StackPanel>
+
+    <!-- Listo. -->
+    <Grid x:Name="Done" RowDefinitions="318,*" IsVisible="False">
+      <TextBlock x:Name="DoneText" Classes="headline" Foreground="White" VerticalAlignment="Center" Margin="60,0,60,34" />
+      <StackPanel x:Name="DoneBelow" Grid.Row="1" Spacing="20" Margin="0,30,0,0" HorizontalAlignment="Center">
+        <Button x:Name="OpenButton" Classes="primary" Content="Abrir TeXSync" HorizontalAlignment="Center" />
+        <TextBlock x:Name="DoneDetail" Classes="detail" MaxWidth="540" TextAlignment="Center" LineHeight="20" />
+      </StackPanel>
+    </Grid>
+
+    <app:Intro x:Name="Opening" />
+
+    <StackPanel x:Name="Caption" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+      <Button x:Name="MinimizeButton" Classes="caption" WindowDecorationProperties.ElementRole="MinimizeButton" AutomationProperties.Name="Minimizar">
+        <TextBlock Classes="icon" FontSize="17" Text="&#xe15b;" />
+      </Button>
+      <Button x:Name="CloseButton" Classes="caption close" WindowDecorationProperties.ElementRole="CloseButton" AutomationProperties.Name="Cerrar">
+        <TextBlock Classes="icon" FontSize="18" Text="&#xe5cd;" />
+      </Button>
+    </StackPanel>
+  </Panel>
+</Window>

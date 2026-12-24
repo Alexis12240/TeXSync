@@ -70,6 +70,11 @@ public sealed partial class MainWindow
             return;
         }
 
+        Browse(uri);
+    }
+
+    private void Browse(Uri uri)
+    {
         try
         {
             using var process = Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });

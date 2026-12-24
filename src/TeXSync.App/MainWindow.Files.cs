@@ -411,6 +411,9 @@ public sealed partial class MainWindow
                 _closing = true;
                 Close();
                 break;
+            default:
+                Updater.CancelRestart();
+                break;
         }
     }
 

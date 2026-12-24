@@ -14,6 +14,13 @@ public sealed class App : Application
         {
             Settings.Load();
             AppTheme.Follow(this);
+            if (desktop.Args is [UninstallWindow.Option, ..])
+            {
+                desktop.MainWindow = new UninstallWindow();
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
+
             ProjectFile.CleanUp();
             var window = new MainWindow();
             window.ShowHome();
@@ -25,6 +32,8 @@ public sealed class App : Application
             window.RecoverDocuments();
             window.PlayIntro();
             desktop.MainWindow = window;
+            Updater.Start();
+            desktop.Exit += (_, _) => Updater.Finish();
         }
 
         base.OnFrameworkInitializationCompleted();

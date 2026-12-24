@@ -28,8 +28,15 @@ public sealed partial class TexCompiler : IDisposable
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "TeXSync-latex", Guid.NewGuid().ToString("N"));
     private readonly SemaphoreSlim _turn = new(1);
 
+    private TexCompiler()
+    {
+    }
+
     /// <summary>Se están agregando estos paquetes; vacío cuando ya están. Llega en cualquier hilo.</summary>
     public event Action<IReadOnlyList<string>>? Adding;
+
+    /// <summary>Uno por documento: recuerda sus referencias de una vez a la siguiente.</summary>
+    public static TexCompiler Create() => new();
 
     /// <summary>Con qué se compila: lo que diga su primera línea (<c>% !TeX program = xelatex</c>) o lo que pidan sus paquetes.</summary>
     public static string ProgramFor(string code)

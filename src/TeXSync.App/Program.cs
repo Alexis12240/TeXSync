@@ -5,7 +5,16 @@ namespace TeXSync.App;
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args) => BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    public static int Main(string[] args)
+    {
+        // Sin preguntar, para quien administra equipos y para las pruebas del instalador.
+        if (args is [UninstallWindow.Option, "--silencioso"])
+        {
+            return UninstallWindow.Remove() is null ? 0 : 1;
+        }
+
+        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
 
     // También la usa el diseñador de XAML.
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace();

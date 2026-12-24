@@ -1,3 +1,5 @@
+using TeXSync.App;
+using TeXSync.Formats.Latex;
 using TeXSync.Tex;
 
 namespace TeXSync.Tests;
@@ -55,7 +57,7 @@ public sealed class TexTests
         {
             File.WriteAllText(Path.Combine(folder, "parte.tex"), "Ver la sección \\ref{fin}.");
             File.WriteAllText(Path.Combine(folder, "obras.bib"), "@book{knuth, author={Donald Knuth}, title={The TeXbook}, year={1984}, publisher={AW}}");
-            using var compiler = new TexCompiler();
+            using var compiler = TexCompiler.Create();
             var result = await compiler.CompileAsync(new("\\documentclass{article}\n\\begin{document}\n\\input{parte}\n\\section{Fin}\\label{fin}\n\\input{suelta}\n\\cite{knuth}\n\\bibliographystyle{plain}\n\\bibliography{obras}\n\\end{document}", [("suelta.tex", "Suelta"u8.ToArray())], folder), TestContext.Current.CancellationToken);
 
             Assert.Empty(result.Issues);
@@ -68,10 +70,21 @@ public sealed class TexTests
         }
     }
 
+    [Fact]
+    public void What_LaTeX_says_is_marked_in_its_place_unless_the_checker_already_has_that_error()
+    {
+        const string code = "uno\n  \\foo y \\foa{x}\ntres";
+        var known = new LatexProblem(LatexSeverity.Error, 0, 3, 1, "Ya dicho", "", null);
+        var problems = MainWindow.FromTex(code, [new(true, 2, "\\foa", "A", ""), new(true, 1, "", "B", ""), new(false, 3, "", "C", ""), new(true, 90, "", "D", "Algo.", "otro.tex")], [known]).ToList();
+
+        Assert.Equal(["\\foa", "tres"], problems.Select(p => code.Substring(p.Start, p.Length)));
+        Assert.Equal([LatexSeverity.Error, LatexSeverity.Suggestion], problems.Select(p => p.Severity));
+    }
+
     private static async Task<TexResult> CheckAsync(string code)
     {
         Skip();
-        using var compiler = new TexCompiler();
+        using var compiler = TexCompiler.Create();
         return (await compiler.CheckAsync(new(code, [], null), TestContext.Current.CancellationToken))!;
     }
 

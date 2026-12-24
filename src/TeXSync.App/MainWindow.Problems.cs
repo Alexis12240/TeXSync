@@ -80,7 +80,11 @@ public sealed partial class MainWindow
             return;
         }
 
-        _problems = problems;
+        // Lo de LaTeX solo vale para el código que compiló.
+        _problems = latex && Settings.Check && Settings.CheckWithTex && _texSaid.Code == text
+            ? [.. problems.Concat(FromTex(text, _texSaid.Issues, problems)).Where(p => suggestions || p.Severity != LatexSeverity.Suggestion).OrderBy(p => p.Severity).ThenBy(p => p.Start)]
+            : problems;
+        TexSoon();
         _code.Problems = [.. _problems.Select(p => (p.Start, p.Length, p.Severity, p.Title))];
         _problemsPanel.Show(_problems);
         ProblemsState.IsVisible = latex;

@@ -153,6 +153,8 @@ public sealed partial class MainWindow : Window
         BuildLatexControls();
         BuildViews();
         BuildSettings();
+        BuildUpdates();
+        BuildTex();
         BuildName();
 
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.N, KeyModifiers.Control), Command = new Command(New) });

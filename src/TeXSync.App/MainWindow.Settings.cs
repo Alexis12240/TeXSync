@@ -114,7 +114,7 @@ public sealed partial class MainWindow
                 _code.Recolor();
                 _versionCode?.Recolor();
                 break;
-            case nameof(Settings.Check) or nameof(Settings.CheckSuggestions):
+            case nameof(Settings.Check) or nameof(Settings.CheckSuggestions) or nameof(Settings.CheckWithTex):
                 CheckCode();
                 break;
             case nameof(Settings.Files):

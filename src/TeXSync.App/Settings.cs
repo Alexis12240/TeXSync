@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using TeXSync.Distribution;
 
 namespace TeXSync.App;
 
@@ -72,6 +73,17 @@ internal static class Settings
 
     /// <summary>La revisión también señala detalles de estilo.</summary>
     public static bool CheckSuggestions { get => Flag(true); set => Set(value); }
+
+    /// <summary>Además, LaTeX pasa el documento al dejar de escribir.</summary>
+    public static bool CheckWithTex { get => Flag(true); set => Set(value); }
+
+    /// <summary>De qué canal llegan las versiones nuevas. Mientras no se elija, del mismo que esta.</summary>
+    public static UpdateChannel Channel { get => Choice(AppVersion.Current.Channel); set => Set(value); }
+
+    public static UpdateMode Updates { get => Choice(UpdateMode.Notify); set => Set(value); }
+
+    /// <summary>El aviso de versión nueva que se cerró: no vuelve a salir hasta que haya algo distinto que decir.</summary>
+    public static string DismissedUpdate { get => Text(string.Empty); set => Set(value); }
 
     /// <summary>Los colores cambiados uno a uno, separados por comas; vacío el que no se cambió (<see cref="CodeColors.Set"/>).</summary>
     public static string CodeOwnColors { get => Text(string.Empty); set => Set(value); }

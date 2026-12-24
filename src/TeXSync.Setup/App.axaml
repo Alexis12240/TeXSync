@@ -1,0 +1,19 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="TeXSync.Setup.App"
+             RequestedThemeVariant="Default">
+  <Application.Resources>
+    <FontFamily x:Key="Icons">avares://TeXSync.Setup/Assets#Material Symbols Outlined</FontFamily>
+    <FontFamily x:Key="Serif">avares://TeXSync.Setup/Assets#STIX Two Text</FontFamily>
+    <FontFamily x:Key="Code">avares://TeXSync.Setup/Assets#OpenMono</FontFamily>
+    <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI Variable Text, Segoe UI, Inter, sans-serif</FontFamily>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#1E40AF" />
+        <ColorPaletteResources x:Key="Dark" Accent="#4672EA" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+  </Application.Styles>
+</Application>

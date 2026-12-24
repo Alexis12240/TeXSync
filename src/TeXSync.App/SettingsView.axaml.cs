@@ -19,6 +19,8 @@ internal sealed partial class SettingsView : UserControl
         ("Editar, dividida o vista previa", "Ctrl+1, 2, 3"), ("Acercar o alejar", "Ctrl+rueda"), ("Zoom al 100 %", "Ctrl+0"),
     ];
 
+    public const string UpdatesName = "Actualizaciones";
+
     private readonly (string Icon, string Name, Action<StackPanel> Fill)[] _sections;
 
     public SettingsView()
@@ -27,7 +29,7 @@ internal sealed partial class SettingsView : UserControl
         _sections =
         [
             ("\ue40a", "Apariencia", Appearance), ("\ue262", "Escritura y fuentes", Writing), ("\uf675", "Editor y vistas", Views),
-            ("\ue86f", "LaTeX", Latex), ("\ueaf3", "Exportar", Exporting), ("\uea21", "Colaboración", People), ("\ue312", "Atajos", Keyboard),
+            ("\ue86f", "LaTeX", Latex), ("\ueaf3", "Exportar", Exporting), ("\uea21", "Colaboración", People), ("\ue923", UpdatesName, Releases), ("\ue312", "Atajos", Keyboard),
         ];
         foreach (var (section, i) in _sections.Select((s, i) => (s, i)))
         {
@@ -154,8 +156,10 @@ internal sealed partial class SettingsView : UserControl
 
     private void Latex(StackPanel rows)
     {
+        Add(rows, LatexEngine());
         Toggle(rows, "Compilar mientras escribes", "La página se actualiza sola", Settings.Compile, v => Settings.Compile = v);
         Toggle(rows, "Revisar el código", "Señala llaves, entornos, referencias y paquetes que faltan", Settings.Check, v => Settings.Check = v);
+        Toggle(rows, "Comprobar también con LaTeX", "Al dejar de escribir compila el documento y señala lo que falle. No ejecuta otros programas", Settings.CheckWithTex, v => Settings.CheckWithTex = v);
         Toggle(rows, "Mostrar también sugerencias", "Comillas, puntos suspensivos y detalles que no detienen la compilación", Settings.CheckSuggestions, v => Settings.CheckSuggestions = v);
         Toggle(rows, "Colores por nivel", "Cada sección y cada entorno, del color de su nivel", Settings.CodeLevels, v => Settings.CodeLevels = v);
         Toggle(rows, "Guías de sangría", "Una raya fina por cada entorno, y la del cursor más visible", Settings.CodeGuides, v => Settings.CodeGuides = v);
