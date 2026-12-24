@@ -93,9 +93,22 @@ public sealed partial class TexCompiler : IDisposable
             var added = ImmutableArray.CreateBuilder<string>();
             var log = await PassAsync().ConfigureAwait(false);
             var asked = new HashSet<string>(StringComparer.Ordinal);
+            string? failure = null;
             while (added.Count < MostPackages && TexPackages.Missing(log).Where(asked.Add).ToList() is { Count: > 0 } missing)
             {
-                var names = await TexPackages.AddAsync(missing, n => Adding?.Invoke(n), token).ConfigureAwait(false);
+                IReadOnlyList<string> names;
+                try
+                {
+                    names = await TexPackages.AddAsync(missing, n => Adding?.Invoke(n), token).ConfigureAwait(false);
+                }
+                catch (IOException exception)
+                {
+                    // Lo demás que diga LaTeX sigue valiendo.
+                    failure = exception.Message;
+                    Adding?.Invoke([]);
+                    break;
+                }
+
                 if (names.Count == 0)
                 {
                     break;
@@ -117,6 +130,12 @@ public sealed partial class TexCompiler : IDisposable
             }
 
             var issues = TexLog.Read(log, Name);
+            if (failure is not null)
+            {
+                var files = TexPackages.Missing(log).Select(f => Path.GetFileNameWithoutExtension(f)).ToHashSet(StringComparer.Ordinal);
+                issues = [.. issues.Select(i => files.Contains(i.Near) ? i with { Reason = failure } : i)];
+            }
+
             if (issues.Any(i => i.IsError))
             {
                 // Lo que quedó a medias estropearía la próxima vez.

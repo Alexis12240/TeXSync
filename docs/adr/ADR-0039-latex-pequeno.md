@@ -18,5 +18,6 @@ TeXSync lee y dibuja LaTeX sin compilarlo, pero solo LaTeX sabe con certeza si u
 ## Consecuencias
 
 - La primera compilación con un paquete nuevo necesita red.
+- Los paquetes llegan por HTTPS y se comprueba su suma, pero no la firma de TeX Live: TinyTeX no trae GnuPG.
 - TeX Live cambia de año en primavera: la versión fija de TinyTeX deja de recibir paquetes y hay que ponerla al día en `TexEngine`.
 - LuaLaTeX no se comprueba mientras se escribe, porque puede ejecutar código; solo compila cuando se pide.
