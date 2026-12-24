@@ -1,6 +1,7 @@
 using Avalonia.Headless;
 using Avalonia.Input;
 using TeXSync.App;
+using TeXSync.Model;
 
 namespace TeXSync.Tests;
 
@@ -25,25 +26,22 @@ public sealed class IntroTests
     [Fact]
     public void A_file_opened_with_the_app_goes_straight_to_the_document() => Headless.Run(() =>
     {
-        var path = Path.Combine(Directory.CreateTempSubdirectory("texsync-").FullName, "nota.tex");
-        File.WriteAllText(path, "\\documentclass{article}\n\\begin{document}\nHola\n\\end{document}\n");
-
-        var window = Open(IntroLength.Full, path);
+        var window = Open(IntroLength.Full, Templates.For(DocumentFile.Latex).First(t => t.IsBlank).Create("Nota"));
         window.Show();
         Assert.Equal((true, false, false), (window.Main.IsVisible, window.Home.IsVisible, window.Home.Intro.IsVisible));
         window.Close();
     });
 
     /// <summary>Como al arrancar: todo se prepara antes de que la ventana se vea.</summary>
-    private static MainWindow Open(IntroLength length, string? path)
+    private static MainWindow Open(IntroLength length, Document? document)
     {
         var before = Settings.Intro;
         Settings.Intro = length;
         var window = new MainWindow();
         window.ShowHome();
-        if (path is not null)
+        if (document is not null)
         {
-            window.OpenFile(path);
+            window.Show(document, null, "nota.tex");
         }
 
         window.PlayIntro();
