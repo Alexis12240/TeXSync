@@ -609,7 +609,7 @@ internal sealed partial class DocumentBuilder
             }
 
             // Un título que cierra su página se queda en ella, aunque lo que sigue esté en la otra.
-            Put(new Paragraph(_titles[text], heading.Inlines) { Unlisted = ContentsTitle.IsMatch(text.Text), Format = format with { LineSpacing = SpacingOf(text), KeepWithNext = _room is null ? null : false, RightIndent = text.IsCentered || text.IsRight ? null : Slack(text.Right - text.Edge, text.Edge - text.Left) }, Breaks = BreaksOf(heading, text) });
+            Put(new Paragraph(_titles[text], heading.Inlines) { Unlisted = ContentsTitle.IsMatch(text.Text), Format = format with { LineSpacing = SpacingOf(text), KeepWithNext = _room is null ? null : false, RightIndent = text.IsCentered || text.IsRight ? null : Slack(text) }, Breaks = BreaksOf(heading, text) });
             return;
         }
 
@@ -678,7 +678,7 @@ internal sealed partial class DocumentBuilder
             {
                 FirstLineIndent = indent != 0 ? Tenths(indent) : null,
                 LeftIndent = left > 0 ? Tenths(left) : null,
-                RightIndent = right > 4 ? Tenths(right) : isPlain && fill is null && (text.Rows.Count == 1 || !(text.IsJustified || _isJustified)) ? Slack(text.Right - text.Edge, text.Edge - text.Left) : null,
+                RightIndent = right > 4 ? Tenths(right) : isPlain && fill is null && (text.Rows.Count == 1 || !(text.IsJustified || _isJustified)) ? Slack(text) : null,
                 LineSpacing = SpacingOf(text),
                 Shading = fill,
             },
@@ -693,6 +693,9 @@ internal sealed partial class DocumentBuilder
     /// <param name="beyond">Lo que ese renglón pasa del margen; negativo si no llega.</param>
     /// <param name="width">El ancho del texto.</param>
     private double? Slack(double beyond, double width) => beyond > -0.01 * width && beyond < 12 ? -Tenths(beyond + (0.01 * width)) : null;
+
+    /// <summary>La holgura de un texto que va a todo el ancho; una columna más estrecha aquí se ensancha, y no la necesita.</summary>
+    private double? Slack(TextPiece text) => Math.Abs(text.Edge - text.Left - _textWidth) > 3 ? null : Slack(text.Rows.Max(r => r.Right) - text.Edge, text.Edge - text.Left);
 
     /// <summary>Una medida del PDF en el documento, a la décima de punto.</summary>
     private double Tenths(double points) => Math.Round(points * _scale, 1);

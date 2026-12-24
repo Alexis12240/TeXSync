@@ -176,6 +176,72 @@ public sealed class PdfLookTests
     }
 
     /// <summary>
+    /// Word recoloca una tabla a su gusto si no lleva columnas fijas, y parte con guion las palabras de sus celdas; y un renglón que
+    /// llena el ancho salta al siguiente en cuanto mide una letra una pizca más ancha.
+    /// </summary>
+    [Fact]
+    public async Task A_PDF_saved_in_Word_leaves_no_room_for_other_columns_or_lines()
+    {
+        var line = new Border(BorderStyle.Solid, 0.5);
+        TableRow Row(string a, string b) => new([new TableCell([Text(a)]), new TableCell([Text(b)])]);
+        var table = new Table(null, [Length.FromPoints(120), Length.FromPoints(200)], new BorderSet(line, line, line, line, line, line), [Row("Dato", "Valor"), Row("Volumen", "Agua"), Row("Fuente", "Red")]);
+        var full = Text(new string('m', 25) + " " + new string('m', 24) + "nnii");
+        var read = PdfImport.Load(await Export(TeX(Text(Filler), table, full, table, Text("Corto."))));
+        using var file = new MemoryStream();
+        DocxFile.Save(read, file);
+
+        Assert.All(read.Blocks.OfType<Table>().SelectMany(t => t.Rows).SelectMany(r => r.Cells).SelectMany(c => c.Blocks).Cast<Paragraph>(), p => Assert.True(p.Format.SuppressHyphenation));
+        using var zip = new System.IO.Compression.ZipArchive(file);
+        using var xml = new StreamReader(zip.GetEntry("word/document.xml")!.Open());
+        Assert.Matches("<w:tblLayout w:type=\"fixed\" ?/>", await xml.ReadToEndAsync(TestContext.Current.CancellationToken));
+        Paragraph Of(string start) => read.Blocks.OfType<Paragraph>().Single(p => p.PlainText.StartsWith(start, StringComparison.Ordinal));
+        Assert.Equal(-4.7, Of("mmm").Format.RightIndent!.Value, 1d); // El 1 % del ancho.
+        Assert.Null(Of("Corto").Format.RightIndent);
+    }
+
+    /// <summary>Un título que en el PDF es lo último de su página se queda en ella, aunque los demás vayan con lo que sigue.</summary>
+    [Fact]
+    public async Task A_title_that_closes_its_page_stays_there()
+    {
+        var read = PdfImport.Load(await Export(TeX(
+            new Paragraph("Heading1", [new TextRun("Primero")]), Text(Filler), new Paragraph("Heading1", [new TextRun("Segundo")]),
+            Text(Filler, ParagraphFormat.None with { PageBreakBefore = true }))));
+        bool? Keeps(string title) => read.Blocks.OfType<Paragraph>().Single(p => p.PlainText == title).Format.KeepWithNext;
+
+        Assert.Null(Keeps("Primero"));
+        Assert.False(Keeps("Segundo"));
+    }
+
+    /// <summary>En un PDF que no parte palabras, el guion con el que acaba un renglón es de la palabra.</summary>
+    [Fact]
+    public async Task A_hyphen_of_the_word_stays_at_the_end_of_a_line()
+    {
+        var text = new string('m', 25) + " " + new string('m', 21) + " high-quality steel has a quality that others do not.";
+        var original = await Export(TeX(Text(text)));
+
+        Assert.EndsWith("high-", Lines(original)[0].Text, StringComparison.Ordinal);
+        Assert.Equal(text, PdfImport.Load(original).Blocks[0].PlainText);
+    }
+
+    /// <summary>Los estilos que Word no trae se guardan en él: el título de una diapositiva la empieza en su página.</summary>
+    [Fact]
+    public void Slides_saved_in_Word_keep_their_pages()
+    {
+        var normal = TeX().Styles.DefaultParagraph;
+        var slides = new Document([new Paragraph(Slides.TitleStyle, [new TextRun("Uno")]), Text("a"), new Paragraph(Slides.TitleStyle, [new TextRun("Dos")]), Text("b")])
+        {
+            Kind = DocumentKind.Presentation,
+            Styles = new StyleSheet(Slides.FlowStyles(normal), System.Collections.Immutable.ImmutableDictionary<string, BorderSet>.Empty, normal),
+        };
+        using var file = new MemoryStream();
+        DocxFile.Save(slides, file);
+        file.Position = 0;
+        var word = DocxFile.Load(file);
+
+        Assert.Equal([true, false, true, false], word.Blocks.Cast<Paragraph>().Take(4).Select(p => word.Styles.Resolve(p).PageBreakBefore));
+    }
+
+    /// <summary>
     /// Las rayas de dentro de una fila combinada no son otra tabla, ni el hueco entre dos renglones de una celda es su interlineado, ni
     /// dos tablas seguidas son una: con cualquiera de las tres cosas el texto saldría repetido o en más páginas.
     /// </summary>
