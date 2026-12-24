@@ -65,6 +65,19 @@ public sealed class PdfLookTests
         AssertSame(original, await Export(read), 0.6);
     }
 
+    /// <summary>Word dibuja la fórmula sobre el párrafo siguiente si el espacio que la separa del anterior es suyo.</summary>
+    [Fact]
+    public async Task The_space_above_a_formula_belongs_to_the_paragraph_before_it()
+    {
+        var formula = new Paragraph(null, [new Equation(@"E=\frac{m}{n}", Display: true)]) { Alignment = ParagraphAlignment.Center, Format = ParagraphFormat.None with { SpaceBefore = 20 } };
+        var original = await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => Export(TeX(Text(Filler + Filler), formula, Text(Filler + Filler)))); // Las fórmulas se dibujan en el hilo de interfaz.
+        var read = PdfImport.Load(original);
+
+        var at = read.Blocks.IndexOf(read.Blocks.First(b => b is Paragraph { Inlines: [Equation] }));
+        Assert.Null(((Paragraph)read.Blocks[at]).Format.SpaceBefore);
+        Assert.True(((Paragraph)read.Blocks[at - 1]).Format.SpaceAfter > 10);
+    }
+
     [Fact]
     public async Task The_lines_survive_saving_as_Word()
     {
