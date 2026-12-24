@@ -190,7 +190,7 @@ internal sealed class Intro : Panel
 
         private static SKTypeface Face(string file)
         {
-            using var stream = AssetLoader.Open(new Uri($"avares://TeXSync.App/Assets/Fonts/{file}"));
+            using var stream = AssetLoader.Open(new Uri($"avares://{typeof(Intro).Assembly.GetName().Name}/Assets/Fonts/{file}"));
             using var data = SKData.Create(stream);
             return SKTypeface.FromData(data);
         }

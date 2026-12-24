@@ -4,8 +4,8 @@
              RequestedThemeVariant="Default">
   <Application.Resources>
     <FontFamily x:Key="Icons">avares://TeXSync.Setup/Assets#Material Symbols Outlined</FontFamily>
-    <FontFamily x:Key="Serif">avares://TeXSync.Setup/Assets#STIX Two Text</FontFamily>
-    <FontFamily x:Key="Code">avares://TeXSync.Setup/Assets#OpenMono</FontFamily>
+    <FontFamily x:Key="Serif">avares://TeXSync.Setup/Assets/Fonts#STIX Two Text</FontFamily>
+    <FontFamily x:Key="Code">avares://TeXSync.Setup/Assets/Fonts#OpenMono</FontFamily>
     <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI Variable Text, Segoe UI, Inter, sans-serif</FontFamily>
   </Application.Resources>
   <Application.Styles>

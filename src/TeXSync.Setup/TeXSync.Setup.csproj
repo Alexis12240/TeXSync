@@ -23,8 +23,8 @@
     <EmbeddedResource Include="$(Payload)" LogicalName="TeXSync.zip" Condition="'$(Payload)' != ''" />
     <!-- Solo los iconos que salen aquí, de Material Symbols (Apache 2.0). -->
     <AvaloniaResource Include="Assets\Iconos.ttf" />
-    <AvaloniaResource Include="..\TeXSync.App\Assets\Fonts\STIXTwoText-Medium.ttf" Link="Assets\STIXTwoText-Medium.ttf" />
-    <AvaloniaResource Include="..\TeXSync.App\Assets\Fonts\OpenMono-Regular.ttf" Link="Assets\OpenMono-Regular.ttf" />
+    <AvaloniaResource Include="..\TeXSync.App\Assets\Fonts\STIXTwoText-Medium.ttf" Link="Assets\Fonts\STIXTwoText-Medium.ttf" />
+    <AvaloniaResource Include="..\TeXSync.App\Assets\Fonts\OpenMono-Regular.ttf" Link="Assets\Fonts\OpenMono-Regular.ttf" />
     <AvaloniaResource Include="..\..\texsync-icon-pack\Assets\Square44x44Logo.scale-200.png" Link="Assets\AppIcon.png" />
   </ItemGroup>
   <ItemGroup>

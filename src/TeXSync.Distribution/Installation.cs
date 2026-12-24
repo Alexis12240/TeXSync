@@ -108,11 +108,11 @@ public sealed class Installation
             return;
         }
 
-        // Un programa no puede borrarse a sí mismo: lo hace la consola de Windows en cuanto se cierra. La ruta va en una
-        // variable, para que ningún signo de su nombre se tome como parte de la orden.
+        // Un programa no puede borrarse a sí mismo: lo intenta la consola de Windows cada segundo. La ruta va en una
+        // variable y entre comillas, para que ningún signo de su nombre se tome como parte de la orden.
         var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
         {
-            Arguments = "/d /v:on /c \"for /l %i in (1,1,30) do if exist \"!TEXSYNC_CARPETA!\" (rmdir /s /q \"!TEXSYNC_CARPETA!\" 2>nul & ping -n 2 127.0.0.1 >nul)\"",
+            Arguments = $"/d /c \"{string.Join(" & ", Enumerable.Repeat("rmdir /s /q \"%TEXSYNC_CARPETA%\" 2>nul & ping -n 2 127.0.0.1 >nul", 20))}\"",
             UseShellExecute = false,
             CreateNoWindow = true,
             WorkingDirectory = Path.GetTempPath(),

@@ -92,7 +92,7 @@ internal sealed partial class SetupWindow : Window
         InstallButton.Content = _setup.Previous is not { } previous ? "Instalar" : previous < Setup.Version ? "Actualizar" : "Volver a instalar";
         Summary.Text = "Se instala solo para ti, sin permisos de administrador. "
             + (_setup.Previous is { } old && old != Setup.Version ? $"Cambia la versión {old} que ya tienes; tus documentos y ajustes se quedan como están."
-                : _setup.Latex ? $"Descarga también un LaTeX pequeño ({Megabytes(TexEngine.DownloadSize)} MB)."
+                : _setup.Latex ? $"\nDescarga también un LaTeX pequeño ({Megabytes(TexEngine.DownloadSize)} MB)."
                 : string.Empty);
         VersionText.Text = $"Versión {Setup.Version}, canal {ChannelFile.Name(Setup.Version.Channel)}";
         Show(Welcome);
