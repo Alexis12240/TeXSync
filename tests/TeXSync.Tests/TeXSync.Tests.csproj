@@ -26,6 +26,8 @@
     <ProjectReference Include="..\..\src\TeXSync.Formats.Rtf\TeXSync.Formats.Rtf.csproj" />
     <ProjectReference Include="..\..\src\TeXSync.Rendering\TeXSync.Rendering.csproj" />
     <ProjectReference Include="..\..\src\TeXSync.Spelling\TeXSync.Spelling.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.Distribution\TeXSync.Distribution.csproj" />
+    <ProjectReference Include="..\..\src\TeXSync.Tex\TeXSync.Tex.csproj" />
     <ProjectReference Include="..\..\src\TeXSync.App\TeXSync.App.csproj" />
     <ProjectReference Include="..\..\tools\TeXSync.Fidelity\TeXSync.Fidelity.csproj" />
     <ProjectReference Include="..\..\tools\TeXSync.Render\TeXSync.Render.csproj" />
