@@ -2005,7 +2005,7 @@ internal sealed partial class PageLayout
         {
             var row = r;
             var splits = !_placed && !table.Rows[r].KeepTogether && !table.Rows[r].RepeatHeader && rows[r].TrueForAll(c => c.Rows == 1 && c.Cell.Merge == VerticalMerge.None);
-            chunks.Add(new Chunk(heights[r], Draw(r, rows[r], heights[r]), [], KeepWithNext: KeepsRow(table, rows, r)) { Split = splits ? room => Break(row, rows[row], room) : null });
+            chunks.Add(new Chunk(heights[r], Draw(r, rows[r], heights[r]), [], KeepWithNext: RoomOf(rows[r]) is null && KeepsRow(table, rows, r)) { Split = splits ? room => Break(row, rows[row], room) : null, Room = RoomOf(rows[r]) });
         }
 
         // Una fila que no cabe sigue en la página siguiente: cada celda se parte por donde le toca, si en todas cabe algo.

@@ -29,8 +29,8 @@ internal sealed partial class DocumentBuilder
             Footer: footer is null ? null : new HeaderFooter(Story(footer, footer.Footer, isHeader: false)),
             TitlePage: isFirst && _pages.Count > 1 && _pages[0].Header.Count == 0 && _pages[0].Footer.Count == 0);
         var margins = setup.Margins;
-        var top = header?.Header.Where(r => r.Block is null).Select(r => Above(r, isTitle: false)).DefaultIfEmpty(margins.Header.Points).Min();
-        var bottom = footer?.Footer.Where(r => r.Block is null).Select(r => footer.Height - Below(r)).DefaultIfEmpty(margins.Footer.Points).Min();
+        var top = header?.Header.Where(r => r.Block is null).Select(r => TopOf(r)).DefaultIfEmpty(margins.Header.Points).Min();
+        var bottom = footer?.Footer.Where(r => r.Block is null).Select(r => footer.Height - BottomOf(r)).DefaultIfEmpty(margins.Footer.Points).Min();
         return (setup with
         {
             Margins = margins with
@@ -54,9 +54,9 @@ internal sealed partial class DocumentBuilder
         ImmutableArray<TabStop> tabs = [new TabStop(Math.Round(_textWidth / 2, 1), TabAlignment.Center), new TabStop(Math.Round(_textWidth, 1), TabAlignment.Right)];
         foreach (var row in rows.Where(r => r.Block is null).OrderBy(r => r.Baseline))
         {
-            var before = bottom is { } last ? Math.Max(0, Math.Round(Above(row, isTitle: false) - last)) : 0;
+            var before = bottom is { } last ? Math.Max(0, Tenths(TopOf(row) - last)) : 0;
             paragraphs.Add(new Paragraph(null, Line(page, row, isHeader)) { Format = ParagraphFormat.None with { SpaceBefore = before, SpaceAfter = 0, Tabs = tabs } });
-            bottom = Below(row);
+            bottom = BottomOf(row);
         }
 
         if (paragraphs.Count == 0)
@@ -114,21 +114,21 @@ internal sealed partial class DocumentBuilder
             var number = sides[i].FindIndex(w => IsPageNumber(page, w.Text, isHeader));
             if (number < 0)
             {
-                inlines.AddRange(Inlines([new Row(sides[i])]));
+                inlines.AddRange(Inlines([new Row(sides[i])]).Inlines);
                 continue;
             }
 
             if (number > 0)
             {
-                inlines.AddRange(Inlines([new Row(sides[i].Take(number))]));
+                inlines.AddRange(Inlines([new Row(sides[i].Take(number))]).Inlines);
                 inlines.Add(new TextRun(" "));
             }
 
-            inlines.AddRange(Inlines([new Row([sides[i][number]])]).Select(r => r with { Field = "PAGE" }));
+            inlines.AddRange(Inlines([new Row([sides[i][number]])]).Inlines.Select(r => r with { Field = "PAGE" }));
             if (number + 1 < sides[i].Count)
             {
                 inlines.Add(new TextRun(" "));
-                inlines.AddRange(Inlines([new Row(sides[i].Skip(number + 1))]));
+                inlines.AddRange(Inlines([new Row(sides[i].Skip(number + 1))]).Inlines);
             }
         }
 

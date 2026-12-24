@@ -295,6 +295,9 @@ internal sealed partial class ParagraphReader(double pitch, Func<PdfBox, byte[]?
         // Con sangría empieza otro, salvo la francesa de las listas y de la bibliografía.
         var body = text.Rows.Count > 1 ? text.Rows[1].Left : first.Left;
         var hanging = text.Rows.Count == 1 && (text.Marker is not null || first.Words[0].Text.StartsWith('['));
+
+        // El segundo renglón de un título numerado va bajo el texto del primero.
+        hanging |= text.IsBold && first.Words.Count > 1 && DocumentBuilder.SectionNumber.IsMatch(first.Words[0].Text) && Math.Abs(row.Left - first.Words[1].Left) < 2;
         return hanging || row.Left < body + (row.Size * 0.6);
     }
 

@@ -24,6 +24,9 @@ internal sealed partial class PageLayout
         }
     }
 
+    /// <summary>El sitio que quedaba debajo de una fila, si era la última de su página en el original.</summary>
+    private static double? RoomOf(List<LaidOutCell> cells) => cells.Select(c => c.Lines.Count > 0 ? c.Lines[^1].Chunk.Room : null).Max();
+
     internal sealed partial record Chunk
     {
         /// <summary>Es un renglón cortado como en el original.</summary>
@@ -74,14 +77,26 @@ internal sealed partial class PageLayout
             var isLast = end == text.Length;
             if (Layout(text[..end], offset, room, left, ragged: true).TextLines is not [var line])
             {
-                // No cabe por poco: la letra es algo más ancha, o el original encogió los espacios.
-                if (Loose(text[..end], offset) is not { } longer || longer.Width - room > SpacesOf(text, offset, end, longer) * TightestOriginalSpace)
+                // No cabe por poco: la letra es algo más ancha, o el original encogió los espacios. Con una tabulación, como en un
+                // título numerado, no se pueden encoger, pero un renglón justo puede pasarse un pelo.
+                if (text.IndexOf('\t', offset, end - offset) >= 0)
+                {
+                    if (Layout(text[..end], offset, room * 1.01, left, ragged: true).TextLines is not [var tabbed])
+                    {
+                        return null;
+                    }
+
+                    line = tabbed;
+                }
+                else if (Loose(text[..end], offset) is not { } longer || longer.Width - room > SpacesOf(text, offset, end, longer) * TightestOriginalSpace)
                 {
                     return null;
                 }
-
-                longer.Justify(new SpaceJustification(room));
-                line = longer;
+                else
+                {
+                    longer.Justify(new SpaceJustification(room));
+                    line = longer;
+                }
             }
             else if (alignment == ParagraphAlignment.Justify && !isLast)
             {

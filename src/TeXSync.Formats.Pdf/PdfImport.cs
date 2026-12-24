@@ -53,6 +53,11 @@ public static partial class PdfImport
         var repeated = pages.SelectMany(p => p.Rows.Where(r => InMargin(p, r)).Select(Shape).Distinct()).GroupBy(t => t).Where(IsRepeated)
             .Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
 
+        // Un encabezado va por encima del texto: si a su altura casi todas las páginas tienen texto suyo, es el primer renglón de
+        // las que lo repiten, como el rótulo de varios anexos.
+        var tops = pages.Select(p => p.Rows.Where(r => r.Block is null).MinBy(r => r.Baseline)).OfType<Row>().Select(r => (r.Baseline, IsRunning: Shape(r) is var text && (text == "#" || repeated.Contains(text)))).ToList();
+        bool IsAboveText(Row row) => tops.Where(t => Math.Abs(t.Baseline - row.Baseline) < 3).ToList() is var level && level.Count(t => !t.IsRunning) <= level.Count(t => t.IsRunning);
+
         // Los logotipos y las rayas de un encabezado, siempre en el mismo sitio.
         static (double, double, double)? Place(PageContent page, Row row) =>
             row.Block is FigurePiece or RulePiece && (row.Baseline < page.Height * 0.16 || row.Top > page.Height * 0.88) ? (Math.Round(row.Left / 4), Math.Round(row.Right / 4), Math.Round(row.Baseline / 4)) : null;
@@ -62,7 +67,7 @@ public static partial class PdfImport
             var (last, isBody) = (double.MinValue, true); // Dónde acaba el texto, y si aún no ha empezado el pie.
             page.Rows.RemoveAll(r =>
             {
-                var isRunning = (kind == DocumentKind.Article && Place(page, r) is { } place && logos.Contains(place)) || (InMargin(page, r) && Shape(r) is var text && (text == "#" || repeated.Contains(text)));
+                var isRunning = (kind == DocumentKind.Article && Place(page, r) is { } place && logos.Contains(place)) || (InMargin(page, r) && Shape(r) is var text && (text == "#" || repeated.Contains(text)) && (r.Baseline > page.Height / 2 || IsAboveText(r)));
 
                 // Pegado al texto de encima es su último renglón, como los de unas tablas que se repiten.
                 if (isRunning && isBody && r.Block is null && r.Baseline > page.Height / 2 && r.Top - last < r.Size * 0.6 && Shape(r) != "#")
