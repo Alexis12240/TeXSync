@@ -458,6 +458,13 @@ internal static class PageReader
             return rows.Count == 0 ? [] : [new Column(rows, left, right)];
         }
 
+        // El último renglón, corto, de un párrafo a todo el ancho no es lo primero de una columna.
+        if (best.From > 0 && rows[best.From - 1] is { Block: null } above && rows[best.From] is { Block: null } closing && closing.Right < best.X
+            && Math.Abs(closing.Size - above.Size) < 0.5 && closing.Baseline - above.Baseline < closing.Size * 1.5)
+        {
+            best.From++;
+        }
+
         var inside = rows[best.From..best.To];
         List<Row> Side(bool first) =>
         [

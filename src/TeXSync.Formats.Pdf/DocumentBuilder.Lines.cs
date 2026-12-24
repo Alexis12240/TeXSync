@@ -37,6 +37,73 @@ internal sealed partial class DocumentBuilder
         .Where(r => r.First.Words is [.., { Text: [.., var letter, '-'] }] && char.IsLetter(letter) && r.Second.Words is [{ Text: [var next, ..] }, ..] && char.IsLower(next))
         .Select(r => r.Second.Words[0].Text);
 
+    /// <summary>
+    /// Si a un párrafo hay que decirle que no parta palabras: el original no partió ninguna y Word sí lo haría. TeX prefiere abrir o
+    /// encoger los espacios, y Word parte siempre que caben dos letras y el guion, sin mirar la zona de división en un texto justificado.
+    /// </summary>
+    private bool KeepsWords(TextPiece text)
+    {
+        if (_kind != DocumentKind.Article || !IsBody(text) || text.Rows.SkipLast(1).Any(EndsInHyphen))
+        {
+            return false;
+        }
+
+        return text.Rows.Zip(text.Rows.Skip(1)).Any(r =>
+        {
+            var (row, words) = (r.First, r.First.Words);
+            double RoomAfter(int count) => text.Edge - row.Left - words.Take(count).Sum(w => w.Right - w.Left) - (count * _space * row.Size);
+            var isTight = words.Count > 1 && RoomAfter(words.Count) < -_space * row.Size;
+            return Bare((isTight ? words[^1] : r.Second.Words[0]).Text) is { Length: > 3 } word && word.All(char.IsLetter) && RoomAfter(words.Count - (isTight ? 1 : 0)) > row.Size;
+        });
+    }
+
+    /// <summary>Un párrafo de varios renglones con la letra del texto.</summary>
+    private bool IsBody(TextPiece text) => text.Rows.Count > 1 && text.Rows.TrueForAll(r => r.Block is null && Math.Abs(r.Size - _size) < 0.5);
+
+    /// <summary>Lo que mide un espacio sin estirar, respecto al tamaño de la letra: el de los últimos renglones de los párrafos.</summary>
+    private double _space = 0.25;
+
+    private void MeasureSpace(IEnumerable<TextPiece> texts)
+    {
+        var spaces = texts.Where(IsBody).SelectMany(t => t.Rows[^1].Words.Zip(t.Rows[^1].Words.Skip(1), (a, b) => b.Left - a.Right)).Order().ToList();
+        _space = spaces.Count > 0 ? Math.Clamp(spaces[spaces.Count / 2] / _size, 0.15, 0.5) : _space;
+    }
+
+    /// <summary>
+    /// Lo que Word encoge los espacios de un renglón justificado, respecto a lo que miden: seguro que lo hace hasta el primero y que no
+    /// pasa del segundo.
+    /// </summary>
+    private static readonly (double Sure, double Most) Tight = (0.2, 0.24);
+
+    /// <summary>
+    /// Lo que hay que ensanchar un párrafo de varios renglones para que Word los corte donde el original. De los anchos que dejan
+    /// bien más renglones seguidos desde el primero, el más cercano a <paramref name="usual"/>. Negativo si hay que estrecharlo.
+    /// </summary>
+    private double Widening(TextPiece text, bool isJustified, double usual)
+    {
+        var width = text.Edge - text.Left;
+        var lines = text.Rows.Zip(text.Rows.Skip(1), (row, next) =>
+        {
+            // Word guarda medios puntos, y el ancho que falta o sobra en un tanto por ciento entero.
+            var size = Points(row.Size, row.Words[0].Main.Font);
+            var half = Math.Round(size * 2) / 2;
+            var scale = half * Math.Round(size / half * 100) / 100 / (row.Size * _scale);
+            var space = _space * row.Size * scale;
+            var last = row.Words[^1];
+            var all = (row.Words.Sum(w => w.Right - w.Left) * scale) + ((row.Words.Count - 1) * space);
+            return (Room: text.Edge - row.Left, Space: space, Spaces: row.Words.Count - 1, All: all,
+                Before: all - ((last.Right - last.Left) * scale) - space, After: all + space + ((next.Words[0].Right - next.Words[0].Left) * scale));
+        }).ToList();
+        return Enumerable.Range(-10, 41).Select(i => width * i / 1000)
+            .OrderByDescending(w => lines.TakeWhile(l => Fits(l.Before, l.All, l.Spaces, l.Space, l.Room + w, Tight.Sure) && !Fits(l.All, l.After, l.Spaces + 1, l.Space, l.Room + w, Tight.Most)).Count())
+            .ThenBy(w => Math.Abs(w - usual)).First();
+
+        // Si Word pone una palabra más: cabe, o el texto va justificado y ensanchar los espacios sin ella costaría más del doble que
+        // encogerlos con ella.
+        bool Fits(double without, double with, int spaces, double space, double room, double tightest) => with <= room
+            || (isJustified && spaces > 1 && (with - room) / (spaces * space) is var shrink && shrink <= tightest && (room - without) / ((spaces - 1) * space) > 2 * shrink);
+    }
+
     private static string Bare(string word) => word.Trim('.', ',', ';', ':', '(', ')', '«', '»', '"', '“', '”', '¿', '?', '¡', '!', '[', ']').ToLowerInvariant();
 
     /// <summary>Añade un renglón a los anteriores.</summary>

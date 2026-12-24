@@ -107,7 +107,7 @@ internal sealed partial class DocumentBuilder
         Length Margin(Func<(double Left, double Right, double Top, double Bottom, int Rows), double> side, double most)
         {
             var filled = text.Where(t => t.Rows > 12).ToList();
-            var own = Narrowest([.. filled.Select(side)]);
+            var own = Narrowest([.. filled.Select(side)]) ?? (filled.Count > 1 ? filled.Min(side) : null);
             return Length.FromPoints(Math.Clamp(own ?? (text.Count == 0 ? most : text.Select(side).Order().ElementAt(text.Count / 4)), Math.Min(28, most), own is null ? most : shape.Width * 0.35) * _scale);
         }
 
@@ -116,7 +116,9 @@ internal sealed partial class DocumentBuilder
         {
             var ends = text.Select(t => t.Bottom).Order().ToList();
             var at = ends.Count < 3 ? 0 : Enumerable.Range(0, ends.Count - 1).FirstOrDefault(i => ends[i + 1] - ends[i] < 4);
-            return Length.FromPoints(Math.Clamp(ends.Count == 0 ? 72 : ends[at] - Drift, 20, 110) * _scale);
+            // Con una o dos páginas no se sabe dónde acaba: se deja algo menos de medio renglón, que no da para otro.
+            var slack = ends.Count < 3 ? _size * 0.4 : Drift;
+            return Length.FromPoints(Math.Clamp(ends.Count == 0 ? 72 : ends[at] - slack, 20, 110) * _scale);
         }
 
         var margins = _kind == DocumentKind.Presentation
@@ -142,6 +144,7 @@ internal sealed partial class DocumentBuilder
                 page.Rows.Select(r => r.Left).Append(edges.GetValueOrDefault(IsWide(page)).Left).Min(), RightOf(page, edges.GetValueOrDefault(IsWide(page)).Right))
             .SelectMany((column, at) => new ParagraphReader(_pitch, page, box => _file.Extract(i + 1, box)).Read(column).Select(p => p with { Column = at, Lane = _kind == DocumentKind.Article ? column.Lane : null })).ToList())).ToList();
         _gap = pages.SelectMany(p => p.Pieces).Select(p => p.Lane?.Gap).Min() ?? 0;
+        MeasureSpace(pages.SelectMany(p => p.Pieces).OfType<TextPiece>());
         FindHeadings([.. pages.SelectMany(p => p.Pieces.OfType<TextPiece>().Select(t => (t, p.Number)))]);
         var isBlank = false; // La página anterior no tiene nada.
         var room = 0d; // Lo que quedó en blanco al final de la página anterior.
@@ -199,11 +202,11 @@ internal sealed partial class DocumentBuilder
             foreach (var piece in pieces)
             {
                 Divide(piece.Lane);
+                Aim(piece, previous);
 
-                // Al empezar otra columna no se sabe cuánto la separa de lo anterior.
-                _next = (_kind == DocumentKind.Article && (previous is null || piece.Column == previous.Column) ? Extent(piece).Top : null, HeightOf(piece));
                 // Si la siguiente es de otra forma empieza una sección, que ya pasa de página.
-                _room = _kind == DocumentKind.Article && i + 1 < pages.Count && IsWide(page) == IsWide(pages[i + 1].Page) && ReferenceEquals(piece, pieces[^1]) && pieces.TrueForAll(p => p.Column == 0) ? room : null;
+                _room = _kind == DocumentKind.Article && (i + 1 < pages.Count && IsWide(page) == IsWide(pages[i + 1].Page) && ReferenceEquals(piece, pieces[^1]) && pieces.TrueForAll(p => p.Column == 0 || p.Lane is not null)
+                    || EndsColumn(pieces, piece)) ? page.Height - _page.Margins.Bottom.Points - Extent(piece).Bottom : null;
                 Add(piece);
                 _isCaption = piece is TextPiece { IsCaption: true };
                 _isTop &= piece is FigurePiece { IsFormula: false } or TablePiece or TextPiece { IsCaption: true };
@@ -256,7 +259,8 @@ internal sealed partial class DocumentBuilder
             Styles = sheet,
 
             // Si el original partía palabras, lo que se escriba en él también.
-            Hyphenation = normal.Language is not null && _blocks.OfType<Paragraph>().Sum(p => p.Breaks?.Ends.Count(e => e.IsDivided) ?? 0) > 5 ? Hyphenation.Off with { Automatic = true } : Hyphenation.Off,
+            Hyphenation = normal.Language is not null && _blocks.OfType<Paragraph>().SelectMany(p => p.Breaks?.Ends ?? []).ToList() is var ends
+                && ends.Count(e => e.IsDivided) is var divided && (divided > 5 || (divided > 1 && divided > ends.Count * 0.02)) ? Hyphenation.Off with { Automatic = true } : Hyphenation.Off,
         };
     }
 
@@ -282,6 +286,10 @@ internal sealed partial class DocumentBuilder
         _textWidth = lane is null ? full : (full - _gap) / 2;
         _textLeft = _page.Margins.Left.Points + (lane is { IsSecond: true } ? _textWidth + _gap : 0);
     }
+
+    /// <summary>Si es lo último de una primera columna que llega al final de la página: tras ella solo está la segunda.</summary>
+    private static bool EndsColumn(List<Piece> pieces, Piece piece) => piece.Lane is { IsSecond: false }
+        && pieces.SkipWhile(p => !ReferenceEquals(p, piece)).Skip(1).ToList() is { Count: > 0 } rest && rest.TrueForAll(p => p.Lane is { IsSecond: true });
 
     /// <summary>Lo leído hasta aquí queda como una sección, si hay algo.</summary>
     private bool EndSection()
@@ -637,7 +645,9 @@ internal sealed partial class DocumentBuilder
         {
             var rest = Inlines(text.Rows, back: fill);
             var whole = Append(new Written(previous.Inlines, previous.Breaks?.Ends ?? []), rest with { Ends = BreaksOf(rest, text)?.Ends ?? [] });
-            _blocks[_openAt] = previous with { Inlines = whole.Inlines, Breaks = whole.Ends.IsEmpty ? null : new LineBreaks(_textWidth, whole.Ends) };
+            // Las palabras se parten en los dos trozos o en ninguno.
+            var keeps = previous.Format.SuppressHyphenation == true && !text.Rows.SkipLast(1).Any(EndsInHyphen) ? true : (bool?)null;
+            _blocks[_openAt] = previous with { Inlines = whole.Inlines, Format = previous.Format with { SuppressHyphenation = keeps }, Breaks = whole.Ends.IsEmpty ? null : new LineBreaks(_textWidth, whole.Ends) };
 
             // Lo que venga detrás se mide desde aquí, y ya no es lo primero de la página.
             _places[^1] = _places[^1] with { End = Extent(text).Bottom };
@@ -670,6 +680,22 @@ internal sealed partial class DocumentBuilder
         }
 
         var body = Inlines(text.Rows, back: fill);
+
+        // Una etiqueta, como «[1]» o «2.1.», se separa con una tabulación hasta donde empieza su texto.
+        TabStop? stop = null;
+        if (isPlain && text.Rows[0].Words is [{ Text: var label } tag, var start, ..])
+        {
+            var row = text.Rows[0];
+            var hangs = ReferenceLabel.IsMatch(label) && (text.Rows.Count == 1 || Math.Abs(text.Rows[1].Left - start.Left) < 1.5);
+            var others = row.Words.Skip(1).Zip(row.Words.Skip(2), (a, b) => b.Left - a.Right).DefaultIfEmpty(_space * row.Size).Max();
+            if (hangs || (NumberLabel.IsMatch(label) && start.Left - tag.Right > Math.Max(others * 1.5, row.Size * 0.6)))
+            {
+                body = Inlines([new Row(row.Words.Skip(1)), .. text.Rows.Skip(1)], back: fill).After([.. Inlines([new Row(row.Words.Take(1))], back: fill).Inlines, new TextRun("\t")]);
+                stop = new TabStop(Tenths(start.Left - text.Left));
+                (left, indent, stop) = hangs ? (start.Left - text.Left, row.Left - start.Left, null) : (left, indent, stop);
+            }
+        }
+
         Put(new Paragraph(null, body.Inlines)
         {
             Alignment = text.IsCentered ? ParagraphAlignment.Center : text.IsRight ? ParagraphAlignment.Right : AlignmentOf(text),
@@ -678,9 +704,11 @@ internal sealed partial class DocumentBuilder
             {
                 FirstLineIndent = indent != 0 ? Tenths(indent) : null,
                 LeftIndent = left > 0 ? Tenths(left) : null,
-                RightIndent = right > 4 ? Tenths(right) : isPlain && fill is null && (text.Rows.Count == 1 || !(text.IsJustified || _isJustified)) ? Slack(text) : null,
+                RightIndent = right > 4 ? Tenths(right) : isPlain && fill is null ? Slack(text) : null,
                 LineSpacing = SpacingOf(text),
                 Shading = fill,
+                SuppressHyphenation = KeepsWords(text) ? true : null,
+                Tabs = stop is { } tab ? [tab] : [],
             },
         });
         (_open, _openAt) = (text, _blocks.Count - 1);
@@ -701,7 +729,22 @@ internal sealed partial class DocumentBuilder
     }
 
     /// <summary>La holgura de un texto que va a todo el ancho; una columna más estrecha aquí se ensancha, y no la necesita.</summary>
-    private double? Slack(TextPiece text) => Math.Abs(text.Edge - text.Left - _textWidth) > 3 ? null : Slack(text.Rows.Max(r => r.Right) - text.Edge, text.Edge - text.Left, text.Rows.Count);
+    private double? Slack(TextPiece text)
+    {
+        if (Math.Abs(text.Edge - text.Left - _textWidth) > 3)
+        {
+            return null;
+        }
+
+        var isJustified = text.IsJustified || _isJustified;
+        if (text.Rows.Count == 1 || !text.Rows.TrueForAll(r => r.Block is null))
+        {
+            return isJustified && text.Rows.Count > 1 ? null : Slack(text.Rows.Max(r => r.Right) - text.Edge, text.Edge - text.Left, text.Rows.Count);
+        }
+
+        var own = Widening(text, isJustified, usual: isJustified ? 0 : (text.Edge - text.Left) * 0.01);
+        return Math.Abs(own) > 0.05 ? -Tenths(own) : null;
+    }
 
     /// <summary>Una medida del PDF en el documento, a la décima de punto.</summary>
     private double Tenths(double points) => Math.Round(points * _scale, 1);
@@ -713,6 +756,12 @@ internal sealed partial class DocumentBuilder
     private ParagraphAlignment? AlignmentOf(TextPiece text) =>
         !_isJustified ? text.IsJustified ? ParagraphAlignment.Justify : null
         : text.Rows.Count > 2 && text.Rows.SkipLast(1).Count(r => text.Right - r.Right < 2) * 2 < text.Rows.Count - 1 ? ParagraphAlignment.Left : null;
+
+    [GeneratedRegex(@"^\[[\w+.]{1,12}\]$")]
+    private static partial Regex ReferenceLabel { get; }
+
+    [GeneratedRegex(@"^\d{1,3}(\.\d{1,3})*[.)]?$")]
+    private static partial Regex NumberLabel { get; }
 
     [GeneratedRegex(@"^\([\w.]{1,10}\)$")]
     private static partial Regex EquationNumber { get; }
@@ -881,6 +930,9 @@ internal sealed partial class DocumentBuilder
 
                 // El texto que en el original entra en el aire de su celda, aquí también.
                 var beyond = isExact && isSameFont && cell.Count > 0 && alignment is null or ParagraphAlignment.Left ? cell.Max(l => l.Right) - (right - air) : double.NegativeInfinity;
+                // Centrado o a la derecha, la holgura va también a la izquierda.
+                var isShifted = isExact && isSameFont && cell.Count > 0 && alignment is ParagraphAlignment.Center or ParagraphAlignment.Right;
+                var spill = isShifted ? Slack(cell.Max(l => l.Right - l.Left) - (right - left - (air * 2)), right - left - (air * 2), 1) : null;
                 var bottom = 0d; // Dónde acaba lo anterior de la celda.
                 var texts = ImmutableArray.CreateBuilder<Block>();
                 foreach (var lines in parts)
@@ -902,7 +954,8 @@ internal sealed partial class DocumentBuilder
                             KeepWithNext = r < heading || (isShort && r < table.Rows.Count - 1) ? true : null,
                             LineSpacing = part.Spacing,
                             SuppressHyphenation = isWhole && cell.Count > 0 ? true : null,
-                            RightIndent = Slack(beyond, right - left - (air * 2), lines.Count),
+                            LeftIndent = alignment is ParagraphAlignment.Center ? spill / 2 : spill,
+                            RightIndent = alignment is ParagraphAlignment.Center ? spill / 2 : Slack(beyond, right - left - (air * 2), lines.Count),
                         },
                     });
                     bottom = part.Top + part.Height;

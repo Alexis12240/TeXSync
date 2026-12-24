@@ -313,6 +313,40 @@ public sealed class PdfLookTests
         Assert.Equal(Lines(original)[^1].Page, Lines(await Export(read))[^1].Page);
     }
 
+    /// <summary>
+    /// Las dos columnas empiezan a la misma altura, separadas del título lo que en el PDF, y lo que abría la segunda la sigue abriendo
+    /// aunque quepa al final de la primera.
+    /// </summary>
+    [Fact]
+    public async Task Each_column_starts_where_it_did()
+    {
+        var gap = ParagraphFormat.None with { SpaceAfter = 30 };
+        var last = Text(Filler.Trim() + '\v', ParagraphFormat.None with { SpaceBefore = 15 });
+        var document = TeX([Text(Filler, gap), .. Enumerable.Range(0, 2).Select(_ => Text(Filler + Filler)), last, .. Enumerable.Range(0, 3).Select(_ => Text(Filler, gap))]);
+        var page = document.Page!;
+        var title = (Paragraph)document.Blocks[0] with { Section = new Section(page, HeaderSet.Empty) };
+        var original = await Export(document with { Blocks = document.Blocks.SetItem(0, title), Page = page with { Columns = new TextColumns(2, Length.FromPoints(20)) }, LastSectionStart = SectionStart.Continuous });
+
+        AssertSame(original, await Export(PdfImport.Load(original)), 1.5);
+    }
+
+    /// <summary>
+    /// Word parte palabras siempre que puede: un párrafo que en el PDF no parte ninguna lo dice. Y el número de un apartado se separa
+    /// de su texto con una tabulación.
+    /// </summary>
+    [Fact]
+    public async Task A_paragraph_keeps_its_words_whole_and_its_number_apart()
+    {
+        var whole = ParagraphFormat.None with { SuppressHyphenation = true };
+        var numbered = whole with { Tabs = [new TabStop(40)] };
+        var read = PdfImport.Load(await Export(TeX(Text(Filler + Filler), Text(Filler + Filler, whole), Text("7.4.\t" + Filler + Filler, numbered))));
+        var texts = read.Blocks.Cast<Paragraph>().ToList();
+
+        Assert.Equal([null, true, true], texts.Select(p => p.Format.SuppressHyphenation));
+        Assert.StartsWith("7.4.\tLos", texts[2].PlainText, StringComparison.Ordinal);
+        Assert.Equal(40, Assert.Single(texts[2].Format.Tabs).Position, 0.5);
+    }
+
     [Fact]
     public async Task An_empty_page_is_not_an_error()
     {

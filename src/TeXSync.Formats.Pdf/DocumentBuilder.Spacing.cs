@@ -21,6 +21,9 @@ internal sealed partial class DocumentBuilder
     {
         /// <summary>Dónde acabará si sigue en otra página.</summary>
         public double? End { get; init; }
+
+        /// <summary>Es lo primero de dos columnas que empiezan debajo de otro texto.</summary>
+        public bool OpensColumns { get; init; }
     }
 
     private readonly List<Place> _places = [];
@@ -28,8 +31,44 @@ internal sealed partial class DocumentBuilder
     /// <summary>El sitio del próximo bloque.</summary>
     private (double? Top, double Height) _next;
 
-    /// <summary>Dónde empieza el texto de la página que se está leyendo, hasta que se pone su primer bloque.</summary>
+    /// <summary>Dónde empieza el texto de la página que se está leyendo, o el de su segunda columna, hasta que se pone su primer bloque.</summary>
     private double? _pageTop;
+
+    /// <summary>Dónde empiezan las dos columnas que se están leyendo.</summary>
+    private double _columnTop;
+
+    /// <summary>El próximo bloque es lo primero de dos columnas.</summary>
+    private bool _opensColumns;
+
+    /// <summary>
+    /// Prepara el sitio de una pieza. La segunda columna empieza a la altura de la primera, como una página más; de lo que viene tras
+    /// las dos, o en una columna que no es de las del documento, no se sabe cuánto lo separa de lo anterior.
+    /// </summary>
+    private void Aim(Piece piece, Piece? previous)
+    {
+        double? top = _kind == DocumentKind.Article ? Extent(piece).Top : null;
+        if (previous is null)
+        {
+            _columnTop = _page.Margins.Top.Points;
+        }
+        else if (piece.Column != previous.Column)
+        {
+            if (piece.Lane is { IsSecond: true } && previous.Lane is { IsSecond: false })
+            {
+                _pageTop = _columnTop;
+            }
+            else if (piece.Lane is { IsSecond: false } && previous.Lane is null && top is { } own)
+            {
+                (_columnTop, _opensColumns) = (own, true);
+            }
+            else
+            {
+                top = null;
+            }
+        }
+
+        _next = (top, HeightOf(piece));
+    }
 
     // ---------------------------------------------------------------- Lo que mide un renglón
 
@@ -171,8 +210,8 @@ internal sealed partial class DocumentBuilder
         }
 
         _blocks.Add(block);
-        _places.Add(new Place(_next.Top, _next.Height, _pageTop));
-        (_next, _pageTop) = (default, null);
+        _places.Add(new Place(_next.Top, _next.Height, _pageTop) { OpensColumns = _opensColumns });
+        (_next, _pageTop, _opensColumns) = (default, null, false);
     }
 
     /// <summary>
@@ -256,7 +295,14 @@ internal sealed partial class DocumentBuilder
             var own = _blocks[i] is Paragraph { StyleId: { } style } ? _headings[style].SpaceBefore : 0;
             var usual = Math.Max(before, own);
             var gap = place.Top is { } top && cursor is { } at ? top - at : usual;
-            if (Math.Abs(gap - usual) <= Drift)
+            if (place.OpensColumns && _blocks[i - 1] is Paragraph over && _blocks[i] is Paragraph or Table)
+            {
+                // Todo el espacio va encima de las columnas: el que llevara la primera no bajaría la segunda.
+                gap = Twips(gap);
+                _blocks[i - 1] = over with { Format = over.Format with { SpaceAfter = gap } };
+                _blocks[i] = _blocks[i] is Paragraph { StyleId: not null } first ? first with { Format = first.Format with { SpaceBefore = 0 } } : _blocks[i];
+            }
+            else if (Math.Abs(gap - usual) <= Drift)
             {
                 gap = usual;
             }
