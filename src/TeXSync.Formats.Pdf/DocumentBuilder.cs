@@ -465,15 +465,23 @@ internal sealed partial class DocumentBuilder
                 break;
             case TablePiece table:
                 var read = TableOf(table);
-                if (_isTop && _blocks.Count > 0 && _blocks[^1] is Table before && before.Grid.Length == read.Grid.Length && before.Rows[0].PlainText == read.Rows[0].PlainText)
+                if (_isTop && _blocks.Count > 0 && _blocks[^1] is Table before)
                 {
-                    // La misma tabla, que sigue en otra página con el encabezado repetido.
-                    _blocks[^1] = before with { Rows = [before.Rows[0] with { RepeatHeader = true }, .. before.Rows.Skip(1), .. read.Rows.Skip(1)] };
+                    var isRepeated = before.Grid.Length == read.Grid.Length && before.Rows[0].PlainText == read.Rows[0].PlainText;
 
-                    // Lo que venga detrás se mide desde donde acaba en esta página.
-                    _places[^1] = _places[^1] with { End = table.Box.Bottom };
-                    (_next, _pageTop, _breaks) = (default, null, false);
-                    break;
+                    // Una primera fila toda en negrita es el encabezado de otra tabla; si no, una fila más de esta.
+                    var isOther = read.Rows[0].Cells.SelectMany(c => c.Blocks).OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<TextRun>().All(t => t.Format.Bold || string.IsNullOrWhiteSpace(t.Text));
+                    read = isRepeated || isOther ? read : TableOf(table, goesOn: true);
+                    if (isRepeated || (!isOther && before.Grid.Length == read.Grid.Length && before.Grid.Zip(read.Grid).All(g => Math.Abs(g.First.Points - g.Second.Points) < 3)))
+                    {
+                        // La misma tabla, que sigue en otra página, con el encabezado repetido o sin él.
+                        _blocks[^1] = before with { Rows = [before.Rows[0] with { RepeatHeader = isRepeated }, .. before.Rows.Skip(1), .. read.Rows.Skip(isRepeated ? 1 : 0)] };
+
+                        // Lo que venga detrás se mide desde donde acaba en esta página.
+                        _places[^1] = _places[^1] with { End = table.Box.Bottom };
+                        (_next, _pageTop, _breaks) = (default, null, false);
+                        break;
+                    }
                 }
 
                 if (_blocks.Count > 0 && _blocks[^1] is Paragraph { StyleId: null } title && _isCaption)
@@ -706,11 +714,12 @@ internal sealed partial class DocumentBuilder
     /// <summary>El aire a los lados del texto de una celda de Word, entre los dos.</summary>
     private const double CellAir = 10.8;
 
-    private Table TableOf(TablePiece table)
+    /// <param name="goesOn">Es la continuación de la de otra página, y su primera fila no es un encabezado.</param>
+    private Table TableOf(TablePiece table, bool goesOn = false)
     {
         // Con rayas, las columnas llegan de borde a borde; sin ellas, el hueco entre dos se reparte.
         var isRuled = table.Lines.Count > 0;
-        var isHeaded = isRuled && table.Rows.Count > 2 && table.Lines[1] is not null;
+        var isHeaded = !goesOn && isRuled && table.Rows.Count > 2 && table.Lines[1] is not null;
         var edges = new List<double> { table.Columns[0].Left - (isRuled ? 0 : 6) };
         edges.AddRange(table.Columns.Zip(table.Columns.Skip(1), (a, b) => (a.Right + b.Left) / 2));
         edges.Add(table.Columns[^1].Right + (isRuled ? 0 : 6));

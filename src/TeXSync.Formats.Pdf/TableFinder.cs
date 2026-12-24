@@ -19,7 +19,10 @@ internal static class TableFinder
         var down = rules.Where(r => r.Box.Width < Thin && r.Box.Height > 5).ToList();
         var found = new List<(PdfBox, TablePiece)>();
         var sets = new List<List<Rule>>();
-        foreach (var rule in across.Where(r => r.Box.Width > 60 && r.Box.Top > page.Height * 0.06 && r.Box.Top < page.Height * 0.95).OrderBy(r => r.Box.Top))
+
+        // Una raya en el margen es de un encabezado o un pie, salvo que de ella salgan las verticales de una tabla.
+        bool IsInText(PdfBox line) => (line.Top > page.Height * 0.06 && line.Top < page.Height * 0.95) || down.Count(d => d.Box.Left > line.Left - 2 && d.Box.Right < line.Right + 2 && (Math.Abs(d.Box.Top - line.Top) < 2 || Math.Abs(d.Box.Bottom - line.Bottom) < 2)) > 1;
+        foreach (var rule in across.Where(r => r.Box.Width > 60 && IsInText(r.Box)).OrderBy(r => r.Box.Top))
         {
             if (sets.Find(s => Math.Abs(s[0].Box.Left - rule.Box.Left) < 4 && Math.Abs(s[0].Box.Right - rule.Box.Right) < 4) is { } same)
             {
@@ -38,12 +41,20 @@ internal static class TableFinder
                 // Se alarga la tabla mientras lo que hay entre dos rayas siga teniendo columnas.
                 var table = (Box: default(PdfBox), Read: (TablePiece?)null);
                 var last = i;
+                bool? isClosed = null;
                 for (var j = i + 1; j < lines.Count; j++)
                 {
                     var box = new PdfBox(lines[i].Box.Left, lines[i].Box.Top, lines[i].Box.Right, lines[j].Box.Bottom);
                     if (Segment(words, lines[j - 1].Box, lines[j].Box).Count == 0)
                     {
                         continue; // Una raya doble.
+                    }
+
+                    // Entre dos tablas seguidas de los mismos extremos hay texto sin rayas a los lados.
+                    var hasSides = HasSides(down, lines[j - 1].Box, lines[j].Box);
+                    if (hasSides != (isClosed ??= hasSides))
+                    {
+                        break;
                     }
 
                     if (Read(box, lines[i..(j + 1)], [.. down.Where(d => d.Box.Touches(box, 1))], fills, words, out var isText) is { } read)
@@ -64,7 +75,15 @@ internal static class TableFinder
             }
         }
 
-        return found;
+        // Las rayas cortas de unas celdas divididas parecen otra tabla dentro de la suya.
+        return [.. found.Where(f => !found.Exists(o => o.Item1.Width > f.Item1.Width + 4 && o.Item1.Left < f.Item1.Left + 2 && o.Item1.Right > f.Item1.Right - 2 && o.Item1.Top < f.Item1.Top + 2 && o.Item1.Bottom > f.Item1.Bottom - 2))];
+    }
+
+    /// <summary>¿Hay rayas verticales entre esas dos horizontales?</summary>
+    private static bool HasSides(List<Rule> down, PdfBox above, PdfBox below)
+    {
+        var middle = (above.Bottom + below.Top) / 2;
+        return down.Exists(d => d.Box.Top < middle && d.Box.Bottom > middle && d.Box.Right > above.Left - 2 && d.Box.Left < above.Right + 2);
     }
 
     /// <summary>Une los trozos de una misma raya: muchos programas dibujan una por celda.</summary>

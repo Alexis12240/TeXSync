@@ -62,10 +62,11 @@ public static partial class PdfImport
         static (double, double, double)? Place(PageContent page, Row row) =>
             row.Block is FigurePiece or RulePiece && (row.Baseline < page.Height * 0.16 || row.Top > page.Height * 0.88) ? (Math.Round(row.Left / 4), Math.Round(row.Right / 4), Math.Round(row.Baseline / 4)) : null;
         var logos = pages.SelectMany(p => p.Rows.Select(r => Place(p, r)).Where(b => b is not null).Distinct()).GroupBy(b => b).Where(IsRepeated).Select(g => g.Key).ToHashSet();
+        var running = new List<(PageContent Page, Row Row, bool IsHeader)>();
         foreach (var page in pages)
         {
             var (last, isBody) = (double.MinValue, true); // Dónde acaba el texto, y si aún no ha empezado el pie.
-            page.Rows.RemoveAll(r =>
+            foreach (var r in page.Rows)
             {
                 var isRunning = (kind == DocumentKind.Article && Place(page, r) is { } place && logos.Contains(place)) || (InMargin(page, r) && Shape(r) is var text && (text == "#" || repeated.Contains(text)) && (r.Baseline > page.Height / 2 || IsAboveText(r)));
 
@@ -79,11 +80,24 @@ public static partial class PdfImport
                 last = r.Baseline;
                 if (isRunning)
                 {
-                    (r.Baseline < page.Height / 2 ? page.Header : page.Footer).Add(r);
+                    running.Add((page, r, r.Baseline < page.Height / 2));
                 }
+            }
+        }
 
-                return isRunning;
-            });
+        // Lo que solo llevan unas pocas páginas es texto suyo: como encabezado saldría en todas.
+        foreach (var group in running.GroupBy(r => (IsWide: r.Page.Width > r.Page.Height, r.IsHeader)))
+        {
+            if (group.Select(r => r.Page).Distinct().Count() < pages.Count(p => p.Width > p.Height == group.Key.IsWide) * 0.25)
+            {
+                continue;
+            }
+
+            foreach (var (page, row, isHeader) in group)
+            {
+                page.Rows.Remove(row);
+                (isHeader ? page.Header : page.Footer).Add(row);
+            }
         }
     }
 }

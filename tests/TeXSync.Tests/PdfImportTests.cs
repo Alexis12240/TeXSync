@@ -93,6 +93,19 @@ public sealed class PdfImportTests
         static Paragraph Item(string text, int list, int level) => Text(text) with { List = new ListItem(list, level) };
     }
 
+    /// <summary>Si no, su primera fila en la otra página pasaría por encabezado y se repetiría en todas.</summary>
+    [Fact]
+    public async Task A_table_that_goes_on_without_repeating_its_heading_is_only_one()
+    {
+        var line = new Border(BorderStyle.Solid, 0.5, null);
+        var rows = Enumerable.Range(1, 70).Select(i => new TableRow([new TableCell([Text($"Pieza {i}")]), new TableCell([Text($"{i * 3} kg")])]));
+        var read = await RoundTrip(Text("Antes."), new Table(null, [Length.FromPoints(180), Length.FromPoints(90)], new BorderSet(line, line, line, line, line, line), [.. rows]), Text("Después."));
+
+        var table = Assert.Single(read.Blocks.OfType<Table>());
+        Assert.Equal(70, table.Rows.Length);
+        Assert.DoesNotContain(table.Rows, r => r.RepeatHeader);
+    }
+
     [Fact]
     public async Task Tables_with_rules_come_back_cell_by_cell()
     {
@@ -199,6 +212,29 @@ public sealed class PdfImportTests
         Assert.Equal(PageOrientation.Landscape, read.Page!.Orientation);
         Assert.Equal(2, read.Blocks.Length);
         Assert.NotEqual(true, ((Paragraph)read.Blocks[1]).Format.PageBreakBefore);
+    }
+
+    [Fact]
+    public async Task What_only_a_few_pages_repeat_is_not_a_footer()
+    {
+        var pages = Enumerable.Range(0, 14).SelectMany(i => new[] { Text($"Anexo {(char)('A' + i)}", ParagraphFormat.None with { PageBreakBefore = i > 0 }) }
+            .Concat(i % 5 == 1 ? [Text("Suma y sigue", ParagraphFormat.None with { SpaceBefore = 650 })] : []));
+        var read = await RoundTrip([.. pages]);
+
+        Assert.Equal(3, read.Blocks.Count(b => b.PlainText == "Suma y sigue"));
+        Assert.DoesNotContain(read.Headers.Footer?.Blocks ?? [], b => b.PlainText.Contains("Suma", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Text_between_two_tables_is_not_a_row()
+    {
+        var line = new Border(BorderStyle.Solid, 0.5, null);
+        Table Grid(string name) => new(null, [Length.FromPoints(180), Length.FromPoints(90)], new BorderSet(line, line, line, line, line, line),
+            [.. Enumerable.Range(1, 3).Select(i => new TableRow([new TableCell([Text($"{name} {i}")]), new TableCell([Text($"{i * 3} kg")])]))]);
+        var read = await RoundTrip(Grid("Pieza"), Text("Suma y sigue."), Text("Total: 18 kg."), Grid("Tornillo"));
+
+        Assert.Equal([3, 3], read.Blocks.OfType<Table>().Select(t => t.Rows.Length));
+        Assert.Equal("Suma y sigue. Total: 18 kg.", string.Join(' ', read.Blocks.OfType<Paragraph>().Select(p => p.PlainText).Where(t => t.Length > 0)));
     }
 
     [Fact]
