@@ -1,4 +1,5 @@
 using Avalonia;
+using TeXSync.Rendering;
 
 namespace TeXSync.App;
 
@@ -17,5 +18,5 @@ internal static class Program
     }
 
     // También la usa el diseñador de XAML.
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace();
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().WithEmojiFont().LogToTrace();
 }

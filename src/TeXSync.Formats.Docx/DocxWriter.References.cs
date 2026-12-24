@@ -27,6 +27,9 @@ internal sealed partial class DocxWriter
         /// <summary>Algún vínculo nuevo usa el estilo de carácter Hyperlink, que styles.xml tiene que tener.</summary>
         public bool LinkStyleUsed { get; set; }
 
+        /// <summary>El documento viene de otro formato: todo su contenido es nuevo en este archivo.</summary>
+        public bool IsConverted { get; init; }
+
         private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
         private readonly HashSet<string> _used = new(StringComparer.OrdinalIgnoreCase);
 

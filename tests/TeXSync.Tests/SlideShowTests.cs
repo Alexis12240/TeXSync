@@ -119,6 +119,7 @@ public sealed class SlideShowTests
         show.Closed += (_, _) => ended = true;
         void Press(PhysicalKey key) => show.KeyPressQwerty(key, RawInputModifiers.None);
 
+        show.Slides.Focus(); // Settle deja pasar otras pruebas del hilo de interfaz, que pueden llevarse el foco.
         Assert.Equal(WindowState.FullScreen, show.WindowState);
         Assert.Equal(0, show.Slides.Page);
         Press(PhysicalKey.ArrowRight);

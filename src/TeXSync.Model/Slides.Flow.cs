@@ -70,6 +70,7 @@ public static partial class Slides
         var centered = normal with { Alignment = ParagraphAlignment.Center, FirstLineIndent = 0, Quick = true };
         return new Dictionary<string, ParagraphStyle>
         {
+            ["Normal"] = normal,
             [TitleStyle] = Heading(TitleStyle, "Título de diapositiva", 1.31, 2) with { PageBreakBefore = true, HeadingLevel = 1 },
             [SubtitleStyle] = Heading(SubtitleStyle, "Subtítulo de diapositiva", 1, 3),
             [BlockTitleStyle] = Heading(BlockTitleStyle, "Título de recuadro", 1.09, 4) with { SpaceBefore = 6, SpaceAfter = 3 },

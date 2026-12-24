@@ -17,10 +17,25 @@ internal sealed partial class DocumentBuilder
             Ends is [var first, .. var rest] ? [first with { Length = first.Length + start.Sum(LineBreaks.LengthOf) }, .. rest] : Ends);
     }
 
-    /// <summary>Las palabras del documento que están enteras en algún renglón, en minúsculas.</summary>
-    private HashSet<string> Vocabulary => field ??= [.. _pages.SelectMany(p => p.Rows)
-        .SelectMany(r => r.Block is TablePiece table ? table.Rows.SelectMany(c => c).SelectMany(c => c) : [r])
-        .SelectMany(r => r.Words.SkipLast(r.Words.Count > 0 && r.Words[^1].Text is [.., '-'] ? 1 : 0)).Select(w => Bare(w.Text))];
+    /// <summary>Las palabras del documento que están enteras en algún renglón, en minúsculas: ni la que acaba en guion ni lo que la sigue.</summary>
+    private HashSet<string> Vocabulary => field ??= [.. _pages.SelectMany(p => p.Rows.Where(r => r.Block is TablePiece).SelectMany(r => ((TablePiece)r.Block!).Rows.SelectMany(c => c)).Append(p.Rows))
+        .SelectMany(rows => rows.SelectMany((r, i) => r.Words.Skip(i > 0 && EndsInHyphen(rows[i - 1]) ? 1 : 0).SkipLast(EndsInHyphen(r) ? 1 : 0)))
+        .Select(w => Bare(w.Text))];
+
+    private static bool EndsInHyphen(Row row) => row.Words is [.., { Text: [.., '-'] }];
+
+    /// <summary>
+    /// Si el documento parte palabras al final de los renglones, como los de LaTeX. En uno que no lo hace, como casi todos los de
+    /// Word, el guion del final es de la palabra: el de «T-cell» o «high-quality». Se sabe porque lo que sigue es una palabra entera.
+    /// </summary>
+    private bool DividesWords => _dividesWords ??= AfterHyphens().Select(w => Vocabulary.Contains(Bare(w)) ? 0 : 1).DefaultIfEmpty(1).Average() >= 0.5;
+
+    private bool? _dividesWords;
+
+    /// <summary>Lo que empieza cada renglón que sigue a uno acabado en guion.</summary>
+    private IEnumerable<string> AfterHyphens() => _pages.SelectMany(p => p.Rows.Zip(p.Rows.Skip(1)))
+        .Where(r => r.First.Words is [.., { Text: [.., var letter, '-'] }] && char.IsLetter(letter) && r.Second.Words is [{ Text: [var next, ..] }, ..] && char.IsLower(next))
+        .Select(r => r.Second.Words[0].Text);
 
     private static string Bare(string word) => word.Trim('.', ',', ';', ':', '(', ')', '«', '»', '"', '“', '”', '¿', '?', '¡', '!', '[', ']').ToLowerInvariant();
 
@@ -102,7 +117,8 @@ internal sealed partial class DocumentBuilder
 
         // Un guion propio, como el de «T-01» o «físico-químico», se queda. Se sabe por cómo está escrito en otro renglón.
         var (joined, compound) = (Bare(before[..^1] + after), Bare(before + after));
-        var isDivided = char.IsLetter(before[^2]) && char.IsLower(after[0]) && (Vocabulary.Contains(joined) || !Vocabulary.Contains(compound));
+        var isDivided = char.IsLetter(before[^2]) && char.IsLower(after[0])
+            && (Vocabulary.Contains(joined) || (!Vocabulary.Contains(compound) && (DividesWords || !Vocabulary.Contains(Bare(after)))));
         return (string.Empty, isDivided);
     }
 

@@ -608,7 +608,8 @@ internal sealed partial class DocumentBuilder
                     : format with { Tabs = [new TabStop(at)] };
             }
 
-            Put(new Paragraph(_titles[text], heading.Inlines) { Unlisted = ContentsTitle.IsMatch(text.Text), Format = format with { LineSpacing = SpacingOf(text) }, Breaks = BreaksOf(heading, text) });
+            // Un título que cierra su página se queda en ella, aunque lo que sigue esté en la otra.
+            Put(new Paragraph(_titles[text], heading.Inlines) { Unlisted = ContentsTitle.IsMatch(text.Text), Format = format with { LineSpacing = SpacingOf(text), KeepWithNext = _room is null ? null : false, RightIndent = text.IsCentered || text.IsRight ? null : Slack(text) }, Breaks = BreaksOf(heading, text) });
             return;
         }
 
@@ -677,13 +678,30 @@ internal sealed partial class DocumentBuilder
             {
                 FirstLineIndent = indent != 0 ? Tenths(indent) : null,
                 LeftIndent = left > 0 ? Tenths(left) : null,
-                RightIndent = right > 4 ? Tenths(right) : null,
+                RightIndent = right > 4 ? Tenths(right) : isPlain && fill is null && (text.Rows.Count == 1 || !(text.IsJustified || _isJustified)) ? Slack(text) : null,
                 LineSpacing = SpacingOf(text),
                 Shading = fill,
             },
         });
         (_open, _openAt) = (text, _blocks.Count - 1);
     }
+
+    /// <summary>
+    /// Lo que sale del margen derecho un texto sin justificar para que su renglón más largo quepa: el que lo llena, o se pasa un
+    /// poco, saltaría al siguiente en Word,
+    /// que solo guarda medios puntos y anchos enteros en tanto por ciento, y mide cada letra una pizca más ancha. <c>null</c> si le sobra sitio.
+    /// </summary>
+    /// <param name="beyond">Lo que ese renglón pasa del margen; negativo si no llega.</param>
+    /// <param name="width">El ancho del texto.</param>
+    /// <param name="lines">Sus renglones.</param>
+    private double? Slack(double beyond, double width, int lines)
+    {
+        var room = width * (lines == 1 ? 0.02 : 0.01); // Con varios renglones, más holgura subiría palabras del siguiente.
+        return beyond > -room && beyond < 12 ? -Tenths(beyond + room) : null;
+    }
+
+    /// <summary>La holgura de un texto que va a todo el ancho; una columna más estrecha aquí se ensancha, y no la necesita.</summary>
+    private double? Slack(TextPiece text) => Math.Abs(text.Edge - text.Left - _textWidth) > 3 ? null : Slack(text.Rows.Max(r => r.Right) - text.Edge, text.Edge - text.Left, text.Rows.Count);
 
     /// <summary>Una medida del PDF en el documento, a la décima de punto.</summary>
     private double Tenths(double points) => Math.Round(points * _scale, 1);
@@ -836,6 +854,9 @@ internal sealed partial class DocumentBuilder
         var line = isGrid ? BorderOf(table.Lines[0]) : null;
         var tops = table.Rows.Select((row, i) => isRuled && table.Lines[i] is { } rule ? rule.Box.Top : row.Where(c => c.Count > 0).Select(c => Measure(c).Top).DefaultIfEmpty(table.Box.Top).Min()).ToList();
         var isShort = isRuled && table.Box.Height < (_page.Height.Points * 0.3); // No se parte entre dos páginas.
+
+        // Una tabla de LaTeX no suele partir palabras con guion: aquí tampoco, si no lo hace en ninguna celda.
+        var isWhole = !table.Rows.SelectMany(r => r).Any(c => Inlines(c).Ends is { IsDefault: false } ends && ends.Any(e => e.IsDivided));
         var rows = new List<TableRow>();
         for (var r = 0; r < table.Rows.Count; r++)
         {
@@ -859,7 +880,7 @@ internal sealed partial class DocumentBuilder
                 var above = rule is { } over && cell.Count > 0 ? Measure(parts[0]).Top - over.Box.Bottom : 0;
 
                 // El texto que en el original entra en el aire de su celda, aquí también.
-                var beyond = isExact && isSameFont && cell.Count > 0 && alignment is null or ParagraphAlignment.Left ? cell.Max(l => l.Right) - (right - air) : 0;
+                var beyond = isExact && isSameFont && cell.Count > 0 && alignment is null or ParagraphAlignment.Left ? cell.Max(l => l.Right) - (right - air) : double.NegativeInfinity;
                 var bottom = 0d; // Dónde acaba lo anterior de la celda.
                 var texts = ImmutableArray.CreateBuilder<Block>();
                 foreach (var lines in parts)
@@ -880,7 +901,8 @@ internal sealed partial class DocumentBuilder
                             SpaceAfter = isLast && isRuled && isOver && cell.Count > 0 ? Tenths(Math.Clamp(table.Box.Bottom - part.Bottom, 0, 12)) : 0,
                             KeepWithNext = r < heading || (isShort && r < table.Rows.Count - 1) ? true : null,
                             LineSpacing = part.Spacing,
-                            RightIndent = beyond is > 0.1 and < 12 ? -Tenths(beyond + 0.2) : null,
+                            SuppressHyphenation = isWhole && cell.Count > 0 ? true : null,
+                            RightIndent = Slack(beyond, right - left - (air * 2), lines.Count),
                         },
                     });
                     bottom = part.Top + part.Height;

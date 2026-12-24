@@ -40,7 +40,8 @@ internal static class BlankPackage
             Add(zip, "word/styles.xml", Styles(page, language, look?.Paragraphs.ContainsKey("Normal") == true ? look : null));
 
             // Con una letra incrustada, Word la conserva al guardar.
-            Add(zip, "word/settings.xml", look?.DefaultParagraph.FontFamily is { } font && Fonts.InWord(font) is not null ? Settings.Replace("<w:defaultTabStop", "<w:embedTrueTypeFonts/><w:defaultTabStop", StringComparison.Ordinal) : Settings);
+            var settings = Settings(look is { KernsOnRequest: false } or { KeepsBrokenLines: true });
+            Add(zip, "word/settings.xml", look?.DefaultParagraph.FontFamily is { } font && Fonts.InWord(font) is not null ? settings.Replace("<w:defaultTabStop", "<w:embedTrueTypeFonts/><w:defaultTabStop", StringComparison.Ordinal) : settings);
         }
 
         return output.ToArray();
@@ -62,10 +63,13 @@ internal static class BlankPackage
         "</Types>";
 
     /// <summary>Ajustes de un documento de Word actual: sin el modo de compatibilidad con versiones antiguas.</summary>
-    private const string Settings = Declaration +
+    /// <param name="keepsBrokenLines">
+    /// Un renglón que acaba en un salto de línea no se estira aunque el párrafo vaya justificado, como en LaTeX.
+    /// </param>
+    private static string Settings(bool keepsBrokenLines) => Declaration +
         $"<w:settings xmlns:w=\"{Main}\">" +
         "<w:zoom w:percent=\"100\"/><w:defaultTabStop w:val=\"720\"/><w:characterSpacingControl w:val=\"doNotCompress\"/>" +
-        "<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat>" +
+        "<w:compat>" + (keepsBrokenLines ? "<w:doNotExpandShiftReturn/>" : string.Empty) + "<w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat>" +
         "</w:settings>";
 
     private static string Document(PageSetup page)
@@ -105,7 +109,7 @@ internal static class BlankPackage
             }
 
             return
-            $"<w:style w:type=\"paragraph\" w:styleId=\"{id}\"><w:name w:val=\"{name}\"/>" +
+            $"<w:style w:type=\"paragraph\" w:styleId=\"{Escape.Attribute(id)}\"><w:name w:val=\"{name}\"/>" +
             (basedOn.Length > 0 ? $"<w:basedOn w:val=\"{basedOn}\"/>" : string.Empty) +
             "<w:next w:val=\"Normal\"/>" +
             $"<w:uiPriority w:val=\"{priority}\"/>" + (primary ? "<w:qFormat/>" : "<w:unhideWhenUsed/>") +
@@ -181,8 +185,16 @@ internal static class BlankPackage
             styles.Append(CultureInfo.InvariantCulture, $"<w:{side} w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>");
         }
 
+        // Los estilos propios del documento de origen, como el título de diapositiva, que además empieza página. Los que numeran
+        // no: su lista la llevan los párrafos.
+        var known = styles.ToString();
+        var own = (look?.Paragraphs ?? []).Where(s => s.Value is { Name: not null, List: null } && !known.Contains($"w:styleId=\"{Escape.Attribute(s.Key)}\"", StringComparison.Ordinal))
+            .OrderBy(s => s.Key, StringComparer.Ordinal)
+            .Select(s => Paragraph(s.Key, Escape.Attribute(s.Value.Name!), string.Empty, string.Empty, s.Value.Priority, s.Value.Quick, basedOn: string.Empty)).ToList();
+
         return styles
             .Append("</w:tblBorders></w:tblPr></w:style>")
+            .AppendJoin(string.Empty, own)
             .Append("<w:style w:type=\"numbering\" w:default=\"1\" w:styleId=\"NoList\"><w:name w:val=\"No List\"/><w:uiPriority w:val=\"99\"/>")
             .Append("<w:semiHidden/><w:unhideWhenUsed/></w:style>")
             .Append("</w:styles>")

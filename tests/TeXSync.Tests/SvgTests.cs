@@ -137,6 +137,7 @@ public sealed class SvgTests
 
         Headless.Run(() =>
         {
+            _ = new Avalonia.Media.Typeface("Segoe UI Symbol").GlyphTypeface; // Los tiene en blanco y negro, y otro documento puede haberla cargado.
             using var bitmap = Draw("<text x='0' y='50' font-size='40' font-family='Arial'>I😀</text>")!;
             Assert.Contains(Enumerable.Range(12, 60), x => At(bitmap, x, 40) is { A: 255 } color && color.R > 150 && color.B < 120);
         });
