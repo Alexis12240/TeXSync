@@ -22,6 +22,9 @@ internal sealed partial class DocumentBuilder
         /// <summary>Dónde acabará si sigue en otra página.</summary>
         public double? End { get; init; }
 
+        /// <summary>Lo que cada fila mide de más que su texto, si es una tabla.</summary>
+        public ImmutableArray<double> Loose { get; init; } = [];
+
         /// <summary>Es lo primero de dos columnas que empiezan debajo de otro texto.</summary>
         public bool OpensColumns { get; init; }
     }
@@ -144,6 +147,8 @@ internal sealed partial class DocumentBuilder
                 return (top, bottom);
             case ContentsPiece { Row: var row }:
                 return (TopOf(row), BottomOf(row));
+            case TablePiece { Lines.Count: 0, Box: var body, Rows: [var cells, ..] } when cells.Any(c => c.Count > 0):
+                return (cells.Where(c => c.Count > 0).Min(c => Measure(c).Top), body.Bottom); // Sin rayas empieza donde su texto.
             case TablePiece { Box: var box }:
                 return (box.Top, box.Bottom);
             case RulePiece { Rule.Box: var line }:
@@ -246,6 +251,22 @@ internal sealed partial class DocumentBuilder
         }
     }
 
+    /// <summary>Quita a las filas de una tabla lo que les sobra hasta bajar en total <paramref name="late"/>, y devuelve lo que se quitó.</summary>
+    private double TightenRows(int at, double late)
+    {
+        var (table, left) = ((Table)_blocks[at], late);
+        var rows = table.Rows.ToBuilder();
+        for (var r = 0; r < Math.Min(rows.Count, _places[at].Loose.Length) && left > 0.05; r++)
+        {
+            var less = Math.Floor(Math.Min(_places[at].Loose[r], left) * 20) / 20;
+            rows[r] = less > 0 && rows[r].MinHeight is { } height ? rows[r] with { MinHeight = height - Length.FromPoints(less) } : rows[r];
+            left -= less;
+        }
+
+        _blocks[at] = table with { Rows = rows.ToImmutable() };
+        return late - left;
+    }
+
     /// <summary>
     /// Lleva a los estilos el espacio más corriente entre párrafos y alrededor de cada clase de título, y deja como formato propio
     /// solo el que hace falta para que nada se aparte de su sitio. Devuelve el estilo normal con el suyo.
@@ -325,7 +346,11 @@ internal sealed partial class DocumentBuilder
                 gap = usual;
             }
 
-            cursor = place.End ?? ((cursor ?? place.Top) + gap + place.Height);
+            // Una tabla que quedaría baja, como la que sigue a otra, recupera su sitio con filas menos holgadas: si no, la última
+            // de una página llena pasaría a la siguiente.
+            var late = place.Top is { } wanted && cursor is { } reached ? reached + gap - wanted : 0;
+            var recovered = late > Drift && _blocks[i] is Table ? TightenRows(i, late) : 0;
+            cursor = place.End ?? ((cursor ?? place.Top) + gap + place.Height - recovered);
             cursor = place.Top is null ? null : cursor;
         }
 

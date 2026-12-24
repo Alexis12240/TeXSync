@@ -487,11 +487,14 @@ internal static class PageReader
 
         static bool IsFree(Row row, double x) => row.Block is null ? !row.Words.Any(w => w.Left < x + 3.5 && w.Right > x - 3.5) : row.Left > x || row.Right < x;
 
-        // Con frases a los dos lados: en una tabla casi todas las celdas tienen una o dos palabras.
+        // Las palabras de un trozo de renglón; el que solo lleva cifras no pasa de una.
+        static int Phrase(IEnumerable<Word> words) => words.ToList() is var all && all.Exists(w => w.Text.Any(char.IsLetter)) ? all.Count : Math.Min(all.Count, 1);
+
+        // Con frases a los dos lados: en una tabla casi todas las celdas tienen una o dos palabras, o cifras.
         static bool IsAisle(List<Row> rows, int from, int to, double x)
         {
             // Los renglones de dos columnas no siempre caen a la misma altura: se cuentan los de cada lado.
-            var texts = rows[from..to].Where(r => r.Block is null).Select(r => (Left: r.Words.Count(w => w.Left < x), Right: r.Words.Count(w => w.Left > x))).ToList();
+            var texts = rows[from..to].Where(r => r.Block is null).Select(r => (Left: Phrase(r.Words.Where(w => w.Left < x)), Right: Phrase(r.Words.Where(w => w.Left > x)))).ToList();
             var (lefts, rights) = (texts.Count(t => t.Left >= 3), texts.Count(t => t.Right >= 3));
             var both = texts.Where(t => t is { Left: > 0, Right: > 0 }).ToList();
             return Math.Min(lefts, rights) >= least && lefts > texts.Count(t => t.Left > 0) * 0.35 && rights > texts.Count(t => t.Right > 0) * 0.35

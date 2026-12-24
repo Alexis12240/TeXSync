@@ -461,6 +461,12 @@ internal sealed partial class DocxWriter
                 HeaderReferences(sectPr, paragraph.Section.Headers);
             }
 
+            if (fragment is null && paragraph.Mark != default)
+            {
+                // La letra de la marca, que da su alto a un párrafo vacío.
+                Set<W.ParagraphProperties>(e, "rPr", ApplyFormat(new XElement(Ns + "rPr"), default, paragraph.Mark));
+            }
+
             if (!Equals(before.Mark, after.Mark))
             {
                 // La revisión del final de párrafo va en las propiedades de su marca (w:pPr/w:rPr).
@@ -511,7 +517,7 @@ internal sealed partial class DocxWriter
                 Write(fragment.Header);
             }
 
-            if (before != after || section is not null || created is not null)
+            if (before != after || section is not null || created is not null || (fragment is null && paragraph.Mark != default))
             {
                 WriteIfNotEmpty(Apply(new XElement(Ns + "pPr")));
             }
@@ -1106,9 +1112,15 @@ internal sealed partial class DocxWriter
                 Write(fragment.Header);
             }
 
-            if (row.MinHeight.Emu > 0 || row.RepeatHeader)
+            if (row.MinHeight.Emu > 0 || row.RepeatHeader || (fragment is null && row.KeepTogether))
             {
-                WriteIfNotEmpty(ApplyRow(new XElement(Ns + "trPr"), row, height: true, header: true));
+                var created = ApplyRow(new XElement(Ns + "trPr"), row, height: true, header: true);
+                if (fragment is null && row.KeepTogether)
+                {
+                    Set<W.TableRowProperties>(created, "cantSplit", new XElement(Ns + "cantSplit"));
+                }
+
+                WriteIfNotEmpty(created);
             }
         }
 
@@ -1167,9 +1179,12 @@ internal sealed partial class DocxWriter
                 Write(fragment.Header);
             }
 
-            if (before != after || resized is not null)
+            var margins = fragment is null ? cell.Margins : default;
+            if (before != after || resized is not null || margins != default)
             {
-                WriteIfNotEmpty(ApplyCell(new XElement(Ns + "tcPr"), before, after, resized));
+                var created = ApplyCell(new XElement(Ns + "tcPr"), before, after, resized);
+                Set<W.TableCellProperties>(created, "tcMar", margins != default ? MarginsElement("tcMar", margins) : null);
+                WriteIfNotEmpty(created);
             }
         }
 

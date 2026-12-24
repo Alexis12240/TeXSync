@@ -17,6 +17,8 @@ internal sealed partial class DocumentBuilder
 
     /// <summary>La página de la parte que se está leyendo: las verticales y las apaisadas de un PDF tienen cada una la suya.</summary>
     private PageSetup _page;
+
+    private readonly Dictionary<PageContent, List<PageContent>> _parts;
     private readonly double _scale;
     private double _textWidth;
 
@@ -60,7 +62,7 @@ internal sealed partial class DocumentBuilder
 
     public DocumentBuilder(PdfFile file, IReadOnlyList<PageContent> pages, DocumentKind kind)
     {
-        (_file, _pages, _kind) = (file, pages, kind);
+        (_file, _pages, _kind, _parts) = (file, pages, kind, PartsOf(pages, kind));
         var letters = pages.SelectMany(p => p.Rows).SelectMany(r => r.Block is TablePiece table ? table.Rows.SelectMany(c => c).SelectMany(c => c) : [r]).SelectMany(r => r.Words).SelectMany(w => w.Letters).Select(l => l.Glyph).ToList();
         var usual = Most(letters.Select(g => Math.Round(g.Size * 2) / 2), 11);
         var body = letters.Where(g => Math.Abs(g.Size - usual) < 0.5).ToList();
@@ -95,20 +97,50 @@ internal sealed partial class DocumentBuilder
 
     private static bool IsWide(PageContent page) => page.Width > page.Height;
 
+    /// <summary>
+    /// Las páginas que comparten márgenes con cada una: las seguidas de su misma forma, que serán su sección, o todas las de esa
+    /// forma si son tan pocas que no se sabe.
+    /// </summary>
+    private static Dictionary<PageContent, List<PageContent>> PartsOf(IReadOnlyList<PageContent> pages, DocumentKind kind)
+    {
+        var parts = new Dictionary<PageContent, List<PageContent>>(ReferenceEqualityComparer.Instance);
+        for (var (i, end) = (0, 0); i < pages.Count; i = end)
+        {
+            for (end = i + 1; end < pages.Count && IsWide(pages[end]) == IsWide(pages[i]); end++)
+            {
+            }
+
+            var run = pages.Skip(i).Take(end - i).ToList();
+            var part = kind == DocumentKind.Article && run.Count(p => p.Rows.Count > 0) > 2 ? run : pages.Where(p => IsWide(p) == IsWide(run[0])).ToList();
+            foreach (var page in run)
+            {
+                parts[page] = part;
+            }
+        }
+
+        return parts;
+    }
+
     /// <summary>La página de las que son como esta, con los márgenes que deja su texto.</summary>
     private PageSetup SetupOf(PageContent shape)
     {
-        var text = _pages.Where(p => p.Rows.Count > 0 && IsWide(p) == IsWide(shape)).Select(p => (Left: LettersOf(p).Min(r => r.Left), Right: p.Width - LettersOf(p).Max(r => r.Right), Top: p.Rows.Min(TopOf), Bottom: p.Height - p.Rows.Max(BottomOf), Rows: p.Rows.Count)).ToList();
+        var text = _parts[shape].Where(p => p.Rows.Count > 0).Select(p => (Left: LettersOf(p).Min(r => r.Left), Right: p.Width - LettersOf(p).Max(r => r.Right), Top: p.Rows.Min(TopOf), Bottom: p.Height - p.Rows.Max(BottomOf), Rows: p.Rows.Count, HasText: p.Rows.Exists(r => r.Block is null))).ToList();
+
+        // En una sección que es casi toda una tabla, los lados los dice lo que lleva encima: la tabla puede salirse un poco.
+        var beside = text.Where(t => t.HasText).ToList();
+        double Beside(double own, Func<(double Left, double Right, double Top, double Bottom, int Rows, bool HasText), double> side) =>
+            beside.Count is > 0 and < 4 && text.Count > beside.Count * 3 && beside.Min(side) is var other && other > own && other < own + 20 ? other : own;
 
         // Las rayas de una tabla pueden asomar un poco: los lados los dice el texto.
         static IEnumerable<Row> LettersOf(PageContent page) => page.Rows.Exists(r => r.Block is null) ? page.Rows.Where(r => r.Block is null) : page.Rows;
 
         // Casi todas las páginas empiezan y acaban en el mismo sitio; si no, se toma el de las que más se acercan al borde.
-        Length Margin(Func<(double Left, double Right, double Top, double Bottom, int Rows), double> side, double most)
+        Length Margin(Func<(double Left, double Right, double Top, double Bottom, int Rows, bool HasText), double> side, double most, bool isSide = false)
         {
             var filled = text.Where(t => t.Rows > 12).ToList();
             var own = Narrowest([.. filled.Select(side)]) ?? (filled.Count > 1 ? filled.Min(side) : null);
-            return Length.FromPoints(Math.Clamp(own ?? (text.Count == 0 ? most : text.Select(side).Order().ElementAt(text.Count / 4)), Math.Min(28, most), own is null ? most : shape.Width * 0.35) * _scale);
+            var found = own ?? (text.Count == 0 ? most : text.Select(side).Order().ElementAt(text.Count / 4));
+            return Length.FromPoints(Math.Clamp(isSide ? Beside(found, side) : found, Math.Min(28, most), own is null ? most : shape.Width * 0.35) * _scale);
         }
 
         // El de abajo es el de las más llenas, que muchas acaban antes. Una sola que se pase, como una portada, no cuenta.
@@ -123,7 +155,7 @@ internal sealed partial class DocumentBuilder
 
         var margins = _kind == DocumentKind.Presentation
             ? new PageMargins(Length.FromMillimeters(4), Length.FromMillimeters(10), Length.FromMillimeters(5), Length.FromMillimeters(10), default, default, default)
-            : PageSetup.Default.Margins with { Left = Margin(t => t.Left, 130), Right = Margin(t => t.Right, 130), Top = Margin(t => t.Top, 110), Bottom = Lowest() };
+            : PageSetup.Default.Margins with { Left = Margin(t => t.Left, 130, isSide: true), Right = Margin(t => t.Right, 130, isSide: true), Top = Margin(t => t.Top, 110), Bottom = Lowest() };
         return new PageSetup(Length.FromPoints(shape.Width * _scale), Length.FromPoints(shape.Height * _scale), shape.Width > shape.Height ? PageOrientation.Landscape : PageOrientation.Portrait, margins);
     }
 
@@ -131,17 +163,26 @@ internal sealed partial class DocumentBuilder
     private static double RightOf(PageContent page, double margin) =>
         page.Rows.Count(r => r.Right > margin + 1) is var over && (over == 0 || over < page.Rows.Count * 0.1) ? margin : page.Rows.Max(r => r.Right);
 
+    /// <summary>El borde izquierdo, igual: ni una tabla que asoma ni el número de un título que cuelga lo mueven.</summary>
+    private double LeftOf(PageContent page, double margin)
+    {
+        var rows = page.Rows.Where(r => _kind != DocumentKind.Article || r.Block is not TablePiece).Where(r => !Hangs(r));
+        return rows.Select(r => r.Left).Append(margin).Min();
+
+        bool Hangs(Row row) => _kind == DocumentKind.Article && row.Block is null && row.Left < margin - 1 && row.Words.Count > 1 && row.Words[1].Left > margin && SectionNumber.IsMatch(row.Words[0].Text);
+    }
+
     private static T Most<T>(IEnumerable<T> values, T none)
         where T : notnull => values.GroupBy(v => v).MaxBy(g => g.Count()) is { } most ? most.Key : none;
 
     public Document Build()
     {
         // Los bordes del texto en casi todas las páginas: en una portada, ningún renglón llega a ellos.
-        var edges = _pages.Where(p => p.Rows.Count > 0).GroupBy(IsWide).ToDictionary(g => g.Key, g => (
+        var edges = _pages.Where(p => p.Rows.Count > 0).GroupBy(p => _parts[p]).ToDictionary(g => g.Key, g => (
             Left: _kind == DocumentKind.Article ? SetupOf(g.First()).Margins.Left.Points : g.Select(p => p.Rows.Min(r => r.Left)).Order().ElementAt(g.Count() / 5),
             Right: _kind == DocumentKind.Article ? g.First().Width - SetupOf(g.First()).Margins.Right.Points : g.Select(p => p.Rows.Max(r => r.Right)).Order().ElementAt(g.Count() * 4 / 5)));
         var pages = _pages.Select((page, i) => (Number: i + 1, page.IsPicture, Page: page, Pieces: PageReader.Columns(page.Rows,
-                page.Rows.Select(r => r.Left).Append(edges.GetValueOrDefault(IsWide(page)).Left).Min(), RightOf(page, edges.GetValueOrDefault(IsWide(page)).Right))
+                LeftOf(page, edges.GetValueOrDefault(_parts[page]).Left), RightOf(page, edges.GetValueOrDefault(_parts[page]).Right))
             .SelectMany((column, at) => new ParagraphReader(_pitch, page, box => _file.Extract(i + 1, box)).Read(column).Select(p => p with { Column = at, Lane = _kind == DocumentKind.Article ? column.Lane : null })).ToList())).ToList();
         _gap = pages.SelectMany(p => p.Pieces).Select(p => p.Lane?.Gap).Min() ?? 0;
         MeasureSpace(pages.SelectMany(p => p.Pieces).OfType<TextPiece>());
@@ -188,7 +229,8 @@ internal sealed partial class DocumentBuilder
             {
                 _first = (pieces[0] as TextPiece)?.Rows;
                 var (top, bottom) = Extent(pieces[0]);
-                _breaks = !turns && (isBlank || room > Math.Max(_size * _pitch * 6, bottom - top + (_size * 2)) || (pieces[0] is TextPiece first && (_titles.ContainsKey(first) || ChapterLabel.IsMatch(first.Text)) && top - _page.Margins.Top.Points > _size * 3));
+                _breaks = !turns && (isBlank || room > NeededBy(pieces[0], bottom - top) || (pieces[0] is TextPiece first && (_titles.ContainsKey(first) || ChapterLabel.IsMatch(first.Text)) && top - _page.Margins.Top.Points > _size * 3));
+                _spare = turns ? 0 : room;
                 room = page.Height - _page.Margins.Bottom.Points - pieces.Max(p => Extent(p).Bottom);
             }
 
@@ -286,6 +328,14 @@ internal sealed partial class DocumentBuilder
         _textWidth = lane is null ? full : (full - _gap) / 2;
         _textLeft = _page.Margins.Left.Points + (lane is { IsSecond: true } ? _textWidth + _gap : 0);
     }
+
+    /// <summary>
+    /// El sitio que tendría que haber en una página para que lo primero de la siguiente ya empezara en ella: de un párrafo largo
+    /// bastan dos renglones.
+    /// </summary>
+    private double NeededBy(Piece piece, double height) => piece is TextPiece { IsCaption: false } text && !_titles.ContainsKey(text)
+        ? Math.Max(_size * _pitch * 3, (text.Rows.Count > 3 ? height * 2 / text.Rows.Count : height) + (_size * 2))
+        : Math.Max(_size * _pitch * 6, height + (_size * 2));
 
     /// <summary>Si es lo último de una primera columna que llega al final de la página: tras ella solo está la segunda.</summary>
     private static bool EndsColumn(List<Piece> pieces, Piece piece) => piece.Lane is { IsSecond: false }
@@ -460,6 +510,12 @@ internal sealed partial class DocumentBuilder
 
     /// <summary>La última tabla, para saber si la siguiente página la continúa.</summary>
     private TablePiece? _table;
+
+    /// <summary>Lo que quedó en blanco al final de la página anterior a la que se lee.</summary>
+    private double _spare;
+
+    /// <summary>Lo que cada fila de la última tabla leída mide de más que su texto.</summary>
+    private readonly List<double> _loose = [];
     private bool _isCaption;
     private IReadOnlyList<(PdfBox Box, string Color)> _fills = [];
 
@@ -530,13 +586,17 @@ internal sealed partial class DocumentBuilder
                 if (isFirst && _blocks[^1] is Table before && before.Grid.Length == read.Grid.Length
                     && (before.Rows.Take(heading).Select(r => r.PlainText).SequenceEqual(read.Rows.Take(heading).Select(r => r.PlainText)) is var repeats && repeats || Follows(last, table)))
                 {
+                    // El aire de la tabla es el de su primera página; si aquí se ve otro, lo llevan sus celdas.
+                    read = read.Margins == before.Margins ? read : read with { Rows = [.. read.Rows.Select(r => r with { Cells = [.. r.Cells.Select(c => c with { Margins = read.Margins })] })] };
+
                     // La misma tabla, que sigue en otra página. Si allí no se repite el encabezado, no es de los que se repiten.
-                    _blocks[^1] = before with
-                    {
-                        Rows = repeats
-                            ? [.. before.Rows.Take(heading).Select(r => r with { RepeatHeader = true }), .. before.Rows.Skip(heading), .. read.Rows.Skip(heading)]
-                            : [.. before.Rows.Concat(read.Rows).Select(r => r with { RepeatHeader = false })],
-                    };
+                    ImmutableArray<TableRow> all = repeats
+                        ? [.. before.Rows.Take(heading).Select(r => r with { RepeatHeader = true }), .. before.Rows.Skip(heading), .. read.Rows.Skip(heading)]
+                        : [.. before.Rows.Concat(read.Rows).Select(r => r with { RepeatHeader = false })];
+
+                    // Una fila de varios renglones que pasó entera habiendo sitio para los primeros: las de esta tabla no se parten.
+                    var isWhole = before.Rows[^1].KeepTogether || (_spare > _size * _pitch * 2 && table.Rows[repeats && table.Rows.Count > heading ? heading : 0].Max(c => c.Count) > 2);
+                    _blocks[^1] = before with { Rows = isWhole ? [.. all.Select(r => r with { KeepTogether = true })] : all };
 
                     // Lo que venga detrás se mide desde donde acaba en esta página.
                     _places[^1] = _places[^1] with { End = table.Box.Bottom };
@@ -551,6 +611,7 @@ internal sealed partial class DocumentBuilder
 
                 Part();
                 Put(read);
+                _places[^1] = _places[^1] with { Loose = [.. _loose] };
                 break;
             case TextPiece text when !(_blocks.Count > 0 && _blocks[^1] is Table && Continued.IsMatch(text.Text)):
                 Add(text);
@@ -617,7 +678,8 @@ internal sealed partial class DocumentBuilder
             }
 
             // Un título que cierra su página se queda en ella, aunque lo que sigue esté en la otra.
-            Put(new Paragraph(_titles[text], heading.Inlines) { Unlisted = ContentsTitle.IsMatch(text.Text), Format = format with { LineSpacing = SpacingOf(text), KeepWithNext = _room is null ? null : false, RightIndent = text.IsCentered || text.IsRight ? null : Slack(text) }, Breaks = BreaksOf(heading, text) });
+            var isCentered = _headings.GetValueOrDefault(_titles[text])?.Alignment == ParagraphAlignment.Center;
+            Put(new Paragraph(_titles[text], heading.Inlines) { Alignment = text.IsCentered == isCentered || _kind != DocumentKind.Article ? null : isCentered ? ParagraphAlignment.Left : ParagraphAlignment.Center, Unlisted = ContentsTitle.IsMatch(text.Text), Format = format with { LineSpacing = SpacingOf(text), KeepWithNext = _room is null ? null : false, RightIndent = text.IsCentered || text.IsRight ? null : Slack(text) }, Breaks = BreaksOf(heading, text) });
             return;
         }
 
@@ -837,14 +899,21 @@ internal sealed partial class DocumentBuilder
 
     /// <summary>
     /// Separa los renglones de una celda donde el hueco es mayor que un renglón, como en las filas con celdas combinadas: con un
-    /// solo interlineado para todos, el hueco se repetiría en cada uno y también debajo del último.
+    /// solo interlineado para todos, el hueco se repetiría en cada uno y también debajo del último. Y donde uno acaba habiendo sitio
+    /// para la primera palabra del siguiente, que entonces es otro párrafo.
     /// </summary>
-    private List<List<Row>> Apart(List<Row> cell)
+    /// <param name="width">El ancho de la celda sin su aire.</param>
+    private List<List<Row>> Apart(List<Row> cell, double width)
     {
         var parts = new List<List<Row>> { new() { cell[0] } };
+        bool EndsShort(Row above, Row row) => !EndsInHyphen(above) && width - (above.Right - above.Left) > row.Words[0].Right - row.Words[0].Left + (_space * row.Size) + (row.Size * 0.3);
+
+        // En una lista de datos, uno por renglón, también acaba donde hay punto y el siguiente empieza en mayúscula.
+        var isList = cell.Zip(cell.Skip(1)).Count(p => EndsShort(p.First, p.Second)) > 2;
         foreach (var (above, row) in cell.Zip(cell.Skip(1)))
         {
-            if (row.Baseline - above.Baseline > _pitch * Math.Max(above.Size, row.Size) * 1.5)
+            var isNext = isList && above.Text[^1] is ('.' or ';' or ':') && width - (above.Right - above.Left) > row.Size * 2 && char.IsUpper(row.Text[0]);
+            if (row.Baseline - above.Baseline > _pitch * Math.Max(above.Size, row.Size) * 1.5 || EndsShort(above, row) || isNext)
             {
                 parts.Add([]);
             }
@@ -878,8 +947,15 @@ internal sealed partial class DocumentBuilder
         {
             // Entre rayas verticales, el de la celda más llena: el texto de la primera columna puede ir centrado.
             var gaps = table.Sides.Count == 0 ? table.Rows.SelectMany(r => r[0]).Select(r => r.Left - edges[0])
-                : table.Rows.SelectMany((r, at) => r.SelectMany((cell, c) => cell.Select(row => Math.Min(row.Left - edges[c], edges[c + table.SpanOf(at, c).Columns] - row.Right)))).Where(g => g > 0);
+                : table.Rows.SelectMany((r, at) => r.SelectMany((cell, c) => cell.Select(row => Math.Min(row.Left - edges[c], edges[c + table.SpanOf(at, c).Columns] - row.Right)))).Where(g => g > 0).ToList();
+
+            // El más corriente de los que van pegados a un lado: lo centrado no dice nada.
+            var usual = table.Sides.Count == 0 ? null : table.Rows.SelectMany((r, at) => r.SelectMany((cell, c) => cell.Select(row => (Left: row.Left - edges[c], Right: edges[c + table.SpanOf(at, c).Columns] - row.Right))))
+                .Where(g => Math.Abs(g.Left - g.Right) > 1).Select(g => Math.Min(g.Left, g.Right)).Where(g => g is > 0 and < 12).GroupBy(g => Math.Round(g * 2) / 2).MaxBy(g => g.Count());
             air = isRuled ? Math.Clamp(gaps.DefaultIfEmpty(air).Min(), 0, table.Sides.Count == 0 ? 12 : CellAir / 2) : air;
+
+            // Salvo que casi todas tengan más: entonces a esa se le deja entrar en él.
+            air = isRuled && usual is not null && usual.Count() > Math.Max(3, gaps.Count() * 0.2) ? Math.Max(usual.Average(), air) : air;
             air = Math.Round(air, 1);
             Place(edges, air);
         }
@@ -889,12 +965,14 @@ internal sealed partial class DocumentBuilder
             Widen(table, edges, isExact ? air * 2 : 13);
         }
 
-        var fit = Math.Min(1, (_textWidth + 12) / ((edges[^1] - edges[0]) * _scale)) * _scale;
+        // La que se sale de los márgenes en el original, sin salirse del papel, se queda como está.
+        var isBeyond = isExact && isRuled && table.Lane is null && edges[^1] - edges[0] > _textWidth && edges[0] > 4 && edges[^1] < _page.Width.Points - 4;
+        var fit = isBeyond ? 1 : Math.Min(1, (_textWidth + 12) / ((edges[^1] - edges[0]) * _scale)) * _scale;
         var spare = isRuled ? 0 : Math.Min(4, Math.Max(0, _textWidth - ((edges[^1] - edges[0]) * fit)) / (edges.Count - 1));
 
         // Centrada en la página, salvo que esté claramente a la izquierda. En dos columnas no se sabe, y va centrada.
         var (before, after) = (edges[0] - (_textLeft / _scale), ((_textLeft + _textWidth) / _scale) - edges[^1]);
-        var isCentered = (table.Column > 0 && table.Lane is null) || (isExact ? Math.Abs(after - before) < 2 : before > 40 || after - before < 40);
+        var isCentered = !isBeyond && ((table.Column > 0 && table.Lane is null) || (isExact ? Math.Abs(after - before) < 2 : before > 40 || after - before < 40));
 
         // Las mismas rayas en todas las celdas son las de la tabla; si no, cada celda lleva las suyas.
         var isGrid = isRuled && table.Lines.All(l => l is not null) && table.Lines.Select(l => (l!.Value.Width, l.Value.Color)).Distinct().Count() == 1
@@ -907,6 +985,7 @@ internal sealed partial class DocumentBuilder
         // Una tabla de LaTeX no suele partir palabras con guion: aquí tampoco, si no lo hace en ninguna celda.
         var isWhole = !table.Rows.SelectMany(r => r).Any(c => Inlines(c).Ends is { IsDefault: false } ends && ends.Any(e => e.IsDivided));
         var rows = new List<TableRow>();
+        _loose.Clear();
         for (var r = 0; r < table.Rows.Count; r++)
         {
             var baseline = table.Rows[r].Where((_, c) => table.SpanOf(r, c).Rows == 1).SelectMany(c => c).Select(c => c.Baseline).DefaultIfEmpty(tops[r] + _size).Min();
@@ -915,6 +994,10 @@ internal sealed partial class DocumentBuilder
             double EndOf(int row) => (row + 1 < tops.Count ? tops[row + 1] : table.Box.Bottom) - (rule?.Width ?? 0) - (isRuled && row == tops.Count - 1 ? table.Lines[^1]?.Width ?? 0 : 0);
             var next = EndOf(r);
             var cells = new List<TableCell>();
+            // Una celda vacía mide lo que un renglón con su letra: la de su fila.
+            var mark = isExact && table.Rows[r].SelectMany(c => c).Concat(table.Rows.SelectMany(x => x).SelectMany(c => c)).FirstOrDefault() is { } near
+                && FormatOf(near.Words[0].Main, near, plain: false) is var look ? new RunFormat(Font: look.Font, Size: look.Size) : default;
+            var filled = 0d; // Lo que ocupa el texto de la celda más llena.
             for (var (c, wide) = (0, 1); c < table.Columns.Count; c += wide)
             {
                 // Bajo una celda combinada va otra vacía, que la continúa.
@@ -923,17 +1006,45 @@ internal sealed partial class DocumentBuilder
                 wide = span.Columns;
                 var isOver = from.Row + span.Rows == table.Rows.Count;
                 var (cell, left, right) = (table.Rows[r][c], edges[c], edges[c + wide]);
-                var alignment = r < heading ? HeadingOf(r, c) : wide > 1 ? AlignmentIn(cell, c, wide) : AlignmentOf(c);
+                var alignment = r < heading ? HeadingOf(r, c) : wide > 1 ? AlignmentIn(cell, c, wide) : OwnAlignment(cell, out var shown) ? shown : AlignmentOf(c);
                 var fill = table.Fills.LastOrDefault(f => f.Box.Width > (right - left) * 0.9 && f.Box.Contains((left + right) / 2, baseline - (_size * 0.3))).Color;
-                var parts = isExact && cell.Count > 0 ? Apart(cell) : [cell];
+                var parts = isExact && cell.Count > 0 ? Apart(cell, right - left - (air * 2)) : [cell];
+                if (isExact && r >= heading && parts.Exists(IsStretched) && parts.TrueForAll(p => p.Count < 2 || IsStretched(p)))
+                {
+                    alignment = _isJustified ? null : ParagraphAlignment.Justify;
+                }
+
+                // Justificado: menos el último, sus renglones llegan al borde, y a alguno se le estiraron los espacios.
+                bool IsStretched(List<Row> part) => part.Count > 1 && part.SkipLast(1).All(l => Math.Abs(right - air - l.Right) < 1.5)
+                    && part.SkipLast(1).Any(l => l.Words.Zip(l.Words.Skip(1)).Any(w => w.Second.Left - w.First.Right > _space * l.Size * 1.15));
                 var above = rule is { } over && cell.Count > 0 ? Measure(parts[0]).Top - over.Box.Bottom : 0;
 
+                // A media altura de su fila, si le sobra lo mismo por debajo que por encima.
+                var under = isRuled && cell.Count > 0 && Measure(parts[^1]) is var foot ? EndOf(from.Row + span.Rows - 1) + (rule?.Width ?? 0) - foot.Bottom : 0;
+                var isMiddle = isExact && span.Rows == 1 && above > _size * 0.3 && Math.Abs(above - under) < _size * 0.3;
+                above = isMiddle ? 0 : above;
+
                 // El texto que en el original entra en el aire de su celda, aquí también.
-                var beyond = isExact && isSameFont && cell.Count > 0 && alignment is null or ParagraphAlignment.Left ? cell.Max(l => l.Right) - (right - air) : double.NegativeInfinity;
+                var inside = right - left - (air * 2);
+                var isWider = isRuled && cell.Count > 0 && cell.Max(l => l.Right - l.Left) > inside * 0.98;
+                var beyond = isExact && (isSameFont || isWider) && cell.Count > 0 && alignment is null or ParagraphAlignment.Left ? cell.Max(l => l.Right) - (right - air) : double.NegativeInfinity;
                 // Centrado o a la derecha, la holgura va también a la izquierda.
-                var isShifted = isExact && isSameFont && cell.Count > 0 && alignment is ParagraphAlignment.Center or ParagraphAlignment.Right;
-                var spill = isShifted ? Slack(cell.Max(l => l.Right - l.Left) - (right - left - (air * 2)), right - left - (air * 2), 1) : null;
+                var isShifted = isExact && (isSameFont || isWider) && cell.Count > 0 && alignment is ParagraphAlignment.Center or ParagraphAlignment.Right;
+                var spill = isShifted ? Slack(cell.Max(l => l.Right - l.Left) - inside, inside, 1) : null;
                 var bottom = 0d; // Dónde acaba lo anterior de la celda.
+
+                // El hueco de encima no pasa del que dejan sus renglones. Si ni así caben, por décimas, se juntan una pizca: la fila
+                // crecería, y unas décimas en cada una acaban en otra página.
+                var (heights, room) = (0d, double.PositiveInfinity);
+                if (cell.Count > 0 && rule is not null)
+                {
+                    var measured = parts.ConvertAll(p => Measure(p));
+                    heights = measured.Sum(m => m.Height);
+                    room = EndOf(from.Row + span.Rows - 1) - tops[r];
+                }
+
+                var squeeze = heights > room + 0.05 && heights < room * 1.04 ? room / heights : 1;
+                var spareRoom = Math.Max(0, room - heights - (parts.Count > 1 ? parts.Zip(parts.Skip(1), (a, b) => Math.Max(0, Measure(b).Top - Measure(a).Top - Measure(a).Height)).Sum() : 0));
                 var texts = ImmutableArray.CreateBuilder<Block>();
                 foreach (var lines in parts)
                 {
@@ -945,14 +1056,15 @@ internal sealed partial class DocumentBuilder
                     var words = Inlines(lines, back: fill);
                     texts.Add(new Paragraph(null, words.Inlines)
                     {
+                        Mark = cell.Count == 0 ? mark : default,
                         Alignment = alignment,
                         Breaks = isExact && cell.Count > 0 ? new LineBreaks(((right - left) * fit) + (spare * wide) - (air * 2), isLast && isOver ? WithRoom(words.Ends) : words.Ends) : null,
                         Format = ParagraphFormat.None with
                         {
-                            SpaceBefore = !isFirst ? Tenths(Math.Max(0, part.Top - bottom - excess)) : above > 0.1 ? Tenths(span.Rows > 1 ? Math.Max(0, above - excess) : Math.Min(above, 20)) : null,
-                            SpaceAfter = isLast && isRuled && isOver && cell.Count > 0 ? Tenths(Math.Clamp(table.Box.Bottom - part.Bottom, 0, 12)) : 0,
+                            SpaceBefore = !isFirst ? Tenths(Math.Max(0, part.Top - bottom - excess)) : above > 0.1 ? Tenths(span.Rows > 1 ? Math.Max(0, above - excess) : Math.Clamp(Math.Min(above, spareRoom), 0, 20)) : null,
+                            SpaceAfter = isMiddle ? 0 : isLast && isRuled && isOver && cell.Count > 0 ? Tenths(Math.Clamp(table.Box.Bottom - (table.Lines[^1]?.Width ?? 0) - part.Bottom, 0, 12)) : 0,
                             KeepWithNext = r < heading || (isShort && r < table.Rows.Count - 1) ? true : null,
-                            LineSpacing = part.Spacing,
+                            LineSpacing = squeeze < 1 ? Multiple((part.Spacing ?? _spacing) * squeeze) : part.Spacing,
                             SuppressHyphenation = isWhole && cell.Count > 0 ? true : null,
                             LeftIndent = alignment is ParagraphAlignment.Center ? spill / 2 : spill,
                             RightIndent = alignment is ParagraphAlignment.Center ? spill / 2 : Slack(beyond, right - left - (air * 2), lines.Count),
@@ -961,12 +1073,16 @@ internal sealed partial class DocumentBuilder
                     bottom = part.Top + part.Height;
                 }
 
+                filled = Math.Max(filled, texts.Cast<Paragraph>().Zip(parts, (p, lines) => (p.Format.SpaceBefore ?? 0) + (p.Format.SpaceAfter ?? 0) + (lines.Count > 0 ? Measure(lines).Height : 0)).Sum());
                 var own = isGrid ? default : new BorderSet(BorderOf(Over(r, c, wide)), isRuled && r == table.Rows.Count - 1 ? BorderOf(Over(r + 1, c, wide)) : null, SideOf(table.Columns[c].Left), SideOf(table.Columns[c + wide - 1].Right));
-                cells.Add(new TableCell(texts.ToImmutable(), wide, span.Rows == 1 ? VerticalMerge.None : from.Row == r ? VerticalMerge.Restart : VerticalMerge.Continue, own) { Shading = fill });
+                cells.Add(new TableCell(texts.ToImmutable(), wide, span.Rows == 1 ? VerticalMerge.None : from.Row == r ? VerticalMerge.Restart : VerticalMerge.Continue, own) { Shading = fill, VerticalAlignment = isMiddle ? CellAlignment.Center : CellAlignment.Top });
             }
 
             // De una celda de varios renglones solo se cuenta uno: con otra letra puede necesitar menos.
             next -= isExact ? 0 : table.Rows[r].Where((_, c) => table.SpanOf(r, c).Rows == 1).Select(c => c.Count < 2 ? 0 : c[^1].Baseline - c[0].Baseline).DefaultIfEmpty(0).Max();
+            // Lo que mide de más que su texto; de una con celdas combinadas no se sabe.
+            var isMerged = Enumerable.Range(0, table.Columns.Count).Any(c => table.SpanOf(table.OwnerOf(r, c).Row, table.OwnerOf(r, c).Column).Rows > 1);
+            _loose.Add(isMerged ? 0 : Math.Max(0, next - tops[r] - filled));
             rows.Add(new TableRow([.. cells])
             {
                 MinHeight = Length.FromPoints(Tenths(Math.Clamp(next - tops[r], 0, 300))),
@@ -982,9 +1098,9 @@ internal sealed partial class DocumentBuilder
 
         return new Table(null, [.. edges.Zip(edges.Skip(1), (a, b) => Length.FromPoints(((b - a) * fit) + spare))], new BorderSet(line, line, line, line, line, line), [.. rows])
         {
-            FitsText = true,
+            FitsText = !isBeyond,
             Alignment = isCentered ? ParagraphAlignment.Center : ParagraphAlignment.Left,
-            Indent = isCentered ? default : Length.FromPoints(Math.Max(isExact ? -air - 1 : 0, before) * _scale),
+            Indent = isCentered ? default : Length.FromPoints(Math.Max(isBeyond ? before : isExact ? -air - 1 : 0, before) * _scale),
             Margins = isExact ? new CellMargins(Left: Length.FromPoints(air), Right: Length.FromPoints(air)) : default,
         };
 
@@ -1051,6 +1167,22 @@ internal sealed partial class DocumentBuilder
             cell.Count > 0 && cell.TrueForAll(r => IsMiddle(r, column, wide)) ? ParagraphAlignment.Center
             : cell.Count > 0 && cell.TrueForAll(r => edges[column + wide] - r.Right < air + 3 && r.Left - edges[column] > air + 3) ? ParagraphAlignment.Right
             : _isJustified ? ParagraphAlignment.Left : null;
+
+        // Los renglones de una celda dicen su alineación si comparten un solo borde o el centro.
+        bool OwnAlignment(List<Row> cell, out ParagraphAlignment? own)
+        {
+            double Spread(Func<Row, double> side) => cell.Max(side) - cell.Min(side);
+            own = null;
+            if (!isExact || cell.Count < 2)
+            {
+                return false;
+            }
+
+            var (same, apart) = (0.7, 3);
+            var (left, right, middle) = (Spread(r => r.Left), Spread(r => r.Right), Spread(r => (r.Left + r.Right) / 2));
+            own = left < same ? _isJustified ? ParagraphAlignment.Left : null : right < same ? ParagraphAlignment.Right : ParagraphAlignment.Center;
+            return (left < same && right > apart) || (left > apart && (right < same || middle < same));
+        }
 
         // Las celdas de una columna comparten el borde izquierdo, el derecho o el centro.
         ParagraphAlignment? AlignmentOf(int column)
