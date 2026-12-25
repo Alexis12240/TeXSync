@@ -139,14 +139,14 @@ public sealed partial class MainWindow
             }
         }
 
-        var inside = IsLatex ? [] : document.Resources.Ids.Where(i => document.Resources.Find(i)!.ContentType.StartsWith("image/", StringComparison.Ordinal)).Order(ByName).ToList();
+        var inside = IsLatex ? [] : document.Resources.Ids.Where(i => IsPicture(document.Resources.Find(i)!)).Order(ByName).ToList();
         if (inside.Count > 0)
         {
             entries.Add(new FileEntry(FileKind.Folder, "Imágenes del documento", "\n", null, 0, 0, null));
-            entries.AddRange(inside.Select(id =>
+            entries.AddRange(inside.Select((id, i) =>
             {
                 var resource = document.Resources.Find(id)!;
-                return new FileEntry(FileKind.Image, Path.GetFileName(id), string.Empty, null, resource.Bytes.Length, 1, () => resource.Bytes.ToArray()) { ContentType = resource.ContentType };
+                return new FileEntry(FileKind.Image, NameOf(id, i + 1), string.Empty, null, resource.Bytes.Length, 1, () => resource.Bytes.ToArray()) { ContentType = resource.ContentType };
             }));
         }
 
@@ -159,6 +159,12 @@ public sealed partial class MainWindow
         var place = _file is null ? "Guarda el documento para añadirle archivos" : owned ? "Dentro del proyecto" : FileSheets.ShortFolder(_file.Path);
         _files.Show(entries, place, canAdd: owned || (_file is not null && IsLatex), owned);
     }
+
+    /// <summary>Lo que se ve en la página: una imagen o, en un documento sacado de un PDF, un trozo suyo.</summary>
+    private static bool IsPicture(Resource resource) => resource.ContentType.StartsWith("image/", StringComparison.Ordinal) || resource.ContentType == "application/pdf";
+
+    /// <summary>Una imagen puesta o sacada de un PDF no tiene nombre: se numera.</summary>
+    private static string NameOf(string id, int number) => id.StartsWith("new/", StringComparison.Ordinal) ? $"Imagen {number}" : Path.GetFileName(id);
 
     private void AddFolder(List<FileEntry> entries, string home, string folder, int depth, string main, bool deep = true)
     {
@@ -343,7 +349,14 @@ public sealed partial class MainWindow
         CloseSideFile();
         if (!IsLatex)
         {
-            if (entry.Load?.Invoke() is { } bytes && !Pages.InsertImage(bytes, entry.Name))
+            // Lo que no trae su formato en el nombre, como el trozo de un PDF, entra como una imagen corriente.
+            var (bytes, name) = (entry.Load?.Invoke(), entry.Name);
+            if (bytes is not null && !Path.HasExtension(name))
+            {
+                (bytes, name) = (entry.ContentType is "image/png" ? bytes : Pictures.ToPng(new Resource(entry.ContentType, bytes)), name + ".png");
+            }
+
+            if (bytes is null || !Pages.InsertImage(bytes, name))
             {
                 Status.Text = $"No se pudo leer la imagen {entry.Name}.";
             }

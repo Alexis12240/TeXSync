@@ -3,7 +3,7 @@
         xmlns:app="using:TeXSync.App"
         xmlns:r="using:TeXSync.Rendering"
         x:Class="TeXSync.App.MainWindow"
-        Title="TeXSync" Width="1280" Height="820" MinWidth="720" MinHeight="480"
+        Title="TeXSync" Width="1280" Height="820" MinWidth="720" MinHeight="480" WindowStartupLocation="CenterScreen"
         Background="{DynamicResource CanvasBrush}"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="46" WindowDecorations="BorderOnly">
   <Window.Styles>
