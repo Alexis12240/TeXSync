@@ -62,6 +62,7 @@ internal sealed partial class DrawingReader(
                 "b" => ShapeTextAnchor.Bottom,
                 _ => ShapeTextAnchor.Top,
             },
+            TextAngle = (string?)body?.Attribute("vert") switch { "vert" or "eaVert" => 90, "vert270" => 270, _ => 0 },
             Warp = Warp(body?.Element(A + "prstTxWarp")),
             WarpCurves = ShapeGeometries.Custom(PresetShapes.Custom(body?.Element(A + "prstTxWarp")), width, height),
             WarpAdjusts = [.. (body?.Element(A + "prstTxWarp")?.Element(A + "avLst")?.Elements(A + "gd") ?? [])

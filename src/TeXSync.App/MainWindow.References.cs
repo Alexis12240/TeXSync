@@ -9,22 +9,13 @@ public sealed partial class MainWindow
 {
     private void BuildReferenceControls()
     {
-        var contents = new MenuFlyout();
-        var levels = new MenuItem { Header = "Niveles de las tablas del documento" };
-        for (var n = 1; n <= 6; n++)
+        ContentsButton.Flyout = Gallery(menu =>
         {
-            var count = n;
-            var insert = new MenuItem { Header = count == 3 ? "Tabla automática: títulos 1 a 3" : count == 1 ? "Solo títulos 1" : $"Títulos 1 a {count}" };
-            insert.Click += (_, _) => Act(() => Pages.InsertContents(count));
-            contents.Items.Add(insert);
-            var change = new MenuItem { Header = count == 1 ? "1 nivel" : $"{count} niveles" };
-            change.Click += (_, _) => Act(() => Pages.SetContentsLevels(count));
-            levels.Items.Add(change);
-        }
-
-        contents.Items.Add(new Separator());
-        contents.Items.Add(levels);
-        ContentsButton.Flyout = contents;
+            menu.Title("Poner una tabla de contenido");
+            menu.Tiles(3, Enumerable.Range(1, 6).Select(n => new Choice(n == 1 ? "Solo títulos 1" : $"Títulos 1 a {n}", Sketches.Contents(n), () => Pages.InsertContents(n)) { Detail = n == 3 ? "La de siempre" : null }));
+            menu.Title("Cambiar los niveles de las que ya hay");
+            menu.Tiles(6, Enumerable.Range(1, 6).Select(n => new Choice($"Hasta títulos {n}", new TextBlock { Text = n.ToString(System.Globalization.CultureInfo.CurrentCulture), Width = 24, TextAlignment = Avalonia.Media.TextAlignment.Center }, () => Pages.SetContentsLevels(n))), named: false);
+        });
         UpdateContentsButton.Click += (_, _) => Act(Pages.UpdateContents);
         FootnoteButton.Click += (_, _) => InsertNote(atEnd: false);
         EndnoteButton.Click += (_, _) => InsertNote(atEnd: true);

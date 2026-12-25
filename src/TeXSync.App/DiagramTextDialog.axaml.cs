@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Threading;
 using TeXSync.Model;
 
 namespace TeXSync.App;
@@ -8,13 +9,15 @@ namespace TeXSync.App;
 /// <summary>
 /// El panel de texto de un SmartArt, como el de Word: un cuadro por elemento, en su orden y con la sangría de su nivel.
 /// Si el diagrama lo admite, se añaden y se quitan elementos (un cuadro vacío también se quita) y se cambian de nivel
-/// (Tab y Mayús+Tab, o las flechas de cada uno). Devuelve las líneas o <c>null</c> si se cancela.
+/// (Tab y Mayús+Tab, o las flechas de cada uno). Al lado, el diagrama cambia mientras se escribe. Devuelve las líneas o <c>null</c> si se cancela.
 /// </summary>
 public sealed partial class DiagramTextDialog : Window
 {
     private readonly List<Row> _rows = [];
     private readonly bool _items;
     private readonly int _depth;
+    private readonly Shape? _diagram;
+    private readonly DispatcherTimer _soon = new() { Interval = TimeSpan.FromMilliseconds(120) };
 
     /// <summary>Un cuadro: el elemento que era (<c>null</c> si es nuevo), su nivel y su fila.</summary>
     private sealed class Row(int? item, int level, TextBox box, DockPanel panel)
@@ -29,14 +32,14 @@ public sealed partial class DiagramTextDialog : Window
     }
 
     public DiagramTextDialog()
-        : this([new DiagramLine(null, 0, "Texto")], items: true, depth: 0)
+        : this([new DiagramLine(null, 0, "Texto")], items: true, depth: 0, diagram: null)
     {
     }
 
-    internal DiagramTextDialog(IReadOnlyList<DiagramLine> lines, bool items, int depth)
+    internal DiagramTextDialog(IReadOnlyList<DiagramLine> lines, bool items, int depth, Shape? diagram)
     {
         InitializeComponent();
-        (_items, _depth) = (items, depth);
+        (_items, _depth, _diagram) = (items, depth, diagram);
         foreach (var line in lines)
         {
             Add(line.Item, line.Level, line.Text, _rows.Count);
@@ -44,9 +47,39 @@ public sealed partial class DiagramTextDialog : Window
 
         AddButton.IsVisible = items;
         AddButton.Click += (_, _) => Add(null, _rows.Count > 0 ? _rows[^1].Level : 0, string.Empty, _rows.Count).Focus();
-        OkButton.Click += (_, _) => Close((IReadOnlyList<DiagramLine>)[.. _rows.Select(r => new DiagramLine(r.Item, r.Level, r.Box.Text ?? string.Empty))]);
+        OkButton.Click += (_, _) => Close(Lines());
         CancelButton.Click += (_, _) => Close(null);
+        Hint.Text = !items ? "Este diagrama no admite más elementos; su texto sí se cambia." : depth > 0 ? Hint.Text : "Intro añade otro elemento.";
+        _soon.Tick += (_, _) => Redraw();
+        Closed += (_, _) => _soon.Stop();
+        Redraw();
         Opened += (_, _) => _rows.FirstOrDefault()?.Box.Focus();
+    }
+
+    private IReadOnlyList<DiagramLine> Lines() => [.. _rows.Select(r => new DiagramLine(r.Item, r.Level, r.Box.Text ?? string.Empty))];
+
+    private void Redraw()
+    {
+        _soon.Stop();
+        if (_diagram is { } diagram)
+        {
+            Preview.Content = Sketches.Real(diagram.WithDiagramLines(Lines()), 430, 0.1);
+        }
+    }
+
+    private void ShowSoon()
+    {
+        _soon.Stop();
+        _soon.Start();
+    }
+
+    private static Button Small(string icon, string name)
+    {
+        var button = new Button { Classes = { "pick" }, Padding = new Avalonia.Thickness(4), VerticalAlignment = VerticalAlignment.Center, Content = new TextBlock { Classes = { "icon" }, Text = icon, FontSize = 17 } };
+        Avalonia.Automation.AutomationProperties.SetName(button, name);
+        ToolTip.SetTip(button, name);
+        DockPanel.SetDock(button, Dock.Right);
+        return button;
     }
 
     /// <summary>Un cuadro más en la posición indicada, con sus botones para cambiarlo de nivel y quitarlo si se puede.</summary>
@@ -57,8 +90,7 @@ public sealed partial class DiagramTextDialog : Window
         var row = new Row(item, level, box, panel);
         if (_items)
         {
-            var remove = new Button { Content = "Quitar", Margin = new Avalonia.Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            ToolTip.SetTip(remove, "Quitar este elemento");
+            var remove = Small("\ue5cd", "Quitar este elemento");
             remove.Click += (_, _) =>
             {
                 if (_rows.Count > 1)
@@ -66,20 +98,16 @@ public sealed partial class DiagramTextDialog : Window
                     _rows.Remove(row);
                     Items.Children.Remove(panel);
                     Normalize();
+                    ShowSoon();
                 }
             };
-            DockPanel.SetDock(remove, Dock.Right);
             panel.Children.Add(remove);
             if (_depth > 0)
             {
-                var deeper = new Button { Content = "→", Margin = new Avalonia.Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-                var higher = new Button { Content = "←", Margin = new Avalonia.Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-                ToolTip.SetTip(deeper, "Bajar un nivel (Tab)");
-                ToolTip.SetTip(higher, "Subir un nivel (Mayús+Tab)");
+                var deeper = Small("\ue23e", "Bajar un nivel (Tab)");
+                var higher = Small("\ue23d", "Subir un nivel (Mayús+Tab)");
                 deeper.Click += (_, _) => Shift(row, 1);
                 higher.Click += (_, _) => Shift(row, -1);
-                DockPanel.SetDock(deeper, Dock.Right);
-                DockPanel.SetDock(higher, Dock.Right);
                 panel.Children.Add(deeper);
                 panel.Children.Add(higher);
             }
@@ -100,10 +128,12 @@ public sealed partial class DiagramTextDialog : Window
             };
         }
 
+        box.TextChanged += (_, _) => ShowSoon();
         panel.Children.Add(box);
         Items.Children.Insert(index, panel);
         _rows.Insert(index, row);
         Indent(row);
+        ShowSoon();
         return box;
     }
 
@@ -115,6 +145,7 @@ public sealed partial class DiagramTextDialog : Window
         row.Level = Math.Clamp(row.Level + by, 0, limit);
         Indent(row);
         Normalize();
+        ShowSoon();
     }
 
     /// <summary>Tras quitar o mover uno, cada elemento queda a lo más un nivel bajo el de antes.</summary>

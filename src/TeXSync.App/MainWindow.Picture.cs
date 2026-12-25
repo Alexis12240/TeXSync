@@ -42,24 +42,25 @@ public sealed partial class MainWindow
         WrapTextButton.Flyout = wrap;
         EditChartButton.Click += (_, _) => Act(() => _ = Pages.EditChartAsync());
         EditDiagramButton.Click += (_, _) => Act(() => _ = Pages.EditDiagramTextAsync());
-        var charts = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        foreach (var (name, kind) in ChartDialog.Kinds)
+        ChartButton.Flyout = Gallery(menu =>
         {
-            var item = new MenuItem { Header = name };
-            item.Click += (_, _) => Act(() => _ = Pages.InsertChartAsync(kind));
-            charts.Items.Add(item);
-        }
-
-        ChartButton.Flyout = charts;
-        var smartArts = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        foreach (var (name, kind) in DocxFile.SmartArtKinds)
+            foreach (var group in ChartDialog.AllTypes.GroupBy(t => t.Group))
+            {
+                menu.Title(group.Key);
+                menu.Tiles(3, group.Select(t => new Choice(t.Name, Sketches.Chart(t.Kind, t.Stacked, t.Percent, 1.2), () => _ = Pages.InsertChartAsync(t.Apply(Chart.Sample(t.Kind))))));
+            }
+        });
+        SmartArtButton.Flyout = Gallery(menu => menu.Tiles(3, DocxFile.SmartArtKinds.Select(k => new Choice(k.Name, Sketches.SmartArt(k.Kind), () => _ = Pages.InsertSmartArtAsync(DocxFile.NewSmartArt(k.Kind)))
         {
-            var item = new MenuItem { Header = name };
-            item.Click += (_, _) => Act(() => _ = Pages.InsertSmartArtAsync(DocxFile.NewSmartArt(kind)));
-            smartArts.Items.Add(item);
-        }
-
-        SmartArtButton.Flyout = smartArts;
+            Detail = k.Kind switch
+            {
+                SmartArtKind.Process => "Pasos que van uno detrás de otro",
+                SmartArtKind.Cycle => "Etapas que se repiten",
+                SmartArtKind.Hierarchy => "Algo que se divide en partes",
+                SmartArtKind.OrganizationChart => "Quién depende de quién",
+                _ => "Ideas sueltas, sin un orden",
+            },
+        })));
 
         BringForwardButton.Flyout = Menu(
             Item(null, "Traer adelante", null, () => Pages.Arrange(Arrangement.BringForward)),

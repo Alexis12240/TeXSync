@@ -19,9 +19,21 @@ public sealed partial class MainWindow
 
     private void BuildSymbolControls()
     {
-        var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        flyout.Opening += (_, _) => flyout.Content = SymbolGrid(flyout);
-        SymbolButton.Flyout = flyout;
+        SymbolButton.Flyout = Gallery(menu =>
+        {
+            if (RecentSymbols.Count > 0)
+            {
+                menu.Title("Usados hace poco");
+                menu.Tiles(10, RecentSymbols.Take(10).Select(Symbol), named: false);
+            }
+
+            menu.Title("Los más comunes");
+            menu.Tiles(10, CommonSymbols.Select(Symbol), named: false);
+            menu.Rule();
+            menu.Command("\ue8b6", "Más símbolos...", () => _ = new SymbolDialog(InsertSymbol).ShowDialog(this));
+        });
+
+        Choice Symbol(string symbol) => new(symbol, new TextBlock { Text = symbol, FontSize = 18, Width = 22, Height = 24, TextAlignment = Avalonia.Media.TextAlignment.Center }, () => InsertSymbol(symbol));
         DateTimeButton.Click += async (_, _) =>
         {
             if (await new DateTimeDialog().ShowDialog<DateChoice?>(this) is { } choice)
@@ -29,39 +41,6 @@ public sealed partial class MainWindow
                 Act(() => Pages.InsertDate(choice.Picture, choice.Field));
             }
         };
-    }
-
-    private StackPanel SymbolGrid(Flyout flyout)
-    {
-        var grid = new UniformGrid { Columns = 10 };
-        foreach (var symbol in RecentSymbols.Concat(CommonSymbols).Distinct(StringComparer.Ordinal).Take(30))
-        {
-            var cell = new Button
-            {
-                Content = symbol,
-                Width = 30,
-                Height = 30,
-                FontSize = 16,
-                Padding = new Avalonia.Thickness(0),
-                Margin = new Avalonia.Thickness(1),
-                HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
-                VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
-            };
-            cell.Click += (_, _) =>
-            {
-                flyout.Hide();
-                InsertSymbol(symbol);
-            };
-            grid.Children.Add(cell);
-        }
-
-        var more = new Button { Content = "Más símbolos...", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, Margin = new Avalonia.Thickness(1, 6, 1, 0) };
-        more.Click += async (_, _) =>
-        {
-            flyout.Hide();
-            await new SymbolDialog(InsertSymbol).ShowDialog(this);
-        };
-        return new StackPanel { Children = { grid, more } };
     }
 
     private void InsertSymbol(string symbol)

@@ -41,6 +41,14 @@ internal static partial class DrawingWriter
         _ => "t",
     };
 
+    /// <summary>Valor de <c>a:bodyPr/@vert</c>: hacia dónde corre el texto.</summary>
+    public static string Direction(Shape shape) => shape.TextAngle switch
+    {
+        90 => "vert",
+        270 => "vert270",
+        _ => "horz",
+    };
+
     private static string Preset(ShapeGeometry geometry) => geometry switch
     {
         ShapeGeometry.RoundedRectangle => "roundRect",

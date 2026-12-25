@@ -26,6 +26,7 @@
     <Style Selector="Window">
       <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
     </Style>
+    <StyleInclude Source="avares://TeXSync.App/GalleryStyles.axaml" />
     <!-- Lo seleccionado va sobre el azul del acento: en blanco se lee. -->
     <Style Selector="TextBox">
       <Setter Property="SelectionForegroundBrush" Value="White" />

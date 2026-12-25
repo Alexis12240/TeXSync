@@ -1062,9 +1062,14 @@
                       <TextBlock Classes="chevron" />
                     </StackPanel>
                   </Button>
-                  <Button x:Name="ClearFormattingButton" Classes="ribbon" ToolTip.Tip="Borrar todo el formato (Ctrl+Espacio quita solo el de la letra)">
-                    <TextBlock Classes="icon" Text="&#xe239;" />
-                  </Button>
+                  <StackPanel Classes="split" Orientation="Horizontal">
+                    <Button x:Name="ClearFormattingButton" Classes="ribbon" ToolTip.Tip="Borrar todo el formato (Ctrl+Espacio quita solo el de la letra)">
+                      <TextBlock Classes="icon" Text="&#xe239;" />
+                    </Button>
+                    <Button x:Name="ClearFormattingMenuButton" Classes="ribbon" Padding="0" ToolTip.Tip="Elegir qué se borra">
+                      <TextBlock Classes="chevron" />
+                    </Button>
+                  </StackPanel>
                 </StackPanel>
                 <StackPanel Classes="line" Orientation="Horizontal">
                   <ToggleButton x:Name="BoldButton" Classes="ribbon" ToolTip.Tip="Negrita (Ctrl+B)">
@@ -1378,6 +1383,13 @@
                     <TextBlock Classes="label" Text="Ecuación&#x0a;numerada" />
                   </StackPanel>
                 </Button>
+                <Button x:Name="TexFormulasButton" Classes="ribbon large" ToolTip.Tip="Fracciones, raíces, matrices, integrales... y fórmulas completas">
+                  <StackPanel>
+                    <TextBlock Classes="bigIcon" Text="&#xea5f;" />
+                    <TextBlock Classes="label" Text="Fórmulas" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
                 <StackPanel Classes="column">
                   <Button x:Name="TexFractionButton" Classes="ribbon small" ToolTip.Tip="\frac">
                     <StackPanel Orientation="Horizontal" Spacing="7">
@@ -1478,10 +1490,11 @@
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Texto" />
               <StackPanel Orientation="Horizontal">
-                <Button x:Name="TextBoxButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Cuadro de texto: un recuadro flotante para escribir, con el texto del documento alrededor">
+                <Button x:Name="TextBoxButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Cuadro de texto: simple, con sombra, una nota, una cita, una barra lateral... con el texto del documento alrededor">
                   <StackPanel>
                     <TextBlock Classes="bigIcon" Text="&#xe262;" />
                     <TextBlock Classes="label" Text="Cuadro&#x0a;de texto" />
+                    <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
                 <StackPanel Classes="column">
@@ -1489,6 +1502,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="7">
                       <TextBlock Classes="icon" Text="&#xe264;" />
                       <TextBlock Classes="text" Text="WordArt" />
+                      <TextBlock Classes="chevron" />
                     </StackPanel>
                   </Button>
                   <Button x:Name="DropCapButton" Classes="ribbon small" IsEnabled="False" ToolTip.Tip="Letra capital: la primera letra del párrafo, grande y a lo alto de varias líneas">
@@ -1566,10 +1580,11 @@
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Símbolos" />
               <StackPanel Orientation="Horizontal">
-                <Button x:Name="EquationButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Ecuación: inserta una ecuación escrita en LaTeX (doble clic sobre una ecuación para editarla)">
+                <Button x:Name="EquationButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Ecuación: escríbela en LaTeX o parte de una ya hecha (doble clic sobre una ecuación para editarla)">
                   <StackPanel>
                     <TextBlock Classes="bigIcon" Text="&#xe24a;" />
                     <TextBlock Classes="label" Text="Ecuación" />
+                    <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="SymbolButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Símbolo: los más usados o cualquiera de Unicode">

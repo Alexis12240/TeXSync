@@ -77,10 +77,14 @@ public sealed partial class MainWindow : Window
         };
         ImageButton.Click += OnInsertImage;
         BuildShapeControls();
-        EquationButton.Click += async (_, _) => await Pages.InsertEquationAsync();
+        EquationButton.Flyout = Gallery(menu =>
+        {
+            menu.Command("\ue745", "Escribir una ecuación...", () => _ = Pages.InsertEquationAsync());
+            FormulaSample.Fill(menu, p => _ = Pages.InsertEquationAsync(p.Plain), p => _ = Pages.InsertEquationAsync(p.Plain));
+        });
         Pages.EditEquation = latex => new EquationDialog(latex).ShowDialog<string?>(this);
         Pages.EditChart = chart => new ChartDialog(chart).ShowDialog<Chart?>(this);
-        Pages.EditDiagramText = (lines, items, depth) => new DiagramTextDialog(lines, items, depth).ShowDialog<IReadOnlyList<DiagramLine>?>(this);
+        Pages.EditDiagramText = (lines, items, depth) => new DiagramTextDialog(lines, items, depth, (Pages.CurrentDrawing as PreservedInline)?.Shape).ShowDialog<IReadOnlyList<DiagramLine>?>(this);
         UndoButton.Click += (_, _) => Act(_pdf is { } pdf ? pdf.Undo : _inCode ? _code.Undo : Pages.Undo);
         RedoButton.Click += (_, _) => Act(_pdf is { } pdf ? pdf.Redo : _inCode ? _code.Redo : Pages.Redo);
         BoldButton.Click += (_, _) => Act(() => Pages.ToggleFormat(FormatToggle.Bold));

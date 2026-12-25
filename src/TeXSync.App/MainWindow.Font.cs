@@ -37,10 +37,11 @@ public sealed partial class MainWindow
     internal static IReadOnlyList<(string Name, string Rgb)> StandardFontColors => FontColors;
 
     /// <summary>Opciones del botón Aa.</summary>
-    private static readonly (string Name, TextCase Kind)[] Cases =
+    private static readonly (string Name, string Use, TextCase Kind)[] Cases =
     [
-        ("Tipo oración.", TextCase.Sentence), ("minúsculas", TextCase.Lower), ("MAYÚSCULAS", TextCase.Upper),
-        ("Poner En Mayúsculas Cada Palabra", TextCase.Words), ("tIPO iNVERTIDO", TextCase.Toggle),
+        ("El péndulo invertido.", "Como en una oración", TextCase.Sentence), ("el péndulo invertido", "Todo en minúsculas", TextCase.Lower),
+        ("EL PÉNDULO INVERTIDO", "Todo en mayúsculas", TextCase.Upper), ("El Péndulo Invertido", "Cada palabra con mayúscula", TextCase.Words),
+        ("eL pÉNDULO iNVERTIDO", "Al revés de como está", TextCase.Toggle),
     ];
 
     /// <summary>Último color elegido en cada paleta: el que aplica el botón principal.</summary>
@@ -148,54 +149,44 @@ public sealed partial class MainWindow
         SmallCapsButton.Click += (_, _) => Act(() => Pages.ToggleFormat(FormatToggle.SmallCaps));
         ClearFormattingButton.Click += (_, _) => Act(Pages.ClearFormatting);
 
-        var cases = new MenuFlyout();
-        foreach (var (name, kind) in Cases)
+        ClearFormattingMenuButton.Flyout = Gallery(menu => menu.Rows(
+        [
+            new("Borrar todo", Sketches.ClearFormat(paragraph: true), Pages.ClearFormatting) { Detail = "La letra, los colores, la alineación y las sangrías" },
+            new("Borrar solo el de la letra", Sketches.ClearFormat(paragraph: false), Pages.ClearCharacterFormat) { Detail = "Los párrafos se quedan donde están", Keys = new KeyGesture(Key.Space, KeyModifiers.Control) },
+            new("Quitar el resaltado", Sketches.ColoredText(null, "FFE14D"), () => Pages.SetHighlight(null)) { Detail = "Lo demás no cambia" },
+        ]));
+        ChangeCaseButton.Flyout = Gallery(menu =>
         {
-            var item = new MenuItem { Header = name };
-            item.Click += (_, _) => Act(() => Pages.ChangeCase(kind));
-            cases.Items.Add(item);
-        }
-
-        ChangeCaseButton.Flyout = cases;
+            menu.Title("Mayúsculas y minúsculas");
+            menu.Rows(Cases.Select(c => new Choice(c.Name, null, () => Pages.ChangeCase(c.Kind)) { Detail = c.Use }));
+        });
 
         // Tipos de subrayado: el elegido se aplica y queda marcado; «Más subrayados» abre el cuadro Fuente.
-        var underlines = new LiveMenu
+        UnderlineMenuButton.Flyout = Gallery(menu =>
         {
-            Fill = items =>
-            {
-                var current = Pages.CurrentFormat is { Underline: true } format ? format.UnderlineKind : (UnderlineKind?)null;
-                foreach (var (name, kind) in FontDialog.Underlines.Skip(1))
-                {
-                    var item = new MenuItem { Header = name, ToggleType = MenuItemToggleType.Radio, IsChecked = kind == current };
-                    item.Click += (_, _) => Act(() => Pages.ChangeFormat(f => f with { Underline = true, UnderlineKind = kind!.Value }));
-                    items.Add(item);
-                }
-
-                items.Add(new Separator());
-                var more = new MenuItem { Header = "Más subrayados..." };
-                more.Click += (_, _) => OpenFontDialog();
-                items.Add(more);
-            },
-        };
-        UnderlineMenuButton.Flyout = underlines;
+            var current = Pages.CurrentFormat is { Underline: true } format ? format.UnderlineKind : (UnderlineKind?)null;
+            menu.Rows(FontDialog.Underlines.Skip(1).Select(u => new Choice(u.Name, Sketches.Underline(u.Kind!.Value), () => Pages.ChangeFormat(f => f with { Underline = true, UnderlineKind = u.Kind!.Value })) { Chosen = u.Kind == current }));
+            menu.Rule();
+            menu.Command("\uf1e4", "Más subrayados...", OpenFontDialog);
+        });
         FontLauncher.Click += (_, _) => OpenFontDialog();
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.D, KeyModifiers.Control), Command = new Command(OpenFontDialog) });
 
         FontColorButton.Click += (_, _) => Act(() => Pages.SetColor(_fontColor));
-        FontColorMenuButton.Flyout = Palette(FontColors, "Automático", color =>
+        FontColorMenuButton.Flyout = Gallery(menu => menu.Colors(10, PaletteColors, "Automático", Pages.CurrentFormat?.Color, color =>
         {
             _fontColor = color;
             FontColorBar.Fill = Swatch(color ?? "000000");
-            Act(() => Pages.SetColor(color));
-        });
+            Pages.SetColor(color);
+        }, color => Sketches.ColoredText(color, null)));
 
         HighlightButton.Click += (_, _) => Act(() => Pages.SetHighlight(_highlight));
-        HighlightMenuButton.Flyout = Palette(HighlightColors, "Sin color", color =>
+        HighlightMenuButton.Flyout = Gallery(menu => menu.Colors(5, HighlightColors, "Sin resaltado", Pages.CurrentFormat?.Highlight, color =>
         {
             _highlight = color;
             HighlightBar.Fill = color is null ? Brushes.Transparent : Swatch(color);
-            Act(() => Pages.SetHighlight(color));
-        });
+            Pages.SetHighlight(color);
+        }, color => Sketches.ColoredText(null, color)));
 
         // Un clic carga la brocha para una vez; el doble clic, para varias (el primer clic ya la cargó y el segundo la descargó).
         FormatPainterButton.Click += (_, _) => Act(() => Pages.PickFormat());
@@ -225,42 +216,6 @@ public sealed partial class MainWindow
         SuperscriptButton.IsChecked = format.Script == ScriptPosition.Superscript;
         SmallCapsButton.IsChecked = format.SmallCaps;
         FormatPainterButton.IsChecked = Pages.Painting;
-    }
-
-    /// <summary>Paleta desplegable: una rejilla de muestras de color y, encima, la opción sin color.</summary>
-    private static Flyout Palette((string Name, string Rgb)[] colors, string none, Action<string?> choose)
-    {
-        var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        var grid = new UniformGrid { Columns = 5 };
-        foreach (var (name, rgb) in colors)
-        {
-            var swatch = new Button
-            {
-                Width = 22,
-                Height = 22,
-                Margin = new Avalonia.Thickness(2),
-                Padding = new Avalonia.Thickness(0),
-                Background = Swatch(rgb),
-                BorderBrush = Brushes.Gray,
-                BorderThickness = new Avalonia.Thickness(1),
-            };
-            ToolTip.SetTip(swatch, name);
-            swatch.Click += (_, _) =>
-            {
-                flyout.Hide();
-                choose(rgb);
-            };
-            grid.Children.Add(swatch);
-        }
-
-        var clear = new Button { Content = none, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Avalonia.Thickness(2, 2, 2, 6) };
-        clear.Click += (_, _) =>
-        {
-            flyout.Hide();
-            choose(null);
-        };
-        flyout.Content = new StackPanel { Children = { clear, grid } };
-        return flyout;
     }
 
     private static SolidColorBrush Swatch(string rgb) => new SolidColorBrush(Color.Parse("#" + rgb));

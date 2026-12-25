@@ -1,34 +1,38 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TeXSync.App.ChartDialog"
-        Title="Datos del gráfico" Width="720" Height="520" MinWidth="520" MinHeight="380"
+        Title="Datos del gráfico" Width="1000" Height="660" MinWidth="760" MinHeight="480"
+        Background="{DynamicResource CanvasBrush}"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <DockPanel Margin="16">
-    <StackPanel DockPanel.Dock="Top" Spacing="6">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
-        <TextBlock Text="Título" VerticalAlignment="Center" FontWeight="SemiBold" />
-        <TextBox x:Name="TitleBox" Grid.Column="1" PlaceholderText="Sin título" />
-        <TextBlock Text="Tipo" Grid.Column="2" VerticalAlignment="Center" FontWeight="SemiBold" />
-        <ComboBox x:Name="KindBox" Grid.Column="3" MinWidth="150" />
-        <StackPanel Grid.Row="1" Grid.ColumnSpan="4" Orientation="Horizontal" Spacing="16">
-          <CheckBox x:Name="StackedBox" Content="Apilado" />
-          <CheckBox x:Name="PercentBox" Content="Apilado al 100 %" />
-          <CheckBox x:Name="LegendBox" Content="Leyenda" />
-        </StackPanel>
-      </Grid>
-      <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
-        <Button x:Name="AddRowButton" Content="Añadir categoría" />
-        <Button x:Name="RemoveRowButton" Content="Quitar la última" />
-        <Button x:Name="AddSeriesButton" Content="Añadir serie" />
-        <Button x:Name="RemoveSeriesButton" Content="Quitar la última" />
+  <DockPanel>
+    <!-- La clase del gráfico: se cambia con los mismos datos. -->
+    <Border DockPanel.Dock="Top" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Padding="12,8">
+        <StackPanel x:Name="Types" Orientation="Horizontal" Spacing="2" />
+      </ScrollViewer>
+    </Border>
+    <DockPanel DockPanel.Dock="Bottom" Margin="16,0,16,16" LastChildFill="False">
+      <TextBlock x:Name="Problem" DockPanel.Dock="Left" VerticalAlignment="Center" Foreground="{DynamicResource ErrorBrush}" />
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+        <Button x:Name="CancelButton" Classes="quiet" Content="Cancelar" IsCancel="True" MinWidth="96" />
+        <Button x:Name="OkButton" Classes="primary" Content="Aceptar" IsDefault="True" MinWidth="96" />
       </StackPanel>
-    </StackPanel>
-    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
-      <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
-      <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
-    </StackPanel>
-    <ScrollViewer Margin="0,8,0,0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-      <Grid x:Name="Table" />
-    </ScrollViewer>
+    </DockPanel>
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="16" Margin="16">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="Datos" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+          <Grid x:Name="Table" HorizontalAlignment="Left" VerticalAlignment="Top" />
+        </ScrollViewer>
+      </DockPanel>
+      <DockPanel Grid.Column="1">
+        <TextBlock DockPanel.Dock="Top" Text="Así queda" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,10">
+          <TextBox x:Name="TitleBox" PlaceholderText="Título del gráfico" AutomationProperties.Name="Título del gráfico" />
+          <CheckBox x:Name="LegendBox" Grid.Column="1" Content="Leyenda" />
+        </Grid>
+        <ContentControl x:Name="Preview" VerticalAlignment="Top" HorizontalContentAlignment="Center" />
+      </DockPanel>
+    </Grid>
   </DockPanel>
 </Window>
