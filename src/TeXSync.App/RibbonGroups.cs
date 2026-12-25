@@ -167,7 +167,7 @@ internal sealed class RibbonGroups : Panel
             Flyout = flyout,
             Content = new StackPanel
             {
-                Children = { new TextBlock { Classes = { "bigIcon" }, Text = icon }, new TextBlock { Classes = { "label" }, Text = name, MaxWidth = 84, TextWrapping = Avalonia.Media.TextWrapping.Wrap }, new TextBlock { Classes = { "chevron" } } },
+                Children = { new RibbonIcon { Classes = { "bigIcon" }, Text = icon }, new TextBlock { Classes = { "label" }, Text = name, MaxWidth = 84, TextWrapping = Avalonia.Media.TextWrapping.Wrap }, new TextBlock { Classes = { "chevron" } } },
             },
         };
         button.Classes.Set("tall", tall);

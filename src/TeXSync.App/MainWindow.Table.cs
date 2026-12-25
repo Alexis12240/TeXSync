@@ -18,55 +18,47 @@ public sealed partial class MainWindow
     private const int PickerColumns = 10;
     private const int PickerRows = 8;
 
-    /// <summary>Colores de Sombreado: los temas claros y oscuros más usados, en filas de diez.</summary>
-    private static readonly string[] ShadingColors =
+    private static readonly string[] BaseColors = ["Blanco", "Negro", "Gris", "Azul grisáceo", "Azul", "Naranja", "Gris medio", "Dorado", "Celeste", "Verde"];
+
+    /// <summary>Los colores de letra y de fondo: los del tema con sus tonos, en columnas, y los estándar.</summary>
+    private static readonly (string Name, string Rgb)[] PaletteColors =
     [
-        "FFFFFF", "000000", "E7E6E6", "44546A", "4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47",
-        "F2F2F2", "7F7F7F", "D0CECE", "D6DCE4", "D9E2F3", "FBE5D5", "EDEDED", "FFF2CC", "DEEAF6", "E2EFD9",
-        "D8D8D8", "595959", "AEABAB", "ADB9CA", "B4C6E7", "F7CAAC", "DBDBDB", "FEE599", "BDD6EE", "C5E0B3",
-        "BFBFBF", "3F3F3F", "757070", "8496B0", "8EAADB", "F4B083", "C9C9C9", "FFD965", "9CC3E5", "A8D08D",
-        "C00000", "FF0000", "FFC000", "FFFF00", "92D050", "00B050", "00B0F0", "0070C0", "002060", "7030A0",
+        .. new[]
+        {
+            "FFFFFF", "000000", "E7E6E6", "44546A", "4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47",
+            "F2F2F2", "7F7F7F", "D0CECE", "D6DCE4", "D9E2F3", "FBE5D5", "EDEDED", "FFF2CC", "DEEAF6", "E2EFD9",
+            "D8D8D8", "595959", "AEABAB", "ADB9CA", "B4C6E7", "F7CAAC", "DBDBDB", "FEE599", "BDD6EE", "C5E0B3",
+            "BFBFBF", "3F3F3F", "757070", "8496B0", "8EAADB", "F4B083", "C9C9C9", "FFD965", "9CC3E5", "A8D08D",
+        }.Select((rgb, i) => (BaseColors[i % 10] + (i < 10 ? string.Empty : $", tono {i / 10}"), rgb)),
+        .. FontColors.Take(10),
     ];
 
     private void BuildTableControls()
     {
-        TableButton.Flyout = TablePicker();
+        TableButton.Flyout = Gallery(FillTableMenu);
 
-        var shading = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        shading.Content = ShadingPalette(shading, Pages.ShadeCells);
-        ShadingButton.Flyout = shading;
+        ShadingButton.Flyout = Shading(Pages.ShadeCells, () => null);
+        ParagraphShadingButton.Flyout = Shading(Pages.SetParagraphShading, () => Pages.CurrentParagraphStyle?.Shading);
+        ParagraphBordersButton.Flyout = Borders(Pages.SetParagraphBorders, cells: false,
+            ("Abajo", BorderPreset.Bottom), ("Arriba", BorderPreset.Top), ("Izquierda", BorderPreset.Left), ("Derecha", BorderPreset.Right),
+            ("Alrededor", BorderPreset.Outside), ("Entre párrafos", BorderPreset.InsideHorizontal), ("Todos", BorderPreset.All), ("Ninguno", BorderPreset.None));
+        BordersButton.Flyout = Borders(Pages.SetCellBorders, cells: true,
+            ("Todos", BorderPreset.All), ("Alrededor", BorderPreset.Outside), ("Por dentro", BorderPreset.Inside), ("Ninguno", BorderPreset.None),
+            ("Abajo", BorderPreset.Bottom), ("Arriba", BorderPreset.Top), ("Izquierda", BorderPreset.Left), ("Derecha", BorderPreset.Right),
+            ("Entre filas", BorderPreset.InsideHorizontal), ("Entre columnas", BorderPreset.InsideVertical));
 
-        // Los mismos colores y bordes, para los párrafos (grupo Párrafo de Inicio).
-        var paragraphShading = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        paragraphShading.Content = ShadingPalette(paragraphShading, Pages.SetParagraphShading);
-        ParagraphShadingButton.Flyout = paragraphShading;
-        ParagraphBordersButton.Flyout = Menu(
-            Item("\ue229", "Borde inferior", null, () => Pages.SetParagraphBorders(BorderPreset.Bottom)),
-            Item("\ue232", "Borde superior", null, () => Pages.SetParagraphBorders(BorderPreset.Top)),
-            Item("\ue22e", "Borde izquierdo", null, () => Pages.SetParagraphBorders(BorderPreset.Left)),
-            Item("\ue230", "Borde derecho", null, () => Pages.SetParagraphBorders(BorderPreset.Right)),
-            Item("\ue22a", "Sin borde", null, () => Pages.SetParagraphBorders(BorderPreset.None)),
-            Item("\ue228", "Todos los bordes", null, () => Pages.SetParagraphBorders(BorderPreset.All)),
-            Item("\ue22f", "Bordes externos", null, () => Pages.SetParagraphBorders(BorderPreset.Outside)),
-            Item("\ue22c", "Borde entre párrafos", null, () => Pages.SetParagraphBorders(BorderPreset.InsideHorizontal)));
-
-        BordersButton.Flyout = Menu(
-            Item("\ue229", "Borde inferior", null, () => Pages.SetCellBorders(BorderPreset.Bottom)),
-            Item("\ue232", "Borde superior", null, () => Pages.SetCellBorders(BorderPreset.Top)),
-            Item("\ue22e", "Borde izquierdo", null, () => Pages.SetCellBorders(BorderPreset.Left)),
-            Item("\ue230", "Borde derecho", null, () => Pages.SetCellBorders(BorderPreset.Right)),
-            Item("\ue22a", "Sin borde", null, () => Pages.SetCellBorders(BorderPreset.None)),
-            Item("\ue228", "Todos los bordes", null, () => Pages.SetCellBorders(BorderPreset.All)),
-            Item("\ue22f", "Bordes externos", null, () => Pages.SetCellBorders(BorderPreset.Outside)),
-            Item("\ue22d", "Bordes internos", null, () => Pages.SetCellBorders(BorderPreset.Inside)),
-            Item("\ue22c", "Borde horizontal interno", null, () => Pages.SetCellBorders(BorderPreset.InsideHorizontal)),
-            Item("\ue233", "Borde vertical interno", null, () => Pages.SetCellBorders(BorderPreset.InsideVertical)));
+        GalleryFlyout Shading(Action<string?> apply, Func<string?> current) =>
+            Gallery(menu => menu.Colors(10, PaletteColors, "Sin color", current(), apply, color => Sketches.ColoredText(null, color)));
+        GalleryFlyout Borders(Action<BorderPreset> apply, bool cells, params (string Name, BorderPreset Preset)[] presets) =>
+            Gallery(menu => menu.Tiles(4, presets.Select(b => new Choice(b.Name, Sketches.Borders(b.Preset, cells), () => apply(b.Preset)))));
 
         SelectTableButton.Click += (_, _) => Act(Pages.SelectTable);
-        DeleteTableButton.Flyout = Menu(
-            Item("\ue872", "Eliminar filas", null, Pages.DeleteRows),
-            Item("\ue872", "Eliminar columnas", null, Pages.DeleteColumns),
-            Item("\ue872", "Eliminar tabla", null, Pages.DeleteTable));
+        DeleteTableButton.Flyout = Gallery(menu => menu.Tiles(3,
+        [
+            new("Las filas", Sketches.DeleteFromTable(rows: true, columns: false), Pages.DeleteRows),
+            new("Las columnas", Sketches.DeleteFromTable(rows: false, columns: true), Pages.DeleteColumns),
+            new("Toda la tabla", Sketches.DeleteFromTable(rows: true, columns: true), Pages.DeleteTable),
+        ]));
         InsertAboveButton.Click += (_, _) => Act(() => Pages.InsertRows(below: false));
         InsertBelowButton.Click += (_, _) => Act(() => Pages.InsertRows(below: true));
         InsertLeftButton.Click += (_, _) => Act(() => Pages.InsertColumns(right: false));
@@ -126,117 +118,82 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Cuadrícula de Insertar › Tabla: al pasar el ratón se marcan las celdas y el título dice el tamaño; al hacer
-    /// clic se inserta. Debajo, filas y columnas a mano para tablas mayores que la cuadrícula.
+    /// Insertar › Tabla: la cuadrícula, que se marca al pasar el ratón y se elige con un clic; filas y columnas a mano para
+    /// las que no caben en ella, y tablas ya con su diseño.
     /// </summary>
-    private Flyout TablePicker()
+    private void FillTableMenu(Gallery menu)
     {
-        var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        var title = new TextBlock { Text = "Insertar tabla", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 6) };
-        var grid = new UniformGrid { Rows = PickerRows, Columns = PickerColumns };
-        var squares = new Border[PickerRows, PickerColumns];
-        var accent = (IBrush?)Application.Current!.FindResource("SystemControlHighlightAccentBrush") ?? Brushes.SteelBlue;
-
-        void Mark(int rows, int columns)
+        const double cell = 25;
+        var title = new TextBlock { Classes = { "galleryTitle" } };
+        var (rows, columns) = (0, 0);
+        var grid = new Sketch((PickerColumns * cell) + 1, (PickerRows * cell) + 1, (s, c) =>
         {
-            title.Text = rows == 0 ? "Insertar tabla" : $"Tabla de {columns} x {rows}";
+            var (line, on, edge) = (new Pen(s.Brush("SubBrush")) { Brush = new Avalonia.Media.SolidColorBrush(((ISolidColorBrush)s.Brush("SubBrush")).Color, 0.6) }, s.Brush("PickBrush"), new Pen(s.Brush("BlueBrush"), 1.5));
             for (var r = 0; r < PickerRows; r++)
             {
-                for (var c = 0; c < PickerColumns; c++)
+                for (var k = 0; k < PickerColumns; k++)
                 {
-                    squares[r, c].Background = r < rows && c < columns ? accent : Brushes.White;
+                    var chosen = r < rows && k < columns;
+                    c.DrawRectangle(chosen ? on : s.Brush("CardBrush"), chosen ? edge : line, new Rect((k * cell) + 1.5, (r * cell) + 1.5, cell - 3, cell - 3), 3, 3);
                 }
             }
-        }
-
-        for (var r = 0; r < PickerRows; r++)
-        {
-            for (var c = 0; c < PickerColumns; c++)
-            {
-                var (rows, columns) = (r + 1, c + 1);
-                var square = new Border
-                {
-                    Width = 16,
-                    Height = 16,
-                    Margin = new Thickness(1),
-                    Background = Brushes.White,
-                    BorderBrush = Brushes.Gray,
-                    BorderThickness = new Thickness(1),
-                    Cursor = new Cursor(StandardCursorType.Hand),
-                };
-                square.PointerEntered += (_, _) => Mark(rows, columns);
-                square.PointerPressed += (_, e) =>
-                {
-                    e.Handled = true;
-                    flyout.Hide();
-                    Act(() => Pages.InsertTable(rows, columns));
-                };
-                squares[r, c] = square;
-                grid.Children.Add(square);
-            }
-        }
-
+        })
+        { Cursor = new Cursor(StandardCursorType.Hand), Margin = new Thickness(6, 0, 6, 4), Focusable = true };
+        Avalonia.Automation.AutomationProperties.SetName(grid, "Tamaño de la tabla: flechas para elegirlo e Intro para insertarla");
+        Mark(0, 0);
+        grid.PointerMoved += (_, e) => Mark((int)(e.GetPosition(grid).Y / cell) + 1, (int)(e.GetPosition(grid).X / cell) + 1);
         grid.PointerExited += (_, _) => Mark(0, 0);
-
-        var rowsBox = new NumericUpDown { Minimum = 1, Maximum = 500, Value = 2, Increment = 1, FormatString = "0", Width = 110 };
-        var columnsBox = new NumericUpDown { Minimum = 1, Maximum = 63, Value = 5, Increment = 1, FormatString = "0", Width = 110 };
-        var insert = new Button { Content = "Insertar", HorizontalAlignment = HorizontalAlignment.Right };
-        insert.Click += (_, _) =>
+        grid.PointerPressed += (_, e) =>
         {
-            flyout.Hide();
-            Act(() => Pages.InsertTable((int)(rowsBox.Value ?? 2), (int)(columnsBox.Value ?? 5)));
+            e.Handled = true;
+            Mark((int)(e.GetPosition(grid).Y / cell) + 1, (int)(e.GetPosition(grid).X / cell) + 1);
+            Insert(rows, columns);
+        };
+        grid.KeyDown += (_, e) =>
+        {
+            var step = e.Key switch { Key.Right => (0, 1), Key.Left => (0, -1), Key.Down => (1, 0), Key.Up => (-1, 0), _ => (0, 0) };
+            if (step != (0, 0))
+            {
+                e.Handled = true;
+                Mark(Math.Max(rows + step.Item1, 1), Math.Max(columns + step.Item2, 1));
+            }
+            else if (e.Key == Key.Enter && rows > 0)
+            {
+                e.Handled = true;
+                Insert(rows, columns);
+            }
         };
 
-        flyout.Content = new StackPanel
-        {
-            Spacing = 6,
-            Children =
-            {
-                title,
-                grid,
-                new Separator(),
-                Labeled("Columnas:", columnsBox),
-                Labeled("Filas:", rowsBox),
-                insert,
-            },
-        };
-        flyout.Opening += (_, _) => Mark(0, 0);
-        return flyout;
-    }
+        var columnsBox = new NumericUpDown { Minimum = 1, Maximum = 63, Value = 5, Increment = 1, FormatString = "0", Width = 76, Classes = { "ribbon" } };
+        var rowsBox = new NumericUpDown { Minimum = 1, Maximum = 500, Value = 12, Increment = 1, FormatString = "0", Width = 76, Classes = { "ribbon" } };
+        var insert = new Button { Classes = { "primary", "short" }, Content = "Insertar", HorizontalAlignment = HorizontalAlignment.Right };
+        insert.Click += (_, _) => Insert((int)(rowsBox.Value ?? 2), (int)(columnsBox.Value ?? 5));
+        Avalonia.Automation.AutomationProperties.SetName(columnsBox, "Columnas");
+        Avalonia.Automation.AutomationProperties.SetName(rowsBox, "Filas");
 
-    /// <summary>Paleta de Sombreado con "Sin color" arriba, como en Word.</summary>
-    private StackPanel ShadingPalette(Flyout flyout, Action<string?> apply)
-    {
-        var none = new Button { Classes = { "ribbon" }, Content = "Sin color", HorizontalAlignment = HorizontalAlignment.Stretch };
-        none.Click += (_, _) =>
+        menu.Add(title);
+        menu.Add(grid);
+        menu.Title("Más grande");
+        menu.Add(new DockPanel
         {
-            flyout.Hide();
-            Act(() => apply(null));
-        };
-        var swatches = new UniformGrid { Columns = 10 };
-        foreach (var color in ShadingColors)
+            Margin = new Thickness(6, 0, 6, 4),
+            Children = { new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { columnsBox, new TextBlock { Text = "×", VerticalAlignment = VerticalAlignment.Center }, rowsBox } }, insert },
+        });
+        menu.Title("Con su diseño, de 4 × 5");
+        menu.Tiles(4, TableDesigns.All.Where(d => d.Header is not null || d.Band is not null || d.Rule is not null).Take(8).Select(design => new Choice(design.Name, new Viewbox { Width = 58, Height = 40, Child = Preview(design, CurrentLook) }, () =>
         {
-            var swatch = new Button
-            {
-                Width = 20,
-                Height = 20,
-                Margin = new Thickness(1),
-                Padding = new Thickness(0),
-                Background = new SolidColorBrush(Color.Parse("#" + color)),
-                BorderBrush = Brushes.Gray,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(0),
-            };
-            ToolTip.SetTip(swatch, "#" + color);
-            swatch.Click += (_, _) =>
-            {
-                flyout.Hide();
-                Act(() => apply(color));
-            };
-            swatches.Children.Add(swatch);
+            Pages.InsertTable(5, 4);
+            _tableDesign = design;
+            Pages.ApplyTableDesign(design, CurrentLook);
+        })), named: false);
+
+        void Insert(int r, int c) => menu.Run(() => Pages.InsertTable(r, c));
+        void Mark(int r, int c)
+        {
+            (rows, columns) = (Math.Min(r, PickerRows), Math.Min(c, PickerColumns));
+            title.Text = rows == 0 ? "Pasa por la cuadrícula para elegir el tamaño" : $"{columns} {(columns == 1 ? "columna" : "columnas")} × {rows} {(rows == 1 ? "fila" : "filas")}";
+            grid?.InvalidateVisual();
         }
-
-        return new StackPanel { Spacing = 6, Children = { none, swatches } };
     }
 
     /// <summary>Formulario de Dividir celdas: número de columnas y de filas.</summary>
@@ -244,7 +201,25 @@ public sealed partial class MainWindow
     {
         var columns = new NumericUpDown { Minimum = 1, Maximum = 63, Value = 2, Increment = 1, FormatString = "0", Width = 110 };
         var rows = new NumericUpDown { Minimum = 1, Maximum = 100, Value = 1, Increment = 1, FormatString = "0", Width = 110 };
-        var accept = new Button { Content = "Aceptar", HorizontalAlignment = HorizontalAlignment.Right };
+        var accept = new Button { Classes = { "primary", "short" }, Content = "Dividir", HorizontalAlignment = HorizontalAlignment.Right };
+        var picture = new Sketch(120, 72, (s, c) =>
+        {
+            // La celda, partida como quedará; con muchas, solo las que caben a la vista.
+            var (across, down) = ((int)Math.Clamp(columns.Value ?? 1, 1, 24), (int)Math.Clamp(rows.Value ?? 1, 1, 14));
+            c.DrawRectangle(s.Brush("PickBrush"), new Pen(s.Brush("BlueBrush"), 1.5), new Rect(1, 1, 118, 70), 3, 3);
+            var pen = new Pen(s.Brush("BlueBrush"));
+            for (var i = 1; i < across; i++)
+            {
+                c.DrawLine(pen, new Point(1 + (118.0 * i / across), 1), new Point(1 + (118.0 * i / across), 71));
+            }
+
+            for (var i = 1; i < down; i++)
+            {
+                c.DrawLine(pen, new Point(1, 1 + (70.0 * i / down)), new Point(119, 1 + (70.0 * i / down)));
+            }
+        }) { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4) };
+        columns.ValueChanged += (_, _) => picture.InvalidateVisual();
+        rows.ValueChanged += (_, _) => picture.InvalidateVisual();
         accept.Click += (_, _) =>
         {
             flyout.Hide();
@@ -256,6 +231,7 @@ public sealed partial class MainWindow
             Children =
             {
                 new TextBlock { Text = "Dividir celdas", FontWeight = FontWeight.SemiBold },
+                picture,
                 Labeled("Número de columnas:", columns),
                 Labeled("Número de filas:", rows),
                 accept,

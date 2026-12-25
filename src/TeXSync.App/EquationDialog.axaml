@@ -6,9 +6,8 @@
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
   <Window.Styles>
     <Style Selector="Button.structure">
-      <Setter Property="Padding" Value="8,4" />
-      <Setter Property="Margin" Value="0,0,4,4" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="3" />
+      <Setter Property="Margin" Value="0,0,2,2" />
     </Style>
   </Window.Styles>
 

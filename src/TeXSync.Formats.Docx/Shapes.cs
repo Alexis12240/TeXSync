@@ -376,7 +376,7 @@ internal static partial class Shapes
             xml.Append(CultureInfo.InvariantCulture, $"<wps:txbx><w:txbxContent xmlns:w=\"{W.NamespaceName}\"></w:txbxContent></wps:txbx>");
         }
 
-        xml.Append(CultureInfo.InvariantCulture, $"<wps:bodyPr rot=\"0\" vert=\"horz\" wrap=\"square\" lIns=\"{Emu(shape.PaddingLeft)}\" tIns=\"{Emu(shape.PaddingTop)}\" rIns=\"{Emu(shape.PaddingRight)}\" bIns=\"{Emu(shape.PaddingBottom)}\" anchor=\"{DrawingWriter.Anchor(shape.TextAnchor)}\" anchorCtr=\"0\">{DrawingWriter.Warp(shape)}<a:noAutofit/></wps:bodyPr></wps:wsp>");
+        xml.Append(CultureInfo.InvariantCulture, $"<wps:bodyPr rot=\"0\" vert=\"{DrawingWriter.Direction(shape)}\" wrap=\"square\" lIns=\"{Emu(shape.PaddingLeft)}\" tIns=\"{Emu(shape.PaddingTop)}\" rIns=\"{Emu(shape.PaddingRight)}\" bIns=\"{Emu(shape.PaddingBottom)}\" anchor=\"{DrawingWriter.Anchor(shape.TextAnchor)}\" anchorCtr=\"0\">{DrawingWriter.Warp(shape)}<a:noAutofit/></wps:bodyPr></wps:wsp>");
         var result = xml.ToString();
         return boxed && !line && text is not null ? ReplaceText(result, Namespaces.None, new Dictionary<int, string> { [0] = text }) : result;
     }

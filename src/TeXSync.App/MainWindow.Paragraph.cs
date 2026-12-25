@@ -26,32 +26,26 @@ public sealed partial class MainWindow
         LayoutParagraphLauncher.Click += (_, _) => OpenParagraphDialog();
         BulletsButton.Click += (_, _) => Act(() => Pages.ToggleList(numbered: false));
         NumberingButton.Click += (_, _) => Act(() => Pages.ToggleList(numbered: true));
-        var bullets = new MenuFlyout();
-        foreach (var bullet in Editing.BulletLibrary)
+        BulletsMenuButton.Flyout = Gallery(menu =>
         {
-            var item = new MenuItem { Header = bullet, FontSize = 16 };
-            item.Click += (_, _) => Act(() => Pages.SetListFormat(NumberFormat.Bullet, bullet));
-            bullets.Items.Add(item);
-        }
-
-        BulletsMenuButton.Flyout = bullets;
-        var numbers = new MenuFlyout();
-        foreach (var (format, text) in Editing.NumberingLibrary)
+            menu.Title("Viñetas");
+            menu.Tiles(4, Editing.BulletLibrary.Select(b => new Choice("Viñeta " + b, Sketches.List([b]), () => Pages.SetListFormat(NumberFormat.Bullet, b))), named: false);
+        });
+        NumberingMenuButton.Flyout = Gallery(menu =>
         {
-            var sample = string.Join("   ", Enumerable.Range(1, 3).Select(n => text.Replace("%1", ListCounter.Format(format, n), StringComparison.Ordinal)));
-            var item = new MenuItem { Header = sample };
-            item.Click += (_, _) => Act(() => Pages.SetListFormat(format, text));
-            numbers.Items.Add(item);
-        }
-
-        NumberingMenuButton.Flyout = numbers;
+            menu.Title("Numeración");
+            menu.Tiles(4, Editing.NumberingLibrary.Select(n =>
+            {
+                string[] marks = [.. Enumerable.Range(1, 3).Select(k => n.Text.Replace("%1", ListCounter.Format(n.Format, k), StringComparison.Ordinal))];
+                return new Choice(string.Join("  ", marks), Sketches.List(marks), () => Pages.SetListFormat(n.Format, n.Text));
+            }), named: false);
+        });
 
         IncreaseIndentButton.Click += (_, _) => Act(() => Pages.StepIndent(1));
         DecreaseIndentButton.Click += (_, _) => Act(() => Pages.StepIndent(-1));
-        SpecialIndentButton.Flyout = new LiveMenu { Fill = FillSpecialIndentMenu, Placement = PlacementMode.BottomEdgeAlignedLeft };
+        SpecialIndentButton.Flyout = Gallery(FillSpecialIndentMenu);
 
-        var menu = new LiveMenu { Fill = FillLineSpacingMenu, Placement = PlacementMode.BottomEdgeAlignedLeft };
-        LineSpacingButton.Flyout = menu;
+        LineSpacingButton.Flyout = Gallery(FillLineSpacingMenu);
 
         IndentLeftBox.ValueChanged += (_, e) => ApplyParagraphBox(e.NewValue, (style, format, value) => format.WithIndents(style, left: value * PointsPerCm));
         IndentRightBox.ValueChanged += (_, e) => ApplyParagraphBox(e.NewValue, (_, format, value) => format with { RightIndent = value * PointsPerCm });
@@ -75,7 +69,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Sangría especial: ninguna, de primera línea o francesa, con la del párrafo marcada y su medida si no es la de siempre.</summary>
-    private void FillSpecialIndentMenu(List<Control> items)
+    private void FillSpecialIndentMenu(Gallery menu)
     {
         if (Pages.CurrentParagraphStyle is not { } style)
         {
@@ -86,61 +80,42 @@ public sealed partial class MainWindow
         {
             var chosen = Math.Abs(style.FirstLineIndent) < 0.005 ? sign == 0 : Math.Sign(style.FirstLineIndent) == sign;
             var size = chosen && sign != 0 ? Math.Abs(style.FirstLineIndent) : SpecialIndent;
-            var item = new MenuItem
+            menu.Rows([new Choice(title, Sketches.SpecialIndent(sign), () => Pages.FormatParagraphs((own, format) => format.WithIndents(own, first: sign * size)))
             {
-                Header = sign == 0 ? title : $"{title} ({Cm(size / 72)})",
-                ToggleType = MenuItemToggleType.Radio,
-                IsChecked = chosen,
-                InputGesture = keys,
-            };
-            item.Click += (_, _) => Act(() => Pages.FormatParagraphs((own, format) => format.WithIndents(own, first: sign * size)));
-            items.Add(item);
+                Detail = sign switch { 0 => "Todas las líneas empiezan igual", 1 => $"Solo la primera entra {Cm(size / 72)}", _ => $"Entran {Cm(size / 72)} todas menos la primera, como en una bibliografía" },
+                Chosen = chosen,
+                Keys = keys,
+            }]);
         }
 
-        items.Add(new Separator());
-        var options = new MenuItem { Header = "Opciones de sangría..." };
-        options.Click += (_, _) => OpenParagraphDialog();
-        items.Add(options);
+        menu.Rule();
+        menu.Command("\uf1e4", "Opciones de sangría...", OpenParagraphDialog);
     }
 
     /// <summary>Opciones de interlineado, con la actual marcada, y agregar o quitar espacio antes y después.</summary>
-    private void FillLineSpacingMenu(List<Control> items)
+    private void FillLineSpacingMenu(Gallery menu)
     {
         if (Pages.CurrentParagraphStyle is not { } style)
         {
             return;
         }
 
-        foreach (var spacing in LineSpacings)
+        menu.Title("Entre líneas");
+        menu.Tiles(3, LineSpacings.Select(spacing => new Choice(spacing.ToString("0.0#", System.Globalization.CultureInfo.CurrentCulture), Sketches.LineSpacing(spacing),
+            () => Pages.FormatParagraphs((_, format) => format with { LineSpacing = spacing, ExactLineHeight = null, MinimumLineHeight = null }))
         {
-            var item = new MenuItem
-            {
-                Header = spacing.ToString("0.0#", System.Globalization.CultureInfo.CurrentCulture),
-                ToggleType = MenuItemToggleType.Radio,
-                IsChecked = style.ExactLineHeight is null && style.MinimumLineHeight is null && Math.Abs(style.LineSpacing - spacing) < 0.01,
-            };
-            item.Click += (_, _) => Act(() => Pages.FormatParagraphs((_, format) => format with { LineSpacing = spacing, ExactLineHeight = null, MinimumLineHeight = null }));
-            items.Add(item);
-        }
-
-        items.Add(new Separator());
-        var options = new MenuItem { Header = "Opciones de interlineado..." };
-        options.Click += (_, _) => OpenParagraphDialog();
-        items.Add(options);
-        items.Add(new Separator());
+            Chosen = style.ExactLineHeight is null && style.MinimumLineHeight is null && Math.Abs(style.LineSpacing - spacing) < 0.01,
+        }));
         var before = style.SpaceBefore > 0;
         var after = style.SpaceAfter > 0;
-        items.Add(SpaceItem(before ? "Quitar espacio antes del párrafo" : "Agregar espacio antes del párrafo",
-            format => format with { SpaceBefore = before ? 0 : AddedSpace }));
-        items.Add(SpaceItem(after ? "Quitar espacio después del párrafo" : "Agregar espacio después del párrafo",
-            format => format with { SpaceAfter = after ? 0 : AddedSpace }));
-    }
-
-    private MenuItem SpaceItem(string title, Func<ParagraphFormat, ParagraphFormat> change)
-    {
-        var item = new MenuItem { Header = title };
-        item.Click += (_, _) => Act(() => Pages.FormatParagraphs((_, format) => change(format)));
-        return item;
+        menu.Title("Entre párrafos");
+        menu.Rows(
+        [
+            new Choice("Espacio antes", Sketches.ParagraphSpace(before: true), () => Pages.FormatParagraphs((_, format) => format with { SpaceBefore = before ? 0 : AddedSpace })) { Chosen = before, Detail = before ? "Lo tiene; tócalo para quitarlo" : "Lo separa del párrafo de arriba" },
+            new Choice("Espacio después", Sketches.ParagraphSpace(before: false), () => Pages.FormatParagraphs((_, format) => format with { SpaceAfter = after ? 0 : AddedSpace })) { Chosen = after, Detail = after ? "Lo tiene; tócalo para quitarlo" : "Lo separa del párrafo de abajo" },
+        ]);
+        menu.Rule();
+        menu.Command("\uf1e4", "Opciones de interlineado...", OpenParagraphDialog);
     }
 
     private void ApplyParagraphBox(decimal? value, Func<ParagraphStyle, ParagraphFormat, double, ParagraphFormat> change)

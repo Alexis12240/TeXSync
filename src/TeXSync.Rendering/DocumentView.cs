@@ -560,10 +560,11 @@ public sealed partial class DocumentView : UserControl
     /// <summary>Datos del gráfico seleccionado, o <c>null</c>.</summary>
     public Chart? CurrentChart => _editor?.CurrentChart;
 
-    /// <summary>Inserta un gráfico de la clase dada con los datos de ejemplo y abre sus datos para cambiarlos, como Word.</summary>
-    public async Task InsertChartAsync(ChartKind kind)
+    /// <summary>Inserta un gráfico y abre sus datos para cambiarlos, como Word.</summary>
+    public async Task InsertChartAsync(Chart chart)
     {
-        InsertShape(Editing.NewChart(kind));
+        ArgumentNullException.ThrowIfNull(chart);
+        InsertShape(Editing.NewChart(chart.Kind) with { Chart = chart });
         await EditChartAsync();
     }
 
@@ -608,9 +609,10 @@ public sealed partial class DocumentView : UserControl
         Focus();
     }
 
-    public async Task InsertEquationAsync()
+    /// <param name="start">Con lo que se empieza a escribir.</param>
+    public async Task InsertEquationAsync(string start = "")
     {
-        if (_editor is { } editor && EditEquation is { } edit && await edit(string.Empty) is { Length: > 0 } latex)
+        if (_editor is { } editor && EditEquation is { } edit && await edit(start) is { Length: > 0 } latex)
         {
             editor.InsertEquation(latex);
             RevealCaret();
@@ -801,6 +803,9 @@ public sealed partial class DocumentView : UserControl
 
     /// <summary>Borrar todo el formato de la selección o del párrafo del cursor.</summary>
     public void ClearFormatting() => _editor?.ClearFormatting();
+
+    /// <summary>Quita solo el formato de la letra; el párrafo se queda como está.</summary>
+    public void ClearCharacterFormat() => _editor?.ClearCharacterFormat();
 
     /// <summary>
     /// Revisión ortográfica: rangos de las palabras mal escritas de un texto en un idioma. <c>null</c> la apaga.

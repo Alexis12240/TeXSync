@@ -269,11 +269,6 @@
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Margin" Value="0,28,0,6" />
     </Style>
-    <Style Selector="TextBlock.detail">
-      <Setter Property="FontSize" Value="13" />
-      <Setter Property="Foreground" Value="{DynamicResource SubBrush}" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
     <Style Selector="Button.card, Button.row">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
@@ -306,48 +301,6 @@
     <Style Selector="Button.card:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.row:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource PickBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
-    </Style>
-
-    <!-- Lo que se hace con más frecuencia en una pantalla, y lo que lo acompaña. -->
-    <Style Selector="Button.primary, Button.quiet">
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="MinHeight" Value="38" />
-      <Setter Property="Padding" Value="18,0" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.primary">
-      <Setter Property="Background" Value="{StaticResource BrandBrush}" />
-      <Setter Property="Foreground" Value="White" />
-      <Setter Property="BorderBrush" Value="Transparent" />
-    </Style>
-    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#3554BC" />
-      <Setter Property="Foreground" Value="White" />
-    </Style>
-    <Style Selector="Button.primary:disabled">
-      <Setter Property="Opacity" Value="0.45" />
-    </Style>
-    <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource BrandBrush}" />
-      <Setter Property="Foreground" Value="White" />
-    </Style>
-    <Style Selector="Button.quiet">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource BlueBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-    </Style>
-    <Style Selector="Button.quiet:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.quiet:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
-      <Setter Property="Foreground" Value="{DynamicResource BlueBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-    </Style>
-
-    <Style Selector="Button.primary.short, Button.quiet.short">
-      <Setter Property="MinHeight" Value="32" />
-      <Setter Property="Padding" Value="14,0" />
     </Style>
 
     <!-- Los paneles de la derecha: sus botones, sus comentarios y sus versiones. -->
@@ -673,6 +626,23 @@
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="RenderTransform" Value="none" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.09" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector=":is(Button).ribbon /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <!-- Al apretar, el botón cede un poco. -->
+    <Style Selector=":is(Button).ribbon:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.95)" />
     </Style>
     <Style Selector="Button.ribbon:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.ribbon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
@@ -681,6 +651,10 @@
     <Style Selector="Button.ribbon:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.ribbon:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource PickBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <!-- Mientras su menú está abierto, el botón sigue marcado: se ve de dónde sale. -->
+    <Style Selector=":is(Button).ribbon:flyout-open /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
     </Style>
     <!-- La flecha de un botón va pegada a él: los dos son una sola cosa. -->
     <Style Selector="StackPanel.split > :is(Button).ribbon:nth-child(1)">
@@ -763,11 +737,6 @@
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Foreground" Value="{DynamicResource SubBrush}" />
     </Style>
-    <Style Selector="TextBlock.icon">
-      <Setter Property="FontFamily" Value="{StaticResource Icons}" />
-      <Setter Property="FontSize" Value="20" />
-      <Setter Property="HorizontalAlignment" Value="Center" />
-    </Style>
     <!-- Los iconos grandes llevan el color del formato, como la pestaña elegida. -->
     <Style Selector="TextBlock.bigIcon">
       <Setter Property="FontFamily" Value="{StaticResource Icons}" />
@@ -775,6 +744,18 @@
       <Setter Property="LineHeight" Value="29" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="Foreground" Value="{DynamicResource WordBrush}" />
+      <Setter Property="app:RibbonIcon.Tint" Value="0.16" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="app:RibbonIcon.Tint" Duration="0:0:0.14" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector=":is(Button).ribbon:pointerover TextBlock.bigIcon">
+      <Setter Property="app:RibbonIcon.Tint" Value="0.38" />
+    </Style>
+    <Style Selector=":is(Button).ribbon:pressed TextBlock.bigIcon, :is(Button).ribbon:flyout-open TextBlock.bigIcon, ToggleButton.ribbon:checked TextBlock.bigIcon">
+      <Setter Property="app:RibbonIcon.Tint" Value="0.6" />
     </Style>
     <Style Selector="TabControl#Ribbon.latex TextBlock.bigIcon"><Setter Property="Foreground" Value="{DynamicResource LatexBrush}" /></Style>
     <Style Selector="TabControl#Ribbon.pdf TextBlock.bigIcon"><Setter Property="Foreground" Value="{DynamicResource PdfBrush}" /></Style>
@@ -782,7 +763,7 @@
     <Style Selector=":is(Button).large">
       <Setter Property="MinWidth" Value="60" />
       <Setter Property="Height" Value="75" />
-      <Setter Property="Padding" Value="7,5,7,0" />
+      <Setter Property="Padding" Value="7,3,7,0" />
       <Setter Property="VerticalContentAlignment" Value="Top" />
       <Setter Property="CornerRadius" Value="7" />
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -1014,7 +995,7 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="PasteButton" Classes="ribbon large" ToolTip.Tip="Pegar (Ctrl+V)">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe14f;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe14f;" />
                     <TextBlock Classes="label" Text="Pegar" />
                   </StackPanel>
                 </Button>
@@ -1046,7 +1027,7 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="NewSlideButton" Classes="ribbon large" ToolTip.Tip="Nueva diapositiva tras esta (Ctrl+M)">
                   <StackPanel Spacing="2">
-                    <TextBlock Classes="bigIcon" Text="&#xe02e;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe02e;" />
                     <TextBlock Classes="label" Text="Nueva&#x0a;diapositiva" />
                   </StackPanel>
                 </Button>
@@ -1072,7 +1053,7 @@
                 </StackPanel>
                 <Button x:Name="PresentButton" Classes="ribbon large" ToolTip.Tip="Presentar a pantalla completa desde el principio (F5) o desde la diapositiva que se ve (Mayús+F5)">
                   <StackPanel Spacing="2">
-                    <TextBlock Classes="bigIcon" Text="&#xe41b;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe41b;" />
                     <TextBlock Classes="label" Text="Presentar" />
                   </StackPanel>
                 </Button>
@@ -1108,9 +1089,14 @@
                       <TextBlock Classes="chevron" />
                     </StackPanel>
                   </Button>
-                  <Button x:Name="ClearFormattingButton" Classes="ribbon" ToolTip.Tip="Borrar todo el formato (Ctrl+Espacio quita solo el de la letra)">
-                    <TextBlock Classes="icon" Text="&#xe239;" />
-                  </Button>
+                  <StackPanel Classes="split" Orientation="Horizontal">
+                    <Button x:Name="ClearFormattingButton" Classes="ribbon" ToolTip.Tip="Borrar todo el formato (Ctrl+Espacio quita solo el de la letra)">
+                      <TextBlock Classes="icon" Text="&#xe239;" />
+                    </Button>
+                    <Button x:Name="ClearFormattingMenuButton" Classes="ribbon" Padding="0" ToolTip.Tip="Elegir qué se borra">
+                      <TextBlock Classes="chevron" />
+                    </Button>
+                  </StackPanel>
                 </StackPanel>
                 <StackPanel Classes="line" Orientation="Horizontal">
                   <ToggleButton x:Name="BoldButton" Classes="ribbon" ToolTip.Tip="Negrita (Ctrl+B)">
@@ -1282,13 +1268,13 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="CompileButton" Classes="ribbon large" ToolTip.Tip="Vuelve a leer el código y pone al día la página">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe037;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe037;" />
                     <TextBlock Classes="label" Text="Compilar" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="TexPdfButton" Classes="ribbon large" ToolTip.Tip="Hace el PDF con el LaTeX de este equipo, con todos sus paquetes, y lo abre en otra ventana">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe415;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe415;" />
                     <TextBlock Classes="label" Text="PDF con LaTeX" />
                   </StackPanel>
                 </Button>
@@ -1420,14 +1406,21 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="TexEquationButton" Classes="ribbon large" ToolTip.Tip="Una ecuación en su línea, equation">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe24a;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe24a;" />
                     <TextBlock Classes="label" Text="Ecuación&#x0a;numerada" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="TexFormulasButton" Classes="ribbon large" ToolTip.Tip="Fracciones, raíces, matrices, integrales... y fórmulas completas">
+                  <StackPanel>
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xea5f;" />
+                    <TextBlock Classes="label" Text="Fórmulas" />
+                    <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
                 <StackPanel Classes="column">
                   <Button x:Name="TexFractionButton" Classes="ribbon small" ToolTip.Tip="\frac">
                     <StackPanel Orientation="Horizontal" Spacing="7">
-                      <TextBlock Classes="icon" Text="&#xe145;" />
+                      <TextBlock Classes="icon" FontFamily="{StaticResource Serif}" Text="½" />
                       <TextBlock Classes="text" Text="Fracción" />
                     </StackPanel>
                   </Button>
@@ -1441,7 +1434,7 @@
                 <StackPanel Classes="column">
                   <Button x:Name="TexIntegralButton" Classes="ribbon small" ToolTip.Tip="\int">
                     <StackPanel Orientation="Horizontal" Spacing="7">
-                      <TextBlock Classes="icon" Text="&#xe24a;" />
+                      <TextBlock Classes="icon" FontFamily="{StaticResource Serif}" Text="∫" />
                       <TextBlock Classes="text" Text="Integral" />
                     </StackPanel>
                   </Button>
@@ -1480,7 +1473,7 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="TableButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Tabla: elige el tamaño en la cuadrícula para insertarla en el cursor">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xf191;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xf191;" />
                     <TextBlock Classes="label" Text="Tabla" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
@@ -1493,27 +1486,27 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="ImageButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Insertar una imagen en el cursor">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe3f4;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe3f4;" />
                     <TextBlock Classes="label" Text="Imagen" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="ShapesButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Formas: una forma flotante en el cursor, para moverla, cambiarle el tamaño y escribir en ella">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe602;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe602;" />
                     <TextBlock Classes="label" Text="Formas" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="ChartButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Gráfico: columnas, barras, líneas, circular... con datos de ejemplo para cambiarlos">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe26b;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe26b;" />
                     <TextBlock Classes="label" Text="Gráfico" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="SmartArtButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="SmartArt: una lista, un proceso, un ciclo, una jerarquía o un organigrama, con sus elementos para escribir">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe97a;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe97a;" />
                     <TextBlock Classes="label" Text="SmartArt" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
@@ -1524,10 +1517,11 @@
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Texto" />
               <StackPanel Orientation="Horizontal">
-                <Button x:Name="TextBoxButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Cuadro de texto: un recuadro flotante para escribir, con el texto del documento alrededor">
+                <Button x:Name="TextBoxButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Cuadro de texto: simple, con sombra, una nota, una cita, una barra lateral... con el texto del documento alrededor">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe262;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe262;" />
                     <TextBlock Classes="label" Text="Cuadro&#x0a;de texto" />
+                    <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
                 <StackPanel Classes="column">
@@ -1535,6 +1529,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="7">
                       <TextBlock Classes="icon" Text="&#xe264;" />
                       <TextBlock Classes="text" Text="WordArt" />
+                      <TextBlock Classes="chevron" />
                     </StackPanel>
                   </Button>
                   <Button x:Name="DropCapButton" Classes="ribbon small" IsEnabled="False" ToolTip.Tip="Letra capital: la primera letra del párrafo, grande y a lo alto de varias líneas">
@@ -1612,15 +1607,16 @@
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Símbolos" />
               <StackPanel Orientation="Horizontal">
-                <Button x:Name="EquationButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Ecuación: inserta una ecuación escrita en LaTeX (doble clic sobre una ecuación para editarla)">
+                <Button x:Name="EquationButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Ecuación: escríbela en LaTeX o parte de una ya hecha (doble clic sobre una ecuación para editarla)">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe24a;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe24a;" />
                     <TextBlock Classes="label" Text="Ecuación" />
+                    <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="SymbolButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Símbolo: los más usados o cualquiera de Unicode">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="Ω" FontFamily="Segoe UI, Arial" />
+                    <app:RibbonIcon Classes="bigIcon" Text="Ω" FontFamily="Segoe UI, Arial" />
                     <TextBlock Classes="label" Text="Símbolo" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
@@ -1639,7 +1635,7 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="ArticleClassButton" Classes="ribbon large" ToolTip.Tip="\documentclass{article}">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xef42;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xef42;" />
                     <TextBlock Classes="label" Text="Artículo" />
                   </StackPanel>
                 </Button>
@@ -1665,7 +1661,7 @@
                 </StackPanel>
                 <Button x:Name="PackagesButton" Classes="ribbon large" ToolTip.Tip="Añade los paquetes más usados con \usepackage">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe72c;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe72c;" />
                     <TextBlock Classes="label" Text="Paquetes" />
                   </StackPanel>
                 </Button>
@@ -1682,28 +1678,28 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="MarginsButton" Classes="ribbon large" ToolTip.Tip="Márgenes: elige los márgenes de la sección">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe9c8;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe9c8;" />
                     <TextBlock Classes="label" Text="Márgenes" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="OrientationButton" Classes="ribbon large" ToolTip.Tip="Orientación: vertical u horizontal">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe3c5;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe3c5;" />
                     <TextBlock Classes="label" Text="Orientación" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="PaperButton" Classes="ribbon large" ToolTip.Tip="Tamaño: elige el tamaño del papel">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe873;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe873;" />
                     <TextBlock Classes="label" Text="Tamaño" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="ColumnsButton" Classes="ribbon large" ToolTip.Tip="Columnas: divide el texto de la sección en dos o más columnas">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe8ec;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe8ec;" />
                     <TextBlock Classes="label" Text="Columnas" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
@@ -1778,13 +1774,13 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="PresentStartButton" Classes="ribbon large" ToolTip.Tip="Presentar a pantalla completa desde la primera (F5)">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe037;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe037;" />
                     <TextBlock Classes="label" Text="Desde el&#x0a;principio" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="PresentHereButton" Classes="ribbon large" ToolTip.Tip="Presentar desde la diapositiva que se ve (Mayús+F5)">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe41b;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe41b;" />
                     <TextBlock Classes="label" Text="Desde&#x0a;esta" />
                   </StackPanel>
                 </Button>
@@ -1796,7 +1792,7 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="HideSlideButton" Classes="ribbon large" ToolTip.Tip="Oculta esta diapositiva al presentar, o vuelve a mostrarla">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe8f5;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe8f5;" />
                     <TextBlock Classes="label" Text="Ocultar&#x0a;diapositiva" />
                   </StackPanel>
                 </Button>
@@ -1808,7 +1804,7 @@
               <StackPanel Orientation="Horizontal">
                 <ToggleButton x:Name="NotesButton" Classes="ribbon large" ToolTip.Tip="Muestra u oculta las notas del orador bajo la diapositiva. Se guardan en el PowerPoint">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xf1fc;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xf1fc;" />
                     <TextBlock Classes="label" Text="Notas" />
                   </StackPanel>
                 </ToggleButton>
@@ -1825,7 +1821,7 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="ContentsButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Tabla de contenido: la de los títulos 1 a 3, en el cursor, con sus páginas y vínculos a ellos">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe8de;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe8de;" />
                     <TextBlock Classes="label" Text="Tabla de&#x0a;contenido" />
                   </StackPanel>
                 </Button>
@@ -1851,7 +1847,7 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="FootnoteButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Insertar nota al pie (Ctrl+Alt+F): la llamada va en el cursor y su texto, al pie de la página. Clic en el texto de una nota para editarlo">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe26c;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe26c;" />
                     <TextBlock Classes="label" Text="Nota&#x0a;al pie" />
                   </StackPanel>
                 </Button>
@@ -1877,7 +1873,7 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="CitationButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Insertar cita (Ctrl+Alt+C): elige una o varias fuentes, con sus páginas. Se escribe en el estilo del documento y cambia con él">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe244;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe244;" />
                     <TextBlock Classes="label" Text="Insertar&#x0a;cita" />
                   </StackPanel>
                 </Button>
@@ -1904,7 +1900,7 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="MarkIndexButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Marcar entrada (Alt+Mayús+X): lo seleccionado saldrá en el índice alfabético con su página">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe893;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe893;" />
                     <TextBlock Classes="label" Text="Marcar&#x0a;entrada" />
                   </StackPanel>
                 </Button>
@@ -1929,7 +1925,7 @@
               <TextBlock Classes="groupName" Text="Código" />
               <ToggleButton x:Name="ReviewProblemsButton" Classes="ribbon large" ToolTip.Tip="Lo que hay que revisar en el código, con su arreglo">
                 <StackPanel>
-                  <TextBlock Classes="bigIcon" Text="&#xe868;" />
+                  <app:RibbonIcon Classes="bigIcon" Text="&#xe868;" />
                   <TextBlock Classes="label" Text="Problemas" />
                 </StackPanel>
               </ToggleButton>
@@ -1940,7 +1936,7 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="NewCommentButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Nuevo comentario (Ctrl+Alt+M) sobre la selección o la palabra del cursor. Clic en la marca del margen para leerlo, cambiarlo o eliminarlo">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe266;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe266;" />
                     <TextBlock Classes="label" Text="Nuevo&#x0a;comentario" />
                   </StackPanel>
                 </Button>
@@ -1966,7 +1962,7 @@
               <StackPanel Orientation="Horizontal">
                 <ToggleButton x:Name="TrackChangesButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Control de cambios (Ctrl+Mayús+E): lo que escribas queda subrayado y lo que borres, tachado, a tu nombre, hasta que alguien lo acepte o lo rechace. Se guarda con el documento">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe3c9;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe3c9;" />
                     <TextBlock Classes="label" Text="Control de&#x0a;cambios" />
                   </StackPanel>
                 </ToggleButton>
@@ -1978,13 +1974,13 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="AcceptButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Aceptar el cambio del cursor (o los de la selección) y pasar al siguiente, o todos los cambios">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe876;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe876;" />
                     <TextBlock Classes="label" Text="Aceptar" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="RejectButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Rechazar el cambio del cursor (o los de la selección) y pasar al siguiente, o todos los cambios">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe5cd;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe5cd;" />
                     <TextBlock Classes="label" Text="Rechazar" />
                   </StackPanel>
                 </Button>
@@ -2016,13 +2012,13 @@
               <StackPanel Orientation="Horizontal">
                 <ToggleButton x:Name="RulerButton" Classes="ribbon large" ToolTip.Tip="Regla: márgenes, sangrías y tabulaciones del párrafo. Arrastra las marcas para cambiarlas; un clic pone una tabulación del tipo del cuadro de la izquierda, y arrastrarla fuera la quita">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe41c;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe41c;" />
                     <TextBlock Classes="label" Text="Regla" />
                   </StackPanel>
                 </ToggleButton>
                 <ToggleButton x:Name="FormattingMarksButton" Classes="ribbon large" ToolTip.Tip="Marcas de formato (Ctrl+Mayús+8): un punto en cada espacio, una flecha en cada tabulación y ¶ al final de cada párrafo. No se imprimen">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" FontFamily="Segoe UI, Inter, sans-serif" FontWeight="Bold" Text="¶" />
+                    <app:RibbonIcon Classes="bigIcon" FontFamily="Segoe UI, Inter, sans-serif" FontWeight="Bold" Text="¶" />
                     <TextBlock Classes="label" Text="Marcas de&#x0a;formato" />
                   </StackPanel>
                 </ToggleButton>
@@ -2034,19 +2030,19 @@
               <StackPanel Orientation="Horizontal">
                 <ToggleButton x:Name="EditViewButton" Classes="ribbon large" ToolTip.Tip="Solo donde se escribe (Ctrl+1)">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe745;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe745;" />
                     <TextBlock Classes="label" Text="Editar" />
                   </StackPanel>
                 </ToggleButton>
                 <ToggleButton x:Name="SplitViewButton" Classes="ribbon large" ToolTip.Tip="El documento a un lado y, al otro, su código, sus páginas u otro archivo (Ctrl+2)">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xf675;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xf675;" />
                     <TextBlock Classes="label" Text="Dividida" />
                   </StackPanel>
                 </ToggleButton>
                 <ToggleButton x:Name="PreviewViewButton" Classes="ribbon large" ToolTip.Tip="Solo el resultado (Ctrl+3)">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe8f4;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe8f4;" />
                     <TextBlock Classes="label" Text="Vista&#x0a;previa" />
                   </StackPanel>
                 </ToggleButton>
@@ -2072,7 +2068,7 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="RibbonViewButton" Classes="ribbon large" ToolTip.Tip="Completa, en una línea, solo pestañas u oculta (Ctrl+F1)">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe8f0;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe8f0;" />
                     <TextBlock Classes="label" Text="Forma" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
@@ -2085,7 +2081,7 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="ThemeButton" Classes="ribbon large" ToolTip.Tip="Los colores de la app: ocho temas y cinco colores">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe40a;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe40a;" />
                     <TextBlock Classes="label" Text="Tema" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
@@ -2098,7 +2094,7 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="ZoomResetButton" Classes="ribbon large" ToolTip.Tip="100 %: devuelve el documento a su tamaño real">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe8ff;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe8ff;" />
                     <TextBlock Classes="label" Text="100 %" />
                   </StackPanel>
                 </Button>
@@ -2128,13 +2124,13 @@
               <TextBlock Classes="groupName" Text="Datos" />
               <Button x:Name="EditChartButton" Classes="ribbon large" ToolTip.Tip="Editar datos: las categorías, las series y sus valores, el título y la clase del gráfico (también con doble clic)">
                 <StackPanel>
-                  <TextBlock Classes="bigIcon" Text="&#xe265;" />
+                  <app:RibbonIcon Classes="bigIcon" Text="&#xe265;" />
                   <TextBlock Classes="label" Text="Editar&#x0a;datos" />
                 </StackPanel>
               </Button>
               <Button x:Name="EditDiagramButton" Classes="ribbon large" ToolTip.Tip="Editar texto: el de cada elemento del SmartArt (también con doble clic)">
                 <StackPanel>
-                  <TextBlock Classes="bigIcon" Text="&#xe262;" />
+                  <app:RibbonIcon Classes="bigIcon" Text="&#xe262;" />
                   <TextBlock Classes="label" Text="Editar&#x0a;texto" />
                 </StackPanel>
               </Button>
@@ -2145,28 +2141,28 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="WrapTextButton" Classes="ribbon large" ToolTip.Tip="Ajustar texto: cómo fluye el texto alrededor de la imagen">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe25b;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe25b;" />
                     <TextBlock Classes="label" Text="Ajustar&#x0a;texto" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="BringForwardButton" Classes="ribbon large" ToolTip.Tip="Traer adelante: pone la imagen por delante de otros objetos">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe883;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe883;" />
                     <TextBlock Classes="label" Text="Traer&#x0a;adelante" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="SendBackwardButton" Classes="ribbon large" ToolTip.Tip="Enviar atrás: pone la imagen por detrás de otros objetos">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe882;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe882;" />
                     <TextBlock Classes="label" Text="Enviar&#x0a;atrás" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="GroupButton" Classes="ribbon large" ToolTip.Tip="Agrupar: une las formas seleccionadas (Mayús + clic) para moverlas juntas">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe65b;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe65b;" />
                     <TextBlock Classes="label" Text="Agrupar" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
@@ -2184,14 +2180,14 @@
               <StackPanel Orientation="Horizontal">
               <Button x:Name="StoryPageNumberButton" Classes="ribbon large" ToolTip.Tip="Número de página">
                 <StackPanel>
-                  <TextBlock Classes="bigIcon" Text="&#xe9ef;" />
+                  <app:RibbonIcon Classes="bigIcon" Text="&#xe9ef;" />
                   <TextBlock Classes="label" Text="Número de página" />
                   <TextBlock Classes="chevron" />
                 </StackPanel>
               </Button>
               <Button x:Name="StoryImageButton" Classes="ribbon large" ToolTip.Tip="Insertar una imagen en el cursor">
                 <StackPanel>
-                  <TextBlock Classes="bigIcon" Text="&#xe3f4;" />
+                  <app:RibbonIcon Classes="bigIcon" Text="&#xe3f4;" />
                   <TextBlock Classes="label" Text="Imagen" />
                 </StackPanel>
               </Button>
@@ -2203,19 +2199,19 @@
               <StackPanel Orientation="Horizontal">
               <Button x:Name="GoToHeaderButton" Classes="ribbon large" ToolTip.Tip="Ir al encabezado de esta página">
                 <StackPanel>
-                  <TextBlock Classes="bigIcon" Text="&#xe25a;" />
+                  <app:RibbonIcon Classes="bigIcon" Text="&#xe25a;" />
                   <TextBlock Classes="label" Text="Ir al encabezado" />
                 </StackPanel>
               </Button>
               <Button x:Name="GoToFooterButton" Classes="ribbon large" ToolTip.Tip="Ir al pie de página de esta página">
                 <StackPanel>
-                  <TextBlock Classes="bigIcon" Text="&#xe258;" />
+                  <app:RibbonIcon Classes="bigIcon" Text="&#xe258;" />
                   <TextBlock Classes="label" Text="Ir al pie" />
                 </StackPanel>
               </Button>
               <ToggleButton x:Name="LinkToPreviousButton" Classes="ribbon large" ToolTip.Tip="Vincular al anterior: este encabezado o pie es el mismo que el de la sección anterior. Desactívalo para que esta sección tenga el suyo">
                 <StackPanel>
-                  <TextBlock Classes="bigIcon" Text="&#xe157;" />
+                  <app:RibbonIcon Classes="bigIcon" Text="&#xe157;" />
                   <TextBlock Classes="label" Text="Vincular al anterior" />
                 </StackPanel>
               </ToggleButton>
@@ -2234,7 +2230,7 @@
               <TextBlock Classes="groupName" Text="Cerrar" />
               <Button x:Name="CloseHeaderFooterButton" Classes="ribbon large" ToolTip.Tip="Volver al cuerpo del documento (Esc o doble clic en el cuerpo)">
                 <StackPanel>
-                  <TextBlock Classes="bigIcon" Text="&#xe5cd;" />
+                  <app:RibbonIcon Classes="bigIcon" Text="&#xe5cd;" />
                   <TextBlock Classes="label" Text="Cerrar" />
                 </StackPanel>
               </Button>
@@ -2262,7 +2258,7 @@
                 <WrapPanel x:Name="TableDesignGallery" Orientation="Horizontal" MaxWidth="440" VerticalAlignment="Center" />
                 <Button x:Name="ShadingButton" Classes="ribbon large" ToolTip.Tip="Sombreado: color de fondo de las celdas seleccionadas">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe23a;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe23a;" />
                     <TextBlock Classes="label" Text="Sombreado" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
@@ -2274,7 +2270,7 @@
               <TextBlock Classes="groupName" Text="Bordes" />
               <Button x:Name="BordersButton" Classes="ribbon large" ToolTip.Tip="Bordes: pone o quita los bordes de las celdas seleccionadas">
                 <StackPanel>
-                  <TextBlock Classes="bigIcon" Text="&#xe228;" />
+                  <app:RibbonIcon Classes="bigIcon" Text="&#xe228;" />
                   <TextBlock Classes="label" Text="Bordes" />
                   <TextBlock Classes="chevron" />
                 </StackPanel>
@@ -2290,7 +2286,7 @@
               <TextBlock Classes="groupName" Text="Tabla" />
               <Button x:Name="SelectTableButton" Classes="ribbon large" ToolTip.Tip="Seleccionar la tabla entera">
                 <StackPanel>
-                  <TextBlock Classes="bigIcon" Text="&#xe3ec;" />
+                  <app:RibbonIcon Classes="bigIcon" Text="&#xe3ec;" />
                   <TextBlock Classes="label" Text="Seleccionar" />
                 </StackPanel>
               </Button>
@@ -2301,14 +2297,14 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="DeleteTableButton" Classes="ribbon large" ToolTip.Tip="Eliminar filas, columnas o la tabla">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xe872;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe872;" />
                     <TextBlock Classes="label" Text="Eliminar" />
                     <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
                 <Button x:Name="InsertAboveButton" Classes="ribbon large" ToolTip.Tip="Insertar una fila encima">
                   <StackPanel>
-                    <TextBlock Classes="bigIcon" Text="&#xf423;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xf423;" />
                     <TextBlock Classes="label" Text="Insertar arriba" />
                   </StackPanel>
                 </Button>
@@ -2373,19 +2369,19 @@
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="SortTableButton" Classes="ribbon large" ToolTip.Tip="Ordenar las filas por una columna">
                   <StackPanel Spacing="2">
-                    <TextBlock Classes="bigIcon" Text="&#xe164;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe164;" />
                     <TextBlock Classes="label" Text="Ordenar" />
                   </StackPanel>
                 </Button>
                 <ToggleButton x:Name="HeaderRowsButton" Classes="ribbon large" ToolTip.Tip="Repetir filas de título: la primera fila (o las seleccionadas desde ella) se repite arriba de cada página">
                   <StackPanel Spacing="2">
-                    <TextBlock Classes="bigIcon" Text="&#xe8ee;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe8ee;" />
                     <TextBlock Classes="label" Text="Repetir filas&#x0a;de título" />
                   </StackPanel>
                 </ToggleButton>
                 <Button x:Name="FormulaButton" Classes="ribbon large" ToolTip.Tip="Fórmula: suma, promedio, mínimo... de las celdas de arriba o de la izquierda">
                   <StackPanel Spacing="2">
-                    <TextBlock Classes="bigIcon" Text="&#xe429;" />
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe429;" />
                     <TextBlock Classes="label" Text="Fórmula" />
                   </StackPanel>
                 </Button>

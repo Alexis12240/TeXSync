@@ -35,94 +35,93 @@ public sealed partial class MainWindow
     /// </summary>
     private void BuildShapeControls()
     {
-        var shapes = new MenuFlyout();
-        foreach (var (group, choices) in ShapeChoices)
+        ShapesButton.Flyout = Gallery(menu =>
         {
-            var submenu = new MenuItem { Header = group };
-            foreach (var (geometry, name) in choices)
+            if (RecentShapes.Count > 0)
             {
-                var item = new MenuItem { Header = name };
-                item.Click += (_, _) => DrawShape(Editing.NewShape(geometry), name);
-                submenu.Items.Add(item);
+                menu.Title("Usadas hace poco");
+                menu.Tiles(8, RecentShapes.Select(Shape), named: false);
             }
 
-            shapes.Items.Add(submenu);
-        }
-
-        ShapesButton.Flyout = shapes;
-        TextBoxButton.Click += (_, _) => DrawShape(Editing.NewTextBox(), "el cuadro de texto");
-        WordArtButton.Flyout = WordArtMenu();
-
-        var drops = new MenuFlyout();
-        foreach (var (header, drop) in new (string, DropCap?)[] { ("Ninguna", null), ("En texto", new DropCap(3)), ("En margen", new DropCap(3, InMargin: true)) })
+            foreach (var (group, shapes) in ShapeChoices)
+            {
+                menu.Title(group);
+                menu.Tiles(8, shapes.Select(Shape), named: false);
+            }
+        });
+        TextBoxButton.Flyout = Gallery(menu =>
         {
-            var item = new MenuItem { Header = header };
-            item.Click += (_, _) => Act(() => Pages.SetDropCap(drop));
-            drops.Items.Add(item);
-        }
+            menu.Title("Elige uno y arrastra en la página donde va");
+            menu.Tiles(3, Editing.TextBoxStyles.Select(style => new Choice(style.Name, TextBoxPicture(style), () => DrawShape(style.Shape, "el cuadro de texto")) { Detail = style.Use }));
+        });
+        WordArtButton.Flyout = Gallery(FillWordArt);
+        DropCapButton.Flyout = Gallery(menu => menu.Tiles(3, new (string Name, DropCap? Drop)[] { ("Ninguna", null), ("En el texto", new DropCap(3)), ("En el margen", new DropCap(3, InMargin: true)) }
+            .Select(o => new Choice(o.Name, Sketches.DropCap(o.Drop), () => Pages.SetDropCap(o.Drop)))));
 
-        DropCapButton.Flyout = drops;
+        Choice Shape((ShapeGeometry Geometry, string Name) choice) => new(choice.Name, Sketches.Shape(choice.Geometry), () =>
+        {
+            RecentShapes.Remove(choice);
+            RecentShapes.Insert(0, choice);
+            if (RecentShapes.Count > 8)
+            {
+                RecentShapes.RemoveAt(8);
+            }
+
+            DrawShape(Editing.NewShape(choice.Geometry), choice.Name);
+        });
+    }
+
+    /// <summary>Las formas dibujadas hace poco, de la última a la primera (compartidas entre ventanas).</summary>
+    private static readonly List<(ShapeGeometry Geometry, string Name)> RecentShapes = [];
+
+    /// <summary>El cuadro con un texto de muestra, todos en un hueco igual.</summary>
+    private static Panel TextBoxPicture(TextBoxStyle style)
+    {
+        var (width, height) = (style.Shape.Width.Inches, style.Shape.Height.Inches);
+        var shape = style.Shape with { Width = Length.FromInches(Math.Clamp(width, 0.5, 1.7)), Height = Length.FromInches(Math.Clamp(height, 0.8, 1.35)) };
+        var text = width < 1 ? "Capítulo 1" : style.Name == "Cita" ? "«Medir es saber.»" : "El texto que escribas aquí queda así.";
+        return new Panel { Width = 124, Height = 92, Children = { Sketches.Real((style with { Shape = shape }).With(text), Math.Min(124, 92 * (shape.Width.Inches + 0.24) / (shape.Height.Inches + 0.24))) } };
     }
 
     /// <summary>
     /// WordArt: los estilos de la galería insertan un WordArt nuevo con el texto seleccionado; Contorno, Degradado,
     /// Iluminado, Efectos y Transformar cambian el WordArt seleccionado (o el texto seleccionado, todos menos el último).
     /// </summary>
-    private MenuFlyout WordArtMenu()
+    private void FillWordArt(Gallery menu)
     {
-        var menu = new MenuFlyout();
-        foreach (var (name, format) in Editing.WordArtStyles)
+        var text = Pages.SelectedText() is { Length: > 0 } selected ? selected : "Escriba aquí su texto";
+        menu.Title("Poner uno nuevo");
+        menu.Tiles(3, Editing.WordArtStyles.Select(style => new Choice(style.Name, Letters(style.Format), () => Pages.InsertShape(Editing.NewWordArt(text, style.Format)))));
+        menu.Title("Cambiar la forma del seleccionado");
+        menu.Tiles(3, new (string Name, TextWarp Warp)[]
         {
-            var item = new MenuItem { Header = name };
-            item.Click += (_, _) => Act(() => Pages.InsertShape(Editing.NewWordArt(Pages.SelectedText() is { Length: > 0 } selected ? selected : "Escriba aquí su texto", format)));
-            menu.Items.Add(item);
-        }
-
-        menu.Items.Add(new Separator());
-        (string Name, string? Color)[] colors = [("Azul", Editing.ShapeLine), ("Negro", "000000"), ("Gris", "A5A5A5"), ("Rojo", "C00000"), ("Naranja", "ED7D31"), ("Verde", "70AD47"), ("Blanco", "FFFFFF")];
-        MenuItem Submenu(string header, string none, Action<string?> apply, IEnumerable<(string Name, string? Color)> choices)
+            ("Recto", TextWarp.None), ("Arco hacia arriba", TextWarp.ArchUp), ("Arco hacia abajo", TextWarp.ArchDown),
+            ("Onda", TextWarp.Wave), ("Subiendo", TextWarp.SlantUp), ("Bajando", TextWarp.SlantDown),
+        }.Select(w => new Choice(w.Name, Letters(Editing.WordArtStyles[0].Format, w.Warp), () => Pages.SetTextWarp(w.Warp))));
+        menu.Title("Cambiar sus letras");
+        var plain = Editing.WordArtStyles[0].Format;
+        foreach (var (name, choices) in new (string Name, (string Name, RunFormat Format, Action Choose)[] Choices)[]
         {
-            var submenu = new MenuItem { Header = header };
-            foreach (var (name, color) in choices.Prepend((none, null)))
-            {
-                var item = new MenuItem { Header = name };
-                item.Click += (_, _) => Act(() => apply(color));
-                submenu.Items.Add(item);
-            }
-
-            return submenu;
-        }
-
-        menu.Items.Add(Submenu("Contorno del texto", "Sin contorno", Pages.SetTextOutline, colors));
-        menu.Items.Add(Submenu("Degradado", "Sin degradado", Pages.SetTextGradient, [("Hacia celeste", "9DC3E6"), ("Hacia amarillo", "FFD966"), ("Hacia blanco", "FFFFFF"), ("Hacia gris", "A5A5A5")]));
-        menu.Items.Add(Submenu("Iluminado", "Sin iluminado", Pages.SetTextGlow, [("Dorado", "FFC000"), ("Azul", "5B9BD5"), ("Verde", "70AD47"), ("Naranja", "ED7D31"), ("Gris", "A5A5A5")]));
-        var effects = new MenuItem { Header = "Efectos" };
-        foreach (var (name, effect) in new (string, TextEffects)[] { ("Sombra", TextEffects.Shadow), ("Reflejo", TextEffects.Reflection), ("Bisel", TextEffects.Bevel) })
-        {
-            var on = new MenuItem { Header = name };
-            on.Click += (_, _) => Act(() => Pages.SetTextEffect(effect, true));
-            var off = new MenuItem { Header = "Sin " + name.ToLowerInvariant() };
-            off.Click += (_, _) => Act(() => Pages.SetTextEffect(effect, false));
-            effects.Items.Add(on);
-            effects.Items.Add(off);
-        }
-
-        menu.Items.Add(effects);
-        var warps = new MenuItem { Header = "Transformar" };
-        foreach (var (name, warp) in new (string, TextWarp)[]
-        {
-            ("Sin transformación", TextWarp.None), ("Arco hacia arriba", TextWarp.ArchUp), ("Arco hacia abajo", TextWarp.ArchDown),
-            ("Onda", TextWarp.Wave), ("Inclinación hacia arriba", TextWarp.SlantUp), ("Inclinación hacia abajo", TextWarp.SlantDown),
+            ("Contorno", [("Sin contorno", plain, () => Pages.SetTextOutline(null)), .. new[] { ("Azul", Editing.ShapeLine), ("Negro", "000000"), ("Gris", "A5A5A5"), ("Rojo", "C00000"), ("Naranja", "ED7D31"), ("Verde", "70AD47") }.Select(c => ("Contorno " + c.Item1.ToLowerInvariant(), plain with { Color = "FFFFFF", Outline = c.Item2 }, (Action)(() => Pages.SetTextOutline(c.Item2))))]),
+            ("Degradado", [("Sin degradado", plain, () => Pages.SetTextGradient(null)), .. new[] { ("celeste", "9DC3E6"), ("amarillo", "FFD966"), ("blanco", "FFFFFF"), ("gris", "A5A5A5") }.Select(c => ("Degradado hacia " + c.Item1, plain with { Gradient = c.Item2 }, (Action)(() => Pages.SetTextGradient(c.Item2))))]),
+            ("Iluminado", [("Sin iluminado", plain, () => Pages.SetTextGlow(null)), .. new[] { ("dorado", "FFC000"), ("azul", "5B9BD5"), ("verde", "70AD47"), ("naranja", "ED7D31"), ("gris", "A5A5A5") }.Select(c => ("Iluminado " + c.Item1, plain with { Glow = c.Item2 }, (Action)(() => Pages.SetTextGlow(c.Item2))))]),
         })
         {
-            var item = new MenuItem { Header = name };
-            item.Click += (_, _) => Act(() => Pages.SetTextWarp(warp));
-            warps.Items.Add(item);
+            menu.Add(new TextBlock { Classes = { "detail" }, Text = name, FontSize = 12, Margin = new Avalonia.Thickness(7, 3, 0, 0) });
+            menu.Tiles(7, choices.Select(c => new Choice(c.Name, Letters(c.Format, small: true), c.Choose)), named: false);
         }
 
-        menu.Items.Add(warps);
-        return menu;
+        menu.Add(new TextBlock { Classes = { "detail" }, Text = "Efectos", FontSize = 12, Margin = new Avalonia.Thickness(7, 3, 0, 0) });
+        foreach (var on in new[] { true, false })
+        {
+            menu.Tiles(3, new (string Name, TextEffects Effect)[] { ("sombra", TextEffects.Shadow), ("reflejo", TextEffects.Reflection), ("bisel", TextEffects.Bevel) }
+                .Select(e => new Choice((on ? "Poner " : "Quitar ") + e.Name, Letters(plain with { Effects = on ? e.Effect : default }), () => Pages.SetTextEffect(e.Effect, on))));
+        }
     }
+
+    /// <summary>Unas letras con este aspecto, dibujadas como en la página.</summary>
+    private static Control Letters(RunFormat format, TextWarp warp = TextWarp.None, bool small = false) =>
+        Sketches.Real(Editing.NewWordArt(small ? "Aa" : "TeXSync", format with { Size = small ? 40 : 30 }) with { Warp = warp, Width = Length.FromInches(small ? 0.95 : 2), Height = Length.FromInches(small || warp == TextWarp.None ? 0.75 : 1.1) }, small ? 50 : 124, small || warp == TextWarp.None ? 0.05 : 0.2);
 
     private void DrawShape(Shape shape, string name)
     {

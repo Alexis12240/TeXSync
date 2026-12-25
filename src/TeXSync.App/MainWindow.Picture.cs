@@ -12,78 +12,63 @@ namespace TeXSync.App;
 public sealed partial class MainWindow
 {
     /// <summary>Opciones de Ajustar texto, en el orden de Word; <c>null</c> = en línea con el texto.</summary>
-    private static readonly (string Title, TextWrap? Wrap)[] WrapOptions =
+    private static readonly (string Title, string Use, TextWrap? Wrap)[] WrapOptions =
     [
-        ("En línea con el texto", null),
-        ("Cuadrado", TextWrap.Square),
-        ("Estrecho", TextWrap.Tight),
-        ("Transparente", TextWrap.Through),
-        ("Arriba y abajo", TextWrap.TopAndBottom),
-        ("Detrás del texto", TextWrap.BehindText),
-        ("Delante del texto", TextWrap.InFrontOfText),
+        ("En línea con el texto", "Se mueve con el texto, como una letra más", null),
+        ("Cuadrado", "El texto la rodea en un recuadro", TextWrap.Square),
+        ("Estrecho", "El texto sigue su contorno", TextWrap.Tight),
+        ("Transparente", "El texto entra también en sus huecos", TextWrap.Through),
+        ("Arriba y abajo", "Sin texto a los lados", TextWrap.TopAndBottom),
+        ("Detrás del texto", "Como una marca de agua", TextWrap.BehindText),
+        ("Delante del texto", "Tapa lo que haya debajo", TextWrap.InFrontOfText),
     ];
 
     private void BuildPictureControls()
     {
-        var wrap = new LiveMenu
+        WrapTextButton.Flyout = Gallery(menu => menu.Rows(WrapOptions.Select(o => new Choice(o.Title, Sketches.Wrap(o.Wrap), () => Pages.WrapDrawing(o.Wrap))
         {
-            Placement = PlacementMode.BottomEdgeAlignedLeft,
-            Fill = items =>
-            {
-                var current = Pages.CurrentPlacement?.Wrap;
-                foreach (var (title, mode) in WrapOptions)
-                {
-                    var item = new MenuItem { Header = title, ToggleType = MenuItemToggleType.Radio, IsChecked = Pages.CurrentDrawing is not null && current == mode };
-                    item.Click += (_, _) => Act(() => Pages.WrapDrawing(mode));
-                    items.Add(item);
-                }
-            },
-        };
-        WrapTextButton.Flyout = wrap;
+            Detail = o.Use,
+            Chosen = Pages.CurrentDrawing is not null && Pages.CurrentPlacement?.Wrap == o.Wrap,
+        })));
         EditChartButton.Click += (_, _) => Act(() => _ = Pages.EditChartAsync());
         EditDiagramButton.Click += (_, _) => Act(() => _ = Pages.EditDiagramTextAsync());
-        var charts = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        foreach (var (name, kind) in ChartDialog.Kinds)
+        ChartButton.Flyout = Gallery(menu =>
         {
-            var item = new MenuItem { Header = name };
-            item.Click += (_, _) => Act(() => _ = Pages.InsertChartAsync(kind));
-            charts.Items.Add(item);
-        }
-
-        ChartButton.Flyout = charts;
-        var smartArts = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        foreach (var (name, kind) in DocxFile.SmartArtKinds)
-        {
-            var item = new MenuItem { Header = name };
-            item.Click += (_, _) => Act(() => _ = Pages.InsertSmartArtAsync(DocxFile.NewSmartArt(kind)));
-            smartArts.Items.Add(item);
-        }
-
-        SmartArtButton.Flyout = smartArts;
-
-        BringForwardButton.Flyout = Menu(
-            Item(null, "Traer adelante", null, () => Pages.Arrange(Arrangement.BringForward)),
-            Item(null, "Traer al frente", null, () => Pages.Arrange(Arrangement.BringToFront)),
-            Item(null, "Traer delante del texto", null, () => Pages.WrapDrawing(TextWrap.InFrontOfText)));
-        var group = new LiveMenu
-        {
-            Placement = PlacementMode.BottomEdgeAlignedLeft,
-            Fill = items =>
+            foreach (var group in ChartDialog.AllTypes.GroupBy(t => t.Group))
             {
-                var join = new MenuItem { Header = "Agrupar", IsEnabled = Pages.CanGroup };
-                join.Click += (_, _) => Act(Pages.Group);
-                var split = new MenuItem { Header = "Desagrupar", IsEnabled = Pages.CanUngroup };
-                split.Click += (_, _) => Act(Pages.Ungroup);
-                items.Add(join);
-                items.Add(split);
+                menu.Title(group.Key);
+                menu.Tiles(3, group.Select(t => new Choice(t.Name, Sketches.Chart(t.Kind, t.Stacked, t.Percent, 1.2), () => _ = Pages.InsertChartAsync(t.Apply(Chart.Sample(t.Kind))))));
+            }
+        });
+        SmartArtButton.Flyout = Gallery(menu => menu.Tiles(3, DocxFile.SmartArtKinds.Select(k => new Choice(k.Name, Sketches.SmartArt(k.Kind), () => _ = Pages.InsertSmartArtAsync(DocxFile.NewSmartArt(k.Kind)))
+        {
+            Detail = k.Kind switch
+            {
+                SmartArtKind.Process => "Pasos que van uno detrás de otro",
+                SmartArtKind.Cycle => "Etapas que se repiten",
+                SmartArtKind.Hierarchy => "Algo que se divide en partes",
+                SmartArtKind.OrganizationChart => "Quién depende de quién",
+                _ => "Ideas sueltas, sin un orden",
             },
-        };
-        GroupButton.Flyout = group;
+        })));
 
-        SendBackwardButton.Flyout = Menu(
-            Item(null, "Enviar atrás", null, () => Pages.Arrange(Arrangement.SendBackward)),
-            Item(null, "Enviar al fondo", null, () => Pages.Arrange(Arrangement.SendToBack)),
-            Item(null, "Enviar detrás del texto", null, () => Pages.WrapDrawing(TextWrap.BehindText)));
+        BringForwardButton.Flyout = Gallery(menu => menu.Tiles(3,
+        [
+            new("Un puesto", Sketches.Order(1), () => Pages.Arrange(Arrangement.BringForward)),
+            new("Al frente", Sketches.Order(2), () => Pages.Arrange(Arrangement.BringToFront)),
+            new("Sobre el texto", Sketches.Wrap(TextWrap.InFrontOfText), () => Pages.WrapDrawing(TextWrap.InFrontOfText)),
+        ]));
+        SendBackwardButton.Flyout = Gallery(menu => menu.Tiles(3,
+        [
+            new("Un puesto", Sketches.Order(1), () => Pages.Arrange(Arrangement.SendBackward)),
+            new("Al fondo", Sketches.Order(0), () => Pages.Arrange(Arrangement.SendToBack)),
+            new("Tras el texto", Sketches.Wrap(TextWrap.BehindText), () => Pages.WrapDrawing(TextWrap.BehindText)),
+        ]));
+        GroupButton.Flyout = Gallery(menu => menu.Tiles(2,
+        [
+            new("Agrupar", Sketches.Group(true), Pages.Group) { Enabled = Pages.CanGroup },
+            new("Desagrupar", Sketches.Group(false), Pages.Ungroup) { Enabled = Pages.CanUngroup },
+        ]));
     }
 
     /// <summary>

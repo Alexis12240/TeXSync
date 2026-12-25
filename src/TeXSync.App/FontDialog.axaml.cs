@@ -1,4 +1,7 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
+using Avalonia.Layout;
 using Avalonia.Media;
 using TeXSync.Model;
 using TeXSync.Rendering;
@@ -52,6 +55,31 @@ public sealed partial class FontDialog : Window
             colors.Add("#" + color);
         }
 
+        // Cada opción se enseña como queda; los nombres siguen siendo lo que se elige.
+        StyleBox.ItemTemplate = new FuncDataTemplate<string>((name, _) => new TextBlock
+        {
+            Text = name,
+            FontWeight = Array.IndexOf(StyleNames, name) >= 2 ? FontWeight.Bold : FontWeight.Normal,
+            FontStyle = Array.IndexOf(StyleNames, name) % 2 == 1 ? Avalonia.Media.FontStyle.Italic : Avalonia.Media.FontStyle.Normal,
+        });
+        FontColor.ItemTemplate = new FuncDataTemplate<string>((name, _) => new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            Children = { Sketches.Swatch(name is null || name.StartsWith('#') ? color : Array.Find(_colors, c => c.Name == name).Rgb), new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center } },
+        });
+        Underline.ItemTemplate = new FuncDataTemplate<string>((name, _) => Array.Find(Underlines, u => u.Name == name).Kind is not { } kind ? new TextBlock { Text = "Sin subrayado" }
+            : new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { Sketches.Underline(kind), new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center } } });
+        foreach (var (box, name, sample) in new (Avalonia.Controls.Primitives.ToggleButton, string, RunFormat)[]
+        {
+            (Strike, "Tachado", new(Strike: true)), (DoubleStrike, "Doble tachado", new(DoubleStrike: true)), (Superscript, "Superíndice", new(Script: ScriptPosition.Superscript)),
+            (Subscript, "Subíndice", new(Script: ScriptPosition.Subscript)), (SmallCaps, "Versalitas", new(SmallCaps: true)), (AllCaps, "Mayúsculas", new(AllCaps: true)),
+        })
+        {
+            box.Content = new StackPanel { Spacing = 5, Children = { Sketches.Letters([new TextRun("Ab", sample.Script == ScriptPosition.Normal ? sample : default), .. sample.Script == ScriptPosition.Normal ? Array.Empty<TextRun>() : [new TextRun("2", sample)]], 76, 40, 20), new TextBlock { Classes = { "tileName" }, Text = name } } };
+            AutomationProperties.SetName(box, name);
+        }
+
         FontColor.ItemsSource = colors;
         FontColor.SelectedIndex = color is null ? 0 : Array.FindIndex(_colors, c => c.Rgb == color) is >= 0 and var known ? known : colors.Count - 1;
         Underline.ItemsSource = Underlines.Select(u => u.Name).ToList();
@@ -73,17 +101,17 @@ public sealed partial class FontDialog : Window
 
         foreach (var box in new[] { Strike, DoubleStrike, Superscript, Subscript, SmallCaps, AllCaps })
         {
-            box.IsCheckedChanged += (_, _) => Show();
+            box.IsCheckedChanged += (_, _) => Redraw();
         }
 
-        FontName.TextChanged += (_, _) => Show();
-        StyleBox.SelectionChanged += (_, _) => Show();
-        SizeBox.ValueChanged += (_, _) => Show();
-        FontColor.SelectionChanged += (_, _) => Show();
-        Underline.SelectionChanged += (_, _) => Show();
+        FontName.TextChanged += (_, _) => Redraw();
+        StyleBox.SelectionChanged += (_, _) => Redraw();
+        SizeBox.ValueChanged += (_, _) => Redraw();
+        FontColor.SelectionChanged += (_, _) => Redraw();
+        Underline.SelectionChanged += (_, _) => Redraw();
         OkButton.Click += (_, _) => Close(Result());
         CancelButton.Click += (_, _) => Close(null);
-        Show();
+        Redraw();
 
         // Solo lo que cambió respecto a lo que se mostraba al abrir.
         Func<RunFormat, RunFormat> Result()
@@ -137,30 +165,26 @@ public sealed partial class FontDialog : Window
             };
         }
 
-        void Show()
+        void Redraw()
         {
             var (strike, doubleStrike, script, smallCaps, allCaps) = Effects();
             var kind = Underlines[Math.Max(Underline.SelectedIndex, 0)].Kind;
             var sample = Chosen(FontName.Text) ?? font;
-            var preview = sample.Length > 24 ? sample[..24] : sample;
-            Preview.Text = allCaps || smallCaps ? preview.ToUpperInvariant() : preview;
-            Preview.FontFamily = OfficeFonts.Family(sample);
-            Preview.FontWeight = StyleBox.SelectedIndex >= 2 ? FontWeight.Bold : FontWeight.Normal;
-            Preview.FontStyle = StyleBox.SelectedIndex % 2 == 1 ? Avalonia.Media.FontStyle.Italic : Avalonia.Media.FontStyle.Normal;
-            Preview.FontSize = Math.Clamp((double)(SizeBox.Value ?? 11), 6, 36) * (script == ScriptPosition.Normal ? 1 : 0.66) * 96 / 72;
-            Preview.Foreground = ChosenColor() is { } rgb ? new SolidColorBrush(Color.Parse("#" + rgb)) : Brushes.Black;
-            var decorations = new TextDecorationCollection();
-            if (kind is not null)
+            Preview.Content = Sketches.Letters([new TextRun(sample, new RunFormat
             {
-                decorations.AddRange(TextDecorations.Underline);
-            }
-
-            if (strike || doubleStrike)
-            {
-                decorations.AddRange(TextDecorations.Strikethrough);
-            }
-
-            Preview.TextDecorations = decorations;
+                Font = sample,
+                Bold = StyleBox.SelectedIndex >= 2,
+                Italic = StyleBox.SelectedIndex % 2 == 1,
+                Size = Math.Clamp((double)(SizeBox.Value ?? 11), 1, 44),
+                Color = ChosenColor(),
+                Underline = kind is not null,
+                UnderlineKind = kind ?? UnderlineKind.Line,
+                Strike = strike,
+                DoubleStrike = doubleStrike,
+                Script = script,
+                SmallCaps = smallCaps,
+                AllCaps = allCaps,
+            })], 568, 84, null);
         }
 
         (bool Strike, bool DoubleStrike, ScriptPosition Script, bool SmallCaps, bool AllCaps) Effects() =>

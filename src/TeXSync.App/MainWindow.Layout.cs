@@ -1,4 +1,5 @@
 using System.Globalization;
+using Avalonia.Input;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -32,59 +33,73 @@ public sealed partial class MainWindow
             Pages.PageBreak();
         });
 
-        MarginsButton.Flyout = Live(MarginItems);
-
-        OrientationButton.Flyout = Menu(
-            Item("", "Vertical", null, () => Pages.SetPage(p => p.WithOrientation(PageOrientation.Portrait))),
-            Item("", "Horizontal", null, () => Pages.SetPage(p => p.WithOrientation(PageOrientation.Landscape))));
-
-        PaperButton.Flyout = Live(PaperItems);
-
-        BreaksButton.Flyout = Menu(
-            Heading("Saltos de página"),
-            Item("", "Página", "Marca el punto en el que termina una página\ny comienza la siguiente.", Pages.PageBreak),
-            Item("", "Columna", "Indica que el texto que sigue al salto de\ncolumna empezará en la columna siguiente.", ColumnBreak),
-            Item("", "Ajuste del texto", "Separa el texto alrededor de los objetos\nen las páginas web.", null),
-            Heading("Saltos de sección"),
-            Item("", "Página siguiente", "Inserta un salto de sección y empieza la\nnueva sección en la página siguiente.", () => Pages.SectionBreak(SectionStart.NextPage)),
-            Item("", "Continua", "Inserta un salto de sección y empieza la\nnueva sección en la misma página.", () => Pages.SectionBreak(SectionStart.Continuous)),
-            Item("", "Página par", "Inserta un salto de sección y empieza la\nnueva sección en la siguiente página par.", () => Pages.SectionBreak(SectionStart.EvenPage)),
-            Item("", "Página impar", "Inserta un salto de sección y empieza la\nnueva sección en la siguiente página impar.", () => Pages.SectionBreak(SectionStart.OddPage)));
-
-        var hyphenation = new LiveMenu
+        MarginsButton.Flyout = Gallery(FillMargins);
+        OrientationButton.Flyout = Gallery(menu =>
         {
-            Placement = PlacementMode.BottomEdgeAlignedLeft,
-            Fill = items =>
-            {
-                var current = Pages.Hyphenation ?? Hyphenation.Off;
-                foreach (var (title, automatic) in new[] { ("Ninguno", false), ("Automático", true) })
-                {
-                    var item = new MenuItem { Header = title, ToggleType = MenuItemToggleType.Radio, IsChecked = current.Automatic == automatic };
-                    item.Click += (_, _) => Act(() => Pages.SetHyphenation(current with { Automatic = automatic }));
-                    items.Add(item);
-                }
-            },
-        };
-        HyphenationButton.Flyout = hyphenation;
-
-        ColumnsButton.Flyout = Menu(
-            Item("", "Una", null, () => Pages.SetPage(p => p with { Columns = null })),
-            Item("", "Dos", null, () => Pages.SetPage(p => p with { Columns = new TextColumns(2, TextColumns.DefaultSpacing) })),
-            Item("", "Tres", null, () => Pages.SetPage(p => p with { Columns = new TextColumns(3, TextColumns.DefaultSpacing) })),
-            Item("", "Izquierda", "Dos columnas, la de la izquierda más estrecha.", () => Pages.SetPage(p => p with { Columns = Uneven(p, narrowFirst: true) })),
-            Item("", "Derecha", "Dos columnas, la de la derecha más estrecha.", () => Pages.SetPage(p => p with { Columns = Uneven(p, narrowFirst: false) })),
-            Item(null, "Línea entre columnas", "Una línea vertical entre las columnas de la sección.", () => Pages.SetPage(p => p with { Columns = p.Columns is { } c ? c with { Separator = !c.Separator } : null })));
-
-        LineNumbersButton.Flyout = Menu(
-            Item(null, "Ninguno", null, () => Pages.SetPage(p => p with { LineNumbers = null })),
-            Item(null, "Continuo", null, () => NumberLines(LineNumberRestart.Continuous)),
-            Item(null, "Reiniciar cada página", null, () => NumberLines(LineNumberRestart.NewPage)),
-            Item(null, "Reiniciar cada sección", null, () => NumberLines(LineNumberRestart.NewSection)),
-            Item(null, "Suprimir para el párrafo actual", null, () =>
-            {
-                var suppressed = Pages.CurrentParagraphStyle?.SuppressLineNumbers == true;
-                Pages.FormatParagraphs((_, format) => format with { SuppressLineNumbers = !suppressed });
-            }));
+            var portrait = Pages.CurrentPage?.Orientation != PageOrientation.Landscape;
+            menu.Tiles(2,
+            [
+                new("Vertical", Sketches.Orientation(portrait: true), () => Pages.SetPage(p => p.WithOrientation(PageOrientation.Portrait))) { Chosen = portrait },
+                new("Horizontal", Sketches.Orientation(portrait: false), () => Pages.SetPage(p => p.WithOrientation(PageOrientation.Landscape))) { Chosen = !portrait },
+            ]);
+        });
+        PaperButton.Flyout = Gallery(FillPaper);
+        BreaksButton.Flyout = Gallery(menu =>
+        {
+            menu.Title("Seguir en otro sitio");
+            menu.Rows(
+            [
+                new("Otra página", Sketches.Break(), Pages.PageBreak) { Detail = "Lo que sigue empieza en una página nueva", Keys = new KeyGesture(Key.Enter, KeyModifiers.Control) },
+                new("Otra columna", Sketches.Break(column: true), ColumnBreak) { Detail = "Lo que sigue empieza arriba de la columna siguiente" },
+            ]);
+            menu.Title("Empezar una sección, con sus propios márgenes y encabezados");
+            menu.Rows(
+            [
+                new("En la página siguiente", Sketches.Break(number: "§"), () => Pages.SectionBreak(SectionStart.NextPage)),
+                new("Aquí mismo", Sketches.Break(samePage: true), () => Pages.SectionBreak(SectionStart.Continuous)) { Detail = "Por ejemplo, para pasar a dos columnas" },
+                new("En la siguiente página par", Sketches.Break(number: "2"), () => Pages.SectionBreak(SectionStart.EvenPage)),
+                new("En la siguiente página impar", Sketches.Break(number: "3"), () => Pages.SectionBreak(SectionStart.OddPage)) { Detail = "Como los capítulos de un libro" },
+            ]);
+        });
+        HyphenationButton.Flyout = Gallery(menu =>
+        {
+            var current = Pages.Hyphenation ?? Hyphenation.Off;
+            menu.Rows(
+            [
+                new("Sin guiones", Sketches.Hyphenation(on: false), () => Pages.SetHyphenation(current with { Automatic = false })) { Detail = "Las palabras no se parten", Chosen = !current.Automatic },
+                new("Automáticos", Sketches.Hyphenation(on: true), () => Pages.SetHyphenation(current with { Automatic = true })) { Detail = "Se parten al final de la línea, por sus sílabas", Chosen = current.Automatic },
+            ]);
+        });
+        ColumnsButton.Flyout = Gallery(menu =>
+        {
+            var now = Pages.CurrentPage?.Columns;
+            var narrow = now is { Widths: [var first, var second, ..] } && first.Width != second.Width ? first.Width < second.Width : (bool?)null;
+            var count = now?.Count ?? 1;
+            menu.Tiles(5,
+            [
+                new("Una", Sketches.Columns([1]), () => Pages.SetPage(p => p with { Columns = null })) { Chosen = count == 1 },
+                new("Dos", Sketches.Columns([1, 1]), () => Pages.SetPage(p => p with { Columns = new TextColumns(2, TextColumns.DefaultSpacing) })) { Chosen = count == 2 && narrow is null },
+                new("Tres", Sketches.Columns([1, 1, 1]), () => Pages.SetPage(p => p with { Columns = new TextColumns(3, TextColumns.DefaultSpacing) })) { Chosen = count == 3 },
+                new("Izquierda", Sketches.Columns([1, 2]), () => Pages.SetPage(p => p with { Columns = Uneven(p, narrowFirst: true) })) { Detail = "La estrecha, a la izquierda", Chosen = narrow == true },
+                new("Derecha", Sketches.Columns([2, 1]), () => Pages.SetPage(p => p with { Columns = Uneven(p, narrowFirst: false) })) { Detail = "La estrecha, a la derecha", Chosen = narrow == false },
+            ]);
+            menu.Rule();
+            menu.Rows([new("Línea entre columnas", Sketches.Columns([1, 1], separator: true), () => Pages.SetPage(p => p with { Columns = p.Columns is { } c ? c with { Separator = !c.Separator } : null })) { Enabled = count > 1, Chosen = now?.Separator == true }]);
+        });
+        LineNumbersButton.Flyout = Gallery(menu =>
+        {
+            var now = Pages.CurrentPage?.LineNumbers;
+            var suppressed = Pages.CurrentParagraphStyle?.SuppressLineNumbers == true;
+            menu.Tiles(4,
+            [
+                new("Ninguno", Sketches.LineNumbers(), () => Pages.SetPage(p => p with { LineNumbers = null })) { Chosen = now is null },
+                new("Seguidos", Sketches.LineNumbers("41", "42", "43", "44"), () => NumberLines(LineNumberRestart.Continuous)) { Chosen = now?.Restart == LineNumberRestart.Continuous },
+                new("Por página", Sketches.LineNumbers("1", "2", "3", "4"), () => NumberLines(LineNumberRestart.NewPage)) { Detail = "Vuelven a 1 en cada página", Chosen = now?.Restart == LineNumberRestart.NewPage },
+                new("Por sección", Sketches.LineNumbers("8", "9", "1", "2"), () => NumberLines(LineNumberRestart.NewSection)) { Detail = "Vuelven a 1 en cada sección", Chosen = now?.Restart == LineNumberRestart.NewSection },
+            ]);
+            menu.Rule();
+            menu.Command("\ue9ef", "No numerar este párrafo", () => Pages.FormatParagraphs((_, format) => format with { SuppressLineNumbers = !suppressed }), chosen: suppressed);
+        });
     }
 
     /// <summary>Abre el cuadro Configurar página y aplica lo que se cambió en él.</summary>
@@ -107,7 +122,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Los márgenes predefinidos, con los de la sección marcados, y los últimos que se pusieron a mano.</summary>
-    private IEnumerable<MenuItem> MarginItems()
+    private void FillMargins(Gallery menu)
     {
         var presets = MarginPresets.AsEnumerable();
         if (Settings.LastMargins.Split(' ').Select(v => double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var inches) ? inches : double.NaN).ToArray() is [var top, var bottom, var left, var right, var mirrored]
@@ -121,39 +136,41 @@ public sealed partial class MainWindow
         {
             var (inner, outer) = p.Mirrored ? ("Interior", "Exterior") : ("Izquierda", "Derecha");
             var current = binding.Mirrored == p.Mirrored && Near(now.Top, p.Top) && Near(now.Bottom, p.Bottom) && Near(now.Left, p.Left) && Near(now.Right, p.Right);
-            yield return Item("\ue9c8", p.Name, $"Superior: {Cm(p.Top)}   Inferior: {Cm(p.Bottom)}\n{inner}: {Cm(p.Left)}   {outer}: {Cm(p.Right)}",
-                () => SetMargins(p.Top, p.Bottom, p.Left, p.Right, p.Mirrored), current);
+            menu.Rows([new Choice(p.Name, Sketches.Margins(p.Top, p.Bottom, p.Left, p.Right, p.Mirrored), () => SetMargins(p.Top, p.Bottom, p.Left, p.Right, p.Mirrored))
+            {
+                Detail = Near(Length.FromInches(p.Top), p.Bottom) && Near(Length.FromInches(p.Left), p.Right) && Near(Length.FromInches(p.Top), p.Left)
+                    ? $"{Cm(p.Top)} por los cuatro lados"
+                    : $"Arriba y abajo {Cm(p.Top)}{(p.Top == p.Bottom ? string.Empty : $" y {Cm(p.Bottom)}")}\n{inner} {Cm(p.Left)}, {outer.ToLowerInvariant()} {Cm(p.Right)}",
+                Chosen = current,
+            }]);
         }
 
-        yield return Item(null, "Márgenes personalizados...", null, () => OpenPageSetup(0));
+        menu.Rule();
+        menu.Command("\ue429", "Márgenes personalizados...", () => OpenPageSetup(0));
     }
 
     private static bool Near(Length length, double inches) => Math.Abs(length.Inches - inches) < 0.01;
 
     /// <summary>Los tamaños de papel más usados y los demás en submenús, con el de la sección marcado.</summary>
-    private IEnumerable<MenuItem> PaperItems()
+    private void FillPaper(Gallery menu)
     {
         var current = Pages.CurrentPage is { } page ? PaperSize.Of(page) : null;
-        MenuItem Of(PaperSize paper, bool large) => Item(large ? "\ue873" : null, paper.Name, $"{Cm(paper.Width / 25.4)} x {Cm(paper.Height / 25.4)}",
-            () => Pages.SetPage(p => p.WithPaper(Length.FromMillimeters(paper.Width), Length.FromMillimeters(paper.Height))), paper == current);
-        foreach (var paper in PaperSize.Offered.Where(p => p.Group == PaperGroup.Common || (p == current && Pages.CurrentPage is not null)))
+        const double scale = 0.17; // Lo más alto que se enseña es una hoja de 30 cm.
+        Choice Of(PaperSize paper) => new(paper.Name, Sketches.Paper(paper.Width, paper.Height, scale), () => Pages.SetPage(p => p.WithPaper(Length.FromMillimeters(paper.Width), Length.FromMillimeters(paper.Height))))
         {
-            yield return Of(paper, large: true);
-        }
-
+            Detail = $"{Cm(paper.Width / 25.4)} × {Cm(paper.Height / 25.4)}",
+            Chosen = paper == current,
+        };
+        menu.Title("Los más usados");
+        menu.Tiles(5, PaperSize.Offered.Where(p => p.Group == PaperGroup.Common || (p == current && Pages.CurrentPage is not null)).Select(Of));
         foreach (var (group, title) in new[] { (PaperGroup.SeriesA, "Serie A"), (PaperGroup.SeriesB, "Serie B"), (PaperGroup.Envelope, "Sobres"), (PaperGroup.Other, "Otros tamaños") })
         {
-            var more = Item(null, title, null, null);
-            more.IsEnabled = true;
-            foreach (var paper in PaperSize.Offered.Where(p => p.Group == group))
-            {
-                more.Items.Add(Wire(Of(paper, large: false)));
-            }
-
-            yield return more;
+            menu.Title(title);
+            menu.Tiles(5, PaperSize.Offered.Where(p => p.Group == group).Select(Of));
         }
 
-        yield return Item(null, "Más tamaños de papel...", null, () => OpenPageSetup(1));
+        menu.Rule();
+        menu.Command("\ue429", "Otro tamaño...", () => OpenPageSetup(1));
     }
 
     private void SetMargins(double top, double bottom, double left, double right, bool mirrored) => Pages.SetPage(page => page with
@@ -205,12 +222,13 @@ public sealed partial class MainWindow
         return menu;
     }
 
-    /// <summary>Lo mismo, con las opciones que tocan cada vez que se abre.</summary>
-    private LiveMenu Live(Func<IEnumerable<MenuItem>> items) => new()
+    /// <summary>Menú con miniaturas de la cinta; cada orden devuelve el foco al documento.</summary>
+    private GalleryFlyout Gallery(Action<Gallery> fill) => new(Act, menu =>
     {
-        Placement = PlacementMode.BottomEdgeAlignedLeft,
-        Fill = list => list.AddRange(items().Select(Wire)),
-    };
+        // Cada formato tiene su color, y sobre la hoja blanca de las miniaturas va siempre el de los temas claros.
+        Sketches.Follow(_pdf is not null ? "#B3261E" : IsLatex ? "#0F766E" : Pages.HasSlides ? "#B8420E" : "#1E40AF");
+        fill(menu);
+    });
 
     /// <summary>Opción de menú con icono grande, nombre en negrita y descripción, como en Word.</summary>
     /// <param name="action"><c>null</c> si TeXSync aún no lo admite: se muestra desactivada.</param>

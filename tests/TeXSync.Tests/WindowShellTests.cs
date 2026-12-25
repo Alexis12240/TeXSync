@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TeXSync.App;
@@ -153,9 +154,9 @@ public sealed class WindowShellTests
         window.Close();
     });
 
-    /// <summary>Configuración, Interlineado y el menú contextual se llenan al abrirse: sus opciones deben tener sitio en pantalla.</summary>
+    /// <summary>El modo de la cinta y el menú contextual se llenan al abrirse: sus opciones deben tener sitio en pantalla.</summary>
     [Theory]
-    [InlineData("LineSpacingButton")]
+    [InlineData("RibbonModeButton")]
     [InlineData("Pages")]
     public void A_menu_filled_when_it_opens_shows_its_options(string name) => Headless.Run(() =>
     {
@@ -171,6 +172,28 @@ public sealed class WindowShellTests
             Assert.All(options, o => Assert.True(o.Bounds is { Width: > 40, Height: > 15 }, $"{o.Header}: {o.Bounds}"));
             menu.Hide();
             Dispatcher.UIThread.RunJobs();
+        }
+
+        window.Close();
+    });
+
+    /// <summary>Las galerías de la cinta se dibujan al abrirse, también la segunda vez, y cada opción dice su nombre.</summary>
+    [Fact]
+    public void Every_ribbon_gallery_opens_with_named_options() => Headless.Run(() =>
+    {
+        var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Informe.docx");
+        var galleries = window.GetLogicalDescendants().OfType<Button>().Where(b => b.Flyout is GalleryFlyout).ToList();
+        Assert.NotEmpty(galleries);
+        foreach (var owner in galleries)
+        {
+            for (var time = 0; time < 2; time++)
+            {
+                owner.Flyout!.ShowAt(owner);
+                var options = ((Control)((Flyout)owner.Flyout).Content!).GetLogicalDescendants().OfType<Button>().Where(b => b.Classes.Contains("pick")).ToList();
+                Assert.True(options.Count > 0, owner.Name);
+                Assert.All(options, o => Assert.False(string.IsNullOrEmpty(Avalonia.Automation.AutomationProperties.GetName(o)), owner.Name));
+                owner.Flyout.Hide();
+            }
         }
 
         window.Close();

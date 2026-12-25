@@ -1,5 +1,6 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
 
@@ -45,8 +46,17 @@ internal static class RibbonPieces
         where T : Button
     {
         button.Classes.AddRange(["ribbon", "large"]);
-        button.Content = new StackPanel { Children = { new TextBlock { Classes = { "bigIcon" }, Text = icon }, new TextBlock { Classes = { "label" }, Text = label } } };
+        button.Content = new StackPanel { Children = { new RibbonIcon { Classes = { "bigIcon" }, Text = icon }, new TextBlock { Classes = { "label" }, Text = label } } };
         return Wire(button, label.Replace('\n', ' '), tip, action);
+    }
+
+    /// <summary>Un botón grande con una flecha al lado que abre sus variantes.</summary>
+    public static StackPanel Split(Button button, string tip, FlyoutBase menu)
+    {
+        var more = new Button { Classes = { "ribbon" }, Padding = default, VerticalAlignment = VerticalAlignment.Stretch, Content = new TextBlock { Classes = { "chevron" } }, Flyout = menu };
+        AutomationProperties.SetName(more, tip);
+        ToolTip.SetTip(more, tip);
+        return new StackPanel { Classes = { "split" }, Orientation = Orientation.Horizontal, Children = { button, more } };
     }
 
     public static Button Small(string icon, string label, string tip, Action action)

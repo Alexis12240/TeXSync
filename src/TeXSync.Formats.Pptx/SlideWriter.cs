@@ -706,7 +706,7 @@ internal sealed partial class SlideWriter
     private string NewBody(Shape shape, TextLevel[] levels, string? settings)
     {
         settings ??= string.Create(CultureInfo.InvariantCulture,
-            $"<a:bodyPr wrap=\"{(shape.NoWrap ? "none" : "square")}\" lIns=\"{shape.PaddingLeft.Emu}\" tIns=\"{shape.PaddingTop.Emu}\" rIns=\"{shape.PaddingRight.Emu}\" bIns=\"{shape.PaddingBottom.Emu}\" anchor=\"{DrawingWriter.Anchor(shape.TextAnchor)}\"")
+            $"<a:bodyPr vert=\"{DrawingWriter.Direction(shape)}\" wrap=\"{(shape.NoWrap ? "none" : "square")}\" lIns=\"{shape.PaddingLeft.Emu}\" tIns=\"{shape.PaddingTop.Emu}\" rIns=\"{shape.PaddingRight.Emu}\" bIns=\"{shape.PaddingBottom.Emu}\" anchor=\"{DrawingWriter.Anchor(shape.TextAnchor)}\"")
             + $">{DrawingWriter.Warp(shape)}{Fit(shape)}</a:bodyPr>";
         var blocks = shape.TextColor is { } own ? shape.RestyleText(f => f.Color is null ? f with { Color = own } : f).Blocks : shape.Blocks;
         return $"<p:txBody>{settings}<a:lstStyle/>{string.Concat(Paragraphs(blocks).Select(p => ParagraphXml(p, levels, Fragments.NewScope)))}</p:txBody>";

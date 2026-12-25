@@ -2,9 +2,18 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="using:TeXSync.App"
         x:Class="TeXSync.App.ParagraphDialog"
-        Title="Párrafo" Width="540" SizeToContent="Height" CanResize="False"
+        Title="Párrafo" Width="860" SizeToContent="Height" CanResize="False"
+        Background="{DynamicResource CanvasBrush}"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
   <Window.Styles>
+    <Style Selector="TabItem">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="MinHeight" Value="36" />
+    </Style>
+    <Style Selector="Grid.fields > ComboBox">
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
     <Style Selector="TextBlock.heading">
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Margin" Value="0,10,0,6" />
@@ -15,25 +24,30 @@
     </Style>
     <Style Selector="Grid.fields > NumericUpDown">
       <Setter Property="Width" Value="136" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Margin" Value="0,3,16,3" />
     </Style>
     <Style Selector="Grid.fields > ComboBox">
-      <Setter Property="Width" Value="140" />
+      <Setter Property="Width" Value="190" />
+      <Setter Property="Height" Value="40" />
       <Setter Property="Margin" Value="0,3,16,3" />
     </Style>
   </Window.Styles>
 
   <DockPanel Margin="16">
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
-      <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
-      <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Classes="quiet" Content="Cancelar" IsCancel="True" MinWidth="96" />
+      <Button x:Name="OkButton" Classes="primary" Content="Aceptar" IsDefault="True" MinWidth="96" />
     </StackPanel>
 
     <TabControl Padding="0,4,0,0">
       <TabItem Header="Sangría y espaciado">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
         <StackPanel>
           <TextBlock Classes="heading" Text="General" />
-          <Grid Classes="fields" ColumnDefinitions="Auto,Auto">
+          <Grid Classes="fields" ColumnDefinitions="88,Auto">
             <TextBlock Text="Alineación:" />
             <ComboBox x:Name="AlignmentBox" Grid.Column="1">
               <ComboBoxItem Content="Izquierda" />
@@ -44,7 +58,7 @@
           </Grid>
 
           <TextBlock Classes="heading" Text="Sangría" />
-          <Grid Classes="fields" ColumnDefinitions="Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
+          <Grid Classes="fields" ColumnDefinitions="88,Auto,96,Auto" RowDefinitions="Auto,Auto">
             <TextBlock Text="Izquierda:" />
             <NumericUpDown x:Name="LeftBox" Grid.Column="1" FormatString="0.## cm" Increment="0.1" Minimum="-55.87" Maximum="55.87" />
             <TextBlock Grid.Column="2" Text="Especial:" />
@@ -60,7 +74,7 @@
           </Grid>
 
           <TextBlock Classes="heading" Text="Espaciado" />
-          <Grid Classes="fields" ColumnDefinitions="Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
+          <Grid Classes="fields" ColumnDefinitions="88,Auto,96,Auto" RowDefinitions="Auto,Auto">
             <TextBlock Text="Anterior:" />
             <NumericUpDown x:Name="BeforeBox" Grid.Column="1" FormatString="0.# pto" Increment="6" Minimum="0" Maximum="1584" />
             <TextBlock Grid.Column="2" Text="Interlineado:" />
@@ -79,11 +93,14 @@
           </Grid>
           <CheckBox x:Name="ContextualBox" Content="No agregar espacio entre párrafos del mismo estilo" Margin="0,6,0,0" />
 
-          <TextBlock Classes="heading" Text="Vista previa" />
-          <Border BorderBrush="#A0A0A0" BorderThickness="1" Background="White" Height="150">
-            <app:ParagraphPreview x:Name="Preview" Margin="12,8" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Width="250">
+          <TextBlock Classes="heading" Text="Así queda" />
+          <Border Classes="real" Height="330">
+            <app:ParagraphPreview x:Name="Preview" Margin="20,18" />
           </Border>
         </StackPanel>
+        </Grid>
       </TabItem>
       <TabItem Header="Líneas y saltos de página">
         <StackPanel Spacing="6">

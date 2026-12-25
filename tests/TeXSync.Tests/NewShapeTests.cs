@@ -48,6 +48,23 @@ public sealed class NewShapeTests
     }
 
     [Fact]
+    public void Every_text_box_of_the_gallery_keeps_its_look_in_Word()
+    {
+        var editor = new DocumentEditor(Blank());
+        foreach (var style in Editing.TextBoxStyles)
+        {
+            editor.MoveToDocumentEdge(end: true, extend: false);
+            editor.InsertShape(style.Shape);
+        }
+
+        var package = Save(editor.Whole);
+        Assert.Empty(SchemaErrorList(package));
+        var shapes = Shapes(Load(package));
+        Assert.Equal(Editing.TextBoxStyles.Select(s => (s.Shape.Fill, s.Shape.Line, s.Shape.Geometry, s.Shape.TextAngle)), shapes.Select(s => (s.Fill, s.Line, s.Geometry, s.TextAngle)));
+        Assert.NotNull(shapes[3].Effects?.Shadow);
+    }
+
+    [Fact]
     public void Text_typed_into_a_new_text_box_is_saved()
     {
         var box = Editing.NewTextBox() with { Blocks = [new Paragraph(null, [new TextRun("Nota al margen")])] };

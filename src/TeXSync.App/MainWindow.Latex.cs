@@ -12,9 +12,10 @@ namespace TeXSync.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private static readonly (string Package, string Use)[] CommonPackages =
+    private static readonly (string Package, string Use, string Icon)[] CommonPackages =
     [
-        ("amsmath", "Ecuaciones"), ("graphicx", "Imágenes"), ("booktabs", "Tablas"), ("hyperref", "Vínculos"), ("siunitx", "Unidades"), ("tikz", "Diagramas"), ("float", "Figuras en su sitio"), ("caption", "Leyendas"),
+        ("amsmath", "Ecuaciones", "\ue24a"), ("graphicx", "Imágenes", "\ue3f4"), ("booktabs", "Tablas con líneas de libro", "\uf191"), ("hyperref", "Vínculos", "\ue157"),
+        ("siunitx", "Números con unidades", "\ue41c"), ("tikz", "Diagramas dibujados con código", "\ue97a"), ("float", "Figuras justo donde se ponen", "\uf1cd"), ("caption", "Leyendas de figuras y tablas", "\ue048"),
     ];
 
     private void BuildLatexControls()
@@ -51,6 +52,9 @@ public sealed partial class MainWindow
         Code(TexExponentButton, () => _code.Wrap("^{", "}"));
         Code(TexIntegralButton, () => _code.Wrap("\\int ", string.Empty));
         Code(TexSumButton, () => _code.Wrap("\\sum ", string.Empty));
+        TexFormulasButton.Flyout = Gallery(menu => FormulaSample.Fill(menu,
+            piece => _code.Wrap(piece.Split.Before, piece.Split.After),
+            whole => _code.InsertBlock($"\\begin{{equation}}\n  {whole.Plain}|\n\\end{{equation}}")));
         Code(TexTidyButton, () => _code.Rewrite(Tidy(_code.Text)));
         TexFindButton.Click += (_, _) => OpenSearch(replace: false);
         TexReplaceButton.Click += (_, _) => OpenSearch(replace: true);
@@ -59,21 +63,16 @@ public sealed partial class MainWindow
         Code(ThesisClassButton, () => SetClass("report"));
         Code(BeamerClassButton, () => SetClass("beamer"));
         Code(TwoColumnsButton, ToggleTwoColumns);
-        PackagesButton.Flyout = new LiveMenu
+        PackagesButton.Flyout = Gallery(menu =>
         {
-            Placement = PlacementMode.BottomEdgeAlignedLeft,
-            Fill = items =>
+            menu.Title("Qué necesita el documento");
+            menu.Rows(CommonPackages.Select(p => new Choice(p.Use, new TextBlock { Classes = { "icon" }, Text = p.Icon, FontSize = 24, Width = 30 }, () => AddPackage(p.Package))
             {
-                items.Add(Heading("Paquetes"));
-                foreach (var (package, use) in CommonPackages)
-                {
-                    var used = UsesPackage(package);
-                    var item = new MenuItem { Header = $"{use} ({package})", ToggleType = MenuItemToggleType.CheckBox, IsChecked = used, IsEnabled = !used };
-                    item.Click += (_, _) => AddPackage(package);
-                    items.Add(item);
-                }
-            },
-        };
+                Detail = UsesPackage(p.Package) ? $"{p.Package}, ya está puesto" : p.Package,
+                Chosen = UsesPackage(p.Package),
+                Enabled = !UsesPackage(p.Package),
+            }));
+        });
 
         void Code(Button button, Action action) => button.Click += (_, _) => action();
         void Both(Button button, string before, string after, Action onPages) => button.Click += (_, _) =>

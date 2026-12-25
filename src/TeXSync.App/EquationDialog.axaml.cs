@@ -42,7 +42,9 @@ public sealed partial class EquationDialog : Window
         InitializeComponent();
         foreach (var (name, template, caret) in Templates)
         {
-            var button = new Button { Content = name, Classes = { "structure" } };
+            var button = new Button { Content = Sketches.Formula(template.Contains("{}", StringComparison.Ordinal) || caret == template.Length ? FormulaSample.Sample(template) : template, 54, 40, 15), Classes = { "pick", "structure" } };
+            Avalonia.Automation.AutomationProperties.SetName(button, name);
+            ToolTip.SetTip(button, name);
             button.Click += (_, _) => Insert(template, caret);
             Structures.Children.Add(button);
         }
