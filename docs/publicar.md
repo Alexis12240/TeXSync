@@ -48,6 +48,28 @@ La versión está en `Directory.Build.props`. Con guion (`0.1.0-preliminar.2`) s
 
 Para retirar una versión, se vuelve a subir el archivo anterior del canal. Quien ya la tenga no baja de versión.
 
+## Comparar los dos instaladores
+
+`empaquetar.ps1` compila la app con Native AOT, que solo se puede hacer en Windows y con las herramientas de C++. Los que se hacen en Linux llevan .NET dentro (`-p:PublishAot=false`): son más fáciles de hacer y arrancan más despacio. Para saber qué se gana, en Windows y con el mismo commit que el otro:
+
+1. `git status` sin cambios y `git log -1` en el commit del instalador de Linux.
+2. `pwsh tools/empaquetar.ps1`. Si se queja del enlazador, falta en Visual Studio «Desarrollo para el escritorio con C++». Los avisos `IL2xxx` e `IL3xxx` son errores: algo de la app no existiría al abrirla. No se callan, se arreglan.
+3. Lo que enseña al final es lo que pesa el instalador; lo que ocupa instalado es la carpeta `artifacts/instalador/app`.
+4. `pwsh tools/probar-instalador.ps1` con cada uno, y abrir a mano un Word, un PowerPoint, un PDF y un LaTeX, compilar y exportar: lo que Native AOT rompe solo se ve al usarlo.
+5. Con cada uno instalado, cerrar TeXSync y medir cinco veces lo que tarda en salir la ventana, sin contar la primera:
+
+   ```powershell
+   1..6 | % {
+       $t = [Diagnostics.Stopwatch]::StartNew()
+       $p = Start-Process "$env:LOCALAPPDATA\Programs\TeXSync\TeXSync.exe" -PassThru
+       while (!$p.HasExited -and $p.MainWindowHandle -eq 0) { Start-Sleep -Milliseconds 5; $p.Refresh() }
+       '{0} ms' -f $t.ElapsedMilliseconds
+       $null = $p.CloseMainWindow(); $p.WaitForExit()
+   }
+   ```
+
+6. Publicar uno de los dos, nunca ambos con el mismo número de versión.
+
 ## Si se pierde la clave principal
 
 Solo sirve para quien ya tenga una versión que acepte la de reserva.
