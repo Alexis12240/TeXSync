@@ -32,7 +32,7 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
    | Páginas verticales y apaisadas | Secciones |
    | Fotos y dibujos, también las gráficas con rótulos girados | Figura: el JPEG tal cual o ese trozo de página como PDF, sin perder nitidez |
    | Fórmula en su propio renglón | Ecuación, si se reconocen todas sus letras y rayas; si no, figura |
-   | Texto, raya o logotipo que se repite en el margen a la misma altura, número de página | Encabezado y pie, con el número como campo; no salen en la portada si no los tenía |
+   | Texto, raya o logotipo que se repite en el margen a la misma altura en al menos una cuarta parte de las páginas, número de página | Encabezado y pie, con el número como campo; no salen en la portada si no los tenía |
    | Palabras más corrientes | Idioma del texto (español o inglés), para el corrector |
    | Página escaneada o sin texto legible | Una figura de la página entera |
 
