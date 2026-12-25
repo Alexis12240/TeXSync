@@ -31,6 +31,70 @@ public sealed class TexTests
         Assert.Null(TexPackages.PackageOf(answer, "ray.sty"));
     }
 
+    [Fact]
+    public void The_packages_say_what_they_take_what_needs_them_and_which_ones_LaTeX_cannot_lose()
+    {
+        const string database = """
+            name 00texlive.config
+            category TLCore
+            depend release/2026
+
+            name xetex
+            category TLCore
+            depend lm
+            depend xetex.ARCH
+
+            name xetex.windows
+            category TLCore
+            binfiles arch=windows size=100
+             bin/windows/xetex.exe
+
+            name lm
+            category Package
+            shortdesc Latin modern fonts in outline formats
+            runfiles size=10
+
+            name pgf
+            category Package
+            shortdesc Create PostScript and PDF graphics in TeX
+            runfiles size=5
+
+            name pgfplots
+            category Package
+            depend pgf
+            runfiles size=3
+
+            name dibujos
+            category Package
+            depend pgfplots
+            runfiles size=1
+
+            name scheme-infraonly
+            category Scheme
+            """;
+
+        var packages = TexPackages.Read(database.Split('\n').Select(l => l.TrimEnd('\r')));
+
+        Assert.Equal(["dibujos", "lm", "pgf", "pgfplots", "xetex"], packages.Select(p => p.Name));
+        Assert.Equal(["lm", "xetex"], packages.Where(p => p.IsBase).Select(p => p.Name));
+        Assert.Equal(100 * 4096, packages.Single(p => p.Name == "xetex").Size);
+        Assert.Equal(["dibujos", "pgfplots"], TexPackages.NeededBy(packages, "pgf").Select(p => p.Name));
+        Assert.Empty(TexPackages.NeededBy(packages, "dibujos"));
+        Assert.Equal(["pgf", "pgfplots"], TexPackages.Search(packages, "pgf").Select(p => p.Name));
+        Assert.Equal(["lm"], TexPackages.Search(packages, "latin").Select(p => p.Name));
+    }
+
+    [Fact]
+    public void XeLaTeX_looks_for_fonts_in_the_folders_of_this_computer_and_not_in_those_of_whoever_prepared_it()
+    {
+        const string settings = "<fontconfig>\n<!-- <dir>C:/ejemplo</dir> -->\n\n<dir>C:/Windows/fonts</dir>\n<dir>C:/Users/otro/TinyTeX/opentype</dir>\n\n<match/>\n</fontconfig>\n";
+
+        var ours = TexFonts.WithFolders(settings, ["D:\\Windows\\Fonts", "C:\\Users\\Ana & Luis\\Fonts"]);
+
+        Assert.Equal("<fontconfig>\n<dir>D:/Windows/Fonts</dir>\n<dir>C:/Users/Ana &amp; Luis/Fonts</dir>\n<!-- <dir>C:/ejemplo</dir> -->\n\n\n<match/>\n</fontconfig>\n", ours);
+        Assert.Equal(ours, TexFonts.WithFolders(ours, ["D:\\Windows\\Fonts", "C:\\Users\\Ana & Luis\\Fonts"]));
+    }
+
     [Theory]
     [InlineData("\\documentclass{article}\n% \\usepackage{fontspec}", "pdflatex")]
     [InlineData("\\documentclass{article}\n\\usepackage{amsmath,fontspec}", "xelatex")]
