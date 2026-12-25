@@ -34,6 +34,11 @@ internal static class TableFinder
 
         foreach (var lines in sets)
         {
+            if (Above(lines, words) is { } above)
+            {
+                lines.Insert(0, above);
+            }
+
             for (var i = 0; i + 1 < lines.Count; i++)
             {
                 // Se alarga la tabla mientras lo que hay entre dos rayas siga teniendo columnas.
@@ -66,6 +71,25 @@ internal static class TableFinder
         }
 
         return Apart(found);
+    }
+
+    /// <summary>
+    /// Una lista con una raya debajo de cada fila no la tiene encima de la primera: se la supone. <c>null</c> si las rayas no van todas
+    /// a la misma distancia o lo de encima no cae en las mismas columnas que lo de debajo.
+    /// </summary>
+    private static Rule? Above(List<Rule> lines, IReadOnlyList<Word> words)
+    {
+        var steps = lines.Zip(lines.Skip(1), (a, b) => b.Box.Top - a.Box.Top).Where(s => s > Thin).ToList();
+        if (steps.Count < 2 || steps.Max() - steps.Min() > 2)
+        {
+            return null;
+        }
+
+        var (first, step) = (lines[0], steps.Min());
+        var top = first with { Box = new PdfBox(first.Box.Left, first.Box.Top - step, first.Box.Right, first.Box.Top - step), Color = string.Empty };
+        return PageReader.Rows(Segment(words, top.Box, first.Box)) is [var own] && PageReader.Rows(Segment(words, first.Box, lines[1].Box)) is [var next, ..]
+            && own.Cells() is { Count: > 1 } cells && next.Cells() is var others && others.Count == cells.Count
+            && cells.Zip(others).All(c => Math.Abs(c.First[0].Left - c.Second[0].Left) < 2 || Math.Abs(c.First[^1].Right - c.Second[^1].Right) < 2) ? top : null;
     }
 
     /// <summary>
@@ -184,7 +208,7 @@ internal static class TableFinder
         return read.Count < 2 ? null : new TablePiece([.. edges.Zip(edges.Skip(1))], read)
         {
             Box = box,
-            Lines = lines,
+            Lines = [.. lines.Select(l => l is { IsDrawn: false } ? null : l)],
             Sides = down,
             Fills = [.. fills.Where(f => f.Box.Touches(box))],
         };

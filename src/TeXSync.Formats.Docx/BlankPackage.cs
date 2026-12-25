@@ -257,8 +257,9 @@ internal static class BlankPackage
     /// <summary>El ancho y el ajuste de las letras de un estilo que hereda de <paramref name="normal"/>.</summary>
     private static string Letters(ParagraphStyle style, ParagraphStyle? normal)
     {
-        var width = WidthAtHalfPoint(style.FontSize);
-        return (width != (normal is null ? 100 : WidthAtHalfPoint(normal.FontSize)) || width != 100 ? $"<w:w w:val=\"{width}\"/>" : string.Empty) +
+        static int WidthOf(ParagraphStyle style) => (int)Math.Round(WidthAtHalfPoint(style.FontSize) * (style.Text?.LetterScale ?? 1));
+        var width = WidthOf(style);
+        return (width != (normal is null ? 100 : WidthOf(normal)) || width != 100 ? $"<w:w w:val=\"{width}\"/>" : string.Empty) +
             (style.KernFrom is { } kern ? $"<w:kern w:val=\"{HalfPoints(Math.Max(kern, 0.5))}\"/>" : string.Empty);
     }
 

@@ -127,6 +127,12 @@ internal sealed partial class DocumentEditor
 
     public bool HasSelection => Anchor is { } a && Caret is { } c && a != c;
 
+    /// <summary>¿Hay algo que copiar o cortar? Texto seleccionado, o una imagen o forma elegida.</summary>
+    public bool CanCopy => HasSelection || SelectedImage is not null;
+
+    /// <summary>La única imagen elegida, con sus bytes, para los programas que solo entienden un mapa de bits; <c>null</c> si no es eso.</summary>
+    public Resource? SelectedPicture => SelectedDrawings.Count == 1 && CurrentDrawing is Image image ? Document.Resources.Find(image.ResourceId) : null;
+
     /// <summary>Se produce cuando cambia el documento (y por tanto las páginas).</summary>
     public event EventHandler? DocumentChanged;
 
@@ -898,8 +904,10 @@ internal sealed partial class DocumentEditor
         : Selection() is ({ } from, { } to) ? Document.TextBetween(from, to) : string.Empty;
 
     /// <summary>Selección con su formato, para copiarla; <c>null</c> si no hay selección. Un bloque de celdas va como tabla.</summary>
+    /// <remarks>Las imágenes y formas elegidas van en un párrafo, para pegarlas dentro de otro.</remarks>
     public Clipping? SelectedClipping() =>
-        SelectedCellBlock is { } cells ? Document.CopyCells(cells)
+        SelectedImage is not null ? new Clipping([new Paragraph(null, [.. SelectedDrawings.Select(d => Document.ParagraphAt(d.Paragraph).Inlines[d.Inline])])]) { Styles = Document.Styles, Resources = Document.Resources, Source = Document.Source }
+        : SelectedCellBlock is { } cells ? Document.CopyCells(cells)
         : Selection() is ({ } from, { } to) && from != to ? Document.Copy(from, to) : null;
 
     /// <summary>
@@ -1788,10 +1796,16 @@ internal sealed partial class DocumentEditor
 
     private void DeleteImage()
     {
-        var selected = SelectedImage!;
-        var paragraph = Document.ParagraphAt(selected.Paragraph);
-        var edited = paragraph with { Inlines = paragraph.Inlines.RemoveAt(selected.Inline) };
-        Commit(null, Document.ReplaceAt(selected.Paragraph, edited), new TextPosition(selected.Paragraph, 0), null, null);
+        var first = SelectedImage!.Paragraph;
+        var document = Document;
+        foreach (var group in SelectedDrawings.GroupBy(d => d.Paragraph))
+        {
+            var paragraph = document.ParagraphAt(group.Key);
+            var gone = group.Select(d => d.Inline).ToHashSet();
+            document = document.ReplaceAt(group.Key, paragraph with { Inlines = [.. paragraph.Inlines.Where((_, i) => !gone.Contains(i))] });
+        }
+
+        Commit(null, document, new TextPosition(first, 0), null, null);
     }
 
     /// <summary>

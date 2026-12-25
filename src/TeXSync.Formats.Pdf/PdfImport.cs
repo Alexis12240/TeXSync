@@ -13,9 +13,10 @@ public static partial class PdfImport
     /// <summary>Programas de presentaciones, como firman sus PDF.</summary>
     private static readonly string[] SlideMakers = ["beamer", "powerpoint", "impress", "keynote", "google slides", "presentaci"];
 
-    public static Document Load(string path) => Load(File.ReadAllBytes(path));
+    public static Document Load(string path, PdfFonts? fonts = null) => Load(File.ReadAllBytes(path), fonts);
 
-    public static Document Load(byte[] bytes)
+    /// <param name="fonts">Las letras del equipo, para elegir la que más se parece a cada una del PDF.</param>
+    public static Document Load(byte[] bytes, PdfFonts? fonts = null)
     {
         using var file = PdfFile.Open(bytes, out var locked)
             ?? throw new InvalidDataException(locked ? "El PDF está protegido con contraseña." : "El PDF está dañado o no es un PDF.");
@@ -34,11 +35,18 @@ public static partial class PdfImport
         // La forma de la página no dice si es una presentación (ADR-0033): lo dice el programa que lo hizo.
         var maker = file.Info("Creator") + " " + file.Info("Producer");
         var kind = SlideMakers.Any(m => maker.Contains(m, StringComparison.OrdinalIgnoreCase)) ? DocumentKind.Presentation : DocumentKind.Article;
+        var letters = pages.SelectMany(p => p.Rows).SelectMany(r => r.Words).SelectMany(w => w.Letters).ToList();
+        if (letters.Count(l => l.Glyph.Font.Monospaced) * 2 < letters.Count)
+        {
+            pages = pages.ConvertAll(p => p with { HasCode = true });
+        }
+
         SeparateRunningText(pages, kind);
-        return new DocumentBuilder(file, pages, kind).Build();
+        return new DocumentBuilder(file, pages, kind, fonts).Build();
     }
 
-    [GeneratedRegex(@"\d+")]
+    /// <summary>Un número, también los romanos de un prólogo.</summary>
+    [GeneratedRegex(@"\d+|\b[ivxl]{2,}\b|^[ivxl]$")]
     private static partial Regex Digits { get; }
 
     /// <summary>

@@ -303,4 +303,29 @@ public sealed class ClipboardTests
         [.. blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<PreservedInline>().Where(i => i.Shape is not null)];
 
     private static int CountOf(string text, string part) => (text.Length - text.Replace(part, string.Empty, StringComparison.Ordinal).Length) / part.Length;
+
+    [Fact]
+    public void A_picture_can_be_cut_and_pasted_into_the_header()
+    {
+        var editor = new DocumentEditor(Load(CorpusGenerator.Features()));
+        var (page, picture) = editor.Pages.Index().SelectMany(p => p.Item.Items.OfType<ImagePrimitive>().Select(i => (p.Index, i))).First();
+        editor.Press(page, picture.Box.Center, extend: false);
+        editor.Release();
+        Assert.True(editor.CanCopy);
+        var pictures = PicturesOf(editor.Whole.Blocks);
+
+        var clipping = editor.SelectedClipping()!;
+        editor.DeleteForward();
+        Assert.Equal(pictures - 1, PicturesOf(editor.Whole.Blocks));
+
+        editor.EditHeaderFooter(0, footer: false);
+        editor.Paste(clipping);
+
+        var saved = Save(editor.Whole);
+        Assert.Empty(SchemaErrorList(saved));
+        var header = Assert.Single(Load(saved).Headers.Header!.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<Image>());
+        Assert.Equal(picture.Box.Width, header.Width.Inches * 96, 0.5);
+
+        static int PicturesOf(IEnumerable<Block> blocks) => blocks.OfType<Paragraph>().Sum(p => p.Inlines.OfType<Image>().Count());
+    }
 }

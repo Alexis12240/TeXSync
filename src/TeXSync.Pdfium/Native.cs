@@ -206,7 +206,25 @@ internal static unsafe partial class Native
     public static partial int FPDFPageObj_GetMatrix(nint item, Matrix* matrix);
 
     [LibraryImport(Library)]
+    public static partial nint FPDFPageObj_GetClipPath(nint item);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFClipPath_CountPaths(nint clip);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFClipPath_CountPathSegments(nint clip, int path);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDFClipPath_GetPathSegment(nint clip, int path, int index);
+
+    [LibraryImport(Library)]
     public static partial int FPDFPath_CountSegments(nint path);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDFPath_GetPathSegment(nint path, int index);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFPathSegment_GetPoint(nint segment, float* x, float* y);
 
     [LibraryImport(Library)]
     public static partial int FPDFPath_GetDrawMode(nint path, int* fill, int* stroke);
@@ -257,7 +275,7 @@ internal static unsafe partial class Native
     public static partial int FPDFImageObj_GetImageMetadata(nint image, nint page, ImageMetadata* metadata);
 
     [LibraryImport(Library)]
-    public static partial CULong FPDFImageObj_GetImageDataRaw(nint image, byte* buffer, CULong length);
+    public static partial CULong FPDFImageObj_GetImageDataDecoded(nint image, byte* buffer, CULong length);
 
     [LibraryImport(Library)]
     public static partial nint FPDFText_LoadPage(nint page);

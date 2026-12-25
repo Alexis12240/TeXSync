@@ -18,7 +18,7 @@ public sealed partial class MainWindow
 
     private void FillContextMenu(List<Control> items)
     {
-        var selected = Pages.HasSelection;
+        var selected = Pages.CanCopy;
         items.AddRange(
         [
             Wire(Item("", "Cortar", null, selected ? () => _ = Pages.CutAsync() : null)),

@@ -75,7 +75,7 @@ internal sealed partial class DocumentBuilder
         // Los logotipos, donde están en la página.
         foreach (var figure in rows.Select(r => r.Block).OfType<FigurePiece>().Select(f => f.Figure))
         {
-            (_resources, var id) = _resources.Add(new Resource(figure.ContentType, figure.Bytes), figure.ContentType == "image/jpeg" ? "jpg" : "pdf");
+            var id = ResourceOf(figure);
             var place = new FloatingPlacement(
                 AnchorFrame.Page, Length.FromPoints(figure.Box.Left), PositionAlignment.None, AnchorFrame.Page, Length.FromPoints(figure.Box.Top), PositionAlignment.None, TextWrap.InFrontOfText);
             var logo = new Image(id, Length.FromPoints(figure.Box.Width), Length.FromPoints(figure.Box.Height), place);
@@ -88,7 +88,7 @@ internal sealed partial class DocumentBuilder
     /// <summary>Un renglón: lo de la izquierda, lo del centro y lo de la derecha, separados por tabulaciones.</summary>
     private ImmutableArray<Inline> Line(PageContent page, Row row, bool isHeader)
     {
-        var (left, right) = (_page.Margins.Left.Points, _page.Margins.Left.Points + _textWidth);
+        var (left, right) = (_page.Margins.Left.Points - ShiftOf(page), _page.Margins.Left.Points - ShiftOf(page) + _textWidth);
         List<Word>[] sides = [[], [], []];
         foreach (var cell in row.Cells(3))
         {

@@ -385,6 +385,18 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>Las letras del PDF que el equipo no tiene y con cuáles se ven; <c>null</c> si las tiene todas.</summary>
+    internal static string? MissingFonts(Document document)
+    {
+        var missing = document.Styles.FontSubstitutes.OrderBy(f => f.Key, StringComparer.CurrentCulture).ToList();
+        return missing switch
+        {
+            [] => null,
+            [var (own, other)] => $"El PDF usa {own}, que no está en este equipo: se ve con {other}, la que más se parece. Si instalas {own}, vuelve a abrirlo para verlo igual.",
+            _ => $"Este equipo no tiene {missing.Count} letras del PDF y usa las que más se parecen: {string.Join(", ", missing.Take(3).Select(f => $"{f.Value} por {f.Key}"))}{(missing.Count > 3 ? "..." : string.Empty)}.",
+        };
+    }
+
     /// <summary>Abre en otra ventana una copia que se edita como cualquier documento. Deducirla puede tardar: se hace aparte.</summary>
     internal async Task<MainWindow?> RemakeAsDocumentAsync()
     {
@@ -401,7 +413,7 @@ public sealed partial class MainWindow
             var document = await Task.Run(() => DocumentFile.Load(bytes, DocumentFile.Pdf, null));
             var window = OpenWindow();
             window.Show(document, null, Path.GetFileNameWithoutExtension(_name) + " (copia)");
-            window.ShowBanner("\ue88e", "Esta es una copia. ", "Revisa tablas y columnas. El PDF original no cambió.", "Entendido", () => window.Banner.IsVisible = false);
+            window.ShowBanner("\ue88e", "Esta es una copia. ", MissingFonts(document) ?? "Revisa tablas y columnas. El PDF original no cambió.", "Entendido", () => window.Banner.IsVisible = false);
             ShowStatus();
             return window;
         }

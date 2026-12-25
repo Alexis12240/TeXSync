@@ -102,7 +102,10 @@ internal static class DocumentFile
         _ => [WordFiles, LatexFiles, PowerPointFiles],
     };
 
-    public static Document Load(string path) => IsPdf(path) ? PdfImport.Load(path) : ProjectFile.IsProject(path) ? ProjectFile.Read(path) : FormatOf(path) switch
+    /// <summary>Las letras de Windows, de Office y de TeXSync, para que un PDF se abra con la suya.</summary>
+    private static PdfFonts InstalledFonts => new(OfficeFonts.All, (family, bold, italic) => OfficeFonts.Measure(family, bold, italic) is var (above, below, advance) ? new PdfFontMeasure(above, below, advance) : null);
+
+    public static Document Load(string path) => IsPdf(path) ? PdfImport.Load(path, InstalledFonts) : ProjectFile.IsProject(path) ? ProjectFile.Read(path) : FormatOf(path) switch
     {
         Latex => LatexFile.Load(path),
         PowerPoint => PptxFile.Load(path),
@@ -117,7 +120,7 @@ internal static class DocumentFile
     }
 
     /// <summary>Abre una copia guardada en otra carpeta (la de recuperación); un .tex busca sus figuras en <paramref name="directory"/>.</summary>
-    public static Document Load(byte[] content, string name, string? directory) => IsPdf(name) ? PdfImport.Load(content) : FormatOf(name) switch
+    public static Document Load(byte[] content, string name, string? directory) => IsPdf(name) ? PdfImport.Load(content, InstalledFonts) : FormatOf(name) switch
     {
         Latex => LatexFile.Load(content, directory, name),
         PowerPoint => PptxFile.Load(new MemoryStream(content)),
