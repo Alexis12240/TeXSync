@@ -607,8 +607,8 @@ public sealed partial class DocumentView : UserControl
         Focus();
     }
 
-    /// <summary>Verdadero si hay texto seleccionado (para copiar o cortar).</summary>
-    public bool HasSelection => _editor?.HasSelection ?? false;
+    /// <summary>Verdadero si hay texto o una imagen que copiar o cortar.</summary>
+    public bool CanCopy => _editor?.CanCopy ?? false;
 
     /// <summary>Formato propio del portapapeles: el trozo con todo su formato, entre las ventanas de este proceso.</summary>
     private static readonly DataFormat<Clipping> ClippingFormat = DataFormat.CreateInProcessFormat<Clipping>("TeXSync.Clipping");
@@ -660,15 +660,20 @@ public sealed partial class DocumentView : UserControl
             item.Set(RtfFormat, System.Text.Encoding.ASCII.GetBytes(rtf(clipping)));
         }
 
+        if (_editor.SelectedPicture is { } picture && Pictures.Decode(picture.Bytes.ToArray(), picture.Page) is { } bitmap)
+        {
+            item.Set(DataFormat.Bitmap, bitmap);
+        }
+
         var data = new DataTransfer();
         data.Add(item);
         await clipboard.SetDataAsync(data);
     }
 
-    /// <summary>Copia el texto seleccionado y lo quita del documento.</summary>
+    /// <summary>Copia el texto o la imagen que haya elegidos y los quita del documento.</summary>
     public async Task CutAsync()
     {
-        if (_editor is { HasSelection: true } editor)
+        if (_editor is { CanCopy: true } editor)
         {
             await CopyAsync();
             editor.DeleteForward();
@@ -696,6 +701,14 @@ public sealed partial class DocumentView : UserControl
         else if (await clipboard.TryGetTextAsync() is { Length: > 0 } text)
         {
             editor.Type(text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n'));
+            RevealCaret();
+        }
+        else if (!textOnly && await clipboard.TryGetBitmapAsync() is { } picture)
+        {
+            // Una captura de pantalla o una imagen copiada en otro programa.
+            using var png = new MemoryStream();
+            picture.Save(png, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+            editor.InsertImage(png.ToArray(), "image/png", "png");
             RevealCaret();
         }
     }
