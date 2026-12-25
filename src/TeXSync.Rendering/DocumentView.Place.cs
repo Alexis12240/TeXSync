@@ -37,6 +37,31 @@ public sealed partial class DocumentView
         }
     }
 
+    /// <summary>
+    /// El bloque que se lee: el primero que se ve o, con varias hojas por fila, donde se mira más de una a la vez, el del
+    /// cursor o de lo elegido si está a la vista.
+    /// </summary>
+    public int? ReadingBlock
+    {
+        get
+        {
+            if (_slideHeight == 0 && _rows.Columns > 1 && _editor?.BodyBlock is { } block)
+            {
+                var view = Viewport;
+                var (first, last) = _rows.Between(view.Y, view.Bottom);
+                for (var index = first; index <= last; index++)
+                {
+                    if (_slots[index].Page.Items.Any(i => i.Path.Length > 0 && i.Path[0] == block))
+                    {
+                        return block;
+                    }
+                }
+            }
+
+            return TopBlock;
+        }
+    }
+
     /// <summary>Desplaza la vista hasta que <paramref name="block"/> quede arriba. No mueve el cursor.</summary>
     public void ShowBlock(int block)
     {

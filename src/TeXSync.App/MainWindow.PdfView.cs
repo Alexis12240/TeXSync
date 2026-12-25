@@ -452,7 +452,9 @@ public sealed partial class MainWindow
             var document = await Task.Run(() => DocumentFile.Load(bytes, DocumentFile.Pdf, null));
             var window = OpenWindow();
             window.Show(document, null, Path.GetFileNameWithoutExtension(_name) + " (copia)");
+            window._saved = null; // Aún no está en ningún archivo.
             window.ShowBanner("\ue88e", "Esta es una copia. ", MissingFonts(document) ?? "Revisa tablas y columnas. El PDF original no cambió.", "Entendido", () => window.Banner.IsVisible = false);
+            window.ShowStatus();
             ShowStatus();
             return window;
         }

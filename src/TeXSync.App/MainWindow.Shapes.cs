@@ -121,7 +121,7 @@ public sealed partial class MainWindow
 
     /// <summary>Unas letras con este aspecto, dibujadas como en la página.</summary>
     private static Control Letters(RunFormat format, TextWarp warp = TextWarp.None, bool small = false) =>
-        Sketches.Real(Editing.NewWordArt(small ? "Aa" : "TeXSync", format with { Size = small ? 40 : 30 }) with { Warp = warp, Width = Length.FromInches(small ? 0.95 : 2), Height = Length.FromInches(small || warp == TextWarp.None ? 0.75 : 1.1) }, small ? 50 : 124, small || warp == TextWarp.None ? 0.05 : 0.2);
+        Sketches.Real(Editing.NewWordArt(small ? "Aa" : "TeXSync", format with { Size = small ? 40 : 30 }) with { Warp = warp, Width = Length.FromInches(small ? 0.95 : 2), Height = Length.FromInches(small || warp == TextWarp.None ? 0.75 : 1.1) }, small ? 50 : 124, small || warp == TextWarp.None ? 0.05 : 0.3);
 
     // ---- Relleno y contorno ----
 

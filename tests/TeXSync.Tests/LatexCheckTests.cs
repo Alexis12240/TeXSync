@@ -1,4 +1,6 @@
+using System.Collections.Immutable;
 using TeXSync.Formats.Latex;
+using TeXSync.Model;
 using Xunit;
 
 namespace TeXSync.Tests;
@@ -60,6 +62,30 @@ public sealed class LatexCheckTests
         {
             var path = Path.Combine(AppContext.BaseDirectory, "../../../..", file);
             Assert.Empty(LatexCheck.Of(File.ReadAllText(path), LatexFile.Load(path), suggestions: false).Where(p => !p.Title.StartsWith("No se encuentra", StringComparison.Ordinal)).Select(p => $"{file}:{p.Line} {p.Title}"));
+        }
+    }
+
+    /// <summary>La imagen de un gráfico recién puesto se escribe al guardar: hasta entonces no falta.</summary>
+    [Fact]
+    public void A_figure_that_will_be_written_on_saving_is_not_missing()
+    {
+        var folder = Directory.CreateTempSubdirectory("texsync");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "plano.tex");
+            File.WriteAllText(path, Whole("Hola."));
+            var document = LatexFile.Load(path) with
+            {
+                Blocks = [new Paragraph(null, [new Image("img1", Length.FromPoints(100), Length.FromPoints(50))])],
+                Resources = new ResourceSet(ImmutableDictionary<string, Resource>.Empty.Add("img1", new Resource("image/png", new byte[] { 0x89, 0x50, 0x4E, 0x47 }))),
+            };
+            var (code, figures) = LatexCode.With(document, path);
+            Assert.Contains(LatexCheck.Of(code, document), p => p.Title.StartsWith("No se encuentra la imagen", StringComparison.Ordinal));
+            Assert.DoesNotContain(LatexCheck.Of(code, document, unsaved: figures), p => p.Title.StartsWith("No se encuentra la imagen", StringComparison.Ordinal));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
         }
     }
 }

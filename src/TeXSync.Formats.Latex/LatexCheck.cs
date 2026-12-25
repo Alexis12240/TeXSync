@@ -16,10 +16,11 @@ public static partial class LatexCheck
     /// <summary>Los problemas de <paramref name="code"/>, los graves primero y en el orden del código.</summary>
     /// <param name="document">El documento que se leyó de ese código, por sus archivos; <c>null</c> si no se sabe.</param>
     /// <param name="suggestions">Con los detalles de estilo.</param>
-    public static ImmutableArray<LatexProblem> Of(string code, Document? document = null, bool suggestions = true)
+    /// <param name="unsaved">Rutas de las imágenes que aún no están en su carpeta porque se escriben al guardar.</param>
+    public static ImmutableArray<LatexProblem> Of(string code, Document? document = null, bool suggestions = true, ImmutableArray<string> unsaved = default)
     {
         ArgumentNullException.ThrowIfNull(code);
-        return new Scan(code, document?.Source as LatexSource, suggestions).Run();
+        return new Scan(code, document?.Source as LatexSource, suggestions, unsaved.IsDefault ? [] : unsaved).Run();
     }
 
     /// <summary>El código con todo lo que se puede arreglar solo, menos las sugerencias, y cuántos arreglos son.</summary>
@@ -60,7 +61,7 @@ public static partial class LatexCheck
     /// <param name="IsFree">Dentro no se mira el texto: una tabla con columnas de fórmulas, por ejemplo.</param>
     private readonly record struct Frame(FrameKind Kind, string Name, int Start, int Length, bool IsFree = false);
 
-    private sealed partial class Scan(string code, LatexSource? source, bool suggestions)
+    private sealed partial class Scan(string code, LatexSource? source, bool suggestions, ImmutableArray<string> unsaved)
     {
         private readonly List<LatexProblem> _problems = [];
         private readonly List<Frame> _open = [];
@@ -783,7 +784,7 @@ public static partial class LatexCheck
 
         private void Picture(string name, int at, int length)
         {
-            if (Directory is null || name.AsSpan().ContainsAny('\\', '#', '{') || source!.Loose.Keys.Any(k => k.StartsWith(name.Trim(), StringComparison.OrdinalIgnoreCase)) || LatexFigures.Exists(Directory, _folders, name.Trim()))
+            if (Directory is null || name.AsSpan().ContainsAny('\\', '#', '{') || source!.Loose.Keys.Concat(unsaved).Any(k => k.StartsWith(name.Trim(), StringComparison.OrdinalIgnoreCase)) || LatexFigures.Exists(Directory, _folders, name.Trim()))
             {
                 return;
             }

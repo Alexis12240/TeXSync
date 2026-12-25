@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Threading;
@@ -14,6 +15,9 @@ public sealed partial class MainWindow
     /// <summary>Lo que encontró en el código que se ve; vacío si no se ha revisado.</summary>
     private IReadOnlyList<LatexProblem> _problems = [];
 
+    /// <summary>Las imágenes que el código ya cita y que se escribirán al guardar.</summary>
+    private ImmutableArray<string> _newFigures = [];
+
     internal ProblemsPanel ProblemsList => _problemsPanel;
 
     private void BuildProblems()
@@ -27,7 +31,14 @@ public sealed partial class MainWindow
 
         ProblemsState.Click += (_, _) => ShowProblems(_code.Below is null);
         _problemsPanel.Closed += () => ShowProblems(false);
-        _problemsPanel.Chosen += problem => _code.Select(problem.Start, problem.Length);
+        _problemsPanel.Chosen += problem =>
+        {
+            _code.Select(problem.Start, problem.Length);
+            if (LinkSidesButton.IsChecked == true && OnScreen(Pages) && BlockAt(problem.Start) is { } block)
+            {
+                Follow(() => Pages.ShowBlock(block));
+            }
+        };
         _problemsPanel.Fixed += FixProblem;
         _problemsPanel.FixedAll += () =>
         {
@@ -41,7 +52,7 @@ public sealed partial class MainWindow
     private void FixProblem(LatexProblem problem)
     {
         // Se habla del último código revisado: si ya cambió, se busca el mismo problema en el de ahora.
-        var now = LatexCheck.Of(_code.Text, Pages.Document, Settings.CheckSuggestions).FirstOrDefault(p => p.Title == problem.Title && p.Reason == problem.Reason && Math.Abs(p.Line - problem.Line) < 3);
+        var now = LatexCheck.Of(_code.Text, Pages.Document, Settings.CheckSuggestions, _newFigures).FirstOrDefault(p => p.Title == problem.Title && p.Reason == problem.Reason && Math.Abs(p.Line - problem.Line) < 3);
         if (now?.Fix is { } fix)
         {
             _code.Replace(fix.Start, fix.Length, fix.Text);
@@ -74,8 +85,8 @@ public sealed partial class MainWindow
         _checkTimer.Stop();
         var (text, document) = (_code.Text, Pages.Document);
         var latex = IsLatex && document is not null;
-        var suggestions = Settings.CheckSuggestions;
-        var problems = latex && Settings.Check ? await Task.Run(() => LatexCheck.Of(text, document, suggestions)) : [];
+        var (suggestions, figures) = (Settings.CheckSuggestions, _newFigures);
+        var problems = latex && Settings.Check ? await Task.Run(() => LatexCheck.Of(text, document, suggestions, figures)) : [];
         if (text != _code.Text)
         {
             CheckSoon();

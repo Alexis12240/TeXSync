@@ -67,7 +67,11 @@ internal sealed class Gallery
     public Gallery(Action<Action> run)
     {
         _run = run;
-        Content = new ScrollViewer { MaxHeight = 620, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = _panel };
+        const double tallest = 620;
+        Content = new ScrollViewer { MaxHeight = tallest, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = _panel };
+
+        // La barra de desplazamiento va encima: si hace falta, se le deja sitio.
+        _panel.SizeChanged += (_, e) => _panel.Margin = new Thickness(8, 8, e.NewSize.Height + 16 > tallest ? 18 : 8, 8);
         XYFocus.SetNavigationModes(_panel, XYFocusNavigationModes.Enabled);
     }
 

@@ -525,6 +525,7 @@ public sealed partial class MainWindow : Window
         ShowStatus();
         SyncSidePanel();
         SyncFiles();
+        CheckSoon(); // Las imágenes ya están en su carpeta.
         Status.Text = SavedText(_name, warnings);
     }
 

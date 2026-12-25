@@ -173,7 +173,7 @@ public sealed partial class MainWindow
 
         var columnsBox = new NumericUpDown { Minimum = 1, Maximum = 63, Value = 5, Increment = 1, FormatString = "0", Width = 76, Classes = { "ribbon" } };
         var rowsBox = new NumericUpDown { Minimum = 1, Maximum = 500, Value = 12, Increment = 1, FormatString = "0", Width = 76, Classes = { "ribbon" } };
-        var insert = new Button { Classes = { "primary", "short" }, Content = "Insertar", HorizontalAlignment = HorizontalAlignment.Right };
+        var insert = new Button { Classes = { "primary", "short" }, Content = "Insertar", HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
         insert.Click += (_, _) => Insert((int)(rowsBox.Value ?? 2), (int)(columnsBox.Value ?? 5));
         Avalonia.Automation.AutomationProperties.SetName(columnsBox, "Columnas");
         Avalonia.Automation.AutomationProperties.SetName(rowsBox, "Filas");
@@ -184,7 +184,7 @@ public sealed partial class MainWindow
         menu.Add(new DockPanel
         {
             Margin = new Thickness(6, 0, 6, 4),
-            Children = { new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { columnsBox, new TextBlock { Text = "×", VerticalAlignment = VerticalAlignment.Center }, rowsBox } }, insert },
+            Children = { new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Named("Columnas", columnsBox), Named("Filas", rowsBox) } }, insert },
         });
         menu.Title("Con su diseño, de 4 × 5");
         menu.Tiles(4, TableDesigns.All.Where(d => d.Header is not null || d.Band is not null || d.Rule is not null).Take(8).Select(design => new Choice(design.Name, new Viewbox { Width = 58, Height = 40, Child = Preview(design, CurrentLook) }, () =>
@@ -193,6 +193,8 @@ public sealed partial class MainWindow
             _tableDesign = design;
             Pages.ApplyTableDesign(design, CurrentLook);
         })), named: false);
+
+        static StackPanel Named(string name, Control box) => new() { Spacing = 2, Children = { new TextBlock { Classes = { "detail" }, Text = name, FontSize = 12 }, box } };
 
         void Insert(int r, int c) => menu.Run(() => Pages.InsertTable(r, c));
         void Mark(int r, int c)

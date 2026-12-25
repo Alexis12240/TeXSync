@@ -990,6 +990,9 @@ internal sealed partial class DocumentEditor
 
     // ---- Cursor y selección ----
 
+    /// <summary>El bloque del cuerpo en el que está el cursor o lo elegido; <c>null</c> fuera del cuerpo.</summary>
+    public int? BodyBlock => _story is null && _note is null && (SelectedImage?.Paragraph ?? Caret?.Paragraph) is { } path ? path.Steps[0] : null;
+
     /// <summary>Pone el cursor en un bloque del cuerpo, detrás de <paramref name="before"/> si está en su texto o, si no, al final.</summary>
     public void PlaceCaret(int block, string before)
     {
@@ -1278,7 +1281,10 @@ internal sealed partial class DocumentEditor
             return;
         }
 
-        Press(page, point, extend: false);
+        // Los bordes de una tabla se arrastran con el otro botón: con este, lo que cuenta es su celda.
+        _unit = null;
+        SwitchNoteAt(page, point);
+        PressOnce(page, point, extend: false);
         EndDrag();
     }
 

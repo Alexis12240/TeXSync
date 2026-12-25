@@ -585,7 +585,7 @@ public sealed partial class MainWindow
 
     /// <summary>El bloque por el que va lo que se lee; <c>null</c> si no se sabe.</summary>
     private int? TopBlock() => IsLatex && OnScreen(_code) ? BlockAt(_code.TopOffset) ?? 0 // El preámbulo va antes del primero.
-        : OnScreen(Pages) ? Pages.TopBlock
+        : OnScreen(Pages) ? Pages.ReadingBlock
         : OnScreen(_side) && _sideKind is SideKind.Page or SideKind.Apart or SideKind.Code ? _side.TopBlock
         : _place;
 
@@ -718,7 +718,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var text = LatexCode.Of(document, _file?.DocumentPath, DocumentFile.Painter);
+        (var text, _newFigures) = LatexCode.With(document, _file?.DocumentPath, DocumentFile.Painter);
         var changed = _code.Show(text, fresh);
         if (changed is null && !_starts.IsEmpty)
         {

@@ -13,6 +13,13 @@ public static class LatexCode
     public static string Of(Document document, string? path = null, LatexPainter? painter = null) =>
         LatexFile.Export(document, FigureFolder(path), painter).Main;
 
+    /// <summary>Lo mismo que <see cref="Of"/>, con las rutas de las imágenes que se guardarían con él.</summary>
+    public static (string Code, ImmutableArray<string> Figures) With(Document document, string? path = null, LatexPainter? painter = null)
+    {
+        var export = LatexFile.Export(document, FigureFolder(path), painter);
+        return (export.Main, [.. export.Figures.Select(f => f.Path)]);
+    }
+
     /// <summary>
     /// El documento que resulta de escribir <paramref name="code"/> en lugar del código de <paramref name="document"/>, del
     /// mismo archivo. Las imágenes y fuentes que aún no se han guardado siguen con él. <c>null</c> si hay cambios sin guardar

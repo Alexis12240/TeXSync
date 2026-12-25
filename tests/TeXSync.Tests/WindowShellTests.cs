@@ -12,6 +12,7 @@ using TeXSync.App;
 using TeXSync.Formats.Docx;
 using TeXSync.Formats.Pptx;
 using TeXSync.Model;
+using TeXSync.Rendering;
 
 namespace TeXSync.Tests;
 
@@ -194,6 +195,38 @@ public sealed class WindowShellTests
         }
 
         void Choose(string name) => Buttons().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    });
+
+    /// <summary>
+    /// El clic derecho actúa sobre lo que hay bajo el puntero aunque caiga en el borde de una celda, que con el otro botón se arrastra.
+    /// </summary>
+    [Fact]
+    public void A_right_click_acts_on_the_table_under_the_pointer_and_not_on_the_selected_chart() => Headless.Run(() =>
+    {
+        var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Informe.docx");
+        var pages = window.Pages;
+        pages.InsertTable(2, 2);
+        pages.Editor!.MoveToDocumentEdge(end: true, extend: false);
+        pages.InsertShape(Editing.NewChart(ChartKind.Column));
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var sheet = pages.GetVisualDescendants().OfType<Control>().First(c => c.GetType().Name == "PageView");
+        var cell = pages.Editor.Pages[0].Items.OfType<CellPrimitive>().First().Box;
+        foreach (var at in new[] { cell.Center, new Point(cell.Right, cell.Center.Y) })
+        {
+            pages.Editor.Press(0, pages.Editor.Pages[0].Items.OfType<ShapePrimitive>().First().Box.Center, extend: false);
+            pages.Editor.Release();
+            Assert.NotNull(pages.CurrentChart);
+            var point = sheet.TranslatePoint(at, window)!.Value;
+            window.MouseDown(point, Avalonia.Input.MouseButton.Right);
+            window.MouseUp(point, Avalonia.Input.MouseButton.Right);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(pages.CurrentDrawing);
+            Assert.True(pages.InTable);
+            pages.ContextFlyout!.Hide();
+        }
+
+        window.Close();
     });
 
     /// <summary>El vínculo sale de la clase elegida: un correo no necesita que se escriba «mailto:».</summary>
