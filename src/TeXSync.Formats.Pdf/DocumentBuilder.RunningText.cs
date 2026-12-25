@@ -36,7 +36,7 @@ internal sealed partial class DocumentBuilder
             Margins = margins with
             {
                 Header = Length.FromPoints(Math.Clamp(top ?? margins.Header.Points, 5, margins.Top.Points)),
-                Footer = Length.FromPoints(Math.Clamp(bottom ?? margins.Footer.Points, 5, margins.Bottom.Points)),
+                Footer = Length.FromPoints(Math.Min(Math.Max(bottom ?? margins.Footer.Points, 5), margins.Bottom.Points)),
             },
         }, headers);
     }
