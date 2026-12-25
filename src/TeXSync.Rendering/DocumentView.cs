@@ -827,6 +827,11 @@ public sealed partial class DocumentView : UserControl
     /// <summary>Cómo está pintada la forma seleccionada; <c>null</c> si no hay una que se pueda pintar.</summary>
     public Shape? CurrentPaint => _editor?.CurrentPaint;
 
+    /// <summary>La forma en cuyo texto está el cursor.</summary>
+    public Shape? WrittenShape => _editor?.WrittenShape;
+
+    public void SelectWrittenShape() => _editor?.SelectWrittenShape();
+
     /// <summary>Cambia el relleno o el contorno de las formas seleccionadas.</summary>
     public void PaintShapes(Func<Shape, Shape> change) => _editor?.PaintShapes(change);
 
@@ -1331,6 +1336,21 @@ public sealed partial class DocumentView : UserControl
     }
 
     /// <summary>Caja del cursor en coordenadas de esta vista, o <c>null</c> si no se ve.</summary>
+    /// <summary>Dónde se ve lo seleccionado, en coordenadas de la vista; <c>null</c> sin nada seleccionado a la vista.</summary>
+    public Rect? SelectedRectangle()
+    {
+        foreach (var view in this.GetVisualDescendants().OfType<PageView>())
+        {
+            if (_editor?.SelectedImageBox(view.Slot.Index) is { } box && view.TranslatePoint(box.TopLeft, this) is { } from && view.TranslatePoint(box.BottomRight, this) is { } to)
+            {
+                var seen = new Rect(from, to).Intersect(new Rect(Bounds.Size));
+                return seen.Width > 0 && seen.Height > 0 ? seen : null;
+            }
+        }
+
+        return null;
+    }
+
     internal Rect? CaretRectangle()
     {
         if (_editor?.CaretBox() is not (var page, var box)

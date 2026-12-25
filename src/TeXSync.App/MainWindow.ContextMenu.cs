@@ -16,7 +16,7 @@ public sealed partial class MainWindow
 {
     private void BuildContextMenu()
     {
-        Pages.ContextFlyout = AtPointer(Gallery(FillContextMenu));
+        Pages.ContextFlyout = AtPointer(Gallery(FillContextMenu, Pages.SelectedRectangle));
         Strip.ContextFlyout = AtPointer(Gallery(FillSlideMenu));
         _code.ContextFlyout = AtPointer(Gallery(FillCodeMenu));
     }
@@ -66,6 +66,11 @@ public sealed partial class MainWindow
         if (Pages.InTable)
         {
             FillTableOptions(menu);
+        }
+
+        if (Pages.WrittenShape is not null)
+        {
+            FillWrittenShape(menu);
         }
 
         if (Pages.InHeaderFooter)
@@ -222,9 +227,38 @@ public sealed partial class MainWindow
 
     // ---- Imágenes, gráficos, SmartArt y formas ----
 
+    /// <summary>Escribiendo en una forma, lo que se le hace a ella: con mucho texto casi no queda borde donde pulsar.</summary>
+    private void FillWrittenShape(Gallery menu)
+    {
+        menu.Title("Forma");
+        if (Pages.CurrentPaint is { } paint)
+        {
+            menu.More("\ue40a", "Estilo", Trying(FillShapeStyles));
+            FillPaint(menu, paint);
+        }
+
+        menu.Command("\ue162", "Seleccionar la forma", Pages.SelectWrittenShape);
+    }
+
+    private void FillPaint(Gallery menu, Shape paint)
+    {
+        menu.More("\ue23a", "Relleno", Trying(FillShapeFill), ShapePaint.CanFill(paint));
+        menu.More("\ue22b", "Contorno", Trying(FillShapeLine));
+    }
+
+    /// <summary>Una página cuyas opciones se aplican sin cerrar el menú.</summary>
+    private static Action<Gallery> Trying(Action<Gallery> fill) => menu =>
+    {
+        menu.Stays = true;
+        fill(menu);
+    };
+
     private void FillDrawingMenu(Gallery menu, Inline drawing)
     {
         FillClipboard(menu, null, new Choice("Eliminar (Supr)", RibbonPieces.Glyph("\ue872"), Pages.DeleteSelected));
+
+        // El menú sale al lado de lo elegido: se va viendo cómo queda.
+        menu.Stays = true;
         if (Pages.CurrentChart is { } chart)
         {
             menu.Rule();
@@ -242,12 +276,11 @@ public sealed partial class MainWindow
         {
             menu.Title("Estilo");
             FillShapeStyles(menu);
-            menu.More("\ue23a", "Relleno", FillShapeFill, ShapePaint.CanFill(paint));
-            menu.More("\ue22b", "Contorno", FillShapeLine);
+            FillPaint(menu, paint);
         }
 
         // En una diapositiva todo está suelto: no hay texto alrededor.
-        var full = drawing is TeXSync.Model.Image || Pages.CurrentChart is null && Pages.CurrentDiagramText is null;
+        var full = drawing is TeXSync.Model.Image;
         if (!Pages.HasSlides)
         {
             if (full)
@@ -258,20 +291,19 @@ public sealed partial class MainWindow
             else
             {
                 menu.Rule();
-                menu.More("\ue25b", "Texto alrededor", FillWraps);
+                menu.More("\ue25b", "Texto alrededor", Trying(FillWraps));
             }
         }
 
         if (Pages.CurrentPlacement is not null)
         {
-            menu.Title("Orden");
-            menu.Tiles(4,
+            menu.More("\ue53b", "Orden", Trying(order => order.Tiles(4,
             [
                 new("Al frente", Sketches.Order(2), () => Pages.Arrange(Arrangement.BringToFront)) { Detail = "Delante de todo" },
                 new("Adelante", Sketches.Order(1), () => Pages.Arrange(Arrangement.BringForward)) { Detail = "Un puesto hacia delante" },
                 new("Atrás", Sketches.Order(1), () => Pages.Arrange(Arrangement.SendBackward)) { Detail = "Un puesto hacia atrás" },
                 new("Al fondo", Sketches.Order(0), () => Pages.Arrange(Arrangement.SendToBack)) { Detail = "Detrás de todo" },
-            ]);
+            ])));
         }
 
         if (Pages.CanGroup || Pages.CanUngroup)

@@ -51,11 +51,15 @@ internal sealed class Hunspell
     /// <summary>Caracteres, además de las letras, que forman parte de una palabra (el apóstrofo en inglés).</summary>
     public string WordCharacters { get; private set; } = string.Empty;
 
-    public static Hunspell Load(TextReader aff, TextReader dic)
+    public static Hunspell Load(TextReader aff, params ReadOnlySpan<TextReader> dics)
     {
         var hunspell = new Hunspell();
         hunspell.ReadAffixes(aff);
-        hunspell.ReadWords(dic);
+        foreach (var dic in dics)
+        {
+            hunspell.ReadWords(dic);
+        }
+
         return hunspell;
     }
 

@@ -206,11 +206,15 @@ public sealed partial class MainWindow
     private static string Cm(double inches) => (inches * 2.54).ToString("0.##", CultureInfo.CurrentCulture) + " cm";
 
     /// <summary>Menú con miniaturas de la cinta; cada orden devuelve el foco al documento.</summary>
-    private GalleryFlyout Gallery(Action<Gallery> fill) => new(Act, menu =>
+    private GalleryFlyout Gallery(Action<Gallery> fill, Func<Avalonia.Rect?>? beside = null) => new(Act, menu =>
     {
         FollowFormat();
         fill(menu);
-    });
+    }, action =>
+    {
+        action();
+        SyncRibbon();
+    }) { Beside = beside };
 
     /// <summary>Cada formato tiene su color, y sobre la hoja blanca de las miniaturas va siempre el de los temas claros.</summary>
     private void FollowFormat() => Sketches.Follow(_pdf is not null ? "#B3261E" : IsLatex ? "#0F766E" : Pages.HasSlides ? "#B8420E" : "#1E40AF");

@@ -116,6 +116,32 @@ public sealed class NewShapeTests
         Assert.Equal(Editing.ShapeFill, Assert.Single(Shapes(editor.Whole)).Fill);
     }
 
+    /// <summary>Escribiendo en una forma se pinta esa, aunque esté en un grupo, y el cursor sigue en su texto.</summary>
+    [Fact]
+    public void The_shape_being_written_in_can_be_painted()
+    {
+        var box = Editing.NewTextBox() with { Blocks = [new Paragraph(null, [new TextRun("Nota")])] };
+        var group = new Shape(Length.FromInches(5), Length.FromInches(2), [])
+        {
+            Fill = null,
+            Line = null,
+            Children = [Editing.NewShape(ShapeGeometry.Ellipse), box with { X = Length.FromInches(3), Floating = null }],
+            Floating = Editing.NewShape(ShapeGeometry.Ellipse).Floating,
+        };
+        var (document, _) = Blank().InsertShape(new TextPosition(BlockPath.Top(0), 0), group);
+        var editor = new DocumentEditor(document);
+        var text = editor.Pages[0].Items.OfType<ShapePrimitive>().SelectMany(s => s.Lines()).Last();
+        editor.PressSecondary(0, text.Bounds.Center);
+        Assert.Equal("Nota", editor.WrittenShape?.Blocks[0].PlainText);
+
+        var caret = editor.Caret;
+        editor.PaintShapes(s => ShapePaint.Fill(s, "FFC000"));
+        Assert.Equal((caret, "FFC000"), (editor.Caret, editor.CurrentPaint?.Fill));
+        Assert.Equal([Editing.ShapeFill, "FFC000"], Assert.Single(Shapes(editor.Whole)).Leaves().Select(s => s.Fill));
+        editor.SelectWrittenShape();
+        Assert.True(editor.CurrentDrawing is not null && editor.WrittenShape is null);
+    }
+
     [Fact]
     public void Text_typed_into_a_new_text_box_is_saved()
     {

@@ -2,8 +2,10 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 
 namespace TeXSync.App;
@@ -33,15 +35,20 @@ internal sealed record Choice(string Name, Control? Picture, Action Choose)
 internal sealed class GalleryFlyout : Flyout
 {
     private readonly Action<Action> _run;
+    private readonly Action<Action> _keep;
     private readonly Action<Gallery> _fill;
 
     /// <param name="run">Hace lo elegido y devuelve el foco a donde estaba.</param>
-    public GalleryFlyout(Action<Action> run, Action<Gallery> fill)
+    /// <param name="keep">Hace lo elegido con el menú abierto, sin llevarse el foco.</param>
+    public GalleryFlyout(Action<Action> run, Action<Gallery> fill, Action<Action>? keep = null)
     {
-        (_run, _fill) = (run, fill);
+        (_run, _fill, _keep) = (run, fill, keep ?? (action => action()));
         Placement = PlacementMode.BottomEdgeAlignedLeft;
         FlyoutPresenterClasses.Add("gallery");
     }
+
+    /// <summary>Lo que el menú no debe tapar, en coordenadas de donde se abre: se pone a su lado. <c>null</c>, donde siempre.</summary>
+    public Func<Rect?>? Beside { get; init; }
 
     protected override bool ShowAtCore(Control placementTarget, bool showAtPointer = false)
     {
@@ -49,12 +56,41 @@ internal sealed class GalleryFlyout : Flyout
         {
             Hide();
             _run(action);
-        });
-        _fill(gallery);
+        }, _keep);
+        gallery.Fill(_fill);
         Content = gallery.Content;
+        if (showAtPointer && Beside?.Invoke() is { } beside)
+        {
+            Placement = PlacementMode.Custom;
+            CustomPopupPlacementCallback = place => PlaceBeside(place, beside);
+            showAtPointer = false;
+        }
+
         var shown = base.ShowAtCore(placementTarget, showAtPointer);
         _ = Motion.EnterAsync(gallery.Content, 0, -6, 170);
         return shown;
+    }
+
+    /// <summary>A la derecha si cabe en la ventana; si no, a la izquierda, debajo, encima o, sin sitio, donde menos tape.</summary>
+    private static void PlaceBeside(CustomPopupPlacement place, Rect beside)
+    {
+        const double gap = 12;
+        if (TopLevel.GetTopLevel(place.Target) is not { } window || place.Target.TranslatePoint(default, window) is not { } origin)
+        {
+            return;
+        }
+
+        var (menu, room, near) = (place.PopupSize, window.ClientSize, beside.Translate(origin));
+        double Within(double at, double length, double whole) => Math.Max(Math.Min(at, whole - length - gap), gap);
+        var at = near.Right + gap + menu.Width <= room.Width ? new Point(near.Right + gap, Within(near.Top, menu.Height, room.Height))
+            : near.Left - gap - menu.Width >= 0 ? new Point(near.Left - gap - menu.Width, Within(near.Top, menu.Height, room.Height))
+            : near.Bottom + gap + menu.Height <= room.Height ? new Point(Within(near.Left, menu.Width, room.Width), near.Bottom + gap)
+            : near.Top - gap - menu.Height >= 0 ? new Point(Within(near.Left, menu.Width, room.Width), near.Top - gap - menu.Height)
+            : new Point(near.Left > room.Width - near.Right ? gap : Within(room.Width, menu.Width, room.Width), Within(near.Top, menu.Height, room.Height));
+        place.AnchorRectangle = new Rect(at, new Size(1, 1));
+        place.Anchor = PopupAnchor.TopLeft;
+        place.Gravity = PopupGravity.BottomRight;
+        place.ConstraintAdjustment = PopupPositionerConstraintAdjustment.SlideX | PopupPositionerConstraintAdjustment.SlideY;
     }
 }
 
@@ -62,11 +98,15 @@ internal sealed class GalleryFlyout : Flyout
 internal sealed class Gallery
 {
     private readonly Action<Action> _run;
+    private readonly Action<Action> _keep;
+
+    /// <summary>La página que se ve y las que hay detrás de ella, para volver.</summary>
+    private readonly Stack<(string Name, Action<Gallery> Fill)> _pages = [];
     private readonly StackPanel _panel = new() { Classes = { "gallery" } };
 
-    public Gallery(Action<Action> run)
+    public Gallery(Action<Action> run, Action<Action> keep)
     {
-        _run = run;
+        (_run, _keep) = (run, keep);
         const double tallest = 620;
         Content = new ScrollViewer { MaxHeight = tallest, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = _panel };
 
@@ -76,6 +116,59 @@ internal sealed class Gallery
     }
 
     public Control Content { get; }
+
+    /// <summary>
+    /// Lo que se elige en esta página se aplica sin cerrar el menú, que se pone al día: para ir probando cómo queda. Las órdenes
+    /// sueltas lo cierran siempre.
+    /// </summary>
+    public bool Stays { get; set; }
+
+    /// <summary>Pone la primera página.</summary>
+    public void Fill(Action<Gallery> fill)
+    {
+        _pages.Push((string.Empty, fill));
+        Draw();
+    }
+
+    private void Draw()
+    {
+        var (name, fill) = _pages.Peek();
+        Stays = false;
+        _panel.Children.Clear();
+        if (_pages.Count > 1)
+        {
+            var back = CommandButton(new Choice(name, null, () => { }), "\ue5c4", more: false);
+            AutomationProperties.SetName(back, "Volver");
+            back.FontWeight = FontWeight.SemiBold;
+            back.Click += (_, _) =>
+            {
+                _pages.Pop();
+                Draw();
+                Focus(name);
+            };
+            _panel.Children.Add(back);
+        }
+
+        fill(this);
+    }
+
+    private const string ChosenMark = ", elegido";
+
+    private void Focus(string name) => _panel.GetLogicalDescendants().OfType<Button>()
+        .FirstOrDefault(b => AutomationProperties.GetName(b) is { } own && (own == name || own == name + ChosenMark))?.Focus();
+
+    private void Choose(string name, Action action, bool stays)
+    {
+        if (!stays)
+        {
+            _run(action);
+            return;
+        }
+
+        _keep(action);
+        Draw();
+        Focus(name);
+    }
 
     /// <summary>Cierra el menú y hace algo.</summary>
     public void Run(Action action) => _run(action);
@@ -163,20 +256,9 @@ internal sealed class Gallery
     private void Lead(Button button, string name, Action<Gallery> fill) =>
         button.Click += (_, _) =>
         {
-            List<Control> before = [.. _panel.Children];
-            _panel.Children.Clear();
-            var back = CommandButton(new Choice(name, null, () => { }), "\ue5c4", more: false);
-            AutomationProperties.SetName(back, "Volver");
-            back.FontWeight = FontWeight.SemiBold;
-            back.Click += (_, _) =>
-            {
-                _panel.Children.Clear();
-                _panel.Children.AddRange(before);
-                button.Focus();
-            };
-            _panel.Children.Add(back);
-            fill(this);
-            back.Focus();
+            _pages.Push((name, fill));
+            Draw();
+            Focus("Volver");
             _ = Motion.EnterAsync(_panel, 10, 0, 150);
         };
 
@@ -216,7 +298,8 @@ internal sealed class Gallery
         }
         else
         {
-            button.Click += (_, _) => _run(choice.Choose);
+            var stays = Stays;
+            button.Click += (_, _) => Choose(choice.Name, choice.Choose, stays);
         }
 
         return button;
@@ -226,7 +309,7 @@ internal sealed class Gallery
     {
         var button = new Button { Classes = { "pick", kind }, Content = content, IsEnabled = choice.Enabled };
         button.Classes.Set("chosen", choice.Chosen);
-        AutomationProperties.SetName(button, choice.Chosen ? choice.Name + ", elegido" : choice.Name);
+        AutomationProperties.SetName(button, choice.Chosen ? choice.Name + ChosenMark : choice.Name);
         ToolTip.SetTip(button, tip);
         return button;
     }

@@ -52,7 +52,14 @@ public sealed class SpellChecker
 
         using var affReader = new StreamReader(aff, System.Text.Encoding.UTF8);
         using var dicReader = new StreamReader(dic, System.Text.Encoding.UTF8);
-        return new SpellChecker(Hunspell.Load(affReader, dicReader), name.StartsWith("es", StringComparison.Ordinal) ? SpanishSounds : []);
+        if (!name.StartsWith("es", StringComparison.Ordinal))
+        {
+            return new SpellChecker(Hunspell.Load(affReader, dicReader), []);
+        }
+
+        // Al español de LibreOffice le faltan palabras corrientes en un trabajo académico, como «paginación».
+        using var own = new StreamReader(assembly.GetManifestResourceStream("es_propias.dic")!, System.Text.Encoding.UTF8);
+        return new SpellChecker(Hunspell.Load(affReader, dicReader, own), SpanishSounds);
     }
 
     /// <summary>¿Está bien escrita la palabra? Las que llevan cifras se dan por buenas.</summary>

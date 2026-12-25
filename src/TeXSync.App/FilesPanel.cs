@@ -51,13 +51,14 @@ internal sealed record FileEntry(FileKind Kind, string Name, string Relative, st
     public string ContentType { get; init; } = Pictures.GetValueOrDefault(System.IO.Path.GetExtension(Name), "application/octet-stream");
 
     /// <summary>La clase de un archivo por su extensión; <c>null</c> si no se enseña.</summary>
-    /// <param name="latex">En un documento de LaTeX, un PDF es casi siempre una figura.</param>
+    /// <param name="latex">En un documento de LaTeX, un PDF es casi siempre una figura y otro <c>.tex</c>, una parte suya.</param>
     public static FileKind? KindOf(string name, bool latex)
     {
         var extension = System.IO.Path.GetExtension(name);
         return name.StartsWith('.') || name.StartsWith("~$", StringComparison.Ordinal) || Leftovers.Contains(extension, StringComparer.OrdinalIgnoreCase) ? null
             : extension.Equals(DocumentFile.Pdf, StringComparison.OrdinalIgnoreCase) ? latex ? FileKind.Image : FileKind.Document
             : Pictures.ContainsKey(extension) ? FileKind.Image
+            : !latex && extension.Equals(DocumentFile.Latex, StringComparison.OrdinalIgnoreCase) ? FileKind.Document
             : Texts.Contains(extension, StringComparer.OrdinalIgnoreCase) ? FileKind.Text
             : ProjectFile.IsProject(name) || DocumentFile.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase) ? FileKind.Document
             : FileKind.Other;

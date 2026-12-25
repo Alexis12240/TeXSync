@@ -229,6 +229,37 @@ public sealed class WindowShellTests
         window.Close();
     });
 
+    /// <summary>Un estilo se prueba con el menú abierto, que no tapa la forma ni se sale de la ventana.</summary>
+    [Fact]
+    public void A_shape_is_painted_with_its_menu_open_beside_it() => Headless.Run(() =>
+    {
+        var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Informe.docx");
+        var pages = window.Pages;
+        pages.InsertShape(Editing.NewShape(ShapeGeometry.Rectangle));
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var shape = pages.SelectedRectangle()!.Value;
+        var point = pages.TranslatePoint(shape.Center, window)!.Value;
+        window.MouseDown(point, Avalonia.Input.MouseButton.Right);
+        window.MouseUp(point, Avalonia.Input.MouseButton.Right);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var menu = (Control)((Flyout)pages.ContextFlyout!).Content!;
+        var box = new Rect(menu.TranslatePoint(default, window)!.Value, menu.Bounds.Size);
+        Assert.True(new Rect(window.ClientSize).Contains(box), box.ToString());
+        Assert.False(box.Intersects(new Rect(pages.TranslatePoint(shape.TopLeft, window)!.Value, shape.Size)), box.ToString());
+
+        Button Named(string name) => menu.GetLogicalDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b)?.StartsWith(name, StringComparison.Ordinal) == true);
+        Named("Relleno").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Named("Sin relleno").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Null(pages.CurrentPaint!.Fill);
+        Assert.True(pages.ContextFlyout!.IsOpen);
+        Named("Volver").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Named("Contorno");
+        pages.ContextFlyout.Hide();
+        window.Close();
+    });
+
     /// <summary>El vínculo sale de la clase elegida: un correo no necesita que se escriba «mailto:».</summary>
     [Fact]
     public void The_link_dialog_builds_its_target_from_the_chosen_kind() => Headless.Run(() =>

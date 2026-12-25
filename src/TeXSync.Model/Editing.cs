@@ -181,6 +181,27 @@ public static partial class Editing
         return [.. steps[..story]];
     }
 
+    /// <summary>La forma en cuyo texto está una ruta; <c>null</c> si está en el cuerpo del documento.</summary>
+    public static Shape? ShapeAround(this Document document, BlockPath path) =>
+        document.StoryOf(path) is [.. var outside, var inline, var leaf] && document.ParagraphAt(new BlockPath([.. outside])).Inlines[inline] is PreservedInline { Shape: { } shape }
+            ? leaf < 0 ? shape : shape.Leaves()[leaf] : null;
+
+    /// <summary>Cambia la forma en cuyo texto está una ruta.</summary>
+    public static Document ChangeShapeAround(this Document document, BlockPath path, Func<Shape, Shape> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        if (document.StoryOf(path) is not [.. var outside, var inline, var leaf])
+        {
+            return document;
+        }
+
+        var at = new BlockPath([.. outside]);
+        var paragraph = document.ParagraphAt(at);
+        var drawing = (PreservedInline)paragraph.Inlines[inline];
+        var changed = leaf < 0 ? change(drawing.Shape!) : drawing.Shape!.WithLeaf(leaf, change);
+        return Equals(changed, drawing.Shape) ? document : document.ReplaceAt(at, paragraph.ReplaceInline(inline, drawing with { Shape = changed }));
+    }
+
     /// <summary>
     /// Bloques de dentro de un bloque: de una tabla, los de la celda (<paramref name="a"/> fila, <paramref name="b"/>
     /// celda); de un párrafo, los de la forma de su elemento <paramref name="a"/> (<paramref name="b"/> = -1) o de

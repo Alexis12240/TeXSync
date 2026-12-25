@@ -27,6 +27,9 @@ public sealed class SpellingTests
     [InlineData("rapidísimo")]
     [InlineData("deshacer")]
     [InlineData("2026")]
+    [InlineData("Paginación")]
+    [InlineData("subsecciones")]
+    [InlineData("renderizado")]
     public void Spanish_words_and_their_forms_are_correct(string word) => Assert.True(Spanish.Check(word), word);
 
     [Theory]

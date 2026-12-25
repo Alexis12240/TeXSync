@@ -17,7 +17,7 @@ El código original de TeXSync se publica bajo [Apache License 2.0](LICENSE). Lo
 
 ## Diccionarios
 
-En `src/TeXSync.Spelling/Dictionaries`, sin modificar, de los [repositorios de diccionarios de LibreOffice](https://github.com/LibreOffice/dictionaries). Junto a ellos van sus avisos de licencia.
+En `src/TeXSync.Spelling/Dictionaries`, sin modificar, de los [repositorios de diccionarios de LibreOffice](https://github.com/LibreOffice/dictionaries). Junto a ellos van sus avisos de licencia. `es_propias.dic` es de TeXSync: palabras de trabajos académicos que a ese le faltan.
 
 | Diccionario | Uso | Licencia |
 | --- | --- | --- |

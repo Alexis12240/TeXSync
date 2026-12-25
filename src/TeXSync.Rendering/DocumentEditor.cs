@@ -769,16 +769,36 @@ internal sealed partial class DocumentEditor
     /// <summary>Curvado del texto de la forma seleccionada, o <c>null</c> si no hay una.</summary>
     public TextWarp? CurrentWarp => CurrentDrawing is PreservedInline { Shape: { } shape } ? shape.Warp : null;
 
-    /// <summary>La primera forma suelta de la selección que se puede pintar, para enseñar cómo está; <c>null</c> si no hay ninguna.</summary>
-    public Shape? CurrentPaint => CurrentDrawing is PreservedInline { Shape: { IsDrawnWhole: false } shape }
-        ? shape.Leaves().FirstOrDefault(ShapePaint.CanFill) ?? shape.Leaves().FirstOrDefault(s => s.Picture is null && !s.IsDrawnWhole) : null;
+    /// <summary>La forma en cuyo texto está el cursor; <c>null</c> si no está en una o si hay algo seleccionado.</summary>
+    public Shape? WrittenShape => SelectedImage is null && Caret is { } caret ? Document.ShapeAround(caret.Paragraph) : null;
 
-    /// <summary>Cambia el relleno o el contorno de todas las formas seleccionadas, que lo siguen estando.</summary>
+    /// <summary>Del texto de una forma se pasa a tenerla seleccionada.</summary>
+    public void SelectWrittenShape()
+    {
+        if (WrittenShape is not null && Document.StoryOf(Caret!.Value.Paragraph) is [.. var outside, var inline, _])
+        {
+            SelectedImage = new ImageSelection(new BlockPath([.. outside]), inline);
+            Anchor = null;
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>La primera forma suelta de la selección que se puede pintar o, escribiendo en una, esa; <c>null</c> si no hay ninguna.</summary>
+    public Shape? CurrentPaint => CurrentDrawing is PreservedInline { Shape: { IsDrawnWhole: false } shape }
+        ? shape.Leaves().FirstOrDefault(ShapePaint.CanFill) ?? shape.Leaves().FirstOrDefault(s => s.Picture is null && !s.IsDrawnWhole)
+        : WrittenShape is { Picture: null, IsDrawnWhole: false } written ? written : null;
+
+    /// <summary>Cambia el relleno o el contorno de todas las formas seleccionadas, que lo siguen estando, o el de aquella en la que se escribe.</summary>
     public void PaintShapes(Func<Shape, Shape> change)
     {
         ArgumentNullException.ThrowIfNull(change);
         if (SelectedImage is not { } selected)
         {
+            if (CurrentPaint is not null)
+            {
+                Commit(null, Document.ChangeShapeAround(Caret!.Value.Paragraph, change), Caret, Anchor, null);
+            }
+
             return;
         }
 
