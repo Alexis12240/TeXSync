@@ -2,12 +2,15 @@ using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media;
 
 namespace TeXSync.Rendering;
 
 /// <summary>Las hojas de un documento colocadas por <see cref="SheetRows"/>. Solo se crean las que se ven y las de al lado.</summary>
 internal sealed class SheetsPanel(DocumentView view) : VirtualizingPanel
 {
+    private const int Many = 4;
+
     private readonly SortedDictionary<int, Control> _shown = [];
 
     protected override Size MeasureOverride(Size availableSize)
@@ -26,7 +29,19 @@ internal sealed class SheetsPanel(DocumentView view) : VirtualizingPanel
         Keep(first, last);
         for (var i = first; i <= last; i++)
         {
-            Realize(i).Measure(Size.Infinity);
+            var sheet = Realize(i);
+
+            // Con muchas a la vez, desplazarse no vuelve a dibujar cada letra de cada una.
+            if (rows.Columns < Many)
+            {
+                sheet.CacheMode = null;
+            }
+            else if (sheet.CacheMode is null)
+            {
+                sheet.CacheMode = new BitmapCache { RenderAtScale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1, SnapsToDevicePixels = true };
+            }
+
+            sheet.Measure(Size.Infinity);
         }
 
         return new Size(Math.Max(rows.Extent.Width, port.Width), rows.Extent.Height);
@@ -45,7 +60,7 @@ internal sealed class SheetsPanel(DocumentView view) : VirtualizingPanel
         return finalSize;
     }
 
-    /// <summary>Quita las hojas que ya no hacen falta, menos la que tiene el foco.</summary>
+    /// <summary>Quita las hojas que ya no hacen falta.</summary>
     private void Keep(int first, int last)
     {
         foreach (var index in _shown.Keys.Where(i => i < first || i > last).ToList())
