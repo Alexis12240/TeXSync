@@ -20,24 +20,52 @@ internal static class PanelFinder
     /// <summary>Un rectángulo dentro de otro, a esta distancia o menos, es su relleno: el de fuera es la línea.</summary>
     private const double Around = 4;
 
-    /// <param name="shapes">Los trazos que no son de una figura ni resaltan palabras, en el orden en que se pintan.</param>
-    /// <param name="frames">De ellos, los rectángulos con línea.</param>
+    /// <summary>Junta los rectángulos del mismo color y ancho que van uno debajo de otro: Word pinta el fondo de un párrafo renglón a renglón.</summary>
+    public static List<(PdfBox Box, string Color)> Stack(IReadOnlyList<(PdfBox Box, string Color)> fills)
+    {
+        const double same = 0.6;
+        var stacked = new List<(PdfBox Box, string Color)>();
+        foreach (var fill in fills)
+        {
+            var at = stacked.FindIndex(s => s.Color == fill.Color && Math.Abs(s.Box.Left - fill.Box.Left) < same && Math.Abs(s.Box.Right - fill.Box.Right) < same
+                && fill.Box.Top < s.Box.Bottom + same && s.Box.Top < fill.Box.Bottom + same);
+            if (at < 0)
+            {
+                stacked.Add(fill);
+            }
+            else
+            {
+                stacked[at] = (stacked[at].Box.Union(fill.Box), fill.Color);
+            }
+        }
+
+        return stacked;
+    }
+
+    /// <param name="fills">Los rectángulos de color que no resaltan palabras, y los blancos.</param>
+    /// <param name="frames">Los rectángulos con línea.</param>
     /// <param name="taken">Las tablas y las figuras.</param>
-    public static List<Panel> Find(PdfPage page, IReadOnlyList<PdfObject> shapes, IReadOnlyList<PdfObject> frames, IReadOnlyList<Rule> rules, IReadOnlyList<PdfBox> taken)
+    public static List<Panel> Find(PdfPage page, IReadOnlyList<(PdfBox Box, string Color)> fills, IReadOnlyList<PdfObject> frames, IReadOnlyList<Rule> rules, IReadOnlyList<PdfBox> taken)
     {
         var panels = new List<Panel>();
-        foreach (var shape in shapes.Where(s => s.Fill is not null || frames.Contains(s)))
+        foreach (var (box, color) in fills.Where(f => IsWide(f.Box)))
         {
-            var edge = frames.Contains(shape) ? shape.LineWidth : 0;
-            var box = new PdfBox(shape.Box.Left + edge, shape.Box.Top + edge, shape.Box.Right - edge, shape.Box.Bottom - edge);
+            Add(new Panel(box, color, null));
+        }
+
+        foreach (var frame in frames)
+        {
+            var edge = frame.LineWidth;
+            var box = new PdfBox(frame.Box.Left + edge, frame.Box.Top + edge, frame.Box.Right - edge, frame.Box.Bottom - edge);
             if (IsWide(box))
             {
-                Add(new Panel(box, shape.Fill, edge > 0 ? new Rule(box, shape.Stroke!, edge) : null));
+                Add(new Panel(box, frame.Fill, new Rule(box, frame.Stroke!, edge)));
             }
         }
 
         // Cuatro rayas que se tocan por las puntas.
         var across = TableFinder.Join(rules.Where(r => r.IsAcross));
+        var down = GridFinder.JoinDown(rules.Where(r => r.IsDown));
         foreach (var (top, bottom) in across.SelectMany((a, i) => across.Skip(i + 1).Where(b => Near(a.Box.Left, b.Box.Left) && Near(a.Box.Right, b.Box.Right)).Take(1).Select(b => (a, b))))
         {
             var box = new PdfBox(top.Box.Left, top.Box.Top, top.Box.Right, bottom.Box.Bottom);
@@ -46,7 +74,7 @@ internal static class PanelFinder
                 Add(new Panel(box, null, top));
             }
 
-            bool IsSide(double x) => rules.Any(r => r.IsDown && Near((r.Box.Left + r.Box.Right) / 2, x) && r.Box.Top < box.Top + Around && r.Box.Bottom > box.Bottom - Around);
+            bool IsSide(double x) => down.Exists(r => Near((r.Box.Left + r.Box.Right) / 2, x) && r.Box.Top < box.Top + Around && r.Box.Bottom > box.Bottom - Around);
         }
 
         return [.. panels.Select(p => p with { Color = p.Color == "FFFFFF" ? null : p.Color, Line = taken.Any(t => t.Touches(p.Box)) ? null : p.Line }).Where(p => p.Color is not null || p.Line is not null)];

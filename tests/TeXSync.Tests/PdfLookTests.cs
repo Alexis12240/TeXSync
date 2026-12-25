@@ -600,4 +600,73 @@ public sealed class PdfLookTests
     [InlineData("CMSY10")]
     [InlineData("Cambria")]
     public void Other_fonts_are_not_TeX(string name) => Assert.Null(TeXFonts.Of(new PdfFont(name, false, false, false, true)));
+
+    /// <summary>Una barra de color y un recuadro son el fondo y los bordes de sus párrafos, no un resaltado de cada palabra.</summary>
+    [Fact]
+    public async Task A_colour_bar_and_a_box_stay_as_paragraphs()
+    {
+        var line = new Border(BorderStyle.Solid, 1, "6F1D3A") { Space = 5 };
+        var bar = new Border(BorderStyle.Solid, 0.5, "1F5C4D") { Space = 4 };
+        var boxed = ParagraphFormat.None with { LeftIndent = 80, RightIndent = 80, SpaceBefore = 20, Borders = new BorderSet(line, line, line, line) };
+        var title = new Paragraph(null, [new TextRun("Datos del pago", new RunFormat(Bold: true, Color: "FFFFFF"))]) { Format = ParagraphFormat.None with { SpaceBefore = 20, SpaceAfter = 20, Shading = "1F5C4D", Borders = new BorderSet(bar, bar, bar, bar) } };
+        var original = await Export(TeX(Text(Filler + Filler), title, Text(Filler + Filler), Text("Clave de ejemplo", boxed) with { Alignment = ParagraphAlignment.Center }, Text(Filler, ParagraphFormat.None with { SpaceBefore = 20 })));
+        var read = PdfImport.Load(original);
+
+        var paragraphs = read.Blocks.Cast<Paragraph>().ToList();
+        Assert.Equal(5, paragraphs.Count);
+        Assert.Equal("1F5C4D", paragraphs[1].Format.Shading);
+        Assert.Equal("Datos del pago", paragraphs[1].PlainText);
+        Assert.Equal("FFFFFF", Assert.IsType<TextRun>(Assert.Single(paragraphs[1].Inlines)).Format.Color);
+        Assert.Equal("6F1D3A", paragraphs[3].Format.Borders?.Left?.Color);
+        Assert.Null(paragraphs[3].Format.Shading);
+        Assert.All(paragraphs.SelectMany(p => p.Inlines).OfType<TextRun>(), r => Assert.Null(r.Format.Highlight));
+        AssertSame(original, await Export(read), 1.5);
+    }
+
+    /// <summary>Un logotipo al lado del texto se queda a su lado, con sus píxeles y su transparencia.</summary>
+    [Fact]
+    public async Task A_picture_beside_the_text_stays_beside_it()
+    {
+        var pixels = new byte[40 * 40 * 4];
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            (pixels[i], pixels[i + 3]) = (200, (byte)(i / 4 % 40 < 20 ? 255 : 0));
+        }
+
+        var document = TeX(Text(Filler));
+        var (resources, id) = document.Resources.Add(new Resource("image/png", Png.Encode(40, 40, pixels)), "png");
+        var place = new FloatingPlacement(AnchorFrame.Column, default(Length), PositionAlignment.None, AnchorFrame.Paragraph, default(Length), PositionAlignment.None, TextWrap.Square);
+        var beside = ParagraphFormat.None with { LeftIndent = 90, SpaceAfter = 0 };
+        var first = Text("Instituto de ejemplo", beside);
+        var original = await Export(document with { Resources = resources, Blocks = [first with { Inlines = [.. first.Inlines, new Image(id, Length.FromPoints(60), Length.FromPoints(60), place)] }, Text("Calle inventada", beside), Text("Ciudad", beside), Text(Filler + Filler, ParagraphFormat.None with { SpaceBefore = 40 })] });
+        var read = PdfImport.Load(original);
+
+        var picture = Assert.Single(read.Blocks.Cast<Paragraph>().SelectMany(p => p.Inlines).OfType<Image>());
+        Assert.NotNull(picture.Floating);
+        Assert.Equal(60, picture.Width.Points, 1);
+        var resource = read.Resources.Find(picture.ResourceId)!;
+        Assert.Equal("image/png", resource.ContentType);
+        using (var bitmap = SkiaSharp.SKBitmap.Decode(resource.Bytes.ToArray()))
+        {
+            Assert.Equal((40, 40), (bitmap.Width, bitmap.Height));
+            Assert.Equal((255, 0), (bitmap.GetPixel(5, 5).Alpha, bitmap.GetPixel(35, 5).Alpha));
+        }
+
+        AssertSame(original, await Export(read), 1.5);
+    }
+
+    /// <summary>Si el equipo no tiene la letra, se usa la que más se parece por el ancho de sus signos, y el documento dice cuál falta.</summary>
+    [Fact]
+    public void A_missing_font_gives_way_to_the_one_with_the_closest_widths()
+    {
+        const string Letters = "abcdefghijklmnopqrstuvwxyz";
+        double Width(string letter, bool wide) => 0.4 + ((letter[0] - 'a') * (wide ? 0.004 : 0.01));
+        PdfFonts fonts = new(["Arial", "Verdana"], (family, _, _) => family is "Arial" or "Verdana" ? new PdfFontMeasure(0.9, 0.2, l => Width(l, family == "Verdana")) : null);
+        PdfFont own = new("Inventada-Regular", false, false, false, false), bold = own with { Name = "Verdana-Bold", Bold = true };
+        var matcher = new FontMatcher(fonts, Letters.Select(l => new PdfGlyph(l.ToString(), 0, Width(l.ToString(), wide: true) * 10 * 1.1, 0, 10, own, "000000")));
+
+        Assert.Equal(("Verdana", 1.1), (matcher.Family(own), matcher.Scale(own)));
+        Assert.Equal(("Verdana", null), (matcher.Family(bold), matcher.Scale(bold)));
+        Assert.Equal(new KeyValuePair<string, string>("Inventada", "Verdana"), Assert.Single(matcher.Missing));
+    }
 }

@@ -40,7 +40,7 @@ internal static class GridFinder
     }
 
     /// <summary>Une los trozos de una misma raya vertical, que suele ir por filas.</summary>
-    private static List<Rule> JoinDown(IEnumerable<Rule> rules)
+    internal static List<Rule> JoinDown(IEnumerable<Rule> rules)
     {
         var joined = new List<Rule>();
         foreach (var rule in rules.OrderBy(r => r.Box.Top))

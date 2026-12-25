@@ -149,8 +149,9 @@ internal static class PageReader
         var figures = Figures(file, number, page, objects, glyphs);
         var shapes = objects.Where(o => o.Kind == PdfObjectKind.Path && !figures.Exists(f => f.Box.Touches(o.Box))).ToList();
         var fills = shapes.Where(o => o.Fill is not (null or "FFFFFF") && o.Box is { Width: > 6, Height: > 5 } && Area(o.Box) < area * 0.85).Select(o => (o.Box, Color: o.Fill!)).ToList();
-        var labels = Labels(fills, glyphs);
         var frames = shapes.Where(o => o.IsBox && o.Stroke is not (null or "FFFFFF") && o.Box.Width > 6 + (2 * o.LineWidth) && o.Box.Height > 5 + (2 * o.LineWidth)).ToList();
+        var bands = PanelFinder.Stack([.. shapes.Where(o => o.Fill is not null && !frames.Contains(o)).Select(o => (o.Box, o.Fill!))]);
+        var labels = Labels(bands, glyphs);
         var rules = shapes.Where(o => (o.Fill ?? o.Stroke) is not (null or "FFFFFF")).Select(o => new Rule(o.Box, (o.Fill ?? o.Stroke)!, o.Fill is null ? o.LineWidth : 0)).ToList();
         var words = Words(Padded(glyphs.Where(g => !figures.Exists(f => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3)))), labels)
             .Select(g => new Letter(g, links.FirstOrDefault(l => l.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Target,
@@ -158,7 +159,7 @@ internal static class PageReader
             // La raya se corta en las letras que bajan, como la «g»: cuenta la palabra entera.
             .Select(w => w.Letters.Any(l => l.Link is not null && rules.Exists(r => IsUnder(r.Box, l.Glyph))) ? new Word([.. w.Letters.Select(l => l with { IsUnderlined = true })]) : w).ToList();
         var tables = TableFinder.Find(page, [.. rules, .. frames.SelectMany(SidesOf)], fills, words);
-        var panels = PanelFinder.Find(page, [.. shapes.Where(s => !labels.Exists(l => l.Box == s.Box))], frames, rules, [.. tables.Select(t => t.Box), .. figures.Select(f => f.Box)]);
+        var panels = PanelFinder.Find(page, [.. bands.Except(labels)], frames, rules, [.. tables.Select(t => t.Box), .. figures.Select(f => f.Box)]);
         words.RemoveAll(w => tables.Exists(t => t.Box.Contains((w.Left + w.Right) / 2, w.Main.Baseline)));
         var rows = Rows(words);
         return new PageContent(page.Width, page.Height,
@@ -180,6 +181,11 @@ internal static class PageReader
     /// </summary>
     private static List<(PdfBox Box, string Color)> Labels(List<(PdfBox Box, string Color)> fills, List<PdfGlyph> glyphs) => fills.FindAll(f =>
     {
+        if (f.Color == "FFFFFF" || f.Box is not { Width: > 6, Height: > 5 })
+        {
+            return false;
+        }
+
         var inside = glyphs.Where(g => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).OrderBy(g => g.Left).ToList();
         return inside.Count > 0 && inside.Max(g => g.Size) is var size && f.Box.Height < size * 2
             && inside[0].Left - f.Box.Left < size * 1.2 && f.Box.Right - inside[^1].Right < size * 1.2 && inside.Zip(inside.Skip(1)).All(p => p.Second.Left - p.First.Right < size * 3);

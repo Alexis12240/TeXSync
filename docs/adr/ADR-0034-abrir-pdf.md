@@ -30,11 +30,19 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
    | Página en blanco en medio | Página en blanco |
    | Imagen de un solo píxel | Raya o fondo de su color: no es una figura |
    | Páginas verticales y apaisadas | Secciones |
-   | Fotos y dibujos, también las gráficas con rótulos girados | Figura: el JPEG tal cual o ese trozo de página como PDF, sin perder nitidez |
+   | Rectángulo de color que ciñe unas palabras | Resaltado |
+   | Barra de color o recuadro más ancho que su texto | Fondo y bordes de sus párrafos, que siguen siendo texto corriente; el aire del rectángulo es la separación de los bordes |
+   | Tabla hecha con un rectángulo por celda | Tabla, como si fueran rayas |
+   | Lista con una raya debajo de cada fila | Tabla, también la primera fila, que no tiene raya encima |
+   | Foto entera | Imagen con sus propios píxeles: el JPEG tal cual o un PNG con su transparencia |
+   | Dibujos, fotos recortadas y gráficas con rótulos girados | Figura: ese trozo de página como PDF, sin perder nitidez |
+   | Imagen con texto al lado, como un logotipo o un código QR | Imagen anclada a ese texto, que la rodea; las demás van en su propio renglón |
    | Fórmula en su propio renglón | Ecuación, si se reconocen todas sus letras y rayas; si no, figura |
    | Texto, raya o logotipo que se repite en el margen a la misma altura, número de página | Encabezado y pie, con el número como campo; no salen en la portada si no los tenía |
    | Palabras más corrientes | Idioma del texto (español o inglés), para el corrector |
    | Página escaneada o sin texto legible | Una figura de la página entera |
+
+   La letra es la del PDF si está en el equipo, por su nombre: la app le da a `Formats.Pdf` las de Windows, las de Office y las que lleva TeXSync. Un PDF solo trae las letras que usa, así que las suyas no sirven para seguir escribiendo. Si falta, se usa la que más se parece por el ancho de cada signo, ensanchada o estrechada en el tanto por ciento que quede, y la app dice cuál falta. No se incluye ninguna letra de Microsoft.
 
 5. **El tipo lo dice el programa que hizo el PDF** (Beamer, PowerPoint, Impress, Keynote, Google Slides), no la forma de la página ([ADR-0033](ADR-0033-articulos-y-presentaciones.md)). TeXSync firma las presentaciones que exporta para reconocerlas. De una diapositiva de Beamer por pasos se toma solo el último.
 6. **El texto se dibuja sin ligaduras** (ti, fi), como Word si no se piden. Además, en el PDF exportado no se podían buscar, copiar ni volver a leer.
