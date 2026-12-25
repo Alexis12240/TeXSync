@@ -21,6 +21,12 @@ internal sealed partial class DocumentBuilder
     {
         /// <summary>Dónde acabará si sigue en otra página.</summary>
         public double? End { get; init; }
+
+        /// <summary>Lo que cada fila mide de más que su texto, si es una tabla.</summary>
+        public ImmutableArray<double> Loose { get; init; } = [];
+
+        /// <summary>Es lo primero de dos columnas que empiezan debajo de otro texto.</summary>
+        public bool OpensColumns { get; init; }
     }
 
     private readonly List<Place> _places = [];
@@ -28,8 +34,44 @@ internal sealed partial class DocumentBuilder
     /// <summary>El sitio del próximo bloque.</summary>
     private (double? Top, double Height) _next;
 
-    /// <summary>Dónde empieza el texto de la página que se está leyendo, hasta que se pone su primer bloque.</summary>
+    /// <summary>Dónde empieza el texto de la página que se está leyendo, o el de su segunda columna, hasta que se pone su primer bloque.</summary>
     private double? _pageTop;
+
+    /// <summary>Dónde empiezan las dos columnas que se están leyendo.</summary>
+    private double _columnTop;
+
+    /// <summary>El próximo bloque es lo primero de dos columnas.</summary>
+    private bool _opensColumns;
+
+    /// <summary>
+    /// Prepara el sitio de una pieza. La segunda columna empieza a la altura de la primera, como una página más; de lo que viene tras
+    /// las dos, o en una columna que no es de las del documento, no se sabe cuánto lo separa de lo anterior.
+    /// </summary>
+    private void Aim(Piece piece, Piece? previous)
+    {
+        double? top = _kind == DocumentKind.Article ? Extent(piece).Top : null;
+        if (previous is null)
+        {
+            _columnTop = _page.Margins.Top.Points;
+        }
+        else if (piece.Column != previous.Column)
+        {
+            if (piece.Lane is { IsSecond: true } && previous.Lane is { IsSecond: false })
+            {
+                _pageTop = _columnTop;
+            }
+            else if (piece.Lane is { IsSecond: false } && previous.Lane is null && top is { } own)
+            {
+                (_columnTop, _opensColumns) = (own, true);
+            }
+            else
+            {
+                top = null;
+            }
+        }
+
+        _next = (top, HeightOf(piece));
+    }
 
     // ---------------------------------------------------------------- Lo que mide un renglón
 
@@ -105,6 +147,8 @@ internal sealed partial class DocumentBuilder
                 return (top, bottom);
             case ContentsPiece { Row: var row }:
                 return (TopOf(row), BottomOf(row));
+            case TablePiece { Lines.Count: 0, Box: var body, Rows: [var cells, ..] } when cells.Any(c => c.Count > 0):
+                return (cells.Where(c => c.Count > 0).Min(c => Measure(c).Top), body.Bottom); // Sin rayas empieza donde su texto.
             case TablePiece { Box: var box }:
                 return (box.Top, box.Bottom);
             case RulePiece { Rule.Box: var line }:
@@ -171,8 +215,8 @@ internal sealed partial class DocumentBuilder
         }
 
         _blocks.Add(block);
-        _places.Add(new Place(_next.Top, _next.Height, _pageTop));
-        (_next, _pageTop) = (default, null);
+        _places.Add(new Place(_next.Top, _next.Height, _pageTop) { OpensColumns = _opensColumns });
+        (_next, _pageTop, _opensColumns) = (default, null, false);
     }
 
     /// <summary>
@@ -205,6 +249,22 @@ internal sealed partial class DocumentBuilder
         {
             _places[i] = _places[i] with { Top = _places[i].Top - excess };
         }
+    }
+
+    /// <summary>Quita a las filas de una tabla lo que les sobra hasta bajar en total <paramref name="late"/>, y devuelve lo que se quitó.</summary>
+    private double TightenRows(int at, double late)
+    {
+        var (table, left) = ((Table)_blocks[at], late);
+        var rows = table.Rows.ToBuilder();
+        for (var r = 0; r < Math.Min(rows.Count, _places[at].Loose.Length) && left > 0.05; r++)
+        {
+            var less = Math.Floor(Math.Min(_places[at].Loose[r], left) * 20) / 20;
+            rows[r] = less > 0 && rows[r].MinHeight is { } height ? rows[r] with { MinHeight = height - Length.FromPoints(less) } : rows[r];
+            left -= less;
+        }
+
+        _blocks[at] = table with { Rows = rows.ToImmutable() };
+        return late - left;
     }
 
     /// <summary>
@@ -256,7 +316,14 @@ internal sealed partial class DocumentBuilder
             var own = _blocks[i] is Paragraph { StyleId: { } style } ? _headings[style].SpaceBefore : 0;
             var usual = Math.Max(before, own);
             var gap = place.Top is { } top && cursor is { } at ? top - at : usual;
-            if (Math.Abs(gap - usual) <= Drift)
+            if (place.OpensColumns && _blocks[i - 1] is Paragraph over && _blocks[i] is Paragraph or Table)
+            {
+                // Todo el espacio va encima de las columnas: el que llevara la primera no bajaría la segunda.
+                gap = Twips(gap);
+                _blocks[i - 1] = over with { Format = over.Format with { SpaceAfter = gap } };
+                _blocks[i] = _blocks[i] is Paragraph { StyleId: not null } first ? first with { Format = first.Format with { SpaceBefore = 0 } } : _blocks[i];
+            }
+            else if (Math.Abs(gap - usual) <= Drift)
             {
                 gap = usual;
             }
@@ -279,7 +346,11 @@ internal sealed partial class DocumentBuilder
                 gap = usual;
             }
 
-            cursor = place.End ?? ((cursor ?? place.Top) + gap + place.Height);
+            // Una tabla que quedaría baja, como la que sigue a otra, recupera su sitio con filas menos holgadas: si no, la última
+            // de una página llena pasaría a la siguiente.
+            var late = place.Top is { } wanted && cursor is { } reached ? reached + gap - wanted : 0;
+            var recovered = late > Drift && _blocks[i] is Table ? TightenRows(i, late) : 0;
+            cursor = place.End ?? ((cursor ?? place.Top) + gap + place.Height - recovered);
             cursor = place.Top is null ? null : cursor;
         }
 

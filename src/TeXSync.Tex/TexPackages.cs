@@ -112,14 +112,6 @@ public static partial class TexPackages
         }
     }
 
-    /// <summary>Los que hay en el LaTeX de TeXSync, sin contar los programas.</summary>
-    public static IReadOnlyList<string> Installed()
-    {
-        var database = Path.Combine(TexEngine.Folder, "tlpkg", "texlive.tlpdb");
-        return !File.Exists(database) ? []
-            : [.. File.ReadLines(database).Where(l => l.StartsWith("name ", StringComparison.Ordinal)).Select(l => l[5..]).Where(n => !n.Contains('.', StringComparison.Ordinal) && !n.StartsWith("00", StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
-    }
-
     /// <summary>No se puede cancelar: a la mitad dejaría LaTeX estropeado, y quien escribe cancela a cada momento.</summary>
     private static async Task InstallAsync(IReadOnlyCollection<string> names)
     {
@@ -133,11 +125,13 @@ public static partial class TexPackages
 
         if (exit == 0)
         {
+            Changed?.Invoke();
             return;
         }
 
         throw new IOException(output.Contains("is older than remote repository", StringComparison.Ordinal)
             ? "Este LaTeX es de un año anterior y ya no recibe paquetes. Quítalo en Configuración, LaTeX, y vuelve a descargarlo."
+            : output.Contains("not present in repository", StringComparison.Ordinal) ? $"TeX Live no tiene {string.Join(", ", names)}."
             : $"No se pudo agregar {string.Join(", ", names)}. Revisa la conexión y vuelve a compilar.");
     }
 

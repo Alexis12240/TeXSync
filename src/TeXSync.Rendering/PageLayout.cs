@@ -919,8 +919,10 @@ internal sealed partial class PageLayout
                 gap = 0;
                 lowest = Math.Max(lowest, y);
                 empty = opening = false;
-                breakPending = chunk.BreakAfter || chunk.EndsPage(sheet.Content.Bottom - y);
-                columnPending = chunk.ColumnBreakAfter;
+                var ends = chunk.EndsPage(sheet.Content.Bottom - y);
+                var isLastColumn = column + 1 >= (sections[section].Page.Columns?.Count ?? 1);
+                breakPending = chunk.BreakAfter || (ends && isLastColumn);
+                columnPending = chunk.ColumnBreakAfter || (ends && !isLastColumn);
                 kept = chunk.KeepWithNext;
             }
 
@@ -943,8 +945,9 @@ internal sealed partial class PageLayout
                     // esta es su primera página aunque muestre el número de la anterior, como en Word.
                     spans[section - 1].Last = spans[section].First = sheets.Count + 1;
                     nextNumber = next.Page.Numbering.Start + 1 ?? nextNumber;
+                    // El espacio que deja su último párrafo también la separa, si no iba en columnas.
+                    y = columnTop = lowest = column == 0 && sections[section - 1].Page.Columns is not { Count: > 1 } ? Math.Max(lowest, y) : lowest;
                     column = 0;
-                    y = columnTop = lowest;
                     continue;
                 }
 
