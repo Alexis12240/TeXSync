@@ -1544,7 +1544,7 @@ internal sealed partial class PageLayout
             StretchesBreaks = !_placed && _document.Styles.KernsOnRequest && !_document.Styles.KeepsBrokenLines,
             MarkSize = _placed && paragraph.Mark.Size is { } ending ? Units.FromPoints(Scaled(ending, _context.Scale)) : null,
             KernFrom = _placed ? style.KernFrom ?? 0 : !_document.Styles.KernsOnRequest ? 0 : style.KernFrom ?? double.PositiveInfinity,
-            Shrinks = !_placed && alignment == ParagraphAlignment.Justify && !_document.Styles.OnlyStretchesSpaces,
+            Shrinks = !_placed && alignment == ParagraphAlignment.Justify && !_document.Styles.OnlyStretchesSpaces && !_document.Styles.JustifiesLow,
             Hyphenation = _document.Hyphenation.Automatic && !style.SuppressHyphenation ? _document.Hyphenation : null,
             Breaks = BreaksOf(paragraph, style, width),
         };

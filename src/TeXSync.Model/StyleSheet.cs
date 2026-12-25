@@ -248,6 +248,12 @@ public sealed record StyleSheet(
     public bool OnlyStretchesSpaces { get; init; }
 
     /// <summary>
+    /// El texto justificado va con la justificación baja de Word (<c>lowKashida</c>) y una sangría derecha, aunque sea mínima. Medido en
+    /// Word: así tampoco encoge los espacios, sin necesitar el modo de compatibilidad con Word 2010; sin la sangría, sí los encoge.
+    /// </summary>
+    public bool JustifiesLow { get; init; }
+
+    /// <summary>
     /// Una fila que sigue en otra página se corta por donde toque, sin cuidar las líneas viudas y huérfanas, como en los
     /// documentos de Word 2010 y anteriores.
     /// </summary>
