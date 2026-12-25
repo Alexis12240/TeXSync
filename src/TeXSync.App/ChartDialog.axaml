@@ -1,13 +1,13 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TeXSync.App.ChartDialog"
-        Title="Datos del gráfico" Width="1000" Height="660" MinWidth="760" MinHeight="480"
+        Title="Datos del gráfico" Width="1120" Height="660" MinWidth="760" MinHeight="480"
         Background="{DynamicResource CanvasBrush}"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
   <DockPanel>
     <!-- La clase del gráfico: se cambia con los mismos datos. -->
     <Border DockPanel.Dock="Top" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
-      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Padding="12,8">
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Padding="12,8,12,12">
         <StackPanel x:Name="Types" Orientation="Horizontal" Spacing="2" />
       </ScrollViewer>
     </Border>

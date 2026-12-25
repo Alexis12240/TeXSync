@@ -45,7 +45,7 @@ internal static class RibbonPieces
         where T : Button
     {
         button.Classes.AddRange(["ribbon", "large"]);
-        button.Content = new StackPanel { Children = { new TextBlock { Classes = { "bigIcon" }, Text = icon }, new TextBlock { Classes = { "label" }, Text = label } } };
+        button.Content = new StackPanel { Children = { new RibbonIcon { Classes = { "bigIcon" }, Text = icon }, new TextBlock { Classes = { "label" }, Text = label } } };
         return Wire(button, label.Replace('\n', ' '), tip, action);
     }
 

@@ -361,6 +361,81 @@ internal static class Sketches
         }
     });
 
+    /// <summary>Cómo pasa el texto junto a una imagen; <c>null</c>, dentro de su línea.</summary>
+    public static Control Wrap(TextWrap? wrap) => new Sketch(58, 46, (_, c) =>
+    {
+        Sheet(c, new Rect(0, 0, 57, 45));
+        var hill = Geometry.Parse("M 17,33 L 25,14 L 29,20 L 33,14 L 41,33 Z");
+        var over = wrap is TextWrap.InFrontOfText;
+        void Picture()
+        {
+            using var _ = c.PushOpacity(wrap is TextWrap.BehindText ? 0.35 : 1);
+            c.DrawGeometry(Accent, null, wrap is null ? Geometry.Parse("M 21,24 L 26,12 L 31,24 Z") : hill);
+        }
+
+        if (!over)
+        {
+            Picture();
+        }
+
+        for (var y = 7.0; y < 41; y += 5)
+        {
+            // Lo que ocupa la imagen a la altura de este renglón.
+            var (from, to) = wrap switch
+            {
+                null when y is > 11 and < 21 => (0.0, 58.0),
+                null when y is > 21 and < 26 => (19, 33),
+                TextWrap.Square when y is > 11 and < 36 => (14, 44),
+                TextWrap.TopAndBottom when y is > 11 and < 36 => (0, 58),
+                TextWrap.Tight or TextWrap.Through when y is > 11 and < 36 => (25 - ((y - 12) * 0.42) - 4, 33 + ((y - 12) * 0.42) + 4),
+                _ => (0, 0),
+            };
+            if (to <= from)
+            {
+                Bar(c, 5, y, 47, Strong);
+                continue;
+            }
+
+            if (from > 5)
+            {
+                Bar(c, 5, y, from - 5, Strong);
+                Bar(c, to, y, 52 - to, Strong);
+            }
+
+            if (wrap is TextWrap.Through && y < 15)
+            {
+                Bar(c, 28, y, 3, Strong);
+            }
+        }
+
+        if (over)
+        {
+            Picture();
+        }
+    });
+
+    /// <summary>Tres objetos apilados, con el elegido en este puesto: 0 al fondo, 2 delante de todos.</summary>
+    public static Control Order(int place) => new Sketch(58, 46, (_, c) =>
+    {
+        for (var k = 0; k < 3; k++)
+        {
+            var box = new Rect(4 + (k * 13), 3 + (k * 9), 24, 20);
+            c.DrawRectangle(k == place ? Accent : Brushes.White, new Pen(k == place ? Accent : Strong), box, 2, 2);
+        }
+    });
+
+    /// <summary>Dos formas dentro de un mismo marco, o cada una con el suyo.</summary>
+    public static Control Group(bool joined) => new Sketch(58, 46, (_, c) =>
+    {
+        Rect[] shapes = [new(7, 7, 22, 16), new(30, 22, 20, 16)];
+        c.DrawRectangle(Accent, null, shapes[0], 2, 2);
+        c.DrawEllipse(Accent, null, shapes[1]);
+        foreach (var frame in joined ? [shapes[0].Union(shapes[1])] : shapes)
+        {
+            c.DrawRectangle(null, new Pen(Strong, 1, new DashStyle([2, 2], 0)), frame.Inflate(3.5));
+        }
+    });
+
     /// <summary>Dónde sigue el texto después de un salto.</summary>
     /// <param name="number">El número de la página donde sigue, si es lo que importa.</param>
     public static Control Break(bool column = false, bool samePage = false, string? number = null) => new Sketch(76, 46, (_, c) =>

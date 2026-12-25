@@ -164,8 +164,8 @@ public sealed partial class MainWindow
             }
         };
 
-        var columnsBox = new NumericUpDown { Minimum = 1, Maximum = 63, Value = 5, Increment = 1, FormatString = "0", Width = 88 };
-        var rowsBox = new NumericUpDown { Minimum = 1, Maximum = 500, Value = 12, Increment = 1, FormatString = "0", Width = 88 };
+        var columnsBox = new NumericUpDown { Minimum = 1, Maximum = 63, Value = 5, Increment = 1, FormatString = "0", Width = 76, Classes = { "ribbon" } };
+        var rowsBox = new NumericUpDown { Minimum = 1, Maximum = 500, Value = 12, Increment = 1, FormatString = "0", Width = 76, Classes = { "ribbon" } };
         var insert = new Button { Classes = { "primary", "short" }, Content = "Insertar", HorizontalAlignment = HorizontalAlignment.Right };
         insert.Click += (_, _) => Insert((int)(rowsBox.Value ?? 2), (int)(columnsBox.Value ?? 5));
         Avalonia.Automation.AutomationProperties.SetName(columnsBox, "Columnas");
