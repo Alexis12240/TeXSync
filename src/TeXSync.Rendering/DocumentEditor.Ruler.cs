@@ -65,6 +65,11 @@ internal sealed partial class DocumentEditor
             Units.FromPoints(style.RightIndent), [.. style.Tabs.Where(t => t.Alignment != TabAlignment.Clear)], margins);
     }
 
+    /// <summary>El punto cae en un margen de los lados, a la altura del texto y sin nada seleccionado allí.</summary>
+    public bool IsSideMargin(int page, Point point) =>
+        page >= 0 && page < Pages.Length && Pages[page].Content is var text && point.Y > text.Top && point.Y < text.Bottom && (point.X < text.Left - 10 || point.X > text.Right + 10)
+        && SelectedImageBox(page) is null;
+
     /// <summary>Paso de las órdenes de sangría: la tabulación predeterminada de Word (1,27 cm).</summary>
     public const double IndentStep = 36;
 

@@ -40,6 +40,9 @@ internal sealed class Ruler : Control
     private readonly DocumentView _view;
     private Drag? _drag;
 
+    /// <summary>Dónde puso una tabulación el último clic: si era el primero de dos, se quita.</summary>
+    private double? _added;
+
     public Ruler(DocumentView view)
     {
         _view = view;
@@ -244,6 +247,21 @@ internal sealed class Ruler : Control
         }
 
         var x = (point.X - origin) / zoom;
+        if (e.ClickCount == 2 && _view.SetUpPage is { } setUp)
+        {
+            // El primer clic en la parte blanca puso una tabulación que no se quería.
+            if (_added is { } added && state.Tabs.FirstOrDefault(t => Math.Abs(state.X(t) - added) < 1) is { } tab)
+            {
+                _view.Editor?.MoveTab(tab, null);
+            }
+
+            (_drag, _added) = (null, null);
+            e.Handled = true;
+            Avalonia.Threading.Dispatcher.UIThread.Post(setUp);
+            return;
+        }
+
+        _added = null;
         _drag = Hit(state, x, point.Y, zoom);
         if (_drag is not null)
         {
@@ -354,6 +372,7 @@ internal sealed class Ruler : Control
                 editor.MoveMargin(margin.Right, margin.X);
                 break;
             case NewTab tab:
+                _added = tab.Moved || editor.Ruler() is { } now && now.Tabs.Any(t => Math.Abs(now.X(t) - tab.X) < 1) ? null : tab.X;
                 editor.AddTab(tab.X, Kind);
                 break;
         }

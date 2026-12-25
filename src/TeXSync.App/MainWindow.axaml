@@ -416,6 +416,19 @@
       <Setter Property="Background" Value="{DynamicResource PickBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource BlueBrush}" />
     </Style>
+    <!-- El asa entre los dos lados de la vista dividida. -->
+    <Style Selector="Border.grip">
+      <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SubBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="Border.grip.on">
+      <Setter Property="Background" Value="{DynamicResource BlueBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BlueBrush}" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource CardBrush}" />
+    </Style>
     <!-- Una lista de sitios del documento: el de ahora lleva una marca al lado. -->
     <Style Selector="ListBox.places">
       <Setter Property="Background" Value="Transparent" />
@@ -2505,8 +2518,10 @@
         <Border x:Name="SideHost" />
       </DockPanel>
       <GridSplitter x:Name="DeskSplitter" IsVisible="False" Background="Transparent" MinWidth="0" MinHeight="0" AutomationProperties.Name="Repartir el espacio entre los dos lados" />
-      <Border x:Name="SplitGrip" IsHitTestVisible="False" Background="{DynamicResource SubBrush}" Opacity="0.5" CornerRadius="2" HorizontalAlignment="Center" VerticalAlignment="Center"
-              IsVisible="{Binding #DeskSplitter.IsVisible}" Grid.Column="{Binding #DeskSplitter.(Grid.Column)}" Grid.Row="{Binding #DeskSplitter.(Grid.Row)}" />
+      <Border x:Name="SplitGrip" Classes="grip" Classes.on="{Binding #DeskSplitter.IsPointerOver}" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"
+              IsVisible="{Binding #DeskSplitter.IsVisible}" Grid.Column="{Binding #DeskSplitter.(Grid.Column)}" Grid.Row="{Binding #DeskSplitter.(Grid.Row)}">
+        <TextBlock x:Name="SplitGripIcon" Classes="icon" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Border>
     </Grid>
     <DockPanel x:Name="PdfPane" IsVisible="False" Background="{DynamicResource CanvasBrush}" TextElement.Foreground="{DynamicResource InkBrush}" />
     <DockPanel x:Name="VersionPane" IsVisible="False" Background="{DynamicResource CanvasBrush}" TextElement.Foreground="{DynamicResource InkBrush}">

@@ -902,6 +902,9 @@ public sealed partial class DocumentView : UserControl
 
     internal DarkPaper? Dark { get; private set; }
 
+    /// <summary>Abre la configuración de la página: doble clic en la regla, en un margen o fuera de la hoja.</summary>
+    public Action? SetUpPage { get; set; }
+
     /// <summary>Muestra la regla horizontal sobre las páginas.</summary>
     public bool ShowRuler
     {
@@ -1426,8 +1429,20 @@ public sealed partial class DocumentView : UserControl
     private void OnPress(object? sender, PointerPressedEventArgs e)
     {
         // La barra de desplazamiento está encima de las hojas: arrastrarla no selecciona texto.
-        if (_editor is null || e.Source is Visual source && source.FindAncestorOfType<ScrollBar>(includeSelf: true) is not null || PageUnder(e) is not ({ } view, var point))
+        if (_editor is null || e.Source is Visual source && source.FindAncestorOfType<ScrollBar>(includeSelf: true) is not null)
         {
+            return;
+        }
+
+        var setsUp = e.ClickCount == 2 && _slideHeight == 0 && !ReadOnly && SetUpPage is not null && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;
+        if (PageUnder(e) is not ({ } view, var point))
+        {
+            if (setsUp)
+            {
+                e.Handled = true;
+                Dispatcher.UIThread.Post(() => SetUpPage?.Invoke());
+            }
+
             return;
         }
 
@@ -1461,6 +1476,14 @@ public sealed partial class DocumentView : UserControl
         {
             e.Handled = true;
             RestartBlink();
+            return;
+        }
+
+        // Doble clic en un margen de los lados: configurar la página.
+        if (setsUp && _editor.IsSideMargin(view.Slot.Index, point))
+        {
+            e.Handled = true;
+            Dispatcher.UIThread.Post(() => SetUpPage?.Invoke());
             return;
         }
 
@@ -1740,7 +1763,10 @@ internal sealed class PageView : Control
 {
     private static readonly IBrush SelectionBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x55, 0x33, 0x88, 0xFF));
     /// <summary>Resaltado de las coincidencias de la búsqueda: amarillo translúcido, también sobre formas con relleno.</summary>
-    private static readonly IBrush MatchBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x70, 0xFF, 0xD7, 0x00));
+    private static readonly IBrush MatchBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xD7, 0x00));
+
+    /// <summary>El borde deja el fondo claro, para que el texto se lea.</summary>
+    private static readonly IPen MatchPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(0xE0, 0x9A, 0x00)), 1);
 
     private static readonly IBrush CommentBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x45, 0xF2, 0x8C, 0x28));
 
@@ -1865,14 +1891,14 @@ internal sealed class PageView : Control
 
         foreach (var box in current.MatchBoxes(Slot.Index))
         {
-            context.FillRectangle(MatchBrush, box);
+            context.DrawRectangle(MatchBrush, MatchPen, box, 1.5, 1.5);
         }
 
         if (_owner.ShowFormattingMarks)
         {
             foreach (var (box, mark) in current.FormattingMarks(Slot.Index))
             {
-                DrawFormattingMark(context, box, mark);
+                DrawFormattingMark(context, box, mark, _owner.Zoom);
             }
         }
 
@@ -1975,27 +2001,36 @@ internal sealed class PageView : Control
 
     /// <summary>Texto en composición sobre el cursor: fondo blanco, subrayado y el cursor al final, como en Word.</summary>
     /// <summary>Una marca de formato: punto, flecha, calderón o salto de línea, en un azul grisáceo que no se confunde con el texto.</summary>
-    private static void DrawFormattingMark(DrawingContext context, Rect box, DocumentEditor.FormattingMark mark)
+    /// <summary>Con poco zoom, como en la vista dividida, las marcas no se encogen con la letra: siguen viéndose.</summary>
+    private static void DrawFormattingMark(DrawingContext context, Rect box, DocumentEditor.FormattingMark mark, double zoom)
     {
-        if (mark == DocumentEditor.FormattingMark.Space)
+        var pixel = 1 / Math.Max(zoom, 0.25);
+        switch (mark)
         {
-            context.FillRectangle(MarkBrush, new Rect(box.Center.X - 1, box.Center.Y - 1, 2, 2));
-            return;
+            case DocumentEditor.FormattingMark.Space:
+                var radius = Math.Min(Math.Max(box.Height * 0.075, 1.3 * pixel), Math.Max(box.Width * 0.42, 0.9 * pixel));
+                context.DrawEllipse(MarkBrush, null, box.Center, radius, radius);
+                return;
+            case DocumentEditor.FormattingMark.Tab:
+                // En un hueco largo, como los de un índice, la flecha va en medio: a todo lo ancho taparía la página de rayas.
+                var arrow = Math.Min(box.Width * 0.8, box.Height * 2.2) / 2;
+                var pen = new ImmutablePen(MarkBrush, Math.Max(1.1, 1.3 * pixel));
+                var head = Math.Clamp(3.2 * pixel, 3, box.Height * 0.3);
+                var (from, to) = (box.Center - new Vector(arrow, 0), box.Center + new Vector(arrow, 0));
+                context.DrawLine(pen, from, to);
+                context.DrawLine(pen, to, to + new Vector(-head, -head));
+                context.DrawLine(pen, to, to + new Vector(-head, head));
+                return;
         }
 
-        var glyph = mark switch
-        {
-            DocumentEditor.FormattingMark.Tab => "\u2192",
-            DocumentEditor.FormattingMark.LineBreak => "\u21B5",
-            _ => "\u00B6",
-        };
-        var size = Math.Clamp(box.Height * 0.62, 7, 28);
-        var text = new FormattedText(glyph, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, size, MarkBrush);
-        var x = mark == DocumentEditor.FormattingMark.Tab ? box.Center.X - (text.Width / 2) : box.Left;
-        context.DrawText(text, new Point(x, box.Top + ((box.Height - text.Height) / 2)));
+        var size = Math.Clamp(Math.Max(box.Height * 0.72, 11 * pixel), 7, 30);
+        var text = new FormattedText(mark == DocumentEditor.FormattingMark.LineBreak ? "\u21B5" : "\u00B6", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MarkFace, size, MarkBrush);
+        context.DrawText(text, new Point(box.Left + 1, box.Top + ((box.Height - text.Height) / 2)));
     }
 
-    private static readonly IBrush MarkBrush = new ImmutableSolidColorBrush(Color.FromRgb(0x5B, 0x7F, 0xB5));
+    private static readonly Typeface MarkFace = new(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
+
+    private static readonly ImmutableSolidColorBrush MarkBrush = new(Color.FromRgb(0x1D, 0x5F, 0xD6));
 
     /// <summary>Marca de un comentario en el margen: un globo con las iniciales de su autor.</summary>
     private static void DrawCommentMarker(DrawingContext context, Rect box, Comment comment)

@@ -395,7 +395,8 @@ public sealed partial class MainWindow
             var from = Math.Max(text.LastIndexOf('\n', Math.Max(m.Start - 1, 0)) + 1, m.Start - 30);
             var end = m.Start + m.Length;
             var to = text.IndexOf('\n', end) is >= 0 and var line ? Math.Min(line, end + 40) : Math.Min(text.Length, end + 40);
-            return (text[Math.Min(from, m.Start)..m.Start], text.Substring(m.Start, m.Length), text[end..to].TrimEnd('\r'));
+            var (cutBefore, cutAfter) = (from > 0 && from < m.Start && text[from - 1] != '\n', to < text.Length && text[to] is not ('\n' or '\r'));
+            return ((cutBefore ? "…" : string.Empty) + text[Math.Min(from, m.Start)..m.Start], text.Substring(m.Start, m.Length), text[end..to].TrimEnd('\r') + (cutAfter ? "…" : string.Empty));
         })];
     }
 }
