@@ -31,6 +31,9 @@ public sealed partial class ParagraphDialog : Window
     public ParagraphDialog(ParagraphStyle style, IReadOnlyList<ParagraphStyle> selected, ParagraphAlignment alignment)
     {
         InitializeComponent();
+        Show(AlignmentBox, i => Sketches.Align((ParagraphAlignment)i));
+        Show(SpecialBox, i => Sketches.SpecialIndent(i == 2 ? -1 : i));
+        Show(LineRuleBox, i => Sketches.LineSpacing(i switch { 1 => 1.5, 2 => 2, 5 => 3, _ => 1 }));
         AlignmentBox.SelectedIndex = (int)alignment;
         LeftBox.Value = Cm(style.TextLeft);
         RightBox.Value = Cm(style.RightIndent);
@@ -88,6 +91,20 @@ public sealed partial class ParagraphDialog : Window
         box.IsThreeState = values.Count > 1;
         box.IsChecked = values.Count == 1 ? values[0] : null;
         box.IsCheckedChanged += (_, _) => box.IsThreeState &= box.IsChecked is null;
+    }
+
+    /// <summary>Pone a cada opción de una lista el dibujo de lo que hace.</summary>
+    private static void Show(ComboBox box, Func<int, Control> sketch)
+    {
+        foreach (var (item, i) in box.Items.OfType<ComboBoxItem>().Select((item, i) => (item, i)).ToList())
+        {
+            item.Content = new StackPanel
+            {
+                Orientation = Avalonia.Layout.Orientation.Horizontal,
+                Spacing = 10,
+                Children = { new Viewbox { Height = 26, Child = sketch(i) }, new TextBlock { Text = (string)item.Content!, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center } },
+            };
+        }
     }
 
     private static decimal Cm(double points) => (decimal)Math.Round(points / PointsPerCm, 2);
@@ -208,7 +225,7 @@ public sealed partial class ParagraphDialog : Window
 }
 
 /// <summary>
-/// Vista previa del cuadro Párrafo: el párrafo anterior y el siguiente en gris y el actual en oscuro, con sus
+/// Vista previa del cuadro Párrafo: el párrafo anterior y el siguiente en gris y el actual en azul, con sus
 /// sangrías, espacios, interlineado y alineación a escala, como rayas en lugar de texto.
 /// </summary>
 public sealed class ParagraphPreview : Control
@@ -217,7 +234,7 @@ public sealed class ParagraphPreview : Control
     private const double TextWidth = 468;
 
     private static readonly IBrush Gray = new SolidColorBrush(Color.FromRgb(0xC8, 0xC8, 0xC8));
-    private static readonly IBrush Dark = new SolidColorBrush(Color.FromRgb(0x50, 0x50, 0x50));
+    private static readonly IBrush Dark = new SolidColorBrush(Color.FromRgb(0x1E, 0x40, 0xAF));
     private static readonly double[] Lengths = [1, 0.96, 1, 0.92, 0.55];
 
     /// <summary>Lo que se dibuja: medidas en puntos.</summary>
@@ -233,9 +250,9 @@ public sealed class ParagraphPreview : Control
 
     public override void Render(DrawingContext context)
     {
-        // A lo ancho, a escala; a lo alto, a media escala para que quepan los tres párrafos, como en Word.
+        // A lo ancho, a escala; a lo alto, a otra escala, para que se note el espacio entre renglones.
         var scale = Bounds.Width / TextWidth;
-        var vertical = scale * 0.55;
+        var vertical = scale * 1.7;
         const double bar = 3;
         var y = 0.0;
 

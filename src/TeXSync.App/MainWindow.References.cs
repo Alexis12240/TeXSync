@@ -35,26 +35,14 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Una tabla por cada clase de leyenda del documento; si no hay ninguna, las dos de siempre.</summary>
-    private LiveMenu CaptionListMenu()
-    {
-        var menu = new LiveMenu
+    private GalleryFlyout CaptionListMenu() => Gallery(menu =>
+        menu.Rows((Pages.CaptionLabels is { Count: > 0 } labels ? labels : ["Figura", "Tabla"]).Select(label =>
         {
-            Placement = PlacementMode.BottomEdgeAlignedLeft,
-            Fill = items =>
-            {
-                foreach (var label in Pages.CaptionLabels is { Count: > 0 } labels ? labels : ["Figura", "Tabla"])
-                {
-                    var plural = label.ToLower(System.Globalization.CultureInfo.CurrentCulture);
-                    plural += "aeiou".Contains(plural[^1], StringComparison.Ordinal) ? "s" : "es";
-                    var title = "Índice de " + plural;
-                    var item = new MenuItem { Header = title };
-                    item.Click += (_, _) => Act(() => Pages.InsertCaptionList(label, title));
-                    items.Add(item);
-                }
-            },
-        };
-        return menu;
-    }
+            var plural = label.ToLower(System.Globalization.CultureInfo.CurrentCulture);
+            plural += "aeiou".Contains(plural[^1], StringComparison.Ordinal) ? "s" : "es";
+            var title = "Índice de " + plural;
+            return new Choice(title, Sketches.Contents(1), () => Pages.InsertCaptionList(label, title)) { Detail = $"Todas las leyendas «{label}», con su página" };
+        })));
 
     private async Task MarkIndexEntryAsync()
     {

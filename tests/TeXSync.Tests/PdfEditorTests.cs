@@ -79,6 +79,8 @@ public sealed class PdfEditorTests
         Assert.Empty(TextOf(file));
         Assert.True(file.Rotate(0));
         Assert.Equal((800, 600), file.SizeOf(0));
+        Assert.True(file.Rotate(0, 3));
+        Assert.Equal((600, 800), file.SizeOf(0));
         Assert.Equal(2, file.AddPages(Form, 0));
         Assert.Equal((4, "Entrega: 2026"), (file.PageCount, TextOf(file)));
         Assert.Null(file.AddPages([1, 2, 3], 0));

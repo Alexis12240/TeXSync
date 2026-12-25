@@ -44,7 +44,7 @@ public sealed partial class MainWindow
         [
             RibbonPieces.Tab("Inicio",
                 RibbonPieces.Group("Herramienta",
-                    Tool(PdfTool.Highlight, "\ue6d1", "Resaltar", "Resalta lo seleccionado o, sin selección, lo que arrastres"),
+                    RibbonPieces.Split(Tool(PdfTool.Highlight, "\ue6d1", "Resaltar", "Resalta lo seleccionado o, sin selección, lo que arrastres"), "Elegir el color del resaltado", Gallery(FillHighlighters)),
                     Tool(PdfTool.Note, "\uf1fc", "Nota", "Pone una nota donde hagas clic, o en el texto seleccionado"),
                     Tool(PdfTool.Correct, "\ue745", "Corregir\nlínea", "Cambia una línea de texto sobre la misma página")),
                 RibbonPieces.Group("Cambios grandes",
@@ -57,13 +57,22 @@ public sealed partial class MainWindow
                 RibbonPieces.Group("Contenido",
                     Tool(PdfTool.Text, "\ue262", "Cuadro\nde texto", "Escribe texto nuevo donde hagas clic"),
                     RibbonPieces.Large("\ue3f4", "Imagen", "Elige una imagen y arrastra donde va", PickPdfPicture),
-                    Tool(PdfTool.Ink, "\ue746", "Dibujo", "Dibuja a mano sobre la página, por ejemplo una firma")),
+                    RibbonPieces.Split(Tool(PdfTool.Ink, "\ue746", "Dibujo", "Dibuja a mano sobre la página, por ejemplo una firma"), "Elegir el grosor y el color del trazo", Gallery(FillPens))),
                 RibbonPieces.Group("Páginas",
-                    RibbonPieces.Large("\ue89c", "Página en\nblanco", "La pone después de la que se ve", () => _pdf!.AddBlankPage()),
+                    RibbonPieces.Split(RibbonPieces.Large("\ue89c", "Página en\nblanco", "La pone después de la que se ve", () => _pdf!.AddBlankPage()), "Elegir dónde va la página en blanco", Gallery(menu => menu.Tiles(2,
+                    [
+                        new("Antes de esta", Sketches.BlankPage(before: true), () => _pdf!.AddBlankPage(before: true)),
+                        new("Después de esta", Sketches.BlankPage(before: false), () => _pdf!.AddBlankPage()),
+                    ]))),
                     RibbonPieces.Large("\ueaf3", "Páginas de\notro PDF", "Las pone después de la que se ve", () => AddPdfPages(atEnd: false)))),
             RibbonPieces.Tab("Páginas",
                 RibbonPieces.Group("Página seleccionada",
-                    RibbonPieces.Large("\ue41a", "Girar", "Gira la página un cuarto de vuelta a la derecha", () => _pdf!.RotatePage()),
+                    RibbonPieces.Split(RibbonPieces.Large("\ue41a", "Girar", "Gira la página un cuarto de vuelta a la derecha", () => _pdf!.RotatePage()), "Elegir hacia dónde se gira la página", Gallery(menu => menu.Tiles(3,
+                    [
+                        new("A la izquierda", Sketches.Turned(-90), () => _pdf!.RotatePage(3)),
+                        new("A la derecha", Sketches.Turned(90), () => _pdf!.RotatePage()),
+                        new("Media vuelta", Sketches.Turned(180), () => _pdf!.RotatePage(2)),
+                    ]))),
                     RibbonPieces.Column(
                         RibbonPieces.Small("\ue316", "Subir", "Pone la página antes de la anterior", () => _pdf!.MovePage(-1)),
                         RibbonPieces.Small("\ue313", "Bajar", "Pone la página después de la siguiente", () => _pdf!.MovePage(1)),
@@ -94,6 +103,34 @@ public sealed partial class MainWindow
     }
 
     private Button _editOriginalButton = null!;
+
+    private void FillHighlighters(Gallery menu)
+    {
+        (string Name, string Rgb)[] colors = [("Amarillo", "FFE14D"), ("Verde", "9BE58B"), ("Azul", "9AD5FF"), ("Rosa", "FFB3D1"), ("Naranja", "FFC27A"), ("Violeta", "D3BBFF")];
+        menu.Title("Color del resaltado");
+        menu.Tiles(3, colors.Select(c => new Choice(c.Name, Sketches.ColoredText(null, c.Rgb), () =>
+        {
+            _pdf!.HighlightColor = c.Rgb;
+            _pdf.SetTool(PdfTool.Highlight);
+        }) { Chosen = _pdf?.HighlightColor == c.Rgb }));
+    }
+
+    private void FillPens(Gallery menu)
+    {
+        var (color, width) = _pdf is { } pdf ? (pdf.InkColor, pdf.InkWidth) : ("1D4ED8", 1.6);
+        void Draw(string newColor, double newWidth)
+        {
+            (_pdf!.InkColor, _pdf.InkWidth) = (newColor, newWidth);
+            _pdf.SetTool(PdfTool.Ink);
+        }
+
+        (string Name, double Width)[] widths = [("Fino", 0.9), ("Normal", 1.6), ("Grueso", 3.2)];
+        (string Name, string Rgb)[] colors = [("Azul", "1D4ED8"), ("Negro", "111827"), ("Rojo", "C62828"), ("Verde", "1B7F4B"), ("Naranja", "D9640B"), ("Violeta", "6D3FC0")];
+        menu.Title("Grosor");
+        menu.Tiles(3, widths.Select(w => new Choice(w.Name, Sketches.Stroke(color, w.Width), () => Draw(color, w.Width)) { Chosen = Math.Abs(w.Width - width) < 0.01 }));
+        menu.Title("Color");
+        menu.Tiles(3, colors.Select(c => new Choice(c.Name, Sketches.Stroke(c.Rgb, width), () => Draw(c.Rgb, width)) { Chosen = c.Rgb == color }));
+    }
 
     // ---- Abrir y cerrar ----
 

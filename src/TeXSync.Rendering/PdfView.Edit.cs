@@ -19,12 +19,6 @@ namespace TeXSync.Rendering;
 /// <summary>Lo que se hace en un PDF: marcarlo, llenarlo, corregirlo y mover sus páginas.</summary>
 public sealed partial class PdfView
 {
-    /// <summary>El color de los resaltados, en <c>RRGGBB</c>.</summary>
-    private const string HighlightColor = "FFE14D";
-    private const string InkColor = "1D4ED8";
-    private const double InkWidth = 1.6;
-
-    private static readonly IPen InkPen = new Pen(Brush.Parse("#" + InkColor), 2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
     private static readonly Cursor Arrow = new(StandardCursorType.Arrow);
     private static readonly Cursor Beam = new(StandardCursorType.Ibeam);
     private static readonly Cursor Hand = new(StandardCursorType.Hand);
@@ -47,6 +41,15 @@ public sealed partial class PdfView
     private (int Page, ImmutableArray<PdfBox> Rows, double X, double Y)? _noted;
 
     public PdfTool Tool { get; private set; }
+
+    /// <summary>El color de los resaltados nuevos, en <c>RRGGBB</c>.</summary>
+    public string HighlightColor { get; set; } = "FFE14D";
+
+    /// <summary>El color de los dibujos nuevos, en <c>RRGGBB</c>.</summary>
+    public string InkColor { get; set; } = "1D4ED8";
+
+    /// <summary>El grosor de los dibujos nuevos, en puntos.</summary>
+    public double InkWidth { get; set; } = 1.6;
 
     public event Action? ToolChanged;
 
@@ -391,7 +394,7 @@ public sealed partial class PdfView
 
         var rect = PageRect(_dragPage);
         var line = new PolylineGeometry(drag.Select(p => new Point(rect.X + (p.X * Scale), rect.Y + (p.Y * Scale))), isFilled: false);
-        context.DrawGeometry(null, InkPen, line);
+        context.DrawGeometry(null, new Pen(Brush.Parse("#" + InkColor), InkWidth * Scale, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), line);
     }
 
     // ---- Teclado ----
@@ -661,8 +664,9 @@ public sealed partial class PdfView
 
     // ---- Páginas ----
 
-    /// <summary>Gira un cuarto de vuelta la página que se ve.</summary>
-    public void RotatePage() => OnPage(page => _file.Rotate(page), 0);
+    /// <summary>Gira la página que se ve.</summary>
+    /// <param name="turns">Cuántos cuartos de vuelta, a la derecha.</param>
+    public void RotatePage(int turns = 1) => OnPage(page => _file.Rotate(page, turns), 0);
 
     /// <summary>Lleva la página que se ve antes (-1) o después (1).</summary>
     public void MovePage(int direction) => OnPage(page => _file.MovePage(page, page + direction), direction);
@@ -670,8 +674,8 @@ public sealed partial class PdfView
     /// <summary>Quita la página que se ve. Falso si es la única.</summary>
     public bool RemovePage() => OnPage(_file.RemovePage, 0);
 
-    /// <summary>Una página en blanco después de la que se ve.</summary>
-    public void AddBlankPage() => OnPage(page => _file.AddBlankPage(page + 1), 1);
+    /// <summary>Una página en blanco después de la que se ve, o antes.</summary>
+    public void AddBlankPage(bool before = false) => OnPage(page => _file.AddBlankPage(before ? page : page + 1), before ? 0 : 1);
 
     /// <summary>Añade las páginas de otro PDF tras la que se ve o al final; dice cuántas, o <c>null</c> si no se pudo abrir.</summary>
     public int? AddPages(byte[] pdf, bool atEnd)

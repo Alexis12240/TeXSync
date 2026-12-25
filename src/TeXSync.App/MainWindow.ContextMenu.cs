@@ -26,7 +26,7 @@ public sealed partial class MainWindow
             Wire(Item("", "Pegar", null, () => _ = Pages.PasteAsync())),
             Wire(Item("", "Pegar solo texto", null, () => _ = Pages.PasteAsync(textOnly: true))),
             new Separator(),
-            Item("", "Fuente...", null, null), // El cuadro Fuente aún no existe.
+            Wire(Item("", "Fuente...", null, OpenFontDialog)),
             Wire(Item("", "Párrafo...", null, OpenParagraphDialog)),
         ]);
         items.Add(new Separator());

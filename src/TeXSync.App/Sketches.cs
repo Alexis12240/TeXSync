@@ -436,6 +436,63 @@ internal static class Sketches
         }
     });
 
+    /// <summary>Un trazo a mano, con este color y este grosor.</summary>
+    public static Control Stroke(string color, double width) => new Sketch(76, 38, (_, c) =>
+    {
+        Sheet(c, new Rect(0, 0, 76, 37), 4);
+        c.DrawGeometry(null, new Pen(new SolidColorBrush(Color.Parse("#" + color)), width * 1.3, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), Geometry.Parse("M 10,25 C 18,6 27,6 26,18 C 25,29 34,29 39,18 C 43,9 50,11 48,20 C 47,27 57,26 66,14"));
+    });
+
+    /// <summary>Una hoja girada estos grados, y la flecha de hacia dónde.</summary>
+    public static Control Turned(double degrees) => new Sketch(72, 62, (_, c) =>
+    {
+        using (c.PushTransform(Matrix.CreateTranslation(-36, -34) * Matrix.CreateRotation(degrees * Math.PI / 180) * Matrix.CreateTranslation(36, 34)))
+        {
+            var sheet = new Rect(20, 14, 32, 40);
+            Sheet(c, sheet);
+            Bar(c, 25, 20, 14, Accent, 3);
+            Text(c, new Rect(25, 27, 22, 22), 5);
+        }
+
+        if (Math.Abs(degrees) > 90)
+        {
+            c.DrawGeometry(null, new Pen(Accent, 1.5, lineCap: PenLineCap.Round), Geometry.Parse("M 62,16 A 32,32 0 0 1 62,52"));
+            Arrow(c, new Point(63.5, 50), new Point(61, 53));
+        }
+        else
+        {
+            var right = degrees > 0;
+            c.DrawGeometry(null, new Pen(Accent, 1.5, lineCap: PenLineCap.Round), Geometry.Parse("M 22,9 A 26,20 0 0 1 50,9"));
+            Arrow(c, new Point(right ? 48 : 24, 7.5), new Point(right ? 51.5 : 20.5, 10));
+        }
+    });
+
+    /// <summary>Una hoja en blanco nueva, antes o después de la que hay.</summary>
+    public static Control BlankPage(bool before) => new Sketch(76, 46, (_, c) =>
+    {
+        var (page, added) = before ? (43, 0) : (0, 43);
+        Sheet(c, new Rect(page, 0, 32, 45));
+        Text(c, new Rect(page + 5, 6, 22, 34), 5);
+        c.DrawRectangle(Wash, new Pen(Accent, 1.2, new DashStyle([2.5, 2], 0)), new Rect(added + 0.5, 0.5, 31, 44), 2, 2);
+        var middle = new Point(added + 16, 22.5);
+        c.DrawLine(new Pen(Accent, 1.8), middle - new Vector(5, 0), middle + new Vector(5, 0));
+        c.DrawLine(new Pen(Accent, 1.8), middle - new Vector(0, 5), middle + new Vector(0, 5));
+    });
+
+    /// <summary>Cómo se reparten los renglones a lo ancho.</summary>
+    public static Control Align(ParagraphAlignment alignment) => new Sketch(26, 18, (_, c) =>
+    {
+        Sheet(c, new Rect(0, 0, 26, 17));
+        double[] widths = alignment == ParagraphAlignment.Justify ? [18, 18, 18] : [18, 11, 15];
+        for (var i = 0; i < 3; i++)
+        {
+            Bar(c, 4 + (alignment switch { ParagraphAlignment.Center => (18 - widths[i]) / 2, ParagraphAlignment.Right => 18 - widths[i], _ => 0 }), 3.5 + (i * 4), widths[i], Accent);
+        }
+    });
+
+    /// <summary>Un color en una lista.</summary>
+    public static Control Swatch(string? rgb) => rgb is null ? NoColor() : new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1), BorderBrush = Edge, Background = new SolidColorBrush(Color.Parse("#" + rgb)) };
+
     /// <summary>Dónde sigue el texto después de un salto.</summary>
     /// <param name="number">El número de la página donde sigue, si es lo que importa.</param>
     public static Control Break(bool column = false, bool samePage = false, string? number = null) => new Sketch(76, 46, (_, c) =>
@@ -749,6 +806,24 @@ internal static class Sketches
             Height = Math.Round(width * page.Height.Inches / page.Width.Inches),
             Child = new SheetPreview { FillsWidth = true, Sheet = PrintPages.Of(document).Arrange([0], 1)[0] },
         };
+    }
+
+    /// <summary>Unas letras centradas en una hoja, dibujadas como en la página.</summary>
+    /// <param name="size">El tamaño de las que no dicen el suyo, en puntos.</param>
+    public static Control Letters(IReadOnlyList<TextRun> runs, double width, double height, double? size)
+    {
+        var box = Editing.NewTextBox() with
+        {
+            Fill = null,
+            Line = null,
+            Width = Length.FromInches(width / 96),
+            Height = Length.FromInches(height / 96),
+            TextAnchor = ShapeTextAnchor.Center,
+            PaddingTop = Length.Zero,
+            PaddingBottom = Length.Zero,
+            Blocks = [new Paragraph(null, [.. runs.Select(r => size is null ? r : r with { Format = r.Format with { Size = size } })]) { Alignment = ParagraphAlignment.Center, Format = new ParagraphFormat { SpaceBefore = 0, SpaceAfter = 0, LineSpacing = 1 } }],
+        };
+        return Real(box, width, 0);
     }
 
     /// <summary>Un SmartArt de esta clase, sin texto para que se vea cómo ordena sus elementos.</summary>

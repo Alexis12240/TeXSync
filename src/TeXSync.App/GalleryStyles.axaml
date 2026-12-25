@@ -90,7 +90,7 @@
   </Style>
 
   <!-- Lo que se elige: al pasar se tiñe, al pulsar se hunde un poco y lo que ya hay lleva su marco. -->
-  <Style Selector="Button.pick">
+  <Style Selector=":is(Button).pick">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
     <Setter Property="BorderBrush" Value="Transparent" />
@@ -104,15 +104,15 @@
       </Transitions>
     </Setter>
   </Style>
-  <Style Selector="Button.pick:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector=":is(Button).pick:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource PickBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
     <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
-  <Style Selector="Button.pick:pressed">
+  <Style Selector=":is(Button).pick:pressed">
     <Setter Property="RenderTransform" Value="scale(0.97)" />
   </Style>
-  <Style Selector="Button.pick:pressed /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector=":is(Button).pick:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource PickBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
   </Style>
@@ -121,7 +121,7 @@
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="Opacity" Value="0.7" />
   </Style>
-  <Style Selector="Button.pick.chosen /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button.pick.chosen /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.pick:checked /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource PickBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BlueBrush}" />
   </Style>
@@ -194,5 +194,17 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="{DynamicResource BlueBrush}" />
     <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+  <!-- El nombre de un campo de un cuadro. -->
+  <Style Selector="TextBlock.field">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource SubBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.pick.effect">
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Padding" Value="5" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
   </Style>
 </Styles>

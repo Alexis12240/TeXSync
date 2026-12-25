@@ -2810,7 +2810,7 @@ internal sealed partial class PageLayout
                 {
                     case UnderlineKind.DoubleLine:
                         decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline });
-                        decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline, StrokeOffset = 3 });
+                        decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline, StrokeOffset = 3, StrokeOffsetUnit = TextDecorationUnit.Pixel });
                         break;
                     case UnderlineKind.Thick:
                         decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline, StrokeThickness = 2.2 });
@@ -2838,7 +2838,7 @@ internal sealed partial class PageLayout
 
             if (format.DoubleStrike)
             {
-                decorations.Add(new TextDecoration { Location = TextDecorationLocation.Strikethrough, StrokeOffset = -3 });
+                decorations.Add(new TextDecoration { Location = TextDecorationLocation.Strikethrough, StrokeOffset = -3, StrokeOffsetUnit = TextDecorationUnit.Pixel });
             }
 
             return decorations.Count > 0 ? decorations : null;
@@ -2903,7 +2903,7 @@ internal sealed partial class PageLayout
                 // Las letras se dibujan aparte (LetterMetrics.DrawScaled): la línea solo pinta su fondo y sus rayas.
                 brush = Brushes.Transparent;
                 static TextDecorationCollection? Inked(TextDecorationCollection? decorations, IBrush ink) => decorations is null ? null
-                    : [.. decorations.Select(d => new TextDecoration { Location = d.Location, Stroke = d.Stroke ?? ink, StrokeOffset = d.StrokeOffset, StrokeThickness = d.StrokeThickness, StrokeThicknessUnit = d.StrokeThicknessUnit, StrokeDashArray = d.StrokeDashArray, StrokeLineCap = d.StrokeLineCap })];
+                    : [.. decorations.Select(d => new TextDecoration { Location = d.Location, Stroke = d.Stroke ?? ink, StrokeOffset = d.StrokeOffset, StrokeOffsetUnit = d.StrokeOffsetUnit, StrokeThickness = d.StrokeThickness, StrokeThicknessUnit = d.StrokeThicknessUnit, StrokeDashArray = d.StrokeDashArray, StrokeLineCap = d.StrokeLineCap })];
                 (decorations, spaced) = (Inked(decorations, ink), Inked(spaced, ink));
             }
 

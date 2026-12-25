@@ -1,39 +1,41 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TeXSync.App.FontDialog"
-        Title="Fuente" Width="560" SizeToContent="Height"
+        Title="Fuente" Width="600" SizeToContent="Height"
+        Background="{DynamicResource CanvasBrush}"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanResize="False">
-  <StackPanel Margin="16" Spacing="12">
-    <Grid ColumnDefinitions="2*,12,*,12,80" RowDefinitions="Auto,Auto">
-      <TextBlock Text="Fuente" FontWeight="SemiBold" />
-      <TextBlock Grid.Column="2" Text="Estilo" FontWeight="SemiBold" />
-      <TextBlock Grid.Column="4" Text="Tamaño" FontWeight="SemiBold" />
+  <StackPanel Margin="16" Spacing="14">
+    <!-- Lo primero, cómo queda: dibujado como en la página. -->
+    <ContentControl x:Name="Preview" HorizontalAlignment="Center" />
+    <Grid ColumnDefinitions="2*,12,*,12,112" RowDefinitions="Auto,Auto">
+      <TextBlock Classes="field" Text="Fuente" />
+      <TextBlock Classes="field" Grid.Column="2" Text="Estilo" />
+      <TextBlock Classes="field" Grid.Column="4" Text="Tamaño" />
       <AutoCompleteBox x:Name="FontName" Grid.Row="1" Margin="0,6,0,0" FilterMode="StartsWith" />
       <ComboBox x:Name="StyleBox" Grid.Row="1" Grid.Column="2" Margin="0,6,0,0" HorizontalAlignment="Stretch" />
       <NumericUpDown x:Name="SizeBox" Grid.Row="1" Grid.Column="4" Margin="0,6,0,0" Minimum="1" Maximum="1638" Increment="1" FormatString="0.#" />
     </Grid>
     <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto">
-      <TextBlock Text="Color de fuente" FontWeight="SemiBold" />
-      <TextBlock Grid.Column="2" Text="Estilo de subrayado" FontWeight="SemiBold" />
-      <ComboBox x:Name="FontColor" Grid.Row="1" Margin="0,6,0,0" HorizontalAlignment="Stretch" />
-      <ComboBox x:Name="Underline" Grid.Row="1" Grid.Column="2" Margin="0,6,0,0" HorizontalAlignment="Stretch" />
+      <TextBlock Classes="field" Text="Color" />
+      <TextBlock Classes="field" Grid.Column="2" Text="Subrayado" />
+      <ComboBox x:Name="FontColor" Grid.Row="1" Margin="0,6,0,0" Height="40" HorizontalAlignment="Stretch" />
+      <ComboBox x:Name="Underline" Grid.Row="1" Grid.Column="2" Margin="0,6,0,0" Height="40" HorizontalAlignment="Stretch" />
     </Grid>
-    <TextBlock Text="Efectos" FontWeight="SemiBold" />
-    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto">
-      <CheckBox x:Name="Strike" Content="Tachado" />
-      <CheckBox x:Name="DoubleStrike" Grid.Row="1" Content="Doble tachado" />
-      <CheckBox x:Name="Superscript" Grid.Row="2" Content="Superíndice" />
-      <CheckBox x:Name="Subscript" Grid.Column="1" Content="Subíndice" />
-      <CheckBox x:Name="SmallCaps" Grid.Row="1" Grid.Column="1" Content="Versalitas" />
-      <CheckBox x:Name="AllCaps" Grid.Row="2" Grid.Column="1" Content="Mayúsculas" />
-    </Grid>
-    <TextBlock Text="Vista previa" FontWeight="SemiBold" />
-    <Border BorderBrush="#C8C8C8" BorderThickness="1" Height="64" Background="White">
-      <TextBlock x:Name="Preview" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="Black" />
-    </Border>
+    <StackPanel Spacing="6">
+      <TextBlock Classes="field" Text="Efectos" />
+      <!-- Cada efecto, puesto en su propia muestra. -->
+      <UniformGrid Columns="6">
+        <ToggleButton x:Name="Strike" Classes="pick effect" />
+        <ToggleButton x:Name="DoubleStrike" Classes="pick effect" />
+        <ToggleButton x:Name="Superscript" Classes="pick effect" />
+        <ToggleButton x:Name="Subscript" Classes="pick effect" />
+        <ToggleButton x:Name="SmallCaps" Classes="pick effect" />
+        <ToggleButton x:Name="AllCaps" Classes="pick effect" />
+      </UniformGrid>
+    </StackPanel>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
-      <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Classes="quiet" Content="Cancelar" IsCancel="True" MinWidth="96" />
+      <Button x:Name="OkButton" Classes="primary" Content="Aceptar" IsDefault="True" MinWidth="96" />
     </StackPanel>
   </StackPanel>
 </Window>

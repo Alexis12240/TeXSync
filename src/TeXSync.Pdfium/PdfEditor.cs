@@ -778,14 +778,14 @@ public sealed unsafe class PdfEditor : IDisposable
     // ---- Páginas ----
 
     /// <summary>Gira una página un cuarto de vuelta a la derecha.</summary>
-    public bool Rotate(int page) => Change(() =>
+    public bool Rotate(int page, int turns = 1) => Change(() =>
     {
         if (Page(page) is not { } found)
         {
             return false;
         }
 
-        Native.FPDFPage_SetRotation(found.Handle, (Native.FPDFPage_GetRotation(found.Handle) + 1) % 4);
+        Native.FPDFPage_SetRotation(found.Handle, (Native.FPDFPage_GetRotation(found.Handle) + turns) % 4);
         ClosePages();
         return true;
     });

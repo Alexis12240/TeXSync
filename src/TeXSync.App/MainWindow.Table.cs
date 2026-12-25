@@ -201,7 +201,25 @@ public sealed partial class MainWindow
     {
         var columns = new NumericUpDown { Minimum = 1, Maximum = 63, Value = 2, Increment = 1, FormatString = "0", Width = 110 };
         var rows = new NumericUpDown { Minimum = 1, Maximum = 100, Value = 1, Increment = 1, FormatString = "0", Width = 110 };
-        var accept = new Button { Content = "Aceptar", HorizontalAlignment = HorizontalAlignment.Right };
+        var accept = new Button { Classes = { "primary", "short" }, Content = "Dividir", HorizontalAlignment = HorizontalAlignment.Right };
+        var picture = new Sketch(120, 72, (s, c) =>
+        {
+            // La celda, partida como quedará; con muchas, solo las que caben a la vista.
+            var (across, down) = ((int)Math.Clamp(columns.Value ?? 1, 1, 24), (int)Math.Clamp(rows.Value ?? 1, 1, 14));
+            c.DrawRectangle(s.Brush("PickBrush"), new Pen(s.Brush("BlueBrush"), 1.5), new Rect(1, 1, 118, 70), 3, 3);
+            var pen = new Pen(s.Brush("BlueBrush"));
+            for (var i = 1; i < across; i++)
+            {
+                c.DrawLine(pen, new Point(1 + (118.0 * i / across), 1), new Point(1 + (118.0 * i / across), 71));
+            }
+
+            for (var i = 1; i < down; i++)
+            {
+                c.DrawLine(pen, new Point(1, 1 + (70.0 * i / down)), new Point(119, 1 + (70.0 * i / down)));
+            }
+        }) { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4) };
+        columns.ValueChanged += (_, _) => picture.InvalidateVisual();
+        rows.ValueChanged += (_, _) => picture.InvalidateVisual();
         accept.Click += (_, _) =>
         {
             flyout.Hide();
@@ -213,6 +231,7 @@ public sealed partial class MainWindow
             Children =
             {
                 new TextBlock { Text = "Dividir celdas", FontWeight = FontWeight.SemiBold },
+                picture,
                 Labeled("Número de columnas:", columns),
                 Labeled("Número de filas:", rows),
                 accept,
