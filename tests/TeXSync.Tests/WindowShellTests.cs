@@ -126,8 +126,8 @@ public sealed class WindowShellTests
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
         Assert.True(window.FilesBar.IsVisible);
-        var button = window.FilesButton.TranslatePoint(new Point(window.FilesButton.Bounds.Width, 0), window)!.Value.X;
-        Assert.InRange(window.FilesBar.TranslatePoint(default, window)!.Value.X - button, 0, 12);
+        var button = window.FilesButton.TranslatePoint(default, window)!.Value.X;
+        Assert.InRange(button - window.FilesBar.TranslatePoint(new Point(window.FilesBar.Bounds.Width, 0), window)!.Value.X, 0, 12);
         Assert.True(window.Pages.Zoom < whole, $"{window.Pages.Zoom} y antes {whole}");
 
         window.FindRailButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

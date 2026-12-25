@@ -100,7 +100,7 @@ internal sealed record FileEntry(FileKind Kind, string Name, string Relative, st
 }
 
 /// <summary>
-/// El gestor de archivos, a la izquierda: lo que lleva el proyecto o la carpeta del documento, con las imágenes a la vista. Un
+/// El gestor de archivos, a la derecha: lo que lleva el proyecto o la carpeta del documento, con las imágenes a la vista. Un
 /// clic enseña el archivo abajo y dos lo abren. Pide cada cambio a la ventana.
 /// </summary>
 internal sealed class FilesPanel : UserControl

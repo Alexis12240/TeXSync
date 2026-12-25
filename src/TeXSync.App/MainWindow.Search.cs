@@ -127,6 +127,11 @@ public sealed partial class MainWindow
     /// <summary>Abre el panel con lo seleccionado como texto a buscar (si es una sola línea), como Word.</summary>
     private void OpenSearch(bool replace)
     {
+        if (SideContent is not null)
+        {
+            CloseSidePanel();
+        }
+
         SearchPane.IsVisible = true;
         ReplacePanel.IsVisible = _pdf is null;
         if ((_pdf is { } pdf ? pdf.SelectedText : SearchesCode ? _code.Selected : Pages.SelectedText()) is { Length: > 0 and < 256 } selected && !selected.Contains('\n', StringComparison.Ordinal))

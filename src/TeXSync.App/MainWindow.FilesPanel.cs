@@ -91,8 +91,8 @@ public sealed partial class MainWindow
 
         if (SearchPane.IsVisible)
         {
-            CloseSearch();
             Settings.Files = true;
+            CloseSearch();
             return;
         }
 
@@ -107,7 +107,12 @@ public sealed partial class MainWindow
         FilesButton.Classes.Set("on", shows);
         if (shows && !FilesBar.IsVisible)
         {
-            _ = Motion.EnterAsync(_files, -24, 0, 220);
+            if (SideContent is not null)
+            {
+                CloseSidePanel();
+            }
+
+            _ = Motion.EnterAsync(_files, 24, 0, 220);
         }
 
         FilesBar.IsVisible = shows;

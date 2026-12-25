@@ -1,5 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ae="using:AvaloniaEdit.Editing"
              x:Class="TeXSync.App.App"
              RequestedThemeVariant="Default">
   <Application.Resources>
@@ -14,6 +15,63 @@
     <x:Double x:Key="TextControlPlaceholderOpacity">0.88</x:Double>
     <!-- El azul de la marca, igual en todos los temas: siempre con texto blanco encima. -->
     <SolidColorBrush x:Key="BrandBrush" Color="#1E40AF" />
+    <!-- La barra de desplazamiento: siempre a la vista, ancha para cogerla con el ratón y con un tirador que no se vuelve mínimo. -->
+    <ControlTheme x:Key="ScrollThumb" TargetType="Thumb">
+      <Setter Property="Background" Value="{DynamicResource ScrollThumbBrush}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="Transparent">
+            <Border x:Name="Pill" Background="{TemplateBinding Background}" CornerRadius="5" Margin="{TemplateBinding Padding}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover">
+        <Setter Property="Background" Value="{DynamicResource SubBrush}" />
+      </Style>
+      <Style Selector="^:pressed">
+        <Setter Property="Background" Value="{DynamicResource BlueBrush}" />
+      </Style>
+    </ControlTheme>
+    <ControlTheme x:Key="ScrollPage" TargetType="RepeatButton">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="Transparent" />
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+    <ControlTheme x:Key="{x:Type ScrollBar}" TargetType="ScrollBar">
+      <Setter Property="AllowAutoHide" Value="False" />
+      <Setter Property="Cursor" Value="Arrow" />
+      <Style Selector="^:vertical">
+        <Setter Property="Width" Value="16" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True" Margin="0,2"
+                   Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value, Mode=TwoWay}"
+                   ViewportSize="{TemplateBinding ViewportSize}" DeferThumbDrag="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}">
+              <Track.DecreaseButton><RepeatButton x:Name="PART_PageUpButton" Theme="{StaticResource ScrollPage}" /></Track.DecreaseButton>
+              <Track.IncreaseButton><RepeatButton x:Name="PART_PageDownButton" Theme="{StaticResource ScrollPage}" /></Track.IncreaseButton>
+              <Thumb Theme="{StaticResource ScrollThumb}" MinHeight="48" Padding="3,0" />
+            </Track>
+          </ControlTemplate>
+        </Setter>
+      </Style>
+      <Style Selector="^:horizontal">
+        <Setter Property="Height" Value="16" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Track x:Name="PART_Track" Orientation="Horizontal" Margin="2,0"
+                   Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value, Mode=TwoWay}"
+                   ViewportSize="{TemplateBinding ViewportSize}" DeferThumbDrag="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}">
+              <Track.DecreaseButton><RepeatButton x:Name="PART_PageUpButton" Theme="{StaticResource ScrollPage}" /></Track.DecreaseButton>
+              <Track.IncreaseButton><RepeatButton x:Name="PART_PageDownButton" Theme="{StaticResource ScrollPage}" /></Track.IncreaseButton>
+              <Thumb Theme="{StaticResource ScrollThumb}" MinWidth="48" Padding="0,3" />
+            </Track>
+          </ControlTemplate>
+        </Setter>
+      </Style>
+    </ControlTheme>
   </Application.Resources>
   <Application.Styles>
     <FluentTheme>
@@ -29,6 +87,18 @@
     <!-- Lo seleccionado va sobre el azul del acento: en blanco se lee. -->
     <Style Selector="TextBox">
       <Setter Property="SelectionForegroundBrush" Value="White" />
+    </Style>
+    <Style Selector="ae|TextArea">
+      <Setter Property="SelectionBrush" Value="{DynamicResource CodeSelectionBrush}" />
+      <Setter Property="SelectionForeground" Value="{x:Null}" />
+    </Style>
+    <!-- La barra ocupa su sitio: no tapa lo que hay debajo. -->
+    <Style Selector="ScrollViewer /template/ ScrollContentPresenter#PART_ContentPresenter">
+      <Setter Property="Grid.ColumnSpan" Value="1" />
+      <Setter Property="Grid.RowSpan" Value="1" />
+    </Style>
+    <Style Selector="ScrollViewer /template/ Panel#PART_ScrollBarsSeparator">
+      <Setter Property="IsVisible" Value="False" />
     </Style>
   </Application.Styles>
 </Application>

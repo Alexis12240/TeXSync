@@ -12,6 +12,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using TeXSync.Model;
 
 namespace TeXSync.Rendering;
@@ -1424,7 +1425,8 @@ public sealed partial class DocumentView : UserControl
 
     private void OnPress(object? sender, PointerPressedEventArgs e)
     {
-        if (_editor is null || PageUnder(e) is not ({ } view, var point))
+        // La barra de desplazamiento está encima de las hojas: arrastrarla no selecciona texto.
+        if (_editor is null || e.Source is Visual source && source.FindAncestorOfType<ScrollBar>(includeSelf: true) is not null || PageUnder(e) is not ({ } view, var point))
         {
             return;
         }

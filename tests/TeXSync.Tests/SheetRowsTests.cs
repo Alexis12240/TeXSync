@@ -37,6 +37,13 @@ public sealed class SheetRowsTests
         Assert.True(view.PageCount >= 60);
         Assert.Equal(1, view.Rows.Columns);
 
+        // La barra se arrastra con el ratón, y no se selecciona nada por el camino.
+        window.MouseDown(new Point(992, 20), MouseButton.Left);
+        window.MouseMove(new Point(992, 300), RawInputModifiers.LeftMouseButton);
+        window.MouseUp(new Point(992, 300), MouseButton.Left);
+        Assert.True(view.ShownPage > 10, $"{view.ShownPage}");
+        Assert.False(view.HasSelection);
+
         view.ShowBlock(40);
         Dispatcher.UIThread.RunJobs();
         var page = view.ShownPage;

@@ -79,6 +79,9 @@ public sealed partial class MainWindow
             CloseVersion();
         }
 
+        // Un panel a la vez: dos juntos dejarían la página muy estrecha.
+        CloseSearch();
+        Settings.Files = false;
         SideBar.Child = panel;
         if (!SideBar.IsVisible)
         {

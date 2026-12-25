@@ -182,7 +182,7 @@ public sealed partial class MainWindow
     private void ArrangePdf()
     {
         var pdf = _pdf is not null;
-        Desk.IsVisible = Views.IsVisible = Rail.IsVisible = HistoryButton.IsVisible = FileHistoryButton.IsVisible = !pdf;
+        Desk.IsVisible = Views.IsVisible = FilesButton.IsVisible = HistoryButton.IsVisible = FileHistoryButton.IsVisible = !pdf;
         PdfPane.IsVisible = pdf;
         ShowFiles();
         SyncRibbonTabs();
