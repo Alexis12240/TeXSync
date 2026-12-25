@@ -117,6 +117,8 @@ internal sealed partial class FontMatcher
         var usual = Usual(font);
         var widths = _letters[font].Where(g => g.Text.Length == 1 && g.Size > 0 && char.IsLetterOrDigit(g.Text[0])).GroupBy(g => g.Text, StringComparer.Ordinal)
             .Select(g => (Letter: g.Key, Count: Math.Sqrt(g.Count()), Width: g.Select(l => (l.Right - l.Left) / l.Size).Order().ElementAt(g.Count() / 2))).ToList();
+        var all = _letters[font].Where(g => g.Text.Length == 1 && g.Size > 0 && !char.IsWhiteSpace(g.Text[0])).GroupBy(g => g.Text, StringComparer.Ordinal)
+            .Select(g => (Letter: g.Key, Count: g.Count(), Width: g.Sum(l => (l.Right - l.Left) / l.Size))).ToList();
         var best = (Family: usual, Scale: 1d, Error: double.MaxValue);
         if (!font.Monospaced && widths.Count >= LeastLetters)
         {
@@ -133,7 +135,9 @@ internal sealed partial class FontMatcher
                     continue;
                 }
 
-                var scale = pairs.Sum(p => p.Count * p.Width) / pairs.Sum(p => p.Count * p.Own!.Value);
+                // El ancho sale de todo lo escrito, con sus signos y tantas veces como está: un renglón tiene que medir lo mismo.
+                var known = all.Select(a => (a.Width, Own: a.Count * measure.Advance(a.Letter))).Where(a => a.Own > 0).ToList();
+                var scale = known.Sum(a => a.Width) / known.Sum(a => a.Own!.Value);
                 var error = (pairs.Sum(p => p.Count * Math.Abs(p.Width - (p.Own!.Value * scale))) / pairs.Sum(p => p.Count * p.Width)) + (Math.Abs(1 - scale) * 0.5);
                 if (error < best.Error)
                 {

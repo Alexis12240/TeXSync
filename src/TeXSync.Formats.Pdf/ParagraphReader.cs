@@ -299,7 +299,7 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
     /// </summary>
     private List<Row> CutFormulas(Column column)
     {
-        var rows = new List<Row>(column.Rows);
+        var rows = column.Rows.Select(Drawn).ToList();
         for (var i = 0; i < rows.Count; i++)
         {
             if (!IsFormula(rows[i]) || rows[i].Left < column.Left + 10)
@@ -352,6 +352,18 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
 
         return rows;
 
+        // Barras y bloques en fila, como los de un código de barras, son un dibujo: otra letra los haría de otro ancho.
+        Row Drawn(Row row)
+        {
+            if (row.Block is not null || row.Words.Sum(w => w.Letters.Count) < 5 || !row.Words.All(w => w.Text.All(c => c is (>= '\u2580' and <= '\u259F') or (>= '\u2758' and <= '\u275A'))))
+            {
+                return row;
+            }
+
+            var box = new PdfBox(Math.Max(row.Left, 0), Math.Max(row.Baseline - row.Size, 0), Math.Min(row.Right, page.Width), Math.Min(row.Baseline + (row.Size * 0.25), page.Height));
+            return cut(box) is { } bytes ? new Row(box, new FigurePiece(new Figure(box, bytes, "application/pdf"))) : row;
+        }
+
         static bool HasWords(Row row) => row.Block is not null || row.Words.Any(w => w.Letters.Count(l => char.IsLetter(l.Glyph.Text[0]) && !MathFont.IsMatch(l.Glyph.Font.Name)) > 3);
         bool IsPart(Row row, Row other) => (row.Block is RulePiece ? row.Right - row.Left < (column.Right - column.Left) * 0.8 : !HasWords(row)) && Marker.Of(row) is null && Math.Abs(row.Baseline - other.Baseline) < Math.Max(row.Size, other.Size) * 1.9;
         static bool IsFormula(Row row)
@@ -402,6 +414,11 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
         if (!ReferenceEquals(page.PanelOf(row), page.PanelOf(last)))
         {
             return false; // Uno está en un recuadro y el otro no.
+        }
+
+        if (page.HasCode && row.IsFixed && last.IsFixed && text.Edge - last.Right > row.Size * 3)
+        {
+            return false; // Cada renglón de código es suyo.
         }
 
         if (Math.Abs(row.Size - last.Size) > last.Size * 0.08 || row.Baseline - last.Baseline > last.Size * ((pitch * 1.25) + 0.1) || (Marker.Of(row) is { } marker && !IsInText(marker)))
@@ -456,7 +473,7 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
     /// <summary>La tabla que empieza en este renglón: varios seguidos con trozos que caen en las mismas columnas.</summary>
     private (TablePiece Piece, int End)? Table(List<Row> rows, int start)
     {
-        if (rows[start].Block is not null || rows[start].Cells().Count < 2 || Marker.Of(rows[start]) is not null)
+        if (rows[start].Block is not null || (page.HasCode && rows[start].IsFixed) || rows[start].Cells().Count < 2 || Marker.Of(rows[start]) is not null)
         {
             return null;
         }

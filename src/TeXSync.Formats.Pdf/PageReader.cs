@@ -62,6 +62,9 @@ internal sealed class Row
 
     public IReadOnlyList<Word> Words { get; }
 
+    /// <summary>Todo en letra de máquina: en un texto que va en otra, un renglón de código.</summary>
+    public bool IsFixed => Block is null && Words.SelectMany(w => w.Letters).All(l => l.Glyph.Font.Monospaced);
+
     /// <summary>La figura o la tabla; <c>null</c> en un renglón de texto.</summary>
     public Piece? Block { get; }
 
@@ -123,6 +126,12 @@ internal sealed record PageContent(double Width, double Height, List<Row> Rows, 
     /// <summary>Dónde hay letras que no se sabe cuáles son.</summary>
     public IReadOnlyList<PdfBox> Unread { get; init; } = [];
 
+    /// <summary>
+    /// El texto del documento no va en letra de máquina: lo que sí va en ella es código, donde cada renglón es suyo y los huecos
+    /// son espacios, no columnas.
+    /// </summary>
+    public bool HasCode { get; init; }
+
     /// <summary>Lo que se repite en el margen de arriba, que es el encabezado, y en el de abajo.</summary>
     public List<Row> Header { get; } = [];
 
@@ -135,8 +144,10 @@ internal static class PageReader
     public static PageContent Read(PdfFile file, int number, PdfPage page)
     {
         var links = page.Links();
-        var glyphs = Compose(page.Glyphs());
-        var objects = page.Objects();
+        // Fuera de la página, como las marcas de corte de una imprenta, no se ve nada.
+        var sheet = new PdfBox(0, 0, page.Width, page.Height);
+        var objects = page.Objects().Where(o => sheet.Touches(o.Box, 1)).ToList();
+        var glyphs = Compose(Seen([.. page.Glyphs().Where(g => sheet.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3)))], objects));
         var readable = glyphs.Count(g => g.Text[0] is not ((>= '\uE000' and <= '\uF8FF') or '\uFFFD'));
         var area = page.Width * page.Height;
 
@@ -261,6 +272,17 @@ internal static class PageReader
         }
     }
 
+    /// <summary>
+    /// Las letras que se ven. Las blancas sobre el papel, como los números de renglón que deja una imprenta, no se ven en el PDF y
+    /// aquí harían de columna. Si son casi todas, es que lo que llevan detrás no se ha sabido leer.
+    /// </summary>
+    private static IReadOnlyList<PdfGlyph> Seen(IReadOnlyList<PdfGlyph> glyphs, IReadOnlyList<PdfObject> objects)
+    {
+        var backs = objects.Where(o => o.Kind != PdfObjectKind.Path || o.Fill is not (null or "FFFFFF")).ToList();
+        var seen = glyphs.Where(g => g.Color != "FFFFFF" || backs.Exists(o => o.Box.Touches(new PdfBox(g.Left, g.Baseline - g.Size, g.Right, g.Baseline)))).ToList();
+        return seen.Count * 2 > glyphs.Count ? seen : glyphs;
+    }
+
     private static double Area(PdfBox box) => Math.Max(0, box.Width) * Math.Max(0, box.Height);
 
     // ---------------------------------------------------------------- Letras y palabras
@@ -324,7 +346,10 @@ internal static class PageReader
                 var (last, next) = (current[^1].Glyph, letter.Glyph);
                 var size = Math.Max(last.Size, next.Size);
                 var gap = next.Left - last.Right;
-                if (next.AfterSpace || AfterDots(letter) || gap > size * 0.16 || gap < -size * 0.5 || Math.Abs(next.Baseline - last.Baseline) > size * 0.6)
+
+                // Tras un signo el hueco es más estrecho: la letra se le arrima, y un renglón justo encoge el espacio.
+                var least = last.Text[^1] is ',' or '.' or ';' or ':' or '!' or '?' && char.IsLetter(next.Text[0]) ? 0.1 : 0.16;
+                if (next.AfterSpace || AfterDots(letter) || gap > size * least || gap < -size * 0.5 || Math.Abs(next.Baseline - last.Baseline) > size * 0.6)
                 {
                     words.Add(new Word([.. current]));
                     current.Clear();
@@ -477,7 +502,7 @@ internal static class PageReader
     /// Los renglones en orden de lectura. Donde hay varios seguidos con el mismo pasillo en blanco y texto a los dos lados,
     /// se lee la columna de la izquierda y luego la de la derecha.
     /// </summary>
-    public static List<Column> Columns(List<Row> rows, double left, double right)
+    public static List<Column> Columns(List<Row> rows, double left, double right, bool hasCode = false)
     {
         const int least = 4;
         var best = (From: 0, To: 0, X: 0d);
@@ -491,7 +516,7 @@ internal static class PageReader
                     continue;
                 }
 
-                if (i - from > best.To - best.From && IsAisle(rows, from, i, x))
+                if (i - from > best.To - best.From && IsAisle(rows, from, i, x, hasCode))
                 {
                     best = (from, i, x);
                 }
@@ -521,27 +546,35 @@ internal static class PageReader
         var (one, two) = (Side(true), Side(false));
 
         // Dos columnas de texto miden lo mismo; si no, una es una nota al margen o parte de otra cosa.
-        var (end, start) = (one.Max(r => r.Right), two.Min(r => r.Left));
+        var (end, start) = (EndOf(one), two.Min(r => r.Left));
         var isEven = Math.Abs(end - left - (right - start)) < (right - left) * 0.05;
         List<Column> Lanes(List<Column> columns, bool isSecond) => isEven ? columns.ConvertAll(c => c with { Lane = new Lane(isSecond, start - end) }) : columns;
         return
         [
-            .. Columns(rows[..best.From], left, right),
-            .. Lanes(Columns(one, left, end), isSecond: false),
-            .. Lanes(Columns(two, start, right), isSecond: true),
-            .. Columns(rows[best.To..], left, right),
+            .. Columns(rows[..best.From], left, right, hasCode),
+            .. Lanes(Columns(one, left, end, hasCode), isSecond: false),
+            .. Lanes(Columns(two, start, right, hasCode), isSecond: true),
+            .. Columns(rows[best.To..], left, right, hasCode),
         ];
+
+        // Donde acaban casi todos sus renglones: uno suelto que se sale no ensancha la columna.
+        static double EndOf(List<Row> rows)
+        {
+            var ends = rows.Where(r => r.Block is null).Select(r => r.Right).Order().ToList();
+            var most = ends.Select(e => (End: e, Count: ends.Count(o => Math.Abs(o - e) <= 0.3))).OrderByDescending(e => e.Count).FirstOrDefault();
+            return most.Count >= Math.Max(3, ends.Count * 0.3) ? most.End : rows.Max(r => r.Right);
+        }
 
         static bool IsFree(Row row, double x) => row.Block is null ? !row.Words.Any(w => w.Left < x + 3.5 && w.Right > x - 3.5) : row.Left > x || row.Right < x;
 
-        // Las palabras de un trozo de renglón; el que solo lleva cifras no pasa de una.
-        static int Phrase(IEnumerable<Word> words) => words.ToList() is var all && all.Exists(w => w.Text.Any(char.IsLetter)) ? all.Count : Math.Min(all.Count, 1);
+        // Las palabras de un trozo de renglón; el que casi solo lleva cifras, como el de una tabla de datos, no pasa de una.
+        static int Phrase(IEnumerable<Word> words) => words.ToList() is var all && all.Count(w => w.Text.Any(char.IsLetter) && !w.Text.Any(char.IsDigit)) * 2 >= all.Count ? all.Count : Math.Min(all.Count, 1);
 
         // Con frases a los dos lados: en una tabla casi todas las celdas tienen una o dos palabras, o cifras.
-        static bool IsAisle(List<Row> rows, int from, int to, double x)
+        static bool IsAisle(List<Row> rows, int from, int to, double x, bool hasCode)
         {
             // Los renglones de dos columnas no siempre caen a la misma altura: se cuentan los de cada lado.
-            var texts = rows[from..to].Where(r => r.Block is null).Select(r => (Left: Phrase(r.Words.Where(w => w.Left < x)), Right: Phrase(r.Words.Where(w => w.Left > x)))).ToList();
+            var texts = rows[from..to].Where(r => r.Block is null && !(hasCode && r.IsFixed)).Select(r => (Left: Phrase(r.Words.Where(w => w.Left < x)), Right: Phrase(r.Words.Where(w => w.Left > x)))).ToList();
             var (lefts, rights) = (texts.Count(t => t.Left >= 3), texts.Count(t => t.Right >= 3));
             var both = texts.Where(t => t is { Left: > 0, Right: > 0 }).ToList();
             return Math.Min(lefts, rights) >= least && lefts > texts.Count(t => t.Left > 0) * 0.35 && rights > texts.Count(t => t.Right > 0) * 0.35

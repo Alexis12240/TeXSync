@@ -35,11 +35,18 @@ public static partial class PdfImport
         // La forma de la página no dice si es una presentación (ADR-0033): lo dice el programa que lo hizo.
         var maker = file.Info("Creator") + " " + file.Info("Producer");
         var kind = SlideMakers.Any(m => maker.Contains(m, StringComparison.OrdinalIgnoreCase)) ? DocumentKind.Presentation : DocumentKind.Article;
+        var letters = pages.SelectMany(p => p.Rows).SelectMany(r => r.Words).SelectMany(w => w.Letters).ToList();
+        if (letters.Count(l => l.Glyph.Font.Monospaced) * 2 < letters.Count)
+        {
+            pages = pages.ConvertAll(p => p with { HasCode = true });
+        }
+
         SeparateRunningText(pages, kind);
         return new DocumentBuilder(file, pages, kind, fonts).Build();
     }
 
-    [GeneratedRegex(@"\d+")]
+    /// <summary>Un número, también los romanos de un prólogo.</summary>
+    [GeneratedRegex(@"\d+|\b[ivxl]{2,}\b|^[ivxl]$")]
     private static partial Regex Digits { get; }
 
     /// <summary>

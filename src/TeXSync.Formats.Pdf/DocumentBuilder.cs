@@ -25,6 +25,9 @@ internal sealed partial class DocumentBuilder
     /// <summary>Dónde empieza el texto: en el margen o en la segunda columna.</summary>
     private double _textLeft;
 
+    /// <summary>Lo que la página que se lee está más a la izquierda que las impares (<see cref="ShiftOf"/>).</summary>
+    private double _shift;
+
     /// <summary>El blanco entre las dos columnas de las páginas que las tienen.</summary>
     private double _gap;
 
@@ -97,9 +100,38 @@ internal sealed partial class DocumentBuilder
         var inside = pages.SelectMany(p => p.Rows.Zip(p.Rows.Skip(1)).Where(r => r.First.Block is null && r.Second.Block is null && Math.Abs(r.Second.Left - r.First.Left) < 1 && r.First.Words.Count > 5
             && Math.Abs((r.Second.Baseline - r.First.Baseline) - (_pitch * _size)) < 0.5).Select(r => p.Width - r.First.Right)).ToList();
         _isJustified = kind == DocumentKind.Article && Common(inside, 0.6) is not null;
+        foreach (var (i, page) in pages.Index())
+        {
+            _sides[page] = i % 2 == 1 && !IsWide(page);
+        }
+
+        _mirror = kind == DocumentKind.Article ? MirrorOf(pages) : 0;
         _page = SetupOf(shape);
         (_textLeft, _textWidth) = (_page.Margins.Left.Points, (_page.Width - _page.Margins.Left - _page.Margins.Right).Points);
     }
+
+    /// <summary>
+    /// Lo que el texto de las páginas pares está más a la izquierda que el de las impares: en un libro, el margen de dentro y el de
+    /// fuera se cambian de lado. Cero si no se cambian.
+    /// </summary>
+    private readonly double _mirror;
+
+    private static double MirrorOf(IReadOnlyList<PageContent> pages)
+    {
+        List<(double Left, double Right)> Sides(int parity) => [.. pages.Where((p, i) => i % 2 == parity && !IsWide(p) && p.Rows.Count(r => r.Block is null) > 12)
+            .Select(p => p.Rows.Where(r => r.Block is null).ToList() is var rows ? (rows.Min(r => r.Left), p.Width - rows.Max(r => r.Right)) : default)];
+        var (odd, even) = (Sides(0), Sides(1));
+        return odd.Count > 2 && even.Count > 2
+            && Common([.. odd.Select(s => s.Left)], 0.5) is { } inner && Common([.. odd.Select(s => s.Right)], 0.4) is { } outer
+            && Common([.. even.Select(s => s.Left)], 0.5) is { } first && Common([.. even.Select(s => s.Right)], 0.4) is { } last
+            && Math.Abs(inner - outer) > 1 && Math.Abs(inner - last) < 2 && Math.Abs(outer - first) < 2 ? inner - first : 0;
+    }
+
+    /// <summary>Lo que hay que llevar a la derecha una página para que su texto caiga donde en las impares.</summary>
+    private double ShiftOf(PageContent page) => _mirror != 0 && _sides.GetValueOrDefault(page) ? _mirror : 0;
+
+    /// <summary>Las páginas pares.</summary>
+    private readonly Dictionary<PageContent, bool> _sides = new(ReferenceEqualityComparer.Instance);
 
     private static bool IsWide(PageContent page) => page.Width > page.Height;
 
@@ -130,7 +162,7 @@ internal sealed partial class DocumentBuilder
     /// <summary>La página de las que son como esta, con los márgenes que deja su texto.</summary>
     private PageSetup SetupOf(PageContent shape)
     {
-        var text = _parts[shape].Where(p => p.Rows.Count > 0).Select(p => (Left: LettersOf(p).Min(r => r.Left), Right: p.Width - RightEnd(p), Top: p.Rows.Min(TopOf), Bottom: p.Height - p.Rows.Max(BottomOf), Rows: p.Rows.Count, HasText: p.Rows.Exists(r => r.Block is null))).ToList();
+        var text = _parts[shape].Where(p => p.Rows.Count > 0).Select(p => (Left: LettersOf(p).Min(r => r.Left) + ShiftOf(p), Right: p.Width - RightEnd(p) - ShiftOf(p), Top: p.Rows.Min(TopOf), Bottom: p.Height - p.Rows.Max(BottomOf), Rows: p.Rows.Count, HasText: p.Rows.Exists(r => r.Block is null))).ToList();
 
         // En una sección que es casi toda una tabla, los lados los dice lo que lleva encima: la tabla puede salirse un poco.
         var beside = text.Where(t => t.HasText).ToList();
@@ -197,9 +229,10 @@ internal sealed partial class DocumentBuilder
             Left: _kind == DocumentKind.Article ? SetupOf(g.First()).Margins.Left.Points : g.Select(p => p.Rows.Min(r => r.Left)).Order().ElementAt(g.Count() / 5),
             Right: _kind == DocumentKind.Article ? g.First().Width - SetupOf(g.First()).Margins.Right.Points : g.Select(p => p.Rows.Max(r => r.Right)).Order().ElementAt(g.Count() * 4 / 5)));
         var pages = _pages.Select((page, i) => (Number: i + 1, page.IsPicture, Page: page, Pieces: PageReader.Columns(page.Rows,
-                LeftOf(page, edges.GetValueOrDefault(_parts[page]).Left), RightOf(page, edges.GetValueOrDefault(_parts[page]).Right))
+                LeftOf(page, edges.GetValueOrDefault(_parts[page]).Left - ShiftOf(page)), RightOf(page, edges.GetValueOrDefault(_parts[page]).Right - ShiftOf(page)), page.HasCode)
             .SelectMany((column, at) => new ParagraphReader(_pitch, page, box => _file.Extract(i + 1, box)).Read(column).Select(p => p with { Column = at, Lane = _kind == DocumentKind.Article ? column.Lane : null })).ToList())).ToList();
-        _gap = pages.SelectMany(p => p.Pieces).Select(p => p.Lane?.Gap).Min() ?? 0;
+        var gaps = pages.SelectMany(p => p.Pieces).Select(p => p.Lane?.Gap).OfType<double>().ToList();
+        _gap = Common(gaps, 0.3) ?? gaps.DefaultIfEmpty(0).Min();
         FindPanels(pages.SelectMany(p => p.Pieces.OfType<TextPiece>().Select(t => (p.Page, t))));
         MeasureSpace(pages.SelectMany(p => p.Pieces).OfType<TextPiece>());
         FindHeadings([.. pages.SelectMany(p => p.Pieces.OfType<TextPiece>().Select(t => (t, p.Number)))]);
@@ -252,6 +285,7 @@ internal sealed partial class DocumentBuilder
             }
 
             isBlank = false;
+            _shift = ShiftOf(page);
             var starts = turns || _breaks;
             var from = _blocks.Count;
             Fit(pieces);
@@ -312,6 +346,7 @@ internal sealed partial class DocumentBuilder
         {
             Kind = _kind,
             Page = setup,
+            Binding = new PageBinding(Mirrored: _mirror != 0),
             LastSectionStart = _start,
             Headers = headers,
             Resources = _resources,
@@ -343,7 +378,7 @@ internal sealed partial class DocumentBuilder
         }
 
         _textWidth = lane is null ? full : (full - _gap) / 2;
-        _textLeft = _page.Margins.Left.Points + (lane is { IsSecond: true } ? _textWidth + _gap : 0);
+        _textLeft = _page.Margins.Left.Points - _shift + (lane is { IsSecond: true } ? _textWidth + _gap : 0);
     }
 
     /// <summary>
@@ -1015,6 +1050,14 @@ internal sealed partial class DocumentBuilder
             Widen(table, edges, isExact ? air * 2 : 13);
         }
 
+        if (isExact && isRuled)
+        {
+            // Una palabra que en el original cabía justa se partiría: el aire cede lo poco que le falta.
+            var most = Enumerable.Range(0, table.Columns.Count).SelectMany(c => table.CellsOf(c).SelectMany(r => r).SelectMany(r => r.Words)
+                .Select(w => (edges[c + 1] - edges[c] - ((w.Right - w.Left) * 1.02)) / 2)).DefaultIfEmpty(air).Min();
+            air = most < air && most > air * 0.8 ? Math.Floor(most * 10) / 10 : air;
+        }
+
         // La que se sale de los márgenes en el original, sin salirse del papel, se queda como está.
         var isBeyond = isExact && isRuled && table.Lane is null && edges[^1] - edges[0] > _textWidth && edges[0] > 4 && edges[^1] < _page.Width.Points - 4;
         var fit = isBeyond ? 1 : Math.Min(1, (_textWidth + 12) / ((edges[^1] - edges[0]) * _scale)) * _scale;
@@ -1203,7 +1246,10 @@ internal sealed partial class DocumentBuilder
             var needs = widths.Select((w, c) => table.CellsOf(c).All(r => r.Count < 2) ? table.CellsOf(c).SelectMany(r => r).Select(r => ((r.Right - r.Left) * 1.06) + air).DefaultIfEmpty(0).Max() - w : 0).ToList();
             var lack = needs.Where(n => n > 0).Sum();
             var wide = widths.Where((w, c) => table.CellsOf(c).Any(r => r.Count > 1)).Sum();
-            if (lack <= 0 || lack > wide * 0.25)
+            // Las que ceden sitio no pueden quedarse sin el de su palabra más larga.
+            bool Breaks(double width, int column) => table.CellsOf(column).Any(r => r.Count > 1)
+                && table.CellsOf(column).SelectMany(r => r).SelectMany(r => r.Words).Any(w => ((w.Right - w.Left) * 1.06) + air > width * (1 - (lack / wide)));
+            if (lack <= 0 || lack > wide * 0.25 || widths.Where(Breaks).Any())
             {
                 return;
             }
@@ -1303,6 +1349,13 @@ internal sealed partial class DocumentBuilder
             foreach (var word in row.Words)
             {
                 var space = previous is not null;
+                if (previous is not null && row.IsFixed && !_font.Monospaced)
+                {
+                    // En un renglón de código los huecos son espacios de los de su letra: se guardan todos.
+                    var wide = previous.Letters[^1].Glyph is var end ? end.Right - end.Left : 0;
+                    text.Append(' ', (int)Math.Clamp(Math.Round((word.Left - previous.Right) / Math.Max(wide, 1)) - 1, 0, 80));
+                }
+
                 foreach (var (at, letter) in word.Letters.Index())
                 {
                     // TeX escribe el grado con el círculo pequeño de las matemáticas, subido.

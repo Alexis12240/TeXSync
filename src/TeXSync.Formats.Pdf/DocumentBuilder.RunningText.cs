@@ -88,7 +88,7 @@ internal sealed partial class DocumentBuilder
     /// <summary>Un renglón: lo de la izquierda, lo del centro y lo de la derecha, separados por tabulaciones.</summary>
     private ImmutableArray<Inline> Line(PageContent page, Row row, bool isHeader)
     {
-        var (left, right) = (_page.Margins.Left.Points, _page.Margins.Left.Points + _textWidth);
+        var (left, right) = (_page.Margins.Left.Points - ShiftOf(page), _page.Margins.Left.Points - ShiftOf(page) + _textWidth);
         List<Word>[] sides = [[], [], []];
         foreach (var cell in row.Cells(3))
         {
