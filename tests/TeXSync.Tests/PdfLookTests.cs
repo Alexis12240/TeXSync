@@ -669,4 +669,38 @@ public sealed class PdfLookTests
         Assert.Equal(("Verdana", null), (matcher.Family(bold), matcher.Scale(bold)));
         Assert.Equal(new KeyValuePair<string, string>("Inventada", "Verdana"), Assert.Single(matcher.Missing));
     }
+
+    /// <summary>Cada renglón de código es suyo, con sus huecos: no se junta en un párrafo ni se reparte en columnas.</summary>
+    [Fact]
+    public async Task Code_keeps_its_lines_and_its_gaps()
+    {
+        string[] lines = ["mov eax, 1        // guarda el primer valor", "add eax, ebx      // suma el segundo", "    jne salida    // vuelve si no es cero", "push eax          // guarda el resultado", "call escribir     // lo escribe todo", "ret               // termina aquí mismo"];
+        static Paragraph Code(string line) => new(null, [new TextRun(line) { Format = new RunFormat(Font: "Courier New", Size: 9) }]) { Alignment = ParagraphAlignment.Left, Format = ParagraphFormat.None with { SpaceAfter = 0 } };
+        var read = PdfImport.Load(await Export(TeX([Text(Filler + Filler), .. lines.Select(Code), Text(Filler + Filler, ParagraphFormat.None with { SpaceBefore = 12 })])));
+
+        Assert.Equal(lines.Select(l => l.TrimStart()), read.Blocks.Skip(1).Take(lines.Length).Select(b => Assert.IsType<Paragraph>(b).PlainText));
+    }
+
+    /// <summary>Lo escrito en blanco sobre el papel no se ve en el PDF, y aquí no puede hacer de texto.</summary>
+    [Fact]
+    public async Task White_text_on_the_paper_is_not_read()
+    {
+        var hidden = new Paragraph(null, [new TextRun("1 2 3") { Format = new RunFormat(Color: "FFFFFF") }]);
+        var read = PdfImport.Load(await Export(TeX(Text(Filler), hidden, Text(Filler))));
+
+        Assert.DoesNotContain(read.Blocks, b => b.PlainText.Contains("1 2 3", StringComparison.Ordinal));
+        Assert.Equal(2, read.Blocks.Count(b => b.PlainText.Length > 0));
+    }
+
+    /// <summary>En un libro, el margen de dentro y el de fuera se cambian de lado en las páginas pares.</summary>
+    [Fact]
+    public async Task A_book_keeps_its_mirrored_margins()
+    {
+        var document = TeX([.. Enumerable.Repeat(Text(Filler + Filler + Filler), 70)]);
+        var margins = document.Page!.Margins with { Left = Length.FromPoints(90), Right = Length.FromPoints(60) };
+        var read = PdfImport.Load(await Export(document with { Page = document.Page with { Margins = margins }, Binding = new PageBinding(Mirrored: true) }));
+
+        Assert.True(read.Binding.Mirrored);
+        Assert.Equal((90, 60), (Math.Round(read.Page!.Margins.Left.Points), Math.Round(read.Page.Margins.Right.Points)));
+    }
 }

@@ -278,7 +278,7 @@ public sealed unsafe class PdfPage : IDisposable
                 case 3:
                     objects.Add(new PdfObject(PdfObjectKind.Image, box, Jpeg(item, box)) { Index = i });
                     break;
-                case 5 when !HoldsText(item):
+                case 5 when !HoldsText(item, box):
                     objects.Add(new PdfObject(PdfObjectKind.Drawing, box));
                     break;
             }
@@ -376,16 +376,27 @@ public sealed unsafe class PdfPage : IDisposable
         }
     }
 
-    /// <summary>¿Es este objeto agrupado sobre todo texto? Algunos programas meten así la página entera.</summary>
-    private static bool HoldsText(nint form)
+    /// <summary>
+    /// ¿Es este objeto agrupado sobre todo texto? Algunos programas meten así la página entera. Una gráfica puede llevar más rótulos
+    /// que trazos: se conoce en que ocupa solo una parte y pinta de una vez muchas figuras, como sus barras.
+    /// </summary>
+    private bool HoldsText(nint form, PdfBox box)
     {
+        const int many = 40;
+        var isPart = box.Width * box.Height < Width * Height / 2;
         var (texts, others) = (0, 0);
         var count = Math.Min(Native.FPDFFormObj_CountObjects(form), 500);
         for (var i = 0; i < count; i++)
         {
-            if (Native.FPDFPageObj_GetType(Native.FPDFFormObj_GetObject(form, new CULong((uint)i))) == 1)
+            var item = Native.FPDFFormObj_GetObject(form, new CULong((uint)i));
+            var type = Native.FPDFPageObj_GetType(item);
+            if (type == 1)
             {
                 texts++;
+            }
+            else if (isPart && type == 2 && Native.FPDFPath_CountSegments(item) > many)
+            {
+                return false;
             }
             else
             {
