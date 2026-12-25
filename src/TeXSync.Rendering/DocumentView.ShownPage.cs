@@ -1,4 +1,3 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 
@@ -46,15 +45,18 @@ public sealed partial class DocumentView
     /// <summary>La página que ocupa más alto de la ventana; si varias se ven igual, la primera.</summary>
     private int? MostVisiblePage()
     {
-        (int Page, double Height)? best = null;
-        foreach (var index in _pages.GetRealizedContainers().Select(_pages.IndexFromContainer).Order())
+        if (_rows.Count == 0)
         {
-            if (_pages.ContainerFromIndex(index) is not { } container || container.TranslatePoint(default, _scroll) is not { } top)
-            {
-                continue;
-            }
+            return null;
+        }
 
-            var seen = Math.Min(top.Y + container.Bounds.Height, _scroll.Viewport.Height) - Math.Max(top.Y, 0);
+        (int Page, double Height)? best = null;
+        var view = Viewport;
+        var (first, last) = _rows.Between(view.Y, view.Bottom);
+        for (var index = first; index <= last; index++)
+        {
+            var place = _rows.Place(index, PanelWidth);
+            var seen = Math.Min(place.Bottom, view.Bottom) - Math.Max(place.Y, view.Y);
             if (seen > (best?.Height ?? 0) + 0.5)
             {
                 best = (index + 1, seen);

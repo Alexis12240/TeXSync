@@ -47,12 +47,12 @@ public sealed partial class DocumentView : UserControl
         _pages = new ItemsControl
         {
             ItemsSource = _slots,
-            ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel { Margin = new Thickness(0, _slideHeight > 0 ? 0 : Gap) }),
+            ItemsPanel = new FuncTemplate<Panel?>(() => new SheetsPanel(this)),
             // Al reciclar contenedores durante el desplazamiento, Avalonia construye la plantilla con null.
             ItemTemplate = new FuncDataTemplate<PageSlot?>((slot, _) => slot is null ? null : new Avalonia.Controls.Border
             {
-                Margin = GapOf(slot),
                 HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Top,
                 BoxShadow = PaperShadow,
                 Child = new LayoutTransformControl { LayoutTransform = _scale, Child = new PageView(this, slot) },
             }),
@@ -134,8 +134,12 @@ public sealed partial class DocumentView : UserControl
             return;
         }
 
-        // Una transformación nueva para todas las hojas: las que se creen después ya nacen con ella.
+        // El hueco entre hojas no crece con ellas, y con el zoom cambian de fila: se guarda qué punto de qué hoja está en el ancla.
         var offset = _scroll.Offset;
+        var held = _rows.Count > 0 ? _rows.Nearest(new Point(offset.X + anchor.X, offset.Y + anchor.Y), PanelWidth) : -1;
+        var before = held < 0 ? default : _rows.Place(held, PanelWidth);
+
+        // Una transformación nueva para todas las hojas: las que se creen después ya nacen con ella.
         _scale = new ScaleTransform(zoom, zoom);
         foreach (var container in _pages.GetRealizedContainers())
         {
@@ -145,9 +149,16 @@ public sealed partial class DocumentView : UserControl
             }
         }
 
+        PlaceSheets();
         _scroll.UpdateLayout();
-        _scroll.Offset = new Vector(((offset.X + anchor.X) * ratio) - anchor.X, ((offset.Y + anchor.Y) * ratio) - anchor.Y);
-        SpaceSlides();
+        if (held >= 0 && _slideHeight == 0)
+        {
+            var after = _rows.Place(held, PanelWidth);
+            _scroll.Offset = new Vector(
+                after.X + ((offset.X + anchor.X - before.X) * ratio) - anchor.X,
+                after.Y + ((offset.Y + anchor.Y - before.Y) * ratio) - anchor.Y);
+        }
+
         _ruler.InvalidateVisual();
         ZoomChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -958,10 +969,11 @@ public sealed partial class DocumentView : UserControl
         }
     }
 
-    /// <summary>Centro horizontal de las hojas en coordenadas de esta vista (todas van centradas), o <c>null</c> sin páginas; si no se ve ninguna, el centro de la ventana.</summary>
+    /// <summary>Centro horizontal de las hojas en coordenadas de esta vista (con varias por fila, el de la del cursor), o <c>null</c> sin páginas; si no se ve ninguna, el centro de la ventana.</summary>
     internal double? PageCenter()
     {
-        foreach (var container in _pages.GetRealizedContainers())
+        var caret = _rows.Columns > 1 ? _pages.ContainerFromIndex(CaretPage - 1) : null;
+        foreach (var container in caret is null ? _pages.GetRealizedContainers() : [caret])
         {
             if (container is ContentPresenter { Child: Avalonia.Controls.Border { Child: LayoutTransformControl { Child: PageView view } } }
                 && view.TranslatePoint(new Point(view.Bounds.Width / 2, 0), this) is { } center)
@@ -1576,7 +1588,7 @@ public sealed partial class DocumentView : UserControl
         }
     }
 
-    /// <summary>Página bajo el puntero (o la más cercana en vertical, al arrastrar fuera de ellas) y el punto en ella.</summary>
+    /// <summary>Página bajo el puntero (o la más cercana, al arrastrar fuera de ellas) y el punto en ella.</summary>
     private (PageView? View, Point Point) PageUnder(PointerEventArgs e)
     {
         PageView? nearest = null;
@@ -1588,6 +1600,7 @@ public sealed partial class DocumentView : UserControl
             {
                 var p = e.GetPosition(view);
                 var d = p.Y < 0 ? -p.Y : p.Y > view.Bounds.Height ? p.Y - view.Bounds.Height : 0;
+                d += _rows.Columns == 1 ? 0 : p.X < 0 ? -p.X : Math.Max(0, p.X - view.Bounds.Width);
                 if (d < distance)
                 {
                     (nearest, point, distance) = (view, p, d);
@@ -1640,7 +1653,7 @@ public sealed partial class DocumentView : UserControl
             _slots.RemoveAt(_slots.Count - 1);
         }
 
-        SpaceSlides();
+        PlaceSheets();
     }
 
     private void RestartBlink()
