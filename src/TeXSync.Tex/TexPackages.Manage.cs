@@ -149,6 +149,7 @@ public static partial class TexPackages
                 throw new IOException($"No se pudo quitar {name}. Espera a que termine de compilar y vuelve a intentarlo.");
             }
 
+            ForgetCatalogue();
             await File.WriteAllLinesAsync(RemovedFile, Removed().Reverse().Except(all.Select(p => p.Name)).Concat(all.Select(p => p.Name)), CancellationToken.None).ConfigureAwait(false);
         }
         finally
@@ -157,6 +158,25 @@ public static partial class TexPackages
         }
 
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Borra la copia de la lista del repositorio que guarda el gestor: son 18 MB, más que casi cualquier paquete, y la vuelve a
+    /// bajar cuando hace falta. Al compilar se deja, porque puede pedir varios paquetes seguidos.
+    /// </summary>
+    private static void ForgetCatalogue()
+    {
+        foreach (var copy in Directory.EnumerateFiles(Path.GetDirectoryName(Database)!, "texlive.tlpdb.main.*"))
+        {
+            try
+            {
+                File.Delete(copy);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Solo ocupa espacio: se borrará la próxima vez.
+            }
+        }
     }
 
     /// <summary>Los que se quitaron a mano y siguen sin estar, el último primero.</summary>

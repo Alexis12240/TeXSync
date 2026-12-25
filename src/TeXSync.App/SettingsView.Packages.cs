@@ -71,7 +71,12 @@ internal sealed partial class SettingsView
 
         async Task ReadAsync()
         {
-            Show();
+            // Al terminar un trabajo se sigue viendo «Quitando…» hasta leer cómo quedó.
+            if (library is null || _packageWork is not null)
+            {
+                Show();
+            }
+
             try
             {
                 library = await Task.Run(Library.Read);
