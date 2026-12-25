@@ -26,6 +26,7 @@ public sealed partial class MainWindow
     {
         PageBreakButton.Click += (_, _) => Act(Pages.PageBreak);
         PageSetupLauncher.Click += (_, _) => OpenPageSetup(0);
+        Pages.SetUpPage = () => OpenPageSetup(0);
         BlankPageButton.Click += (_, _) => Act(() =>
         {
             Pages.PageBreak();

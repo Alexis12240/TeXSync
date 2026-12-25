@@ -186,7 +186,7 @@ public sealed partial class MainWindow
         };
         _codeTimer.Interval = TimeSpan.FromMilliseconds(300);
         _codeTimer.Tick += (_, _) => ReadCode();
-        _code.GotFocus += (_, _) => EnterCode(true);
+        _code.AddHandler(GotFocusEvent, (_, _) => EnterCode(true), handledEventsToo: true); // El editor da el aviso por atendido.
         Pages.GotFocus += (_, _) => EnterCode(false);
         _code.CaretMoved += (_, _) =>
         {
@@ -256,6 +256,7 @@ public sealed partial class MainWindow
         if (_inCode != code)
         {
             _inCode = code;
+            SyncRibbonTabs();
             SyncRibbon();
         }
     }
@@ -282,7 +283,7 @@ public sealed partial class MainWindow
     {
         _codeTimer.Stop();
         _codePending = false;
-        _inCode = false;
+        _inCode = IsLatex; // Un .tex se escribe en el código.
         _starts = [];
         _zoomBefore = null;
         _fitted = _slideFits = false;
@@ -465,10 +466,11 @@ public sealed partial class MainWindow
         Desk.ColumnDefinitions = _stacked && mode == ViewMode.Split ? [] : new ColumnDefinitions(parts);
         Desk.RowDefinitions = _stacked && mode == ViewMode.Split ? new RowDefinitions(parts) : [];
         DeskSplitter.ResizeDirection = _stacked ? GridResizeDirection.Rows : GridResizeDirection.Columns;
-        DeskSplitter.Width = _stacked ? double.NaN : 12;
-        DeskSplitter.Height = _stacked ? 12 : double.NaN;
-        SplitGrip.Width = _stacked ? 40 : 4;
-        SplitGrip.Height = _stacked ? 4 : 40;
+        DeskSplitter.Width = _stacked ? double.NaN : 18;
+        DeskSplitter.Height = _stacked ? 18 : double.NaN;
+        SplitGrip.Width = _stacked ? 64 : 16;
+        SplitGrip.Height = _stacked ? 16 : 64;
+        SplitGripIcon.Text = _stacked ? "\ue5d3" : "\ue5d4";
         void Put(Control control, int place)
         {
             Grid.SetColumn(control, _stacked ? 0 : place);

@@ -1,13 +1,15 @@
 using System.Text.RegularExpressions;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using TeXSync.Model;
 
 namespace TeXSync.App;
 
-/// <summary>Panel de navegación con Buscar y Reemplazar, como el de Word (Ctrl+F, Ctrl+H, F3).</summary>
+/// <summary>Buscar y Reemplazar, en una barra que flota sobre el documento (Ctrl+F, Ctrl+H, F3). Lo encontrado se lista en el panel de navegación.</summary>
 public sealed partial class MainWindow
 {
     /// <summary>Resultados que se listan como mucho; la cuenta y la navegación llegan a todos.</summary>
@@ -77,7 +79,7 @@ public sealed partial class MainWindow
             }
         };
 
-        // Intro busca el siguiente (Mayús+Intro, el anterior); Esc cierra el panel.
+        // Intro busca el siguiente (Mayús+Intro, el anterior); Esc cierra la barra.
         SearchBox.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter)
@@ -86,7 +88,27 @@ public sealed partial class MainWindow
                 e.Handled = true;
             }
         };
-        SearchPane.KeyDown += (_, e) =>
+        ReplaceBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                ReplaceButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                e.Handled = true;
+            }
+        };
+        ShowReplaceButton.IsCheckedChanged += (_, _) => ShowReplace(ShowReplaceButton.IsChecked == true);
+        FindRailButton.Click += (_, _) =>
+        {
+            if (_searching)
+            {
+                CloseSearch();
+            }
+            else
+            {
+                OpenSearch(replace: false);
+            }
+        };
+        FindIsland.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape)
             {
@@ -97,14 +119,14 @@ public sealed partial class MainWindow
 
         Pages.DocumentChanged += (_, _) =>
         {
-            if (SearchPane.IsVisible)
+            if (_searching)
             {
                 ShowMatches();
             }
         };
         _code.Written += (_, _) =>
         {
-            if (SearchPane.IsVisible && SearchesCode)
+            if (_searching && SearchesCode)
             {
                 FindInCode();
                 ShowMatches();
@@ -112,7 +134,7 @@ public sealed partial class MainWindow
         };
         Pages.SelectionChanged += (_, _) =>
         {
-            if (SearchPane.IsVisible)
+            if (_searching)
             {
                 SearchStatus.Text = MatchCountText();
             }
@@ -124,41 +146,110 @@ public sealed partial class MainWindow
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F3, KeyModifiers.Shift), Command = new Command(() => Next(backward: true)) });
     }
 
-    /// <summary>Abre el panel con lo seleccionado como texto a buscar (si es una sola línea), como Word.</summary>
+    /// <summary>Se está buscando. La barra tarda un momento más en irse.</summary>
+    private bool _searching;
+
+    /// <summary>Abre la barra con lo seleccionado como texto a buscar (si es una sola línea), como Word, y a su lado la navegación.</summary>
     private void OpenSearch(bool replace)
     {
-        SearchPane.IsVisible = true;
-        ReplacePanel.IsVisible = _pdf is null;
+        var opening = !_searching;
+        _searching = true;
+        if (Settings.Navigation && !NavigationPane.IsVisible)
+        {
+            OpenNavigation();
+        }
+
+        PlaceIsland();
+        FindRailButton.Classes.Set("on", true);
+        ShowReplaceButton.IsVisible = _pdf is null;
+        ShowReplaceButton.IsChecked = _pdf is null && (replace || (!opening && ShowReplaceButton.IsChecked == true));
+        if (opening)
+        {
+            FindIsland.IsVisible = true;
+            _ = Motion.EnterAsync(FindIsland, 0, -26, 260);
+        }
+
         if ((_pdf is { } pdf ? pdf.SelectedText : SearchesCode ? _code.Selected : Pages.SelectedText()) is { Length: > 0 and < 256 } selected && !selected.Contains('\n', StringComparison.Ordinal))
         {
             SearchBox.Text = selected;
         }
 
         RunSearch();
-        var box = replace && _pdf is null ? ReplaceBox : SearchBox;
+        var box = replace && _pdf is null && SearchBox.Text is { Length: > 0 } ? ReplaceBox : SearchBox;
         box.Focus();
         box.SelectAll();
     }
 
-    private void CloseSearch()
+    /// <summary>La fila de reemplazar se despliega bajo la de buscar.</summary>
+    private void ShowReplace(bool shows)
     {
-        if (!SearchPane.IsVisible)
+        const double Whole = 42;
+        ShowReplaceIcon.Text = shows ? "\ue5ce" : "\ue5cf";
+        var from = ReplaceRow.IsVisible ? ReplaceRow.Height : 0;
+        var to = shows ? Whole : 0;
+        ReplaceRow.IsVisible = true;
+        if (!Motion.Enabled || !IsVisible || !FindIsland.IsVisible)
+        {
+            Reach(1);
+            return;
+        }
+
+        var spent = 0.0;
+        Motion.Frames(ReplaceRow, elapsed =>
+        {
+            if (ShowReplaceButton.IsChecked == true != shows)
+            {
+                return false; // Se cambió de idea a medio camino.
+            }
+
+            spent = Math.Min(1, spent + (elapsed / 180));
+            Reach(1 - Math.Pow(1 - spent, 3));
+            return spent < 1;
+        });
+
+        void Reach(double part)
+        {
+            ReplaceRow.Height = from + ((to - from) * part);
+            ReplaceRow.IsVisible = part < 1 || shows;
+        }
+    }
+
+    /// <summary>En la vista dividida, la barra deja a la vista los botones del otro lado.</summary>
+    private void PlaceIsland() =>
+        FindIsland.Margin = new Thickness(12, _pdf is null && Views.Mode == ViewMode.Split && (_stacked ? _swapped : !_swapped) ? 54 : 12, 28, 12);
+
+    private async void CloseSearch()
+    {
+        if (!_searching)
         {
             return;
         }
 
-        SearchPane.IsVisible = false;
+        _searching = false;
+        FindRailButton.Classes.Set("on", false);
         _pdf?.SetSearch(null, default);
         Pages.SetSearch(null, default);
-        FocusText();
+        IndexTab.IsChecked = true;
+        if (FindIsland.IsKeyboardFocusWithin)
+        {
+            FocusText();
+        }
+
+        await Motion.LeaveAsync(FindIsland, -18, 140);
+        if (!_searching)
+        {
+            FindIsland.IsVisible = false;
+        }
     }
 
     private void RunSearch()
     {
-        if (!SearchPane.IsVisible)
+        if (!_searching)
         {
             return;
         }
+
+        (string.IsNullOrEmpty(SearchBox.Text) ? IndexTab : MatchesTab).IsChecked = true;
 
         var options = new SearchOptions(MatchCaseBox.IsChecked == true, WholeWordBox.IsChecked == true);
         if (_pdf is { } pdf)
@@ -174,7 +265,7 @@ public sealed partial class MainWindow
 
     private void Next(bool backward)
     {
-        if (!SearchPane.IsVisible)
+        if (!_searching)
         {
             OpenSearch(replace: false);
             return;
@@ -205,13 +296,14 @@ public sealed partial class MainWindow
         _listing = true;
         MatchList.ItemsSource = (_pdf is { } pdf ? pdf.MatchSnippets(MaxListed) : SearchesCode ? CodeSnippets() : Pages.MatchSnippets(MaxListed)).Select(s => new TextBlock
         {
-            FontSize = 12,
+            FontSize = 13,
             TextWrapping = TextWrapping.Wrap,
-            Inlines = [new Run(s.Before), new Run(s.Match) { FontWeight = FontWeight.Bold, Background = Brushes.Gold }, new Run(s.After)],
+            Inlines = [new Run(s.Before), new Run(s.Match) { FontWeight = FontWeight.Bold, Background = Brushes.Gold, Foreground = Brushes.Black }, new Run(s.After)],
         }).ToList();
         MatchList.SelectedIndex = CurrentMatch < MaxListed ? CurrentMatch : -1;
         _listing = false;
         SearchStatus.Text = MatchCountText();
+        SyncNavigation();
     }
 
     private string MatchCountText()
@@ -224,11 +316,11 @@ public sealed partial class MainWindow
 
         if (count == 0)
         {
-            return "No hay resultados";
+            return "Sin resultados";
         }
 
         var current = CurrentMatch;
-        return current >= 0 ? $"Resultado {current + 1} de {count}" : count == 1 ? "1 resultado" : $"{count} resultados";
+        return current >= 0 ? $"{current + 1} de {count}" : count == 1 ? "1 resultado" : $"{count} resultados";
     }
 
     private int CurrentMatch => _pdf is { } pdf ? pdf.CurrentMatch : SearchesCode ? _codeMatch : Pages.CurrentMatch;
@@ -303,7 +395,8 @@ public sealed partial class MainWindow
             var from = Math.Max(text.LastIndexOf('\n', Math.Max(m.Start - 1, 0)) + 1, m.Start - 30);
             var end = m.Start + m.Length;
             var to = text.IndexOf('\n', end) is >= 0 and var line ? Math.Min(line, end + 40) : Math.Min(text.Length, end + 40);
-            return (text[Math.Min(from, m.Start)..m.Start], text.Substring(m.Start, m.Length), text[end..to].TrimEnd('\r'));
+            var (cutBefore, cutAfter) = (from > 0 && from < m.Start && text[from - 1] != '\n', to < text.Length && text[to] is not ('\n' or '\r'));
+            return ((cutBefore ? "…" : string.Empty) + text[Math.Min(from, m.Start)..m.Start], text.Substring(m.Start, m.Length), text[end..to].TrimEnd('\r') + (cutAfter ? "…" : string.Empty));
         })];
     }
 }

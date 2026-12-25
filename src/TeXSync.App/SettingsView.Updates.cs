@@ -142,13 +142,13 @@ internal sealed partial class SettingsView
     }
 
     /// <summary>El LaTeX del equipo: si hay, de quién es, y el botón para descargarlo o quitarlo.</summary>
-    private static ContentControl LatexEngine()
+    private ContentControl LatexEngine()
     {
         var row = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
         Live(row, () => row.Content = Fill(), h => LatexChanged += h, h => LatexChanged -= h);
         return row;
 
-        static Control Fill()
+        Control Fill()
         {
             if (_latexProgress is { } progress)
             {
@@ -165,13 +165,16 @@ internal sealed partial class SettingsView
 
             return TexEngine.Source switch
             {
-                TexSource.Own => SettingsControls.Row("LaTeX, instalado", $"El pequeño de TeXSync, con {TexPackages.Installed().Count} paquetes. Los que falten se agregan solos al compilar.", Quiet("Quitar", RemoveLatex)),
+                TexSource.Own => SettingsControls.Row("LaTeX, instalado", $"El pequeño de TeXSync, con {TexPackages.Installed().Count(p => !p.IsBase)} paquetes además de la base. Los que falten se agregan solos al compilar." + Letters, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Quiet("Ver paquetes", ShowPackages), Quiet("Quitar", RemoveLatex) } }),
                 TexSource.Installed => SettingsControls.Row("LaTeX, instalado", "TeXSync usa el que ya tenías en este equipo y no le cambia nada. Si falta un paquete, agrégalo con su gestor.", new Panel()),
                 _ when !TexEngine.CanInstall => SettingsControls.Row("LaTeX no está instalado", "Instala TeX Live y TeXSync lo encontrará.", new Panel()),
                 _ => SettingsControls.Row("LaTeX no está instalado", _latexProblem ?? $"Descarga {TexEngine.DownloadSize / 1_000_000} MB. Hace el PDF como en una revista y comprueba tu código de verdad; los paquetes se agregan solos según hagan falta.", Primary("Descargar", () => _ = InstallLatexAsync())),
             };
         }
     }
+
+    /// <summary>De dónde salen las letras: en Windows no hace falta descargar otras.</summary>
+    private static string Letters => OperatingSystem.IsWindows() ? " Con XeLaTeX y LuaLaTeX usa las fuentes de Windows y Office que ya tienes." : string.Empty;
 
     /// <summary>Descarga LaTeX; se puede cerrar la configuración mientras. Verdadero si quedó puesto.</summary>
     internal static async Task<bool> InstallLatexAsync()

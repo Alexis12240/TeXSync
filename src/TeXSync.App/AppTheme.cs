@@ -156,6 +156,10 @@ internal sealed record AppTheme(
             ("TextControlBorderBrush", Mix(Card, Sub, 0.6)), ("TextControlBorderBrushPointerOver", Sub),
             ("TextControlPlaceholderForeground", Sub), ("TextControlPlaceholderForegroundPointerOver", Sub), ("TextControlPlaceholderForegroundFocused", Sub),
 
+            // Lo seleccionado en el código deja leer sus colores.
+            ("CodeSelectionBrush", Color.FromArgb(0x48, blue.R, blue.G, blue.B)),
+            ("ScrollThumbBrush", Mix(Canvas, Sub, 0.62)),
+
             // Lo que ahora no se puede usar se ve apagado, pero se lee.
             ("ButtonForegroundDisabled", off), ("ToggleButtonForegroundDisabled", off), ("ToggleButtonForegroundCheckedDisabled", off), ("ComboBoxForegroundDisabled", off),
             ("MenuFlyoutItemForegroundDisabled", off), ("TextControlForegroundDisabled", off), ("CheckBoxForegroundUncheckedDisabled", off), ("CheckBoxForegroundCheckedDisabled", off),

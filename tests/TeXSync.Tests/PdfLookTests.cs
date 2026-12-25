@@ -313,6 +313,176 @@ public sealed class PdfLookTests
         Assert.Equal(Lines(original)[^1].Page, Lines(await Export(read))[^1].Page);
     }
 
+    /// <summary>
+    /// Las dos columnas empiezan a la misma altura, separadas del título lo que en el PDF, y lo que abría la segunda la sigue abriendo
+    /// aunque quepa al final de la primera.
+    /// </summary>
+    [Fact]
+    public async Task Each_column_starts_where_it_did()
+    {
+        var gap = ParagraphFormat.None with { SpaceAfter = 30 };
+        var last = Text(Filler.Trim() + '\v', ParagraphFormat.None with { SpaceBefore = 15 });
+        var document = TeX([Text(Filler, gap), .. Enumerable.Range(0, 2).Select(_ => Text(Filler + Filler)), last, .. Enumerable.Range(0, 3).Select(_ => Text(Filler, gap))]);
+        var page = document.Page!;
+        var title = (Paragraph)document.Blocks[0] with { Section = new Section(page, HeaderSet.Empty) };
+        var original = await Export(document with { Blocks = document.Blocks.SetItem(0, title), Page = page with { Columns = new TextColumns(2, Length.FromPoints(20)) }, LastSectionStart = SectionStart.Continuous });
+
+        AssertSame(original, await Export(PdfImport.Load(original)), 1.5);
+    }
+
+    /// <summary>
+    /// Word parte palabras siempre que puede: un párrafo que en el PDF no parte ninguna lo dice. Y el número de un apartado se separa
+    /// de su texto con una tabulación.
+    /// </summary>
+    [Fact]
+    public async Task A_paragraph_keeps_its_words_whole_and_its_number_apart()
+    {
+        var whole = ParagraphFormat.None with { SuppressHyphenation = true };
+        var numbered = whole with { Tabs = [new TabStop(40)] };
+        var read = PdfImport.Load(await Export(TeX(Text(Filler + Filler), Text(Filler + Filler, whole), Text("7.4.\t" + Filler + Filler, numbered))));
+        var texts = read.Blocks.Cast<Paragraph>().ToList();
+
+        Assert.Equal([null, true, true], texts.Select(p => p.Format.SuppressHyphenation));
+        Assert.StartsWith("7.4.\tLos", texts[2].PlainText, StringComparison.Ordinal);
+        Assert.Equal(40, Assert.Single(texts[2].Format.Tabs).Position, 0.5);
+    }
+
+    private static readonly Border Rule = new(BorderStyle.Solid, 0.5);
+
+    private static Table Ruled(double[] widths, params TableRow[] rows) => new(null, [.. widths.Select(Length.FromPoints)], new BorderSet(Rule, Rule, Rule, Rule, Rule, Rule), [.. rows]);
+
+    private static TableCell Cell(params string[] texts) => new([.. texts.Select(t => Text(t, ParagraphFormat.None with { SpaceAfter = 0 }))]);
+
+    [Fact]
+    public async Task An_empty_cell_is_as_tall_as_the_letters_of_its_row()
+    {
+        static TableCell Small(string text) => new([new Paragraph(null, [new TextRun(text) { Format = new RunFormat(Size: 7) }]) { Mark = new RunFormat(Size: 7) }]);
+        var table = Ruled([90, 90, 90], [.. Enumerable.Range(1, 5).Select(i => new TableRow([Small($"Dato {i}"), Small(string.Empty), Small("12")]))]);
+        var read = PdfImport.Load(await Export(TeX(Text(Filler), table, Text(Filler))));
+        using var file = new MemoryStream();
+        DocxFile.Save(read, file);
+        file.Position = 0;
+
+        var empty = DocxFile.Load(file).Blocks.OfType<Table>().Single().Rows.Select(r => Assert.IsType<Paragraph>(r.Cells[1].Blocks[0])).ToList();
+        Assert.All(empty, p => Assert.Equal(7, p.Mark.Size!.Value, 0.5));
+    }
+
+    [Fact]
+    public async Task A_table_wider_than_the_text_keeps_its_width_and_its_place()
+    {
+        var wide = Ruled([170, 170, 170], [.. Enumerable.Range(1, 4).Select(i => new TableRow([Cell($"Partida {i}"), Cell("Unidad"), Cell("Importe")]))]) with { Indent = Length.FromPoints(-20) };
+        var original = await Export(TeX(Text(Filler + Filler), wide, Text(Filler + Filler)));
+        var read = PdfImport.Load(original);
+
+        Assert.Equal(510, read.Blocks.OfType<Table>().Single().Grid.Sum(c => c.Points), 2d);
+        AssertSame(original, await Export(read), 2);
+    }
+
+    [Fact]
+    public async Task A_cell_halfway_down_its_row_stays_there()
+    {
+        static TableCell Middle(string text) => Cell(text) with { VerticalAlignment = CellAlignment.Center };
+        string[] data = ["Tipo: uno.", "Peso: dos.", "Alto: tres.", "Ancho: cuatro."];
+        var table = Ruled([120, 200], new TableRow([Middle("Primero"), Cell(data)]), new TableRow([Middle("Segundo"), Cell(data)]));
+        var original = await Export(TeX(Text(Filler), table, Text(Filler)));
+        var read = PdfImport.Load(original);
+
+        // Cada fila sigue siendo una, y cada dato, un párrafo.
+        var rows = read.Blocks.OfType<Table>().Single().Rows;
+        Assert.Equal([CellAlignment.Center, CellAlignment.Center], rows.Select(r => r.Cells[0].VerticalAlignment));
+        Assert.All(rows, r => Assert.Equal(data, r.Cells[1].Blocks.Select(b => b.PlainText)));
+        AssertSame(original, await Export(read), 2);
+    }
+
+    /// <summary>El aire es el de casi todas las celdas, no el de la más llena, y al guardar en Word lo conserva.</summary>
+    [Fact]
+    public async Task The_air_of_the_cells_is_the_usual_one()
+    {
+        var air = new CellMargins(Left: Length.FromPoints(9), Right: Length.FromPoints(9));
+        TableRow Row(int i) => new([Cell($"Partida {i}"), Cell("Unidad " + new string('m', i % 5)), Cell(new string('n', 1 + (i % 4)))]);
+        var tight = Row(100) with { Cells = Row(100).Cells.SetItem(2, Cell("Muy justo") with { Margins = new CellMargins(Left: Length.FromPoints(1), Right: Length.FromPoints(1)) }) };
+        var table = Ruled([120, 120, 90], [tight, .. Enumerable.Range(101, 9).Select(Row)]) with { Margins = air };
+        var read = PdfImport.Load(await Export(TeX(Text(Filler), table, Text(Filler))));
+
+        Assert.Equal(9, read.Blocks.OfType<Table>().Single().Margins.Left!.Value.Points, 0.6);
+    }
+
+    [Fact]
+    public void A_new_cell_with_its_own_air_keeps_it_in_Word()
+    {
+        var own = new CellMargins(Left: Length.FromPoints(3), Right: Length.FromPoints(4));
+        using var file = new MemoryStream();
+        DocxFile.Save(TeX(Ruled([90, 90], new TableRow([Cell("Uno") with { Margins = own }, Cell("Dos")]))), file);
+        file.Position = 0;
+
+        Assert.Equal([own, default], DocxFile.Load(file).Blocks.OfType<Table>().Single().Rows[0].Cells.Select(c => c.Margins));
+    }
+
+    [Fact]
+    public async Task Rows_that_do_not_split_between_pages_still_do_not()
+    {
+        string[] data = [.. Enumerable.Range(1, 12).Select(i => $"Dato {i}.")];
+        var table = Ruled([120, 200], [.. Enumerable.Range(100, 12).Select(i => new TableRow([Cell($"Partida {i}"), Cell(data)]) { KeepTogether = true })]);
+        var original = await Export(TeX([.. Enumerable.Range(0, 24).Select(_ => Text(Filler + Filler)), table])); // El texto dice dónde acaban las páginas.
+        var read = PdfImport.Load(original);
+        using var file = new MemoryStream();
+        DocxFile.Save(read, file);
+        file.Position = 0;
+
+        Assert.All(DocxFile.Load(file).Blocks.OfType<Table>().Single().Rows, r => Assert.True(r.KeepTogether));
+        Assert.Equal(Lines(original).Select(l => (l.Text, l.Page)), Lines(await Export(read)).Select(l => (l.Text, l.Page)));
+    }
+
+    [Fact]
+    public async Task Each_section_keeps_its_margins()
+    {
+        var document = TeX([.. Enumerable.Range(0, 100).Select(i => Text($"{new string((char)('a' + (i % 26)), 3 + (i % 11))} {Filler}{Filler}"))]);
+        var tall = document.Page! with { Margins = document.Page!.Margins with { Top = Length.FromPoints(60), Left = Length.FromPoints(60) } };
+        var wide = tall with { Width = tall.Height, Height = tall.Width, Orientation = PageOrientation.Landscape };
+        var other = tall with { Margins = tall.Margins with { Top = Length.FromPoints(100), Left = Length.FromPoints(90) } };
+        Paragraph Ends(int at, PageSetup page) => (Paragraph)document.Blocks[at] with { Section = new Section(page, HeaderSet.Empty) };
+        var read = PdfImport.Load(await Export(document with { Blocks = document.Blocks.SetItem(44, Ends(44, tall)).SetItem(46, Ends(46, wide)), Page = other }));
+
+        var pages = read.Blocks.OfType<Paragraph>().Where(p => p.Section is not null).Select(p => p.Section!.Page!).Append(read.Page!).ToList();
+        Assert.Equal(3, pages.Count);
+        Assert.Equal(60, pages[0].Margins.Left.Points, 1d);
+        Assert.Equal(90, pages[2].Margins.Left.Points, 1d);
+        Assert.Equal(40, pages[2].Margins.Top.Points - pages[0].Margins.Top.Points, 1d);
+    }
+
+    [Fact]
+    public async Task Lines_against_the_right_margin_are_not_one_paragraph()
+    {
+        static Paragraph Right(string text) => Text(text, ParagraphFormat.None with { SpaceAfter = 0 }) with { Alignment = ParagraphAlignment.Right };
+        var read = PdfImport.Load(await Export(TeX(Right("Anexo 1"), Right("del pliego de condiciones"), Text(Filler + Filler))));
+
+        Assert.Equal(["Anexo 1", "del pliego de condiciones"], read.Blocks.Take(2).Select(b => b.PlainText));
+    }
+
+    /// <summary>La f asoma por encima del espacio que la sigue, y si es estrecho parece casi nada.</summary>
+    [Fact]
+    public async Task A_letter_over_its_space_does_not_join_two_words()
+    {
+        const string text = "chef total of the staff and half a sheaf again";
+        var read = PdfImport.Load(await Export(TeX(new Paragraph(null, [new TextRun(text) { Format = new RunFormat { LetterSpacing = -0.7 } }]))));
+
+        Assert.Equal(text, read.Blocks[0].PlainText);
+    }
+
+    /// <summary>Word no abre página para un párrafo vacío que solo cierra una sección: hacen falta dos.</summary>
+    [Fact]
+    public async Task An_empty_page_before_another_section_stays()
+    {
+        var document = TeX(Text(Filler), Text(string.Empty, ParagraphFormat.None with { PageBreakBefore = true }), Text(string.Empty), Text(Filler));
+        var tall = document.Page!;
+        var wide = tall with { Width = tall.Height, Height = tall.Width, Orientation = PageOrientation.Landscape };
+        var read = PdfImport.Load(await Export(document with { Blocks = document.Blocks.SetItem(2, (Paragraph)document.Blocks[2] with { Section = new Section(tall, HeaderSet.Empty) }), Page = wide }));
+
+        var blank = Assert.Single(read.Blocks.OfType<Paragraph>(), p => p.PlainText.Length == 0 && p.Section is null);
+        Assert.True(blank.Format.PageBreakBefore);
+        Assert.Contains(read.Blocks.OfType<Paragraph>(), p => p.PlainText.Length == 0 && p.Section is not null);
+    }
+
     [Fact]
     public async Task An_empty_page_is_not_an_error()
     {

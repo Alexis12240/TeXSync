@@ -79,6 +79,44 @@ public sealed unsafe class PdfEditor : IDisposable
     /// <summary>Se produce tras cada cambio, también al deshacer, con la página que cambió o <c>null</c> si pueden ser todas.</summary>
     public event Action<int?>? Changed;
 
+    /// <summary>Los marcadores del archivo, en orden: su nivel, desde 1, su título y su página, desde 1.</summary>
+    public List<(int Level, string Title, int Page)> Outline()
+    {
+        const int Most = 5000; // Un archivo dañado puede dar vueltas.
+        var found = new List<(int, string, int)>();
+        lock (PdfFile.Gate)
+        {
+            if (_document != 0)
+            {
+                Add(0, 1);
+            }
+        }
+
+        return found;
+
+        void Add(nint parent, int level)
+        {
+            for (var item = Native.FPDFBookmark_GetFirstChild(_document, parent); item != 0 && found.Count < Most && level <= 9; item = Native.FPDFBookmark_GetNextSibling(_document, item))
+            {
+                var place = Native.FPDFBookmark_GetDest(_document, item);
+                if (place == 0 && Native.FPDFBookmark_GetAction(item) is not 0 and var action)
+                {
+                    place = Native.FPDFAction_GetDest(_document, action);
+                }
+
+                var mark = item;
+                var title = Native.Text((buffer, length) => Native.FPDFBookmark_GetTitle(mark, buffer, length), Encoding.Unicode).Trim();
+                var page = place == 0 ? -1 : Native.FPDFDest_GetDestPageIndex(_document, place);
+                if (title.Length > 0 && page >= 0)
+                {
+                    found.Add((level, title, page + 1));
+                }
+
+                Add(item, level + 1);
+            }
+        }
+    }
+
     /// <summary>Abre un PDF; <c>null</c> si está dañado o pide contraseña (<paramref name="locked"/>).</summary>
     public static PdfEditor? Open(ReadOnlyMemory<byte> bytes, out bool locked)
     {

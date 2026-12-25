@@ -168,6 +168,7 @@ public sealed partial class MainWindow
             SyncSidePanel();
         };
         pdf.ShownPageChanged += ShowStatus;
+        pdf.ShownPageChanged += FollowIndex;
         pdf.ZoomChanged += ShowZoom;
         pdf.SearchChanged += ShowMatches;
         pdf.Said += text => Status.Text = text;
@@ -219,9 +220,10 @@ public sealed partial class MainWindow
     private void ArrangePdf()
     {
         var pdf = _pdf is not null;
-        Desk.IsVisible = Views.IsVisible = Rail.IsVisible = HistoryButton.IsVisible = FileHistoryButton.IsVisible = !pdf;
+        Desk.IsVisible = Views.IsVisible = FilesButton.IsVisible = HistoryButton.IsVisible = FileHistoryButton.IsVisible = !pdf;
         PdfPane.IsVisible = pdf;
         ShowFiles();
+        ReadIndex();
         SyncRibbonTabs();
         SyncSlideStrip();
         SyncRibbon();

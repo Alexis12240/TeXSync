@@ -51,6 +51,13 @@ public sealed partial class MainWindow
             // Las listas de dentro de la cinta también avisan por aquí.
             if (ReferenceEquals(e.Source, Ribbon))
             {
+                if (Ribbon.SelectedItem == HomeTab && StyleGallery.Children.Count == 0)
+                {
+                    // Un .tex no la enseña al abrir: hasta ahora no se sabía cuántos estilos caben.
+                    Ribbon.UpdateLayout();
+                    FitStyleGallery();
+                }
+
                 _ = Motion.EnterAsync(Ribbon.SelectedContent as Control, 10, 0, 240);
             }
         };
@@ -139,9 +146,10 @@ public sealed partial class MainWindow
     /// <summary>Las pestañas y los grupos que tienen sentido en el formato y en la vista de ahora.</summary>
     private void SyncRibbonTabs()
     {
-        var latex = IsLatex && Views.Mode != ViewMode.Preview;
+        // Con los dos lados a la vista, la cinta es la del lado donde se trabaja: la del código o la de las páginas.
+        var latex = IsLatex && Views.Mode != ViewMode.Preview && (_inCode || !OnScreen(Pages));
         var slides = Pages.HasSlides;
-        Ribbon.Classes.Set("latex", IsLatex);
+        Ribbon.Classes.Set("latex", latex || (IsLatex && Views.Mode == ViewMode.Preview));
         Ribbon.Classes.Set("slides", slides);
         var pdf = _pdf is not null;
         Ribbon.Classes.Set("pdf", pdf);

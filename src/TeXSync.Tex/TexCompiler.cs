@@ -151,6 +151,7 @@ public sealed partial class TexCompiler : IDisposable
 
         async Task<string> PassAsync()
         {
+            TexFonts.Prepare();
             File.Delete(Path.Combine(_folder, Name + ".pdf"));
             string[] arguments = ["-interaction=nonstopmode", "-file-line-error", "-no-shell-escape", .. (IEnumerable<string>)(program == "lualatex" ? ["--nosocket"] : []), .. (IEnumerable<string>)(whole ? [] : program == "xelatex" ? ["-no-pdf"] : ["-draftmode"]), Name + ".tex"];
             await TexProcess.RunAsync(TexEngine.Find(program)!, arguments, _folder, TimeSpan.FromMinutes(whole ? 5 : 1), Paths(job), token).ConfigureAwait(false);
@@ -231,6 +232,11 @@ public sealed partial class TexCompiler : IDisposable
             {
                 environment[name] = places;
             }
+        }
+
+        if (TexFonts.ForLua() is { } fonts)
+        {
+            environment["OSFONTDIR"] = fonts;
         }
 
         return environment;

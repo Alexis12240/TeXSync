@@ -183,6 +183,17 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>En una pantalla pequeña o muy ampliada, la ventana se abre más pequeña: centrada, su barra quedaría fuera por arriba.</summary>
+    private void FitScreen()
+    {
+        const double Air = 16;
+        if ((Screens.ScreenFromWindow(this) ?? Screens.Primary) is { Scaling: > 0 and var scale, WorkingArea: { Width: > 0, Height: > 0 } area })
+        {
+            Width = Math.Max(MinWidth, Math.Min(Width, (area.Width / scale) - Air));
+            Height = Math.Max(MinHeight, Math.Min(Height, (area.Height / scale) - Air));
+        }
+    }
+
     // El nombre del documento, que se cambia en la barra.
 
     private void BuildName()

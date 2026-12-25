@@ -1,6 +1,5 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Threading;
 
@@ -22,7 +21,7 @@ public sealed partial class DocumentView
     private long _wheeled;
     private double _slideHeight;
 
-    /// <summary>El alto de la ventana y el de la diapositiva para los que están puestos los huecos.</summary>
+    /// <summary>El alto de la ventana y el de la diapositiva para los que están colocadas.</summary>
     private (double Window, double Slide) _spaced;
 
     /// <summary>Una presentación se enseña de una en una diapositiva.</summary>
@@ -59,7 +58,11 @@ public sealed partial class DocumentView
         {
             if (e.ViewportDelta != default)
             {
-                SpaceSlides();
+                PlaceSheets();
+            }
+            else if (e.OffsetDelta != default)
+            {
+                _pages.ItemsPanelRoot?.InvalidateMeasure();
             }
 
             _settle.Stop();
@@ -70,34 +73,47 @@ public sealed partial class DocumentView
         };
     }
 
-    /// <summary>El hueco de una hoja: bajo ella o, si va sola, el que la deja en medio de la ventana.</summary>
-    private Thickness GapOf(PageSlot slot) =>
-        _slideHeight > 0 ? new Thickness(0, (_slideHeight - (slot.Page.Size.Height * Zoom)) / 2) : new Thickness(0, 0, 0, Gap);
+    /// <summary>Dónde va cada hoja con el zoom, el documento y la ventana de ahora.</summary>
+    private SheetRows _rows = new([], default, Gap);
 
-    /// <summary>Pone los huecos al día con el zoom, el documento y el alto de la ventana, sin cambiar de diapositiva.</summary>
-    private void SpaceSlides()
+    internal SheetRows Rows => _rows;
+
+    /// <summary>El trozo de las hojas que se ve.</summary>
+    internal Rect Viewport => new(new Point(_scroll.Offset.X, _scroll.Offset.Y), _scroll.Viewport);
+
+    private double PanelWidth => Math.Max(_rows.Extent.Width, _scroll.Viewport.Width);
+
+    /// <summary>Lleva la ventana a un sitio y crea sus hojas.</summary>
+    internal void ShowPlace(Rect place)
+    {
+        _scroll.Offset = _scroll.Offset.WithY(place.Y);
+        _pages.ItemsPanelRoot?.InvalidateMeasure();
+        _scroll.UpdateLayout();
+    }
+
+    /// <summary>Coloca las hojas de nuevo, sin cambiar de diapositiva si se ven de una en una.</summary>
+    private void PlaceSheets()
     {
         var height = SlideHeight;
         var spaced = (height, height > 0 ? _slots.Max(s => s.Page.Size.Height) * Zoom : 0);
-        if (_spaced == spaced)
+        var moved = _spaced != spaced;
+        var slide = !moved ? 0 : _slideHeight > 0 ? SlideInView : (MostVisiblePage() ?? 1) - 1;
+        (_spaced, _slideHeight) = (spaced, height);
+        var (old, top) = (_rows, _scroll.Offset.Y);
+        _rows = new SheetRows([.. _slots.Select(s => s.Page.Size * Zoom)], _scroll.Viewport, Gap, height);
+        _pages.ItemsPanelRoot?.InvalidateMeasure();
+        _pages.ItemsPanelRoot?.InvalidateArrange();
+        if (!moved)
         {
-            return;
-        }
-
-        _spaced = spaced;
-        var slide = _slideHeight > 0 ? SlideInView : (MostVisiblePage() ?? 1) - 1;
-        _slideHeight = height;
-        if (_pages.ItemsPanelRoot is { } panel)
-        {
-            panel.Margin = new Thickness(0, height > 0 ? 0 : Gap);
-        }
-
-        foreach (var container in _pages.GetRealizedContainers())
-        {
-            if (container is ContentPresenter { Child: Avalonia.Controls.Border sheet, Content: PageSlot slot })
+            if (old.Columns != _rows.Columns && old.Count > 0)
             {
-                sheet.Margin = GapOf(slot);
+                // Con otras hojas por fila, la primera que se veía sigue arriba.
+                var held = Math.Min(old.RowAt(top), _rows.Count - 1);
+                _scroll.UpdateLayout();
+                _scroll.Offset = _scroll.Offset.WithY(top <= Gap ? 0 : _rows.Place(held, 0).Y + top - old.Place(held, 0).Y);
             }
+
+            return;
         }
 
         _scroll.UpdateLayout();
@@ -107,7 +123,7 @@ public sealed partial class DocumentView
         }
         else
         {
-            _pages.ScrollIntoView(Math.Clamp(slide, 0, _slots.Count - 1));
+            _pages.ScrollIntoView(Math.Clamp(slide, 0, Math.Max(0, _slots.Count - 1)));
         }
     }
 

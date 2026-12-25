@@ -168,6 +168,20 @@ public sealed partial class MainWindow
 
     private bool _opening;
 
+    /// <summary>
+    /// El archivo con el que se abrió la app: se empieza a leer ya y la ventana sale enseguida, con su nombre sobre la curva.
+    /// Si no se puede abrir, queda el inicio con el motivo.
+    /// </summary>
+    internal void OpenAtStart(string path)
+    {
+        if (Home.IsVisible)
+        {
+            Home.Cover(Path.GetFileName(path), Height);
+        }
+
+        _ = OpenFileAsync(path);
+    }
+
     /// <summary>Lo leído de un archivo. De un PDF, solo sus bytes: su vista es un control.</summary>
     private readonly record struct Contents(ReadyDocument? Document, ProjectFile? File, byte[]? Pdf);
 

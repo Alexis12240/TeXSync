@@ -22,14 +22,11 @@ public sealed partial class DocumentView
                 return SlideInView;
             }
 
-            foreach (var index in _pages.GetRealizedContainers().Select(_pages.IndexFromContainer).Order())
+            var view = Viewport;
+            var (first, last) = _rows.Count > 0 ? _rows.Between(view.Y, view.Bottom) : (0, -1);
+            for (var index = first; index <= last; index++)
             {
-                if (index >= _slots.Count || _pages.ContainerFromIndex(index)?.TranslatePoint(default, _scroll) is not { } top)
-                {
-                    continue;
-                }
-
-                var seen = -top.Y / Zoom;
+                var seen = (view.Y - _rows.Place(index, PanelWidth).Y) / Zoom;
                 if (_slots[index].Page.Items.Where(i => i.Path.Length > 0 && i.Bounds.Top >= seen - 6).MinBy(i => i.Bounds.Top) is { } item)
                 {
                     return item.Path[0];

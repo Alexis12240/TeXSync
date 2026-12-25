@@ -62,9 +62,9 @@ public sealed partial class PdfView : UserControl, IDisposable
     private readonly Dictionary<int, ImmutableArray<PdfMark>> _marks = [];
     private readonly DispatcherTimer _detailTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
 
-    /// <summary>El tamaño de cada página en puntos, y dónde empieza con el zoom de ahora.</summary>
+    /// <summary>El tamaño de cada página en puntos, y dónde va con el zoom de ahora.</summary>
     private (double Width, double Height)[] _sizes = [];
-    private double[] _tops = [];
+    private SheetRows _rows = new([], default, Gap);
     private double _zoom = 1;
     private int _savedVersion;
 
@@ -90,6 +90,7 @@ public sealed partial class PdfView : UserControl, IDisposable
         _scroll.ScrollChanged += (_, _) => ShowPages();
         _scroll.SizeChanged += (_, _) =>
         {
+            Arrange();
             _sheets.InvalidateMeasure();
             if (_fits)
             {
@@ -259,12 +260,15 @@ public sealed partial class PdfView : UserControl, IDisposable
         }
     }
 
+    /// <summary>Los marcadores del archivo: nivel, título y página, los dos desde 1.</summary>
+    public List<(int Level, string Title, int Page)> Outline() => _file.Outline();
+
     /// <summary>Pone una página arriba.</summary>
     public void GoToPage(int page)
     {
         page = Math.Clamp(page, 1, PageCount);
         _scroll.UpdateLayout();
-        _scroll.Offset = new Vector(_scroll.Offset.X, _tops[page - 1] - (Gap / 2));
+        _scroll.Offset = new Vector(_scroll.Offset.X, PageRect(page - 1).Y - (Gap / 2));
         ShowPages();
         if (_shown != page)
         {
@@ -299,22 +303,19 @@ public sealed partial class PdfView : UserControl, IDisposable
 
     private void Arrange()
     {
-        _tops = new double[_sizes.Length];
-        var top = Gap;
-        for (var i = 0; i < _sizes.Length; i++)
+        var (old, top) = (_rows, _scroll.Offset.Y);
+        _rows = new SheetRows([.. _sizes.Select(s => new Size(s.Width * Scale, s.Height * Scale))], _scroll.Viewport, Gap);
+        if (old.Columns != _rows.Columns && old.Count == _rows.Count && _sheets.IsArrangeValid)
         {
-            _tops[i] = top;
-            top += (_sizes[i].Height * Scale) + Gap;
+            // Con otras hojas por fila, la primera que se veía sigue arriba.
+            var held = old.RowAt(top);
+            _sheets.InvalidateMeasure();
+            _scroll.UpdateLayout();
+            _scroll.Offset = new Vector(_scroll.Offset.X, top <= Gap ? 0 : _rows.Place(held, 0).Y + top - old.Place(held, 0).Y);
         }
     }
 
-    private Size Extent => new((_sizes.Max(s => s.Width) * Scale) + 48, _tops[^1] + (_sizes[^1].Height * Scale) + Gap);
-
-    private Rect PageRect(int page)
-    {
-        var width = _sizes[page].Width * Scale;
-        return new Rect(Math.Round((_sheets.Bounds.Width - width) / 2), _tops[page], width, _sizes[page].Height * Scale);
-    }
+    private Rect PageRect(int page) => _rows.Place(page, _sheets.Bounds.Width);
 
     private Rect OnSheets(int page, PdfBox box)
     {
@@ -325,19 +326,12 @@ public sealed partial class PdfView : UserControl, IDisposable
     /// <summary>La página más cercana a un punto, y el punto en ella.</summary>
     private (int Page, double X, double Y) PageAt(Point point)
     {
-        var page = Array.FindLastIndex(_tops, t => t - (Gap / 2) <= point.Y);
-        page = Math.Max(0, page);
+        var page = _rows.Nearest(point, _sheets.Bounds.Width);
         var rect = PageRect(page);
         return (page, (point.X - rect.X) / Scale, (point.Y - rect.Y) / Scale);
     }
 
-    private (int First, int Last) Visible()
-    {
-        var (top, bottom) = (_scroll.Offset.Y, _scroll.Offset.Y + Math.Max(_scroll.Viewport.Height, 1));
-        var first = Math.Max(0, Array.FindLastIndex(_tops, t => t <= top));
-        var last = Math.Max(first, Array.FindLastIndex(_tops, t => t < bottom));
-        return (PageRect(first).Bottom < top && first < last ? first + 1 : first, last);
-    }
+    private (int First, int Last) Visible() => _rows.Between(_scroll.Offset.Y, _scroll.Offset.Y + Math.Max(_scroll.Viewport.Height, 1));
 
     /// <summary>Al moverse, cambiar el zoom o el archivo: vuelve a dibujar y mira qué página se ve.</summary>
     private void ShowPages()
@@ -348,7 +342,7 @@ public sealed partial class PdfView : UserControl, IDisposable
         }
 
         var middle = _scroll.Offset.Y + (_scroll.Viewport.Height * 0.4);
-        var shown = Math.Max(0, Array.FindLastIndex(_tops, t => t <= middle)) + 1;
+        var shown = _rows.RowAt(middle) + 1;
         if (_scroll.Offset.Y <= 1)
         {
             shown = 1;
@@ -644,9 +638,9 @@ public sealed partial class PdfView : UserControl, IDisposable
         {
             Overlay?.Control.Measure(Size.Infinity);
 
-            var extent = _view.Extent;
+            var extent = _view._rows.Extent;
             var view = _view._scroll.Viewport;
-            return new Size(Math.Max(extent.Width, view.Width), Math.Max(extent.Height, view.Height));
+            return new Size(Math.Max(extent.Width + 48, view.Width), Math.Max(extent.Height, view.Height));
         }
 
         protected override Size ArrangeOverride(Size finalSize)
