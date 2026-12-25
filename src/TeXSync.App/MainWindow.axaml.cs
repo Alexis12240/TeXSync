@@ -57,6 +57,7 @@ public sealed partial class MainWindow : Window
             RibbonGroups.Wrap((Avalonia.Controls.Border)tab.Content!);
         }
 
+        FitScreen();
         BuildTitleBar();
         BuildFilePanel();
         BuildHome();
