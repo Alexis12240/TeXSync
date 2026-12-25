@@ -166,7 +166,7 @@ public static partial class TexPackages
     /// </summary>
     private static void ForgetCatalogue()
     {
-        foreach (var copy in Directory.EnumerateFiles(Path.GetDirectoryName(Database)!, "texlive.tlpdb.main.*"))
+        foreach (var copy in Directory.EnumerateFiles(Path.GetDirectoryName(Database)!).Where(f => Path.GetFileName(f).StartsWith("texlive.tlpdb.main.", StringComparison.Ordinal)))
         {
             try
             {
