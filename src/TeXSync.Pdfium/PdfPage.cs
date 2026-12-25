@@ -110,13 +110,14 @@ public sealed unsafe class PdfPage : IDisposable
         {
             var fonts = new Dictionary<(string, int), PdfFont>();
             var glyphs = new List<PdfGlyph>();
-            var afterSpace = false;
+            var (afterSpace, isGuessed) = (false, false);
             var count = Native.FPDFText_CountChars(text);
             for (var i = 0; i < count; i++)
             {
                 var code = Native.FPDFText_GetUnicode(text, i);
                 if (Native.FPDFText_IsGenerated(text, i) == 1)
                 {
+                    isGuessed |= code == ' ';
                     continue;
                 }
 
@@ -181,8 +182,11 @@ public sealed unsafe class PdfPage : IDisposable
                 uint r, g, b, a;
                 var color = Native.FPDFText_GetFillColor(text, i, &r, &g, &b, &a) != 0 ? $"{r:X2}{g:X2}{b:X2}" : "000000";
                 var box = FromUser(loose);
+
+                // La f y otras asoman por encima del espacio que las sigue, y el hueco parece menor: vale el que PDFium deduce por su avance.
+                afterSpace |= isGuessed && glyphs.Count > 0 && char.IsLetter(glyphs[^1].Text[0]) && char.IsLetter(letter[0]) && box.Left - glyphs[^1].Right > size * 0.1;
                 glyphs.Add(new PdfGlyph(letter, box.Left, box.Right, Point(x, y).Y, size, FontOf(text, i, fonts), color, afterSpace));
-                afterSpace = false;
+                (afterSpace, isGuessed) = (false, false);
             }
 
             return glyphs;
