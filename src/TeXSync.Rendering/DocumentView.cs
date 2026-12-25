@@ -2015,7 +2015,7 @@ internal sealed class PageView : Control
         }
     }
 
-    private static readonly Pen StoryPen = new(new SolidColorBrush(Color.FromRgb(0x2B, 0x57, 0x9A)), 1, DashStyle.Dash);
+    private static readonly ImmutablePen StoryPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(0x2B, 0x57, 0x9A)), 1, new ImmutableDashStyle([2, 2], 0));
 
     /// <summary>
     /// Línea discontinua bajo el encabezado y sobre el pie, con su nombre (Encabezado, Pie de página, de primera
