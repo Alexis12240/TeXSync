@@ -13,9 +13,10 @@ public static partial class PdfImport
     /// <summary>Programas de presentaciones, como firman sus PDF.</summary>
     private static readonly string[] SlideMakers = ["beamer", "powerpoint", "impress", "keynote", "google slides", "presentaci"];
 
-    public static Document Load(string path) => Load(File.ReadAllBytes(path));
+    public static Document Load(string path, PdfFonts? fonts = null) => Load(File.ReadAllBytes(path), fonts);
 
-    public static Document Load(byte[] bytes)
+    /// <param name="fonts">Las letras del equipo, para elegir la que más se parece a cada una del PDF.</param>
+    public static Document Load(byte[] bytes, PdfFonts? fonts = null)
     {
         using var file = PdfFile.Open(bytes, out var locked)
             ?? throw new InvalidDataException(locked ? "El PDF está protegido con contraseña." : "El PDF está dañado o no es un PDF.");
@@ -35,7 +36,7 @@ public static partial class PdfImport
         var maker = file.Info("Creator") + " " + file.Info("Producer");
         var kind = SlideMakers.Any(m => maker.Contains(m, StringComparison.OrdinalIgnoreCase)) ? DocumentKind.Presentation : DocumentKind.Article;
         SeparateRunningText(pages, kind);
-        return new DocumentBuilder(file, pages, kind).Build();
+        return new DocumentBuilder(file, pages, kind, fonts).Build();
     }
 
     [GeneratedRegex(@"\d+")]

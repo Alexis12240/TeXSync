@@ -85,12 +85,12 @@ internal sealed partial class DocumentBuilder
         foreach (var letter in row.Words.SelectMany(w => w.Letters).Select(l => l.Glyph).DistinctBy(g => (g.Font, Math.Round(g.Size, 1), Math.Round(g.Baseline - row.Baseline))))
         {
             var format = FormatOf(letter, row, plain: title is not null);
-            var (up, down) = FontMetrics.Of(format.Font ?? title?.FontFamily ?? _family, format.Bold || title?.Bold == true || (title is null && _font.Bold));
+            var (up, down) = _fonts.MetricsOf(format.Font ?? title?.FontFamily ?? _family, format.Bold || title?.Bold == true || (title is null && _font.Bold));
             var size = format.Size ?? title?.FontSize ?? _points;
             (above, below) = (Math.Max(above, up * size), Math.Max(below, down * size));
         }
 
-        return above > 0 ? (above, below) : (FontMetrics.Of(_family, _font.Bold).Above * _points, FontMetrics.Of(_family, _font.Bold).Below * _points);
+        return above > 0 ? (above, below) : (_fonts.MetricsOf(_family, _font.Bold).Above * _points, _fonts.MetricsOf(_family, _font.Bold).Below * _points);
     }
 
     /// <summary>

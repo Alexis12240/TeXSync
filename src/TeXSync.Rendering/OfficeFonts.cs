@@ -62,6 +62,27 @@ public static class OfficeFonts
     /// <summary>¿Está en este equipo?</summary>
     public static bool IsInstalled(string name) => SystemFamilies.Value.Contains(name);
 
+    /// <summary>Todas las familias con las que se puede escribir: las del sistema, las de Office y las de TeXSync.</summary>
+    public static IReadOnlyCollection<string> All => [.. SystemFamilies.Value, .. Families];
+
+    /// <summary>
+    /// Lo que un renglón sencillo de una letra sube y baja de su línea base, y el ancho de cada signo, respecto a su tamaño; <c>null</c>
+    /// si el equipo no tiene ni esa ni otra que mida lo mismo.
+    /// </summary>
+    public static (double Above, double Below, Func<string, double?> Advance)? Measure(string family, bool bold, bool italic)
+    {
+        var names = Model.Fonts.WithSubstitutes(family).ToList();
+        if (!names.Exists(n => Load(n) is not null || SystemFamilies.Value.Contains(n)))
+        {
+            return null;
+        }
+
+        var glyphs = new Typeface(Family(names), italic ? FontStyle.Italic : FontStyle.Normal, bold ? FontWeight.Bold : FontWeight.Normal).GlyphTypeface;
+        var (above, below, _) = FontAscent.Of(glyphs);
+        double em = glyphs.Metrics.DesignEmHeight;
+        return (above, below, text => glyphs.CharacterToGlyphMap.TryGetGlyph(char.ConvertToUtf32(text, 0), out var glyph) && glyph != 0 && glyphs.TryGetHorizontalGlyphAdvance(glyph, out var advance) ? advance / em : null);
+    }
+
     /// <summary>
     /// La primera de esas familias que haya. Toda letra se pide por aquí: Avalonia recuerda la que puso en lugar de una que
     /// no encontró, y cargarla después ya no la cambia.

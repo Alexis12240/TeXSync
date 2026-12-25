@@ -44,6 +44,7 @@ internal sealed partial class DocumentBuilder
     private readonly bool _isJustified;
     private readonly string _color;
     private readonly string _monospaced;
+    private readonly FontMatcher _fonts;
     private readonly ImmutableArray<Block>.Builder _blocks = ImmutableArray.CreateBuilder<Block>();
     private readonly ImmutableDictionary<int, ListDefinition>.Builder _lists = ImmutableDictionary.CreateBuilder<int, ListDefinition>();
     private readonly Dictionary<string, ParagraphStyle> _headings = new(StringComparer.Ordinal);
@@ -60,10 +61,11 @@ internal sealed partial class DocumentBuilder
     private TextPiece? _open;
     private int _openAt;
 
-    public DocumentBuilder(PdfFile file, IReadOnlyList<PageContent> pages, DocumentKind kind)
+    public DocumentBuilder(PdfFile file, IReadOnlyList<PageContent> pages, DocumentKind kind, PdfFonts? fonts = null)
     {
         (_file, _pages, _kind, _parts) = (file, pages, kind, PartsOf(pages, kind));
         var letters = pages.SelectMany(p => p.Rows).SelectMany(r => r.Block is TablePiece table ? table.Rows.SelectMany(c => c).SelectMany(c => c) : [r]).SelectMany(r => r.Words).SelectMany(w => w.Letters).Select(l => l.Glyph).ToList();
+        _fonts = new FontMatcher(fonts, letters);
         var usual = Most(letters.Select(g => Math.Round(g.Size * 2) / 2), 11);
         var body = letters.Where(g => Math.Abs(g.Size - usual) < 0.5).ToList();
         _size = Most(body.Select(g => Math.Round(g.Size, 2)), usual);
@@ -72,8 +74,8 @@ internal sealed partial class DocumentBuilder
 
         // Las letras de máquina de TeX son más estrechas que Courier, que no cabría en su sitio.
         var advances = letters.Where(g => g.Font.Monospaced).Select(g => (g.Right - g.Left) / g.Size).Order().ToList();
-        _monospaced = letters.Where(g => g.Font.Monospaced).Select(g => g.Font).FirstOrDefault(f => TeXFonts.Of(f) is not null) is { } typewriter ? Family(typewriter)! : advances.Count > 0 && advances[advances.Count / 2] < 0.575 ? "Consolas" : "Courier New";
-        _family = Family(_font);
+        _monospaced = letters.Where(g => g.Font.Monospaced).Select(g => g.Font).FirstOrDefault(f => TeXFonts.Of(f) is not null) is { } typewriter ? _fonts.Family(typewriter) : advances.Count > 0 && advances[advances.Count / 2] < 0.575 ? "Consolas" : "Courier New";
+        _family = _fonts.Family(_font);
         var leads = pages.SelectMany(p => p.Rows.Zip(p.Rows.Skip(1))).Where(r => r.First.Block is null && r.Second.Block is null && r.Second.Size > _size * 0.9)
             .Select(r => (r.Second.Baseline - r.First.Baseline) / r.Second.Size).Where(p => p is > 0.9 and < 2.6).ToList();
         var lead = Most(leads.Select(p => Math.Round(p * 50) / 50), 1.2);
@@ -84,7 +86,7 @@ internal sealed partial class DocumentBuilder
         // Una presentación se lleva al tamaño de las de Beamer, con el que trabaja el texto seguido.
         _scale = kind == DocumentKind.Presentation ? Length.FromMillimeters(shape.Width >= shape.Height * 1.5 ? 90 : 96).Points / shape.Height : 1;
         _points = Points(_size, _font);
-        var (above, below) = FontMetrics.Of(_family, _font.Bold);
+        var (above, below) = _fonts.MetricsOf(_family, _font.Bold);
         _spacing = kind == DocumentKind.Presentation ? 1 : Multiple(_pitch * _size / ((above + below) * _points));
 
         // Va justificado si casi todos los renglones a los que sigue otro de su párrafo llegan al mismo borde.
@@ -291,7 +293,7 @@ internal sealed partial class DocumentBuilder
             }
         }
 
-        var sheet = new StyleSheet(styles.ToImmutableDictionary(s => s.Key, s => s.Value with { Language = normal.Language }, StringComparer.Ordinal), ImmutableDictionary<string, BorderSet>.Empty, normal) { Lists = _lists.ToImmutable(), AddsParagraphSpacing = _kind == DocumentKind.Presentation, KernsOnRequest = _kind != DocumentKind.Presentation };
+        var sheet = new StyleSheet(styles.ToImmutableDictionary(s => s.Key, s => s.Value with { Language = normal.Language }, StringComparer.Ordinal), ImmutableDictionary<string, BorderSet>.Empty, normal) { Lists = _lists.ToImmutable(), AddsParagraphSpacing = _kind == DocumentKind.Presentation, KernsOnRequest = _kind != DocumentKind.Presentation, FontSubstitutes = _fonts.Missing };
         return new Document(_blocks.Count > 0 ? [.. _blocks.Select(b => Seal(b, sheet))] : [new Paragraph(null, [])])
         {
             Kind = _kind,
@@ -364,6 +366,9 @@ internal sealed partial class DocumentBuilder
         return false;
     }
 
+    /// <summary>El ancho de las letras de un estilo, si la letra que sustituye a la suya no mide lo mismo.</summary>
+    private CharacterLook? WidthOf(PdfFont font) => _fonts.Scale(font) is { } scale ? new CharacterLook { LetterScale = scale } : null;
+
     private ParagraphStyle Normal() => ParagraphStyle.Default with
     {
         FontFamily = _family,
@@ -371,6 +376,7 @@ internal sealed partial class DocumentBuilder
         KernFrom = IsTeX(_font) ? 1 : null, // TeX ajusta siempre el espacio entre pares de letras.
         Alignment = _isJustified ? ParagraphAlignment.Justify : ParagraphAlignment.Left,
         Color = _color == "000000" ? null : _color,
+        Text = WidthOf(_font),
         SpaceAfter = _kind == DocumentKind.Presentation ? 4 : 6,
         LineSpacing = _spacing,
         Language = Language(),
@@ -472,8 +478,8 @@ internal sealed partial class DocumentBuilder
         // El aspecto de un estilo es el de la mayoría de sus títulos.
         foreach (var style in _titles.GroupBy(t => t.Value, t => t.Key))
         {
-            var (font, size, color, isBold, isCentered) = Most(style.Select(t => (Family(LookOf(t).Font), Points(t.Size, LookOf(t).Font), LookOf(t).Color, t.IsBold, t.IsCentered)), default);
-            var (above, below) = FontMetrics.Of(font, isBold);
+            var (font, size, color, isBold, isCentered) = Most(style.Select(t => (_fonts.Family(LookOf(t).Font), Points(t.Size, LookOf(t).Font), LookOf(t).Color, t.IsBold, t.IsCentered)), default);
+            var (above, below) = _fonts.MetricsOf(font, isBold);
             var pitches = style.Where(t => t.Rows.Count > 1).Select(t => (t.Rows[^1].Baseline - t.Rows[0].Baseline) / (t.Rows.Count - 1)).Order().ToList();
             _headings[style.Key] = StyleSheet.Headings[style.Key] with
             {
@@ -481,6 +487,7 @@ internal sealed partial class DocumentBuilder
                 FontSize = size,
                 Bold = isBold,
                 Italic = TeXFonts.Of(LookOf(style.First()).Font)?.Italic ?? LookOf(style.First()).Font.Italic,
+                Text = WidthOf(LookOf(style.First()).Font),
                 KernFrom = IsTeX(LookOf(style.First()).Font) ? 1 : null,
                 LineSpacing = Multiple((pitches.Count > 0 ? pitches[pitches.Count / 2] : size * 1.2) / ((above + below) * size)),
                 Color = color == "000000" ? null : color,
@@ -1293,69 +1300,28 @@ internal sealed partial class DocumentBuilder
         var offset = row.Baseline - glyph.Baseline;
         var script = glyph.Size < row.Size * 0.85 && Math.Abs(offset) > row.Size * 0.08 ? offset > 0 ? ScriptPosition.Superscript : ScriptPosition.Subscript : ScriptPosition.Normal;
 
-        var family = Family(glyph.Font);
+        var family = _fonts.Family(glyph.Font);
         var isTeX = IsTeX(glyph.Font) && _kind == DocumentKind.Article;
 
         // Los símbolos de una fórmula solo están en una letra de matemáticas.
         var isSymbol = !plain && !char.IsLetterOrDigit(glyph.Text[0]) && glyph.Text[0] > 0x7F && ParagraphReader.MathFont.IsMatch(glyph.Font.Name);
+        var isFixed = glyph.Font.Monospaced && !_font.Monospaced;
+        var isOther = !plain && IsOther(glyph.Font);
         return new RunFormat(
             Bold: !plain && glyph.Font.Bold,
             Italic: !plain && !isSymbol && (TeXFonts.Of(glyph.Font)?.Italic ?? glyph.Font.Italic),
-            Font: isSymbol ? "Cambria Math" : glyph.Font.Monospaced && !_font.Monospaced ? isTeX && script == ScriptPosition.Normal ? family : _monospaced : !plain && IsOther(glyph.Font) ? family : null,
+            Font: isSymbol ? "Cambria Math" : isFixed ? isTeX && script == ScriptPosition.Normal ? family : _monospaced : isOther ? family : null,
             Size: !plain && script == ScriptPosition.Normal && Math.Abs(glyph.Size - _size) > (isTeX ? _size * 0.015 : _kind == DocumentKind.Article ? 0.35 : _size * Tolerance) ? Points(glyph.Size, glyph.Font) : null,
             Color: !plain && glyph.Color != _color ? glyph.Color : null,
-            Script: script);
+            Script: script)
+        {
+            LetterScale = !plain && !isSymbol && !isFixed && _fonts.Scale(glyph.Font) is var scale && scale != _fonts.Scale(_font) ? scale ?? 1 : null,
+        };
 
-        // Otra clase de letra que la del texto, como la de palo seco de un pie, o la que TeX dibuja aparte para otro tamaño. Las de
-        // una fórmula y las de un índice no cuentan.
-        bool IsOther(PdfFont font) => IsTeX(_font) && TeXFonts.Of(font) is not null ? script == ScriptPosition.Normal && family != _family : font.Serif != _font.Serif && !font.Monospaced && font.Name.Length > 4 && !ParagraphReader.MathFont.IsMatch(font.Name);
+        // Otra letra que la del texto, como la de un pie, o la que TeX dibuja aparte para otro tamaño. Las de una fórmula y las de un
+        // índice no cuentan.
+        bool IsOther(PdfFont font) => IsTeX(_font) && TeXFonts.Of(font) is not null ? script == ScriptPosition.Normal && family != _family : family != _family && !font.Monospaced && FontMatcher.IsNamed(font) && !ParagraphReader.MathFont.IsMatch(font.Name);
     }
 
     private static bool IsFixed(string? family) => family is "Consolas" or "Courier New" || family?.StartsWith("LM Mono", StringComparison.Ordinal) == true;
-
-    /// <summary>Letras de Windows y de Office, que se quedan como están; el nombre en el PDF no lleva espacios.</summary>
-    private static readonly string[] Families =
-    [
-        "Aptos", "Arial", "Bahnschrift", "Book Antiqua", "Bookman Old Style", "Calibri", "Cambria", "Candara", "Century Gothic", "Century", "Comic Sans MS", "Consolas", "Constantia", "Corbel",
-        "Courier New", "Franklin Gothic Book", "Garamond", "Georgia", "Gill Sans MT", "Impact", "Lucida Console", "Palatino Linotype", "Rockwell", "Segoe UI", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana",
-    ];
-
-    /// <summary>El tipo de letra de Office que es o que más se parece al del PDF, que casi nunca lleva la suya completa.</summary>
-    private static string? Family(PdfFont font)
-    {
-        if (TeXFonts.Of(font) is { } modern)
-        {
-            return modern.Family;
-        }
-
-        var name = font.Name.Replace(" ", string.Empty, StringComparison.Ordinal);
-        if (Families.FirstOrDefault(f => name.StartsWith(f.Replace(" ", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase)) is { } family)
-        {
-            return family;
-        }
-
-        bool Has(params ReadOnlySpan<string> words)
-        {
-            foreach (var word in words)
-            {
-                if (name.Contains(word, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        return Has("Charter", "Utopia") ? "Cambria"
-            : Has("Palatino", "Pagella", "Palladio") ? "Palatino Linotype"
-            : Has("Bookman", "Bonum") ? "Bookman Old Style"
-            : name.StartsWith("Carlito", StringComparison.OrdinalIgnoreCase) ? "Calibri"
-            : name.StartsWith("Caladea", StringComparison.OrdinalIgnoreCase) ? "Cambria"
-            : font.Monospaced ? "Courier New"
-            : font.Serif || TeXRoman.IsMatch(name) ? "Times New Roman" : "Arial";
-    }
-
-    [GeneratedRegex("^(CM(?!SS|TT)|LMR|SFR|SFB|KaTeX|NimbusRom)", RegexOptions.IgnoreCase)]
-    private static partial Regex TeXRoman { get; }
 }
