@@ -148,7 +148,9 @@ internal sealed partial class DocumentBuilder
             case ContentsPiece { Row: var row }:
                 return (TopOf(row), BottomOf(row));
             case TablePiece { Lines.Count: 0, Box: var body, Rows: [var cells, ..] } when cells.Any(c => c.Count > 0):
-                return (cells.Where(c => c.Count > 0).Min(c => Measure(c).Top), body.Bottom); // Sin rayas empieza donde su texto.
+                return (Math.Min(cells.Where(c => c.Count > 0).Min(c => Measure(c).Top), body.Top), body.Bottom); // Sin rayas empieza donde su texto.
+            case TablePiece { Lines: [null, ..], Sides.Count: 0, Box: var open, Rows: [var upper, ..] } when upper.Any(c => c.Count > 0):
+                return (upper.Where(c => c.Count > 0).Min(c => Measure(c).Top), open.Bottom); // Ni la que no tiene raya encima.
             case TablePiece { Box: var box }:
                 return (box.Top, box.Bottom);
             case RulePiece { Rule.Box: var line }:
@@ -195,9 +197,42 @@ internal sealed partial class DocumentBuilder
 
     // ---------------------------------------------------------------- Espacios
 
+    /// <summary>Las figuras que tiene al lado la pieza que se añade.</summary>
+    private IReadOnlyList<Figure> _beside = [];
+
+    /// <summary>Una figura anclada al párrafo que se pone, en su sitio y con el texto alrededor.</summary>
+    private Image Floating(Figure figure)
+    {
+        var place = new FloatingPlacement(
+            AnchorFrame.Column, Length.FromPoints(Tenths(figure.Box.Left) - _textLeft), PositionAlignment.None,
+            AnchorFrame.Paragraph, Length.FromPoints(Tenths(figure.Box.Top - (_next.Top ?? figure.Box.Top))), PositionAlignment.None, TextWrap.Square)
+        {
+            Distance = new WrapMargins(Length.FromPoints(4), default, Length.FromPoints(4), default),
+        };
+        return new Image(ResourceOf(figure), Length.FromPoints(figure.Box.Width * _scale), Length.FromPoints(figure.Box.Height * _scale), place);
+    }
+
     /// <summary>Pone un bloque y anota su sitio; si toca, empieza página.</summary>
     private void Put(Block block)
     {
+        if (_beside.Count > 0)
+        {
+            var figures = _beside;
+            _beside = [];
+            if (block is Paragraph beside)
+            {
+                block = beside with { Inlines = [.. beside.Inlines, .. figures.Select(Floating)] };
+            }
+            else
+            {
+                // Una tabla no las lleva: van en un párrafo mínimo delante de ella.
+                var (top, height) = _next;
+                _next = (top - 1, 1);
+                Put(new Paragraph(null, [.. figures.Select(Floating)]) { Format = ParagraphFormat.None with { ExactLineHeight = 1, SpaceAfter = 0 } });
+                _next = (top, height);
+            }
+        }
+
         if (_breaks)
         {
             _breaks = false;
@@ -344,6 +379,13 @@ internal sealed partial class DocumentBuilder
             else
             {
                 gap = usual;
+            }
+
+            // Word mide el sitio de una figura anclada desde antes del espacio anterior de su párrafo.
+            if (_blocks[i] is Paragraph { Format.PageBreakBefore: not true } anchor && gap - Math.Min(place.PageTop is null && i > 0 ? After(i - 1) : 0, gap) is > 0 and var lead)
+            {
+                _blocks[i] = anchor with { Inlines = [.. anchor.Inlines.Select(n => n is Image { Floating: { VerticalFrame: AnchorFrame.Paragraph, OffsetY: { } offset } floating } figure
+                    ? figure with { Floating = floating with { OffsetY = offset + Length.FromPoints(lead) } } : n)] };
             }
 
             // Una tabla que quedaría baja, como la que sigue a otra, recupera su sitio con filas menos holgadas: si no, la última

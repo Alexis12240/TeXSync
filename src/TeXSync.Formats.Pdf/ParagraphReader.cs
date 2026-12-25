@@ -13,6 +13,9 @@ internal abstract record Piece
 
     /// <summary>Si la página va ahí a dos columnas iguales, la suya.</summary>
     public Lane? Lane { get; init; }
+
+    /// <summary>Las figuras que tiene al lado, como un logotipo o un código: van ancladas a ella y no en su propio renglón.</summary>
+    public IReadOnlyList<Figure> Beside { get; init; } = [];
 }
 
 /// <summary>Una de dos columnas iguales de texto.</summary>
@@ -153,7 +156,8 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
     public List<Piece> Read(Column column)
     {
         var pieces = new List<Piece>();
-        var rows = CutFormulas(column);
+        var aside = Aside(column);
+        var rows = CutFormulas(column with { Rows = [.. column.Rows.Except(aside)] });
         for (var i = 0; i < rows.Count;)
         {
             if (rows[i].Block is { } block)
@@ -185,7 +189,46 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
             }
         }
 
+        foreach (var row in aside)
+        {
+            // Con lo primero que tiene al lado; lo que empieza por encima baja con ello.
+            var at = pieces.FindIndex(p => SpanOf(p) is { } span && span.Bottom > row.Top && span.Top < row.Baseline);
+            at = at < 0 ? pieces.FindIndex(p => p is TextPiece) : at;
+            pieces[at] = pieces[at] with { Beside = [.. pieces[at].Beside, ((FigurePiece)row.Block!).Figure] };
+        }
+
         return pieces;
+
+        static (double Top, double Bottom)? SpanOf(Piece piece) => piece switch
+        {
+            TextPiece text => (text.Rows[0].Top, text.Rows[^1].Baseline),
+            TablePiece { Box: var box } => (box.Top, box.Bottom),
+            FigurePiece { Figure.Box: var box } => (box.Top, box.Bottom),
+            ContentsPiece { Row: var row } => (row.Top, row.Baseline),
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Las figuras con texto al lado, a la derecha o a la izquierda, y las que siguen a otra a la misma altura. Un renglón que solo
+    /// roza su borde no cuenta.
+    /// </summary>
+    private static List<Row> Aside(Column column)
+    {
+        var aside = new List<Row>();
+        foreach (var row in column.Rows.Where(r => r.Block is FigurePiece { IsFormula: false }).OrderBy(r => r.Left))
+        {
+            var level = column.Rows.Where(r => r != row && r.Block is not RulePiece && !aside.Contains(r)
+                && (r.Block is null ? r.Baseline - (r.Size * 0.3) is var middle && middle > row.Top && middle < row.Baseline
+                    : Math.Min(r.Baseline, row.Baseline) - Math.Max(r.Top, row.Top) > Math.Min(r.Size, row.Size) / 2)).ToList();
+            if (level.Exists(r => r.Block is null or TablePiece) ? level.TrueForAll(r => r.Right < row.Left + 1 || r.Left > row.Right - 1) : level.Exists(r => r.Right < row.Left + 1))
+            {
+                aside.Add(row);
+            }
+        }
+
+        // Tiene que quedar algo a lo que anclarlas.
+        return column.Rows.Except(aside).Any(r => r.Block is null or FigurePiece) ? aside : [];
     }
 
     /// <summary>
@@ -356,6 +399,11 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
     {
         var last = text.Rows[^1];
         var first = text.Rows[0];
+        if (!ReferenceEquals(page.PanelOf(row), page.PanelOf(last)))
+        {
+            return false; // Uno está en un recuadro y el otro no.
+        }
+
         if (Math.Abs(row.Size - last.Size) > last.Size * 0.08 || row.Baseline - last.Baseline > last.Size * ((pitch * 1.25) + 0.1) || (Marker.Of(row) is { } marker && !IsInText(marker)))
         {
             return false;
@@ -406,7 +454,7 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
     // ---------------------------------------------------------------- Tablas
 
     /// <summary>La tabla que empieza en este renglón: varios seguidos con trozos que caen en las mismas columnas.</summary>
-    private static (TablePiece Piece, int End)? Table(List<Row> rows, int start)
+    private (TablePiece Piece, int End)? Table(List<Row> rows, int start)
     {
         if (rows[start].Block is not null || rows[start].Cells().Count < 2 || Marker.Of(rows[start]) is not null)
         {
@@ -490,6 +538,8 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
         }
 
         var box = new PdfBox(columns[0].Left, body[0].Top, columns[^1].Right, body[^1].Baseline + (body[^1].Size * 0.22));
-        return (new TablePiece(columns, read) { Box = box }, start + body.Count);
+        var fills = page.Fills.Where(f => f.Box.Touches(box)).ToList();
+        box = fills.Where(f => f.Box.Left < box.Left + 1 && f.Box.Right > box.Right - 1 && f.Box.Height < body[0].Size * 4).Aggregate(box, (all, f) => new PdfBox(all.Left, Math.Min(all.Top, f.Box.Top), all.Right, Math.Max(all.Bottom, f.Box.Bottom)));
+        return (new TablePiece(columns, read) { Box = box, Fills = fills }, start + body.Count);
     }
 }

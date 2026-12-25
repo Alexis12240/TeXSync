@@ -1,4 +1,5 @@
 using System.Text;
+using TeXSync.Model;
 using TeXSync.Pdfium;
 
 namespace TeXSync.Formats.Pdf;
@@ -11,6 +12,9 @@ internal readonly record struct Letter(PdfGlyph Glyph, string? Link, string? Bac
 /// <param name="Thickness">El grosor de una línea; 0 en un rectángulo relleno, que es tan grueso como alto.</param>
 internal readonly record struct Rule(PdfBox Box, string Color, double Thickness)
 {
+    /// <summary>Está pintada: una supuesta no tiene color.</summary>
+    public bool IsDrawn => Color.Length > 0;
+
     /// <summary>¿Es una raya de lado a lado? PDFium añade a la caja de un trazo el doble de lo que pinta.</summary>
     public bool IsAcross => Box.Height - Thickness < TableFinder.Thin && Box.Width > Box.Height;
 
@@ -104,7 +108,13 @@ internal sealed record Column(IReadOnlyList<Row> Rows, double Left, double Right
 /// <summary>Lo que hay en una página, ya en renglones. Sin <see cref="Rows"/>, no tiene texto que se pueda leer.</summary>
 internal sealed record PageContent(double Width, double Height, List<Row> Rows, bool IsPicture)
 {
-    /// <summary>Los recuadros de color con texto dentro.</summary>
+    /// <summary>Las barras de color y los recuadros con texto dentro.</summary>
+    public IReadOnlyList<Panel> Panels { get; init; } = [];
+
+    /// <summary>El recuadro en el que está un renglón; <c>null</c> si en ninguno.</summary>
+    public Panel? PanelOf(Row row) => row.Block is null ? Panels.LastOrDefault(p => p.Holds(row)) : null;
+
+    /// <summary>Los rectángulos de color.</summary>
     public IReadOnlyList<(PdfBox Box, string Color)> Fills { get; init; } = [];
 
     /// <summary>Las rayas horizontales, que pueden ser de una fracción o de una raíz.</summary>
@@ -139,26 +149,51 @@ internal static class PageReader
         var figures = Figures(file, number, page, objects, glyphs);
         var shapes = objects.Where(o => o.Kind == PdfObjectKind.Path && !figures.Exists(f => f.Box.Touches(o.Box))).ToList();
         var fills = shapes.Where(o => o.Fill is not (null or "FFFFFF") && o.Box is { Width: > 6, Height: > 5 } && Area(o.Box) < area * 0.85).Select(o => (o.Box, Color: o.Fill!)).ToList();
+        var labels = Labels(fills, glyphs);
+        var frames = shapes.Where(o => o.IsBox && o.Stroke is not (null or "FFFFFF") && o.Box.Width > 6 + (2 * o.LineWidth) && o.Box.Height > 5 + (2 * o.LineWidth)).ToList();
         var rules = shapes.Where(o => (o.Fill ?? o.Stroke) is not (null or "FFFFFF")).Select(o => new Rule(o.Box, (o.Fill ?? o.Stroke)!, o.Fill is null ? o.LineWidth : 0)).ToList();
-        var words = Words(Padded(glyphs.Where(g => !figures.Exists(f => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3)))), fills)
+        var words = Words(Padded(glyphs.Where(g => !figures.Exists(f => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3)))), labels)
             .Select(g => new Letter(g, links.FirstOrDefault(l => l.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Target,
-                fills.LastOrDefault(f => f.Box.Height < g.Size * 2 && f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Color)))
+                labels.LastOrDefault(f => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Color)))
             // La raya se corta en las letras que bajan, como la «g»: cuenta la palabra entera.
             .Select(w => w.Letters.Any(l => l.Link is not null && rules.Exists(r => IsUnder(r.Box, l.Glyph))) ? new Word([.. w.Letters.Select(l => l with { IsUnderlined = true })]) : w).ToList();
-        var tables = TableFinder.Find(page, rules, fills, words);
+        var tables = TableFinder.Find(page, [.. rules, .. frames.SelectMany(SidesOf)], fills, words);
+        var panels = PanelFinder.Find(page, [.. shapes.Where(s => !labels.Exists(l => l.Box == s.Box))], frames, rules, [.. tables.Select(t => t.Box), .. figures.Select(f => f.Box)]);
         words.RemoveAll(w => tables.Exists(t => t.Box.Contains((w.Left + w.Right) / 2, w.Main.Baseline)));
         var rows = Rows(words);
         return new PageContent(page.Width, page.Height,
             [
                 .. rows.Concat(figures.Select(f => new Row(f.Box, new FigurePiece(f)))).Concat(tables.Select(t => new Row(t.Box, t.Table)))
                     .Concat(TableFinder.Join(rules.Where(r => IsLoose(r.Box))).Where(r => r.Box.Width > 60).Select(r => new Row(r.Box, new RulePiece(r)))).OrderBy(r => r.Top),
-            ], IsPicture: false) { Fills = fills, Bars = [.. rules.Where(r => r.Box.Height < TableFinder.Thin && r.Box.Width > r.Box.Height * 2).Select(r => r.Box)], Unread = page.Unread };
+            ], IsPicture: false) { Fills = fills, Panels = panels, Bars = [.. rules.Where(r => r.Box.Height < TableFinder.Thin && r.Box.Width > r.Box.Height * 2).Select(r => r.Box)], Unread = page.Unread };
 
         static bool IsUnder(PdfBox rule, PdfGlyph glyph) => rule.Height < TableFinder.Thin && rule.Top - glyph.Baseline is > -1 and < 3.5 && (glyph.Left + glyph.Right) / 2 is var middle && rule.Left < middle && middle < rule.Right;
 
         // Una raya suelta: ni de una tabla, ni el borde de un recuadro, ni el subrayado de un renglón.
-        bool IsLoose(PdfBox rule) => rule.Height < TableFinder.Thin && rule.Width > 6 && !tables.Exists(t => t.Box.Touches(rule, 2)) && !fills.Exists(f => f.Box.Touches(rule, 1))
+        bool IsLoose(PdfBox rule) => rule.Height < TableFinder.Thin && rule.Width > 6 && !tables.Exists(t => t.Box.Touches(rule, 2)) && !fills.Exists(f => f.Box.Touches(rule, 1)) && !panels.Exists(p => p.Line is not null && p.Box.Touches(rule, 1))
             && !rows.Exists(r => rule.Top - r.Baseline is > -1 and < 3.5 && rule.Left > r.Left - 2 && rule.Right < r.Right + 2 && r.Cells(3).Count == 1); // La de un encabezado pasa por el hueco de en medio.
+    }
+
+    /// <summary>
+    /// Los rectángulos que solo resaltan unas palabras: ciñen su texto. Los que son mucho más anchos que él son la barra de un título
+    /// o el fondo de una celda.
+    /// </summary>
+    private static List<(PdfBox Box, string Color)> Labels(List<(PdfBox Box, string Color)> fills, List<PdfGlyph> glyphs) => fills.FindAll(f =>
+    {
+        var inside = glyphs.Where(g => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).OrderBy(g => g.Left).ToList();
+        return inside.Count > 0 && inside.Max(g => g.Size) is var size && f.Box.Height < size * 2
+            && inside[0].Left - f.Box.Left < size * 1.2 && f.Box.Right - inside[^1].Right < size * 1.2 && inside.Zip(inside.Skip(1)).All(p => p.Second.Left - p.First.Right < size * 3);
+    });
+
+    /// <summary>Los cuatro lados de un rectángulo dibujado con línea, como si fueran rayas sueltas.</summary>
+    private static IEnumerable<Rule> SidesOf(PdfObject frame)
+    {
+        var (color, half) = (frame.Stroke!, frame.LineWidth / 2);
+        var (left, top, right, bottom) = (frame.Box.Left + frame.LineWidth, frame.Box.Top + frame.LineWidth, frame.Box.Right - frame.LineWidth, frame.Box.Bottom - frame.LineWidth);
+        yield return new Rule(new PdfBox(left, top - half, right, top + half), color, frame.LineWidth);
+        yield return new Rule(new PdfBox(left, bottom - half, right, bottom + half), color, frame.LineWidth);
+        yield return new Rule(new PdfBox(left - half, top, left + half, bottom), color, frame.LineWidth);
+        yield return new Rule(new PdfBox(right - half, top, right + half, bottom), color, frame.LineWidth);
     }
 
     /// <summary>
@@ -172,7 +207,7 @@ internal static class PageReader
         PdfBox? open = null;
         foreach (var glyph in glyphs)
         {
-            var at = fills.FindLastIndex(f => f.Box.Height > glyph.Size * 1.15 && f.Box.Height < glyph.Size * 2 && f.Box.Contains((glyph.Left + glyph.Right) / 2, glyph.Baseline - (glyph.Size * 0.3)));
+            var at = fills.FindLastIndex(f => f.Box.Height > glyph.Size * 1.15 && f.Box.Contains((glyph.Left + glyph.Right) / 2, glyph.Baseline - (glyph.Size * 0.3)));
             PdfBox? box = at < 0 ? null : fills[at].Box;
             if (box != open)
             {
@@ -329,7 +364,7 @@ internal static class PageReader
 
     /// <summary>
     /// Las fotos y los dibujos. Los trazos que se tocan forman un dibujo; las rayas de una tabla, un recuadro o el fondo
-    /// de la página no lo son. Una foto JPEG sola sale tal cual y lo demás, como un PDF con ese trozo de página.
+    /// de la página no lo son. Una foto sola sale con sus propios píxeles y lo demás, como un PDF con ese trozo de página.
     /// </summary>
     private static List<Figure> Figures(PdfFile file, int number, PdfPage page, IReadOnlyList<PdfObject> objects, List<PdfGlyph> glyphs)
     {
@@ -381,6 +416,12 @@ internal static class PageReader
             if (items is [{ Jpeg: { } jpeg }] && text == 0)
             {
                 figures.Add(new Figure(box, jpeg, "image/jpeg"));
+                continue;
+            }
+
+            if (items is [{ Kind: PdfObjectKind.Image } picture] && text == 0 && page.Pixels(picture) is { } pixels)
+            {
+                figures.Add(new Figure(box, Png.Encode(pixels.Width, pixels.Height, pixels.Rgba), "image/png"));
                 continue;
             }
 

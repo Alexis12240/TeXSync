@@ -32,7 +32,7 @@ public sealed record LatexDrawing(string Code, string[] Preamble, double Width, 
         BinaryPrimitives.WriteInt32BigEndian(chunk, data.Length);
         "iTXt"u8.CopyTo(chunk.AsSpan(4));
         data.CopyTo(chunk, 8);
-        BinaryPrimitives.WriteUInt32BigEndian(chunk.AsSpan(8 + data.Length), Crc(chunk.AsSpan(4, data.Length + 4)));
+        BinaryPrimitives.WriteUInt32BigEndian(chunk.AsSpan(8 + data.Length), Png.Crc(chunk.AsSpan(4, data.Length + 4)));
         return [.. png.AsSpan(0, HeaderEnd), .. chunk, .. png.AsSpan(HeaderEnd)];
     }
 
@@ -70,20 +70,4 @@ public sealed record LatexDrawing(string Code, string[] Preamble, double Width, 
     private const int HeaderEnd = 33;
 
     private static bool IsPng(ReadOnlySpan<byte> bytes) => bytes.Length > HeaderEnd && bytes.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G']);
-
-    /// <summary>La suma de comprobación de los bloques de un PNG.</summary>
-    private static uint Crc(ReadOnlySpan<byte> bytes)
-    {
-        var crc = uint.MaxValue;
-        foreach (var b in bytes)
-        {
-            crc ^= b;
-            for (var i = 0; i < 8; i++)
-            {
-                crc = (crc >> 1) ^ ((crc & 1) * 0xEDB88320);
-            }
-        }
-
-        return ~crc;
-    }
 }

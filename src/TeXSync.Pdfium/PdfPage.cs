@@ -45,7 +45,16 @@ public sealed record PdfObject(PdfObjectKind Kind, PdfBox Box, byte[]? Jpeg = nu
 {
     /// <summary>Grosor de la línea, en puntos.</summary>
     public double LineWidth { get; init; }
+
+    /// <summary>Un trazo que es un rectángulo derecho.</summary>
+    public bool IsBox { get; init; }
+
+    /// <summary>Su lugar entre los objetos de la página.</summary>
+    public int Index { get; init; }
 }
+
+/// <summary>Los píxeles de una imagen: rojo, verde, azul y opacidad de cada uno, por filas.</summary>
+public sealed record PdfPixels(int Width, int Height, byte[] Rgba);
 
 /// <summary>Una página abierta de un <see cref="PdfFile"/>.</summary>
 public sealed unsafe class PdfPage : IDisposable
@@ -260,14 +269,14 @@ public sealed unsafe class PdfPage : IDisposable
                 case 2:
                     // Mover, tres lados y cerrar: hasta cinco segmentos es un rectángulo o una raya.
                     var (fill, stroke) = Colors(item);
-                    objects.Add(new PdfObject(PdfObjectKind.Path, box, Curved: Native.FPDFPath_CountSegments(item) > 5, Fill: fill, Stroke: stroke) { LineWidth = stroke is null ? 0 : LineWidth(item) });
+                    objects.Add(new PdfObject(PdfObjectKind.Path, box, Curved: Native.FPDFPath_CountSegments(item) > 5, Fill: fill, Stroke: stroke) { LineWidth = stroke is null ? 0 : LineWidth(item), IsBox = IsBox(item) });
                     break;
                 case 3 when IsPixel(item):
                     // Un solo píxel estirado no es una foto: así pintan algunos programas las rayas y los fondos.
                     objects.Add(new PdfObject(PdfObjectKind.Path, box, Fill: PixelOf(item)));
                     break;
                 case 3:
-                    objects.Add(new PdfObject(PdfObjectKind.Image, box, Jpeg(item)));
+                    objects.Add(new PdfObject(PdfObjectKind.Image, box, Jpeg(item, box)) { Index = i });
                     break;
                 case 5 when !HoldsText(item):
                     objects.Add(new PdfObject(PdfObjectKind.Drawing, box));
@@ -283,6 +292,30 @@ public sealed unsafe class PdfPage : IDisposable
         float width;
         Native.Matrix matrix;
         return Native.FPDFPageObj_GetStrokeWidth(path, &width) != 0 && Native.FPDFPageObj_GetMatrix(path, &matrix) != 0 ? width * Math.Sqrt(Math.Abs((matrix.A * matrix.D) - (matrix.B * matrix.C))) : 0;
+    }
+
+    /// <summary>¿Son sus segmentos los cuatro lados de un rectángulo? Cada punto comparte una coordenada con el anterior.</summary>
+    private static bool IsBox(nint path)
+    {
+        var count = Native.FPDFPath_CountSegments(path);
+        if (count is < 4 or > 5)
+        {
+            return false;
+        }
+
+        var points = new (float X, float Y)[count];
+        for (var i = 0; i < count; i++)
+        {
+            float x, y;
+            if (Native.FPDFPathSegment_GetPoint(Native.FPDFPath_GetPathSegment(path, i), &x, &y) == 0)
+            {
+                return false;
+            }
+
+            points[i] = (x, y);
+        }
+
+        return points.Distinct().Count() == 4 && points.Zip([.. points.Skip(1), points[0]]).All(p => Math.Abs(p.First.X - p.Second.X) < 0.01 || Math.Abs(p.First.Y - p.Second.Y) < 0.01);
     }
 
     private static (string? Fill, string? Stroke) Colors(nint path)
@@ -363,24 +396,129 @@ public sealed unsafe class PdfPage : IDisposable
         return texts > others;
     }
 
-    /// <summary>El JPEG de una imagen derecha, en gris o RGB y sin más filtros: el único caso en el que sus bytes se ven igual fuera del PDF.</summary>
-    private byte[]? Jpeg(nint image)
+    /// <summary>
+    /// Una imagen de la página con sus propios píxeles y su transparencia; <c>null</c> si no se puede leer sola, como una recortada.
+    /// </summary>
+    public PdfPixels? Pixels(PdfObject picture)
     {
-        Native.ImageMetadata metadata;
-        Native.Matrix matrix;
-        if (_rotation != 0 || Native.FPDFImageObj_GetImageFilterCount(image) != 1
-            || Native.Text((buffer, length) => Native.FPDFImageObj_GetImageFilter(image, 0, buffer, length), Encoding.UTF8) != "DCTDecode"
-            || Native.FPDFImageObj_GetImageMetadata(image, _page, &metadata) == 0 || metadata.Colorspace is not (1 or 2 or 4 or 5 or 7) || metadata.BitsPerPixel is not (8 or 24)
-            || Native.FPDFPageObj_GetMatrix(image, &matrix) == 0 || matrix.A <= 0 || matrix.D <= 0 || Math.Abs(matrix.B) + Math.Abs(matrix.C) > 0.01)
+        ArgumentNullException.ThrowIfNull(picture);
+        const int most = 4000;
+        var image = picture.Kind == PdfObjectKind.Image ? Native.FPDFPage_GetObject(_page, picture.Index) : 0;
+        uint width, height;
+        return image == 0 || _rotation != 0 || IsClipped(image, picture.Box) || Native.FPDFImageObj_GetImagePixelSize(image, &width, &height) == 0 || width == 0 || height == 0
+            ? null : Render(image, Math.Min(1, most / (double)Math.Max(width, height)) * width, Math.Min(1, most / (double)Math.Max(width, height)) * height);
+    }
+
+    /// <summary>Pinta una imagen a ese tamaño: PDFium usa un píxel por punto, así que se agranda mientras tanto.</summary>
+    private PdfPixels? Render(nint image, double width, double height)
+    {
+        Native.Matrix own;
+        if (Native.FPDFPageObj_GetMatrix(image, &own) == 0 || Math.Sqrt((own.A * own.A) + (own.B * own.B)) is not (> 0 and var wide) || Math.Sqrt((own.C * own.C) + (own.D * own.D)) is not (> 0 and var tall))
         {
             return null;
         }
 
-        var size = Native.FPDFImageObj_GetImageDataRaw(image, null, new CULong(0)).Value;
+        var (x, y) = ((float)(width / wide), (float)(height / tall));
+        var sized = new Native.Matrix { A = own.A * x, B = own.B * x, C = own.C * y, D = own.D * y };
+        var bitmap = Native.FPDFPageObj_SetMatrix(image, &sized) == 0 ? 0 : Native.FPDFImageObj_GetRenderedBitmap(_document, _page, image);
+        _ = Native.FPDFPageObj_SetMatrix(image, &own);
+        if (bitmap == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Read(bitmap);
+        }
+        finally
+        {
+            Native.FPDFBitmap_Destroy(bitmap);
+        }
+    }
+
+    private static PdfPixels? Read(nint bitmap)
+    {
+        const int gray = 1, bgr = 2, bgra = 4, premultiplied = 5;
+        var first = Native.FPDFBitmap_GetBuffer(bitmap);
+        var (format, stride) = (Native.FPDFBitmap_GetFormat(bitmap), Native.FPDFBitmap_GetStride(bitmap));
+        var (width, height) = (Native.FPDFBitmap_GetWidth(bitmap), Native.FPDFBitmap_GetHeight(bitmap));
+        if (first is null || format is < gray or > premultiplied || width <= 0 || height <= 0)
+        {
+            return null;
+        }
+
+        var size = format switch { gray => 1, bgr => 3, _ => 4 };
+        var pixels = new byte[width * height * 4];
+        for (var (y, at) = (0, 0); y < height; y++)
+        {
+            for (var x = 0; x < width; x++, at += 4)
+            {
+                var pixel = first + (y * stride) + (x * size);
+                var alpha = format >= bgra ? pixel[3] : byte.MaxValue;
+                byte Own(byte color) => format == premultiplied && alpha > 0 ? (byte)Math.Min(byte.MaxValue, color * byte.MaxValue / alpha) : color;
+                (pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]) = format == gray ? (pixel[0], pixel[0], pixel[0], alpha) : (Own(pixel[2]), Own(pixel[1]), Own(pixel[0]), alpha);
+            }
+        }
+
+        return new PdfPixels(width, height, pixels);
+    }
+
+    /// <summary>¿Se ve solo una parte de la imagen? Muchos programas la meten en un recorte de su mismo tamaño, que no quita nada.</summary>
+    private bool IsClipped(nint image, PdfBox box)
+    {
+        const double slack = 1;
+        var clip = Native.FPDFPageObj_GetClipPath(image);
+        var paths = clip == 0 ? 0 : Native.FPDFClipPath_CountPaths(clip);
+        for (var p = 0; p < paths; p++)
+        {
+            var count = Native.FPDFClipPath_CountPathSegments(clip, p);
+            var points = new List<(float X, float Y)>();
+            for (var i = 0; i < count; i++)
+            {
+                float x, y;
+                if (Native.FPDFPathSegment_GetPoint(Native.FPDFClipPath_GetPathSegment(clip, p, i), &x, &y) != 0)
+                {
+                    points.Add((x, y));
+                }
+            }
+
+            if (points.Count == 0)
+            {
+                continue;
+            }
+
+            var shown = FromUser(new Native.Rect { Left = points.Min(q => q.X), Right = points.Max(q => q.X), Bottom = points.Min(q => q.Y), Top = points.Max(q => q.Y) });
+            if (count > 5 || shown.Left > box.Left + slack || shown.Top > box.Top + slack || shown.Right < box.Right - slack || shown.Bottom < box.Bottom - slack)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>¿Tiene transparencia? Va en otra imagen, y sin ella su JPEG se vería con fondo.</summary>
+    private bool IsTransparent(nint image) => Render(image, 24, 24) is { } small && small.Rgba.Where((_, i) => i % 4 == 3).Any(a => a < byte.MaxValue);
+
+    /// <summary>El JPEG de una imagen derecha y entera, en gris o RGB: el único caso en el que sus bytes se ven igual fuera del PDF.</summary>
+    private byte[]? Jpeg(nint image, PdfBox box)
+    {
+        Native.ImageMetadata metadata;
+        Native.Matrix matrix;
+        if (_rotation != 0 || Native.FPDFImageObj_GetImageFilterCount(image) is not (> 0 and var filters)
+            || Native.Text((buffer, length) => Native.FPDFImageObj_GetImageFilter(image, filters - 1, buffer, length), Encoding.UTF8) != "DCTDecode"
+            || Native.FPDFImageObj_GetImageMetadata(image, _page, &metadata) == 0 || metadata.Colorspace is not (1 or 2 or 4 or 5 or 7) || metadata.BitsPerPixel is not (8 or 24)
+            || Native.FPDFPageObj_GetMatrix(image, &matrix) == 0 || matrix.A <= 0 || matrix.D <= 0 || Math.Abs(matrix.B) + Math.Abs(matrix.C) > 0.01 || IsClipped(image, box) || IsTransparent(image))
+        {
+            return null;
+        }
+
+        var size = Native.FPDFImageObj_GetImageDataDecoded(image, null, new CULong(0)).Value;
         var bytes = new byte[size];
         fixed (byte* first = bytes)
         {
-            _ = Native.FPDFImageObj_GetImageDataRaw(image, first, new CULong(size));
+            _ = Native.FPDFImageObj_GetImageDataDecoded(image, first, new CULong(size));
         }
 
         return bytes is [0xFF, 0xD8, ..] ? bytes : null;

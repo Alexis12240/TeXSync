@@ -482,6 +482,7 @@ internal sealed partial class PageLayout
         var region = new List<(int From, int To, double Top, int Column, double Height, double Gap)>();
         var balanced = true;
         var gap = 0d;
+        var apart = 0d; // Lo que se ha bajado desde lo último que se dibujó.
         void Region()
         {
             region.Clear();
@@ -815,7 +816,8 @@ internal sealed partial class PageLayout
                 if (chunk.IsGap)
                 {
                     // El espacio entre párrafos no se arrastra al principio de una página, salvo al empezar una sección.
-                    y += (empty && !opening) || (breakPending && !empty) ? 0 : chunk.Height;
+                    var step = (empty && !opening) || (breakPending && !empty) ? 0 : chunk.Height;
+                    (y, apart) = (y + step, apart + step);
                     gap = chunk.Height;
                     continue;
                 }
@@ -894,7 +896,7 @@ internal sealed partial class PageLayout
                 }
 
                 var offset = new Vector(Area().X + (sheets.Count == startedOn ? aligned : 0), y);
-                foreach (var item in chunk.Items)
+                foreach (var item in empty || apart <= 0 || chunk.Wall is null ? chunk.Items : chunk.Wall(-apart, 0).AddRange(chunk.Items))
                 {
                     items.Add(item.Place(offset, path));
                 }
@@ -916,7 +918,7 @@ internal sealed partial class PageLayout
                 y += chunk.Height;
                 region.Add((from, items.Count, top, column, y - top, gap));
                 balanced &= chunk.Floating.IsDefaultOrEmpty && !chunk.ColumnBreakAfter && called.Count == 0;
-                gap = 0;
+                (gap, apart) = (0, 0);
                 lowest = Math.Max(lowest, y);
                 empty = opening = false;
                 var ends = chunk.EndsPage(sheet.Content.Bottom - y);
@@ -1460,6 +1462,12 @@ internal sealed partial class PageLayout
         /// </summary>
         public Func<double, (Chunk Head, Chunk Tail)?>? Split { get; init; }
 
+        /// <summary>
+        /// El fondo y los lados del marco que su párrafo comparte con el anterior, de una altura a otra: el espacio que los separa también
+        /// está dentro. <c>null</c> si no lo comparte.
+        /// </summary>
+        public Func<double, double, ImmutableArray<Primitive>>? Wall { get; init; }
+
         public static Chunk Gap(double height) => new(height, [], [], IsGap: true);
     }
 
@@ -1704,26 +1712,33 @@ internal sealed partial class PageLayout
             chunks.Add(new Chunk(Room(borders.Bottom, 1) + Thick(borders.Bottom), [], []));
         }
 
-        for (var i = first; i < chunks.Count; i++)
+        // El fondo y los lados, entre dos alturas de un trozo.
+        ImmutableArray<Primitive> Wall(double from, double to)
         {
-            var chunk = chunks[i];
-            var height = chunk.Height;
             var drawn = ImmutableArray.CreateBuilder<Primitive>();
             if (fill is not null)
             {
-                drawn.Add(new FillPrimitive(new Rect(left, 0, right - left, height), fill));
+                drawn.Add(new FillPrimitive(new Rect(left, from, right - left, to - from), fill));
             }
 
             if (borders.Left is { IsVisible: true } l)
             {
-                drawn.Add(new LinePrimitive(new Point(left - (Thick(l) / 2), 0), new Point(left - (Thick(l) / 2), height), l));
+                drawn.Add(new LinePrimitive(new Point(left - (Thick(l) / 2), from), new Point(left - (Thick(l) / 2), to), l));
             }
 
             if (borders.Right is { IsVisible: true } r)
             {
-                drawn.Add(new LinePrimitive(new Point(right + (Thick(r) / 2), 0), new Point(right + (Thick(r) / 2), height), r));
+                drawn.Add(new LinePrimitive(new Point(right + (Thick(r) / 2), from), new Point(right + (Thick(r) / 2), to), r));
             }
 
+            return drawn.ToImmutable();
+        }
+
+        for (var i = first; i < chunks.Count; i++)
+        {
+            var chunk = chunks[i];
+            var height = chunk.Height;
+            var drawn = Wall(0, height).ToBuilder();
             if (i == first && top is { IsVisible: true } t)
             {
                 drawn.Add(new LinePrimitive(new Point(left, Thick(t) / 2), new Point(right, Thick(t) / 2), t));
@@ -1734,7 +1749,7 @@ internal sealed partial class PageLayout
                 drawn.Add(new LinePrimitive(new Point(left, height - (Thick(b) / 2)), new Point(right, height - (Thick(b) / 2)), b));
             }
 
-            chunks[i] = chunk with { Items = drawn.ToImmutable().AddRange(chunk.Items) };
+            chunks[i] = chunk with { Items = drawn.ToImmutable().AddRange(chunk.Items), Wall = i == first && joinedBefore ? Wall : null };
         }
     }
 
