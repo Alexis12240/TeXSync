@@ -1,12 +1,17 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using TeXSync.Rendering;
 
 namespace TeXSync.App;
 
 public sealed class App : Application
 {
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        TextRules.Prepare();
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {

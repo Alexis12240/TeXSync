@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Avalonia;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.TextFormatting;
 using TeXSync.Model;
@@ -730,7 +731,7 @@ internal sealed record ImagePrimitive(Lazy<Bitmap?>? Picture, Rect Box, Image So
     /// <summary>Se lee la primera vez que se dibuja: al abrir un documento largo no se leen las de las páginas que no se ven.</summary>
     public Bitmap? Bitmap => Picture?.Value;
 
-    private static readonly Pen Placeholder = new(Brushes.Gray, 1, DashStyle.Dash);
+    private static readonly ImmutablePen Placeholder = new Pen(Brushes.Gray, 1, DashStyle.Dash).ToImmutable();
 
     public override FloatingPlacement? Floating => Source.Floating;
 
@@ -829,6 +830,10 @@ internal class ScaledRunProperties(
 
     /// <summary>Con qué se pintan las letras que cambian de ancho, que se dibujan aparte de su línea.</summary>
     public IBrush? Ink { get; init; }
+
+    /// <summary>Con las letras aparte, la línea no tiene color y sus rayas llevan el suyo. Se hacen al dibujar, en su hilo.</summary>
+    public override TextDecorationCollection? TextDecorations =>
+        base.TextDecorations is { } decorations && Letters.Scale != 1 && Ink is { } ink ? TextRules.Inked(decorations, ink) : base.TextDecorations;
 }
 
 /// <summary>

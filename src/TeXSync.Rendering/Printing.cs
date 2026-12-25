@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -159,6 +161,9 @@ public sealed class SheetPreview : Control
     /// <summary>El papel llena el ancho del control, sin sombra.</summary>
     public bool FillsWidth { get; init; }
 
+    /// <summary>La hoja no se pudo dibujar: queda en blanco, o hasta donde llegó.</summary>
+    internal bool Failed { get; private set; }
+
     /// <summary>La hoja que se muestra; <c>null</c> deja la vista vacía.</summary>
     public PrintSheet? Sheet
     {
@@ -166,6 +171,7 @@ public sealed class SheetPreview : Control
         set
         {
             _sheet = value;
+            Failed = false;
             InvalidateMeasure();
             InvalidateVisual();
         }
@@ -190,7 +196,7 @@ public sealed class SheetPreview : Control
             using (context.PushTransform(Matrix.CreateScale(whole, whole)))
             {
                 context.FillRectangle(Brushes.White, new Rect(0, 0, sheet.Size.Width, Math.Max(sheet.Size.Height, Bounds.Height / whole)));
-                sheet.Draw(context);
+                Paint(context, sheet);
             }
 
             return;
@@ -204,7 +210,30 @@ public sealed class SheetPreview : Control
         using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(origin.X, origin.Y)))
         using (context.PushClip(new Rect(sheet.Size)))
         {
+            Paint(context, sheet);
+        }
+    }
+
+    /// <summary>
+    /// Es solo una vista previa: si algo del documento no se puede dibujar, no puede llevarse la app por delante. Con el más
+    /// reciente en el inicio, ni siquiera se podría abrir.
+    /// </summary>
+    [SuppressMessage("Design", "CA1031", Justification = "Lo que falle al dibujar un documento ajeno no se puede prever.")]
+    private void Paint(DrawingContext context, PrintSheet sheet)
+    {
+        if (Failed)
+        {
+            return;
+        }
+
+        try
+        {
             sheet.Draw(context);
+        }
+        catch (Exception exception)
+        {
+            Failed = true;
+            Trace.TraceError($"Vista previa: {exception}");
         }
     }
 }

@@ -167,6 +167,90 @@ public sealed class ShapeLookTests
         });
     }
 
+    /// <summary>
+    /// Las vistas previas de los recientes se maquetan en otro hilo y las dibuja el de la ventana: nada de la página puede ser
+    /// solo del hilo que la hizo. Con una forma con contorno, TeXSync se cerraba al arrancar.
+    /// </summary>
+    [Fact]
+    public void A_page_laid_out_in_another_thread_can_be_drawn_in_the_window()
+    {
+        Shape Lined(double x) => Box(x, 1) with { Line = "000000", LineWidth = 3 };
+        Dictionary<string, Func<string, IEnumerable<Inline>>> looks = new()
+        {
+            ["contorno"] = _ => [Drawing(Lined(1))],
+            ["rayas"] = _ => [Drawing(Lined(1) with { Dash = LineDash.DashDot, RoundJoin = true })],
+            ["línea compuesta"] = _ => [Drawing(Lined(1) with { LineBands = [0.4, 0.2, 0.4] })],
+            ["línea en degradado"] = _ => [Drawing(Lined(1) with { LineGradient = new([new(0, "FF0000"), new(1, "0000FF")], 90) })],
+            ["puntas"] = _ => [.. Enum.GetValues<LineEndKind>().Select(kind => Drawing(Lined(1) with { Paths = [new([new(PathCommand.Move), new(PathCommand.Line, 1, 1)], Filled: false)], HeadEnd = new(kind), TailEnd = new(kind) }))],
+            ["imagen y mosaico"] = id => [Drawing(Lined(1) with { FillPicture = id }), Drawing(Lined(4) with { FillPicture = id, FillTiled = true })],
+            ["trama"] = _ => [Drawing(Lined(1) with { Pattern = new(0xAA55AA55AA55AA55, "FF0000", "FFFFFF") })],
+            ["degradado en rectángulos"] = _ => [Drawing(Lined(1) with { Gradient = new([new(0, "FFFFFF"), new(1, "000000")], Radial: true) { Path = GradientPath.Rectangle } })],
+            ["letras con contorno"] = _ => [new TextRun("Letras", new RunFormat { Outline = "FF0000", Size = 40 })],
+            ["tachado"] = _ => [new TextRun("Letras", new RunFormat { DoubleStrike = true })],
+            ["subrayado de letras anchas"] = _ => [new TextRun("Letras", new RunFormat { Underline = true, LetterScale = 1.5 })],
+        };
+        foreach (var kind in Enum.GetValues<UnderlineKind>())
+        {
+            looks[$"subrayado {kind}"] = _ => [new TextRun("Dos letras", new RunFormat { Underline = true, UnderlineKind = kind })];
+        }
+
+        var failed = new List<string>();
+        foreach (var (name, look) in looks)
+        {
+            try
+            {
+                var page = default(LaidOutPage);
+                Exception? problem = null;
+                var other = new Thread(() =>
+                {
+                    try
+                    {
+                        page = PageLayout.Paginate(With(look))[0];
+                    }
+                    catch (InvalidOperationException exception)
+                    {
+                        problem = exception;
+                    }
+                });
+                other.Start();
+                other.Join();
+                Assert.Null(problem);
+                Headless.Run(() =>
+                {
+                    using var bitmap = new RenderTargetBitmap(new PixelSize(816, 1056), new Vector(96, 96));
+                    using var context = bitmap.CreateDrawingContext();
+                    page!.Draw(context);
+                });
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or Xunit.Sdk.XunitException)
+            {
+                failed.Add($"{name}: {exception.Message}");
+            }
+        }
+
+        Assert.Empty(failed);
+    }
+
+    /// <summary>Una página que no se puede dibujar, o un archivo que no se puede leer, solo se quedan sin vista previa.</summary>
+    [Fact]
+    public void A_preview_that_cannot_be_drawn_does_not_close_the_app()
+    {
+        Headless.Run(() =>
+        {
+            var preview = new SheetPreview { Sheet = new PrintSheet(new Size(200, 100), [(null!, Matrix.Identity)]) };
+            preview.Measure(new Size(200, 100));
+            preview.Arrange(new Rect(0, 0, 200, 100));
+            using var bitmap = new RenderTargetBitmap(new PixelSize(200, 100), new Vector(96, 96));
+            bitmap.Render(preview);
+            Assert.True(preview.Failed);
+
+            preview.Sheet = PrintPages.Of(With(_ => [Drawing(Box(1, 1))])).Arrange([0], 1)[0];
+            bitmap.Render(preview);
+            Assert.False(preview.Failed);
+        });
+        Assert.Null(TeXSync.App.FilePreview.Read("no\0vale.docx"));
+    }
+
     private static (int R, int G, int B) Pixel(Bitmap bitmap, int x, int y)
     {
         var pixel = new byte[4];

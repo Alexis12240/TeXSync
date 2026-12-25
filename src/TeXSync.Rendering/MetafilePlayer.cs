@@ -461,7 +461,7 @@ internal sealed partial class MetafilePlayer
             var formatted = new FormattedText(part, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, em, new SolidColorBrush(_state.TextColor));
             if (font.Underline || font.StrikeOut)
             {
-                formatted.SetTextDecorations([.. font.Underline ? TextDecorations.Underline : [], .. font.StrikeOut ? TextDecorations.Strikethrough : []]);
+                formatted.SetTextDecorations([.. font.Underline ? [TextRules.Underline] : Array.Empty<TextDecoration>(), .. font.StrikeOut ? [TextRules.Strike] : Array.Empty<TextDecoration>()]);
             }
 
             return formatted;
