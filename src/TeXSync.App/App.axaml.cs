@@ -25,13 +25,16 @@ public sealed class App : Application
             TexDrawings.Start();
             var window = new MainWindow();
             window.ShowHome();
+            window.RecoverDocuments();
             if (desktop.Args is [var path, ..])
             {
-                window.OpenFile(path); // Si no se puede abrir, queda el inicio con el motivo.
+                window.OpenAtStart(path);
+            }
+            else
+            {
+                window.PlayIntro();
             }
 
-            window.RecoverDocuments();
-            window.PlayIntro();
             desktop.MainWindow = window;
             Updater.Start();
             desktop.Exit += (_, _) => Updater.Finish();

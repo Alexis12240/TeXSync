@@ -88,6 +88,7 @@
       <Setter Property="CaretBrush" Value="White" />
       <Setter Property="FontSize" Value="14" />
       <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LineHeight" Value="18" />
       <Setter Property="Padding" Value="5,0,1,0" />
       <Setter Property="MinHeight" Value="30" />
       <Setter Property="MinWidth" Value="20" />
@@ -907,7 +908,7 @@
               <TextBlock x:Name="SaveStateText" Classes="wide" FontSize="13" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <TextBlock x:Name="DocumentTitleExtension" DockPanel.Dock="Right" Foreground="#C9D6FF" FontSize="14" VerticalAlignment="Center" />
+          <TextBlock x:Name="DocumentTitleExtension" DockPanel.Dock="Right" Foreground="#C9D6FF" FontSize="14" FontWeight="SemiBold" LineHeight="18" VerticalAlignment="Center" />
           <TextBox x:Name="DocumentTitleName" Classes="name" Margin="0,0,-2,0" MaxLength="100" AutomationProperties.Name="Nombre del documento" />
         </DockPanel>
       </Grid>
