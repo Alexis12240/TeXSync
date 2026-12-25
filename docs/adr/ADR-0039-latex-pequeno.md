@@ -14,8 +14,12 @@ TeXSync lee y dibuja LaTeX sin compilarlo, pero solo LaTeX sabe con certeza si u
 3. **Los paquetes que falten se agregan al compilar**, con su gestor y desde un repositorio fijo. Un documento no puede pedir otro repositorio.
 4. **Compilar no ejecuta otros programas**: siempre `-no-shell-escape`, en una carpeta temporal y con un tiempo límite.
 5. **El revisor propio va primero** y es inmediato. LaTeX solo comprueba después, al dejar de escribir y si el revisor no ve errores; lo que diga sale en el mismo panel de Problemas, en español. Cuando los dos señalan la misma línea, se queda el del revisor, que trae arreglo.
+6. **Los paquetes se ven y se quitan en Configuración, LaTeX.** Cada uno con lo que ocupa; al quitar uno se quitan también los que lo necesitan, y se avisa antes. No se puede quitar la base: lo que hace falta para compilar, y las letras que LaTeX no sabría pedir. Lo que un documento vuelva a pedir se agrega solo, así que quitar de más solo cuesta otra descarga.
+7. **Las fuentes son las del equipo.** XeLaTeX y LuaLaTeX leen las de Windows, las instaladas solo para una persona y las que baja Office (`TexFonts`), donde están. TeXSync no incluye ninguna de Microsoft, por su licencia. Si falta una, el código exportado pide otra del mismo ancho y, si tampoco está, la de LaTeX.
 
 ## Consecuencias
+
+- pdfLaTeX no puede leer las fuentes del sistema: usa las de sus paquetes.
 
 - La primera compilación con un paquete nuevo necesita red.
 - Los paquetes llegan por HTTPS y se comprueba su suma, pero no la firma de TeX Live: TinyTeX no trae GnuPG.

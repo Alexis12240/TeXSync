@@ -98,6 +98,15 @@ internal sealed partial class SettingsView : UserControl
         Scroll.Offset = default;
     }
 
+    /// <summary>Los paquetes, en el lugar de los ajustes de LaTeX.</summary>
+    internal void ShowPackages()
+    {
+        Title.Text = "Paquetes de LaTeX";
+        Rows.Children.Clear();
+        FillPackages(Rows, () => Open("LaTeX"));
+        Scroll.Offset = default;
+    }
+
     /// <summary>Cada ajuste, separado del anterior por una raya.</summary>
     private static void Add(StackPanel rows, Control control)
     {
