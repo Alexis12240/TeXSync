@@ -2752,7 +2752,7 @@ internal sealed partial class PageLayout
             var typeface = Typeface(family, (style.Bold || level.Bold || look.Bold) && !look.Off.HasFlag(RunToggles.Bold), (style.Italic || look.Italic) && !look.Off.HasFlag(RunToggles.Italic));
             var size = (look.Size is { } own ? Units.FromPoints(own) : _size) * level.Scale;
             var shown = look.Hidden ? string.Empty : look.AllCaps ? text.ToUpper(CultureInfo.CurrentCulture) : text;
-            _label = (new TextLayout(shown, typeface, size, Units.Brush(look.Color) ?? _foreground, textDecorations: look.Underline ? TextDecorations.Underline : null, flowDirection: RightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight), level.Suffix, level.Alignment);
+            _label = (new TextLayout(shown, typeface, size, Units.Brush(look.Color) ?? _foreground, textDecorations: look.Underline ? [TextRules.Underline] : null, flowDirection: RightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight), level.Suffix, level.Alignment);
             _labelSpace = level.Suffix == ListSuffix.Space ? new TextLayout(" ", typeface, size, _foreground).WidthIncludingTrailingWhitespace : 0;
             _labelAbove = FitsText ? 0 : (level.SymbolFont is { } symbols ? FontAscent.OfSymbols(symbols).Above : FontAscent.Of(typeface.GlyphTypeface).Above) * size;
         }
@@ -2829,36 +2829,30 @@ internal sealed partial class PageLayout
                 switch (format.UnderlineKind)
                 {
                     case UnderlineKind.DoubleLine:
-                        decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline });
-                        decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline, StrokeOffset = 3, StrokeOffsetUnit = TextDecorationUnit.Pixel });
-                        break;
-                    case UnderlineKind.Thick:
-                        decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline, StrokeThickness = 2.2 });
-                        break;
-                    case UnderlineKind.Dotted:
-                        decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline, StrokeDashArray = [1, 1.5] });
-                        break;
-                    case UnderlineKind.Dashed:
-                        decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline, StrokeDashArray = [4, 2.5] });
-                        break;
-                    case UnderlineKind.Wave:
-                        // Avalonia no traza ondas bajo el texto: se aproxima con rayas cortas y redondeadas.
-                        decorations.Add(new TextDecoration { Location = TextDecorationLocation.Underline, StrokeThickness = 1.4, StrokeDashArray = [2, 1.2], StrokeLineCap = PenLineCap.Round });
+                        decorations.Add(TextRules.Underline);
+                        decorations.Add(TextRules.SecondUnderline);
                         break;
                     default:
-                        decorations.AddRange(TextDecorations.Underline);
+                        decorations.Add(format.UnderlineKind switch
+                        {
+                            UnderlineKind.Thick => TextRules.Thick,
+                            UnderlineKind.Dotted => TextRules.Dotted,
+                            UnderlineKind.Dashed => TextRules.Dashed,
+                            UnderlineKind.Wave => TextRules.Wave,
+                            _ => TextRules.Underline,
+                        });
                         break;
                 }
             }
 
             if (format.Strike || format.DoubleStrike)
             {
-                decorations.AddRange(TextDecorations.Strikethrough);
+                decorations.Add(TextRules.Strike);
             }
 
             if (format.DoubleStrike)
             {
-                decorations.Add(new TextDecoration { Location = TextDecorationLocation.Strikethrough, StrokeOffset = -3, StrokeOffsetUnit = TextDecorationUnit.Pixel });
+                decorations.Add(TextRules.SecondStrike);
             }
 
             return decorations.Count > 0 ? decorations : null;
@@ -2879,11 +2873,11 @@ internal sealed partial class PageLayout
             _afterDisplay = false;
             var bold = format.Bold || (style.Bold && !format.Off.HasFlag(RunToggles.Bold));
             var italic = format.Italic || (style.Italic && !format.Off.HasFlag(RunToggles.Italic)) || kind == "preserved";
-            var (brush, decorations) = kind switch
+            (IBrush brush, TextDecorationCollection? decorations) = kind switch
             {
-                "hyperlink" => (Link, TextDecorations.Underline),
-                "ins" => (Inserted, TextDecorations.Underline),
-                "del" => (Deleted, TextDecorations.Strikethrough),
+                "hyperlink" => (Link, [TextRules.Underline]),
+                "ins" => (Inserted, [TextRules.Underline]),
+                "del" => (Deleted, [TextRules.Strike]),
                 "preserved" => (Brushes.Gray, null),
                 _ => (Units.Brush(format.Color) ?? _foreground, Decorations(format)),
             };
@@ -2922,9 +2916,6 @@ internal sealed partial class PageLayout
             {
                 // Las letras se dibujan aparte (LetterMetrics.DrawScaled): la línea solo pinta su fondo y sus rayas.
                 brush = Brushes.Transparent;
-                static TextDecorationCollection? Inked(TextDecorationCollection? decorations, IBrush ink) => decorations is null ? null
-                    : [.. decorations.Select(d => new TextDecoration { Location = d.Location, Stroke = d.Stroke ?? ink, StrokeOffset = d.StrokeOffset, StrokeOffsetUnit = d.StrokeOffsetUnit, StrokeThickness = d.StrokeThickness, StrokeThicknessUnit = d.StrokeThicknessUnit, StrokeDashArray = d.StrokeDashArray, StrokeLineCap = d.StrokeLineCap })];
-                (decorations, spaced) = (Inked(decorations, ink), Inked(spaced, ink));
             }
 
             var symbolic = !FitsText && format.Font is ("Symbol" or "Wingdings" or "Wingdings 2" or "Wingdings 3" or "Webdings") ? format.Font : null;

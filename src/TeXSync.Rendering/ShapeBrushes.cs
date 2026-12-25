@@ -10,7 +10,10 @@ using GradientStop = TeXSync.Model.GradientStop;
 
 namespace TeXSync.Rendering;
 
-/// <summary>Pinceles y plumas de las formas: colores, degradados, tramas, imágenes y rayas, como los dibuja Office.</summary>
+/// <summary>
+/// Pinceles y plumas de las formas: colores, degradados, tramas, imágenes y rayas, como los dibuja Office. Ninguno se puede
+/// cambiar después: así los dibuja cualquier hilo, y no solo el que maquetó la página.
+/// </summary>
 internal static class ShapeBrushes
 {
     /// <summary>Puntos por lado con los que se dibuja un degradado que avanza en rectángulos.</summary>
@@ -43,15 +46,15 @@ internal static class ShapeBrushes
     }
 
     /// <summary>La línea de una forma; <c>null</c> si no tiene.</summary>
-    public static Pen? Pen(Shape shape)
+    public static ImmutablePen? Pen(Shape shape)
     {
         var brush = shape.LineGradient is { } gradient
             ? Gradient(gradient, Math.Max(Units.Dip(shape.Width), 1), Math.Max(Units.Dip(shape.Height), 1), ellipse: false, 0)
             : Solid(shape.Line, shape.LineOpacity);
-        return brush is null ? null : new Pen(brush, Math.Max(Units.FromPoints(shape.LineWidth), 0.5), Dashes(shape.Dash), PenLineCap.Flat, shape.RoundJoin ? PenLineJoin.Round : PenLineJoin.Miter);
+        return brush is null ? null : new ImmutablePen(brush, Math.Max(Units.FromPoints(shape.LineWidth), 0.5), Dashes(shape.Dash), PenLineCap.Flat, shape.RoundJoin ? PenLineJoin.Round : PenLineJoin.Miter);
     }
 
-    private static DashStyle? Dashes(LineDash dash)
+    private static ImmutableDashStyle? Dashes(LineDash dash)
     {
         double[]? lengths = dash switch
         {
@@ -67,7 +70,7 @@ internal static class ShapeBrushes
             LineDash.ShortDashDotDot => [3, 1, 1, 1, 1, 1],
             _ => null,
         };
-        return lengths is null ? null : new DashStyle(lengths, 0);
+        return lengths is null ? null : new ImmutableDashStyle(lengths, 0);
     }
 
     private static ImmutableSolidColorBrush? Solid(string? rgb, double opacity) =>
@@ -79,7 +82,7 @@ internal static class ShapeBrushes
     /// Un degradado. Con dos colores (o de uno a otro y vuelta) Office mezcla en luz lineal y suaviza los extremos; con más,
     /// mezcla cada tramo tal cual.
     /// </summary>
-    public static IBrush Gradient(ShapeGradient gradient, double width, double height, bool ellipse, double turned)
+    public static IImmutableBrush Gradient(ShapeGradient gradient, double width, double height, bool ellipse, double turned)
     {
         var stops = Smooth(gradient.Stops);
         var tile = gradient.Tile ?? new InnerBox(0, 0, 1, 1);
@@ -159,20 +162,20 @@ internal static class ShapeBrushes
     }
 
     /// <summary>Degradado en rectángulos desde un foco hasta los lados de su caja.</summary>
-    private static ImageBrush Rectangles(List<ImmutableGradientStop> stops, double focusX, double focusY, RelativeRect box)
+    private static IImmutableBrush Rectangles(List<ImmutableGradientStop> stops, double focusX, double focusY, RelativeRect box)
     {
         static double Along(double at, double focus) => at < focus ? (focus - at) / Math.Max(focus, 1e-6) : (at - focus) / Math.Max(1 - focus, 1e-6);
         var bitmap = Paint(Steps, (x, y) => ColorAt(stops, Math.Max(Along((x + 0.5) / Steps, focusX), Along((y + 0.5) / Steps, focusY))));
-        return new ImageBrush(bitmap) { Stretch = Stretch.Fill, DestinationRect = box };
+        return new ImageBrush(bitmap) { Stretch = Stretch.Fill, DestinationRect = box }.ToImmutable();
     }
 
-    private static ImageBrush Pattern(ShapePattern pattern)
+    private static IImmutableBrush Pattern(ShapePattern pattern)
     {
         // Cada punto va ampliado para que el visor no lo difumine al acercarse.
         const int Zoom = 8;
         var (front, back) = (ColorOf(pattern.Foreground), ColorOf(pattern.Background));
         var bitmap = Paint(8 * Zoom, (x, y) => (pattern.Dots >> (63 - (8 * (y / Zoom)) - (x / Zoom)) & 1) != 0 ? front : back);
-        return new ImageBrush(bitmap) { Stretch = Stretch.Fill, TileMode = TileMode.Tile, DestinationRect = new RelativeRect(0, 0, PatternSize, PatternSize, RelativeUnit.Absolute) };
+        return new ImageBrush(bitmap) { Stretch = Stretch.Fill, TileMode = TileMode.Tile, DestinationRect = new RelativeRect(0, 0, PatternSize, PatternSize, RelativeUnit.Absolute) }.ToImmutable();
     }
 
     private static Bitmap Paint(int side, Func<int, int, Color> color)
@@ -195,7 +198,7 @@ internal static class ShapeBrushes
         }
     }
 
-    private static ImageBrush Picture(Shape shape, Bitmap bitmap, double width, double height)
+    private static IImmutableBrush Picture(Shape shape, Bitmap bitmap, double width, double height)
     {
         var crop = shape.FillCrop ?? default;
         var source = new RelativeRect(crop.Left, crop.Top, Math.Max(1 - crop.Left - crop.Right, 1e-6), Math.Max(1 - crop.Top - crop.Bottom, 1e-6), RelativeUnit.Relative);
@@ -207,7 +210,7 @@ internal static class ShapeBrushes
                 Stretch = Stretch.Fill,
                 SourceRect = source,
                 DestinationRect = new RelativeRect(insets.Left, insets.Top, Math.Max(1 - insets.Left - insets.Right, 1e-6), Math.Max(1 - insets.Top - insets.Bottom, 1e-6), RelativeUnit.Relative),
-            };
+            }.ToImmutable();
         }
 
         var tile = shape.Tile ?? new PictureTile();
@@ -219,7 +222,7 @@ internal static class ShapeBrushes
             SourceRect = source,
             TileMode = (tile.MirrorX, tile.MirrorY) switch { (true, true) => TileMode.FlipXY, (true, false) => TileMode.FlipX, (false, true) => TileMode.FlipY, _ => TileMode.Tile },
             DestinationRect = new RelativeRect(new Rect(origin, new Size(w, h)), RelativeUnit.Absolute),
-        };
+        }.ToImmutable();
     }
 
     /// <summary>
@@ -262,7 +265,7 @@ internal static class ShapeBrushes
                     gradientOrigin: Move(radial.GradientOrigin),
                     radiusX: new RelativeScalar(radial.RadiusX.Scalar * box.Width, RelativeUnit.Absolute),
                     radiusY: new RelativeScalar(radial.RadiusY.Scalar * box.Height, RelativeUnit.Absolute));
-            case ImageBrush { DestinationRect: var target } image:
+            case IImageBrush { DestinationRect: var target } image:
                 var rect = target.Unit == RelativeUnit.Relative
                     ? new Rect(box.X + (target.Rect.X * box.Width), box.Y + (target.Rect.Y * box.Height), target.Rect.Width * box.Width, target.Rect.Height * box.Height)
                     : target.Rect.Translate(box.TopLeft - default(Point));
@@ -278,7 +281,7 @@ internal static class ShapeBrushes
                     TileMode = image.TileMode,
                     DestinationRect = new RelativeRect(tiled ? new Rect(rect.Size) : rect, RelativeUnit.Relative),
                     Transform = tiled ? new ImmutableTransform(Matrix.CreateTranslation(rect.X * bounds.Width, rect.Y * bounds.Height)) : null,
-                };
+                }.ToImmutable();
             default:
                 return brush;
         }

@@ -83,7 +83,7 @@ internal sealed partial record ShapePrimitive
 
     private void DrawOutline(DrawingContext context, Contoured[] contours)
     {
-        if (Outline is not Pen pen)
+        if (Outline is not { } pen)
         {
             return;
         }
@@ -117,7 +117,7 @@ internal sealed partial record ShapePrimitive
     /// Una línea compuesta: de fuera adentro, cada tira es lo que hay entre dos distancias al borde exterior. En una línea
     /// abierta, que no tiene dentro, las tiras van simétricas.
     /// </summary>
-    private void DrawBands(DrawingContext context, IBrush brush, Pen pen, Geometry outline)
+    private void DrawBands(DrawingContext context, IBrush brush, IPen pen, Geometry outline)
     {
         Geometry Wide(double part) => outline.GetWidenedGeometry(new Pen(Brushes.Black, Math.Max(pen.Thickness * part, 0.01), pen.DashStyle, pen.LineCap, pen.LineJoin));
         var full = Wide(1);
@@ -142,7 +142,7 @@ internal sealed partial record ShapePrimitive
     /// Dibuja las puntas de un trazado abierto y devuelve el trazado acortado, para que la línea no asome por la punta;
     /// <c>null</c> si está cerrado y no lleva.
     /// </summary>
-    private StreamGeometry? DrawEnds(DrawingContext context, Pen pen, ShapePath? path)
+    private StreamGeometry? DrawEnds(DrawingContext context, IPen pen, ShapePath? path)
     {
         var steps = path?.Steps ?? [new PathStep(PathCommand.Move), new PathStep(PathCommand.Line, 1, 1)];
         if (steps.Length < 2 || steps.Any(s => s.Command == PathCommand.Close))
@@ -178,7 +178,7 @@ internal sealed partial record ShapePrimitive
     }
 
     /// <summary>Dibuja una punta y devuelve cuánto se acorta la línea en ese extremo.</summary>
-    private static Vector DrawEnd(DrawingContext context, Pen pen, LineEnd end, Point from, Point tip)
+    private static Vector DrawEnd(DrawingContext context, IPen pen, LineEnd end, Point from, Point tip)
     {
         var direction = tip - from;
         var distance = Math.Sqrt((direction.X * direction.X) + (direction.Y * direction.Y));

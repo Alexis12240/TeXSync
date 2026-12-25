@@ -25,8 +25,6 @@ internal static class Headless
             AppBuilder.Configure<TeXSync.App.App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithEmojiFont()
                 .SetupWithoutStarting();
 
-            // Los subrayados comunes de Avalonia son del primer hilo que los usa: en la app, siempre el de interfaz.
-            _ = Avalonia.Media.TextDecorations.Underline;
             Window.WindowOpenedEvent.AddClassHandler(typeof(Window), (sender, _) => Opened!.Add((Window)sender!));
             ready.Set();
             Dispatcher.UIThread.MainLoop(CancellationToken.None);

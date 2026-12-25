@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using TeXSync.Model;
 using TeXSync.Rendering;
 
@@ -13,6 +15,8 @@ internal sealed record FilePreview(IReadOnlyList<PrintSheet> Sheets, byte[]? Pic
     private const long LargestFile = 25_000_000;
 
     /// <summary>Lee las primeras páginas de un archivo; <c>null</c> si no se puede o es enorme. No necesita el hilo de la interfaz.</summary>
+    /// <remarks>Nadie pidió abrirlo: falle lo que falle, solo se queda sin vista previa.</remarks>
+    [SuppressMessage("Design", "CA1031", Justification = "Un archivo dañado puede fallar de cualquier manera.")]
     public static FilePreview? Read(string path)
     {
         try
@@ -26,8 +30,9 @@ internal sealed record FilePreview(IReadOnlyList<PrintSheet> Sheets, byte[]? Pic
                 ? Pictures.ToPng(new Resource("application/pdf", File.ReadAllBytes(path))) is { } picture ? new FilePreview([], picture, "PDF") : null
                 : Of(DocumentFile.Load(path));
         }
-        catch (Exception exception) when (FileErrors.IsOpening(exception))
+        catch (Exception exception)
         {
+            Trace.TraceWarning($"Vista previa: {exception}");
             return null;
         }
     }
