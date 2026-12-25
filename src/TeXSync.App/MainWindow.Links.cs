@@ -16,20 +16,6 @@ public sealed partial class MainWindow
         Pages.OpenAddress = OpenAddress;
     }
 
-    /// <summary>Opciones de vínculo del menú contextual: editar, abrir y quitar el del cursor, o crear uno.</summary>
-    private IEnumerable<Control> LinkMenuItems()
-    {
-        if (Pages.LinkAtCaret() is not { } target)
-        {
-            yield return Wire(Item("\ue157", "Vínculo...", null, EditLink));
-            yield break;
-        }
-
-        yield return Wire(Item("\ue157", "Editar vínculo...", null, EditLink));
-        yield return Wire(Item("\ue89e", "Abrir vínculo", null, () => Pages.FollowLink(target)));
-        yield return Wire(Item("\ue16f", "Quitar vínculo", null, Pages.RemoveLink));
-    }
-
     private async void EditLink()
     {
         if (Pages.Document is not { } document || Pages.LinkDraft() is not var (text, target, editable))

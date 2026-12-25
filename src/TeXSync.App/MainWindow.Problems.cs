@@ -28,18 +28,7 @@ public sealed partial class MainWindow
         ProblemsState.Click += (_, _) => ShowProblems(_code.Below is null);
         _problemsPanel.Closed += () => ShowProblems(false);
         _problemsPanel.Chosen += problem => _code.Select(problem.Start, problem.Length);
-        _problemsPanel.Fixed += problem =>
-        {
-            // El panel habla del último código revisado: si ya cambió, se busca el mismo problema en el de ahora.
-            var now = LatexCheck.Of(_code.Text, Pages.Document, Settings.CheckSuggestions).FirstOrDefault(p => p.Title == problem.Title && p.Reason == problem.Reason && Math.Abs(p.Line - problem.Line) < 3);
-            if (now?.Fix is { } fix)
-            {
-                _code.Replace(fix.Start, fix.Length, fix.Text);
-                _code.Reveal(fix.Start);
-            }
-
-            CheckCode();
-        };
+        _problemsPanel.Fixed += FixProblem;
         _problemsPanel.FixedAll += () =>
         {
             var (code, count) = LatexCheck.FixAll(_code.Text, Pages.Document);
@@ -47,6 +36,19 @@ public sealed partial class MainWindow
             CheckCode();
             Status.Text = count == 1 ? "Un arreglo hecho. Ctrl+Z lo deshace." : $"{count} arreglos hechos. Ctrl+Z los deshace.";
         };
+    }
+
+    private void FixProblem(LatexProblem problem)
+    {
+        // Se habla del último código revisado: si ya cambió, se busca el mismo problema en el de ahora.
+        var now = LatexCheck.Of(_code.Text, Pages.Document, Settings.CheckSuggestions).FirstOrDefault(p => p.Title == problem.Title && p.Reason == problem.Reason && Math.Abs(p.Line - problem.Line) < 3);
+        if (now?.Fix is { } fix)
+        {
+            _code.Replace(fix.Start, fix.Length, fix.Text);
+            _code.Reveal(fix.Start);
+        }
+
+        CheckCode();
     }
 
     internal void ShowProblems(bool shown)

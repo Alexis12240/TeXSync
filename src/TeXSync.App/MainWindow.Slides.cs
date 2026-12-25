@@ -35,9 +35,7 @@ public sealed partial class MainWindow
         NewSlideButton.Click += (_, _) => Act(() => Pages.AddSlide());
         SlideMenuButton.Flyout = Gallery(menu =>
         {
-            var size = Pages.Document?.Page ?? PageSetup.Default;
-            menu.Title("Nueva diapositiva");
-            menu.Tiles(3, (Pages.Document?.SlideLayouts ?? []).Select(l => new Choice(l.Name, Sketches.Slide(l, size.Width, size.Height), () => Pages.AddSlide(l))));
+            FillNewSlides(menu);
             var hidden = Pages.Document?.IsHidden(Pages.CaretPage - 1) == true;
             menu.Title("Esta diapositiva");
             menu.Command("\ue5d8", "Mover hacia el principio", () => Pages.MoveSlide(-1), Pages.CaretPage > 1);
@@ -50,6 +48,13 @@ public sealed partial class MainWindow
         PresentButton.Click += (_, _) => Present(fromStart: true);
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F5), Command = new Command(() => Present(fromStart: true)) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F5, KeyModifiers.Shift), Command = new Command(() => Present(fromStart: false)) });
+    }
+
+    private void FillNewSlides(Gallery menu)
+    {
+        var size = Pages.Document?.Page ?? PageSetup.Default;
+        menu.Title("Nueva diapositiva");
+        menu.Tiles(3, (Pages.Document?.SlideLayouts ?? []).Select(l => new Choice(l.Name, Sketches.Slide(l, size.Width, size.Height), () => Pages.AddSlide(l))));
     }
 
     /// <summary>

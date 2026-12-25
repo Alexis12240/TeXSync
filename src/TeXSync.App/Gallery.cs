@@ -21,6 +21,9 @@ internal sealed record Choice(string Name, Control? Picture, Action Choose)
     public bool Enabled { get; init; } = true;
 
     public KeyGesture? Keys { get; init; }
+
+    /// <summary>En vez de hacer algo, lleva a esta otra página del menú.</summary>
+    public Action<Gallery>? Page { get; init; }
 }
 
 /// <summary>
@@ -128,25 +131,99 @@ internal sealed class Gallery
         }
     }
 
+    /// <summary>Una fila de botones con solo su icono, que se nombran al pasar: lo que se usa a cada rato.</summary>
+    /// <param name="choices"><c>null</c> separa dos grupos.</param>
+    public void Bar(IEnumerable<Choice?> choices)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1 };
+        foreach (var choice in choices)
+        {
+            row.Children.Add(choice is null ? new Border { Classes = { "quickRule" } } : Button(choice, "quick", choice.Picture!, choice.Name));
+        }
+
+        _panel.Children.Add(row);
+    }
+
+    /// <summary>Lo que casi seguro se busca, en negrita y sin icono: una sugerencia ortográfica, un arreglo.</summary>
+    public void Word(string text, Action action) =>
+        _panel.Children.Add(Button(new Choice(text, null, action), "command", new TextBlock { Text = text, FontSize = 15, FontWeight = FontWeight.SemiBold, Margin = new Thickness(2, 0), MaxWidth = 320, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Left }, null));
+
+    /// <summary>Lleva a otra página del mismo menú, con más opciones; arriba lleva cómo volver.</summary>
+    public void More(string icon, string name, Action<Gallery> fill, bool enabled = true)
+    {
+        var button = CommandButton(new Choice(name, null, () => { }) { Enabled = enabled }, icon, more: true);
+        Lead(button, name, fill);
+        _panel.Children.Add(button);
+    }
+
+    private void Lead(Button button, string name, Action<Gallery> fill) =>
+        button.Click += (_, _) =>
+        {
+            List<Control> before = [.. _panel.Children];
+            _panel.Children.Clear();
+            var back = CommandButton(new Choice(name, null, () => { }), "\ue5c4", more: false);
+            AutomationProperties.SetName(back, "Volver");
+            back.FontWeight = FontWeight.SemiBold;
+            back.Click += (_, _) =>
+            {
+                _panel.Children.Clear();
+                _panel.Children.AddRange(before);
+                button.Focus();
+            };
+            _panel.Children.Add(back);
+            fill(this);
+            back.Focus();
+            _ = Motion.EnterAsync(_panel, 10, 0, 150);
+        };
+
     /// <summary>Una orden sin miniatura, con su icono: abrir un cuadro con más opciones, quitar algo...</summary>
     public void Command(string icon, string name, Action action, bool enabled = true, bool chosen = false)
     {
-        var content = new StackPanel
+        var button = CommandButton(new Choice(name, null, action) { Enabled = enabled, Chosen = chosen }, icon, more: false);
+        button.Click += (_, _) => _run(action);
+        _panel.Children.Add(button);
+    }
+
+    private static Button CommandButton(Choice choice, string icon, bool more)
+    {
+        var content = new Grid
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 10,
-            Children = { new TextBlock { Classes = { "icon" }, Text = icon, FontSize = 18, Width = 20 }, new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center } },
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+            ColumnSpacing = 10,
+            Children = { new TextBlock { Classes = { "icon" }, Text = icon, FontSize = 18, Width = 20 }, new TextBlock { Text = choice.Name, VerticalAlignment = VerticalAlignment.Center } },
         };
-        _panel.Children.Add(Button(new Choice(name, null, action) { Enabled = enabled, Chosen = chosen }, "command", content, null));
+        Grid.SetColumn(content.Children[1], 1);
+        if (more)
+        {
+            var arrow = new TextBlock { Classes = { "icon" }, Text = "\ue5cc", FontSize = 18, Opacity = 0.7 };
+            Grid.SetColumn(arrow, 2);
+            content.Children.Add(arrow);
+        }
+
+        return Plain(choice, "command", content, null);
     }
 
     private Button Button(Choice choice, string kind, Control content, string? tip)
+    {
+        var button = Plain(choice, kind, content, tip);
+        if (choice.Page is { } page)
+        {
+            Lead(button, choice.Name, page);
+        }
+        else
+        {
+            button.Click += (_, _) => _run(choice.Choose);
+        }
+
+        return button;
+    }
+
+    private static Button Plain(Choice choice, string kind, Control content, string? tip)
     {
         var button = new Button { Classes = { "pick", kind }, Content = content, IsEnabled = choice.Enabled };
         button.Classes.Set("chosen", choice.Chosen);
         AutomationProperties.SetName(button, choice.Chosen ? choice.Name + ", elegido" : choice.Name);
         ToolTip.SetTip(button, tip);
-        button.Click += (_, _) => _run(choice.Choose);
         return button;
     }
 

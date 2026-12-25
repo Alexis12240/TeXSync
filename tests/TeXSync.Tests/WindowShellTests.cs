@@ -154,15 +154,13 @@ public sealed class WindowShellTests
         window.Close();
     });
 
-    /// <summary>El modo de la cinta y el menú contextual se llenan al abrirse: sus opciones deben tener sitio en pantalla.</summary>
-    [Theory]
-    [InlineData("RibbonModeButton")]
-    [InlineData("Pages")]
-    public void A_menu_filled_when_it_opens_shows_its_options(string name) => Headless.Run(() =>
+    /// <summary>El modo de la cinta se llena al abrirse: sus opciones deben tener sitio en pantalla.</summary>
+    [Fact]
+    public void A_menu_filled_when_it_opens_shows_its_options() => Headless.Run(() =>
     {
         var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Informe.docx");
-        var owner = window.FindControl<Control>(name)!;
-        var menu = (MenuFlyout)((owner as Button)?.Flyout ?? owner.ContextFlyout)!;
+        var owner = window.RibbonModeButton;
+        var menu = (MenuFlyout)owner.Flyout!;
         for (var time = 0; time < 2; time++)
         {
             menu.ShowAt(owner);
@@ -175,6 +173,48 @@ public sealed class WindowShellTests
         }
 
         window.Close();
+    });
+
+    /// <summary>El clic derecho ofrece lo que sirve para lo que hay bajo el cursor, y nada de lo demás.</summary>
+    [Fact]
+    public void The_context_menu_fits_what_is_under_the_cursor() => Headless.Run(() =>
+    {
+        var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Informe.docx");
+        var pages = window.Pages;
+        Assert.Contains("Poner un vínculo...", Options());
+        Assert.DoesNotContain("Fila arriba", Options());
+
+        pages.SetLink("curso", "https://example.com");
+        Assert.Contains("Quitar el vínculo", Options());
+
+        pages.InsertTable(2, 2);
+        Assert.Contains("Fila arriba", Options());
+        Choose("Fila arriba");
+        Assert.Equal(3, pages.Document!.Blocks.OfType<Table>().Single().Rows.Length);
+
+        pages.SelectAll();
+        pages.DeleteSelected();
+        pages.InsertShape(Editing.NewChart(ChartKind.Column));
+        Assert.Contains("Editar los datos...", Options());
+        Assert.DoesNotContain("Fuente...", Options());
+        Choose("Partes de un todo y puntos: circular");
+        Assert.Equal(ChartKind.Pie, pages.CurrentChart!.Kind);
+        window.Close();
+
+        List<Button> Buttons()
+        {
+            pages.ContextFlyout!.ShowAt(pages);
+            return [.. ((Control)((Flyout)pages.ContextFlyout).Content!).GetLogicalDescendants().OfType<Button>()];
+        }
+
+        List<string> Options()
+        {
+            var names = Buttons().ConvertAll(b => Avalonia.Automation.AutomationProperties.GetName(b)!);
+            pages.ContextFlyout!.Hide();
+            return names;
+        }
+
+        void Choose(string name) => Buttons().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     });
 
     /// <summary>Las galerías de la cinta se dibujan al abrirse, también la segunda vez, y cada opción dice su nombre.</summary>

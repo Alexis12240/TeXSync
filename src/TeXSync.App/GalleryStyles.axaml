@@ -61,6 +61,7 @@
     <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
   </Style>
   <Style Selector="StackPanel.gallery">
+    <Setter Property="MinWidth" Value="200" />
     <Setter Property="Margin" Value="8" />
     <Setter Property="Spacing" Value="1" />
   </Style>
@@ -142,7 +143,20 @@
   <Style Selector="Button.pick.command">
     <Setter Property="Padding" Value="7,6,12,6" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <!-- Los botones de arriba de un menú contextual: solo el icono, en fila. -->
+  <Style Selector="Button.pick.quick">
+    <Setter Property="Width" Value="36" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.quickRule">
+    <Setter Property="Width" Value="1" />
+    <Setter Property="Margin" Value="4,7" />
+    <Setter Property="Background" Value="{DynamicResource LineBrush}" />
   </Style>
   <Style Selector="Button.pick.swatch">
     <Setter Property="Padding" Value="1.5" />

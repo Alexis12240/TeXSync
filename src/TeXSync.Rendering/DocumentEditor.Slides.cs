@@ -13,7 +13,7 @@ internal sealed partial class DocumentEditor
     public int CurrentSlide => Caret?.Paragraph.Steps[0] ?? 0;
 
     /// <summary>El cursor está en la diapositiva y no en el texto de un objeto.</summary>
-    private bool OnSlide => _story is null && _note is null && Caret is { Paragraph.Steps.Length: 1 } && Document.ArePlaced();
+    public bool OnSlide => _story is null && _note is null && Caret is { Paragraph.Steps.Length: 1 } && Document.ArePlaced();
 
     /// <summary>El cursor está en el texto de este objeto del ancla de la página.</summary>
     internal bool IsWritingIn(int page, int inline) =>

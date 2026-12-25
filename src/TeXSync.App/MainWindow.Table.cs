@@ -37,28 +37,15 @@ public sealed partial class MainWindow
     {
         TableButton.Flyout = Gallery(FillTableMenu);
 
-        ShadingButton.Flyout = Shading(Pages.ShadeCells, () => null);
-        ParagraphShadingButton.Flyout = Shading(Pages.SetParagraphShading, () => Pages.CurrentParagraphStyle?.Shading);
-        ParagraphBordersButton.Flyout = Borders(Pages.SetParagraphBorders, cells: false,
+        ShadingButton.Flyout = Gallery(FillCellColors);
+        ParagraphShadingButton.Flyout = Gallery(menu => Shading(menu, Pages.SetParagraphShading, Pages.CurrentParagraphStyle?.Shading));
+        ParagraphBordersButton.Flyout = Gallery(menu => Borders(menu, Pages.SetParagraphBorders, cells: false,
             ("Abajo", BorderPreset.Bottom), ("Arriba", BorderPreset.Top), ("Izquierda", BorderPreset.Left), ("Derecha", BorderPreset.Right),
-            ("Alrededor", BorderPreset.Outside), ("Entre párrafos", BorderPreset.InsideHorizontal), ("Todos", BorderPreset.All), ("Ninguno", BorderPreset.None));
-        BordersButton.Flyout = Borders(Pages.SetCellBorders, cells: true,
-            ("Todos", BorderPreset.All), ("Alrededor", BorderPreset.Outside), ("Por dentro", BorderPreset.Inside), ("Ninguno", BorderPreset.None),
-            ("Abajo", BorderPreset.Bottom), ("Arriba", BorderPreset.Top), ("Izquierda", BorderPreset.Left), ("Derecha", BorderPreset.Right),
-            ("Entre filas", BorderPreset.InsideHorizontal), ("Entre columnas", BorderPreset.InsideVertical));
-
-        GalleryFlyout Shading(Action<string?> apply, Func<string?> current) =>
-            Gallery(menu => menu.Colors(10, PaletteColors, "Sin color", current(), apply, color => Sketches.ColoredText(null, color)));
-        GalleryFlyout Borders(Action<BorderPreset> apply, bool cells, params (string Name, BorderPreset Preset)[] presets) =>
-            Gallery(menu => menu.Tiles(4, presets.Select(b => new Choice(b.Name, Sketches.Borders(b.Preset, cells), () => apply(b.Preset)))));
+            ("Alrededor", BorderPreset.Outside), ("Entre párrafos", BorderPreset.InsideHorizontal), ("Todos", BorderPreset.All), ("Ninguno", BorderPreset.None)));
+        BordersButton.Flyout = Gallery(FillCellBorders);
 
         SelectTableButton.Click += (_, _) => Act(Pages.SelectTable);
-        DeleteTableButton.Flyout = Gallery(menu => menu.Tiles(3,
-        [
-            new("Las filas", Sketches.DeleteFromTable(rows: true, columns: false), Pages.DeleteRows),
-            new("Las columnas", Sketches.DeleteFromTable(rows: false, columns: true), Pages.DeleteColumns),
-            new("Toda la tabla", Sketches.DeleteFromTable(rows: true, columns: true), Pages.DeleteTable),
-        ]));
+        DeleteTableButton.Flyout = Gallery(FillTableDeletion);
         InsertAboveButton.Click += (_, _) => Act(() => Pages.InsertRows(below: false));
         InsertBelowButton.Click += (_, _) => Act(() => Pages.InsertRows(below: true));
         InsertLeftButton.Click += (_, _) => Act(() => Pages.InsertColumns(right: false));
@@ -102,6 +89,26 @@ public sealed partial class MainWindow
             }
         }
     }
+
+    private static void Shading(Gallery menu, Action<string?> apply, string? current) =>
+        menu.Colors(10, PaletteColors, "Sin color", current, apply, color => Sketches.ColoredText(null, color));
+
+    private static void Borders(Gallery menu, Action<BorderPreset> apply, bool cells, params (string Name, BorderPreset Preset)[] presets) =>
+        menu.Tiles(4, presets.Select(b => new Choice(b.Name, Sketches.Borders(b.Preset, cells), () => apply(b.Preset))));
+
+    private void FillCellColors(Gallery menu) => Shading(menu, Pages.ShadeCells, null);
+
+    private void FillCellBorders(Gallery menu) => Borders(menu, Pages.SetCellBorders, cells: true,
+        ("Todos", BorderPreset.All), ("Alrededor", BorderPreset.Outside), ("Por dentro", BorderPreset.Inside), ("Ninguno", BorderPreset.None),
+        ("Abajo", BorderPreset.Bottom), ("Arriba", BorderPreset.Top), ("Izquierda", BorderPreset.Left), ("Derecha", BorderPreset.Right),
+        ("Entre filas", BorderPreset.InsideHorizontal), ("Entre columnas", BorderPreset.InsideVertical));
+
+    private void FillTableDeletion(Gallery menu) => menu.Tiles(3,
+    [
+        new("Las filas", Sketches.DeleteFromTable(rows: true, columns: false), Pages.DeleteRows),
+        new("Las columnas", Sketches.DeleteFromTable(rows: false, columns: true), Pages.DeleteColumns),
+        new("Toda la tabla", Sketches.DeleteFromTable(rows: true, columns: true), Pages.DeleteTable),
+    ]);
 
     /// <summary>Muestra las pestañas de tabla con el cursor dentro de una; si estaba abierta una de ellas, vuelve a Inicio.</summary>
     private void SyncTableControls()

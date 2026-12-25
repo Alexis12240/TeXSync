@@ -184,6 +184,8 @@ public sealed partial class MainWindow
         PdfPane.Children.Clear();
         var strip = new PdfStrip(pdf) { Width = 168 };
         DockPanel.SetDock(strip, Dock.Left);
+        pdf.ContextFlyout = AtPointer(Gallery(FillPdfMenu));
+        strip.ContextFlyout = AtPointer(Gallery(menu => FillPdfPages(menu, pdf.ShownPage)));
         PdfPane.Children.AddRange([strip, pdf]);
         ShowOriginalBanner();
         ArrangePdf();

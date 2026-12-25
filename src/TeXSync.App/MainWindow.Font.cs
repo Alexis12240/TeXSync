@@ -103,6 +103,20 @@ public sealed partial class MainWindow
         }
     }
 
+    private void FillFontColors(Gallery menu) => menu.Colors(10, PaletteColors, "Automático", Pages.CurrentFormat?.Color, color =>
+    {
+        _fontColor = color;
+        FontColorBar.Fill = Swatch(color ?? "000000");
+        Pages.SetColor(color);
+    }, color => Sketches.ColoredText(color, null));
+
+    private void FillHighlightColors(Gallery menu) => menu.Colors(5, HighlightColors, "Sin resaltado", Pages.CurrentFormat?.Highlight, color =>
+    {
+        _highlight = color;
+        HighlightBar.Fill = color is null ? Brushes.Transparent : Swatch(color);
+        Pages.SetHighlight(color);
+    }, color => Sketches.ColoredText(null, color));
+
     /// <summary>Las letras de dibujos: su nombre escrito con ellas no se leería.</summary>
     private static bool IsSymbolFont(string name) => name.Contains("dings", StringComparison.OrdinalIgnoreCase) || name is "Symbol" or "Marlett" or "MT Extra" or "MS Outlook" || name.Contains("Icons", StringComparison.Ordinal) || name.Contains("MDL2", StringComparison.Ordinal);
 
@@ -173,20 +187,10 @@ public sealed partial class MainWindow
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.D, KeyModifiers.Control), Command = new Command(OpenFontDialog) });
 
         FontColorButton.Click += (_, _) => Act(() => Pages.SetColor(_fontColor));
-        FontColorMenuButton.Flyout = Gallery(menu => menu.Colors(10, PaletteColors, "Automático", Pages.CurrentFormat?.Color, color =>
-        {
-            _fontColor = color;
-            FontColorBar.Fill = Swatch(color ?? "000000");
-            Pages.SetColor(color);
-        }, color => Sketches.ColoredText(color, null)));
+        FontColorMenuButton.Flyout = Gallery(FillFontColors);
 
         HighlightButton.Click += (_, _) => Act(() => Pages.SetHighlight(_highlight));
-        HighlightMenuButton.Flyout = Gallery(menu => menu.Colors(5, HighlightColors, "Sin resaltado", Pages.CurrentFormat?.Highlight, color =>
-        {
-            _highlight = color;
-            HighlightBar.Fill = color is null ? Brushes.Transparent : Swatch(color);
-            Pages.SetHighlight(color);
-        }, color => Sketches.ColoredText(null, color)));
+        HighlightMenuButton.Flyout = Gallery(FillHighlightColors);
 
         // Un clic carga la brocha para una vez; el doble clic, para varias (el primer clic ya la cargó y el segundo la descargó).
         FormatPainterButton.Click += (_, _) => Act(() => Pages.PickFormat());

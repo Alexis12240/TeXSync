@@ -612,6 +612,27 @@ internal static class Sketches
         c.DrawLine(pen, at + new Vector(-3.5, 3.5), at + new Vector(3.5, -3.5));
     });
 
+    /// <summary>Una tabla con una fila o una columna nueva, en color, a un lado de la del cursor.</summary>
+    public static Control InsertIntoTable(bool rows, bool after) => new Sketch(54, 40, (_, c) =>
+    {
+        // La nueva va en el centro de un lado; donde está el cursor, en gris.
+        c.DrawRectangle(Brushes.White, null, new Rect(2.5, 2.5, 48, 34));
+        Rect Part(int i) => rows ? new Rect(2.5, 2.5 + (34 * i / 3.0), 48, 34 / 3.0) : new Rect(2.5 + (16 * i), 2.5, 16, 34);
+        var fresh = after ? 2 : 0;
+        c.DrawRectangle(Faint, null, Part(1));
+        c.DrawRectangle(Accent, null, Part(fresh));
+        for (var i = 0; i <= 3; i++)
+        {
+            c.DrawLine(new Pen(Edge), new Point(2.5 + (16 * i), 2.5), new Point(2.5 + (16 * i), 36.5));
+            c.DrawLine(new Pen(Edge), new Point(2.5, 2.5 + (34 * i / 3.0)), new Point(50.5, 2.5 + (34 * i / 3.0)));
+        }
+
+        var at = Part(fresh).Center;
+        var pen = new Pen(Brushes.White, 2, lineCap: PenLineCap.Round);
+        c.DrawLine(pen, at - new Vector(3.5, 0), at + new Vector(3.5, 0));
+        c.DrawLine(pen, at - new Vector(0, 3.5), at + new Vector(0, 3.5));
+    });
+
     // ---- Ilustraciones ----
 
     /// <summary>El contorno de una forma, con las proporciones con que se dibuja.</summary>

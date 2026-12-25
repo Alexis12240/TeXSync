@@ -67,6 +67,7 @@ internal sealed partial class CodeEditor : UserControl
         _editor.TextArea.TextView.PointerHover += (_, e) => ShowProblem(e.GetPosition(_editor.TextArea.TextView));
         _editor.TextArea.TextView.PointerHoverStopped += (_, _) => HideProblem();
         PointerPressed += (_, _) => HideProblem();
+        _editor.TextArea.TextView.PointerPressed += (_, e) => PressSecondary(e);
         _editor.TextArea.TextView.BackgroundRenderers.Insert(0, new Differences(this));
         Recolor();
         AutomationProperties.SetName(_editor.TextArea, "Código LaTeX");
@@ -231,6 +232,25 @@ internal sealed partial class CodeEditor : UserControl
     }
 
     private TextSegmentCollection<Problem>? _marks;
+
+    /// <summary>Con el botón derecho el cursor va donde se pulsó, salvo dentro de lo seleccionado: sobre eso se abre el menú.</summary>
+    private void PressSecondary(PointerPressedEventArgs e)
+    {
+        var view = _editor.TextArea.TextView;
+        if (!e.GetCurrentPoint(view).Properties.IsRightButtonPressed || view.GetPosition(e.GetPosition(view) + view.ScrollOffset) is not { } position)
+        {
+            return;
+        }
+
+        var at = _editor.Document.GetOffset(position.Location);
+        if (at < _editor.SelectionStart || at > _editor.SelectionStart + _editor.SelectionLength)
+        {
+            _editor.Select(at, 0);
+            _editor.CaretOffset = at;
+        }
+
+        FocusText();
+    }
 
     private void ShowProblem(Point point)
     {

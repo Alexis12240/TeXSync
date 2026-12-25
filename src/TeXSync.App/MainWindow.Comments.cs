@@ -42,20 +42,6 @@ public sealed partial class MainWindow
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.M, KeyModifiers.Control | KeyModifiers.Alt), Command = new Command(NewComment) });
     }
 
-    /// <summary>Opciones de comentario del menú contextual.</summary>
-    private IEnumerable<Control> CommentMenuItems()
-    {
-        if (!CommentsAside && Pages.CommentAtCaret is { } comment)
-        {
-            yield return Wire(Item("\ue0b9", "Ver el comentario", null, () => OpenComment(comment.ParentId ?? comment.Id)));
-            yield return Wire(Item("\ue16f", "Eliminar comentario", null, () => Act(() => Pages.RemoveComment(comment))));
-        }
-        else
-        {
-            yield return Wire(Item("\ue0b9", "Nuevo comentario", null, NewComment));
-        }
-    }
-
     /// <summary>Autor de los comentarios nuevos y de las versiones.</summary>
     private static string Author => Settings.UserName;
 

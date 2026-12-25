@@ -250,7 +250,8 @@ public sealed partial class PdfView
             return;
         }
 
-        if (!e.GetCurrentPoint(_sheets).Properties.IsLeftButtonPressed)
+        var buttons = e.GetCurrentPoint(_sheets).Properties;
+        if (!buttons.IsLeftButtonPressed && !buttons.IsRightButtonPressed)
         {
             return;
         }
@@ -258,6 +259,13 @@ public sealed partial class PdfView
         CloseOverlay(save: true);
         Focus();
         var (page, x, y) = PageAt(e.GetPosition(_sheets));
+        if (buttons.IsRightButtonPressed)
+        {
+            // El menú contextual (ContextFlyout, de la app) se abre al soltar, sobre lo que quede elegido.
+            PressSecondary(page, x, y);
+            return;
+        }
+
         var (width, height) = _sizes[page];
         var inside = x >= 0 && y >= 0 && x <= width && y <= height;
         e.Handled = true;
@@ -307,6 +315,38 @@ public sealed partial class PdfView
                 ShowSelection();
                 break;
         }
+    }
+
+    /// <summary>La página sobre la que se abrió el menú contextual, desde 1.</summary>
+    public int PressedPage { get; private set; } = 1;
+
+    /// <summary>La nota, el resaltado o el dibujo elegido.</summary>
+    public PdfMark? ChosenMark => _chosen is { } id ? Enumerable.Range(0, PageCount).SelectMany(p => MarksOf(p)).FirstOrDefault(m => m.Id == id) : null;
+
+    /// <summary>Con el botón derecho: elige la marca que haya debajo; si no, la palabra, salvo que ya esté dentro de lo seleccionado.</summary>
+    private void PressSecondary(int page, double x, double y)
+    {
+        PressedPage = page + 1;
+        if (Tool != PdfTool.None)
+        {
+            SetTool(PdfTool.None);
+        }
+
+        if (HasSelection && SelectedParts().Any(p => p.Page == page && Rows(p.Page, p.First, p.End).Any(r => r.Contains(x, y))))
+        {
+            Choose(null);
+            return;
+        }
+
+        (_anchor, _caret) = (null, null);
+        var mark = MarksOf(page).LastOrDefault(m => m.Box.Contains(x, y));
+        Choose(mark?.Id);
+        if (mark is null && IsOverText(page, x, y))
+        {
+            SelectWord(page, x, y);
+        }
+
+        ShowSelection();
     }
 
     private void OnMove(object? sender, PointerEventArgs e)

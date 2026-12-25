@@ -1,8 +1,10 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
+using Avalonia.Media;
 
 namespace TeXSync.App;
 
@@ -76,5 +78,13 @@ internal static class RibbonPieces
         ToolTip.SetTip(button, tip);
         button.Click += (_, _) => action();
         return button;
+    }
+
+    /// <summary>El icono de un botón de <see cref="Gallery.Bar"/>.</summary>
+    /// <param name="color">El que aplica, en una raya debajo.</param>
+    public static Control Glyph(string icon, IBrush? color = null)
+    {
+        var glyph = new TextBlock { Classes = { "icon" }, Text = icon, FontSize = 20 };
+        return color is null ? glyph : new StackPanel { Children = { glyph, new Border { Height = 3, Width = 16, CornerRadius = new CornerRadius(1), Background = color } } };
     }
 }

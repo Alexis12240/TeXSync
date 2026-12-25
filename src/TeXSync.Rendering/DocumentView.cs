@@ -575,6 +575,13 @@ public sealed partial class DocumentView : UserControl
         await EditDiagramTextAsync();
     }
 
+    /// <summary>Cambia el gráfico seleccionado, por ejemplo a otro tipo con los mismos datos.</summary>
+    public void SetChart(Chart chart)
+    {
+        _editor?.SetChart(chart);
+        InvalidateVisual();
+    }
+
     /// <summary>Abre los datos del gráfico seleccionado para cambiarlos.</summary>
     public async Task EditChartAsync()
     {
@@ -604,6 +611,40 @@ public sealed partial class DocumentView : UserControl
         {
             editor.SetDiagramLines(changed);
             InvalidateVisual();
+        }
+
+        Focus();
+    }
+
+    /// <summary>Quita la imagen o la forma seleccionada, o el texto.</summary>
+    public void DeleteSelected() => _editor?.DeleteForward();
+
+    /// <summary>El cursor está en la diapositiva y no en el texto de un objeto.</summary>
+    public bool OnSlide => _editor?.OnSlide ?? false;
+
+    /// <summary>La ecuación sobre la que se abrió el menú contextual.</summary>
+    private (Model.BlockPath Paragraph, int Inline, Equation Equation)? _pressedEquation;
+
+    /// <summary>El menú contextual se abrió sobre un cambio registrado.</summary>
+    public bool HasPressedRevision { get; private set; }
+
+    /// <summary>El menú contextual se abrió sobre una ecuación.</summary>
+    public bool HasPressedEquation => _pressedEquation is not null;
+
+    /// <summary>Edita el LaTeX de la ecuación sobre la que se abrió el menú contextual.</summary>
+    public async Task EditPressedEquationAsync()
+    {
+        if (_pressedEquation is { } equation)
+        {
+            await EditEquationAsync(equation);
+        }
+    }
+
+    private async Task EditEquationAsync((Model.BlockPath Paragraph, int Inline, Equation Equation) equation)
+    {
+        if (EditEquation is { } edit && await edit(equation.Equation.Latex) is { } latex && _editor is { } editor)
+        {
+            editor.ReplaceEquation(equation.Paragraph, equation.Inline, latex);
         }
 
         Focus();
@@ -1470,6 +1511,8 @@ public sealed partial class DocumentView : UserControl
         {
             // El menú contextual (ContextFlyout, de la app) se abre al soltar, sobre la selección que quede.
             _editor.PressSecondary(view.Slot.Index, point);
+            _pressedEquation = _editor.EquationAt(view.Slot.Index, point);
+            HasPressedRevision = _editor.RevisionAt(view.Slot.Index, point) is not null;
             RestartBlink();
             return;
         }
@@ -1522,18 +1565,10 @@ public sealed partial class DocumentView : UserControl
         }
 
         // Doble clic en una ecuación: se edita su LaTeX, como en Word.
-        if (e.ClickCount == 2 && _editor.EquationAt(view.Slot.Index, point) is var (path, inline, equation) && EditEquation is { } edit)
+        if (e.ClickCount == 2 && _editor.EquationAt(view.Slot.Index, point) is { } equation && EditEquation is not null)
         {
             e.Handled = true;
-            Dispatcher.UIThread.Post(async () =>
-            {
-                if (await edit(equation.Latex) is { } latex && _editor is { } editor)
-                {
-                    editor.ReplaceEquation(path, inline, latex);
-                }
-
-                Focus();
-            });
+            Dispatcher.UIThread.Post(async () => await EditEquationAsync(equation));
             return;
         }
 
