@@ -101,7 +101,7 @@ internal static class BlankPackage
         {
             if (look?.Paragraphs.GetValueOrDefault(id) is { } own)
             {
-                (pPr, rPr) = (ParagraphLook(own), RunLook(own, body, normal));
+                (pPr, rPr) = (ParagraphLook(own, StyleReader.Justified(look)), RunLook(own, body, normal));
             }
             else if (look is not null && basedOn == "Normal")
             {
@@ -143,7 +143,7 @@ internal static class BlankPackage
             .Append(CultureInfo.InvariantCulture, $"<w:sz w:val=\"{size}\"/><w:szCs w:val=\"{size}\"/><w:lang w:val=\"{lang}\" w:eastAsia=\"en-US\" w:bidi=\"ar-SA\"/>")
             .Append("</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>").Append(normal is null ? "<w:spacing w:after=\"160\" w:line=\"259\" w:lineRule=\"auto\"/>" : Spacing(normal)).Append("</w:pPr></w:pPrDefault></w:docDefaults>")
             .Append("<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/>")
-            .Append(normal is null ? string.Empty : $"<w:pPr>{ParagraphLook(normal)}</w:pPr>{(Letters(normal, null) is { Length: > 0 } letters ? $"<w:rPr>{letters}</w:rPr>" : string.Empty)}").Append("</w:style>")
+            .Append(normal is null ? string.Empty : $"<w:pPr>{ParagraphLook(normal, StyleReader.Justified(look))}</w:pPr>{(Letters(normal, null) is { Length: > 0 } letters ? $"<w:rPr>{letters}</w:rPr>" : string.Empty)}").Append("</w:style>")
             .Append(Heading(1, "240", "2F5496", 32))
             .Append(Heading(2, "40", "2F5496", 26))
             .Append(Heading(3, "40", "1F3763", 24))
@@ -213,7 +213,7 @@ internal static class BlankPackage
     }
 
     /// <summary>Propiedades de párrafo que dan a un estilo de Word el aspecto de <paramref name="style"/>, en el orden del esquema.</summary>
-    private static string ParagraphLook(ParagraphStyle style)
+    private static string ParagraphLook(ParagraphStyle style, string justified)
     {
         var xml = new StringBuilder();
         xml.Append(style.KeepWithNext ? "<w:keepNext/>" : string.Empty)
@@ -234,7 +234,7 @@ internal static class BlankPackage
         }
 
         var first = style.FirstLineIndent < 0 ? $"w:hanging=\"{Twips(-style.FirstLineIndent)}\"" : $"w:firstLine=\"{Twips(style.FirstLineIndent)}\"";
-        var alignment = style.Alignment switch { ParagraphAlignment.Center => "center", ParagraphAlignment.Right => "right", ParagraphAlignment.Justify => "both", _ => "left" };
+        var alignment = style.Alignment switch { ParagraphAlignment.Center => "center", ParagraphAlignment.Right => "right", ParagraphAlignment.Justify => justified, _ => "left" };
         return xml.Append(Spacing(style))
             .Append(CultureInfo.InvariantCulture, $"<w:ind w:left=\"{Twips(style.LeftIndent)}\" w:right=\"{Twips(style.RightIndent)}\" {first}/>")
             .Append(style.ContextualSpacing ? "<w:contextualSpacing/>" : string.Empty)

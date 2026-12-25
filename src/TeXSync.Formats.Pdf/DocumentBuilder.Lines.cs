@@ -65,9 +65,36 @@ internal sealed partial class DocumentBuilder
 
     private void MeasureSpace(IEnumerable<TextPiece> texts)
     {
+        _isKerned = HasKerning(texts.Where(IsBody).SelectMany(t => t.Rows));
         var spaces = texts.Where(IsBody).SelectMany(t => t.Rows[^1].Words.Zip(t.Rows[^1].Words.Skip(1), (a, b) => b.Left - a.Right)).Order().ToList();
         _space = spaces.Count > 0 ? Math.Clamp(spaces[spaces.Count / 2] / _size, 0.15, 0.5) : _space;
+
+        // Los renglones justificados que llenan su ancho, y lo que miden sus espacios respecto a uno sin estirar.
+        var filled = texts.Where(t => IsBody(t) && t.Marker is null).SelectMany(t => t.Rows.SkipLast(1).Where(r => r.Words.Count > 4 && t.Edge - r.Right < 1.5))
+            .Select(r => (r.Right - r.Left - r.Words.Sum(w => w.Right - w.Left)) / ((r.Words.Count - 1) * _space * r.Size)).ToList();
+        _onlyStretches = _isJustified && filled.Count >= 10 && filled.Count(s => s < 0.95) <= filled.Count * 0.02;
     }
+
+    /// <summary>
+    /// Si el original acerca unas letras a otras, como «Ta» o «Ко»: bastantes empiezan antes de que acabe la anterior. No cuentan las
+    /// que siempre se salen de su sitio, como la «f».
+    /// </summary>
+    internal static bool HasKerning(IEnumerable<Row> rows)
+    {
+        var pairs = rows.SelectMany(r => r.Words).SelectMany(w => w.Letters.Select(l => l.Glyph).Zip(w.Letters.Skip(1).Select(l => l.Glyph)))
+            .Where(p => char.IsLetter(p.First.Text[0]) && char.IsLetter(p.Second.Text[0]) && p.First.Font == p.Second.Font)
+            .GroupBy(p => (p.First.Font, p.First.Text), p => Math.Round((p.Second.Left - p.First.Right) / p.First.Size, 2)).ToList();
+        var closer = pairs.Where(g => Math.Abs(Most(g, 0)) < 0.005).Sum(g => g.Count(gap => gap < -0.005));
+        var total = pairs.Sum(g => g.Count());
+        return total >= 200 && closer > total * 0.05;
+    }
+
+    private bool _isKerned;
+
+    /// <summary>
+    /// El original nunca encoge los espacios de un renglón justificado, como Word 2010, LibreOffice o un navegador; TeX y Word 2013 sí.
+    /// </summary>
+    private bool _onlyStretches;
 
     /// <summary>
     /// Lo que Word encoge los espacios de un renglón justificado, respecto a lo que miden: seguro que lo hace hasta el primero y que no
@@ -101,7 +128,7 @@ internal sealed partial class DocumentBuilder
         // Si Word pone una palabra más: cabe, o el texto va justificado y ensanchar los espacios sin ella costaría más del doble que
         // encogerlos con ella.
         bool Fits(double without, double with, int spaces, double space, double room, double tightest) => with <= room
-            || (isJustified && spaces > 1 && (with - room) / (spaces * space) is var shrink && shrink <= tightest && (room - without) / ((spaces - 1) * space) > 2 * shrink);
+            || (isJustified && !_onlyStretches && spaces > 1 && (with - room) / (spaces * space) is var shrink && shrink <= tightest && (room - without) / ((spaces - 1) * space) > 2 * shrink);
     }
 
     private static string Bare(string word) => word.Trim('.', ',', ';', ':', '(', ')', '«', '»', '"', '“', '”', '¿', '?', '¡', '!', '[', ']').ToLowerInvariant();

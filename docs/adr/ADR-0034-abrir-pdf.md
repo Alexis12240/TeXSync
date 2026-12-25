@@ -50,6 +50,8 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
 5. **El tipo lo dice el programa que hizo el PDF** (Beamer, PowerPoint, Impress, Keynote, Google Slides), no la forma de la página ([ADR-0033](ADR-0033-articulos-y-presentaciones.md)). TeXSync firma las presentaciones que exporta para reconocerlas. De una diapositiva de Beamer por pasos se toma solo el último.
 6. **El texto se dibuja sin ligaduras** (ti, fi), como Word si no se piden. Además, en el PDF exportado no se podían buscar, copiar ni volver a leer.
 7. **Al justificar solo se ensanchan los espacios.** Avalonia también abría hueco tras los guiones y las barras («km/ h»).
+8. **Sin modo de compatibilidad con Word 2010.** Word 2013 encoge hasta un 25 % los espacios de un renglón justificado si así cabe otra palabra, y con eso cambia de sitio todo lo que sigue. Ningún ajuste de compatibilidad de los probados lo evita salvo ese modo, que quita funciones. Sí lo evita la justificación baja (`lowKashida`, «Justificar (baja)») en un párrafo con sangría derecha, aunque sea de 0,05 puntos; sin la sangría, no. Se escribe así solo si el original nunca encoge sus espacios: los de LaTeX sí lo hacen, y con ella quedan peor.
+9. **Las páginas con el texto más ancho que las demás llevan su propia sección**, con sus márgenes: con los de las otras no caben.
 
 ## Consecuencias
 

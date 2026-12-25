@@ -135,12 +135,41 @@ internal sealed partial class DocumentBuilder
 
     private static bool IsWide(PageContent page) => page.Width > page.Height;
 
+    /// <summary>Las páginas con el texto más ancho que las demás por los dos lados: llevan sus propios márgenes.</summary>
+    private readonly HashSet<PageContent> _apart = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Si dos páginas pueden ir en la misma sección.</summary>
+    private bool IsAlike(PageContent page, PageContent other) => IsWide(page) == IsWide(other) && _apart.Contains(page) == _apart.Contains(other);
+
+    /// <summary>
+    /// Busca las páginas llenas de texto que se salen por los dos lados de los márgenes de las otras de su forma, como un artículo
+    /// pegado en otro documento: con esos márgenes le saldrían más renglones y no cabría en su página.
+    /// </summary>
+    private void FindApart(IReadOnlyList<PageContent> pages, DocumentKind kind)
+    {
+        const double beyond = 18;
+        foreach (var alike in kind == DocumentKind.Article ? pages.GroupBy(IsWide) : [])
+        {
+            var full = alike.Select(p => (Page: p, Rows: p.Rows.Where(r => r.Block is null).ToList())).Where(p => p.Rows.Count > 12)
+                .Select(p => (p.Page, p.Rows, Left: p.Rows.Min(r => r.Left), Right: p.Rows.Max(r => r.Right))).ToList();
+            if (full.Count < 4)
+            {
+                continue;
+            }
+
+            var left = full.Select(p => p.Left).Order().ElementAt(full.Count / 4);
+            var right = full.Select(p => p.Right).OrderDescending().ElementAt(full.Count / 4);
+            _apart.UnionWith(full.Where(p => p.Rows.Count(r => r.Left < left - beyond) > p.Rows.Count / 2 && p.Rows.Count(r => r.Right > right + beyond) > p.Rows.Count / 4).Select(p => p.Page));
+        }
+    }
+
     /// <summary>
     /// Las páginas que comparten márgenes con cada una: las seguidas de su misma forma, que serán su sección, o todas las de esa
     /// forma si son tan pocas que no se sabe.
     /// </summary>
-    private static Dictionary<PageContent, List<PageContent>> PartsOf(IReadOnlyList<PageContent> pages, DocumentKind kind)
+    private Dictionary<PageContent, List<PageContent>> PartsOf(IReadOnlyList<PageContent> pages, DocumentKind kind)
     {
+        FindApart(pages, kind);
         var parts = new Dictionary<PageContent, List<PageContent>>(ReferenceEqualityComparer.Instance);
         for (var (i, end) = (0, 0); i < pages.Count; i = end)
         {
@@ -150,9 +179,11 @@ internal sealed partial class DocumentBuilder
 
             var run = pages.Skip(i).Take(end - i).ToList();
             var part = kind == DocumentKind.Article && run.Count(p => p.Rows.Count > 0) > 2 ? run : pages.Where(p => IsWide(p) == IsWide(run[0])).ToList();
+            var sides = part.ToLookup(_apart.Contains);
+            var (usual, apart) = (sides[false].ToList(), sides[true].ToList());
             foreach (var page in run)
             {
-                parts[page] = part;
+                parts[page] = _apart.Contains(page) ? apart : usual;
             }
         }
 
@@ -176,6 +207,9 @@ internal sealed partial class DocumentBuilder
         double RightEnd(PageContent page)
         {
             var end = LettersOf(page).Max(r => r.Right);
+
+            // Justificado, el borde es donde acaban casi todos: la tinta de una «f» o de un signo asoma un poco.
+            end = _isJustified && Common([.. LettersOf(page).Where(r => r.Words.Count > 4).Select(r => r.Right)], 0.4) is { } usual && end - usual is > 0.6 and < 3 ? usual : end;
             var wide = page.Panels.Where(p => p.Holds(LettersOf(page).FirstOrDefault(p.Holds) ?? page.Rows[0])).Select(p => p.Box.Right)
                 .Concat(page.Rows.Where(r => r.Block is TablePiece).Select(r => r.Right)).Where(r => r > end + 12 && r < page.Width - 20).DefaultIfEmpty(end).Max();
             return _kind == DocumentKind.Article ? wide : end;
@@ -197,23 +231,26 @@ internal sealed partial class DocumentBuilder
             var at = ends.Count < 3 ? 0 : Enumerable.Range(0, ends.Count - 1).FirstOrDefault(i => ends[i + 1] - ends[i] < 4);
             // Con una o dos páginas no se sabe dónde acaba: se deja algo menos de medio renglón, que no da para otro.
             var slack = ends.Count < 3 ? _size * 0.4 : Drift;
-            return Length.FromPoints(Math.Clamp(ends.Count == 0 ? 72 : ends[at] - slack, 20, 110) * _scale);
+            return Length.FromPoints(Math.Clamp(ends.Count == 0 ? 72 : ends[at] - slack, ends.Count < 3 ? 0 : 20, 110) * _scale);
         }
 
         var margins = _kind == DocumentKind.Presentation
             ? new PageMargins(Length.FromMillimeters(4), Length.FromMillimeters(10), Length.FromMillimeters(5), Length.FromMillimeters(10), default, default, default)
             : PageSetup.Default.Margins with { Left = Margin(t => t.Left, 130, isSide: true), Right = Margin(t => t.Right, 130, isSide: true), Top = Margin(t => t.Top, 110), Bottom = Lowest() };
+
+        // Un pie que empieza más arriba que el margen lo empuja, aunque esté vacío.
+        margins = margins.Footer > margins.Bottom && _kind == DocumentKind.Article ? margins with { Footer = margins.Bottom } : margins;
         return new PageSetup(Length.FromPoints(shape.Width * _scale), Length.FromPoints(shape.Height * _scale), shape.Width > shape.Height ? PageOrientation.Landscape : PageOrientation.Portrait, margins);
     }
 
-    /// <summary>El borde derecho del texto de una página. Un renglón suelto que se sale del margen no lo mueve.</summary>
+    /// <summary>El borde derecho del texto de una página. Un renglón suelto que se sale del margen no lo mueve, ni la tinta de una «f», que sobresale.</summary>
     private static double RightOf(PageContent page, double margin) =>
-        page.Rows.Count(r => r.Right > margin + 1) is var over && (over == 0 || over < page.Rows.Count * 0.1) ? margin : page.Rows.Max(r => r.Right);
+        page.Rows.Count(r => r.Right > margin + Math.Max(1, r.Size * 0.12)) is var over && (over == 0 || over < page.Rows.Count * 0.1) ? margin : page.Rows.Max(r => r.Right);
 
-    /// <summary>El borde izquierdo, igual: ni una tabla que asoma ni el número de un título que cuelga lo mueven.</summary>
+    /// <summary>El borde izquierdo, igual: ni una tabla o una raya que asoma ni el número de un título que cuelga lo mueven.</summary>
     private double LeftOf(PageContent page, double margin)
     {
-        var rows = page.Rows.Where(r => _kind != DocumentKind.Article || r.Block is not TablePiece).Where(r => !Hangs(r));
+        var rows = page.Rows.Where(r => _kind != DocumentKind.Article || r.Block is null).Where(r => !Hangs(r));
         return rows.Select(r => r.Left).Append(margin).Min();
 
         bool Hangs(Row row) => _kind == DocumentKind.Article && row.Block is null && row.Left < margin - 1 && row.Words.Count > 1 && row.Words[1].Left > margin && SectionNumber.IsMatch(row.Words[0].Text);
@@ -241,7 +278,7 @@ internal sealed partial class DocumentBuilder
         for (var i = 0; i < pages.Count; i++)
         {
             var (number, isPicture, page, pieces) = pages[i];
-            var turns = _kind == DocumentKind.Article && (i == 0 || IsWide(page) != IsWide(_pages[i - 1]));
+            var turns = _kind == DocumentKind.Article && (i == 0 || !IsAlike(page, _pages[i - 1]));
             if (turns)
             {
                 Turn(page);
@@ -298,7 +335,7 @@ internal sealed partial class DocumentBuilder
                 Aim(piece, previous);
 
                 // Si la siguiente es de otra forma empieza una sección, que ya pasa de página.
-                _room = _kind == DocumentKind.Article && (i + 1 < pages.Count && IsWide(page) == IsWide(pages[i + 1].Page) && ReferenceEquals(piece, pieces[^1]) && pieces.TrueForAll(p => p.Column == 0 || p.Lane is not null)
+                _room = _kind == DocumentKind.Article && (i + 1 < pages.Count && IsAlike(page, pages[i + 1].Page) && ReferenceEquals(piece, pieces[^1]) && pieces.TrueForAll(p => p.Column == 0 || p.Lane is not null)
                     || EndsColumn(pieces, piece)) ? page.Height - _page.Margins.Bottom.Points - Extent(piece).Bottom : null;
                 Add(piece);
                 _isCaption = piece is TextPiece { IsCaption: true };
@@ -341,7 +378,7 @@ internal sealed partial class DocumentBuilder
             }
         }
 
-        var sheet = new StyleSheet(styles.ToImmutableDictionary(s => s.Key, s => s.Value with { Language = normal.Language }, StringComparer.Ordinal), ImmutableDictionary<string, BorderSet>.Empty, normal) { Lists = _lists.ToImmutable(), AddsParagraphSpacing = _kind == DocumentKind.Presentation, KernsOnRequest = _kind != DocumentKind.Presentation, FontSubstitutes = _fonts.Missing };
+        var sheet = new StyleSheet(styles.ToImmutableDictionary(s => s.Key, s => s.Value with { Language = normal.Language }, StringComparer.Ordinal), ImmutableDictionary<string, BorderSet>.Empty, normal) { Lists = _lists.ToImmutable(), AddsParagraphSpacing = _kind == DocumentKind.Presentation, KernsOnRequest = _kind != DocumentKind.Presentation, JustifiesLow = _onlyStretches, FontSubstitutes = _fonts.Missing };
         return new Document(_blocks.Count > 0 ? [.. _blocks.Select(b => Seal(b, sheet))] : [new Paragraph(null, [])])
         {
             Kind = _kind,
@@ -422,8 +459,9 @@ internal sealed partial class DocumentBuilder
     {
         FontFamily = _family,
         FontSize = _points,
-        KernFrom = IsTeX(_font) ? 1 : null, // TeX ajusta siempre el espacio entre pares de letras.
+        KernFrom = _isKerned || IsTeX(_font) ? 1 : null, // TeX ajusta siempre el espacio entre pares de letras.
         Alignment = _isJustified ? ParagraphAlignment.Justify : ParagraphAlignment.Left,
+        RightIndent = _onlyStretches ? 0.05 : 0, // La más pequeña que hay: véase StyleSheet.JustifiesLow.
         Color = _color == "000000" ? null : _color,
         Text = WidthOf(_font),
         SpaceAfter = _kind == DocumentKind.Presentation ? 4 : 6,
@@ -539,7 +577,7 @@ internal sealed partial class DocumentBuilder
                 Bold = isBold,
                 Italic = TeXFonts.Of(LookOf(style.First()).Font)?.Italic ?? LookOf(style.First()).Font.Italic,
                 Text = WidthOf(LookOf(style.First()).Font),
-                KernFrom = IsTeX(LookOf(style.First()).Font) ? 1 : null,
+                KernFrom = _isKerned || IsTeX(LookOf(style.First()).Font) ? 1 : null,
                 LineSpacing = Multiple((pitches.Count > 0 ? pitches[pitches.Count / 2] : size * 1.2) / ((above + below) * size)),
                 Color = color == "000000" || ReferenceEquals(open, style) && style.All(_panels.ContainsKey) ? null : color,
                 Alignment = isCentered ? ParagraphAlignment.Center : ParagraphAlignment.Left,

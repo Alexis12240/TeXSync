@@ -137,7 +137,7 @@ internal static partial class StyleReader
         }
 
         looks.TryAdd(string.Empty, ReadTable([], theme));
-        return new StyleSheet(paragraphs.ToImmutable(), tables.ToImmutable(), defaultParagraph ?? defaults.ToStyle(null, null)) { Tables = looks.ToImmutable(), Characters = characters.ToImmutable() };
+        return new StyleSheet(paragraphs.ToImmutable(), tables.ToImmutable(), defaultParagraph ?? defaults.ToStyle(null, null)) { Tables = looks.ToImmutable(), Characters = characters.ToImmutable(), JustifiesLow = JustificationOf(byId.Values, styles) == LowJustified && defaultParagraph?.RightIndent is not (null or 0) };
     }
 
     /// <summary>
@@ -464,6 +464,17 @@ internal static partial class StyleReader
 
     private static bool? Toggle(W.OnOffType? element) =>
         element is null ? null : element.Val?.InnerText is null or "1" or "true" or "on";
+
+    /// <summary>El valor de <c>w:jc</c> de la justificación baja: en árabe alarga poco las letras; en lo demás, justifica sin encoger los espacios si hay sangría derecha.</summary>
+    public const string LowJustified = "lowKashida";
+
+    /// <summary>El valor de <c>w:jc</c> del texto justificado de un documento con estos estilos.</summary>
+    public static string Justified(StyleSheet? styles) => styles?.JustifiesLow == true ? LowJustified : "both";
+
+    /// <summary>Lo que dice <c>w:jc</c> del párrafo normal.</summary>
+    private static string? JustificationOf(IEnumerable<W.Style> all, W.Styles styles) =>
+        all.FirstOrDefault(s => s.Default?.Value == true && s.Type?.InnerText is null or "paragraph")?.StyleParagraphProperties?.Justification?.Val?.InnerText
+        ?? styles.DocDefaults?.ParagraphPropertiesDefault?.ParagraphPropertiesBaseStyle?.Justification?.Val?.InnerText;
 
     public static ParagraphAlignment? Alignment(string value) => value switch
     {

@@ -703,4 +703,67 @@ public sealed class PdfLookTests
         Assert.True(read.Binding.Mirrored);
         Assert.Equal((90, 60), (Math.Round(read.Page!.Margins.Left.Points), Math.Round(read.Page.Margins.Right.Points)));
     }
+
+    /// <summary>
+    /// Word 2013 encoge los espacios de un renglón justificado para que quepa otra palabra, y con la justificación baja y una sangría
+    /// derecha no. Solo se usa si el original tampoco los encoge.
+    /// </summary>
+    [Fact]
+    public async Task Justified_text_whose_spaces_never_shrink_is_told_so_to_Word()
+    {
+        var document = TeX([.. Enumerable.Range(1, 12).Select(i => Text($"{new string('a', i)} {Filler}{Filler}"))]) with { Hyphenation = Hyphenation.Off };
+        var original = await Export(document with { Styles = document.Styles with { JustifiesLow = true } });
+        using var file = new MemoryStream();
+        DocxFile.Save(PdfImport.Load(original), file);
+        using (var zip = new System.IO.Compression.ZipArchive(file, System.IO.Compression.ZipArchiveMode.Read, leaveOpen: true))
+        using (var styles = new StreamReader(zip.GetEntry("word/styles.xml")!.Open()))
+        {
+            Assert.Matches("<w:ind [^>]*w:right=\"1\"[^>]*/><w:jc w:val=\"lowKashida\"/>", styles.ReadToEnd());
+        }
+
+        file.Position = 0;
+        var word = DocxFile.Load(file);
+        Assert.True(word.Styles.JustifiesLow);
+        Assert.Equal(ParagraphAlignment.Justify, word.Styles.DefaultParagraph.Alignment);
+        Assert.Equal(Lines(original).Select(l => l.Text), Lines(await Export(word)).Select(l => l.Text));
+        Assert.False(PdfImport.Load(await Export(document)).Styles.JustifiesLow);
+    }
+
+    /// <summary>Una página con el texto más ancho que las demás, como un artículo pegado, no cabe con los márgenes de las otras.</summary>
+    [Fact]
+    public async Task A_page_with_wider_text_keeps_its_own_margins()
+    {
+        var document = TeX([.. Enumerable.Range(0, 66).Select(i => Text($"{new string((char)('a' + (i % 26)), 3 + (i % 11))} {Filler}{Filler}"))]);
+        var usual = document.Page! with { Margins = document.Page!.Margins with { Left = Length.FromPoints(90), Right = Length.FromPoints(90) } };
+        var wide = usual with { Margins = usual.Margins with { Left = Length.FromPoints(50), Right = Length.FromPoints(50) } };
+        Paragraph Ends(int at, PageSetup page) => (Paragraph)document.Blocks[at] with { Section = new Section(page, HeaderSet.Empty) };
+        var original = await Export(document with { Blocks = document.Blocks.SetItem(25, Ends(25, usual)).SetItem(34, Ends(34, wide)), Page = usual });
+        var read = PdfImport.Load(original);
+
+        var pages = read.Blocks.OfType<Paragraph>().Where(p => p.Section is not null).Select(p => p.Section!.Page!).Append(read.Page!).ToList();
+        Assert.Equal([90, 50, 90], pages.Select(p => (int)Math.Round(p.Margins.Left.Points)));
+        Assert.Equal(Lines(original).Select(l => (l.Text, l.Page)), Lines(await Export(read)).Select(l => (l.Text, l.Page)));
+    }
+
+    /// <summary>Se nota que el original acerca unas letras a otras en que empiezan antes; la «f» se sale siempre y no cuenta.</summary>
+    [Theory]
+    [InlineData(-0.7, true)]
+    [InlineData(0, false)]
+    public void Letters_closer_together_are_kerning(double kern, bool expected)
+    {
+        PdfFont font = new("Inventada", false, false, false, true);
+        Word Of(string text)
+        {
+            var (at, letters) = (0d, new List<Letter>());
+            for (var i = 0; i < text.Length; i++)
+            {
+                letters.Add(new Letter(new PdfGlyph(text[i].ToString(), at, at + (text[i] == 'f' ? 7 : 6), 0, 12, font, "000000"), null));
+                at += 6 + (text[i] == 'T' && i + 1 < text.Length && text[i + 1] == 'a' ? kern : 0);
+            }
+
+            return new Word(letters);
+        }
+
+        Assert.Equal(expected, DocumentBuilder.HasKerning(Enumerable.Repeat(new Row("Tarde Tabla Tomo Tren Tuna sofa gafas".Split(' ').Select(Of)), 30)));
+    }
 }

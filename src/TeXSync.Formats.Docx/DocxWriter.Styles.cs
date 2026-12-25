@@ -42,7 +42,7 @@ internal sealed partial class DocxWriter
                     Set<W.Style>(element, "name", Val("name", name));
                 }
 
-                Apply(element, style, own);
+                Apply(element, style, own, StyleReader.Justified(after));
             }
             else if (!before.Paragraphs.ContainsKey(id))
             {
@@ -64,7 +64,7 @@ internal sealed partial class DocxWriter
                     created.Add(new XElement(Ns + "qFormat"));
                 }
 
-                Apply(created, style, parent is null ? StyleProperties.All : ParagraphStyle.Differences(parent, style));
+                Apply(created, style, parent is null ? StyleProperties.All : ParagraphStyle.Differences(parent, style), StyleReader.Justified(after));
                 root.Add(created);
             }
         }
@@ -73,7 +73,7 @@ internal sealed partial class DocxWriter
     }
 
     /// <summary>Escribe en el <c>w:style</c> las propiedades dadas con su valor en <paramref name="style"/>.</summary>
-    private static void Apply(XElement element, ParagraphStyle style, StyleProperties properties)
+    private static void Apply(XElement element, ParagraphStyle style, StyleProperties properties, string justified)
     {
         if (properties == StyleProperties.None)
         {
@@ -128,7 +128,7 @@ internal sealed partial class DocxWriter
                     {
                         ParagraphAlignment.Center => "center",
                         ParagraphAlignment.Right => "right",
-                        ParagraphAlignment.Justify => "both",
+                        ParagraphAlignment.Justify => justified,
                         _ => "left",
                     }));
                     break;

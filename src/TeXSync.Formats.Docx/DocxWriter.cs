@@ -488,7 +488,7 @@ internal sealed partial class DocxWriter
                 RemoveIfBare(mark);
             }
 
-            var applied = ApplyParagraph(e, before, after);
+            var applied = ApplyParagraph(e, before, after, StyleReader.Justified(_source.Styles));
             if (!Equals(before.Change, after.Change))
             {
                 // El formato de antes de un cambio controlado, escrito como un w:pPr nuevo dentro de w:pPrChange.
@@ -498,7 +498,7 @@ internal sealed partial class DocxWriter
                         new XAttribute(Ns + "id", NextId()),
                         new XAttribute(Ns + "author", change.Author ?? "TeXSync"),
                         change.Date is { } date ? new XAttribute(Ns + "date", date) : null,
-                        ApplyParagraph(new XElement(Ns + "pPr"), ParagraphSnapshot.Empty, new ParagraphSnapshot(change.StyleId, change.Alignment, change.Format, change.List)))
+                        ApplyParagraph(new XElement(Ns + "pPr"), ParagraphSnapshot.Empty, new ParagraphSnapshot(change.StyleId, change.Alignment, change.Format, change.List), StyleReader.Justified(_source.Styles)))
                     : null);
             }
 
@@ -1284,7 +1284,7 @@ internal sealed partial class DocxWriter
         }
     }
 
-    private static XElement ApplyParagraph(XElement properties, ParagraphSnapshot before, ParagraphSnapshot after)
+    private static XElement ApplyParagraph(XElement properties, ParagraphSnapshot before, ParagraphSnapshot after, string justified)
     {
         if (before.StyleId != after.StyleId)
         {
@@ -1298,7 +1298,7 @@ internal sealed partial class DocxWriter
                 ParagraphAlignment.Left => "left",
                 ParagraphAlignment.Center => "center",
                 ParagraphAlignment.Right => "right",
-                ParagraphAlignment.Justify => "both",
+                ParagraphAlignment.Justify => justified,
                 _ => null,
             };
             Set<W.ParagraphProperties>(properties, "jc", value is null ? null : Val("jc", value));
