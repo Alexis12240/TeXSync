@@ -846,9 +846,11 @@ internal sealed partial class PageLayout
 
                 if (!empty && (breakPending || columnPending || c == continued || y + need > sheet.Content.Bottom - Math.Max(total, reserved) + 0.01))
                 {
+                    // Unas columnas que empiezan casi al pie de la página no dan para nada: lo suyo va en la siguiente.
+                    var isShort = !columnPending && columnTop > sheet.Content.Top + 0.5 && columnTop + need > sheet.Content.Bottom - Math.Max(total, reserved) + 0.01;
                     columnPending = false;
                     continued = -1;
-                    if (!breakPending && column + 1 < (sections[section].Page.Columns?.Count ?? 1))
+                    if (!breakPending && !isShort && column + 1 < (sections[section].Page.Columns?.Count ?? 1))
                     {
                         // Sigue en la columna siguiente, desde arriba.
                         column++;

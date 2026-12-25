@@ -467,7 +467,8 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
         for (; end < rows.Count; end++)
         {
             var row = rows[end];
-            if (row.Block is not null || (end > start && row.Baseline - rows[end - 1].Baseline > row.Size * 3))
+            // Una barra con un título tampoco es de la tabla que tiene encima.
+            if (row.Block is not null || (end > start && (row.Baseline - rows[end - 1].Baseline > row.Size * 3 || (page.PanelOf(row) is not null && row.Cells().Count < 2))))
             {
                 break;
             }
