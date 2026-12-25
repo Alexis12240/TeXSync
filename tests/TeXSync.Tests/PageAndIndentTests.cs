@@ -1,3 +1,4 @@
+using Avalonia;
 using System.Text;
 using TeXSync.Formats.Docx;
 using TeXSync.Formats.Latex;
@@ -225,10 +226,16 @@ public sealed class PageAndIndentTests
     [Fact]
     public void A_centered_page_leaves_the_same_space_above_and_below()
     {
+        // Lo que la fuente deja sobre y bajo las letras cambia de un equipo a otro: se compara con la misma portada arriba y abajo.
+        var (top, center, bottom) = (Line(PageAlignment.Top), Line(PageAlignment.Center), Line(PageAlignment.Bottom));
+        Assert.Equal((top.Y + bottom.Y) / 2, center.Y, 0.1);
+
         var pages = PageLayout.Paginate(Cover(PageAlignment.Center));
-        var line = pages[0].Items.OfType<TextPrimitive>().Single().Bounds;
-        Assert.Equal(line.Top - pages[0].Content.Top, pages[0].Content.Bottom - line.Bottom, 2.0);
+        Assert.InRange(top.Top - pages[0].Content.Top, 0, top.Height);
+        Assert.InRange(pages[0].Content.Bottom - bottom.Bottom, 0, bottom.Height);
         Assert.True(pages[1].Items.OfType<TextPrimitive>().First().Bounds.Top < pages[1].Content.Top + 1);
+
+        static Rect Line(PageAlignment alignment) => PageLayout.Paginate(Cover(alignment))[0].Items.OfType<TextPrimitive>().Single().Bounds;
     }
 
     // ---------------------------------------------------------------- Órdenes
