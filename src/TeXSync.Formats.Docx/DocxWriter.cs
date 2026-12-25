@@ -823,7 +823,7 @@ internal sealed partial class DocxWriter
     }
 
     /// <summary>
-    /// Forma importada y editada: se reescriben solo su tamaño, posición, ajuste y orden, y el contenido de los
+    /// Forma importada y editada: se reescriben solo su tamaño, posición, ajuste y orden, su relleno y su contorno, y el contenido de los
     /// cuadros de texto que cambiaron (el suyo o los de las formas de su grupo).
     /// </summary>
     private void WriteShape(Origin origin, Fragment fragment, Range drawing, Shape before, Shape after)
@@ -843,7 +843,7 @@ internal sealed partial class DocxWriter
         var (from, to) = (Drawings.Extent.Of(before), Drawings.Extent.Of(after));
         var original = _source.Slice(drawing).ToString();
         WriteDrawing(origin, fragment, drawing, from, to, xml =>
-            WithFallback(ExtendedChartDrawings.KeepReserve(original, Shapes.ReplaceText(before.Warp == after.Warp ? xml : Shapes.SetWarp(xml, after), fragment.Scope!, texts), d => Drawings.Patch(d, fragment.Scope!, from, to)), fragment.Scope!, after));
+            WithFallback(ExtendedChartDrawings.KeepReserve(original, Shapes.ReplaceText(Shapes.Repaint(before.Warp == after.Warp ? xml : Shapes.SetWarp(xml, after), fragment.Scope!, leaves), fragment.Scope!, texts), d => Drawings.Patch(d, fragment.Scope!, from, to)), fragment.Scope!, after));
     }
 
     /// <summary>

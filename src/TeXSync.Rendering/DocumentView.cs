@@ -824,6 +824,12 @@ public sealed partial class DocumentView : UserControl
     /// <summary>Iluminado de las letras del WordArt seleccionado o de la selección; <c>null</c> lo quita.</summary>
     public void SetTextGlow(string? color) => _editor?.SetTextGlow(color);
 
+    /// <summary>Cómo está pintada la forma seleccionada; <c>null</c> si no hay una que se pueda pintar.</summary>
+    public Shape? CurrentPaint => _editor?.CurrentPaint;
+
+    /// <summary>Cambia el relleno o el contorno de las formas seleccionadas.</summary>
+    public void PaintShapes(Func<Shape, Shape> change) => _editor?.PaintShapes(change);
+
     /// <summary>Curvado del texto de la forma seleccionada.</summary>
     public void SetTextWarp(TextWarp warp) => _editor?.SetTextWarp(warp);
 

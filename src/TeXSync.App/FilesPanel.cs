@@ -228,13 +228,46 @@ internal sealed class FilesPanel : UserControl
                 e.Handled = true;
             }
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        row.ContextMenu = new ContextMenu { ItemsSource = Actions(entry).Select(a =>
+        if (Actions(entry).Any())
         {
-            var item = new MenuItem { Header = a.Name };
-            item.Click += (_, _) => a.Do();
-            return item;
-        }).ToList() };
+            row.ContextFlyout = new GalleryFlyout(action => action(), menu => FillMenu(menu, entry)) { Placement = PlacementMode.Pointer };
+        }
+
         return row;
+    }
+
+    /// <summary>El clic derecho de un archivo: qué es, con su imagen si lo es, y lo que se puede hacer con él.</summary>
+    private void FillMenu(Gallery menu, FileEntry entry)
+    {
+        Control face;
+        if (entry.Kind == FileKind.Image)
+        {
+            var image = new Image { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly };
+            RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.HighQuality);
+            face = new Border { Classes = { "picture" }, Width = 216, Height = 112, Padding = new Thickness(6), Child = image };
+            _ = DrawAsync(image, entry, 432);
+        }
+        else
+        {
+            face = new Panel { Width = 216 };
+        }
+
+        menu.Add(new StackPanel
+        {
+            Spacing = 6,
+            Margin = new Thickness(6, 4, 6, 6),
+            Children =
+            {
+                face,
+                new TextBlock { Text = entry.Name, MaxWidth = 216, HorizontalAlignment = HorizontalAlignment.Left, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
+                new TextBlock { Classes = { "detail" }, Text = entry.Kind == FileKind.Main ? "El documento abierto" : entry.SizeText, FontSize = 12 },
+            },
+        });
+        menu.Rule();
+        foreach (var (icon, name, act) in Actions(entry))
+        {
+            menu.Command(icon, name, act);
+        }
     }
 
     private static Button Line(FileEntry entry, Control face, string? detail)

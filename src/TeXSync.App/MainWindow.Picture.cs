@@ -64,6 +64,9 @@ public sealed partial class MainWindow
             new("Al fondo", Sketches.Order(0), () => Pages.Arrange(Arrangement.SendToBack)),
             new("Tras el texto", Sketches.Wrap(TextWrap.BehindText), () => Pages.WrapDrawing(TextWrap.BehindText)),
         ]));
+        ShapeStyleButton.Flyout = Gallery(FillShapeStyles);
+        ShapeFillButton.Flyout = Gallery(FillShapeFill);
+        ShapeLineButton.Flyout = Gallery(FillShapeLine);
         GroupButton.Flyout = Gallery(menu => menu.Tiles(2,
         [
             new("Agrupar", Sketches.Group(true), Pages.Group) { Enabled = Pages.CanGroup },
@@ -83,6 +86,8 @@ public sealed partial class MainWindow
         var diagram = Pages.CurrentDiagramText is not null;
         PictureTab.Header = drawing is TeXSync.Model.Image ? "Formato de imagen" : chart ? "Formato de gráfico" : diagram ? "Formato de SmartArt" : "Formato de forma";
         ChartDataGroup.IsVisible = ChartDataSeparator.IsVisible = chart || diagram;
+        ShapePaintGroup.IsVisible = ShapePaintSeparator.IsVisible = Pages.CurrentPaint is not null;
+        ShapeFillButton.IsEnabled = Pages.CurrentPaint is { } paint && ShapePaint.CanFill(paint);
         EditChartButton.IsVisible = chart;
         EditDiagramButton.IsVisible = diagram;
         EditDiagramButton.IsEnabled = Pages.CurrentDiagramText is { IsEmpty: false };

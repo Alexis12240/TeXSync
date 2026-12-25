@@ -836,6 +836,48 @@ internal static class Sketches
         }
     });
 
+    /// <summary>Una forma con su relleno, su contorno y sus rayas, en pequeño sobre un trozo de hoja.</summary>
+    public static Control Painted(Shape shape, double width = 50, double height = 38) => new Sketch(width, height, (_, c) =>
+    {
+        c.DrawRectangle(Brushes.White, new Pen(Edge), new Rect(0.5, 0.5, width - 1, height - 1), 3, 3);
+        IBrush? fill = shape.Fill is not { } color ? null
+            : shape.Gradient is not { } gradient ? new SolidColorBrush(Color.Parse("#" + color), shape.FillOpacity)
+            : new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative), GradientStops = [.. gradient.Stops.Select(s => new Avalonia.Media.GradientStop(Color.Parse("#" + s.Color), s.Offset))] };
+        var pen = shape.Line is { } line ? new Pen(new SolidColorBrush(Color.Parse("#" + line)), Math.Clamp(shape.LineWidth, 0.75, 6), shape.Dash switch
+        {
+            LineDash.Solid => null,
+            LineDash.Dot or LineDash.ShortDot => new DashStyle([1, 1.6], 0),
+            LineDash.DashDot or LineDash.LongDashDot or LineDash.ShortDashDot => new DashStyle([4, 2, 1, 2], 0),
+            _ => new DashStyle([4, 2], 0),
+        }, lineJoin: PenLineJoin.Round) : null;
+        var box = new Rect(9, 8, width - 18, height - 16);
+        if (shape.Geometry == ShapeGeometry.Line && shape.Paths.IsEmpty)
+        {
+            c.DrawLine(pen ?? new Pen(Edge), box.BottomLeft, box.TopRight);
+            return;
+        }
+
+        if (shape.Paths.IsEmpty && shape.Geometry is ShapeGeometry.Rectangle or ShapeGeometry.RoundedRectangle)
+        {
+            var radius = shape.Geometry == ShapeGeometry.Rectangle ? 0 : 5;
+            c.DrawRectangle(fill, pen, box, radius, radius);
+            return;
+        }
+
+        if (shape.Paths.IsEmpty && shape.Geometry == ShapeGeometry.Ellipse)
+        {
+            c.DrawEllipse(fill, pen, box);
+            return;
+        }
+
+        var corners = shape.Paths.IsEmpty ? ShapeOutlines.Corners(shape.Geometry, box.Width, box.Height) : [];
+        foreach (var path in !shape.Paths.IsEmpty ? shape.Paths : corners.IsEmpty ? ShapeOutlines.Preset(shape.Geometry, box.Width, box.Height)
+            : [new ShapePath([.. corners.Select((p, i) => new PathStep(i == 0 ? PathCommand.Move : PathCommand.Line, p.X, p.Y)), new PathStep(PathCommand.Close)])])
+        {
+            c.DrawGeometry(path.Filled ? fill : null, path.Stroked ? pen : null, Outline(path, box));
+        }
+    });
+
     private static StreamGeometry Outline(ShapePath path, Rect box)
     {
         var geometry = new StreamGeometry();

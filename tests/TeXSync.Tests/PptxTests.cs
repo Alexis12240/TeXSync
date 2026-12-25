@@ -273,6 +273,14 @@ public sealed class PptxTests
     }
 
     [Fact]
+    public void Repainting_a_shape_of_a_slide_is_saved()
+    {
+        var document = Reload(Add(New(), 0, Editing.NewShape(ShapeGeometry.Ellipse) with { Floating = Slides.At(default, default, 9) }));
+        var read = At(Reload(Edit(document, 0, 2, s => ShapePaint.Dash(ShapePaint.Line(ShapePaint.Fill(s, "FFC000", fade: true), "C00000"), LineDash.Dot))), 0, 2);
+        Assert.Equal(("FFC000", "C00000", LineDash.Dot), (read.Gradient!.Stops[^1].Color, read.Line, read.Dash));
+    }
+
+    [Fact]
     public void Table_rows_and_cells_are_edited_in_place()
     {
         var document = New();

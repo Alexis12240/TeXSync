@@ -2136,6 +2136,33 @@
               </Button>
             </DockPanel>
             <Rectangle x:Name="ChartDataSeparator" Classes="separator" IsVisible="False" />
+            <DockPanel x:Name="ShapePaintGroup" Classes="group" IsVisible="False">
+              <TextBlock Classes="groupName" Text="Estilo de forma" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="ShapeStyleButton" Classes="ribbon large" ToolTip.Tip="Estilos: un relleno y un contorno que van bien juntos">
+                  <StackPanel>
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe40a;" />
+                    <TextBlock Classes="label" Text="Estilos" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="ShapeFillButton" Classes="ribbon large" ToolTip.Tip="Relleno de forma: un color, un degradado o nada">
+                  <StackPanel>
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe23a;" />
+                    <TextBlock Classes="label" Text="Relleno" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="ShapeLineButton" Classes="ribbon large" ToolTip.Tip="Contorno de forma: su color, su grosor y su trazo">
+                  <StackPanel>
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe22b;" />
+                    <TextBlock Classes="label" Text="Contorno" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle x:Name="ShapePaintSeparator" Classes="separator" IsVisible="False" />
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Organizar" />
               <StackPanel Orientation="Horizontal">

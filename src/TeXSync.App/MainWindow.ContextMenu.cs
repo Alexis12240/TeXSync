@@ -238,6 +238,14 @@ public sealed partial class MainWindow
             menu.Command("\ue3c9", "Editar el texto...", () => _ = Pages.EditDiagramTextAsync(), !lines.IsEmpty);
         }
 
+        if (Pages.CurrentPaint is { } paint)
+        {
+            menu.Title("Estilo");
+            FillShapeStyles(menu);
+            menu.More("\ue23a", "Relleno", FillShapeFill, ShapePaint.CanFill(paint));
+            menu.More("\ue22b", "Contorno", FillShapeLine);
+        }
+
         // En una diapositiva todo está suelto: no hay texto alrededor.
         var full = drawing is TeXSync.Model.Image || Pages.CurrentChart is null && Pages.CurrentDiagramText is null;
         if (!Pages.HasSlides)

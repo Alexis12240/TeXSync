@@ -564,7 +564,7 @@ public sealed record PreservedInline(string Kind, string Text) : Inline
                 return hash.Value;
             }
 
-            hash = hash.Add((ulong)s.Width.Emu).Add((ulong)s.Height.Emu).Add(s.TextFingerprint);
+            hash = hash.Add((ulong)s.Width.Emu).Add((ulong)s.Height.Emu).Add(s.TextFingerprint).Add(ShapePaint.Fingerprint(s));
             hash = s.Chart is { } chart ? hash.Add(chart.Fingerprint) : hash;
             foreach (var part in s.Diagram)
             {

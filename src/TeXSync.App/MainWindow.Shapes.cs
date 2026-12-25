@@ -123,6 +123,56 @@ public sealed partial class MainWindow
     private static Control Letters(RunFormat format, TextWarp warp = TextWarp.None, bool small = false) =>
         Sketches.Real(Editing.NewWordArt(small ? "Aa" : "TeXSync", format with { Size = small ? 40 : 30 }) with { Warp = warp, Width = Length.FromInches(small ? 0.95 : 2), Height = Length.FromInches(small || warp == TextWarp.None ? 0.75 : 1.1) }, small ? 50 : 124, small || warp == TextWarp.None ? 0.05 : 0.2);
 
+    // ---- Relleno y contorno ----
+
+    /// <summary>Pares de relleno y contorno que van bien juntos, con una letra oscura o clara encima.</summary>
+    private static readonly (string Name, string? Fill, string? Line)[] ShapeStyles =
+    [
+        ("Solo contorno", null, "44546A"), ("Azul claro", "DEEAF6", "5B9BD5"), ("Verde claro", "E2EFD9", "70AD47"),
+        ("Amarillo claro", "FFF2CC", "FFC000"), ("Naranja claro", "FBE5D5", "ED7D31"), ("Gris claro", "EDEDED", "A5A5A5"),
+        ("Blanco", "FFFFFF", "000000"), ("Azul", "5B9BD5", Editing.ShapeLine), ("Verde", "70AD47", "507E32"),
+        ("Amarillo", "FFC000", "BC8C00"), ("Naranja", "ED7D31", "AE5A21"), ("Gris azulado", "44546A", "2F3A4A"),
+    ];
+
+    /// <summary>La forma como se enseña en los menús: con su figura, y pintada como <paramref name="change"/> la dejaría.</summary>
+    private static Control Painted(Shape paint, Func<Shape, Shape> change) => Sketches.Painted(change(paint));
+
+    /// <summary>La forma que se enseña en los menús: la elegida, o una nueva si no hay ninguna.</summary>
+    private Shape ShownPaint => Pages.CurrentPaint ?? Editing.NewShape(ShapeGeometry.Rectangle);
+
+    private void FillShapeStyles(Gallery menu)
+    {
+        var paint = ShownPaint;
+        menu.Tiles(6, ShapeStyles.Select(style =>
+        {
+            Shape Apply(Shape shape) => ShapePaint.Line(ShapePaint.CanFill(shape) ? ShapePaint.Fill(shape, style.Fill) : shape, style.Line);
+            return new Choice(style.Name, Painted(paint, Apply), () => Pages.PaintShapes(Apply)) { Chosen = paint.Fill == style.Fill && paint.Line == style.Line && paint is { Gradient: null, Pattern: null, FillPicture: null } };
+        }), named: false);
+    }
+
+    private void FillShapeFill(Gallery menu)
+    {
+        var paint = ShownPaint;
+        menu.Colors(10, PaletteColors, "Sin relleno", paint.Fill, color => Pages.PaintShapes(s => ShapePaint.Fill(s, color)), color => Painted(paint, s => ShapePaint.Fill(s, color)));
+        menu.Title("Degradado");
+        menu.Tiles(6, new[] { ("Azul", "5B9BD5"), ("Verde", "70AD47"), ("Amarillo", "FFC000"), ("Naranja", "ED7D31"), ("Gris", "A5A5A5"), ("Gris azulado", "44546A") }.Select(c =>
+            new Choice("Degradado " + c.Item1.ToLowerInvariant(), Painted(paint, s => ShapePaint.Fill(s, c.Item2, fade: true)), () => Pages.PaintShapes(s => ShapePaint.Fill(s, c.Item2, fade: true)))), named: false);
+    }
+
+    private void FillShapeLine(Gallery menu)
+    {
+        var paint = ShownPaint;
+        menu.Colors(10, PaletteColors, "Sin contorno", paint.Line, color => Pages.PaintShapes(s => ShapePaint.Line(s, color)), color => Painted(paint, s => ShapePaint.Line(s, color)));
+
+        // Sin relleno, para que se vea la línea.
+        var bare = ShapePaint.Fill(paint, null);
+        menu.Title("Grosor");
+        menu.Tiles(6, new[] { 0.5, 1, 1.5, 2.25, 3, 6 }.Select(points => new Choice($"{points:0.##} pt", Painted(bare, s => ShapePaint.LineWidth(s, points)), () => Pages.PaintShapes(s => ShapePaint.LineWidth(s, points))) { Chosen = paint.Line is not null && Math.Abs(paint.LineWidth - points) < 0.01 }));
+        menu.Title("Trazo");
+        menu.Tiles(6, new[] { ("Continuo", LineDash.Solid), ("Puntos", LineDash.Dot), ("Rayas", LineDash.Dash), ("Raya y punto", LineDash.DashDot) }.Select(d =>
+            new Choice(d.Item1, Painted(bare, s => ShapePaint.Dash(ShapePaint.LineWidth(s, Math.Max(1.5, s.LineWidth)), d.Item2)), () => Pages.PaintShapes(s => ShapePaint.Dash(s, d.Item2))) { Chosen = paint.Line is not null && paint.Dash == d.Item2 }));
+    }
+
     private void DrawShape(Shape shape, string name)
     {
         Pages.ShapeToDraw = shape;

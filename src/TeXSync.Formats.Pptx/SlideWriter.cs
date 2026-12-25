@@ -363,7 +363,7 @@ internal sealed partial class SlideWriter
         }
 
         if (before.Line != shape.Line || before.LineWidth != shape.LineWidth || before.HeadArrow != shape.HeadArrow || before.TailArrow != shape.TailArrow
-            || before.Dash != shape.Dash || before.LineOpacity != shape.LineOpacity)
+            || before.Dash != shape.Dash || before.LineOpacity != shape.LineOpacity || !Equals(before.LineGradient, shape.LineGradient))
         {
             // Del trazo se conserva lo que el modelo no dice: guiones a medida, uniones y remates.
             var line = wanted.Element(A + "ln")!;

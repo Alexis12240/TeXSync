@@ -209,6 +209,120 @@ internal static partial class Shapes
     private static partial System.Text.RegularExpressions.Regex WarpPresent();
 
     /// <summary>
+    /// Reescribe el relleno y el contorno de las formas de un dibujo que los cambiaron desde que se importaron
+    /// (<paramref name="leaves"/>: las de <see cref="Shape.Leaves"/>, en su orden). El resto del dibujo queda igual.
+    /// </summary>
+    public static string Repaint(string xml, Namespaces scope, ImmutableArray<Shape> leaves)
+    {
+        bool Refilled(int leaf) => leaf < leaves.Length && leaves[leaf] is { Picture: null, Source: ShapeSource source } shape && source.Fill != ShapePaint.FillFingerprint(shape);
+        bool Relined(int leaf) => leaf < leaves.Length && leaves[leaf] is { Picture: null, Source: ShapeSource source } shape && source.Line != ShapePaint.LineFingerprint(shape);
+        if (!Enumerable.Range(0, leaves.Length).Any(i => Refilled(i) || Relined(i)))
+        {
+            return xml;
+        }
+
+        var lineStarts = Drawings.LineStarts(xml);
+        var edits = new List<(int Start, int End, string Text)>();
+        using (var reader = XmlReader.Create(new StringReader(xml), Drawings.Settings, scope.Context()))
+        {
+            var info = (IXmlLineInfo)reader;
+            int Here() => Drawings.Index(lineStarts, info) - 1;
+            var leaf = -1;
+            var story = -1;
+            while (reader.Read())
+            {
+                // Las formas de dentro de un cuadro de texto son de sus párrafos.
+                if (story >= 0)
+                {
+                    story = reader.NodeType == XmlNodeType.EndElement && reader.Depth == story ? -1 : story;
+                    continue;
+                }
+
+                if (reader.NodeType != XmlNodeType.Element)
+                {
+                    continue;
+                }
+
+                if (reader.NamespaceURI == W.NamespaceName && reader.LocalName == "txbxContent" && !reader.IsEmptyElement)
+                {
+                    story = reader.Depth;
+                }
+                else if ((reader.NamespaceURI == Wps.NamespaceName && reader.LocalName == "wsp") || (reader.NamespaceURI == Pic.NamespaceName && reader.LocalName == "pic"))
+                {
+                    leaf++;
+                }
+                else if (reader.NamespaceURI == Wps.NamespaceName && reader.LocalName == "spPr" && (Refilled(leaf) || Relined(leaf)))
+                {
+                    var (start, name, empty) = (Here(), reader.Name, reader.IsEmptyElement);
+                    XElement properties;
+                    using (var inner = reader.ReadSubtree())
+                    {
+                        properties = XElement.Load(inner);
+                    }
+
+                    var end = empty ? xml.IndexOf('>', start) + 1 : xml.IndexOf('>', Here()) + 1;
+                    if (Refilled(leaf))
+                    {
+                        properties.Elements().Where(e => e.Name.Namespace == A && e.Name.LocalName.EndsWith("Fill", StringComparison.Ordinal)).Remove();
+                        Insert(properties, DrawingWriter.Parse(DrawingWriter.Fill(leaves[leaf], _ => throw new InvalidOperationException("Un relleno nuevo no es una imagen.")))[0], "xfrm", "custGeom", "prstGeom");
+                    }
+
+                    if (Relined(leaf))
+                    {
+                        Outline(properties, leaves[leaf]);
+                    }
+
+                    edits.Add((start, end, properties.ToString(SaveOptions.DisableFormatting)));
+                }
+            }
+        }
+
+        foreach (var (start, end, text) in Enumerable.Reverse(edits))
+        {
+            xml = string.Concat(xml.AsSpan(0, start), text, xml.AsSpan(end));
+        }
+
+        return xml;
+    }
+
+    /// <summary>El color, el grosor y las rayas de una línea; sus uniones, sus remates y sus puntas se quedan.</summary>
+    private static void Outline(XElement properties, Shape shape)
+    {
+        var line = properties.Element(A + "ln");
+        if (line is null)
+        {
+            line = new XElement(A + "ln");
+            Insert(properties, line, "xfrm", "custGeom", "prstGeom", "noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill");
+        }
+
+        var wanted = DrawingWriter.Parse(DrawingWriter.Line(shape))[0];
+        line.SetAttributeValue("w", (string?)wanted.Attribute("w") ?? (string?)line.Attribute("w"));
+        line.Elements().Where(e => e.Name.LocalName.EndsWith("Fill", StringComparison.Ordinal)).Remove();
+        line.AddFirst(wanted.Elements().First(e => e.Name.LocalName.EndsWith("Fill", StringComparison.Ordinal)));
+        if (shape.Line is null || (line.Element(A + "custDash") is not null && shape.Dash == LineDash.Solid))
+        {
+            return;
+        }
+
+        // Unas rayas continuas se dicen: si no, mandarían las del estilo del tema.
+        line.Elements().Where(e => e.Name.LocalName is "prstDash" or "custDash").Remove();
+        Insert(line, wanted.Element(A + "prstDash") ?? new XElement(A + "prstDash", new XAttribute("val", "solid")), "noFill", "solidFill", "gradFill", "pattFill");
+    }
+
+    /// <summary>Pone un elemento detrás del último de los que van antes que él.</summary>
+    private static void Insert(XElement parent, XElement child, params string[] before)
+    {
+        if (parent.Elements().LastOrDefault(e => before.Contains(e.Name.LocalName)) is { } previous)
+        {
+            previous.AddAfterSelf(child);
+        }
+        else
+        {
+            parent.AddFirst(child);
+        }
+    }
+
+    /// <summary>
     /// Sustituye el contenido de los cuadros de texto (<c>w:txbxContent</c>) de las formas indicadas, por su orden
     /// entre las formas e imágenes (<c>wps:wsp</c>, <c>pic:pic</c>) del dibujo sin contar las que van dentro de otro
     /// cuadro de texto: el de <see cref="Shape.Leaves"/>. El resto del texto queda igual.
@@ -317,7 +431,7 @@ internal static partial class Shapes
                 }
             }
 
-            return ReplaceText(element.ToString(SaveOptions.DisableFormatting), Namespaces.None, texts);
+            return ReplaceText(Repaint(element.ToString(SaveOptions.DisableFormatting), Namespaces.None, leaves), Namespaces.None, texts);
         }
 
         var (ox, oy) = (x.Emu.ToString(CultureInfo.InvariantCulture), y.Emu.ToString(CultureInfo.InvariantCulture));
@@ -354,7 +468,7 @@ internal static partial class Shapes
         var ns = element.Name.Namespace;
         Place(Transform(element, ns + "spPr", ns == Pic ? Pic + "nvPicPr" : null), shape, x, y);
         Rebind(element, [shape], relationship, home(source));
-        var xml = element.ToString(SaveOptions.DisableFormatting);
+        var xml = Repaint(element.ToString(SaveOptions.DisableFormatting), Namespaces.None, [shape]);
         return text is null ? xml : ReplaceText(xml, Namespaces.None, new Dictionary<int, string> { [0] = text });
     }
 
@@ -477,6 +591,6 @@ internal static partial class Shapes
             var content = element.Element(Wps + "txbx")?.Element(W + "txbxContent");
             var (blocks, story) = content is null ? ([], null) : text(content.ToString(SaveOptions.DisableFormatting));
             var read = shape with { Blocks = blocks };
-            return read with { Source = new ShapeSource(element.ToString(SaveOptions.DisableFormatting), story, shape.Picture is null ? read.TextFingerprint : 0) };
+            return read with { Source = new ShapeSource(element.ToString(SaveOptions.DisableFormatting), story, shape.Picture is null ? read.TextFingerprint : 0, ShapePaint.FillFingerprint(read), ShapePaint.LineFingerprint(read)) };
         }, styles: styles);
 }

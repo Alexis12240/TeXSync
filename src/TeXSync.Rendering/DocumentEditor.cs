@@ -769,6 +769,37 @@ internal sealed partial class DocumentEditor
     /// <summary>Curvado del texto de la forma seleccionada, o <c>null</c> si no hay una.</summary>
     public TextWarp? CurrentWarp => CurrentDrawing is PreservedInline { Shape: { } shape } ? shape.Warp : null;
 
+    /// <summary>La primera forma suelta de la selección que se puede pintar, para enseñar cómo está; <c>null</c> si no hay ninguna.</summary>
+    public Shape? CurrentPaint => CurrentDrawing is PreservedInline { Shape: { IsDrawnWhole: false } shape }
+        ? shape.Leaves().FirstOrDefault(ShapePaint.CanFill) ?? shape.Leaves().FirstOrDefault(s => s.Picture is null && !s.IsDrawnWhole) : null;
+
+    /// <summary>Cambia el relleno o el contorno de todas las formas seleccionadas, que lo siguen estando.</summary>
+    public void PaintShapes(Func<Shape, Shape> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        if (SelectedImage is not { } selected)
+        {
+            return;
+        }
+
+        var document = Document;
+        foreach (var one in SelectedDrawings)
+        {
+            var paragraph = document.ParagraphAt(one.Paragraph);
+            if (paragraph.Inlines[one.Inline] is PreservedInline { Shape: { } shape } drawing && change(shape) is var changed && !Equals(changed, shape))
+            {
+                document = document.ReplaceAt(one.Paragraph, paragraph.ReplaceInline(one.Inline, drawing with { Shape = changed }));
+            }
+        }
+
+        if (!ReferenceEquals(document, Document))
+        {
+            ImageSelection[] others = [.. _alsoSelected];
+            Commit(null, document, Caret, Anchor, selected);
+            _alsoSelected.AddRange(others);
+        }
+    }
+
     /// <summary>Cambia la forma seleccionada (no la que se edita por dentro); falso si no hay una.</summary>
     private bool ChangeSelectedShape(Func<Shape, Shape> change)
     {

@@ -65,6 +65,58 @@ public sealed class NewShapeTests
     }
 
     [Fact]
+    public void Repainting_a_shape_from_a_Word_file_rewrites_only_its_fill_and_outline()
+    {
+        var (start, _) = Blank().InsertShape(new TextPosition(BlockPath.Top(0), 0), Editing.NewTextBox() with { Blocks = [new Paragraph(null, [new TextRun("Nota")])] });
+        var package = Save(start);
+        var loaded = Load(package);
+        Assert.Equal(package, Save(loaded));
+
+        var paragraph = (Paragraph)loaded.Blocks[0];
+        var drawing = paragraph.Inlines.OfType<PreservedInline>().Single();
+        Document With(Func<Shape, Shape> change) => loaded.ReplaceBlock(0, paragraph.ReplaceInline(paragraph.Inlines.IndexOf(drawing), drawing with { Shape = change(drawing.Shape!) }));
+
+        var saved = Save(With(s => ShapePaint.Dash(ShapePaint.LineWidth(ShapePaint.Line(ShapePaint.Fill(s, "FFC000", fade: true), "C00000"), 3), LineDash.Dash)));
+        Assert.Empty(SchemaErrorList(saved));
+        var shape = Assert.Single(Shapes(Load(saved)));
+        Assert.Equal(("FFC000", "C00000", 3, LineDash.Dash), (shape.Gradient!.Stops[^1].Color, shape.Line, shape.LineWidth, shape.Dash));
+        Assert.Equal("Nota", shape.Blocks.OfType<Paragraph>().Single().PlainText);
+
+        var bare = Save(With(s => ShapePaint.Line(ShapePaint.Fill(s, null), null)));
+        Assert.Empty(SchemaErrorList(bare));
+        shape = Assert.Single(Shapes(Load(bare)));
+        Assert.Equal((null, null), (shape.Fill, shape.Line));
+    }
+
+    [Fact]
+    public void Painting_shapes_changes_every_selected_shape_of_a_group_and_can_be_undone()
+    {
+        var group = new Shape(Length.FromInches(3), Length.FromInches(1), [])
+        {
+            Fill = null,
+            Line = null,
+            Children = [Editing.NewShape(ShapeGeometry.Ellipse), Editing.NewShape(ShapeGeometry.Line) with { X = Length.FromInches(2) }],
+            Floating = Editing.NewShape(ShapeGeometry.Ellipse).Floating,
+        };
+        var (start, _) = Blank().InsertShape(new TextPosition(BlockPath.Top(0), 0), group);
+        var loaded = Load(Save(start));
+        var paragraph = (Paragraph)loaded.Blocks[0];
+        var drawing = paragraph.Inlines.OfType<PreservedInline>().Single();
+        var painted = loaded.ReplaceBlock(0, paragraph.ReplaceInline(paragraph.Inlines.IndexOf(drawing), drawing with { Shape = ShapePaint.Line(ShapePaint.Fill(drawing.Shape!, "70AD47"), "000000") }));
+        var saved = Save(painted);
+        Assert.Empty(SchemaErrorList(saved));
+        var leaves = Assert.Single(Shapes(Load(saved))).Leaves();
+        Assert.Equal([("70AD47", "000000"), (null, "000000")], leaves.Select(s => (s.Fill, s.Line)));
+
+        var editor = new DocumentEditor(Blank());
+        editor.InsertShape(Editing.NewShape(ShapeGeometry.Star5));
+        editor.PaintShapes(s => ShapePaint.Fill(s, "FFC000"));
+        Assert.Equal("FFC000", editor.CurrentPaint?.Fill);
+        editor.Undo();
+        Assert.Equal(Editing.ShapeFill, Assert.Single(Shapes(editor.Whole)).Fill);
+    }
+
+    [Fact]
     public void Text_typed_into_a_new_text_box_is_saved()
     {
         var box = Editing.NewTextBox() with { Blocks = [new Paragraph(null, [new TextRun("Nota al margen")])] };
