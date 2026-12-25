@@ -80,7 +80,7 @@ public sealed partial class MainWindow
         }
 
         // Un panel a la vez: dos juntos dejarían la página muy estrecha.
-        CloseSearch();
+        CloseNavigation();
         Settings.Files = false;
         SideBar.Child = panel;
         if (!SideBar.IsVisible)

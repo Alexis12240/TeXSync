@@ -109,6 +109,7 @@ public sealed partial class MainWindow : Window
         BuildParagraphControls();
         BuildPictureControls();
         BuildSearchControls();
+        BuildNavigation();
         BuildTableControls();
         BuildTableDesignControls();
         BuildHeaderFooterControls();

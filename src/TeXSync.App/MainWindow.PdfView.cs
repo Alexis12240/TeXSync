@@ -131,6 +131,7 @@ public sealed partial class MainWindow
             SyncSidePanel();
         };
         pdf.ShownPageChanged += ShowStatus;
+        pdf.ShownPageChanged += FollowIndex;
         pdf.ZoomChanged += ShowZoom;
         pdf.SearchChanged += ShowMatches;
         pdf.Said += text => Status.Text = text;
@@ -185,6 +186,7 @@ public sealed partial class MainWindow
         Desk.IsVisible = Views.IsVisible = FilesButton.IsVisible = HistoryButton.IsVisible = FileHistoryButton.IsVisible = !pdf;
         PdfPane.IsVisible = pdf;
         ShowFiles();
+        ReadIndex();
         SyncRibbonTabs();
         SyncSlideStrip();
         SyncRibbon();

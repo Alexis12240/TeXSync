@@ -260,6 +260,9 @@ public sealed partial class PdfView : UserControl, IDisposable
         }
     }
 
+    /// <summary>Los marcadores del archivo: nivel, título y página, los dos desde 1.</summary>
+    public List<(int Level, string Title, int Page)> Outline() => _file.Outline();
+
     /// <summary>Pone una página arriba.</summary>
     public void GoToPage(int page)
     {

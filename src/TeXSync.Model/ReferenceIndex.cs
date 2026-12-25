@@ -179,7 +179,10 @@ public sealed class ReferenceIndex
     /// <summary>Marcadores por nombre, que como en Word no distingue mayúsculas.</summary>
     public Dictionary<string, ReferenceTarget> Targets { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Títulos del cuerpo, en orden.</summary>
+    /// <summary>Todos los títulos del cuerpo, en orden, también los que no van en la tabla de contenido.</summary>
+    public List<OutlineEntry> Outline { get; } = [];
+
+    /// <summary>Títulos del cuerpo que van en la tabla de contenido, en orden.</summary>
     public List<OutlineEntry> Headings { get; } = [];
 
     /// <summary>Leyendas numeradas por nombre de su secuencia, en orden.</summary>
@@ -214,7 +217,13 @@ public sealed class ReferenceIndex
     private void Visit(Paragraph paragraph)
     {
         var label = _counter.Next(paragraph)?.Label;
-        if (_styles.Resolve(paragraph.StyleId).HeadingLevel is >= 1 and <= 9 and var level && paragraph.PlainText.Length + paragraph.Inlines.Length > 0)
+        var style = _styles.Resolve(paragraph.StyleId);
+        if ((style.HeadingLevel ?? style.UnlistedLevel) is >= 1 and <= 9 and var depth)
+        {
+            Outline.Add(new OutlineEntry(depth, label, paragraph, _block));
+        }
+
+        if (style.HeadingLevel is >= 1 and <= 9 and var level && paragraph.PlainText.Length + paragraph.Inlines.Length > 0)
         {
             if (!string.IsNullOrEmpty(label))
             {

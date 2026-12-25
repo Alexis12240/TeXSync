@@ -35,24 +35,6 @@ public sealed partial class MainWindow
         FilesBar.Child = _files;
         FilesButton.Click += (_, _) => ToggleFiles();
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.D1, KeyModifiers.Alt), Command = new Command(ToggleFiles) });
-        FindRailButton.Click += (_, _) =>
-        {
-            if (SearchPane.IsVisible)
-            {
-                CloseSearch();
-            }
-            else
-            {
-                OpenSearch(replace: false);
-            }
-        };
-        SearchPane.PropertyChanged += (_, e) =>
-        {
-            if (e.Property == IsVisibleProperty)
-            {
-                ShowFiles();
-            }
-        };
         CloseFileButton.Click += (_, _) => CloseSideFile();
         SaveFileButton.Click += (_, _) => SaveSideFile();
         FilePane.KeyDown += (_, e) =>
@@ -89,10 +71,10 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (SearchPane.IsVisible)
+        if (NavigationPane.IsVisible)
         {
             Settings.Files = true;
-            CloseSearch();
+            CloseNavigation();
             return;
         }
 
@@ -101,9 +83,8 @@ public sealed partial class MainWindow
 
     private void ShowFiles()
     {
-        // Buscar ocupa el mismo sitio: mientras está, los archivos esperan detrás.
-        var shows = Settings.Files && !SearchPane.IsVisible && _pdf is null;
-        FindRailButton.Classes.Set("on", SearchPane.IsVisible);
+        // La navegación ocupa el mismo sitio: mientras está, los archivos esperan detrás.
+        var shows = Settings.Files && !NavigationPane.IsVisible && _pdf is null;
         FilesButton.Classes.Set("on", shows);
         if (shows && !FilesBar.IsVisible)
         {

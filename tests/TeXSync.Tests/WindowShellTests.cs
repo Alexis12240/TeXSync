@@ -130,8 +130,8 @@ public sealed class WindowShellTests
         Assert.InRange(button - window.FilesBar.TranslatePoint(new Point(window.FilesBar.Bounds.Width, 0), window)!.Value.X, 0, 12);
         Assert.True(window.Pages.Zoom < whole, $"{window.Pages.Zoom} y antes {whole}");
 
-        window.FindRailButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Assert.Equal((true, false), (window.SearchPane.IsVisible, window.FilesBar.IsVisible));
+        window.IndexRailButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal((true, false), (window.NavigationPane.IsVisible, window.FilesBar.IsVisible));
         window.Close();
         Settings.Files = before;
     });

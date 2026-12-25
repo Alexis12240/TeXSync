@@ -125,6 +125,27 @@ internal static unsafe partial class Native
     public static partial CULong FPDF_GetMetaText(nint document, string tag, byte* buffer, CULong length);
 
     [LibraryImport(Library)]
+    public static partial nint FPDFBookmark_GetFirstChild(nint document, nint bookmark);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDFBookmark_GetNextSibling(nint document, nint bookmark);
+
+    [LibraryImport(Library)]
+    public static partial CULong FPDFBookmark_GetTitle(nint bookmark, byte* buffer, CULong length);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDFBookmark_GetDest(nint document, nint bookmark);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDFBookmark_GetAction(nint bookmark);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDFAction_GetDest(nint document, nint action);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFDest_GetDestPageIndex(nint document, nint destination);
+
+    [LibraryImport(Library)]
     public static partial nint FPDF_CreateNewDocument();
 
     [LibraryImport(Library)]
