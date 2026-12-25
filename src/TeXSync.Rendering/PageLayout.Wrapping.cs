@@ -520,6 +520,24 @@ internal sealed partial class PageLayout
             {
                 var band = free(estimate);
                 var (from, begin) = (offset, chunks.Count);
+
+                // Lo que flota no llega a esta línea: se corta donde en el original, como si no estuviera.
+                var mark = first ? LabelAdvance(_left + _first) : 0;
+                var own = _left + (first ? _first : 0) + mark;
+                if (Breaks.Count > 0 && band.Free.Any(f => f.Left < own - mark + 0.5 && f.Left + f.Width > Math.Min(_left + _body, width) - 0.5) && AsWritten(text, offset, Math.Max(_left + _body - own, 1), own) is { } written)
+                {
+                    AddLine(chunks, written.Line, offset, own, objects, first ? own - mark : null, written.Length, written.Hyphen);
+                    chunks[^1] = chunks[^1] with { IsAsWritten = true, Room = written.Room };
+                    offset += written.Length;
+                    first = false;
+                    if (offset >= text.Length)
+                    {
+                        return;
+                    }
+
+                    continue;
+                }
+
                 var used = false;
                 foreach (var (edge, room) in band.Free)
                 {
@@ -529,7 +547,7 @@ internal sealed partial class PageLayout
                     var start = !pushed ? Math.Max(_left + indent, edge) : edge + Math.Max(indent, CountsSpaces ? -indent : 0);
                     var advance = !first || used ? 0 : LabelAdvance(pushed && !CountsSpaces ? start : _left + _first);
                     var left = start + advance;
-                    var width = Math.Min(_left + _body, edge + room) - left;
+                    var width = (double.IsPositiveInfinity(band.Down) ? _left + _body : Math.Min(_left + _body, edge + room)) - left;
                     if (width < Math.Min(MinimumWrapWidth, _body) - 0.01 && !double.IsPositiveInfinity(band.Down))
                     {
                         continue;

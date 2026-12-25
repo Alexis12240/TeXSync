@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using TeXSync.Distribution;
 
@@ -123,8 +124,35 @@ public static class TexEngine
     /// <summary>Borra el LaTeX que descargó TeXSync, con sus paquetes. El que ya hubiera en el equipo no se toca.</summary>
     public static void Remove()
     {
+        StopPrograms();
         Remove(Folder);
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Cierra los programas de este LaTeX que sigan en marcha. Sin red, el gestor insiste unos minutos aunque TeXSync ya esté
+    /// cerrado, y Windows no deja borrar la carpeta mientras tanto.
+    /// </summary>
+    private static void StopPrograms()
+    {
+        foreach (var process in Process.GetProcesses())
+        {
+            using (process)
+            {
+                try
+                {
+                    if (process.MainModule?.FileName is { } path && IsOwn(path))
+                    {
+                        process.Kill();
+                        process.WaitForExit(5000);
+                    }
+                }
+                catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+                {
+                    // Es del sistema o de otra persona, o se acaba de cerrar.
+                }
+            }
+        }
     }
 
     private static void Remove(string folder)

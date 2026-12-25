@@ -32,6 +32,9 @@ internal static class FontMetrics
         ["LM Roman 10"] = (1.133, 0.295), ["LM Roman 12"] = (1.137, 0.289), ["LM Roman Slanted 10"] = (1.133, 0.295), ["LM Sans 10"] = (1.134, 0.297),
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>¿Se sabe lo que mide esta letra sin tenerla?</summary>
+    public static bool Knows(string family) => Known.ContainsKey(family);
+
     public static (double Above, double Below) Of(string? family, bool bold) =>
         family is null ? Known["Times New Roman"] : bold && Bold.TryGetValue(family, out var own) ? own : Known.TryGetValue(family, out var known) ? known : (0.94, 0.23);
 }

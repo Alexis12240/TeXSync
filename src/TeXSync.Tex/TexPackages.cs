@@ -105,6 +105,7 @@ public static partial class TexPackages
         try
         {
             await InstallAsync(names).ConfigureAwait(false);
+            ForgetCatalogue();
         }
         finally
         {

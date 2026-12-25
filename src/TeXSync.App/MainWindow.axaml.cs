@@ -197,7 +197,7 @@ public sealed partial class MainWindow : Window
 
             SyncStyleGallery();
 
-            CutButton.IsEnabled = CopyButton.IsEnabled = Pages.HasSelection;
+            CutButton.IsEnabled = CopyButton.IsEnabled = Pages.CanCopy;
             UndoButton.IsEnabled = _pdf is not null ? _pdf.CanUndo : _inCode ? _code.CanUndo : Pages.CanUndo;
             RedoButton.IsEnabled = _pdf is not null ? _pdf.CanRedo : _inCode ? _code.CanRedo : Pages.CanRedo;
             SyncParagraphControls(Pages.CurrentParagraphStyle);

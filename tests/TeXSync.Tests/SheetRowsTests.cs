@@ -42,7 +42,7 @@ public sealed class SheetRowsTests
         window.MouseMove(new Point(992, 300), RawInputModifiers.LeftMouseButton);
         window.MouseUp(new Point(992, 300), MouseButton.Left);
         Assert.True(view.ShownPage > 10, $"{view.ShownPage}");
-        Assert.False(view.HasSelection);
+        Assert.False(view.CanCopy);
 
         view.ShowBlock(40);
         Dispatcher.UIThread.RunJobs();
