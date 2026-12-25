@@ -140,6 +140,13 @@ public sealed partial class HomeView : UserControl
     /// </summary>
     internal async Task CoverAsync(string name, Task ready)
     {
+        if (IsCovered)
+        {
+            // Al abrir la app con un archivo ya sale así. Se espera a que la ventana esté a la vista.
+            await Task.WhenAll(ready.ContinueWith(_ => { }, TaskScheduler.Default), Task.Delay(250));
+            return;
+        }
+
         Body.IsHitTestVisible = false;
         await Task.WhenAny(ready, Task.Delay(200));
         if (ready.IsCompleted || !IsVisible)
@@ -160,6 +167,20 @@ public sealed partial class HomeView : UserControl
         Waiting.IsVisible = true;
         _ = Motion.EnterAsync(Waiting, 0, 12, 360);
         await Task.WhenAll(ready.ContinueWith(_ => { }, TaskScheduler.Default), Task.Delay(400));
+    }
+
+    /// <summary>Deja la curva llenando la ventana, con el nombre de lo que se abre, sin animación.</summary>
+    internal void Cover(string name, double height)
+    {
+        if (!Motion.Enabled)
+        {
+            return;
+        }
+
+        WaitingName.Text = name;
+        Body.IsVisible = Body.IsHitTestVisible = false;
+        Waiting.IsVisible = true;
+        Dome.Place(Dome.Pose.Covering(height));
     }
 
     /// <summary>Si la curva llena la ventana porque algo se está abriendo.</summary>

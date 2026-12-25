@@ -68,7 +68,10 @@ internal static class Settings
     /// <summary>El conjunto de colores del código, por su nombre.</summary>
     public static string CodePalette { get => Text(CodeColors.Automatic); set => Set(value); }
 
-    /// <summary>El gestor de archivos, abierto a la izquierda.</summary>
+    /// <summary>Buscar abre también el panel de navegación, si no se cerró la última vez.</summary>
+    public static bool Navigation { get => Flag(true); set => Set(value); }
+
+    /// <summary>El gestor de archivos, abierto a la derecha.</summary>
     public static bool Files { get => Flag(false); set => Set(value); }
 
     /// <summary>El código LaTeX se revisa mientras se escribe.</summary>

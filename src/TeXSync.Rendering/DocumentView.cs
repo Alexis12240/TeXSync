@@ -12,6 +12,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using TeXSync.Model;
 
 namespace TeXSync.Rendering;
@@ -47,12 +48,12 @@ public sealed partial class DocumentView : UserControl
         _pages = new ItemsControl
         {
             ItemsSource = _slots,
-            ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel { Margin = new Thickness(0, _slideHeight > 0 ? 0 : Gap) }),
+            ItemsPanel = new FuncTemplate<Panel?>(() => new SheetsPanel(this)),
             // Al reciclar contenedores durante el desplazamiento, Avalonia construye la plantilla con null.
             ItemTemplate = new FuncDataTemplate<PageSlot?>((slot, _) => slot is null ? null : new Avalonia.Controls.Border
             {
-                Margin = GapOf(slot),
                 HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Top,
                 BoxShadow = PaperShadow,
                 Child = new LayoutTransformControl { LayoutTransform = _scale, Child = new PageView(this, slot) },
             }),
@@ -134,8 +135,12 @@ public sealed partial class DocumentView : UserControl
             return;
         }
 
-        // Una transformación nueva para todas las hojas: las que se creen después ya nacen con ella.
+        // El hueco entre hojas no crece con ellas, y con el zoom cambian de fila: se guarda qué punto de qué hoja está en el ancla.
         var offset = _scroll.Offset;
+        var held = _rows.Count > 0 ? _rows.Nearest(new Point(offset.X + anchor.X, offset.Y + anchor.Y), PanelWidth) : -1;
+        var before = held < 0 ? default : _rows.Place(held, PanelWidth);
+
+        // Una transformación nueva para todas las hojas: las que se creen después ya nacen con ella.
         _scale = new ScaleTransform(zoom, zoom);
         foreach (var container in _pages.GetRealizedContainers())
         {
@@ -145,9 +150,16 @@ public sealed partial class DocumentView : UserControl
             }
         }
 
+        PlaceSheets();
         _scroll.UpdateLayout();
-        _scroll.Offset = new Vector(((offset.X + anchor.X) * ratio) - anchor.X, ((offset.Y + anchor.Y) * ratio) - anchor.Y);
-        SpaceSlides();
+        if (held >= 0 && _slideHeight == 0)
+        {
+            var after = _rows.Place(held, PanelWidth);
+            _scroll.Offset = new Vector(
+                after.X + ((offset.X + anchor.X - before.X) * ratio) - anchor.X,
+                after.Y + ((offset.Y + anchor.Y - before.Y) * ratio) - anchor.Y);
+        }
+
         _ruler.InvalidateVisual();
         ZoomChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -890,6 +902,9 @@ public sealed partial class DocumentView : UserControl
 
     internal DarkPaper? Dark { get; private set; }
 
+    /// <summary>Abre la configuración de la página: doble clic en la regla, en un margen o fuera de la hoja.</summary>
+    public Action? SetUpPage { get; set; }
+
     /// <summary>Muestra la regla horizontal sobre las páginas.</summary>
     public bool ShowRuler
     {
@@ -958,10 +973,11 @@ public sealed partial class DocumentView : UserControl
         }
     }
 
-    /// <summary>Centro horizontal de las hojas en coordenadas de esta vista (todas van centradas), o <c>null</c> sin páginas; si no se ve ninguna, el centro de la ventana.</summary>
+    /// <summary>Centro horizontal de las hojas en coordenadas de esta vista (con varias por fila, el de la del cursor), o <c>null</c> sin páginas; si no se ve ninguna, el centro de la ventana.</summary>
     internal double? PageCenter()
     {
-        foreach (var container in _pages.GetRealizedContainers())
+        var caret = _rows.Columns > 1 ? _pages.ContainerFromIndex(CaretPage - 1) : null;
+        foreach (var container in caret is null ? _pages.GetRealizedContainers() : [caret])
         {
             if (container is ContentPresenter { Child: Avalonia.Controls.Border { Child: LayoutTransformControl { Child: PageView view } } }
                 && view.TranslatePoint(new Point(view.Bounds.Width / 2, 0), this) is { } center)
@@ -1412,8 +1428,21 @@ public sealed partial class DocumentView : UserControl
 
     private void OnPress(object? sender, PointerPressedEventArgs e)
     {
-        if (_editor is null || PageUnder(e) is not ({ } view, var point))
+        // La barra de desplazamiento está encima de las hojas: arrastrarla no selecciona texto.
+        if (_editor is null || e.Source is Visual source && source.FindAncestorOfType<ScrollBar>(includeSelf: true) is not null)
         {
+            return;
+        }
+
+        var setsUp = e.ClickCount == 2 && _slideHeight == 0 && !ReadOnly && SetUpPage is not null && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;
+        if (PageUnder(e) is not ({ } view, var point))
+        {
+            if (setsUp)
+            {
+                e.Handled = true;
+                Dispatcher.UIThread.Post(() => SetUpPage?.Invoke());
+            }
+
             return;
         }
 
@@ -1447,6 +1476,14 @@ public sealed partial class DocumentView : UserControl
         {
             e.Handled = true;
             RestartBlink();
+            return;
+        }
+
+        // Doble clic en un margen de los lados: configurar la página.
+        if (setsUp && _editor.IsSideMargin(view.Slot.Index, point))
+        {
+            e.Handled = true;
+            Dispatcher.UIThread.Post(() => SetUpPage?.Invoke());
             return;
         }
 
@@ -1576,7 +1613,7 @@ public sealed partial class DocumentView : UserControl
         }
     }
 
-    /// <summary>Página bajo el puntero (o la más cercana en vertical, al arrastrar fuera de ellas) y el punto en ella.</summary>
+    /// <summary>Página bajo el puntero (o la más cercana, al arrastrar fuera de ellas) y el punto en ella.</summary>
     private (PageView? View, Point Point) PageUnder(PointerEventArgs e)
     {
         PageView? nearest = null;
@@ -1588,6 +1625,7 @@ public sealed partial class DocumentView : UserControl
             {
                 var p = e.GetPosition(view);
                 var d = p.Y < 0 ? -p.Y : p.Y > view.Bounds.Height ? p.Y - view.Bounds.Height : 0;
+                d += _rows.Columns == 1 ? 0 : p.X < 0 ? -p.X : Math.Max(0, p.X - view.Bounds.Width);
                 if (d < distance)
                 {
                     (nearest, point, distance) = (view, p, d);
@@ -1640,7 +1678,7 @@ public sealed partial class DocumentView : UserControl
             _slots.RemoveAt(_slots.Count - 1);
         }
 
-        SpaceSlides();
+        PlaceSheets();
     }
 
     private void RestartBlink()
@@ -1725,7 +1763,10 @@ internal sealed class PageView : Control
 {
     private static readonly IBrush SelectionBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x55, 0x33, 0x88, 0xFF));
     /// <summary>Resaltado de las coincidencias de la búsqueda: amarillo translúcido, también sobre formas con relleno.</summary>
-    private static readonly IBrush MatchBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x70, 0xFF, 0xD7, 0x00));
+    private static readonly IBrush MatchBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xD7, 0x00));
+
+    /// <summary>El borde deja el fondo claro, para que el texto se lea.</summary>
+    private static readonly IPen MatchPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(0xE0, 0x9A, 0x00)), 1);
 
     private static readonly IBrush CommentBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x45, 0xF2, 0x8C, 0x28));
 
@@ -1850,14 +1891,14 @@ internal sealed class PageView : Control
 
         foreach (var box in current.MatchBoxes(Slot.Index))
         {
-            context.FillRectangle(MatchBrush, box);
+            context.DrawRectangle(MatchBrush, MatchPen, box, 1.5, 1.5);
         }
 
         if (_owner.ShowFormattingMarks)
         {
             foreach (var (box, mark) in current.FormattingMarks(Slot.Index))
             {
-                DrawFormattingMark(context, box, mark);
+                DrawFormattingMark(context, box, mark, _owner.Zoom);
             }
         }
 
@@ -1960,27 +2001,36 @@ internal sealed class PageView : Control
 
     /// <summary>Texto en composición sobre el cursor: fondo blanco, subrayado y el cursor al final, como en Word.</summary>
     /// <summary>Una marca de formato: punto, flecha, calderón o salto de línea, en un azul grisáceo que no se confunde con el texto.</summary>
-    private static void DrawFormattingMark(DrawingContext context, Rect box, DocumentEditor.FormattingMark mark)
+    /// <summary>Con poco zoom, como en la vista dividida, las marcas no se encogen con la letra: siguen viéndose.</summary>
+    private static void DrawFormattingMark(DrawingContext context, Rect box, DocumentEditor.FormattingMark mark, double zoom)
     {
-        if (mark == DocumentEditor.FormattingMark.Space)
+        var pixel = 1 / Math.Max(zoom, 0.25);
+        switch (mark)
         {
-            context.FillRectangle(MarkBrush, new Rect(box.Center.X - 1, box.Center.Y - 1, 2, 2));
-            return;
+            case DocumentEditor.FormattingMark.Space:
+                var radius = Math.Min(Math.Max(box.Height * 0.075, 1.3 * pixel), Math.Max(box.Width * 0.42, 0.9 * pixel));
+                context.DrawEllipse(MarkBrush, null, box.Center, radius, radius);
+                return;
+            case DocumentEditor.FormattingMark.Tab:
+                // En un hueco largo, como los de un índice, la flecha va en medio: a todo lo ancho taparía la página de rayas.
+                var arrow = Math.Min(box.Width * 0.8, box.Height * 2.2) / 2;
+                var pen = new ImmutablePen(MarkBrush, Math.Max(1.1, 1.3 * pixel));
+                var head = Math.Clamp(3.2 * pixel, 3, box.Height * 0.3);
+                var (from, to) = (box.Center - new Vector(arrow, 0), box.Center + new Vector(arrow, 0));
+                context.DrawLine(pen, from, to);
+                context.DrawLine(pen, to, to + new Vector(-head, -head));
+                context.DrawLine(pen, to, to + new Vector(-head, head));
+                return;
         }
 
-        var glyph = mark switch
-        {
-            DocumentEditor.FormattingMark.Tab => "\u2192",
-            DocumentEditor.FormattingMark.LineBreak => "\u21B5",
-            _ => "\u00B6",
-        };
-        var size = Math.Clamp(box.Height * 0.62, 7, 28);
-        var text = new FormattedText(glyph, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, size, MarkBrush);
-        var x = mark == DocumentEditor.FormattingMark.Tab ? box.Center.X - (text.Width / 2) : box.Left;
-        context.DrawText(text, new Point(x, box.Top + ((box.Height - text.Height) / 2)));
+        var size = Math.Clamp(Math.Max(box.Height * 0.72, 11 * pixel), 7, 30);
+        var text = new FormattedText(mark == DocumentEditor.FormattingMark.LineBreak ? "\u21B5" : "\u00B6", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, MarkFace, size, MarkBrush);
+        context.DrawText(text, new Point(box.Left + 1, box.Top + ((box.Height - text.Height) / 2)));
     }
 
-    private static readonly IBrush MarkBrush = new ImmutableSolidColorBrush(Color.FromRgb(0x5B, 0x7F, 0xB5));
+    private static readonly Typeface MarkFace = new(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold);
+
+    private static readonly ImmutableSolidColorBrush MarkBrush = new(Color.FromRgb(0x1D, 0x5F, 0xD6));
 
     /// <summary>Marca de un comentario en el margen: un globo con las iniciales de su autor.</summary>
     private static void DrawCommentMarker(DrawingContext context, Rect box, Comment comment)
