@@ -12,15 +12,15 @@ internal sealed record FormulaChoice(TableFunction Function, TableDirection Dire
 /// </summary>
 public sealed partial class FormulaDialog : Window
 {
-    private static readonly (string Name, TableFunction Function)[] Functions =
+    private static readonly (string Name, string Sign, TableFunction Function)[] Functions =
     [
-        ("Suma", TableFunction.Sum), ("Promedio", TableFunction.Average), ("Mínimo", TableFunction.Min), ("Máximo", TableFunction.Max),
-        ("Contar", TableFunction.Count), ("Producto", TableFunction.Product),
+        ("Suma", "Σ", TableFunction.Sum), ("Promedio", "x̄", TableFunction.Average), ("Mínimo", "mín", TableFunction.Min), ("Máximo", "máx", TableFunction.Max),
+        ("Contar", "n", TableFunction.Count), ("Producto", "×", TableFunction.Product),
     ];
 
     private static readonly (string Name, TableDirection Direction)[] Directions =
     [
-        ("de arriba", TableDirection.Above), ("de la izquierda", TableDirection.Left), ("de abajo", TableDirection.Below), ("de la derecha", TableDirection.Right),
+        ("Las de arriba", TableDirection.Above), ("A la izquierda", TableDirection.Left), ("Las de abajo", TableDirection.Below), ("A la derecha", TableDirection.Right),
     ];
 
     private static readonly string[] Pictures = ["(general)", "0", "0.00", "#,##0", "#,##0.00", "$#,##0.00", "0%", "0.00%"];
@@ -34,8 +34,8 @@ public sealed partial class FormulaDialog : Window
     internal FormulaDialog(Func<TableFunction, TableDirection, string?, string?> preview)
     {
         InitializeComponent();
-        Function.ItemsSource = Functions.Select(f => f.Name).ToList();
-        Direction.ItemsSource = Directions.Select(d => d.Name).ToList();
+        Function.Show(Functions.Select(f => (f.Name, Sketches.Sign(f.Sign))));
+        Direction.Show(Directions.Select(d => (d.Name, Sketches.Counted(d.Direction))));
         Picture.ItemsSource = Pictures;
         (Function.SelectedIndex, Direction.SelectedIndex, Picture.SelectedIndex) = (0, 0, 0);
         Function.SelectionChanged += (_, _) => Show();
@@ -49,7 +49,7 @@ public sealed partial class FormulaDialog : Window
         {
             var choice = Choice();
             Code.Text = Editing.FormulaField(choice.Function, choice.Direction, choice.Picture);
-            Result.Text = "Resultado: " + (preview(choice.Function, choice.Direction, choice.Picture) ?? "—");
+            Result.Text = "Resultado: " + (preview(choice.Function, choice.Direction, choice.Picture) ?? "no hay números en esas celdas");
         }
     }
 

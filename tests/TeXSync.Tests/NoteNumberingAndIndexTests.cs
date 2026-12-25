@@ -125,7 +125,7 @@ public sealed class NoteNumberingAndIndexTests
     {
         var notes = new NoteNumberDialog(new NoteNumbering(NumberFormat.Symbols, 1, NoteRestart.EachPage), new NoteNumbering(NumberFormat.UpperRoman, 4, NoteRestart.EachSection));
         Assert.Equal(new NoteNumberChoice(false, new NoteNumbering(NumberFormat.Symbols, 1, NoteRestart.EachPage), true), notes.Choice());
-        notes.EndnotesButton.IsChecked = true;
+        notes.KindBox.SelectedIndex = 1;
         Assert.Equal(new NoteNumberChoice(true, new NoteNumbering(NumberFormat.UpperRoman, 4, NoteRestart.EachSection), true), notes.Choice());
 
         var entry = new IndexEntryDialog("pan ");

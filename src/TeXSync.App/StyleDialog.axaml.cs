@@ -1,5 +1,7 @@
 using Avalonia.Controls;
+using Avalonia.Media;
 using TeXSync.Model;
+using TeXSync.Rendering;
 
 namespace TeXSync.App;
 
@@ -64,9 +66,36 @@ public sealed partial class StyleDialog : Window
         RightBox.Value = Centimeters(style.RightIndent);
         FirstBox.Value = Centimeters(style.FirstLineIndent);
 
+        foreach (var box in new[] { FontSizeBox, LeftBox, RightBox, FirstBox })
+        {
+            box.ValueChanged += (_, _) => ShowSample();
+        }
+
+        foreach (var box in new[] { ColorBox, AlignmentBox })
+        {
+            box.SelectionChanged += (_, _) => ShowSample();
+        }
+
+        FontName.TextChanged += (_, _) => ShowSample();
+        BoldBox.IsCheckedChanged += (_, _) => ShowSample();
+        ItalicBox.IsCheckedChanged += (_, _) => ShowSample();
+        ShowSample();
         OkButton.Click += (_, _) => Accept();
         CancelButton.Click += (_, _) => Close(null);
         Opened += (_, _) => NameBox.Focus();
+    }
+
+    /// <summary>Una frase con el estilo, a su tamaño.</summary>
+    private void ShowSample()
+    {
+        const double pixelsPerPoint = 96 / 72.0;
+        Sample.FontFamily = string.IsNullOrWhiteSpace(FontName.Text) ? FontFamily.Default : OfficeFonts.Family(FontName.Text.Trim());
+        Sample.FontSize = Math.Clamp((double)(FontSizeBox.Value ?? 11), 1, 60) * pixelsPerPoint;
+        Sample.FontWeight = BoldBox.IsChecked == true ? FontWeight.Bold : FontWeight.Normal;
+        Sample.FontStyle = ItalicBox.IsChecked == true ? FontStyle.Italic : FontStyle.Normal;
+        Sample.TextAlignment = AlignmentBox.SelectedIndex switch { 1 => TextAlignment.Center, 2 => TextAlignment.Right, 3 => TextAlignment.Justify, _ => TextAlignment.Left };
+        var color = ColorBox.SelectedIndex is >= 0 and var c && c < _colors.Length ? _colors[c].Rgb : _style.Color;
+        Sample.Foreground = color is null ? Brushes.Black : new SolidColorBrush(Color.Parse("#" + color));
     }
 
     private static decimal Centimeters(double points) => Math.Round((decimal)(points / PointsPerCentimeter), 2);

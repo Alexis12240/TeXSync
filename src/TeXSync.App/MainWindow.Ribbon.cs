@@ -43,9 +43,11 @@ public sealed partial class MainWindow
 
     private void BuildRibbon()
     {
-        var menu = new LiveMenu { Fill = items => items.AddRange(RibbonModes.Select(RibbonChoice)), Placement = PlacementMode.BottomEdgeAlignedRight };
-        RibbonModeButton.Flyout = menu;
-        RibbonViewButton.Flyout = new LiveMenu { Fill = menu.Fill, Placement = PlacementMode.BottomEdgeAlignedLeft };
+        void Fill(Gallery menu) => menu.Rows(RibbonModes.Select(m => new Choice(m.Name, Sketches.RibbonLook(m.Mode), () => Settings.Ribbon = m.Mode) { Detail = m.Detail, Chosen = _ribbonMode == m.Mode }));
+        RibbonViewButton.Flyout = Gallery(Fill);
+        var corner = Gallery(Fill);
+        corner.Placement = PlacementMode.BottomEdgeAlignedRight;
+        RibbonModeButton.Flyout = corner;
         Ribbon.SelectionChanged += (_, e) =>
         {
             // Las listas de dentro de la cinta también avisan por aquí.
@@ -91,22 +93,6 @@ public sealed partial class MainWindow
         PresentHereButton.Click += (_, _) => Present(fromStart: false);
         HideSlideButton.Click += (_, _) => Act(() => Pages.HideSlide(Pages.Document?.IsHidden(Pages.CaretPage - 1) != true));
         Strip.Follow(Pages);
-    }
-
-    private MenuItem RibbonChoice((RibbonMode Mode, string Icon, string Name, string Detail) choice)
-    {
-        var item = new MenuItem
-        {
-            Header = new StackPanel
-            {
-                Margin = new Thickness(0, 3),
-                Children = { new TextBlock { Text = choice.Name }, new TextBlock { Classes = { "detail" }, Text = choice.Detail } },
-            },
-            ToggleType = MenuItemToggleType.Radio,
-            IsChecked = _ribbonMode == choice.Mode,
-        };
-        item.Click += (_, _) => Settings.Ribbon = choice.Mode;
-        return item;
     }
 
     /// <summary>Cambia la forma de la cinta de esta ventana; la de todas es <see cref="Settings.Ribbon"/>.</summary>

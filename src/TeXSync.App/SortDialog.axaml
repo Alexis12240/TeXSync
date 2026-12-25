@@ -1,20 +1,19 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:app="using:TeXSync.App"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TeXSync.App.SortDialog"
+        Classes="dialog"
         Title="Ordenar" Width="380" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <StackPanel Margin="16" Spacing="10">
-    <TextBlock Text="Ordenar por" FontWeight="SemiBold" />
+  <StackPanel Margin="20" Spacing="10">
+    <TextBlock Classes="heading" Text="Ordenar por" />
     <ComboBox x:Name="Column" HorizontalAlignment="Stretch" />
-    <StackPanel Orientation="Horizontal" Spacing="16">
-      <RadioButton x:Name="Ascending" Content="Ascendente" IsChecked="True" GroupName="order" />
-      <RadioButton x:Name="Descending" Content="Descendente" GroupName="order" />
-    </StackPanel>
-    <CheckBox x:Name="Header" Content="La lista tiene fila de encabezado" IsChecked="True" />
-    <TextBlock Text="Si todas las celdas de la columna son números, se ordenan como números." FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+    <app:TilePicker x:Name="Order" Columns="2" />
+    <CheckBox x:Name="Header" Content="La primera fila son los títulos: no se mueve" IsChecked="True" />
+    <TextBlock Text="Si todas las celdas de la columna son números, se ordenan como números." Classes="detail" />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
-      <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Classes="quiet" Content="Cancelar" IsCancel="True" MinWidth="96" />
+      <Button x:Name="OkButton" Classes="primary" Content="Aceptar" IsDefault="True" MinWidth="96" />
     </StackPanel>
   </StackPanel>
 </Window>

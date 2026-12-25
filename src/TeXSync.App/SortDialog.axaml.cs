@@ -20,13 +20,15 @@ public sealed partial class SortDialog : Window
         void Names() => Column.ItemsSource = columns.Select((text, i) => Header.IsChecked == true && text.Length > 0 ? text : $"Columna {i + 1}").ToList();
         Names();
         Column.SelectedIndex = 0;
+        Order.Show([("De menor a mayor", Sketches.Sorted(descending: false)), ("De mayor a menor", Sketches.Sorted(descending: true))]);
+        Order.SelectedIndex = 0;
         Header.IsCheckedChanged += (_, _) =>
         {
             var selected = Column.SelectedIndex;
             Names();
             Column.SelectedIndex = selected;
         };
-        OkButton.Click += (_, _) => Close(new SortChoice(Math.Max(Column.SelectedIndex, 0), Descending.IsChecked == true, Header.IsChecked == true));
+        OkButton.Click += (_, _) => Close(new SortChoice(Math.Max(Column.SelectedIndex, 0), Order.SelectedIndex == 1, Header.IsChecked == true));
         CancelButton.Click += (_, _) => Close(null);
     }
 }

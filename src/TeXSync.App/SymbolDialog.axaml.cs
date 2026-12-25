@@ -1,6 +1,5 @@
 using System.Globalization;
 using Avalonia.Controls;
-using Avalonia.Media;
 
 namespace TeXSync.App;
 
@@ -20,6 +19,7 @@ public sealed partial class SymbolDialog : Window
     ];
 
     private int _chosen = 0x00A9;
+    private readonly Action<string> _insert;
 
     public SymbolDialog()
         : this(_ => { })
@@ -30,6 +30,7 @@ public sealed partial class SymbolDialog : Window
     internal SymbolDialog(Action<string> insert)
     {
         InitializeComponent();
+        _insert = insert;
         Subset.ItemsSource = Subsets.Select(s => s.Name).ToList();
         Subset.SelectionChanged += (_, _) => Fill(Subsets[Math.Max(Subset.SelectedIndex, 0)]);
         Subset.SelectedIndex = 0;
@@ -59,16 +60,20 @@ public sealed partial class SymbolDialog : Window
             var cell = new Button
             {
                 Content = char.ConvertFromUtf32(code),
-                Width = 36,
-                Height = 36,
-                FontSize = 18,
+                Classes = { "pick" },
+                Tag = code,
+                Width = 40,
+                Height = 40,
+                FontSize = 20,
                 Padding = new Avalonia.Thickness(0),
                 Margin = new Avalonia.Thickness(1),
                 HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
                 VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                Background = Brushes.White,
             };
+            cell.Classes.Set("chosen", code == _chosen);
+            Avalonia.Automation.AutomationProperties.SetName(cell, $"{cell.Content}, U+{code:X4}");
             cell.Click += (_, _) => Choose(value, updateCode: true);
+            cell.DoubleTapped += (_, _) => _insert(char.ConvertFromUtf32(value));
             Grid.Children.Add(cell);
         }
     }
@@ -76,7 +81,12 @@ public sealed partial class SymbolDialog : Window
     private void Choose(int code, bool updateCode)
     {
         _chosen = code;
-        Description.Text = $"{char.ConvertFromUtf32(code)}   U+{code:X4}";
+        Large.Text = char.ConvertFromUtf32(code);
+        foreach (var cell in Grid.Children)
+        {
+            cell.Classes.Set("chosen", cell.Tag is int value && value == code);
+        }
+
         if (updateCode)
         {
             Code.Text = code.ToString("X4", CultureInfo.InvariantCulture);

@@ -1,65 +1,66 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TeXSync.App.SourcesDialog"
+        Classes="dialog"
         Title="Administrar fuentes" Width="900" Height="640" MinWidth="720" MinHeight="520"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <DockPanel Margin="16">
+  <DockPanel Margin="20">
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-      <Button x:Name="DoiButton" DockPanel.Dock="Right" Content="Buscar DOI" Margin="8,0,0,0" ToolTip.Tip="Trae los datos de la obra de Crossref (datos abiertos). Es la única vez que TeXSync usa la red, y solo al pulsarlo" />
+      <Button x:Name="DoiButton" DockPanel.Dock="Right" Classes="quiet" Content="Buscar DOI" Margin="8,0,0,0" ToolTip.Tip="Trae los datos de la obra de Crossref (datos abiertos). Es la única vez que TeXSync usa la red, y solo al pulsarlo" />
       <TextBox x:Name="Doi" PlaceholderText="DOI: 10.1038/nature12373 o https://doi.org/..." />
     </DockPanel>
-    <TextBlock x:Name="Status" DockPanel.Dock="Top" Opacity="0.7" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap" IsVisible="False" />
+    <TextBlock x:Name="Status" DockPanel.Dock="Top" Classes="detail" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap" IsVisible="False" />
     <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
       <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button x:Name="NewButton" Content="Nueva" MinWidth="80" HorizontalContentAlignment="Center" />
-        <Button x:Name="RemoveButton" Content="Quitar" MinWidth="80" HorizontalContentAlignment="Center" />
-        <Button x:Name="ImportButton" Content="Importar…" MinWidth="88" HorizontalContentAlignment="Center" ToolTip.Tip="BibTeX (.bib), RIS (.ris: Zotero, Mendeley, EndNote, Scopus, Web of Science) o CSL-JSON (.json)" />
-        <Button x:Name="ExportButton" Content="Exportar…" MinWidth="88" HorizontalContentAlignment="Center" ToolTip.Tip="Guardar las fuentes como BibTeX (.bib) o RIS (.ris)" />
+        <Button x:Name="NewButton" Classes="quiet" Content="Nueva" MinWidth="96" />
+        <Button x:Name="RemoveButton" Classes="quiet" Content="Quitar" MinWidth="96" />
+        <Button x:Name="ImportButton" Classes="quiet" Content="Importar…" MinWidth="96" ToolTip.Tip="BibTeX (.bib), RIS (.ris: Zotero, Mendeley, EndNote, Scopus, Web of Science) o CSL-JSON (.json)" />
+        <Button x:Name="ExportButton" Classes="quiet" Content="Exportar…" MinWidth="96" ToolTip.Tip="Guardar las fuentes como BibTeX (.bib) o RIS (.ris)" />
       </StackPanel>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-        <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
-        <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+        <Button x:Name="CancelButton" Classes="quiet" Content="Cancelar" IsCancel="True" MinWidth="96" />
+        <Button x:Name="OkButton" Classes="primary" Content="Aceptar" IsDefault="True" MinWidth="96" />
       </StackPanel>
     </DockPanel>
     <Grid ColumnDefinitions="260,16,*">
       <ListBox x:Name="List" />
       <ScrollViewer Grid.Column="2">
-        <StackPanel x:Name="Form" Spacing="4">
+        <StackPanel x:Name="Form" Spacing="4" Margin="0,0,18,0">
           <Grid ColumnDefinitions="*,12,*">
             <StackPanel Spacing="4">
-              <TextBlock Text="Tipo" FontWeight="SemiBold" />
+              <TextBlock Text="Tipo" Classes="heading" />
               <ComboBox x:Name="Type" HorizontalAlignment="Stretch" />
             </StackPanel>
             <StackPanel Grid.Column="2" Spacing="4">
-              <TextBlock Text="Clave (para LaTeX)" FontWeight="SemiBold" />
+              <TextBlock Text="Clave (para LaTeX)" Classes="heading" />
               <TextBox x:Name="Key" />
             </StackPanel>
           </Grid>
-          <TextBlock Text="Autores, uno por línea: Apellido, Nombre" FontWeight="SemiBold" Margin="0,6,0,0" />
+          <TextBlock Text="Autores, uno por línea: Apellido, Nombre" Classes="heading" Margin="0,6,0,0" />
           <TextBox x:Name="Authors" AcceptsReturn="True" Height="70" TextWrapping="NoWrap" />
-          <TextBlock Text="Título" FontWeight="SemiBold" Margin="0,6,0,0" />
+          <TextBlock Text="Título" Classes="heading" Margin="0,6,0,0" />
           <TextBox x:Name="WorkTitle" TextWrapping="Wrap" />
-          <TextBlock x:Name="ContainerLabel" Text="Revista" FontWeight="SemiBold" Margin="0,6,0,0" />
+          <TextBlock x:Name="ContainerLabel" Text="Revista" Classes="heading" Margin="0,6,0,0" />
           <TextBox x:Name="Container" />
           <Grid ColumnDefinitions="*,12,*,12,*,12,*" Margin="0,6,0,0">
-            <StackPanel Spacing="4"><TextBlock Text="Año" FontWeight="SemiBold" /><TextBox x:Name="Year" /></StackPanel>
-            <StackPanel Grid.Column="2" Spacing="4"><TextBlock Text="Volumen" FontWeight="SemiBold" /><TextBox x:Name="Volume" /></StackPanel>
-            <StackPanel Grid.Column="4" Spacing="4"><TextBlock Text="Número" FontWeight="SemiBold" /><TextBox x:Name="Issue" /></StackPanel>
-            <StackPanel Grid.Column="6" Spacing="4"><TextBlock Text="Páginas" FontWeight="SemiBold" /><TextBox x:Name="WorkPages" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Año" Classes="heading" /><TextBox x:Name="Year" /></StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4"><TextBlock Text="Volumen" Classes="heading" /><TextBox x:Name="Volume" /></StackPanel>
+            <StackPanel Grid.Column="4" Spacing="4"><TextBlock Text="Número" Classes="heading" /><TextBox x:Name="Issue" /></StackPanel>
+            <StackPanel Grid.Column="6" Spacing="4"><TextBlock Text="Páginas" Classes="heading" /><TextBox x:Name="WorkPages" /></StackPanel>
           </Grid>
           <Grid ColumnDefinitions="2*,12,*,12,*" Margin="0,6,0,0">
-            <StackPanel Spacing="4"><TextBlock Text="Editorial o institución" FontWeight="SemiBold" /><TextBox x:Name="Publisher" /></StackPanel>
-            <StackPanel Grid.Column="2" Spacing="4"><TextBlock Text="Lugar" FontWeight="SemiBold" /><TextBox x:Name="Place" /></StackPanel>
-            <StackPanel Grid.Column="4" Spacing="4"><TextBlock Text="Edición" FontWeight="SemiBold" /><TextBox x:Name="Edition" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Editorial o institución" Classes="heading" /><TextBox x:Name="Publisher" /></StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4"><TextBlock Text="Lugar" Classes="heading" /><TextBox x:Name="Place" /></StackPanel>
+            <StackPanel Grid.Column="4" Spacing="4"><TextBlock Text="Edición" Classes="heading" /><TextBox x:Name="Edition" /></StackPanel>
           </Grid>
-          <TextBlock Text="Editores, uno por línea" FontWeight="SemiBold" Margin="0,6,0,0" />
+          <TextBlock Text="Editores, uno por línea" Classes="heading" Margin="0,6,0,0" />
           <TextBox x:Name="Editors" AcceptsReturn="True" Height="48" TextWrapping="NoWrap" />
           <Grid ColumnDefinitions="*,12,*" Margin="0,6,0,0">
-            <StackPanel Spacing="4"><TextBlock Text="DOI" FontWeight="SemiBold" /><TextBox x:Name="WorkDoi" /></StackPanel>
-            <StackPanel Grid.Column="2" Spacing="4"><TextBlock Text="Dirección web" FontWeight="SemiBold" /><TextBox x:Name="Url" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="DOI" Classes="heading" /><TextBox x:Name="WorkDoi" /></StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4"><TextBlock Text="Dirección web" Classes="heading" /><TextBox x:Name="Url" /></StackPanel>
           </Grid>
-          <TextBlock Text="Así queda en la bibliografía" FontWeight="SemiBold" Margin="0,10,0,0" />
-          <Border Background="{DynamicResource SoftBrush}" CornerRadius="4" Padding="10,8">
+          <TextBlock Text="Así queda en la bibliografía" Classes="heading" Margin="0,10,0,0" />
+          <Border Classes="shown">
             <SelectableTextBlock x:Name="Preview" TextWrapping="Wrap" />
           </Border>
         </StackPanel>

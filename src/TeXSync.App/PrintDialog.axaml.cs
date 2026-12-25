@@ -57,7 +57,7 @@ public sealed partial class PrintDialog : Window
         SidesBox.ItemsSource = sides.Select(s => s.Text).ToList();
         SidesBox.SelectedIndex = 0;
         SidesBox.Tag = sides;
-        PerSheetBox.ItemsSource = PrintSheet.PerSheetChoices;
+        PerSheetBox.Show(PrintSheet.PerSheetChoices.Select(n => (n.ToString(System.Globalization.CultureInfo.CurrentCulture), Sketches.PerSheet(n))));
         PerSheetBox.SelectedIndex = 0;
 
         RangeBox.GotFocus += (_, _) => SomePages.IsChecked = true;
@@ -75,7 +75,7 @@ public sealed partial class PrintDialog : Window
 
     private int PageCount => _pages?.Count ?? 1;
 
-    private int PerSheet => PerSheetBox.SelectedItem as int? ?? 1;
+    private int PerSheet => PrintSheet.PerSheetChoices[Math.Max(PerSheetBox.SelectedIndex, 0)];
 
     /// <summary>Las páginas elegidas (índices desde 0; <c>null</c> = todas), o <c>false</c> si el intervalo no se entiende.</summary>
     private (bool Valid, IReadOnlyList<int>? Pages) Chosen()

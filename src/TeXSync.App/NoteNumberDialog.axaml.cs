@@ -27,12 +27,10 @@ public sealed partial class NoteNumberDialog : Window
         InitializeComponent();
         ScopeBox.ItemsSource = new[] { "Todo el documento", "Esta sección" };
         ScopeBox.SelectedIndex = 0;
+        KindBox.Show([("Al pie de la página", Sketches.Notes(atEnd: false)), ("Al final", Sketches.Notes(atEnd: true))]);
+        KindBox.SelectedIndex = 0;
         Show(footnotes, atEnd: false);
-        EndnotesButton.IsCheckedChanged += (_, _) =>
-        {
-            var atEnd = EndnotesButton.IsChecked == true;
-            Show(atEnd ? endnotes : footnotes, atEnd);
-        };
+        KindBox.SelectionChanged += (_, _) => Show(AtEnd ? endnotes : footnotes, AtEnd);
         RestartBox.SelectionChanged += (_, _) =>
         {
             // Por página Word cuenta siempre desde 1.
@@ -43,11 +41,13 @@ public sealed partial class NoteNumberDialog : Window
         CancelButton.Click += (_, _) => Close(null);
     }
 
+    internal bool AtEnd => KindBox.SelectedIndex == 1;
+
     private void Show(NoteNumbering numbering, bool atEnd)
     {
         // Uno que el cuadro no ofrece se añade para no perderlo al aceptar.
         _formats = Offered.Contains(numbering.Format) ? Offered : [.. Offered, numbering.Format];
-        FormatBox.ItemsSource = _formats.Select(f => string.Join(", ", Enumerable.Range(1, 3).Select(n => ListCounter.Format(f, n))) + ", ...").ToList();
+        FormatBox.Show(_formats.Select(f => (string.Join(", ", Enumerable.Range(1, 3).Select(n => ListCounter.Format(f, n))), Sketches.Sign(ListCounter.Format(f, 1)))));
         FormatBox.SelectedIndex = Array.IndexOf(_formats, numbering.Format);
         StartBox.Value = Math.Max(numbering.Start, 1);
         string[] restarts = ["Continua", "Reiniciar en cada sección", "Reiniciar en cada página"];
@@ -56,7 +56,7 @@ public sealed partial class NoteNumberDialog : Window
     }
 
     internal NoteNumberChoice Choice() => new(
-        EndnotesButton.IsChecked == true,
+        AtEnd,
         new NoteNumbering(_formats[Math.Max(FormatBox.SelectedIndex, 0)], (int)(StartBox.Value ?? 1), (NoteRestart)Math.Max(RestartBox.SelectedIndex, 0)),
         ScopeBox.SelectedIndex == 0);
 }

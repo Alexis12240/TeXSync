@@ -1,9 +1,10 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TeXSync.App.IndexEntryDialog"
-        Title="Marcar entrada de índice" Width="420" SizeToContent="Height" CanResize="False"
+        Classes="dialog"
+        Title="Marcar entrada de índice" Width="480" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <StackPanel Margin="16" Spacing="10">
+  <StackPanel Margin="20" Spacing="10">
     <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
       <TextBlock Text="Entrada:" VerticalAlignment="Center" Margin="0,0,8,0" />
       <TextBox x:Name="TermBox" Grid.Column="1" />
@@ -20,9 +21,9 @@
       <TextBox x:Name="SeeBox" Text="Véase " />
     </DockPanel>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button x:Name="MarkButton" Content="Marcar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
-      <Button x:Name="MarkAllButton" Content="Marcar todas" MinWidth="88" HorizontalContentAlignment="Center" ToolTip.Tip="La primera vez que sale el texto seleccionado en cada párrafo" />
-      <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Classes="quiet" Content="Cancelar" IsCancel="True" MinWidth="96" />
+      <Button x:Name="MarkAllButton" Classes="quiet" Content="Marcar todas" MinWidth="96" ToolTip.Tip="La primera vez que sale el texto seleccionado en cada párrafo" />
+      <Button x:Name="MarkButton" Classes="primary" Content="Marcar" IsDefault="True" MinWidth="96" />
     </StackPanel>
   </StackPanel>
 </Window>

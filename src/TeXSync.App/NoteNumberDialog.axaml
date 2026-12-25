@@ -1,26 +1,26 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:app="using:TeXSync.App"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TeXSync.App.NoteNumberDialog"
-        Title="Números de las notas" Width="400" SizeToContent="Height" CanResize="False"
+        Classes="dialog"
+        Title="Números de las notas" Width="500" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <StackPanel Margin="16" Spacing="10">
-    <StackPanel Orientation="Horizontal" Spacing="16">
-      <RadioButton x:Name="FootnotesButton" GroupName="kind" Content="Notas al pie" IsChecked="True" />
-      <RadioButton x:Name="EndnotesButton" GroupName="kind" Content="Notas al final" />
-    </StackPanel>
-    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto">
-      <TextBlock Text="Formato de número:" VerticalAlignment="Center" Margin="0,0,8,0" />
-      <ComboBox x:Name="FormatBox" Grid.Column="1" HorizontalAlignment="Stretch" />
-      <TextBlock Grid.Row="1" Text="Iniciar en:" VerticalAlignment="Center" Margin="0,0,8,0" />
-      <NumericUpDown x:Name="StartBox" Grid.Row="1" Grid.Column="1" Width="128" HorizontalAlignment="Left" Minimum="1" Maximum="32767" Increment="1" FormatString="0" Margin="0,6,0,0" />
-      <TextBlock Grid.Row="2" Text="Numeración:" VerticalAlignment="Center" Margin="0,0,8,0" />
-      <ComboBox x:Name="RestartBox" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" Margin="0,6,0,0" />
-      <TextBlock Grid.Row="3" Text="Aplicar a:" VerticalAlignment="Center" Margin="0,0,8,0" />
-      <ComboBox x:Name="ScopeBox" Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch" Margin="0,6,0,0" />
+  <StackPanel Margin="20" Spacing="10">
+    <TextBlock Classes="heading" Text="Qué notas" />
+    <app:TilePicker x:Name="KindBox" Columns="2" />
+    <TextBlock Classes="heading" Text="Cómo se escriben sus números" />
+    <app:TilePicker x:Name="FormatBox" Columns="6" />
+    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
+      <TextBlock Grid.Row="0" Text="Iniciar en:" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <NumericUpDown x:Name="StartBox" Grid.Row="0" Grid.Column="1" Width="128" HorizontalAlignment="Left" Minimum="1" Maximum="32767" Increment="1" FormatString="0" Margin="0,6,0,0" />
+      <TextBlock Grid.Row="1" Text="Numeración:" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <ComboBox x:Name="RestartBox" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" Margin="0,6,0,0" />
+      <TextBlock Grid.Row="2" Text="Aplicar a:" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <ComboBox x:Name="ScopeBox" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" Margin="0,6,0,0" />
     </Grid>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
-      <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Classes="quiet" Content="Cancelar" IsCancel="True" MinWidth="96" />
+      <Button x:Name="OkButton" Classes="primary" Content="Aceptar" IsDefault="True" MinWidth="96" />
     </StackPanel>
   </StackPanel>
 </Window>

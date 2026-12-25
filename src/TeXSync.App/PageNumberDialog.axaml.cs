@@ -25,7 +25,7 @@ public sealed partial class PageNumberDialog : Window
 
         // Uno que el cuadro no ofrece (01, 02...) se añade para no perderlo al aceptar.
         NumberFormat[] formats = Formats.Contains(numbering.Format) ? Formats : [.. Formats, numbering.Format];
-        FormatBox.ItemsSource = formats.Select(f => string.Join(", ", Enumerable.Range(1, 3).Select(n => ListCounter.Format(f, n))) + ", ...").ToList();
+        FormatBox.Show(formats.Select(f => (string.Join(", ", Enumerable.Range(1, 3).Select(n => ListCounter.Format(f, n))), Sketches.PageNumber(ListCounter.Format(f, 1)))));
         FormatBox.SelectedIndex = Array.IndexOf(formats, numbering.Format);
         ChapterBox.IsCheckedChanged += (_, _) => ChapterFields.IsEnabled = ChapterBox.IsChecked == true;
         ChapterBox.IsChecked = numbering.ChapterLevel is not null;
@@ -42,6 +42,25 @@ public sealed partial class PageNumberDialog : Window
         StartBox.ValueChanged += (_, _) => StartButton.IsChecked = true;
         OkButton.Click += (_, _) => Close(Choice(formats));
         CancelButton.Click += (_, _) => Close(null);
+        foreach (var box in new[] { LevelBox, SeparatorBox })
+        {
+            box.SelectionChanged += (_, _) => ShowSample();
+        }
+
+        FormatBox.SelectionChanged += (_, _) => ShowSample();
+        ChapterBox.IsCheckedChanged += (_, _) => ShowSample();
+        StartButton.IsCheckedChanged += (_, _) => ShowSample();
+        StartBox.ValueChanged += (_, _) => ShowSample();
+        ShowSample();
+
+        void ShowSample()
+        {
+            // El capítulo se enseña con un 2: con un 1 no se sabría cuál de los dos números es.
+            var choice = Choice(formats);
+            var chapter = choice.ChapterLevel is null ? string.Empty : "2" + ((string)SeparatorBox.SelectedItem!)[0];
+            Sample.Text = "Las primeras páginas: " + string.Join(", ", Enumerable.Range(choice.Start ?? 1, 4).Select(n => chapter + ListCounter.Format(choice.Format, n)))
+                + (choice.Start is null ? "... o las que sigan a la sección anterior" : "...");
+        }
     }
 
     private PageNumbering Choice(NumberFormat[] formats) => new(

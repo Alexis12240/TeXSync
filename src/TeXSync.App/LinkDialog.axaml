@@ -1,20 +1,35 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:app="using:TeXSync.App"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TeXSync.App.LinkDialog"
-        Title="Insertar vínculo" Width="520" SizeToContent="Height" CanResize="False"
+        Classes="dialog"
+        Title="Vínculo" Width="520" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <StackPanel Margin="16" Spacing="6">
-    <TextBlock Text="Texto que se mostrará" FontWeight="SemiBold" />
+  <StackPanel Margin="20" Spacing="6">
+    <TextBlock Classes="heading" Text="A dónde lleva" />
+    <app:TilePicker x:Name="Kind" Columns="3" Margin="0,2,0,8" />
+    <StackPanel x:Name="AddressFields" Spacing="6">
+      <TextBlock x:Name="AddressLabel" Classes="heading" Text="Dirección" />
+      <TextBox x:Name="Address" />
+    </StackPanel>
+    <StackPanel x:Name="PlacesFields" Spacing="6">
+      <TextBlock Classes="heading" Text="Lugar" />
+      <ListBox x:Name="Places" Height="170" />
+      <TextBlock x:Name="NoPlaces" Classes="detail" Text="Este documento aún no tiene marcadores. Se ponen en Insertar › Marcador." />
+    </StackPanel>
+    <TextBlock Classes="heading" Text="Texto que se ve" Margin="0,8,0,0" />
     <TextBox x:Name="Display" />
-    <TextBlock Text="Dirección" FontWeight="SemiBold" Margin="0,6,0,0" />
-    <TextBox x:Name="Address" PlaceholderText="https://..., una dirección de correo o un lugar del documento" />
-    <TextBlock x:Name="PlacesLabel" Text="O un lugar de este documento" FontWeight="SemiBold" Margin="0,6,0,0" />
-    <ListBox x:Name="Places" MaxHeight="160" />
-    <DockPanel Margin="0,12,0,0">
-      <Button x:Name="RemoveButton" Content="Quitar vínculo" IsVisible="False" MinWidth="88" HorizontalContentAlignment="Center" />
+    <Border Classes="shown" Margin="0,10,0,0">
+      <StackPanel Spacing="2">
+        <TextBlock x:Name="Shown" FontSize="16" TextDecorations="Underline" Foreground="{DynamicResource BlueBrush}" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="Leads" Classes="detail" />
+      </StackPanel>
+    </Border>
+    <DockPanel Margin="0,14,0,0">
+      <Button x:Name="RemoveButton" Classes="quiet" Content="Quitar vínculo" IsVisible="False" />
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-        <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
-        <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+        <Button x:Name="CancelButton" Classes="quiet" Content="Cancelar" IsCancel="True" MinWidth="96" />
+        <Button x:Name="OkButton" Classes="primary" Content="Aceptar" IsDefault="True" MinWidth="96" />
       </StackPanel>
     </DockPanel>
   </StackPanel>

@@ -1,13 +1,13 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:app="using:TeXSync.App"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TeXSync.App.PageNumberDialog"
-        Title="Formato de los números de página" Width="400" SizeToContent="Height" CanResize="False"
+        Classes="dialog"
+        Title="Formato de los números de página" Width="500" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <StackPanel Margin="16" Spacing="10">
-    <DockPanel>
-      <TextBlock Text="Formato de número:" VerticalAlignment="Center" Margin="0,0,8,0" />
-      <ComboBox x:Name="FormatBox" HorizontalAlignment="Stretch" />
-    </DockPanel>
+  <StackPanel Margin="20" Spacing="10">
+    <TextBlock Classes="heading" Text="Cómo se escriben" />
+    <app:TilePicker x:Name="FormatBox" Columns="6" />
     <CheckBox x:Name="ChapterBox" Content="Incluir número de capítulo" />
     <Grid x:Name="ChapterFields" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Margin="24,0,0,0">
       <TextBlock Text="El capítulo empieza con:" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -15,15 +15,18 @@
       <TextBlock Grid.Row="1" Text="Usar separador:" VerticalAlignment="Center" Margin="0,0,8,0" />
       <ComboBox x:Name="SeparatorBox" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" Margin="0,6,0,0" />
     </Grid>
-    <TextBlock Text="Numeración de páginas" FontWeight="SemiBold" />
+    <TextBlock Classes="heading" Text="Por cuál empiezan" />
     <RadioButton x:Name="ContinueButton" GroupName="start" Content="Continuar desde la sección anterior" />
     <StackPanel Orientation="Horizontal" Spacing="8">
       <RadioButton x:Name="StartButton" GroupName="start" Content="Iniciar en:" />
       <NumericUpDown x:Name="StartBox" Width="128" Minimum="0" Maximum="32767" Increment="1" FormatString="0" />
     </StackPanel>
+    <Border Classes="shown">
+      <TextBlock x:Name="Sample" TextWrapping="Wrap" />
+    </Border>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
-      <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Classes="quiet" Content="Cancelar" IsCancel="True" MinWidth="96" />
+      <Button x:Name="OkButton" Classes="primary" Content="Aceptar" IsDefault="True" MinWidth="96" />
     </StackPanel>
   </StackPanel>
 </Window>

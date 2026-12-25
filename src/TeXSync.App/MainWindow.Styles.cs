@@ -132,16 +132,17 @@ public sealed partial class MainWindow
             chosen?.Invoke();
             Act(() => Pages.SetStyle(style.Id));
         };
-        var modify = new MenuItem { Header = "Modificar..." };
-        modify.Click += (_, _) => ModifyStyle(style.Id);
-        var update = new MenuItem { Header = $"Actualizar {name} para que coincida con la selección" };
-        update.Click += (_, _) =>
+        button.ContextFlyout = AtPointer(Gallery(menu =>
         {
-            Pages.SetStyle(style.Id);
-            Act(Pages.UpdateStyleToMatchSelection);
-            RefreshStyles();
-        };
-        button.ContextMenu = new ContextMenu { ItemsSource = new[] { update, modify } };
+            menu.Title(name);
+            menu.Command("\ue3c9", "Modificar...", () => ModifyStyle(style.Id));
+            menu.Command("\ue5d5", "Que sea como el texto seleccionado", () =>
+            {
+                Pages.SetStyle(style.Id);
+                Pages.UpdateStyleToMatchSelection();
+                RefreshStyles();
+            });
+        }));
         return button;
     }
 }

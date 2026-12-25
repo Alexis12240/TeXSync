@@ -47,6 +47,15 @@
     <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
   </Style>
 
+  <Style Selector="Button.quiet:disabled">
+    <Setter Property="Opacity" Value="0.45" />
+  </Style>
+  <Style Selector="Button.quiet:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource BlueBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+  </Style>
+
   <Style Selector="Button.primary.short, Button.quiet.short">
     <Setter Property="MinHeight" Value="32" />
     <Setter Property="Padding" Value="14,0" />
@@ -220,5 +229,54 @@
     <Setter Property="Padding" Value="5" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+
+  <!-- Los cuadros: el mismo fondo, los mismos campos y los mismos títulos en todos. -->
+  <Style Selector="Window.dialog">
+    <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
+  </Style>
+  <Style Selector="Window.dialog TextBlock.heading">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Window.dialog TabItem">
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="MinHeight" Value="36" />
+  </Style>
+  <Style Selector="Window.dialog NumericUpDown">
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Window.dialog NumericUpDown /template/ ButtonSpinner /template/ RepeatButton">
+    <Setter Property="MinWidth" Value="26" />
+    <Setter Property="Width" Value="26" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="Window.dialog ComboBox">
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Window.dialog ListBox">
+    <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="4" />
+  </Style>
+  <Style Selector="Window.dialog ListBoxItem">
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="Window.dialog ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, Window.dialog ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PickBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+  </Style>
+  <!-- Cómo queda lo que se está eligiendo. -->
+  <Style Selector="Border.shown">
+    <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="12,10" />
   </Style>
 </Styles>

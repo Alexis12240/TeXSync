@@ -154,27 +154,6 @@ public sealed class WindowShellTests
         window.Close();
     });
 
-    /// <summary>El modo de la cinta se llena al abrirse: sus opciones deben tener sitio en pantalla.</summary>
-    [Fact]
-    public void A_menu_filled_when_it_opens_shows_its_options() => Headless.Run(() =>
-    {
-        var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Informe.docx");
-        var owner = window.RibbonModeButton;
-        var menu = (MenuFlyout)owner.Flyout!;
-        for (var time = 0; time < 2; time++)
-        {
-            menu.ShowAt(owner);
-            Dispatcher.UIThread.RunJobs();
-            var options = menu.Items.OfType<MenuItem>().ToList();
-            Assert.NotEmpty(options);
-            Assert.All(options, o => Assert.True(o.Bounds is { Width: > 40, Height: > 15 }, $"{o.Header}: {o.Bounds}"));
-            menu.Hide();
-            Dispatcher.UIThread.RunJobs();
-        }
-
-        window.Close();
-    });
-
     /// <summary>El clic derecho ofrece lo que sirve para lo que hay bajo el cursor, y nada de lo demás.</summary>
     [Fact]
     public void The_context_menu_fits_what_is_under_the_cursor() => Headless.Run(() =>
@@ -215,6 +194,21 @@ public sealed class WindowShellTests
         }
 
         void Choose(string name) => Buttons().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    });
+
+    /// <summary>El vínculo sale de la clase elegida: un correo no necesita que se escriba «mailto:».</summary>
+    [Fact]
+    public void The_link_dialog_builds_its_target_from_the_chosen_kind() => Headless.Run(() =>
+    {
+        var dialog = new LinkDialog("Escríbeme", string.Empty, true, ["Resultados"], false);
+        Assert.Null(dialog.Target);
+        dialog.Address.Text = "ana@example.com";
+        dialog.Kind.SelectedIndex = 1;
+        Assert.Equal("mailto:ana@example.com", dialog.Target);
+        dialog.Kind.SelectedIndex = 2;
+        Assert.Null(dialog.Target);
+        dialog.Places.SelectedIndex = 0;
+        Assert.Equal("#Resultados", dialog.Target);
     });
 
     /// <summary>Las galerías de la cinta se dibujan al abrirse, también la segunda vez, y cada opción dice su nombre.</summary>

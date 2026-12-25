@@ -1,39 +1,43 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:app="using:TeXSync.App"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TeXSync.App.StyleDialog"
-        Title="Modificar estilo" Width="520" SizeToContent="Height" CanResize="False"
+        Classes="dialog"
+        Title="Modificar estilo" Width="640" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
   <Window.Styles>
     <Style Selector="TextBlock.heading">
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Margin" Value="0,10,0,6" />
+      <Setter Property="Margin" Value="0,12,0,6" />
     </Style>
     <Style Selector="Grid.fields > TextBlock">
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="Margin" Value="0,0,8,0" />
     </Style>
     <Style Selector="Grid.fields > NumericUpDown">
-      <Setter Property="Width" Value="120" />
+      <Setter Property="Width" Value="136" />
       <Setter Property="Margin" Value="0,3,16,3" />
     </Style>
     <Style Selector="Grid.fields > ComboBox">
-      <Setter Property="Width" Value="140" />
+      <Setter Property="Width" Value="160" />
       <Setter Property="Margin" Value="0,3,16,3" />
     </Style>
   </Window.Styles>
 
-  <DockPanel Margin="16">
+  <DockPanel Margin="20">
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
-      <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
-      <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Classes="quiet" Content="Cancelar" IsCancel="True" MinWidth="96" />
+      <Button x:Name="OkButton" Classes="primary" Content="Aceptar" IsDefault="True" MinWidth="96" />
     </StackPanel>
 
     <StackPanel>
+      <Border Classes="real" Height="112" Margin="0,0,0,12">
+        <TextBlock x:Name="Sample" Text="El péndulo invertido se cae si nadie lo sostiene, y por eso sirve para estudiar el control." TextWrapping="Wrap" VerticalAlignment="Center" Margin="24,8" />
+      </Border>
       <Grid Classes="fields" ColumnDefinitions="Auto,*">
         <TextBlock Text="Nombre:" />
         <TextBox x:Name="NameBox" Grid.Column="1" Margin="0,3,0,3" />
       </Grid>
-      <TextBlock x:Name="BasedOnText" Foreground="Gray" FontSize="12" Margin="0,2,0,0" />
+      <TextBlock x:Name="BasedOnText" Classes="detail" Margin="0,2,0,0" />
 
       <TextBlock Classes="heading" Text="Fuente" />
       <Grid Classes="fields" ColumnDefinitions="Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
@@ -70,7 +74,7 @@
         <NumericUpDown x:Name="RightBox" Grid.Row="2" Grid.Column="3" FormatString="0.## cm" Increment="0.1" Minimum="-55.87" Maximum="55.87" />
         <TextBlock Grid.Row="3" Text="Primera línea:" />
         <NumericUpDown x:Name="FirstBox" Grid.Row="3" Grid.Column="1" FormatString="0.## cm" Increment="0.1" Minimum="-55.87" Maximum="55.87" />
-        <TextBlock Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="2" Text="(negativa = francesa)" Foreground="Gray" FontSize="12" />
+        <TextBlock Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="2" Text="(negativa = francesa)" Classes="detail" />
       </Grid>
     </StackPanel>
   </DockPanel>

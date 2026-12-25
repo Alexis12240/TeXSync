@@ -185,6 +185,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Pone la cinta al día con el formato del cursor: tipo y tamaño de letra, estilo y alineación.</summary>
     private void SyncRibbon()
     {
+        FollowFormat();
         _syncing = true;
         try
         {

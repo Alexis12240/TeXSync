@@ -205,67 +205,13 @@ public sealed partial class MainWindow
 
     private static string Cm(double inches) => (inches * 2.54).ToString("0.##", CultureInfo.CurrentCulture) + " cm";
 
-    /// <summary>Menú desplegable de la cinta; cada orden devuelve el foco al documento.</summary>
-    private MenuFlyout Menu(params IEnumerable<MenuItem> items)
-    {
-        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        foreach (var item in items)
-        {
-            if (item.Tag is Action action)
-            {
-                item.Click += (_, _) => Act(action);
-            }
-
-            menu.Items.Add(item);
-        }
-
-        return menu;
-    }
-
     /// <summary>Menú con miniaturas de la cinta; cada orden devuelve el foco al documento.</summary>
     private GalleryFlyout Gallery(Action<Gallery> fill) => new(Act, menu =>
     {
-        // Cada formato tiene su color, y sobre la hoja blanca de las miniaturas va siempre el de los temas claros.
-        Sketches.Follow(_pdf is not null ? "#B3261E" : IsLatex ? "#0F766E" : Pages.HasSlides ? "#B8420E" : "#1E40AF");
+        FollowFormat();
         fill(menu);
     });
 
-    /// <summary>Opción de menú con icono grande, nombre en negrita y descripción, como en Word.</summary>
-    /// <param name="action"><c>null</c> si TeXSync aún no lo admite: se muestra desactivada.</param>
-    /// <param name="chosen">Es lo que hay ahora: lleva una marca.</param>
-    private static MenuItem Item(string? icon, string title, string? detail, Action? action, bool chosen = false)
-    {
-        var text = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = title, FontWeight = detail is null ? FontWeight.Normal : FontWeight.SemiBold } } };
-        if (detail is not null)
-        {
-            text.Children.Add(new TextBlock { Text = detail, FontSize = 11, Opacity = 0.8 });
-        }
-
-        // El hueco de icono del menú mide 16 px: las opciones con descripción llevan uno grande junto al texto.
-        TextBlock? Glyph(double size) => icon is null ? null : new TextBlock
-        {
-            Text = icon,
-            FontFamily = (FontFamily)Application.Current!.FindResource("Icons")!,
-            FontSize = size,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        var large = detail is not null ? Glyph(36) : null;
-        return new MenuItem
-        {
-            Header = large is null ? text : new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { large, text } },
-            Icon = detail is null ? Glyph(18) : null,
-            ToggleType = chosen ? MenuItemToggleType.Radio : MenuItemToggleType.None,
-            IsChecked = chosen,
-            IsEnabled = action is not null,
-            Tag = action,
-        };
-    }
-
-    /// <summary>Título de una sección del menú (por ejemplo, "Saltos de sección").</summary>
-    private static MenuItem Heading(string text) => new()
-    {
-        Header = new TextBlock { Text = text, FontWeight = FontWeight.Bold },
-        IsHitTestVisible = false,
-        Focusable = false,
-    };
+    /// <summary>Cada formato tiene su color, y sobre la hoja blanca de las miniaturas va siempre el de los temas claros.</summary>
+    private void FollowFormat() => Sketches.Follow(_pdf is not null ? "#B3261E" : IsLatex ? "#0F766E" : Pages.HasSlides ? "#B8420E" : "#1E40AF");
 }

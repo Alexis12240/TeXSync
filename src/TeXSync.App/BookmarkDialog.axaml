@@ -1,17 +1,18 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TeXSync.App.BookmarkDialog"
-        Title="Marcador" Width="420" Height="420" MinHeight="320"
+        Classes="dialog"
+        Title="Marcador" Width="500" Height="420" MinHeight="320"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <DockPanel Margin="16">
-    <TextBlock DockPanel.Dock="Top" Text="Nombre del marcador" FontWeight="SemiBold" />
+  <DockPanel Margin="20">
+    <TextBlock DockPanel.Dock="Top" Text="Nombre del marcador" Classes="heading" />
     <TextBox x:Name="BookmarkName" DockPanel.Dock="Top" Margin="0,6,0,0" PlaceholderText="Letras, cifras y _; sin espacios" />
-    <TextBlock x:Name="Problem" DockPanel.Dock="Top" Foreground="#B42318" FontSize="12" Margin="0,4,0,0" IsVisible="False" TextWrapping="Wrap" />
+    <TextBlock x:Name="Problem" DockPanel.Dock="Top" Foreground="{DynamicResource ErrorBrush}" FontSize="12" Margin="0,4,0,0" IsVisible="False" TextWrapping="Wrap" />
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
-      <Button x:Name="AddButton" Content="Agregar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
-      <Button x:Name="DeleteButton" Content="Eliminar" MinWidth="88" HorizontalContentAlignment="Center" />
-      <Button x:Name="GoButton" Content="Ir a" MinWidth="88" HorizontalContentAlignment="Center" />
-      <Button x:Name="CloseButton" Content="Cerrar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      <Button x:Name="CloseButton" Classes="quiet" Content="Cerrar" IsCancel="True" MinWidth="96" />
+      <Button x:Name="DeleteButton" Classes="quiet" Content="Eliminar" MinWidth="96" />
+      <Button x:Name="GoButton" Classes="quiet" Content="Ir a" MinWidth="96" />
+      <Button x:Name="AddButton" Classes="primary" Content="Agregar" IsDefault="True" MinWidth="96" />
     </StackPanel>
     <ListBox x:Name="Names" Margin="0,10,0,0" />
   </DockPanel>

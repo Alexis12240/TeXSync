@@ -1,22 +1,28 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:app="using:TeXSync.App"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="TeXSync.App.FormulaDialog"
-        Title="Fórmula" Width="400" SizeToContent="Height" CanResize="False"
+        Classes="dialog"
+        Title="Fórmula" Width="500" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <StackPanel Margin="16" Spacing="10">
-    <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto">
-      <TextBlock Text="Función" FontWeight="SemiBold" />
-      <TextBlock Grid.Column="2" Text="De las celdas" FontWeight="SemiBold" />
-      <ComboBox x:Name="Function" Grid.Row="1" Margin="0,6,0,0" HorizontalAlignment="Stretch" />
-      <ComboBox x:Name="Direction" Grid.Row="1" Grid.Column="2" Margin="0,6,0,0" HorizontalAlignment="Stretch" />
-    </Grid>
-    <TextBlock Text="Formato de número" FontWeight="SemiBold" />
-    <ComboBox x:Name="Picture" HorizontalAlignment="Stretch" />
-    <TextBlock x:Name="Code" FontFamily="{StaticResource Code}" FontSize="12" Opacity="0.7" />
-    <TextBlock x:Name="Result" FontSize="16" />
+  <StackPanel Margin="20" Spacing="10">
+    <TextBlock Classes="heading" Text="Qué se calcula" />
+    <app:TilePicker x:Name="Function" Columns="6" />
+    <TextBlock Classes="heading" Text="Con qué celdas" />
+    <app:TilePicker x:Name="Direction" Columns="4" />
+    <StackPanel Orientation="Horizontal" Spacing="10">
+      <TextBlock Text="Formato del número" VerticalAlignment="Center" />
+      <ComboBox x:Name="Picture" Width="180" />
+    </StackPanel>
+    <Border Classes="shown">
+      <StackPanel Spacing="2">
+        <TextBlock x:Name="Result" FontSize="20" FontWeight="SemiBold" />
+        <TextBlock x:Name="Code" Classes="detail" FontFamily="{StaticResource Code}" />
+      </StackPanel>
+    </Border>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button x:Name="OkButton" Content="Aceptar" IsDefault="True" MinWidth="88" HorizontalContentAlignment="Center" />
-      <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" MinWidth="88" HorizontalContentAlignment="Center" />
+      <Button x:Name="CancelButton" Classes="quiet" Content="Cancelar" IsCancel="True" MinWidth="96" />
+      <Button x:Name="OkButton" Classes="primary" Content="Aceptar" IsDefault="True" MinWidth="96" />
     </StackPanel>
   </StackPanel>
 </Window>

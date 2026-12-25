@@ -41,7 +41,7 @@ internal static class Sketches
     private static readonly IBrush Faint = new SolidColorBrush(Color.Parse("#E9ECF2")).ToImmutable();
 
     /// <summary>Lo que cambia, en el color del formato. Siempre va sobre blanco, así que es el de los temas claros.</summary>
-    private static IBrush Accent { get; set; } = Brushes.Navy;
+    private static IBrush Accent { get; set; } = new SolidColorBrush(Color.Parse("#1E40AF")).ToImmutable();
 
     private static IBrush Wash { get; set; } = Brushes.LightBlue;
 
@@ -631,6 +631,178 @@ internal static class Sketches
         var pen = new Pen(Brushes.White, 2, lineCap: PenLineCap.Round);
         c.DrawLine(pen, at - new Vector(3.5, 0), at + new Vector(3.5, 0));
         c.DrawLine(pen, at - new Vector(0, 3.5), at + new Vector(0, 3.5));
+    });
+
+    // ---- Cinta y cambios ----
+
+    /// <summary>Cuánto ocupa la cinta sobre la hoja en cada modo.</summary>
+    public static Control RibbonLook(RibbonMode mode) => new Sketch(64, 44, (_, c) =>
+    {
+        c.DrawRectangle(Faint, new Pen(Edge), new Rect(0.5, 0.5, 63, 43), 3, 3);
+        var top = mode switch { RibbonMode.Full => 21.0, RibbonMode.Line => 16, RibbonMode.Tabs => 11, _ => 5 };
+        c.DrawRectangle(Brushes.White, new Pen(Edge), new Rect(15.5, top + 0.5, 33, 43 - top));
+        if (mode == RibbonMode.Hidden)
+        {
+            return;
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            Bar(c, 5 + (i * 11), 5, 8, i == 0 ? Accent : Strong);
+        }
+
+        var tall = mode switch { RibbonMode.Full => 9, RibbonMode.Line => 5, _ => 0 };
+        for (var i = 0; i < 6 && tall > 0; i++)
+        {
+            c.DrawRectangle(Accent, null, new Rect(5 + (i * 9.4), 10, 6.5, tall - 1), 1, 1);
+        }
+    });
+
+    /// <summary>Un cambio registrado que se acepta o se rechaza, o todos.</summary>
+    public static Control Revision(bool accept, bool all) => new Sketch(86, 58, (_, c) =>
+    {
+        Sheet(c, new Rect(0, 0, 85, 57));
+        var red = new SolidColorBrush(Color.Parse("#C2261B"));
+        for (var i = 0; i < 5; i++)
+        {
+            var y = 9 + (i * 9.5);
+            var changed = i is 1 or 3;
+            Bar(c, 7, y, changed ? 16 : i == 4 ? 34 : 54, Ink);
+            if (!changed)
+            {
+                continue;
+            }
+
+            Bar(c, 26, y, 24, red);
+            c.DrawLine(new Pen(red), new Point(26, y + 5), new Point(50, y + 5));
+            if (i == 1 || all)
+            {
+                var at = new Point(72, y + 1);
+                c.DrawEllipse(accept ? Accent : red, null, at, 7, 7);
+                var pen = new Pen(Brushes.White, 1.6, lineCap: PenLineCap.Round);
+                if (accept)
+                {
+                    c.DrawLine(pen, at + new Vector(-3, 0), at + new Vector(-0.8, 2.6));
+                    c.DrawLine(pen, at + new Vector(-0.8, 2.6), at + new Vector(3.2, -2.4));
+                }
+                else
+                {
+                    c.DrawLine(pen, at + new Vector(-2.5, -2.5), at + new Vector(2.5, 2.5));
+                    c.DrawLine(pen, at + new Vector(-2.5, 2.5), at + new Vector(2.5, -2.5));
+                }
+            }
+        }
+    });
+
+    // ---- Cuadros ----
+
+    /// <summary>Una hoja con este número al pie.</summary>
+    public static Control PageNumber(string number) => new Sketch(58, 60, (_, c) =>
+    {
+        Sheet(c, new Rect(6, 0, 45, 59));
+        Text(c, new Rect(12, 7, 33, 28), 5);
+        Write(c, number, 13, Accent, new Point(28.5, 47), FontWeight.SemiBold, HorizontalAlignment.Center);
+    });
+
+    /// <summary>Las notas al pie de cada página, o todas juntas al final.</summary>
+    public static Control Notes(bool atEnd) => new Sketch(78, 54, (_, c) =>
+    {
+        for (var i = 0; i < 2; i++)
+        {
+            var x = i * 40;
+            Sheet(c, new Rect(x, 0, 37, 53));
+            var notes = !atEnd || i == 1;
+            Text(c, new Rect(x + 5, 6, 27, atEnd ? i == 0 ? 42 : 12 : 24), 5);
+            if (notes)
+            {
+                var y = atEnd ? 23 : 35;
+                c.DrawLine(new Pen(Strong), new Point(x + 5, y), new Point(x + 17, y));
+                Text(c, new Rect(x + 5, y + 4, 27, atEnd ? 24 : 12), 5, Accent);
+            }
+        }
+    });
+
+    /// <summary>Dónde queda el texto de una página que no se llena.</summary>
+    public static Control VerticalPlace(PageAlignment alignment) => new Sketch(46, 58, (_, c) =>
+    {
+        Sheet(c, new Rect(1, 0, 44, 57));
+        double[] rows = alignment switch
+        {
+            PageAlignment.Center => [21, 26, 31, 36],
+            PageAlignment.Bottom => [34, 39, 44, 49],
+            PageAlignment.Top => [7, 12, 17, 22],
+            _ => [7, 21, 35, 49],
+        };
+        foreach (var y in rows)
+        {
+            Bar(c, 7, y, 32, Accent);
+        }
+    });
+
+    /// <summary>De menor a mayor, o al revés.</summary>
+    public static Control Sorted(bool descending) => new Sketch(86, 50, (_, c) =>
+    {
+        Sheet(c, new Rect(0, 0, 85, 49));
+        for (var i = 0; i < 4; i++)
+        {
+            Bar(c, 40, 9 + (i * 9), 10 + (9 * (descending ? 3 - i : i)), Accent, 4);
+        }
+
+        Write(c, descending ? "Z" : "A", 14, Strong, new Point(14, 14), FontWeight.SemiBold, HorizontalAlignment.Center);
+        Write(c, descending ? "A" : "Z", 14, Strong, new Point(14, 36), FontWeight.SemiBold, HorizontalAlignment.Center);
+        var pen = new Pen(Strong, 1.5, lineCap: PenLineCap.Round);
+        c.DrawLine(pen, new Point(28, 11), new Point(28, 38));
+        c.DrawLine(pen, new Point(28, 38), new Point(24.5, 34));
+        c.DrawLine(pen, new Point(28, 38), new Point(31.5, 34));
+    });
+
+    /// <summary>Las celdas con las que cuenta una fórmula, y la celda donde sale el resultado.</summary>
+    public static Control Counted(TableDirection direction) => new Sketch(66, 50, (_, c) =>
+    {
+        var (row, column) = direction switch { TableDirection.Above => (2, 1), TableDirection.Below => (0, 1), TableDirection.Left => (1, 2), _ => (1, 0) };
+        c.DrawRectangle(Brushes.White, new Pen(Edge), new Rect(0.5, 0.5, 64, 48));
+        for (var r = 0; r < 3; r++)
+        {
+            for (var k = 0; k < 3; k++)
+            {
+                var cell = new Rect(0.5 + (k * 64 / 3.0), 0.5 + (r * 16), 64 / 3.0, 16);
+                var result = (r, k) == (row, column);
+                var counted = !result && (direction is TableDirection.Above or TableDirection.Below ? k == column : r == row);
+                c.DrawRectangle(result ? Accent : counted ? Faint : null, new Pen(Edge), cell);
+                if (counted)
+                {
+                    Bar(c, cell.X + 5, cell.Y + 7, 11, Accent, 3);
+                }
+                else if (result)
+                {
+                    Write(c, "=", 13, Brushes.White, cell.Center, FontWeight.SemiBold, HorizontalAlignment.Center);
+                }
+            }
+        }
+    });
+
+    /// <summary>Varias páginas en una hoja.</summary>
+    public static Control PerSheet(int pages) => new Sketch(46, 58, (_, c) =>
+    {
+        // Con dos o seis, la hoja se tumba.
+        var wide = pages is 2 or 6;
+        var box = wide ? new Rect(0, 8, 45, 36) : new Rect(4, 0, 38, 50);
+        Sheet(c, box);
+        var columns = pages switch { 1 => 1, 2 => 2, 4 => 2, 6 => 3, 8 => 2, 9 => 3, _ => 4 };
+        var rows = (pages + columns - 1) / columns;
+        var (w, h) = ((box.Width - 5) / columns, (box.Height - 5) / rows);
+        for (var i = 0; i < pages; i++)
+        {
+            var page = new Rect(box.X + 2.5 + (i % columns * w), box.Y + 2.5 + (i / columns * h), w, h).Deflate(1.5);
+            c.DrawRectangle(new SolidColorBrush(((ISolidColorBrush)Accent).Color, 0.18), new Pen(Accent, 0.8), page);
+        }
+    });
+
+    /// <summary>Un símbolo grande sobre blanco: el de una función, por ejemplo.</summary>
+    public static Control Sign(string text) => new Sketch(52, 40, (_, c) =>
+    {
+        Sheet(c, new Rect(0, 0, 51, 39));
+        Write(c, text, text.Length > 2 ? 14 : 20, Accent, new Point(25.5, 19.5), FontWeight.SemiBold, HorizontalAlignment.Center);
     });
 
     // ---- Ilustraciones ----

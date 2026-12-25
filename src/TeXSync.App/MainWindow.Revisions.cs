@@ -15,12 +15,16 @@ public sealed partial class MainWindow
                 Act(() => Pages.TrackChanges = TrackChangesButton.IsChecked == true);
             }
         };
-        AcceptButton.Flyout = Menu(
-            Item("\ue876", "Aceptar este cambio", "El del cursor o los de la selección, y pasa al siguiente.", () => Pages.ResolveRevision(accept: true)),
-            Item("\ue877", "Aceptar todos los cambios", null, () => Pages.ResolveAllRevisions(accept: true)));
-        RejectButton.Flyout = Menu(
-            Item("\ue5cd", "Rechazar este cambio", "El del cursor o los de la selección, y pasa al siguiente.", () => Pages.ResolveRevision(accept: false)),
-            Item("\ue14c", "Rechazar todos los cambios", null, () => Pages.ResolveAllRevisions(accept: false)));
+        AcceptButton.Flyout = Gallery(menu => menu.Tiles(2,
+        [
+            new("Este cambio", Sketches.Revision(accept: true, all: false), () => Pages.ResolveRevision(accept: true)) { Detail = "El del cursor o los de la selección, y pasa al siguiente" },
+            new("Todos los cambios", Sketches.Revision(accept: true, all: true), () => Pages.ResolveAllRevisions(accept: true)),
+        ]));
+        RejectButton.Flyout = Gallery(menu => menu.Tiles(2,
+        [
+            new("Este cambio", Sketches.Revision(accept: false, all: false), () => Pages.ResolveRevision(accept: false)) { Detail = "El del cursor o los de la selección, y pasa al siguiente" },
+            new("Todos los cambios", Sketches.Revision(accept: false, all: true), () => Pages.ResolveAllRevisions(accept: false)),
+        ]));
         PreviousChangeButton.Click += (_, _) => Act(() => Pages.GoToRevision(backward: true));
         NextChangeButton.Click += (_, _) => Act(() => Pages.GoToRevision(backward: false));
 

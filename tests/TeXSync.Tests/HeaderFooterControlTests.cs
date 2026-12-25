@@ -110,11 +110,11 @@ public sealed class HeaderFooterControlTests
         owner.Show();
         var dialog = new PageNumberDialog(new PageNumbering(NumberFormat.LowerRoman, 3));
         var result = dialog.ShowDialog<PageNumbering?>(owner);
-        Assert.Equal("i, ii, iii, ...", Find<ComboBox>(dialog, "FormatBox").SelectedItem);
+        Assert.Equal(4, Find<TilePicker>(dialog, "FormatBox").SelectedIndex);
         Assert.True(Find<RadioButton>(dialog, "StartButton").IsChecked);
         Assert.Equal(3, Find<NumericUpDown>(dialog, "StartBox").Value);
 
-        Find<ComboBox>(dialog, "FormatBox").SelectedIndex = 3;
+        Find<TilePicker>(dialog, "FormatBox").SelectedIndex = 3;
         Find<CheckBox>(dialog, "ChapterBox").IsChecked = true;
         Find<ComboBox>(dialog, "LevelBox").SelectedIndex = 1;
         Find<ComboBox>(dialog, "SeparatorBox").SelectedIndex = 1;

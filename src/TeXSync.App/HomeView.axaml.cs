@@ -333,11 +333,11 @@ public sealed partial class HomeView : UserControl
                 e.Handled = true;
             }
         };
-        var open = new MenuItem { Header = "Abrir" };
-        open.Click += (_, _) => Open?.Invoke(path);
-        var forget = new MenuItem { Header = "Quitar de la lista" };
-        forget.Click += (_, _) => Forget?.Invoke(path);
-        row.ContextMenu = new ContextMenu { ItemsSource = new[] { open, forget } };
+        row.ContextFlyout = new GalleryFlyout(action => action(), menu =>
+        {
+            menu.Command("\ue2c8", "Abrir", () => Open?.Invoke(path));
+            menu.Command("\ue5cd", "Quitar de la lista", () => Forget?.Invoke(path));
+        }) { Placement = PlacementMode.Pointer };
         return row;
     }
 
