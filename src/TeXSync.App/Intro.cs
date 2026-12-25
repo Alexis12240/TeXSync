@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Animation.Easings;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -18,13 +19,13 @@ internal enum IntroLength
 }
 
 /// <summary>
-/// Lo que se ve al abrir la app, sobre la curva: la orden de LaTeX se escribe y se vuelve el nombre ya compuesto. Un clic o
-/// una tecla la saltan.
+/// Lo que se ve al abrir la app, sobre la curva: la orden de LaTeX se escribe, se vuelve el nombre ya compuesto y
+/// este va a su sitio en la barra. Un clic o una tecla la saltan.
 /// </summary>
 internal sealed class Intro : Panel
 {
-    /// <summary>Lo que tarda el nombre en irse, ya con la curva subiendo.</summary>
-    private const double Farewell = 220;
+    /// <summary>Lo que tarda el nombre en llegar a su sitio de la barra, con la curva subiendo a la vez.</summary>
+    internal const double Flight = 620;
 
     private readonly Letters _letters = new();
     private readonly TextBlock _hint = new() { Text = "Clic para saltar", FontSize = 14, Foreground = new SolidColorBrush(Color.FromRgb(0xDB, 0xE6, 0xFF)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 26) };
@@ -46,6 +47,9 @@ internal sealed class Intro : Panel
     /// <summary>La curva puede empezar a subir: terminó o se saltó.</summary>
     public event Action? Finished;
 
+    /// <summary>El nombre de la pantalla que hay debajo: el de la animación vuela hasta él. Sin uno, se deshace donde está.</summary>
+    public Wordmark? Landing { get; set; }
+
     /// <summary>Si sigue delante de la pantalla de inicio.</summary>
     public bool Plays { get; private set; }
 
@@ -63,18 +67,7 @@ internal sealed class Intro : Panel
             return;
         }
 
-        _letters.Play(_short);
-        var time = 0d;
-        Motion.Frames(this, elapsed =>
-        {
-            time += elapsed;
-            if (time >= (_short ? 750 : 1150))
-            {
-                Finish();
-            }
-
-            return Plays;
-        });
+        _letters.Play(_short, Finish);
     }
 
     public void Finish()
@@ -85,17 +78,34 @@ internal sealed class Intro : Panel
         }
 
         Plays = _hint.IsVisible = IsHitTestVisible = false;
-        _letters.Leave();
-        DispatcherTimer.RunOnce(() => IsVisible = false, TimeSpan.FromMilliseconds(Farewell + 60));
+        var landing = Landing is { } mark && mark.TranslatePoint(new Point(0, mark.Bounds.Height / 2), this) is { } place ? new Spot(place.X, place.Y, mark.Size) : null;
+        if (landing is not null)
+        {
+            Landing!.Opacity = 0;
+        }
+
+        _letters.Leave(landing, () =>
+        {
+            Landing?.Opacity = 1;
+            IsVisible = false;
+        });
         Finished?.Invoke();
     }
+
+    /// <summary>Dónde queda el nombre: su borde izquierdo, su centro y el tamaño de su letra.</summary>
+    private sealed record Spot(double X, double Y, double Size);
+
+    /// <summary>Lo dice quien dibuja, cuando el nombre ya se ve entero: con los cuadros lentos del arranque, un reloj aparte se adelantaría.</summary>
+    private sealed record Begin(bool Short, Action Done);
+
+    private sealed record Bye(Spot? To, Action Landed);
 
     /// <summary>Las letras, que se dibujan aparte para no perder cuadros mientras la app termina de cargar.</summary>
     private sealed class Letters : LiveVisual
     {
-        internal void Play(bool brief) => Send(brief);
+        internal void Play(bool brief, Action done) => Send(new Begin(brief, done));
 
-        internal void Leave() => Send(Painter.Bye);
+        internal void Leave(Spot? to, Action landed) => Send(new Bye(to, landed));
 
         protected override LivePainter CreatePainter() => new Painter();
 
@@ -106,28 +116,30 @@ internal sealed class Intro : Panel
 
     private sealed class Painter : LivePainter
     {
-        internal static readonly object Bye = new();
-
         private const string Command = @"\TeX Sync";
 
         private static readonly Lazy<(SKTypeface Code, SKTypeface Serif)> Faces = new(() => (Face("OpenMono-Regular.ttf"), Face("STIXTwoText-Medium.ttf")));
+
+        private static readonly SplineEasing Settle = new(0.5, 0, 0.1, 1);
 
         private bool _runs;
         private bool _short;
         private double _time;
         private double? _leaving;
+        private Spot? _to;
+        private Action? _next;
 
-        protected override double? Pace => _runs && _leaving is null or < Farewell ? 0 : null;
+        protected override double? Pace => _runs && _leaving is null or < Flight ? 0 : null;
 
         protected override void Take(object message)
         {
-            if (message is bool brief)
+            if (message is Begin begin)
             {
-                (_runs, _short, _time) = (true, brief, 0);
+                (_runs, _short, _time, _next) = (true, begin.Short, 0, begin.Done);
             }
-            else if (message == Bye)
+            else if (message is Bye bye)
             {
-                _leaving = 0;
+                (_leaving, _to, _next) = (0, bye.To, bye.Landed);
             }
         }
 
@@ -135,6 +147,11 @@ internal sealed class Intro : Panel
         {
             _time += elapsed;
             _leaving += elapsed;
+            if (_next is { } next && (_leaving is { } gone ? gone >= Flight : _time >= (_short ? 750 : 1150)))
+            {
+                _next = null;
+                Dispatcher.UIThread.Post(next);
+            }
         }
 
         protected override void Draw(SKCanvas canvas, double width, double height)
@@ -144,7 +161,7 @@ internal sealed class Intro : Panel
                 return;
             }
 
-            var bye = Step(_leaving ?? 0, 0, Farewell);
+            var bye = Step(_leaving ?? 0, 0, 220);
 
             // La orden se va hacia quien mira mientras el nombre llega desde el fondo.
             var leaves = _short ? 1 : Step(_time, 612, 850);
@@ -160,15 +177,24 @@ internal sealed class Intro : Panel
 
             var full = _short ? 800 : 1250d;
             var comes = Step(_time, 0.48 * full, 0.72 * full);
-            if (comes > 0)
+            if (comes > 0 || _to is not null)
             {
-                using var font = new SKFont(Faces.Value.Serif, (float)Math.Clamp(width * 0.08, 44, 92)) { Edging = SKFontEdging.Antialias, Subpixel = true };
-                using var paint = Ink(SKColors.White, comes * (1 - bye), 9 * (1 - comes));
-                float t = font.MeasureText("T") - (Wordmark.Before * font.Size), e = font.MeasureText("E") - (Wordmark.After * font.Size);
-                var (left, baseline) = (-(t + e + font.MeasureText("XSync")) / 2, font.Size * 0.33f);
-                Place(canvas, width, height, 0.78 + (0.22 * comes), -34 * bye);
+                // Con sitio adonde ir, el nombre viaja hasta él encogiéndose; saltada la animación, sale de donde iba.
+                var flies = _to is null ? 0 : Settle.Ease(Math.Min((_leaving ?? 0) / Flight, 1));
+                var large = Math.Clamp(width * 0.08, 44, 92);
+                var size = (float)(large + (((_to?.Size ?? large) - large) * flies));
+                using var font = new SKFont(Faces.Value.Serif, size) { Edging = SKFontEdging.Antialias, Subpixel = true };
+                using var paint = Ink(SKColors.White, _to is null ? comes * (1 - bye) : Math.Max(comes, flies), 9 * (1 - comes) * (1 - flies));
+                float t = font.MeasureText("T") - (Wordmark.Before * size), e = font.MeasureText("E") - (Wordmark.After * size);
+                var (left, baseline) = (-(t + e + font.MeasureText("XSync")) / 2, size * 0.33f);
+                Place(canvas, width, height, 1 - (0.22 * (1 - comes) * (1 - flies)), _to is null ? -34 * bye : 0);
+                if (_to is { } to)
+                {
+                    canvas.Translate((float)((to.X - left - (width / 2)) * flies), (float)((to.Y - (height / 2)) * flies));
+                }
+
                 canvas.DrawText("T", left, baseline, font, paint);
-                canvas.DrawText("E", left + t, baseline + (Wordmark.Drop * font.Size), font, paint);
+                canvas.DrawText("E", left + t, baseline + (Wordmark.Drop * size), font, paint);
                 canvas.DrawText("XSync", left + t + e, baseline, font, paint);
                 canvas.Restore();
             }

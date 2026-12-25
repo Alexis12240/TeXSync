@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -20,6 +21,9 @@ public sealed partial class MainWindow
     /// <summary>Con más, la carpeta no es la de un documento: es la de descargas, por ejemplo.</summary>
     private const int MostFiles = 400;
 
+    /// <summary>Como los ordena Windows: «figura 2» va antes que «figura 10».</summary>
+    private static readonly StringComparer ByName = StringComparer.Create(CultureInfo.CurrentCulture, CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
+
     private readonly FilesPanel _files = new();
     private ResourceSet? _filesOf;
 
@@ -29,7 +33,26 @@ public sealed partial class MainWindow
     private void BuildFilesPanel()
     {
         FilesBar.Child = _files;
-        FilesButton.Click += (_, _) => Settings.Files = !Settings.Files;
+        FilesButton.Click += (_, _) => ToggleFiles();
+        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.D1, KeyModifiers.Alt), Command = new Command(ToggleFiles) });
+        FindRailButton.Click += (_, _) =>
+        {
+            if (SearchPane.IsVisible)
+            {
+                CloseSearch();
+            }
+            else
+            {
+                OpenSearch(replace: false);
+            }
+        };
+        SearchPane.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty)
+            {
+                ShowFiles();
+            }
+        };
         CloseFileButton.Click += (_, _) => CloseSideFile();
         SaveFileButton.Click += (_, _) => SaveSideFile();
         FilePane.KeyDown += (_, e) =>
@@ -59,10 +82,35 @@ public sealed partial class MainWindow
         ShowFiles();
     }
 
+    private void ToggleFiles()
+    {
+        if (_pdf is not null)
+        {
+            return;
+        }
+
+        if (SearchPane.IsVisible)
+        {
+            CloseSearch();
+            Settings.Files = true;
+            return;
+        }
+
+        Settings.Files = !Settings.Files;
+    }
+
     private void ShowFiles()
     {
-        FilesBar.IsVisible = Settings.Files;
-        FilesButton.Classes.Set("on", Settings.Files);
+        // Buscar ocupa el mismo sitio: mientras está, los archivos esperan detrás.
+        var shows = Settings.Files && !SearchPane.IsVisible && _pdf is null;
+        FindRailButton.Classes.Set("on", SearchPane.IsVisible);
+        FilesButton.Classes.Set("on", shows);
+        if (shows && !FilesBar.IsVisible)
+        {
+            _ = Motion.EnterAsync(_files, -24, 0, 220);
+        }
+
+        FilesBar.IsVisible = shows;
         SyncFiles();
     }
 
@@ -86,7 +134,7 @@ public sealed partial class MainWindow
             }
         }
 
-        var inside = IsLatex ? [] : document.Resources.Ids.Where(i => document.Resources.Find(i)!.ContentType.StartsWith("image/", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList();
+        var inside = IsLatex ? [] : document.Resources.Ids.Where(i => document.Resources.Find(i)!.ContentType.StartsWith("image/", StringComparison.Ordinal)).Order(ByName).ToList();
         if (inside.Count > 0)
         {
             entries.Add(new FileEntry(FileKind.Folder, "Imágenes del documento", "\n", null, 0, 0, null));
@@ -113,7 +161,7 @@ public sealed partial class MainWindow
         {
             if (deep && depth < 4)
             {
-                foreach (var inner in new DirectoryInfo(folder).EnumerateDirectories().Where(d => !d.Name.StartsWith('.')).OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).Take(60))
+                foreach (var inner in new DirectoryInfo(folder).EnumerateDirectories().Where(d => !d.Name.StartsWith('.')).OrderBy(d => d.Name, ByName).Take(60))
                 {
                     if (entries.Count >= MostFiles)
                     {
@@ -130,7 +178,7 @@ public sealed partial class MainWindow
                 }
             }
 
-            foreach (var item in new DirectoryInfo(folder).EnumerateFiles().OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase))
+            foreach (var item in new DirectoryInfo(folder).EnumerateFiles().OrderBy(f => f.Name, ByName))
             {
                 if (entries.Count >= MostFiles)
                 {
@@ -209,7 +257,7 @@ public sealed partial class MainWindow
                 CloseSideFile();
                 break;
             case FileKind.Document when entry.Path is { } path:
-                OpenFile(path);
+                _ = OpenFileAsync(path);
                 break;
             case FileKind.Text when entry.Path is { } path:
                 CloseSideFile();

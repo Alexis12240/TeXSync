@@ -1629,7 +1629,7 @@ internal sealed partial class DocumentEditor
     }
 
     /// <summary>Solo se mira: se puede seleccionar y copiar, y ningún cambio se aplica.</summary>
-    public bool ReadOnly { get; init; }
+    public bool ReadOnly { get; set; }
 
     /// <summary>
     /// Cambia el documento por <paramref name="document"/>, una versión nueva de él escrita fuera de estas páginas (en su

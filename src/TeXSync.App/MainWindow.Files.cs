@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using TeXSync.Model;
+using TeXSync.Rendering;
 
 namespace TeXSync.App;
 
@@ -106,36 +107,116 @@ public sealed partial class MainWindow
     /// </summary>
     public MainWindow? OpenFile(string path)
     {
-        if (OpenWindows().FirstOrDefault(w => w._path is { } open && SamePath(open, path)) is { } already)
+        if (GoToOpen(path) is { } already)
         {
-            already.Activate();
             return already;
         }
 
-        ProjectFile? file = null;
         try
         {
-            if (DocumentFile.IsPdf(path))
-            {
-                var pdf = ReadPdf(File.ReadAllBytes(path));
-                var reader = FreeWindow();
-                reader.ShowPdf(pdf, path, Path.GetFileName(path));
-                return reader;
-            }
-
-            file = DocumentFile.IsTemplate(path) ? null : ProjectFile.Open(path);
-            var document = file?.Load() ?? DocumentFile.Load(path);
-            var window = FreeWindow();
-            window.Show(document, path, file: file);
-            return window;
+            return Place(Read(path), path);
         }
         catch (Exception exception) when (FileErrors.IsOpening(exception))
         {
-            file?.Dispose();
-            Status.Text = $"No se pudo abrir {Path.GetFileName(path)}: {FileErrors.ExplainOpening(exception)}";
+            SayNotOpened(path, exception);
             return null;
         }
     }
+
+    /// <summary>
+    /// Como <see cref="OpenFile"/>, pero se lee y se maqueta aparte: la ventana sigue moviéndose. Desde el inicio, si tarda, la
+    /// curva baja y dice qué se está abriendo.
+    /// </summary>
+    internal async Task<MainWindow?> OpenFileAsync(string path)
+    {
+        if (_opening)
+        {
+            return null; // Un doble clic de más.
+        }
+
+        if (GoToOpen(path) is { } already)
+        {
+            return already;
+        }
+
+        _opening = true;
+        try
+        {
+            var reading = Task.Run(() => Read(path));
+            if (Home.IsVisible && !HasContent)
+            {
+                await Home.CoverAsync(Path.GetFileName(path), reading);
+            }
+            else
+            {
+                Status.Text = $"Abriendo {Path.GetFileName(path)}...";
+            }
+
+            return Place(await reading, path);
+        }
+        catch (Exception exception) when (FileErrors.IsOpening(exception))
+        {
+            Home.Uncover();
+            SayNotOpened(path, exception);
+            return null;
+        }
+        finally
+        {
+            _opening = false;
+        }
+    }
+
+    private bool _opening;
+
+    /// <summary>Lo leído de un archivo. De un PDF, solo sus bytes: su vista es un control.</summary>
+    private readonly record struct Contents(ReadyDocument? Document, ProjectFile? File, byte[]? Pdf);
+
+    /// <summary>Lee un archivo y lo maqueta. No necesita el hilo de la interfaz.</summary>
+    private static Contents Read(string path)
+    {
+        if (DocumentFile.IsPdf(path))
+        {
+            return new Contents(null, null, File.ReadAllBytes(path));
+        }
+
+        var file = DocumentFile.IsTemplate(path) ? null : ProjectFile.Open(path);
+        try
+        {
+            return new Contents(new ReadyDocument(file?.Load() ?? DocumentFile.Load(path)), file, null);
+        }
+        catch
+        {
+            file?.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Enseña lo leído en la ventana que toque.</summary>
+    private MainWindow Place(Contents contents, string path)
+    {
+        if (contents.Pdf is { } bytes)
+        {
+            var pdf = ReadPdf(bytes);
+            var reader = FreeWindow();
+            reader.ShowPdf(pdf, path, Path.GetFileName(path));
+            return reader;
+        }
+
+        var window = FreeWindow();
+        window.Show(contents.Document!, path, file: contents.File);
+        return window;
+    }
+
+    /// <summary>Si ese archivo ya está abierto, va a su ventana.</summary>
+    private MainWindow? GoToOpen(string path)
+    {
+        var already = OpenWindows().FirstOrDefault(w => w._path is { } open && SamePath(open, path));
+        already?.Activate();
+        return already;
+    }
+
+    private void SayNotOpened(string path, Exception exception) =>
+        Status.Text = $"No se pudo abrir {Path.GetFileName(path)}: {FileErrors.ExplainOpening(exception)}";
 
     // Autoguardado.
 

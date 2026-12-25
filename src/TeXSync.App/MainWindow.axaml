@@ -203,7 +203,7 @@
       <Setter Property="Padding" Value="2" />
     </Style>
     <Style Selector="RadioButton.dot:not(:checked) /template/ Border#Option">
-      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
     </Style>
     <Style Selector="Border.soon">
       <Setter Property="Background" Value="#FFF0C9" />
@@ -344,7 +344,7 @@
       <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
     </Style>
 
-    <Style Selector="Button.primary.short">
+    <Style Selector="Button.primary.short, Button.quiet.short">
       <Setter Property="MinHeight" Value="32" />
       <Setter Property="Padding" Value="14,0" />
     </Style>
@@ -392,6 +392,28 @@
     </Style>
     <Style Selector="Button.sideTab.on /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource PickBrush}" />
+    </Style>
+    <!-- Los del borde izquierdo: el icono y su nombre debajo. -->
+    <Style Selector="Button.rail">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource SubBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="4,0" />
+      <Setter Property="Height" Value="54" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.rail:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="Button.rail.on /template/ ContentPresenter#PART_ContentPresenter, Button.rail:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource BlueBrush}" />
     </Style>
     <Style Selector="StackPanel.narrow TextBlock.wide">
       <Setter Property="IsVisible" Value="False" />
@@ -675,11 +697,12 @@
       <Setter Property="Background" Value="{DynamicResource PickBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
     </Style>
-    <Style Selector="Button.ribbon:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.ribbon:disabled /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.ribbon:disabled /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
     </Style>
-    <Style Selector="Button.ribbon:disabled">
-      <Setter Property="Opacity" Value="0.45" />
+    <!-- El texto ya va apagado; faltan los iconos que llevan su propio color. -->
+    <Style Selector=":is(Button).ribbon:disabled TextBlock.bigIcon, :is(Button).ribbon:disabled TextBlock.icon">
+      <Setter Property="Opacity" Value="0.72" />
     </Style>
     <!-- Iniciador del cuadro de diálogo del grupo, en la esquina inferior derecha. -->
     <Style Selector="Button.launcher">
@@ -2327,12 +2350,6 @@
       </TabItem>
     </TabControl>
     <StackPanel x:Name="SideButtons" Orientation="Horizontal" Spacing="4" Margin="0,3,50,0" HorizontalAlignment="Right" VerticalAlignment="Top">
-      <Button x:Name="FilesButton" Classes="sideTab" ToolTip.Tip="Archivos e imágenes del documento" AutomationProperties.Name="Archivos">
-        <StackPanel Orientation="Horizontal" Spacing="7">
-          <TextBlock Classes="icon" Text="&#xe2c7;" />
-          <TextBlock Classes="wide" Text="Archivos" VerticalAlignment="Center" />
-        </StackPanel>
-      </Button>
       <Button x:Name="CommentsButton" Classes="sideTab" ToolTip.Tip="Comentarios del documento" AutomationProperties.Name="Comentarios">
         <StackPanel Orientation="Horizontal" Spacing="7">
           <TextBlock Classes="icon" Text="&#xe0b9;" />
@@ -2355,6 +2372,22 @@
     <Button x:Name="FileButton" Content="_Archivo" TabIndex="-1" ToolTip.Tip="Nuevo, abrir, guardar, exportar e imprimir (Alt+A)" />
     </Panel>
     </LayoutTransformControl>
+
+    <!-- Lo que se abre a la izquierda, en ese mismo borde: el panel sale junto a su botón. Lo de la derecha tiene los suyos arriba a la derecha. -->
+    <StackPanel x:Name="Rail" DockPanel.Dock="Left" Width="64" Spacing="4" Margin="0,6,0,0" Background="{DynamicResource CanvasBrush}">
+      <Button x:Name="FilesButton" Classes="rail" ToolTip.Tip="Archivos e imágenes del documento (Alt+1)" ToolTip.Placement="Right" AutomationProperties.Name="Archivos">
+        <StackPanel Spacing="3">
+          <TextBlock Classes="icon" FontSize="22" Text="&#xe2c7;" HorizontalAlignment="Center" />
+          <TextBlock Text="Archivos" HorizontalAlignment="Center" />
+        </StackPanel>
+      </Button>
+      <Button x:Name="FindRailButton" Classes="rail" ToolTip.Tip="Buscar y reemplazar en el documento (Ctrl+F)" ToolTip.Placement="Right" AutomationProperties.Name="Buscar">
+        <StackPanel Spacing="3">
+          <TextBlock Classes="icon" FontSize="22" Text="&#xe8b6;" HorizontalAlignment="Center" />
+          <TextBlock Text="Buscar" HorizontalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </StackPanel>
 
     <!-- Panel de navegación: buscar, resultados y reemplazar, como el de Word. -->
     <Border x:Name="SearchPane" DockPanel.Dock="Left" Width="300" IsVisible="False" Padding="12"
@@ -2383,8 +2416,8 @@
         <StackPanel x:Name="ReplacePanel" DockPanel.Dock="Top" Spacing="6" Margin="0,8,0,8">
           <TextBox x:Name="ReplaceBox" PlaceholderText="Reemplazar con" />
           <StackPanel Orientation="Horizontal" Spacing="6">
-            <Button x:Name="ReplaceButton" Content="Reemplazar" />
-            <Button x:Name="ReplaceAllButton" Content="Reemplazar todo" />
+            <Button x:Name="ReplaceButton" Classes="quiet short" Content="Reemplazar" />
+            <Button x:Name="ReplaceAllButton" Classes="quiet short" Content="Reemplazar todo" />
           </StackPanel>
         </StackPanel>
         <ListBox x:Name="MatchList" Background="Transparent" />
@@ -2636,7 +2669,10 @@
     </DockPanel>
   </Grid>
 
+  <!-- Lo que queda del inicio al entrar en un documento, mientras se va. -->
+  <Border x:Name="Veil" IsVisible="False" IsHitTestVisible="False" Background="{DynamicResource CardBrush}" />
   <app:Dome x:Name="Curtain" IsVisible="False" />
+  <Image x:Name="Ghost" IsVisible="False" IsHitTestVisible="False" Stretch="Fill" />
   <app:HomeView x:Name="Home" IsVisible="False" />
   <app:NewProjectView x:Name="NewProject" IsVisible="False" />
   <app:SettingsView x:Name="SettingsPane" IsVisible="False" />

@@ -85,6 +85,9 @@ public sealed partial class MainWindow
 
     private bool _fitting;
 
+    /// <summary>La diapositiva que se edita se ve entera: nadie eligió otro zoom.</summary>
+    private bool _slideFits;
+
     /// <summary>El bloque que estaba arriba antes de cambiar de vista: los dos lados se abren por él.</summary>
     private int? _place;
 
@@ -238,6 +241,8 @@ public sealed partial class MainWindow
             view.ZoomChanged += (_, _) => _fits &= _fitting;
         }
 
+        Pages.ZoomChanged += (_, _) => _slideFits &= _fitting || Views.Mode != ViewMode.Edit;
+
         foreach (var host in new[] { MainHost, SideHost })
         {
             host.SizeChanged += (_, _) => FitSides();
@@ -280,7 +285,7 @@ public sealed partial class MainWindow
         _inCode = false;
         _starts = [];
         _zoomBefore = null;
-        _fitted = false;
+        _fitted = _slideFits = false;
         _sideKind = IsLatex ? SideKind.Page : _chosenSide;
         FillSideBox();
         ShowCode(fresh: true);
@@ -500,14 +505,16 @@ public sealed partial class MainWindow
         _fitted = true;
         if (mode != ViewMode.Split)
         {
-            if (_zoomBefore is { } before)
+            _slideFits |= fresh && Pages.HasSlides;
+            if (_slideFits && Pages.HasSlides && mode == ViewMode.Edit)
+            {
+                _zoomBefore = null;
+                Dispatcher.UIThread.Post(FitSlide, DispatcherPriority.Loaded);
+            }
+            else if (_zoomBefore is { } before)
             {
                 Pages.Zoom = before;
                 _zoomBefore = null;
-            }
-            else if (fresh && Pages.HasSlides)
-            {
-                Dispatcher.UIThread.Post(Pages.ZoomToPage, DispatcherPriority.Loaded);
             }
 
             _side.Zoom = Pages.Zoom;
@@ -519,9 +526,28 @@ public sealed partial class MainWindow
         _fits = true;
     }
 
+    /// <summary>La diapositiva entera en su sitio. Sigue así al abrir un panel o cambiar la ventana, hasta que se elija otro zoom.</summary>
+    private void FitSlide()
+    {
+        if (!Pages.HasSlides || Views.Mode != ViewMode.Edit)
+        {
+            return;
+        }
+
+        _fitting = _slideFits = true;
+        Pages.ZoomToPage();
+        _fitting = false;
+    }
+
     /// <summary>Ajusta las páginas a su lado, que cambia con la ventana, los paneles y el divisor.</summary>
     private void FitSides()
     {
+        if (Views.Mode == ViewMode.Edit && _slideFits)
+        {
+            FitSlide();
+            return;
+        }
+
         if (Views.Mode == ViewMode.Edit || !_fits)
         {
             return;

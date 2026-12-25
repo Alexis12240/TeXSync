@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Rendering.Composition;
+using Avalonia.Rendering.Composition.Animations;
 
 namespace TeXSync.App;
 
@@ -18,7 +19,29 @@ internal static class Motion
     /// <summary>Algo que acaba de aparecer entra desde un lado, aclarándose.</summary>
     /// <param name="x">Desde cuánto a la derecha llega.</param>
     /// <param name="y">Desde cuánto más abajo.</param>
-    public static async Task EnterAsync(Control? control, double x, double y, double milliseconds)
+    /// <param name="delay">Lo que espera, sin verse todavía.</param>
+    public static Task EnterAsync(Control? control, double x, double y, double milliseconds, double delay = 0) => FadeAsync(control, new Vector3D(x, y, 0), default, 0, 1, milliseconds, delay);
+
+    /// <summary>Algo se va, deshaciéndose hacia arriba. Quien llama lo oculta al terminar.</summary>
+    public static Task LeaveAsync(Control? control, double y, double milliseconds) => FadeAsync(control, default, new Vector3D(0, y, 0), 1, 0, milliseconds, 0);
+
+    /// <summary>Hace algo cuando lo que se acaba de cambiar ya se maquetó y se mandó dibujar: antes, la animación empezaría con cuadros perdidos.</summary>
+    public static void WhenDrawn(Control control, Action action)
+    {
+        var frames = 0;
+        Frames(control, _ =>
+        {
+            if (++frames < 3)
+            {
+                return true;
+            }
+
+            action();
+            return false;
+        });
+    }
+
+    private static async Task FadeAsync(Control? control, Vector3D from, Vector3D to, float start, float end, double milliseconds, double delay)
     {
         if (control is null || !Enabled || TopLevel.GetTopLevel(control) is not { IsVisible: true })
         {
@@ -34,15 +57,17 @@ internal static class Motion
         var length = TimeSpan.FromMilliseconds(milliseconds);
         var opacity = visual.Compositor.CreateScalarKeyFrameAnimation();
         opacity.Duration = length;
-        opacity.InsertKeyFrame(0, 0, Settle);
-        opacity.InsertKeyFrame(1, 1, Settle);
+        opacity.InsertKeyFrame(0, start, Settle);
+        opacity.InsertKeyFrame(1, end, Settle);
         var place = visual.Compositor.CreateVector3DKeyFrameAnimation();
         place.Duration = length;
-        place.InsertKeyFrame(0, new Vector3D(x, y, 0), Settle);
-        place.InsertKeyFrame(1, default, Settle);
+        place.InsertKeyFrame(0, from, Settle);
+        place.InsertKeyFrame(1, to, Settle);
+        opacity.DelayTime = place.DelayTime = TimeSpan.FromMilliseconds(delay);
+        opacity.DelayBehavior = place.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
         visual.StartAnimation("Opacity", opacity);
         visual.StartAnimation("Translation", place);
-        await Task.Delay(length);
+        await Task.Delay(length + opacity.DelayTime);
     }
 
     /// <summary>

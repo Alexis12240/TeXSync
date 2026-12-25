@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using TeXSync.Model;
 using TeXSync.Rendering;
@@ -89,14 +90,12 @@ public sealed partial class MainWindow
     {
         if (screen == Main && Home.IsVisible && IsVisible && Motion.Enabled)
         {
-            // La curva del inicio termina de subir por encima del documento, que ya está debajo.
-            Curtain.Place(Dome.Pose.Home);
-            Curtain.IsVisible = true;
-            Curtain.MoveTo(Dome.Pose.Away, 700, () => Curtain.IsVisible = false);
+            LiftCurtain();
         }
         else if (screen != Main)
         {
-            Curtain.IsVisible = false;
+            Curtain.IsVisible = Veil.IsVisible = false;
+            DropGhost();
         }
 
         foreach (var one in new Control[] { Main, FilePanel, Home })
@@ -105,6 +104,62 @@ public sealed partial class MainWindow
         }
 
         CaptionButtons.Classes.Set("onCard", screen == FilePanel);
+        if (screen != Home)
+        {
+            Home.Uncover();
+        }
+    }
+
+    /// <summary>
+    /// El inicio se deshace sobre el documento y su curva termina de subir. Queda una foto suya delante hasta que el documento,
+    /// debajo, está dibujado: así no se ve a medias.
+    /// </summary>
+    private void LiftCurtain()
+    {
+        DropGhost();
+        var covered = Home.IsCovered;
+        Curtain.Place(Home.Dome.Now);
+        Curtain.IsVisible = true;
+        Veil.IsVisible = !covered;
+        if (Home.Front.Bounds is { Width: >= 1, Height: >= 1 } area)
+        {
+            var picture = new RenderTargetBitmap(PixelSize.FromSize(area.Size, RenderScaling), new Vector(96 * RenderScaling, 96 * RenderScaling));
+            // Sin fondo detrás, las letras afinadas por subpíxel saldrían con el borde negro.
+            TextOptions.SetTextRenderingMode(Home.Front, TextRenderingMode.Antialias);
+            picture.Render(Home.Front);
+            TextOptions.SetTextRenderingMode(Home.Front, TextRenderingMode.Unspecified);
+            Ghost.Source = picture;
+            Ghost.IsVisible = true;
+            _ = Motion.EnterAsync(Ghost, 0, 0, 1);
+        }
+
+        var turn = ++_curtain;
+        Motion.WhenDrawn(this, async () =>
+        {
+            if (turn != _curtain || !Main.IsVisible)
+            {
+                return;
+            }
+
+            Curtain.MoveTo(Dome.Pose.Away, covered ? 760 : 640, (1, () => Curtain.IsVisible = false));
+            _ = Motion.LeaveAsync(Veil, 0, 260);
+            await Motion.LeaveAsync(Ghost, -22, 240);
+            if (turn == _curtain)
+            {
+                Veil.IsVisible = false;
+                DropGhost();
+            }
+        });
+    }
+
+    private int _curtain;
+
+    private void DropGhost()
+    {
+        _curtain++;
+        Ghost.IsVisible = false;
+        (Ghost.Source as IDisposable)?.Dispose();
+        Ghost.Source = null;
     }
 
     /// <summary>La primera página del documento, que se maqueta sin hacer esperar al panel.</summary>

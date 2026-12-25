@@ -170,28 +170,31 @@ public sealed partial class DocumentView : UserControl
     public Document? Document
     {
         get => _editor?.Whole;
-        set
+        set => Show(value is null ? null : new ReadyDocument(value));
+    }
+
+    /// <summary>Muestra un documento ya paginado: con uno largo, la ventana no se queda parada mientras se maqueta.</summary>
+    public void Show(ReadyDocument? ready)
+    {
+        if (_editor is not null)
         {
-            if (_editor is not null)
-            {
-                _editor.DocumentChanged -= OnDocumentChanged;
-                _editor.SelectionChanged -= OnSelectionChanged;
-            }
-
-            _editor = value is null ? null : new DocumentEditor(value) { ReadOnly = ReadOnly };
-            if (_editor is not null)
-            {
-                _editor.FindMisspellings = _findMisspellings;
-                _editor.Author = _author;
-                _editor.DocumentChanged += OnDocumentChanged;
-                _editor.SelectionChanged += OnSelectionChanged;
-            }
-
-            _slots.Clear();
-            FollowCaret();
-            SyncPages();
-            RestartBlink();
+            _editor.DocumentChanged -= OnDocumentChanged;
+            _editor.SelectionChanged -= OnSelectionChanged;
         }
+
+        _editor = ready?.Take(ReadOnly);
+        if (_editor is not null)
+        {
+            _editor.FindMisspellings = _findMisspellings;
+            _editor.Author = _author;
+            _editor.DocumentChanged += OnDocumentChanged;
+            _editor.SelectionChanged += OnSelectionChanged;
+        }
+
+        _slots.Clear();
+        FollowCaret();
+        SyncPages();
+        RestartBlink();
     }
 
     /// <summary>Solo se mira: se puede desplazar, seleccionar y copiar, sin cursor ni cambios.</summary>

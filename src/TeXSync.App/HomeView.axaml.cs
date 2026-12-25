@@ -61,20 +61,28 @@ public sealed partial class HomeView : UserControl
         };
         Intro.Finished += () =>
         {
-            Dome.MoveTo(Dome.Pose.Home, 1300);
-            var time = 0d;
-            Motion.Frames(this, elapsed =>
-            {
-                time += elapsed;
-                if (time < 650)
+            // Primero lo que se lee sobre la curva; lo demás, cuando ya pasa por su sitio y su fondo es claro.
+            Dome.MoveTo(
+                Dome.Pose.Home,
+                1100,
+                (0, () =>
                 {
-                    return true; // Antes, el fondo aún es oscuro y las letras no se leerían.
-                }
+                    Body.Opacity = 1;
+                    foreach (var part in (Control[])[Top, Question, Starts, Below])
+                    {
+                        part.Opacity = 0;
+                    }
+                }),
+                (0.28, () => Reveal(Top, 0, 420)),
+                (0.4, () => Reveal(Question, 16, 520)),
+                (0.44, () => Reveal(Below, 30, 560)),
+                (0.48, () => Reveal(Starts, 30, 600)));
 
-                Body.IsVisible = true;
-                _ = Motion.EnterAsync(Body, 0, 26, 750);
-                return false;
-            });
+            static void Reveal(Control part, double rise, double milliseconds)
+            {
+                part.Opacity = 1;
+                _ = Motion.EnterAsync(part, 0, rise, milliseconds);
+            }
         };
         AddHandler(KeyDownEvent, (_, e) =>
         {
@@ -112,7 +120,8 @@ public sealed partial class HomeView : UserControl
             return;
         }
 
-        Body.IsVisible = false;
+        Body.Opacity = 0; // Ya maquetado: al terminar la animación entra sin esperar.
+        Intro.Landing = Mark;
         Dome.Place(Dome.Pose.Opening);
         Intro.Prepare(Settings.Intro == IntroLength.Short);
     }
@@ -123,6 +132,60 @@ public sealed partial class HomeView : UserControl
         Dome.Place(Dome.Pose.Away);
         Dome.MoveTo(Dome.Pose.Home, 760);
         _ = Motion.EnterAsync(Body, 0, 0, 320);
+    }
+
+    /// <summary>
+    /// Se está abriendo algo. Si está listo en un momento, no cambia nada; si no, el inicio se aparta y la curva baja hasta
+    /// llenar la ventana, con el nombre encima, hasta que termine.
+    /// </summary>
+    internal async Task CoverAsync(string name, Task ready)
+    {
+        Body.IsHitTestVisible = false;
+        await Task.WhenAny(ready, Task.Delay(200));
+        if (ready.IsCompleted || !IsVisible)
+        {
+            return;
+        }
+
+        if (!Motion.Enabled)
+        {
+            ShowNotice($"Abriendo {name}...");
+            return;
+        }
+
+        WaitingName.Text = name;
+        Dome.MoveTo(Dome.Pose.Covering(Bounds.Height), 480);
+        await Motion.LeaveAsync(Body, -10, 160);
+        Body.IsVisible = false;
+        Waiting.IsVisible = true;
+        _ = Motion.EnterAsync(Waiting, 0, 12, 360);
+        await Task.WhenAll(ready.ContinueWith(_ => { }, TaskScheduler.Default), Task.Delay(400));
+    }
+
+    /// <summary>Si la curva llena la ventana porque algo se está abriendo.</summary>
+    internal bool IsCovered => Waiting.IsVisible;
+
+    /// <summary>Deja el inicio como estaba. Si no se pudo abrir, la curva vuelve a su sitio a la vista.</summary>
+    internal void Uncover()
+    {
+        Body.IsHitTestVisible = true;
+        if (!IsCovered)
+        {
+            return;
+        }
+
+        Waiting.IsVisible = false;
+        Body.IsVisible = true;
+        if (IsVisible)
+        {
+            Dome.MoveTo(Dome.Pose.Home, 700);
+            _ = Motion.EnterAsync(Body, 0, 20, 480, 260);
+        }
+        else
+        {
+            Dome.Place(Dome.Pose.Home);
+            _ = Motion.EnterAsync(Body, 0, 0, 1);
+        }
     }
 
     /// <summary>Pone al día la pantalla al entrar en ella.</summary>

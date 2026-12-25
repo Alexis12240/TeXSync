@@ -13,7 +13,7 @@ namespace TeXSync.App;
 public sealed partial class MainWindow
 {
     /// <summary>Lo que ocupan los botones de los paneles con su nombre.</summary>
-    private const double WideSideButtons = 410;
+    private const double WideSideButtons = 300;
 
     private readonly HistoryPanel _history = new();
 

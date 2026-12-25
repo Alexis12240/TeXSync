@@ -73,15 +73,16 @@
 
   <Panel>
     <app:Dome x:Name="Dome" />
+    <Panel x:Name="Front">
     <DockPanel x:Name="Body">
       <!-- La barra: lo que no es un botón arrastra la ventana. -->
-      <Border DockPanel.Dock="Top" Height="56" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">
+      <Border x:Name="Top" DockPanel.Dock="Top" Height="56" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">
         <Grid x:Name="Bar" MaxWidth="1080" ColumnDefinitions="Auto,*,Auto" Margin="28,0">
           <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
             <Border CornerRadius="7" ClipToBounds="True" BorderBrush="#33FFFFFF" BorderThickness="1" Width="30" Height="30">
               <Image Source="/Assets/AppIcon.png" RenderOptions.BitmapInterpolationMode="HighQuality" />
             </Border>
-            <app:Wordmark Size="21" VerticalAlignment="Center" TextElement.FontFamily="{StaticResource Serif}" TextElement.FontWeight="Medium" TextElement.Foreground="White" />
+            <app:Wordmark x:Name="Mark" Size="21" VerticalAlignment="Center" TextElement.FontFamily="{StaticResource Serif}" TextElement.FontWeight="Medium" TextElement.Foreground="White" />
           </StackPanel>
           <StackPanel x:Name="Actions" Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
             <Button x:Name="ReturnButton" Classes="bar" IsVisible="False" ToolTip.Tip="Volver al documento abierto (Esc)">
@@ -112,9 +113,9 @@
 
       <ScrollViewer x:Name="Scroll">
         <StackPanel x:Name="Page" MaxWidth="1080" Margin="28,0,28,36">
-          <TextBlock Text="¿Qué vas a escribir?" FontFamily="{StaticResource Serif}" FontWeight="Medium" FontSize="46" LineHeight="50" Foreground="White" Margin="0,12,0,28" AutomationProperties.HeadingLevel="1" />
+          <TextBlock x:Name="Question" Text="¿Qué vas a escribir?" FontFamily="{StaticResource Serif}" FontWeight="Medium" FontSize="46" LineHeight="50" Foreground="White" Margin="0,12,0,28" AutomationProperties.HeadingLevel="1" />
 
-          <Viewbox StretchDirection="DownOnly" ClipToBounds="False" HorizontalAlignment="Left">
+          <Viewbox x:Name="Starts" StretchDirection="DownOnly" ClipToBounds="False" HorizontalAlignment="Left">
             <Grid x:Name="Sheets" ColumnDefinitions="Auto,*,Auto,*,Auto,*,Auto,*,Auto" ClipToBounds="False">
               <Button x:Name="WordStart" Classes="start" AutomationProperties.Name="Documento en blanco">
                 <StackPanel>
@@ -241,6 +242,12 @@
         </StackPanel>
       </ScrollViewer>
     </DockPanel>
+    <!-- Mientras se abre algo que tarda, sobre la curva. -->
+    <StackPanel x:Name="Waiting" IsVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6" Margin="32,0" AutomationProperties.LiveSetting="Polite">
+      <TextBlock x:Name="WaitingName" FontFamily="{StaticResource Serif}" FontWeight="Medium" FontSize="34" Foreground="White" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      <TextBlock Text="Abriendo" FontSize="15" Foreground="#DBE6FF" HorizontalAlignment="Center" />
+    </StackPanel>
+    </Panel>
     <app:Intro x:Name="Intro" />
   </Panel>
 </UserControl>

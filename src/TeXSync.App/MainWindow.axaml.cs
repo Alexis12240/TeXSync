@@ -146,7 +146,7 @@ public sealed partial class MainWindow : Window
         ZoomInButton.Click += (_, _) => ShownZoom = (Math.Round(ShownZoom * 10) + 1) / 10;
         ZoomLabel.Click += (_, _) => ShownZoom = 1;
         ZoomResetButton.Click += (_, _) => ShownZoom = 1;
-        ZoomPageButton.Click += (_, _) => Act(_pdf is { } pdf ? pdf.ZoomToPage : ShownPages.ZoomToPage);
+        ZoomPageButton.Click += (_, _) => Act(_pdf is { } pdf ? pdf.ZoomToPage : Pages.HasSlides && Views.Mode == ViewMode.Edit ? FitSlide : ShownPages.ZoomToPage);
         ZoomWidthButton.Click += (_, _) => Act(_pdf is { } pdf ? pdf.ZoomToWidth : ShownPages.ZoomToWidth);
         BannerButton.Click += (_, _) => _bannerAction?.Invoke();
         Pages.ZoomChanged += (_, _) => ShowZoom();
@@ -353,7 +353,7 @@ public sealed partial class MainWindow : Window
         {
             if (files[0].TryGetLocalPath() is { } path)
             {
-                OpenFile(path);
+                await OpenFileAsync(path);
             }
             else
             {
@@ -548,8 +548,11 @@ public sealed partial class MainWindow : Window
     /// <param name="path">Archivo en el disco, si se abrió de uno.</param>
     /// <param name="name">Nombre que se muestra; por defecto, el del archivo.</param>
     /// <param name="file">El archivo de esa ruta, si ya se abrió para leerlo.</param>
-    internal void Show(Document document, string? path, string? name = null, ProjectFile? file = null)
+    internal void Show(Document document, string? path, string? name = null, ProjectFile? file = null) => Show(new ReadyDocument(document), path, name, file);
+
+    private void Show(ReadyDocument ready, string? path, string? name = null, ProjectFile? file = null)
     {
+        var document = ready.Document;
         ClosePdf();
         _remakes = null;
         Banner.IsVisible = false;
@@ -571,7 +574,7 @@ public sealed partial class MainWindow : Window
             : document.Kind == DocumentKind.Presentation ? $"Presentación{++_newPresentations}" : $"Documento{++_newDocuments}";
 
         ShowScreen(Main);
-        Pages.Document = document;
+        Pages.Show(ready);
         _saved = Pages.Document; // Con sus números de página ya puestos.
         CountWords();
         LinkButton.IsEnabled = BookmarkButton.IsEnabled = CrossReferenceButton.IsEnabled = CitationButton.IsEnabled = SourcesButton.IsEnabled = CitationStyleBox.IsEnabled = BibliographyButton.IsEnabled = FootnoteButton.IsEnabled = EndnoteButton.IsEnabled = NoteFormatButton.IsEnabled = CaptionListButton.IsEnabled = MarkIndexButton.IsEnabled = IndexButton.IsEnabled = ContentsButton.IsEnabled = UpdateContentsButton.IsEnabled = NewCommentButton.IsEnabled = PreviousCommentButton.IsEnabled = NextCommentButton.IsEnabled = true;

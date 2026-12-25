@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
 using TeXSync.Rendering;
@@ -26,6 +27,7 @@ internal static class Headless
 
             // Los subrayados comunes de Avalonia son del primer hilo que los usa: en la app, siempre el de interfaz.
             _ = Avalonia.Media.TextDecorations.Underline;
+            Window.WindowOpenedEvent.AddClassHandler(typeof(Window), (sender, _) => Opened!.Add((Window)sender!));
             ready.Set();
             Dispatcher.UIThread.MainLoop(CancellationToken.None);
         })
@@ -41,6 +43,8 @@ internal static class Headless
     /// <summary>Las clases corren a la vez: sin turnos, al esperar una prueba se colaría otra y le quitaría el foco.</summary>
     private static readonly Lock Turn = new();
 
+    private static readonly List<Window> Opened = [];
+
     public static void Start() => _ = Platform.Value;
 
     /// <summary>Ejecuta una prueba con controles en el hilo de interfaz.</summary>
@@ -49,7 +53,19 @@ internal static class Headless
         Start();
         lock (Turn)
         {
-            Dispatcher.UIThread.Invoke(test);
+            Dispatcher.UIThread.Invoke(() =>
+            {
+                try
+                {
+                    test();
+                }
+                finally
+                {
+                    // Una ventana que se queda abierta se dibuja también en los cuadros de las demás pruebas, y las retrasa.
+                    Opened.ForEach(w => w.Hide());
+                    Opened.Clear();
+                }
+            });
         }
     }
 }

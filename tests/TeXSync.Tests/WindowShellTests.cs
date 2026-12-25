@@ -113,6 +113,29 @@ public sealed class WindowShellTests
         }
     }
 
+    /// <summary>El gestor sale pegado a su botón, y la diapositiva se encoge para seguir entera en lo que queda.</summary>
+    [Fact]
+    public void The_files_open_next_to_their_button_and_the_slide_still_fits() => Headless.Run(() =>
+    {
+        var before = Settings.Files;
+        Settings.Files = false;
+        var window = Open(PptxFile.New("es-ES"), "Clase.pptx");
+        Dispatcher.UIThread.RunJobs();
+        var whole = window.Pages.Zoom;
+        window.FilesButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(window.FilesBar.IsVisible);
+        var button = window.FilesButton.TranslatePoint(new Point(window.FilesButton.Bounds.Width, 0), window)!.Value.X;
+        Assert.InRange(window.FilesBar.TranslatePoint(default, window)!.Value.X - button, 0, 12);
+        Assert.True(window.Pages.Zoom < whole, $"{window.Pages.Zoom} y antes {whole}");
+
+        window.FindRailButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal((true, false), (window.SearchPane.IsVisible, window.FilesBar.IsVisible));
+        window.Close();
+        Settings.Files = before;
+    });
+
     [Fact]
     public void The_file_panel_replaces_the_document_until_escape() => Headless.Run(() =>
     {
@@ -170,6 +193,9 @@ public sealed class WindowShellTests
                 }
             }
 
+            // Lo apagado no tiene que llegar a tanto, pero se tiene que poder leer.
+            Check(theme.Name, "ButtonForegroundDisabled", "CardBrush", 2.9);
+
             // El color del formato solo se usa en las pestañas.
             foreach (var format in Formats)
             {
@@ -180,10 +206,10 @@ public sealed class WindowShellTests
         AppTheme.All[0].Apply(application);
         Assert.True(low.Count == 0, string.Join('\n', low));
 
-        void Check(string theme, string text, string ground)
+        void Check(string theme, string text, string ground, double least = 4.5)
         {
             double a = Light(text), b = Light(ground), ratio = (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
-            if (ratio < 4.5)
+            if (ratio < least)
             {
                 low.Add($"{theme}: {text} sobre {ground}, {ratio:0.00}");
             }
