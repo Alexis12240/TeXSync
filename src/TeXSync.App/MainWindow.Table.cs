@@ -128,7 +128,7 @@ public sealed partial class MainWindow
         var (rows, columns) = (0, 0);
         var grid = new Sketch((PickerColumns * cell) + 1, (PickerRows * cell) + 1, (s, c) =>
         {
-            var (line, on, edge) = (new Pen(s.Brush("LineBrush")), s.Brush("PickBrush"), new Pen(s.Brush("BlueBrush"), 1.5));
+            var (line, on, edge) = (new Pen(s.Brush("SubBrush")) { Brush = new Avalonia.Media.SolidColorBrush(((ISolidColorBrush)s.Brush("SubBrush")).Color, 0.6) }, s.Brush("PickBrush"), new Pen(s.Brush("BlueBrush"), 1.5));
             for (var r = 0; r < PickerRows; r++)
             {
                 for (var k = 0; k < PickerColumns; k++)

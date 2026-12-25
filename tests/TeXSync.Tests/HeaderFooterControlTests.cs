@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using TeXSync.App;
 using TeXSync.Model;
@@ -28,19 +29,13 @@ public sealed class HeaderFooterControlTests
 
     private static void Click(Interactive control, RoutedEvent click) => control.RaiseEvent(new RoutedEventArgs(click));
 
-    /// <summary>Abre el menú de un botón y elige una opción por sus títulos.</summary>
-    private static MenuItem Option(Window window, string button, params string[] titles)
+    /// <summary>Abre la galería de un botón y da la primera miniatura que se llama así.</summary>
+    private static Button Option(Window window, string button, string name)
     {
-        var flyout = (MenuFlyout)Find<Button>(window, button).Flyout!;
-        flyout.ShowAt(Find<Button>(window, button));
-        var item = flyout.Items.OfType<MenuItem>().Single(i => Equals(i.Header, titles[0]));
-        foreach (var title in titles.Skip(1))
-        {
-            item = item.Items.OfType<MenuItem>().Single(i => Equals(i.Header, title));
-        }
-
-        flyout.Hide();
-        return item;
+        var owner = Find<Button>(window, button);
+        owner.Flyout!.ShowAt(owner);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        return ((Control)((Flyout)owner.Flyout).Content!).GetLogicalDescendants().OfType<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
     }
 
     private static Paragraph[] Footer(DocumentView pages, int page) => [.. pages.Editor!.Pages[page].Footer.Story!.Blocks.OfType<Paragraph>()];
@@ -52,7 +47,7 @@ public sealed class HeaderFooterControlTests
     public void Page_number_menu_places_it_left_centre_or_right(string place, ParagraphAlignment alignment) => WithWindow((window, pages) =>
     {
         pages.Document = DocxFileNew();
-        Click(Option(window, "PageNumberButton", "Final de página", place), MenuItem.ClickEvent);
+        Click(Option(window, "PageNumberButton", place), Button.ClickEvent);
         var paragraph = Assert.Single(Footer(pages, 0));
         Assert.Equal(alignment, paragraph.Alignment ?? ParagraphAlignment.Left);
         Assert.Equal("PAGE", Assert.Single(paragraph.Inlines).Field);
@@ -101,7 +96,7 @@ public sealed class HeaderFooterControlTests
         pages.Editor!.Type("Pie");
         var remove = Option(window, "FooterButton", "Quitar pie de página");
         Assert.True(remove.IsEnabled);
-        Click(remove, MenuItem.ClickEvent);
+        Click(remove, Button.ClickEvent);
         Assert.Null(pages.Editor!.Pages[0].Footer.Story);
         Assert.False(pages.InHeaderFooter);
         pages.Undo();
