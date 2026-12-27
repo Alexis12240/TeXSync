@@ -157,8 +157,8 @@ public static class TexEngine
 
             Remove(Folder);
             Directory.Move(prepared, Folder);
-            Remove(temporary);
-            File.Delete(archive);
+            Clean(temporary);
+            TexManager.Discard(archive);
             progress?.Report(1);
         }
         finally
@@ -200,6 +200,19 @@ public static class TexEngine
                     // Es del sistema o de otra persona, o se acaba de cerrar.
                 }
             }
+        }
+    }
+
+    /// <summary>LaTeX ya está puesto: lo que quede de prepararlo se borra la próxima vez.</summary>
+    private static void Clean(string folder)
+    {
+        try
+        {
+            Remove(folder);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // El antivirus puede estar mirándolo.
         }
     }
 

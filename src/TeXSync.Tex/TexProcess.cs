@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using TeXSync.Distribution;
 
 namespace TeXSync.Tex;
 
@@ -22,7 +23,7 @@ internal static class TexProcess
         }
         catch (System.ComponentModel.Win32Exception exception)
         {
-            throw new IOException($"No se pudo abrir {Path.GetFileName(program)}: {exception.Message}", exception);
+            throw new IOException($"No se pudo abrir {Path.GetFileName(program)}: {SystemErrors.Reason(exception)}", exception);
         }
 
         process.StandardInput.Close(); // Nadie va a contestarle.

@@ -32,6 +32,9 @@ internal sealed class LiveManager(TexDistribution tex) : TexManager(tex)
 
     private string Database => Path.Combine(Root, "tlpkg", "texlive.tlpdb");
 
+    /// <summary>La lista de todos los paquetes, si este LaTeX no trae la suya y hubo que pedirla.</summary>
+    private string SavedList => Path.Combine(Notes, "paquetes.tlpdb");
+
     protected override string RemovedFile => IsOwn ? Path.Combine(Root, "quitados.txt") : base.RemovedFile;
 
     public override Task<IReadOnlyList<TexPackage>> InstalledAsync(CancellationToken token) => Task.FromResult(Installed());
@@ -41,7 +44,7 @@ internal sealed class LiveManager(TexDistribution tex) : TexManager(tex)
         var installed = Installed();
 
         // TinyTeX trae la lista de todos los paquetes; a TeX Live se le pide una vez y se guarda.
-        var (list, copy) = (Path.Combine(Root, "tlpkg", "texlive-catalogue-only.tlpdb"), Path.Combine(Notes, "paquetes.tlpdb"));
+        var (list, copy) = (Path.Combine(Root, "tlpkg", "texlive-catalogue-only.tlpdb"), SavedList);
         string? problem = null;
         if (!File.Exists(list))
         {
@@ -141,7 +144,7 @@ internal sealed class LiveManager(TexDistribution tex) : TexManager(tex)
             throw new IOException(IsOld(output) ? Old : "No se pudieron actualizar todos los paquetes. Revisa la conexión y vuelve a intentarlo.");
         }
 
-        File.Delete(Path.Combine(Notes, "paquetes.tlpdb")); // También puede haber paquetes nuevos.
+        Discard(SavedList); // También puede haber paquetes nuevos.
     }
 
     public override void Tidy()
@@ -275,16 +278,10 @@ internal sealed class LiveManager(TexDistribution tex) : TexManager(tex)
     /// </summary>
     private void ForgetCatalogue()
     {
-        foreach (var copy in Directory.EnumerateFiles(Path.Combine(Root, "tlpkg")).Where(f => Path.GetFileName(f).StartsWith("texlive.tlpdb.main.", StringComparison.Ordinal)))
+        var folder = new DirectoryInfo(Path.Combine(Root, "tlpkg"));
+        foreach (var copy in folder.Exists ? folder.GetFiles().Where(f => f.Name.StartsWith("texlive.tlpdb.main.", StringComparison.Ordinal)) : [])
         {
-            try
-            {
-                File.Delete(copy);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                // Solo ocupa espacio: se borrará la próxima vez.
-            }
+            Discard(copy.FullName);
         }
     }
 

@@ -64,7 +64,27 @@ internal abstract class TexManager(TexDistribution tex)
 
     public async Task RememberRemovedAsync(IEnumerable<TexPackage> installed, IReadOnlyCollection<string> names)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(RemovedFile)!);
-        await File.WriteAllLinesAsync(RemovedFile, Removed(installed).Reverse().Except(names).Concat(names), CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(RemovedFile)!);
+            await File.WriteAllLinesAsync(RemovedFile, Removed(installed).Reverse().Except(names).Concat(names), CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Ya están quitados: solo no saldrán entre los que se pueden recuperar.
+        }
+    }
+
+    /// <summary>Borra lo que sobra al terminar un trabajo. Si no se puede, o no estaba, el trabajo salió bien igual.</summary>
+    internal static void Discard(string file)
+    {
+        try
+        {
+            File.Delete(file);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Solo ocupa espacio: se borrará la próxima vez.
+        }
     }
 }

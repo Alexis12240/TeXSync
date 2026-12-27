@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
+using TeXSync.Distribution;
 using TeXSync.Rendering;
 
 namespace TeXSync.App;
@@ -95,7 +96,7 @@ public sealed partial class MainWindow
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Win32Exception)
         {
-            Status.Text = $"No se pudo imprimir: {exception.Message}";
+            Status.Text = $"No se pudo imprimir: {SystemErrors.Reason(exception)}";
         }
 
         FocusText();

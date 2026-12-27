@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Text;
 using System.Text.RegularExpressions;
+using TeXSync.Distribution;
 
 namespace TeXSync.Tex;
 
@@ -120,7 +121,7 @@ public sealed partial class TexCompiler : IDisposable
                 catch (IOException exception)
                 {
                     // Lo demás que diga LaTeX sigue valiendo.
-                    failure = exception.Message;
+                    failure = SystemErrors.Tell(exception, "No se pudieron agregar los paquetes que faltan");
                     Adding?.Invoke([]);
                     break;
                 }

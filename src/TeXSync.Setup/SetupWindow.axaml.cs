@@ -295,7 +295,7 @@ internal sealed partial class SetupWindow : Window
         }
         catch (System.ComponentModel.Win32Exception exception)
         {
-            ShowProblem("TeXSync no abrió", exception.Message);
+            ShowProblem("TeXSync no abrió", SystemErrors.Tell(exception, "No se pudo abrir"));
         }
     }
 

@@ -1,3 +1,5 @@
+using TeXSync.Distribution;
+
 namespace TeXSync.App;
 
 /// <summary>Por qué no se pudo escribir un archivo, en palabras de quien lo usa: el sistema lo dice en su idioma y sin la causa.</summary>
@@ -16,7 +18,7 @@ internal static class FileErrors
 
         if (exception is not UnauthorizedAccessException)
         {
-            return exception.Message;
+            return SystemErrors.Reason(exception);
         }
 
         // Al reemplazar un archivo que otro programa tiene abierto, Windows contesta "acceso denegado".
@@ -38,7 +40,7 @@ internal static class FileErrors
         InvalidDataException when exception.Source?.StartsWith("TeXSync", StringComparison.Ordinal) == true => exception.Message,
         InvalidDataException or System.Xml.XmlException => "el archivo está dañado: una de sus partes no se puede leer.",
         _ when exception.HResult is SharingViolation or LockViolation => "el archivo está abierto en otro programa que no deja leerlo. Ciérralo allí y vuelve a abrirlo.",
-        _ => exception.Message,
+        _ => SystemErrors.Reason(exception),
     };
 
     private const string InUse = "el archivo está abierto en otro programa, como Word o PowerPoint. Ciérralo allí y vuelve a guardar.";

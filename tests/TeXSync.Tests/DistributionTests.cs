@@ -95,6 +95,31 @@ public sealed class DistributionTests : IDisposable
         Assert.Equal([installation.Folder], Directory.GetFileSystemEntries(_folder));
     }
 
+    [Fact]
+    public void An_error_of_the_system_is_told_without_its_English_nor_its_paths()
+    {
+        var missing = Path.Combine(_folder, "no está", "lista.txt");
+        Exception[] errors =
+        [
+            Assert.ThrowsAny<Exception>(() => File.Delete(missing)),
+            Assert.ThrowsAny<Exception>(() => File.ReadAllText(missing)),
+            Assert.ThrowsAny<Exception>(() => System.Diagnostics.Process.Start(missing)),
+            new IOException("The device is not ready: " + missing, unchecked((int)0x80070015)),
+            new UnauthorizedAccessException($"Access to the path '{missing}' is denied."),
+        ];
+
+        Assert.All(errors, error =>
+        {
+            var told = SystemErrors.Tell(error, "No se pudo");
+            Assert.StartsWith("No se pudo: ", told, StringComparison.Ordinal);
+            Assert.DoesNotContain("lista.txt", told, StringComparison.Ordinal);
+            Assert.DoesNotContain(" the ", told, StringComparison.OrdinalIgnoreCase);
+        });
+
+        var ours = Assert.Throws<InvalidDataException>(() => ChannelFile.Read([], default, []));
+        Assert.Equal(ours.Message, SystemErrors.Tell(ours, "No se pudo"));
+    }
+
     [Theory]
     [InlineData(32, "Cierra TeXSync")]
     [InlineData(5, "Cierra TeXSync")]
