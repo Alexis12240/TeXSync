@@ -186,7 +186,7 @@ public sealed partial class MainWindow
             Follow(() => _code.ShowAtTop(offset));
         }
 
-        foreach (var view in new[] { Pages, _side }.Where(v => OnScreen(v) && (v == Pages || _sideKind == SideKind.Page)))
+        foreach (var view in new[] { Pages, _side }.Where(v => OnScreen(v) && (v == Pages || _shownKind == SideKind.Page)))
         {
             Follow(() => view.ShowBlock(heading.Place));
         }

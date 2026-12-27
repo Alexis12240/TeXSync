@@ -146,7 +146,7 @@ public sealed partial class MainWindow
 
         LatexHomeTab.IsVisible = latex && !pdf;
         HomeTab.IsVisible = !latex && !pdf;
-        InsertTab.IsVisible = LayoutTab.IsVisible = ReviewTab.IsVisible = ShowGroup.IsVisible = ShowSeparator.IsVisible = ViewsGroup.IsVisible = ViewsSeparator.IsVisible = !pdf;
+        InsertTab.IsVisible = LayoutTab.IsVisible = ReviewTab.IsVisible = ShowGroup.IsVisible = ShowSeparator.IsVisible = !pdf;
         ReferencesTab.IsVisible = !slides && !pdf;
         StyleGroup.IsVisible = StyleSeparator.IsVisible = !slides;
         PresentTab.IsVisible = slides;

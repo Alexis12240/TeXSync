@@ -214,6 +214,20 @@ public sealed partial class DocumentView : UserControl
     /// <summary>Solo se mira: se puede desplazar, seleccionar y copiar, sin cursor ni cambios.</summary>
     public bool ReadOnly { get; init; }
 
+    /// <summary>Las páginas como salen al imprimir o en el PDF: sin marcadores vacíos, comentarios, cambios ni avisos.</summary>
+    public bool AsPrinted
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                InvalidatePages();
+            }
+        }
+    }
+
     /// <summary>
     /// Muestra <paramref name="document"/>, otra versión del que hay, sin perder el sitio, el cursor ni el historial; solo se
     /// vuelve a maquetar lo que cambió.
@@ -1932,7 +1946,7 @@ internal sealed class PageView : Control
 
         // Lo que no se edita va atenuado, como en Word: el encabezado y el pie mientras se edita el cuerpo, y al revés.
         var inStory = _owner.Editor?.InHeaderFooter ?? false;
-        using (context.PushOpacity(inStory ? 1 : 0.6))
+        using (context.PushOpacity(inStory || _owner.AsPrinted ? 1 : 0.6))
         {
             foreach (var item in page.Decorations)
             {
@@ -1948,7 +1962,7 @@ internal sealed class PageView : Control
             }
         }
 
-        foreach (var (inline, box, items) in page.Prompts)
+        foreach (var (inline, box, items) in _owner.AsPrinted ? [] : page.Prompts)
         {
             context.DrawRectangle(null, PlaceholderPen, box);
             if (_owner.Editor?.IsWritingIn(Slot.Index, inline) != true)
@@ -1981,32 +1995,9 @@ internal sealed class PageView : Control
             context.DrawRectangle(MatchBrush, MatchPen, box, 1.5, 1.5);
         }
 
-        if (_owner.ShowFormattingMarks)
+        if (!_owner.AsPrinted)
         {
-            foreach (var (box, mark) in current.FormattingMarks(Slot.Index))
-            {
-                DrawFormattingMark(context, box, mark, _owner.Zoom);
-            }
-        }
-
-        foreach (var bar in current.RevisionBars(Slot.Index))
-        {
-            context.FillRectangle(Brushes.DimGray, bar);
-        }
-
-        foreach (var box in current.CommentBoxes(Slot.Index))
-        {
-            context.FillRectangle(CommentBrush, box);
-        }
-
-        foreach (var (box, comment) in current.CommentMarkers(Slot.Index))
-        {
-            DrawCommentMarker(context, box, comment);
-        }
-
-        foreach (var box in current.MisspelledBoxes(Slot.Index))
-        {
-            context.DrawGeometry(null, SpellingPen, Wave(box));
+            DrawNotices(context, current);
         }
 
         foreach (var also in current.AlsoSelectedBoxes(Slot.Index))
@@ -2040,6 +2031,38 @@ internal sealed class PageView : Control
         if (current.DropBox() is (var dropPage, var drop) && dropPage == Slot.Index)
         {
             context.FillRectangle(Brushes.DimGray, drop);
+        }
+    }
+
+    /// <summary>Lo que solo sirve para trabajar y no sale al imprimir: marcas de formato, cambios, comentarios y faltas.</summary>
+    private void DrawNotices(DrawingContext context, DocumentEditor current)
+    {
+        if (_owner.ShowFormattingMarks)
+        {
+            foreach (var (box, mark) in current.FormattingMarks(Slot.Index))
+            {
+                DrawFormattingMark(context, box, mark, _owner.Zoom);
+            }
+        }
+
+        foreach (var bar in current.RevisionBars(Slot.Index))
+        {
+            context.FillRectangle(Brushes.DimGray, bar);
+        }
+
+        foreach (var box in current.CommentBoxes(Slot.Index))
+        {
+            context.FillRectangle(CommentBrush, box);
+        }
+
+        foreach (var (box, comment) in current.CommentMarkers(Slot.Index))
+        {
+            DrawCommentMarker(context, box, comment);
+        }
+
+        foreach (var box in current.MisspelledBoxes(Slot.Index))
+        {
+            context.DrawGeometry(null, SpellingPen, Wave(box));
         }
     }
 

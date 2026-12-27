@@ -68,6 +68,8 @@ public sealed partial class MainWindow
             DeleteRecovery();
             _file?.Dispose();
             _pdf?.Dispose();
+            CloseReference();
+            CloseTexPdf();
         };
     }
 

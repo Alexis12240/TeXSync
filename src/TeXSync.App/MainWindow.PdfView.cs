@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using TeXSync.Model;
@@ -16,6 +18,12 @@ public sealed partial class MainWindow
 {
     /// <summary>El PDF abierto; <c>null</c> si lo que hay es un documento.</summary>
     private PdfView? _pdf;
+
+    /// <summary>Sus miniaturas y sus páginas, donde irían las del documento.</summary>
+    private readonly DockPanel _pdfPane = new()
+    {
+        [!TextElement.ForegroundProperty] = new DynamicResourceExtension("InkBrush"),
+    };
 
     private TabItem[] _pdfTabs = [];
     private ToggleButton _hideNotesButton = null!;
@@ -52,7 +60,8 @@ public sealed partial class MainWindow
                     RibbonPieces.Large("\ue873", "Rehacer como\ndocumento", "Abre una copia que se edita como en Word; el PDF no cambia", () => _ = RemakeAsDocumentAsync())),
                 RibbonPieces.Group("Edición", RibbonPieces.Column(
                     RibbonPieces.Small("\ue8b6", "Buscar", "Buscar en el PDF (Ctrl+F)", () => OpenSearch(replace: false)),
-                    RibbonPieces.Small("\ue14d", "Copiar texto", "Copia el texto seleccionado (Ctrl+C)", () => _ = _pdf!.CopyAsync())))),
+                    RibbonPieces.Small("\ue14d", "Copiar texto", "Copia el texto seleccionado (Ctrl+C)", () => _ = _pdf!.CopyAsync()),
+                    RibbonPieces.Small("\uf675", "Otro al lado", "Abre otro archivo junto a este, para consultarlo o copiar de él", () => ChooseSide(SideKind.Other, string.Empty))))),
             RibbonPieces.Tab("Insertar",
                 RibbonPieces.Group("Contenido",
                     Tool(PdfTool.Text, "\ue262", "Cuadro\nde texto", "Escribe texto nuevo donde hagas clic"),
@@ -135,8 +144,8 @@ public sealed partial class MainWindow
     // ---- Abrir y cerrar ----
 
     /// <summary>Lee un PDF; las excepciones son las de no poder leerlo.</summary>
-    private static PdfView ReadPdf(byte[] bytes) =>
-        PdfView.Open(bytes, out var locked) ?? throw new InvalidDataException(locked ? "El PDF está protegido con contraseña." : "El PDF está dañado o no es un PDF.") { Source = "TeXSync" };
+    private static PdfView ReadPdf(byte[] bytes, bool readOnly = false) =>
+        PdfView.Open(bytes, out var locked, readOnly) ?? throw new InvalidDataException(locked ? "El PDF está protegido con contraseña." : "El PDF está dañado o no es un PDF.") { Source = "TeXSync" };
 
     /// <summary>Enseña un PDF en esta ventana.</summary>
     internal void ShowPdf(PdfView pdf, string? path, string name)
@@ -181,12 +190,12 @@ public sealed partial class MainWindow
         };
 
         ShowScreen(Main);
-        PdfPane.Children.Clear();
+        _pdfPane.Children.Clear();
         var strip = new PdfStrip(pdf) { Width = 168 };
         DockPanel.SetDock(strip, Dock.Left);
         pdf.ContextFlyout = AtPointer(Gallery(FillPdfMenu));
         strip.ContextFlyout = AtPointer(Gallery(menu => FillPdfPages(menu, pdf.ShownPage)));
-        PdfPane.Children.AddRange([strip, pdf]);
+        _pdfPane.Children.AddRange([strip, pdf]);
         ShowOriginalBanner();
         ArrangePdf();
         Ribbon.SelectedItem = pdf.HasForm ? _pdfTabs[3] : _pdfTabs[0];
@@ -213,7 +222,7 @@ public sealed partial class MainWindow
 
         _pdf.Dispose();
         _pdf = null;
-        PdfPane.Children.Clear();
+        _pdfPane.Children.Clear();
         Banner.IsVisible = false;
         ArrangePdf();
     }
@@ -222,8 +231,20 @@ public sealed partial class MainWindow
     private void ArrangePdf()
     {
         var pdf = _pdf is not null;
-        Desk.IsVisible = Views.IsVisible = FilesButton.IsVisible = HistoryButton.IsVisible = FileHistoryButton.IsVisible = !pdf;
-        PdfPane.IsVisible = pdf;
+        Views.IsVisible = PreviewViewButton.IsVisible = FilesButton.IsVisible = HistoryButton.IsVisible = FileHistoryButton.IsVisible = !pdf;
+        if (pdf)
+        {
+            CloseTexPdf();
+            _sideKind = SideKind.Other;
+            FillSideBox();
+            if (Views.Mode == ViewMode.Edit)
+            {
+                ArrangeViews();
+            }
+
+            Views.Mode = ViewMode.Edit;
+        }
+
         ShowFiles();
         ReadIndex();
         SyncRibbonTabs();

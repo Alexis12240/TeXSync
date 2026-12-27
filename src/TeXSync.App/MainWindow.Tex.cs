@@ -3,13 +3,14 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 using TeXSync.Formats.Latex;
 using TeXSync.Model;
+using TeXSync.Rendering;
 using TeXSync.Tex;
 
 namespace TeXSync.App;
 
 /// <summary>
 /// El LaTeX del equipo en la ventana. Cuando el revisor no ve nada grave y se deja de escribir un momento, LaTeX pasa el
-/// documento de verdad y lo que diga se suma a los problemas. El PDF que hace se abre en otra ventana.
+/// documento de verdad y lo que diga se suma a los problemas. El PDF que hace se ve al lado.
 /// </summary>
 public sealed partial class MainWindow
 {
@@ -23,7 +24,7 @@ public sealed partial class MainWindow
     private void BuildTex()
     {
         _texTimer.Tick += (_, _) => TryTex();
-        TexPdfButton.Click += (_, _) => MakeTexPdf();
+        TexPdfButton.Click += (_, _) => ChooseSide(SideKind.TexPdf);
         _tex.Adding += ShowAdding;
         TexDrawings.Adding += ShowAdding;
         TexEngine.Changed += TexArrived;
@@ -99,6 +100,12 @@ public sealed partial class MainWindow
     private async void TryTex()
     {
         _texTimer.Stop();
+        if (_shownKind == SideKind.TexPdf && OnScreen(SideHost))
+        {
+            MakeTexPdf();
+            return;
+        }
+
         if (!IsLatex || Pages.Document is not { } document)
         {
             return;
@@ -152,32 +159,69 @@ public sealed partial class MainWindow
     private static TexJob JobOf(string code, Document document, string? directory) =>
         new(code, [.. LatexFile.Export(document, "figuras", DocumentFile.Painter).Figures.Select(f => (f.Path, f.Bytes))], directory);
 
-    /// <summary>El PDF hecho por LaTeX, en otra ventana. Si no hay LaTeX, ofrece descargarlo.</summary>
-    private async void MakeTexPdf()
+    // ---- El PDF de LaTeX, al lado ----
+
+    /// <summary>El PDF que se ve al lado, y de qué código es.</summary>
+    private PdfView? _texPdf;
+    private string? _texPdfCode;
+    private bool _makingTexPdf;
+
+    private void CloseTexPdf()
     {
-        FlushCode();
-        if (Pages.Document is not { } document || !IsLatex)
+        if (_texPdf is { } pdf)
         {
-            return;
+            SideHost.Child = ReferenceEquals(SideHost.Child, pdf) ? null : SideHost.Child;
+            pdf.Dispose();
         }
 
-        if (TexEngine.Source == TexSource.None && !await OfferTexAsync())
+        (_texPdf, _texPdfCode) = (null, null);
+    }
+
+    /// <summary>El PDF se hace al abrir ese lado y, después, cuando se deja de escribir.</summary>
+    private void TexPdfSoon()
+    {
+        if (_texPdfCode is null)
+        {
+            MakeTexPdf();
+        }
+        else if (_texPdfCode != _code.Text)
+        {
+            _texTimer.Stop();
+            _texTimer.Start();
+        }
+    }
+
+    /// <summary>Hace el PDF con LaTeX y lo pone al lado, por la página que se leía. Si no sale, se queda el de antes.</summary>
+    private async void MakeTexPdf()
+    {
+        if (_makingTexPdf || Pages.Document is not { } document || !IsLatex)
         {
             return;
         }
 
         StopTex();
-        TexPdfButton.IsEnabled = false;
+        _makingTexPdf = true;
+        var (code, directory) = (_code.Text, _file?.Home);
+        _texPdfCode = code;
         Status.Text = "LaTeX está haciendo el PDF…";
         try
         {
-            var (code, directory, name) = (_code.Text, _file?.Home, Path.GetFileNameWithoutExtension(_name) + ".pdf");
             var result = await Task.Run(() => _tex.CompileAsync(JobOf(code, document, directory)));
+            if (_texPdfCode != code)
+            {
+                return; // Mientras, se abrió otro documento.
+            }
+
             _texSaid = (code, result.Issues);
             CheckCode();
             if (!result.Added.IsEmpty)
             {
                 RetryDrawings();
+            }
+
+            if (result.Pdf is { } bytes)
+            {
+                ShowTexPdf(ReadPdf(bytes, readOnly: true));
             }
 
             var errors = result.Issues.Count(i => i.IsError);
@@ -186,17 +230,16 @@ public sealed partial class MainWindow
                 ShowProblems(true);
             }
 
-            if (result.Pdf is { } pdf)
-            {
-                OpenWindow().ShowPdf(ReadPdf(pdf), null, name);
-            }
-
             Status.Text = (result.Pdf, errors) switch
             {
                 (null, _) => "LaTeX no pudo hacer el PDF. Los motivos están en Problemas.",
-                (_, 0) => $"PDF listo: {name}",
+                (_, 0) => "El PDF de al lado está al día.",
                 _ => "El PDF salió, pero con errores. Están en Problemas.",
             };
+            if (result.Pdf is null && _texPdf is null && _shownKind == SideKind.TexPdf)
+            {
+                SideHost.Child = Hint("LaTeX no pudo hacer el PDF. Los motivos están en Problemas; al corregirlos, aparece aquí.");
+            }
         }
         catch (ObjectDisposedException)
         {
@@ -208,8 +251,35 @@ public sealed partial class MainWindow
         }
         finally
         {
-            TexPdfButton.IsEnabled = true;
+            _makingTexPdf = false;
+            if (_shownKind == SideKind.TexPdf && OnScreen(SideHost))
+            {
+                TexPdfSoon(); // Lo escrito mientras se hacía.
+            }
         }
+    }
+
+    private void ShowTexPdf(PdfView pdf)
+    {
+        var (page, zoom) = _texPdf is { } old ? (old.ShownPage, old.Fits ? null : old.Zoom) : (1, (double?)null);
+        _texPdf?.Dispose();
+        _texPdf = pdf;
+        if (_shownKind != SideKind.TexPdf)
+        {
+            return;
+        }
+
+        SideHost.Child = pdf;
+        Dispatcher.UIThread.Post(() =>
+        {
+            pdf.Fit();
+            if (zoom is { } kept)
+            {
+                pdf.Zoom = kept;
+            }
+
+            pdf.GoToPage(Math.Min(page, pdf.PageCount));
+        }, DispatcherPriority.Loaded);
     }
 
     private async Task<bool> OfferTexAsync()

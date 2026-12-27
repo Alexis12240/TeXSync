@@ -54,7 +54,7 @@ public sealed class SplitViewTests
         Assert.Equal(120, window.Pages.TopBlock);
 
         // Las diapositivas llegan después de convertirlas, y son más anchas que la hoja.
-        Choose(window, "Diapositivas");
+        Choose(window, "Como diapositivas");
         Until(() => window.SideHost.Child is DocumentView { Document: not null });
         var side = (DocumentView)window.SideHost.Child!;
         void Fits() => Assert.True(Units.Dip(side.Document!.PageOf(0).Width) * side.Zoom <= window.SideHost.Bounds.Width);

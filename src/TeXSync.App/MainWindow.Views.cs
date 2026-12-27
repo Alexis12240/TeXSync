@@ -5,12 +5,14 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TeXSync.Formats.Latex;
 using TeXSync.Model;
 using TeXSync.Rendering;
+using TeXSync.Tex;
 
 namespace TeXSync.App;
 
@@ -32,9 +34,17 @@ public sealed partial class MainWindow
         /// <summary>Otra parte del mismo documento: se desplaza por su cuenta.</summary>
         Apart,
 
+        /// <summary>El PDF hecho por LaTeX, que se vuelve a hacer al dejar de escribir.</summary>
+        TexPdf,
+
         /// <summary>El documento como el otro tipo: un artículo en diapositivas y una presentación en páginas.</summary>
         Converted,
+
+        /// <summary>Otro archivo; un PDF, tal cual es.</summary>
         Other,
+
+        /// <summary>El PDF que se consulta, leído como documento: lo que se copia de ahí conserva su formato.</summary>
+        OtherAsDocument,
     }
 
     private readonly CodeEditor _code = new();
@@ -50,11 +60,14 @@ public sealed partial class MainWindow
 
     private SideKind _sideKind = SideKind.Page;
 
-    /// <summary>Lo elegido para el otro lado en los documentos que no son de LaTeX.</summary>
-    private SideKind _chosenSide = SideKind.Code;
+    /// <summary>Lo que hay ahora en el otro lado: en la vista previa, siempre el resultado de este documento.</summary>
+    private SideKind _shownKind = SideKind.Page;
 
-    /// <summary>El otro archivo que se consulta, y su nombre.</summary>
-    private (Document Document, string Name, string? Path)? _reference;
+    /// <summary>Lo elegido para el otro lado en los documentos que no son de LaTeX.</summary>
+    private SideKind _chosenSide = SideKind.Page;
+
+    /// <summary>El otro archivo que se consulta, y su nombre. De un PDF, sus páginas; el documento, solo si se pide.</summary>
+    private (Document? Document, PdfView? Pdf, string Name, string? Path)? _reference;
 
     /// <summary>Dónde empieza cada bloque en el código que se ve; vacío si no se sabe.</summary>
     private ImmutableArray<int> _starts = [];
@@ -150,7 +163,7 @@ public sealed partial class MainWindow
             var mode = (ViewMode)i;
             foreach (var key in new[] { Key.D1 + i, Key.NumPad1 + i })
             {
-                KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(key, KeyModifiers.Control), Command = new Command(() => Views.Mode = _pdf is null ? mode : Views.Mode) });
+                KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(key, KeyModifiers.Control), Command = new Command(() => Views.Mode = _pdf is not null && mode == ViewMode.Preview ? Views.Mode : mode) });
             }
         }
 
@@ -166,6 +179,7 @@ public sealed partial class MainWindow
         HeaderSwapButton.Click += (_, _) => ToggleSide(ref _swapped);
         StackSidesButton.Click += (_, _) => ToggleSide(ref _stacked);
         CloseSideButton.Click += (_, _) => Views.Mode = ViewMode.Edit;
+        OpenSideButton.Click += (_, _) => OpenSideApart();
         SideBox.SelectionChanged += (_, _) =>
         {
             if (!_syncing && SideBox.SelectedItem is ComboBoxItem { Tag: { } choice })
@@ -287,6 +301,7 @@ public sealed partial class MainWindow
         _starts = [];
         _zoomBefore = null;
         _fitted = _slideFits = false;
+        CloseTexPdf();
         _sideKind = IsLatex ? SideKind.Page : _chosenSide;
         FillSideBox();
         ShowCode(fresh: true);
@@ -305,14 +320,10 @@ public sealed partial class MainWindow
 
     private void FillSideBox()
     {
-        var deck = Pages.HasSlides;
-        List<(SideKind Kind, string Name)> choices =
-        [
-            .. IsLatex ? [] : new[] { (SideKind.Code, "Código LaTeX") },
-            (SideKind.Page, IsLatex ? "Página" : "PDF para entregar"),
-            .. IsLatex ? [] : new[] { (SideKind.Apart, "Otra parte de este archivo") },
-            (SideKind.Converted, deck ? "Página" : "Diapositivas"),
-        ];
+        var converted = (SideKind.Converted, Pages.HasSlides ? "Como páginas" : "Como diapositivas");
+        List<(SideKind Kind, string Name)> choices = _pdf is not null ? []
+            : IsLatex ? [(SideKind.Page, "Páginas"), (SideKind.TexPdf, "Cómo queda en PDF"), converted]
+            : [(SideKind.Page, "Cómo queda en PDF"), (SideKind.Code, "Código LaTeX"), (SideKind.Apart, "Otra parte de este archivo"), converted];
         var was = _syncing;
         _syncing = true;
         var items = choices.Select(c => new ComboBoxItem { Content = c.Name, Tag = c.Kind }).ToList();
@@ -320,35 +331,51 @@ public sealed partial class MainWindow
         if (_reference is { } other)
         {
             items.Add(new ComboBoxItem { Content = other.Name, Tag = SideKind.Other });
+            if (other.Pdf is not null)
+            {
+                items.Add(new ComboBoxItem { Content = $"{other.Name}, para copiar con formato", Tag = SideKind.OtherAsDocument });
+            }
         }
 
         var recent = RecentPaths().Where(p => !string.Equals(p, _path, StringComparison.OrdinalIgnoreCase) && !string.Equals(p, _reference?.Path, StringComparison.OrdinalIgnoreCase) && File.Exists(p));
         items.AddRange(recent.Take(5).Select(p => new ComboBoxItem { Content = Path.GetFileName(p), Tag = p }));
         items.Add(new ComboBoxItem { Content = "Elegir un archivo...", Tag = string.Empty });
         SideBox.ItemsSource = items;
-        SideBox.SelectedItem = items.Find(i => i.Tag is SideKind kind && kind == _sideKind) ?? items[0];
-        LinkSidesButton.IsVisible = _sideKind is not (SideKind.Apart or SideKind.Other);
+        SideBox.SelectedItem = items.Find(i => i.Tag is SideKind kind && kind == _sideKind) ?? (_pdf is null ? items[0] : null);
+        LinkSidesButton.IsVisible = _pdf is null && _sideKind is SideKind.Code or SideKind.Page or SideKind.Converted;
+        OpenSideButton.IsVisible = _sideKind == SideKind.TexPdf || (_sideKind is SideKind.Other or SideKind.OtherAsDocument && _reference?.Path is not null);
         _syncing = was;
     }
 
     /// <param name="path">El archivo que se consulta, si no es el que ya estaba; vacío para elegirlo.</param>
     private async void ChooseSide(SideKind kind, string? path = null)
     {
-        if (path is not null && !(path.Length > 0 ? await OpenReferenceAsync(path) : await PickReferenceAsync()))
+        var ready = path is { Length: > 0 } ? await OpenReferenceAsync(path)
+            : path is not null ? await PickReferenceAsync()
+            : kind == SideKind.OtherAsDocument ? await ReadReferenceAsync()
+            : kind != SideKind.TexPdf || TexEngine.Source != TexSource.None || await OfferTexAsync();
+        if (!ready)
         {
             FillSideBox();
             return;
         }
 
         _sideKind = kind;
-        if (!IsLatex)
+        if (!IsLatex && _pdf is null)
         {
-            _chosenSide = kind == SideKind.Other ? _chosenSide : kind;
+            _chosenSide = kind is SideKind.Other or SideKind.OtherAsDocument ? _chosenSide : kind;
         }
 
         _side.Document = null;
         FillSideBox();
-        ArrangeViews();
+        if (Views.Mode == ViewMode.Split)
+        {
+            ArrangeViews();
+        }
+        else
+        {
+            Views.Mode = ViewMode.Split;
+        }
     }
 
     /// <summary>Elige el archivo que se consulta al lado. No se puede cambiar desde ahí.</summary>
@@ -368,7 +395,9 @@ public sealed partial class MainWindow
                 return await OpenReferenceAsync(path);
             }
 
-            _reference = (DocumentFile.Load(stream, file.Name), file.Name, null);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            SetReference(buffer.ToArray(), file.Name, null);
             return true;
         }
         catch (Exception exception) when (FileErrors.IsOpening(exception))
@@ -384,7 +413,17 @@ public sealed partial class MainWindow
         Status.Text = $"Abriendo {name}...";
         try
         {
-            _reference = (await Task.Run(() => DocumentFile.Load(path)), name, path);
+            if (DocumentFile.IsPdf(name))
+            {
+                SetReference(await File.ReadAllBytesAsync(path), name, path);
+            }
+            else
+            {
+                var document = await Task.Run(() => DocumentFile.Load(path));
+                CloseReference();
+                _reference = (document, null, name, path);
+            }
+
             ShowStatus();
             return true;
         }
@@ -392,6 +431,73 @@ public sealed partial class MainWindow
         {
             Status.Text = $"No se pudo abrir {name}: {FileErrors.ExplainOpening(exception)}";
             return false;
+        }
+    }
+
+    /// <summary>Un PDF se consulta como es; lo demás, como documento.</summary>
+    private void SetReference(byte[] bytes, string name, string? path)
+    {
+        (Document? Document, PdfView? Pdf) read = DocumentFile.IsPdf(name) ? (null, ReadPdf(bytes, readOnly: true))
+            : (DocumentFile.Load(new MemoryStream(bytes), name), null);
+        CloseReference();
+        _reference = (read.Document, read.Pdf, name, path);
+    }
+
+    private void CloseReference()
+    {
+        if (_reference?.Pdf is { } pdf)
+        {
+            SideHost.Child = ReferenceEquals(SideHost.Child, pdf) ? null : SideHost.Child;
+            pdf.Dispose();
+        }
+
+        _reference = null;
+    }
+
+    /// <summary>Lee como documento el PDF que se consulta, si aún no se hizo.</summary>
+    private async Task<bool> ReadReferenceAsync()
+    {
+        if (_reference is not { } reference)
+        {
+            return false;
+        }
+
+        if (reference.Document is not null || reference.Pdf is not { } pdf)
+        {
+            return true;
+        }
+
+        Status.Text = $"Leyendo el texto y las tablas de {reference.Name}...";
+        try
+        {
+            var bytes = pdf.Save();
+            var document = await Task.Run(() => DocumentFile.Load(bytes, DocumentFile.Pdf, null));
+            ShowStatus();
+            if (_reference is not { } still || !ReferenceEquals(still.Pdf, pdf))
+            {
+                return false; // Se eligió otro mientras.
+            }
+
+            _reference = still with { Document = document };
+            return true;
+        }
+        catch (Exception exception) when (FileErrors.IsOpening(exception))
+        {
+            Status.Text = $"No se pudo leer {reference.Name}: {FileErrors.ExplainOpening(exception)}";
+            return false;
+        }
+    }
+
+    /// <summary>Abre en su propia ventana lo que se ve al lado.</summary>
+    private void OpenSideApart()
+    {
+        if (_sideKind == SideKind.TexPdf && _texPdf is { } made)
+        {
+            OpenWindow().ShowPdf(ReadPdf(made.Save()), null, Path.GetFileNameWithoutExtension(_name) + ".pdf");
+        }
+        else if (_reference?.Path is { } path)
+        {
+            OpenFile(path);
         }
     }
 
@@ -412,6 +518,12 @@ public sealed partial class MainWindow
     private void ArrangeViews()
     {
         var mode = Views.Mode;
+        if (_pdf is not null && mode == ViewMode.Preview)
+        {
+            Views.Mode = ViewMode.Edit; // Un PDF ya es el resultado.
+            return;
+        }
+
         FlushCode();
         if (!_placing)
         {
@@ -424,10 +536,17 @@ public sealed partial class MainWindow
         PreviewViewButton.IsChecked = mode == ViewMode.Preview;
         StackSidesButton.IsChecked = _stacked;
 
-        // En la vista previa de los demás formatos se ven sus páginas como quedan, sin poder cambiarlas por error.
-        var side = mode == ViewMode.Preview && _sideKind == SideKind.Code ? SideKind.Page : _sideKind;
-        Control main = IsLatex ? _code : Pages;
-        Control other = side == SideKind.Code ? _code : side == SideKind.Page && IsLatex ? Pages : _side;
+        // En la vista previa se ven las páginas de este documento como quedan, aunque al lado se consulte otra cosa.
+        var side = mode == ViewMode.Preview ? SideKind.Page : _sideKind;
+        if (side != _shownKind)
+        {
+            _shownKind = side;
+            _side.Document = null;
+        }
+
+        _side.AsPrinted = side == SideKind.Page;
+        Control main = _pdf is not null ? _pdfPane : IsLatex ? _code : Pages;
+        var other = SideOf(side);
         _code.ReadOnly = !IsLatex;
         MainHost.Child = null;
         SideHost.Child = null;
@@ -457,6 +576,20 @@ public sealed partial class MainWindow
             Dispatcher.UIThread.Post(FocusText, DispatcherPriority.Loaded);
         }
     }
+
+    /// <summary>La vista que enseña eso al otro lado.</summary>
+    private Control SideOf(SideKind kind) => kind switch
+    {
+        SideKind.Code => _code,
+        SideKind.Page when IsLatex => Pages,
+        SideKind.TexPdf => _texPdf ?? (Control)Hint("LaTeX está haciendo el PDF…"),
+        SideKind.Other when _reference?.Pdf is { } pdf => pdf,
+        SideKind.Other or SideKind.OtherAsDocument when _reference is not null => _side,
+        _ when _pdf is not null => Hint("Elige arriba qué archivo quieres ver a este lado."),
+        _ => _side,
+    };
+
+    private static TextBlock Hint(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24) };
 
     /// <summary>Reparte el sitio: a los lados o uno sobre otro, y en qué orden.</summary>
     private void Divide(ViewMode mode)
@@ -488,8 +621,9 @@ public sealed partial class MainWindow
     {
         var (whole, main) = _stacked ? (Desk.Bounds.Height, WritePane.Bounds.Height) : (Desk.Bounds.Width, WritePane.Bounds.Width);
         var share = main / Math.Max(1, whole - DeskSplitter.Bounds.Width);
-        var mode = share > 0.93 ? ViewMode.Edit : share < 0.07 ? ViewMode.Preview : ViewMode.Split;
-        _share = mode != ViewMode.Split || Math.Abs(share - 0.5) < 0.015 ? 0.5 : share;
+        var own = _pdf is null && _sideKind is not (SideKind.Other or SideKind.OtherAsDocument); // La vista previa no es del archivo que se consulta.
+        var mode = share > 0.93 ? ViewMode.Edit : share < 0.07 && own ? ViewMode.Preview : ViewMode.Split;
+        _share = mode != ViewMode.Split || Math.Abs(share - 0.5) < 0.015 ? 0.5 : Math.Max(share, 0.07);
         if (mode == ViewMode.Split)
         {
             Divide(mode);
@@ -586,7 +720,7 @@ public sealed partial class MainWindow
     /// <summary>El bloque por el que va lo que se lee; <c>null</c> si no se sabe.</summary>
     private int? TopBlock() => IsLatex && OnScreen(_code) ? BlockAt(_code.TopOffset) ?? 0 // El preámbulo va antes del primero.
         : OnScreen(Pages) ? Pages.ReadingBlock
-        : OnScreen(_side) && _sideKind is SideKind.Page or SideKind.Apart or SideKind.Code ? _side.TopBlock
+        : OnScreen(_side) && _shownKind is SideKind.Page or SideKind.Apart ? _side.TopBlock
         : _place;
 
     /// <summary>Con las vistas ya en su sitio, ajusta su zoom y las lleva todas al bloque que se estaba leyendo.</summary>
@@ -599,7 +733,7 @@ public sealed partial class MainWindow
         }
 
         ShowCodePlace();
-        if (_sideKind == SideKind.Converted && _side.Document is not null)
+        if (_shownKind == SideKind.Converted && _side.Document is not null)
         {
             FollowProgress(IsLatex ? _code : Pages);
         }
@@ -610,7 +744,7 @@ public sealed partial class MainWindow
     /// <summary>Lleva unas páginas al sitio que se lee. Las diapositivas de un artículo y otro archivo tienen otros bloques.</summary>
     private void ShowPlace(DocumentView view)
     {
-        if (_place is { } place && OnScreen(view) && (place == 0 || view.TopBlock != place) && (view == Pages || _sideKind is SideKind.Page or SideKind.Apart or SideKind.Code))
+        if (_place is { } place && OnScreen(view) && (place == 0 || view.TopBlock != place) && (view == Pages || _shownKind is SideKind.Page or SideKind.Apart))
         {
             Follow(() => view.ShowBlock(place));
         }
@@ -634,7 +768,7 @@ public sealed partial class MainWindow
         {
             _side.UpdateLayout();
             FitSides();
-            if (_sideKind == SideKind.Converted)
+            if (_shownKind == SideKind.Converted)
             {
                 FollowProgress(IsLatex ? _code : Pages);
             }
@@ -648,6 +782,11 @@ public sealed partial class MainWindow
     /// <summary>Pone al día lo que se ve al otro lado, y el código aunque no se vea si es donde se escribe.</summary>
     private async void RefreshSide()
     {
+        if (_shownKind is SideKind.Other or SideKind.OtherAsDocument && OnScreen(_side) && _reference?.Document is { } reference)
+        {
+            ShowSide(reference);
+        }
+
         if (Pages.Document is not { } document)
         {
             return;
@@ -656,6 +795,10 @@ public sealed partial class MainWindow
         if (IsLatex)
         {
             ShowCode();
+            if (_shownKind == SideKind.TexPdf)
+            {
+                TexPdfSoon();
+            }
         }
         else if (OnScreen(_code))
         {
@@ -683,22 +826,18 @@ public sealed partial class MainWindow
             return;
         }
 
-        var kind = Views.Mode == ViewMode.Preview && _sideKind == SideKind.Code ? SideKind.Page : _sideKind;
-        switch (kind)
+        switch (_shownKind)
         {
             case SideKind.Page or SideKind.Apart:
                 ShowSide(document);
                 break;
             case SideKind.Converted:
                 var slides = await Task.Run(() => DocumentFile.Converted(document));
-                if (ReferenceEquals(document, Pages.Document) && _sideKind == SideKind.Converted)
+                if (ReferenceEquals(document, Pages.Document) && _shownKind == SideKind.Converted)
                 {
                     ShowSide(slides);
                 }
 
-                break;
-            case SideKind.Other when _reference is { } reference:
-                ShowSide(reference.Document);
                 break;
         }
     }
@@ -841,12 +980,12 @@ public sealed partial class MainWindow
     /// <summary>Al desplazar un lado, el otro va al mismo sitio del documento.</summary>
     private void FollowScroll(Control moved)
     {
-        if (Views.Mode != ViewMode.Split || LinkSidesButton.IsChecked != true || _placing || Environment.TickCount64 < _following || _codePending || _sideKind is SideKind.Other or SideKind.Apart)
+        if (Views.Mode != ViewMode.Split || LinkSidesButton.IsChecked != true || _placing || Environment.TickCount64 < _following || _codePending || _shownKind is not (SideKind.Code or SideKind.Page or SideKind.Converted))
         {
             return;
         }
 
-        if (_sideKind == SideKind.Converted)
+        if (_shownKind == SideKind.Converted)
         {
             // Los bloques son otros: van a la misma altura del documento.
             FollowProgress(moved);

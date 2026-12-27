@@ -464,7 +464,7 @@ public sealed partial class PdfView
             case Key.Z when control:
                 Undo();
                 break;
-            case Key.Delete or Key.Back when _chosen is { } chosen:
+            case Key.Delete or Key.Back when !ReadOnly && _chosen is { } chosen:
                 RemoveNote(chosen);
                 break;
             case Key.Escape when Tool != PdfTool.None:
@@ -624,11 +624,11 @@ public sealed partial class PdfView
 
     // ---- Formulario ----
 
-    private PdfField? FieldAt(int page, double x, double y) => _file.HasForm ? FieldsOf(page).LastOrDefault(f => !f.IsReadOnly && f.Kind != PdfFieldKind.Other && f.Box.Contains(x, y)) : null;
+    private PdfField? FieldAt(int page, double x, double y) => HasForm ? FieldsOf(page).LastOrDefault(f => !f.IsReadOnly && f.Kind != PdfFieldKind.Other && f.Box.Contains(x, y)) : null;
 
     /// <summary>Los campos que se escriben o se eligen, en el orden del archivo, desde la página que se ve.</summary>
     private IEnumerable<PdfField> FieldsInOrder() =>
-        !_file.HasForm ? [] : Enumerable.Range(_shown - 1, PageCount - _shown + 1).Concat(Enumerable.Range(0, _shown - 1)).SelectMany(p => FieldsOf(p)).Where(f => !f.IsReadOnly && f.Kind is PdfFieldKind.Text or PdfFieldKind.Choice);
+        !HasForm ? [] : Enumerable.Range(_shown - 1, PageCount - _shown + 1).Concat(Enumerable.Range(0, _shown - 1)).SelectMany(p => FieldsOf(p)).Where(f => !f.IsReadOnly && f.Kind is PdfFieldKind.Text or PdfFieldKind.Choice);
 
     /// <summary>Empieza a llenar el formulario por su primer campo. Falso si no tiene.</summary>
     public bool FillForm()

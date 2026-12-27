@@ -92,7 +92,7 @@ public sealed partial class PdfView : UserControl, IDisposable
         {
             Arrange();
             _sheets.InvalidateMeasure();
-            if (_fits)
+            if (Fits)
             {
                 Dispatcher.UIThread.Post(Fit, DispatcherPriority.Loaded);
             }
@@ -114,7 +114,7 @@ public sealed partial class PdfView : UserControl, IDisposable
     }
 
     /// <summary>Abre un PDF; <c>null</c> si está dañado o pide contraseña (<paramref name="locked"/>).</summary>
-    public static PdfView? Open(ReadOnlyMemory<byte> bytes, out bool locked) => PdfEditor.Open(bytes, out locked) is { } file ? new PdfView(file) : null;
+    public static PdfView? Open(ReadOnlyMemory<byte> bytes, out bool locked, bool readOnly = false) => PdfEditor.Open(bytes, out locked) is { } file ? new PdfView(file) { ReadOnly = readOnly } : null;
 
     /// <summary>Se produce tras cada cambio del archivo, también al deshacer.</summary>
     public event Action? Changed;
@@ -125,6 +125,9 @@ public sealed partial class PdfView : UserControl, IDisposable
 
     /// <summary>Hay algo que contar a quien lo usa.</summary>
     public event Action<string>? Said;
+
+    /// <summary>Solo se mira: se puede desplazar, buscar, seleccionar y copiar, sin llenar campos ni cambiar nada.</summary>
+    public bool ReadOnly { get; init; }
 
     /// <summary>Quien firma las notas.</summary>
     public string Author { get; set; } = string.Empty;
@@ -138,7 +141,7 @@ public sealed partial class PdfView : UserControl, IDisposable
 
     public bool IsSigned => _file.IsSigned;
 
-    public bool HasForm => _file.HasForm;
+    public bool HasForm => _file.HasForm && !ReadOnly;
 
     public bool CanUndo => _file.CanUndo;
 
@@ -197,14 +200,14 @@ public sealed partial class PdfView : UserControl, IDisposable
     }
 
     /// <summary>La página se ajusta al sitio que haya, sin pasar de su tamaño real, hasta que alguien elija un zoom.</summary>
-    private bool _fits;
+    public bool Fits { get; private set; } = true;
 
     public void Fit()
     {
         if (_scroll.Viewport.Width > 0 && !_disposed)
         {
             Zoom = Math.Min(1, WidthZoom);
-            _fits = true;
+            Fits = true;
         }
     }
 
@@ -231,7 +234,7 @@ public sealed partial class PdfView : UserControl, IDisposable
 
     private void ZoomAround(double zoom, Point anchor)
     {
-        _fits = false;
+        Fits = false;
         zoom = Math.Clamp(double.IsFinite(zoom) ? zoom : 1, DocumentView.MinZoom, DocumentView.MaxZoom);
         var ratio = zoom / _zoom;
         if (Math.Abs(ratio - 1) < 1e-9)
@@ -568,7 +571,7 @@ public sealed partial class PdfView : UserControl, IDisposable
                 context.DrawImage(detail.Bitmap, new Rect(detail.Bitmap.Size), detail.Area.Translate(rect.Position));
             }
 
-            if (_file.HasForm)
+            if (HasForm)
             {
                 foreach (var field in FieldsOf(page).Where(f => !f.IsReadOnly && f.Kind != PdfFieldKind.Other))
                 {
