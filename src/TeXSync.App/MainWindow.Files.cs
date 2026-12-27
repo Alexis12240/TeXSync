@@ -127,7 +127,10 @@ public sealed partial class MainWindow
     /// Como <see cref="OpenFile"/>, pero se lee y se maqueta aparte: la ventana sigue moviéndose. Desde el inicio, si tarda, la
     /// curva baja y dice qué se está abriendo.
     /// </summary>
-    internal async Task<MainWindow?> OpenFileAsync(string path)
+    /// <param name="reading">Lo que ya se está leyendo de él, si se empezó antes.</param>
+    internal Task<MainWindow?> OpenFileAsync(string path) => OpenFileAsync(path, null);
+
+    private async Task<MainWindow?> OpenFileAsync(string path, Task<Contents>? reading)
     {
         if (_opening)
         {
@@ -142,7 +145,7 @@ public sealed partial class MainWindow
         _opening = true;
         try
         {
-            var reading = Task.Run(() => Read(path));
+            reading ??= Task.Run(() => Read(path));
             if (Home.IsVisible && !HasContent)
             {
                 await Home.CoverAsync(Path.GetFileName(path), reading);
@@ -172,14 +175,14 @@ public sealed partial class MainWindow
     /// El archivo con el que se abrió la app: se empieza a leer ya y la ventana sale enseguida, con su nombre sobre la curva.
     /// Si no se puede abrir, queda el inicio con el motivo.
     /// </summary>
-    internal void OpenAtStart(string path)
+    private void OpenAtStart(string path, Task<Contents>? reading)
     {
         if (Home.IsVisible)
         {
             Home.Cover(Path.GetFileName(path), Height);
         }
 
-        _ = OpenFileAsync(path);
+        _ = OpenFileAsync(path, reading);
     }
 
     /// <summary>Lo leído de un archivo. De un PDF, solo sus bytes: su vista es un control.</summary>

@@ -243,10 +243,7 @@
       </ScrollViewer>
     </DockPanel>
     <!-- Mientras se abre algo que tarda, sobre la curva. -->
-    <StackPanel x:Name="Waiting" IsVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6" Margin="32,0" AutomationProperties.LiveSetting="Polite">
-      <TextBlock x:Name="WaitingName" FontFamily="{StaticResource Serif}" FontWeight="Medium" FontSize="34" Foreground="White" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
-      <TextBlock Text="Abriendo" FontSize="15" Foreground="#DBE6FF" HorizontalAlignment="Center" />
-    </StackPanel>
+    <app:OpeningSign x:Name="Waiting" IsVisible="False" />
     </Panel>
     <app:Intro x:Name="Intro" />
   </Panel>

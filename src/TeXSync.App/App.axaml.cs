@@ -28,19 +28,7 @@ public sealed class App : Application
 
             ProjectFile.CleanUp();
             TexDrawings.Start();
-            var window = new MainWindow();
-            window.ShowHome();
-            window.RecoverDocuments();
-            if (desktop.Args is [var path, ..])
-            {
-                window.OpenAtStart(path);
-            }
-            else
-            {
-                window.PlayIntro();
-            }
-
-            desktop.MainWindow = window;
+            desktop.MainWindow = MainWindow.AtStart(desktop.Args is [var path, ..] ? path : null);
             Updater.Start();
             desktop.Exit += (_, _) => Updater.Finish();
         }

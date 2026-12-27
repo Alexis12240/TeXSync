@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Rendering.Composition;
 using Avalonia.Rendering.Composition.Animations;
 
@@ -65,9 +66,33 @@ internal static class Motion
         place.InsertKeyFrame(1, to, Settle);
         opacity.DelayTime = place.DelayTime = TimeSpan.FromMilliseconds(delay);
         opacity.DelayBehavior = place.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+        Hold(control, 1);
         visual.StartAnimation("Opacity", opacity);
         visual.StartAnimation("Translation", place);
         await Task.Delay(length + opacity.DelayTime);
+        Hold(control, -1);
+    }
+
+    /// <summary>Lo que se está moviendo, y cuántas animaciones lo mueven a la vez.</summary>
+    private static readonly Dictionary<Control, int> Held = [];
+
+    /// <summary>
+    /// Mientras algo se mueve se dibuja una vez y en cada cuadro se pone esa imagen. Sin esto, sus letras y sus sombras se vuelven a
+    /// dibujar cada vez, y en una pantalla de muchos píxeles no da tiempo.
+    /// </summary>
+    private static void Hold(Control control, int change)
+    {
+        var count = Held.GetValueOrDefault(control) + change;
+        if (count > 0)
+        {
+            Held[control] = count;
+            control.CacheMode ??= new BitmapCache { SnapsToDevicePixels = true };
+        }
+        else
+        {
+            Held.Remove(control);
+            control.CacheMode = null;
+        }
     }
 
     /// <summary>

@@ -60,15 +60,19 @@ internal sealed class Intro : Panel
         IsVisible = Plays = true;
     }
 
-    public void Start()
+    /// <param name="resumed">Sigue por donde iba la de otra pantalla, a la que esta releva.</param>
+    public void Start(bool resumed = false)
     {
         if (!Plays)
         {
             return;
         }
 
-        _letters.Play(_short, Finish);
+        _letters.Play(_short, resumed, Finish);
     }
+
+    /// <summary>La empieza y, al terminar, se queda con el nombre puesto hasta que otra la releve.</summary>
+    public void StartAndHold() => _letters.Play(_short, resumed: false, () => { });
 
     public void Finish()
     {
@@ -96,14 +100,14 @@ internal sealed class Intro : Panel
     private sealed record Spot(double X, double Y, double Size);
 
     /// <summary>Lo dice quien dibuja, cuando el nombre ya se ve entero: con los cuadros lentos del arranque, un reloj aparte se adelantaría.</summary>
-    private sealed record Begin(bool Short, Action Done);
+    private sealed record Begin(bool Short, bool Resumed, Action Done);
 
     private sealed record Bye(Spot? To, Action Landed);
 
     /// <summary>Las letras, que se dibujan aparte para no perder cuadros mientras la app termina de cargar.</summary>
     private sealed class Letters : LiveVisual
     {
-        internal void Play(bool brief, Action done) => Send(new Begin(brief, done));
+        internal void Play(bool brief, bool resumed, Action done) => Send(new Begin(brief, resumed, done));
 
         internal void Leave(Spot? to, Action landed) => Send(new Bye(to, landed));
 
@@ -125,6 +129,9 @@ internal sealed class Intro : Panel
         private bool _runs;
         private bool _short;
         private double _time;
+
+        /// <summary>Por dónde va: la que releva a otra sigue con su mismo cuadro. Solo se usa en el hilo de composición.</summary>
+        private static double _shared;
         private double? _leaving;
         private Spot? _to;
         private Action? _next;
@@ -135,7 +142,7 @@ internal sealed class Intro : Panel
         {
             if (message is Begin begin)
             {
-                (_runs, _short, _time, _next) = (true, begin.Short, 0, begin.Done);
+                (_runs, _short, _time, _next) = (true, begin.Short, begin.Resumed ? _shared : 0, begin.Done);
             }
             else if (message is Bye bye)
             {
@@ -146,6 +153,7 @@ internal sealed class Intro : Panel
         protected override void Advance(double elapsed)
         {
             _time += elapsed;
+            _shared = _time;
             _leaving += elapsed;
             if (_next is { } next && (_leaving is { } gone ? gone >= Flight : _time >= (_short ? 750 : 1150)))
             {

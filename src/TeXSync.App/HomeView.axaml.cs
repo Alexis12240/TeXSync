@@ -160,7 +160,7 @@ public sealed partial class HomeView : UserControl
             return;
         }
 
-        WaitingName.Text = name;
+        Waiting.Text = name;
         Dome.MoveTo(Dome.Pose.Covering(Bounds.Height), 480);
         await Motion.LeaveAsync(Body, -10, 160);
         Body.IsVisible = false;
@@ -177,7 +177,7 @@ public sealed partial class HomeView : UserControl
             return;
         }
 
-        WaitingName.Text = name;
+        Waiting.Text = name;
         Body.IsVisible = Body.IsHitTestVisible = false;
         Waiting.IsVisible = true;
         Dome.Place(Dome.Pose.Covering(height));

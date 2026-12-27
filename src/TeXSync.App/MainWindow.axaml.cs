@@ -48,7 +48,10 @@ public sealed partial class MainWindow : Window
     /// <summary>Verdadero mientras la cinta se pone al día con el cursor: sus cambios no se aplican al texto.</summary>
     private bool _syncing;
 
-    public MainWindow()
+    public MainWindow() => Build();
+
+    /// <summary>Arma la ventana entera: las tres pantallas, la cinta y sus menús.</summary>
+    private void Build()
     {
         InitializeComponent();
         BuildPdfTabs();

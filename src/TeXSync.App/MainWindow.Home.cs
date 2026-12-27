@@ -67,17 +67,30 @@ public sealed partial class MainWindow
     private string? OpenName => HasContent ? _name : null;
 
     /// <summary>La animación al abrir la app. Si ya hay un documento a la vista, se va directo a él.</summary>
-    internal void PlayIntro()
+    /// <param name="resumed">La ventana ya se ve, con la animación en marcha: sigue por donde iba.</param>
+    internal void PlayIntro(bool resumed = false)
     {
-        if (Home.IsVisible)
+        if (!Home.IsVisible)
         {
-            Home.PrepareIntro();
-            Opened += (_, _) =>
-            {
-                Home.Focus(); // Antes de abrirse la ventana no lo recibe, y las teclas también la saltan.
-                Home.Intro.Start();
-                DispatcherTimer.RunOnce(WarmUp, TimeSpan.FromMilliseconds(120));
-            };
+            return;
+        }
+
+        Home.PrepareIntro();
+        if (resumed)
+        {
+            UpdateLayout(); // Lo recién armado aún no está en la ventana, y ahí no recibe el foco ni la orden de empezar.
+            Start();
+        }
+        else
+        {
+            Opened += (_, _) => Start();
+        }
+
+        void Start()
+        {
+            Home.Focus(); // Antes de abrirse la ventana no lo recibe, y las teclas también la saltan.
+            Home.Intro.Start(resumed);
+            DispatcherTimer.RunOnce(WarmUp, TimeSpan.FromMilliseconds(120));
         }
     }
 
