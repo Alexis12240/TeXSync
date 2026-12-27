@@ -42,15 +42,36 @@ internal static class Motion
     public static Task LeaveAsync(Control? control, double y, double milliseconds) => FadeAsync(control, default, new Vector3D(0, y, 0), 1, 0, milliseconds, 0);
 
     /// <summary>
-    /// Dibuja algo por adelantado, sin que se vea, para que después entre con <see cref="EnterAsync"/> sin hacer esperar a nada.
-    /// Su imagen se guarda hasta <see cref="Release"/>.
+    /// Oculta unas cosas y dibuja su imagen por adelantado, de una en una para no detener lo que se está moviendo. Después entran con
+    /// <see cref="EnterAsync"/> sin hacer esperar a nada; hasta entonces no se dibujan, que en cada cuadro costaría lo mismo que verlas.
     /// </summary>
-    public static void Prepare(Control control)
+    public static async Task PrepareAsync(params Control[] controls)
     {
-        if (Enabled && ElementComposition.GetElementVisual(control) is { } visual && Ready.Add(control))
+        if (!Enabled)
         {
-            Hold(control);
-            Stay(visual, Unseen);
+            return;
+        }
+
+        foreach (var control in controls)
+        {
+            if (ElementComposition.GetElementVisual(control) is { } visual && Ready.Add(control))
+            {
+                Hold(control);
+                Stay(visual, 0);
+            }
+        }
+
+        foreach (var control in controls)
+        {
+            if (ElementComposition.GetElementVisual(control) is { } visual && Ready.Contains(control))
+            {
+                Stay(visual, Unseen);
+                await DrawnAsync(visual.Compositor);
+                if (Ready.Contains(control))
+                {
+                    Stay(visual, 0);
+                }
+            }
         }
     }
 
@@ -63,7 +84,7 @@ internal static class Motion
         }
     }
 
-    /// <summary>Lo que preparó <see cref="Prepare"/> se ve sin más, si no llegó a entrar.</summary>
+    /// <summary>Lo que preparó <see cref="PrepareAsync"/> se ve sin más, si no llegó a entrar.</summary>
     public static void ShowPrepared(Control control)
     {
         if (Ready.Remove(control))
@@ -147,7 +168,7 @@ internal static class Motion
         }
         else
         {
-            Release(control); // La imagen que guardaba Prepare: ya la guarda esta animación.
+            Release(control); // La imagen que guardaba PrepareAsync: ya la guarda esta animación.
         }
 
         var length = TimeSpan.FromMilliseconds(milliseconds);

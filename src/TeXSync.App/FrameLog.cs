@@ -50,15 +50,19 @@ internal sealed class FrameLog : Control
         }
     }
 
-    private static void Tick(double gap)
+    private static void Tick(long last, double gap)
     {
         lock (Watching)
         {
             for (var i = Watching.Count - 1; i >= 0; i--)
             {
                 var one = Watching[i];
-                one.Gaps.Add(gap);
-                if (Stopwatch.GetElapsedTime(one.From).TotalMilliseconds < one.Length)
+                if (last >= one.From)
+                {
+                    one.Gaps.Add(gap); // El cuadro en el que aún no había empezado no cuenta: suele ser el que la preparó.
+                }
+
+                if (one.Gaps.Count == 0 || Stopwatch.GetElapsedTime(one.From).TotalMilliseconds < one.Length)
                 {
                     continue;
                 }
@@ -83,7 +87,7 @@ internal sealed class FrameLog : Control
             var now = Stopwatch.GetTimestamp();
             if (_last != 0)
             {
-                Tick(Stopwatch.GetElapsedTime(_last, now).TotalMilliseconds);
+                Tick(_last, Stopwatch.GetElapsedTime(_last, now).TotalMilliseconds);
             }
 
             _last = now;

@@ -113,15 +113,16 @@ public sealed partial class MainWindow
     {
         Control? before = Main.IsVisible ? Main : FilePanel.IsVisible ? FilePanel : null;
         var arrives = !Home.IsVisible;
+        var crosses = arrives && before is not null && HasContent && Motion.Enabled;
         if (arrives)
         {
-            Home.Enter();
+            Home.Enter(crosses);
         }
 
         ShowScreen(Home);
-        if (arrives && before is not null && HasContent)
+        if (crosses)
         {
-            _ = CrossAsync(before, Home, Motion.EnterLiveAsync(Home, 240));
+            _ = CrossAsync(before!, Home, Motion.EnterLiveAsync(Home, 240));
         }
 
         if (!HasContent)

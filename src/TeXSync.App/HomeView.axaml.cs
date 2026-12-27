@@ -62,7 +62,12 @@ public sealed partial class HomeView : UserControl
         Intro.Finished += () =>
         {
             // Primero lo que se lee sobre la curva; lo demás, cuando ya pasa por su sitio y su fondo es claro.
-            PrepareParts();
+            if (!_arrives)
+            {
+                return; // Mientras se preparaba se abrió algo, y la curva ya va a otro sitio.
+            }
+
+            _arrives = false;
             Dome.MoveTo(
                 Dome.Pose.Home,
                 1100,
@@ -73,7 +78,7 @@ public sealed partial class HomeView : UserControl
 
             static void Reveal(Control part, double rise, double milliseconds) => _ = Motion.EnterAsync(part, 0, rise, milliseconds);
         };
-        Intro.Settled += PrepareParts;
+        Intro.Prepares = PrepareParts;
         AddHandler(KeyDownEvent, (_, e) =>
         {
             if (Intro.Plays)
@@ -120,26 +125,28 @@ public sealed partial class HomeView : UserControl
     /// Dibuja las partes del inicio bajo la animación, que las tapa, antes de que hagan falta: la curva y el nombre se mueven sin
     /// esperar por ellas.
     /// </summary>
-    private void PrepareParts()
+    private Task PrepareParts()
     {
         if (Body.Opacity > 0)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        foreach (var part in Parts)
-        {
-            Motion.Prepare(part);
-        }
-
+        _arrives = true;
+        var prepared = Motion.PrepareAsync(Parts);
         Body.Opacity = 1;
+        return prepared;
     }
+
+    /// <summary>La animación inicial está por dejar paso a esta pantalla.</summary>
+    private bool _arrives;
 
     private Control[] Parts => [Top, Question, Starts, Below];
 
     /// <summary>Si la animación inicial se dejó a medias, lo que faltaba por entrar se ve ya.</summary>
     private void ShowParts()
     {
+        _arrives = false;
         foreach (var part in Parts)
         {
             Motion.ShowPrepared(part);
@@ -147,14 +154,22 @@ public sealed partial class HomeView : UserControl
     }
 
     /// <summary>Se vuelve de un documento: la curva baja y lo demás se aclara. Mientras baja, lo de delante no se vuelve a dibujar.</summary>
-    internal void Enter()
+    /// <param name="crosses">La pantalla entera se está aclarando: lo de delante va con ella.</param>
+    internal void Enter(bool crosses)
     {
         ShowParts();
         Dome.Place(Dome.Pose.Away);
         Motion.Hold(Body);
         Dome.MoveTo(Dome.Pose.Home, 760);
         DispatcherTimer.RunOnce(() => Motion.Release(Body), TimeSpan.FromMilliseconds(900));
-        _ = Motion.EnterAsync(Body, 0, 0, 320);
+        if (crosses)
+        {
+            Motion.Show(Body);
+        }
+        else
+        {
+            _ = Motion.EnterAsync(Body, 0, 0, 320);
+        }
     }
 
     /// <summary>

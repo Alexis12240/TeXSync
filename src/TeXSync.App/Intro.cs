@@ -44,8 +44,10 @@ internal sealed class Intro : Panel
         };
     }
 
-    /// <summary>El nombre ya está puesto y quieto: es el momento de preparar lo que viene, que ahora no se nota.</summary>
-    public event Action? Settled;
+    /// <summary>Prepara lo que viene. Se hace cuando el nombre ya está puesto y quieto, que no se nota, y el nombre no se va hasta que termina.</summary>
+    public Func<Task>? Prepares { get; set; }
+
+    private Task? _prepared;
 
     /// <summary>La curva puede empezar a subir: terminó o se saltó.</summary>
     public event Action? Finished;
@@ -71,13 +73,16 @@ internal sealed class Intro : Panel
             return;
         }
 
-        _letters.Play(_short, resumed, () => Settled?.Invoke(), Finish);
+        _letters.Play(_short, resumed, () => PrepareNext(), Finish);
+        FrameLog.Watch("el nombre se escribe", _short ? 750 : 1150);
     }
 
     /// <summary>La empieza y, al terminar, se queda con el nombre puesto hasta que otra la releve.</summary>
     public void StartAndHold() => _letters.Play(_short, resumed: false, () => { }, () => { });
 
-    public void Finish()
+    private Task PrepareNext() => _prepared ??= Prepares?.Invoke() ?? Task.CompletedTask;
+
+    public async void Finish()
     {
         if (!Plays)
         {
@@ -85,6 +90,7 @@ internal sealed class Intro : Panel
         }
 
         Plays = _hint.IsVisible = IsHitTestVisible = false;
+        await PrepareNext();
         var landing = Landing is { } mark && mark.TranslatePoint(new Point(0, mark.Bounds.Height / 2), this) is { } place ? new Spot(place.X, place.Y, mark.Size) : null;
         if (landing is not null)
         {
