@@ -4,7 +4,7 @@ using TeXSync.Distribution;
 
 namespace TeXSync.Tex;
 
-/// <summary>De quién es el LaTeX que hay en el equipo.</summary>
+/// <summary>De quién es el LaTeX que se usa.</summary>
 public enum TexSource
 {
     None,
@@ -12,12 +12,12 @@ public enum TexSource
     /// <summary>El pequeño que descargó TeXSync, en su carpeta. Crece con los paquetes que hagan falta.</summary>
     Own,
 
-    /// <summary>Uno que ya estaba, como TeX Live o MiKTeX. Se usa, pero no se le cambia nada.</summary>
+    /// <summary>Uno que ya estaba, como TeX Live o MiKTeX. Se usa, pero no se le cambia nada sin permiso.</summary>
     Installed,
 }
 
 /// <summary>
-/// El LaTeX del equipo: dónde está, y cómo descargar uno pequeño si no hay. Es <see href="https://yihui.org/tinytex/">TinyTeX</see>,
+/// Los LaTeX del equipo: cuáles hay, cuál se usa, y cómo descargar uno pequeño si no hay. Es <see href="https://yihui.org/tinytex/">TinyTeX</see>,
 /// una parte de TeX Live con lo más usado; no viene dentro de TeXSync, se baja de su sitio oficial y se comprueba.
 /// </summary>
 public static class TexEngine
@@ -30,7 +30,7 @@ public static class TexEngine
 
     private static readonly SemaphoreSlim Installing = new(1);
 
-    /// <summary>Se produce al instalarse o quitarse el LaTeX de TeXSync, en cualquier hilo.</summary>
+    /// <summary>Se produce al instalarse o quitarse el LaTeX de TeXSync y al elegir otro, en cualquier hilo.</summary>
     public static event Action? Changed;
 
     /// <summary>La carpeta del LaTeX de TeXSync. No cambia al actualizar la app.</summary>
@@ -39,22 +39,67 @@ public static class TexEngine
     /// <summary>Solo hay descarga preparada para Windows en procesadores x64 (o ARM, que los imita).</summary>
     public static bool CanInstall => OperatingSystem.IsWindows() && RuntimeInformation.OSArchitecture is Architecture.X64 or Architecture.Arm64;
 
-    public static TexSource Source => Find("pdflatex") is not { } path ? TexSource.None : IsOwn(path) ? TexSource.Own : TexSource.Installed;
-
-    /// <summary>Dónde está un programa de LaTeX, como <c>pdflatex</c> o <c>xelatex</c>; <c>null</c> si no está.</summary>
-    public static string? Find(string program) => Find(program, Folder, Environment.GetEnvironmentVariable("PATH"));
-
-    internal static string? Find(string program, string own, string? path)
+    /// <summary>Lo elegido en la configuración; lo pone la app.</summary>
+    public static TexChoices Choices
     {
-        var name = OperatingSystem.IsWindows() ? program + ".exe" : program;
-        string?[] folders =
-        [
-            Programs(own),
-            OperatingSystem.IsWindows() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TinyTeX", "bin", "windows") : null,
-            .. (path ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries).Select(f => f.Trim('"')).Where(Path.IsPathFullyQualified),
-        ];
-        return folders.OfType<string>().Select(f => Path.Combine(f, name)).FirstOrDefault(File.Exists);
+        get;
+        set
+        {
+            field = value;
+            Changed?.Invoke();
+        }
+    } = TexChoices.None;
+
+    public static TexSource Source => Current is not { } tex ? TexSource.None : tex.Kind == TexKind.Own ? TexSource.Own : TexSource.Installed;
+
+    /// <summary>El de los documentos que no tienen uno propio; <c>null</c> si no hay ninguno en el equipo.</summary>
+    public static TexDistribution? Current => For(null);
+
+    /// <summary>El que toca a un documento: el suyo, el general o el primero que haya. Uno elegido que ya no está no cuenta.</summary>
+    public static TexDistribution? For(string? document) => Choose(Distributions(), Choices, document);
+
+    internal static TexDistribution? Choose(IReadOnlyList<TexDistribution> all, TexChoices choices, string? document) =>
+        (document is not null && choices.Documents.TryGetValue(document, out var own) ? all.FirstOrDefault(t => t.Id == own) : null)
+        ?? all.FirstOrDefault(t => t.Id == choices.General)
+        ?? (all.Count > 0 ? all[0] : null);
+
+    /// <summary>TeXSync puede agregarle y quitarle paquetes: es el suyo, o se le dio permiso.</summary>
+    public static bool MayChange(TexDistribution tex)
+    {
+        ArgumentNullException.ThrowIfNull(tex);
+        return tex.CanManage && (tex.Kind == TexKind.Own || Choices.Allowed.Contains(tex.Id));
     }
+
+    /// <summary>Todos los que hay en el equipo; primero, el que se usa si no se elige otro.</summary>
+    public static IReadOnlyList<TexDistribution> Distributions() => Distributions(Folder, KnownPlaces(), Environment.GetEnvironmentVariable("PATH"));
+
+    internal static IReadOnlyList<TexDistribution> Distributions(string own, IEnumerable<string?> known, string? path)
+    {
+        // El de TeXSync, los del PATH y los que están en su sitio de siempre aunque no estén en el PATH.
+        var folders = new[] { Programs(own) }.Concat(known.Take(1))
+            .Concat((path ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries).Select(f => f.Trim('"')).Where(Path.IsPathFullyQualified))
+            .Concat(known.Skip(1));
+        return [.. folders.OfType<string>().Select(f => Path.TrimEndingDirectorySeparator(f)).Distinct(StringComparer.OrdinalIgnoreCase).Select(f => TexDistribution.At(f, own)).OfType<TexDistribution>().DistinctBy(t => t.Folder, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>Dónde se instalan solos; primero TinyTeX.</summary>
+    private static IEnumerable<string?> KnownPlaces()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            return [Programs(Path.Combine(home, ".TinyTeX")), .. Years("/usr/local/texlive"), Path.Combine(home, "bin")];
+        }
+
+        var drive = Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\";
+        string[] miktex = [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)];
+        return [Programs(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TinyTeX")), .. miktex.Select(f => Path.Combine(f, "MiKTeX", "miktex", "bin", "x64")), .. Years(Path.Combine(drive, "texlive"))];
+
+        static IEnumerable<string?> Years(string place) => Directory.Exists(place) ? Directory.EnumerateDirectories(place).OrderDescending(StringComparer.Ordinal).Select(Programs) : [];
+    }
+
+    /// <summary>Dónde está un programa del LaTeX general, como <c>pdflatex</c> o <c>xelatex</c>; <c>null</c> si no está.</summary>
+    public static string? Find(string program) => Current?.Find(program);
 
     /// <summary>La carpeta de los programas de una instalación: <c>bin/windows</c>, o la del sistema que sea.</summary>
     internal static string? Programs(string root)
@@ -64,6 +109,9 @@ public static class TexEngine
     }
 
     internal static bool IsOwn(string path) => path.StartsWith(Folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>El pequeño de TeXSync está instalado, aunque se use otro.</summary>
+    public static bool HasOwn => Programs(Folder) is { } programs && TexDistribution.At(programs, Folder) is not null;
 
     /// <summary>
     /// Descarga el LaTeX pequeño y lo deja listo. Se prepara en una carpeta aparte y se prueba antes de ponerlo en la suya, así
@@ -80,7 +128,7 @@ public static class TexEngine
         await Installing.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            if (Source == TexSource.Own)
+            if (HasOwn)
             {
                 return;
             }

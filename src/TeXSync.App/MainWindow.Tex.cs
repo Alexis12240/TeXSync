@@ -21,6 +21,9 @@ public sealed partial class MainWindow
     /// <summary>Lo último que dijo LaTeX, y de qué código.</summary>
     private (string Code, ImmutableArray<TexIssue> Issues) _texSaid = (string.Empty, []);
 
+    /// <summary>Con cuál LaTeX se compiló lo que se ve.</summary>
+    private string? _texUsed;
+
     private void BuildTex()
     {
         _texTimer.Tick += (_, _) => TryTex();
@@ -38,6 +41,21 @@ public sealed partial class MainWindow
 
         void TexArrived() => Dispatcher.UIThread.Post(() =>
         {
+            // Con otro LaTeX, lo que dijo el de antes ya no vale.
+            var tex = DocumentTex?.Id;
+            if (tex != _texUsed)
+            {
+                (_texUsed, _texSaid) = (tex, (string.Empty, []));
+                if (_texPdfCode is not null)
+                {
+                    _texPdfCode = string.Empty;
+                    if (_shownKind == SideKind.TexPdf)
+                    {
+                        TexPdfSoon();
+                    }
+                }
+            }
+
             CheckSoon();
             RetryDrawings();
         });
@@ -117,8 +135,8 @@ public sealed partial class MainWindow
         var code = _code.Text;
         try
         {
-            var directory = _file?.Home;
-            var result = await Task.Run(async () => await _tex.CheckAsync(JobOf(code, document, directory), run.Token), run.Token);
+            var (directory, tex) = (_file?.Home, DocumentTex);
+            var result = await Task.Run(async () => await _tex.CheckAsync(JobOf(code, document, directory, tex), run.Token), run.Token);
             if (result is not null)
             {
                 _texSaid = (code, result.Issues);
@@ -156,8 +174,11 @@ public sealed partial class MainWindow
         _stopTex = null;
     }
 
-    private static TexJob JobOf(string code, Document document, string? directory) =>
-        new(code, [.. LatexFile.Export(document, "figuras", DocumentFile.Painter).Figures.Select(f => (f.Path, f.Bytes))], directory);
+    private static TexJob JobOf(string code, Document document, string? directory, TexDistribution? tex) =>
+        new(code, [.. LatexFile.Export(document, "figuras", DocumentFile.Painter).Figures.Select(f => (f.Path, f.Bytes))], directory, tex);
+
+    /// <summary>El LaTeX que toca al documento abierto.</summary>
+    private TexDistribution? DocumentTex => TexEngine.For(_file?.Path);
 
     // ---- El PDF de LaTeX, al lado ----
 
@@ -201,12 +222,12 @@ public sealed partial class MainWindow
 
         StopTex();
         _makingTexPdf = true;
-        var (code, directory) = (_code.Text, _file?.Home);
+        var (code, directory, tex) = (_code.Text, _file?.Home, DocumentTex);
         _texPdfCode = code;
         Status.Text = "LaTeX está haciendo el PDF…";
         try
         {
-            var result = await Task.Run(() => _tex.CompileAsync(JobOf(code, document, directory)));
+            var result = await Task.Run(() => _tex.CompileAsync(JobOf(code, document, directory, tex)));
             if (_texPdfCode != code)
             {
                 return; // Mientras, se abrió otro documento.

@@ -6,6 +6,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Avalonia.Threading;
 using TeXSync.Distribution;
 using TeXSync.Tex;
 
@@ -38,7 +39,26 @@ internal sealed partial class SettingsView
         channels.Children.Add(Channel(UpdateChannel.Preview, "Preliminar", "Lo nuevo en cuanto sale. Puede tener fallos; guarda copia de lo importante."));
         Add(rows, Block("Canal", channels));
         Add(rows, SettingsControls.Row("Cuando salga una versión", "Nunca se reinicia sin preguntarte", SettingsControls.Segments([("Avisar", UpdateMode.Notify), ("Descargar", UpdateMode.Download), ("Nada", UpdateMode.Manual)], Settings.Updates, v => Settings.Updates = v, "Cuando salga una versión")));
+        Add(rows, Addresses());
         Add(rows, SettingsControls.Command("\ue89e", "Todas las versiones, en GitHub", null, () => Browse?.Invoke(AllReleases)));
+    }
+
+    /// <summary>Con qué direcciones se conecta: sola elige la que rinda, y se puede fijar una.</summary>
+    private static ContentControl Addresses()
+    {
+        var row = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        Live(row, Fill, h => Updater.Changed += h, h => Updater.Changed -= h);
+        return row;
+
+        void Fill() => row.Content = SettingsControls.Row(
+            "Conexión",
+            Settings.Addresses != AddressChoice.Automatic ? "Solo usa esta clase de direcciones, si el sitio la tiene"
+            : "Usa IPv4 o IPv6, la que responda, y cambia sola si se detiene o va lenta" + (Connection.Current is { } now ? $". Ahora: {now}" : string.Empty),
+            SettingsControls.Segments([("Automática", AddressChoice.Automatic), ("IPv4", AddressChoice.IPv4), ("IPv6", AddressChoice.IPv6)], Settings.Addresses, v =>
+            {
+                Settings.Addresses = v;
+                Dispatcher.UIThread.Post(Fill); // Después de que el botón acabe de marcarse.
+            }, "Conexión"));
     }
 
     private static RadioButton Channel(UpdateChannel channel, string name, string detail)
@@ -139,38 +159,6 @@ internal sealed partial class SettingsView
         static string Offered(Release offer) => $"Del {offer.Published.ToString("d 'de' MMMM", CultureInfo.GetCultureInfo("es"))}, {Megabytes(offer.Size)}";
 
         static string Checked() => Updater.CheckedAt is { } at ? $"Se comprobó a las {at.ToString("t", CultureInfo.CurrentCulture)}" : string.Empty;
-    }
-
-    /// <summary>El LaTeX del equipo: si hay, de quién es, y el botón para descargarlo o quitarlo.</summary>
-    private ContentControl LatexEngine()
-    {
-        var row = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        Live(row, () => row.Content = Fill(), h => LatexChanged += h, h => LatexChanged -= h);
-        return row;
-
-        Control Fill()
-        {
-            if (_latexProgress is { } progress)
-            {
-                return new StackPanel
-                {
-                    Spacing = 10,
-                    Children =
-                    {
-                        SettingsControls.Row(progress < 0.7 ? "Descargando LaTeX" : "Preparando LaTeX", "Puedes cerrar esto y seguir escribiendo", new TextBlock { Text = $"{Math.Round(progress * 100)} %" }),
-                        new ProgressBar { Minimum = 0, Maximum = 1, Value = progress, MinWidth = 0 },
-                    },
-                };
-            }
-
-            return TexEngine.Source switch
-            {
-                TexSource.Own => SettingsControls.Row("LaTeX, instalado", $"El pequeño de TeXSync, con {TexPackages.Installed().Count(p => !p.IsBase)} paquetes además de la base. Los que falten se agregan solos al compilar." + Letters, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Quiet("Ver paquetes", ShowPackages), Quiet("Quitar", RemoveLatex) } }),
-                TexSource.Installed => SettingsControls.Row("LaTeX, instalado", "TeXSync usa el que ya tenías en este equipo y no le cambia nada. Si falta un paquete, agrégalo con su gestor.", new Panel()),
-                _ when !TexEngine.CanInstall => SettingsControls.Row("LaTeX no está instalado", "Instala TeX Live y TeXSync lo encontrará.", new Panel()),
-                _ => SettingsControls.Row("LaTeX no está instalado", _latexProblem ?? $"Descarga {TexEngine.DownloadSize / 1_000_000} MB. Hace el PDF como en una revista y comprueba tu código de verdad; los paquetes se agregan solos según hagan falta.", Primary("Descargar", () => _ = InstallLatexAsync())),
-            };
-        }
     }
 
     /// <summary>De dónde salen las letras: en Windows no hace falta descargar otras.</summary>

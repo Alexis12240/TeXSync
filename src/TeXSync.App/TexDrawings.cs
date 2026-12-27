@@ -10,7 +10,7 @@ using TeXSync.Tex;
 namespace TeXSync.App;
 
 /// <summary>
-/// Hace con el LaTeX del equipo, o con el pequeño de TeXSync, los dibujos que TeXSync no sabe dibujar (<see cref="LatexDrawings"/>). Compila solo esos trozos,
+/// Hace con el LaTeX del documento los dibujos que TeXSync no sabe dibujar (<see cref="LatexDrawings"/>). Compila solo esos trozos,
 /// en una carpeta temporal, sin permitir que el documento ejecute programas ni escriba fuera de ella.
 /// </summary>
 internal static partial class TexDrawings
@@ -28,7 +28,7 @@ internal static partial class TexDrawings
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(90);
     private static readonly Lock Working = new();
 
-    public static bool IsAvailable => TexEngine.Find("pdflatex") is not null || TexEngine.Find("xelatex") is not null;
+    public static bool IsAvailable => TexEngine.Current is not null;
 
     /// <summary>
     /// Hace los dibujos que le falten al documento y devuelve cuántos intentó: si es más de cero, hay que volver a leerlo. No
@@ -40,14 +40,14 @@ internal static partial class TexDrawings
         lock (Working)
         {
             var pending = LatexDrawings.Pending(document);
-            if (pending.IsEmpty || !IsAvailable)
+            if (pending.IsEmpty || TexEngine.For(ProjectFile.OwnerOf(LatexFile.PathOf(document))) is not { } engine)
             {
                 return 0;
             }
 
             foreach (var group in pending.GroupBy(d => d.Preamble))
             {
-                Draw([.. group], directory);
+                Draw([.. group], directory, engine);
             }
 
             return pending.Length;
@@ -66,14 +66,14 @@ internal static partial class TexDrawings
         return Draw(document, Path.GetDirectoryName(path)) > 0 && LatexCode.Apply(document, LatexCode.Of(document, path, DocumentFile.Painter), path, DocumentFile.Painter) is { } drawn ? drawn : document;
     }
 
-    private static void Draw(IReadOnlyList<PendingDrawing> drawings, string? directory)
+    private static void Draw(IReadOnlyList<PendingDrawing> drawings, string? directory, TexDistribution engine)
     {
         var tex = LatexDrawings.Compose(drawings);
-        var (pdf, log) = Run(tex, directory);
+        var (pdf, log) = Run(tex, directory, engine);
         var asked = new HashSet<string>(StringComparer.Ordinal);
-        while (AddPackages(log, asked))
+        while (AddPackages(engine, log, asked))
         {
-            (pdf, log) = Run(tex, directory);
+            (pdf, log) = Run(tex, directory, engine);
         }
 
         var pages = new byte[]?[drawings.Count];
@@ -96,7 +96,7 @@ internal static partial class TexDrawings
         {
             if (pages[i] is null && drawings.Count > 1)
             {
-                Draw([drawings[i]], directory); // El fallo puede ser de otro: cada uno por su lado.
+                Draw([drawings[i]], directory, engine); // El fallo puede ser de otro: cada uno por su lado.
             }
             else
             {
@@ -105,8 +105,8 @@ internal static partial class TexDrawings
         }
     }
 
-    /// <summary>Agrega al LaTeX de TeXSync los paquetes que pide el registro. Un paquete trae a otros: se repite hasta que no falte ninguno.</summary>
-    private static bool AddPackages(string log, HashSet<string> asked)
+    /// <summary>Agrega a LaTeX los paquetes que pide el registro. Un paquete trae a otros: se repite hasta que no falte ninguno.</summary>
+    private static bool AddPackages(TexDistribution engine, string log, HashSet<string> asked)
     {
         var missing = TexPackages.Missing(log).Where(asked.Add).ToList();
         if (missing.Count == 0)
@@ -116,7 +116,7 @@ internal static partial class TexDrawings
 
         try
         {
-            return TexPackages.AddAsync(missing, names => Adding?.Invoke(names)).GetAwaiter().GetResult().Count > 0;
+            return TexPackages.AddAsync(engine, missing, names => Adding?.Invoke(names)).GetAwaiter().GetResult().Count > 0;
         }
         catch (Exception exception) when (exception is IOException or TimeoutException)
         {
@@ -128,11 +128,11 @@ internal static partial class TexDrawings
         }
     }
 
-    private static (byte[]? Pdf, string Log) Run(string tex, string? directory)
+    private static (byte[]? Pdf, string Log) Run(string tex, string? directory, TexDistribution engine)
     {
         // LuaLaTeX puede ejecutar programas del documento: lo que lo pide se hace con XeLaTeX.
         var unicode = UnicodeFonts().IsMatch(tex);
-        if ((TexEngine.Find(unicode ? "xelatex" : "pdflatex") ?? TexEngine.Find(unicode ? "pdflatex" : "xelatex")) is not { } engine)
+        if ((engine.Find(unicode ? "xelatex" : "pdflatex") ?? engine.Find(unicode ? "pdflatex" : "xelatex")) is not { } program)
         {
             return (null, string.Empty);
         }
@@ -141,7 +141,7 @@ internal static partial class TexDrawings
         try
         {
             File.WriteAllText(Path.Combine(folder, "dibujos.tex"), tex, new UTF8Encoding(false));
-            var start = new ProcessStartInfo(engine, ["-interaction=nonstopmode", "-no-shell-escape", "dibujos.tex"])
+            var start = new ProcessStartInfo(program, ["-interaction=nonstopmode", "-no-shell-escape", .. TexCompiler.OptionsFor(engine, "xelatex"), "dibujos.tex"])
             {
                 WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
             };

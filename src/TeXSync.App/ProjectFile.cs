@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -80,6 +81,7 @@ internal sealed class ProjectFile : IDisposable
         {
             var id = Guid.NewGuid().ToString("N");
             _folder = System.IO.Path.Combine(OpenFolder, id);
+            Owners[_folder] = Path;
             Directory.CreateDirectory(_folder);
             _inUse = new FileStream(_folder + ".lock", FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
         }
@@ -113,6 +115,13 @@ internal sealed class ProjectFile : IDisposable
 
     /// <summary>El archivo que leen y escriben los formatos: el mismo o, en un proyecto, el que lleva dentro.</summary>
     public string DocumentPath => _folder is null ? Path : System.IO.Path.Combine(_folder, Index.Document ?? "documento");
+
+    /// <summary>Los proyectos abiertos, por la carpeta donde están sus documentos.</summary>
+    private static readonly ConcurrentDictionary<string, string> Owners = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>El archivo que ve quien usa ese documento: el mismo o, si está dentro de un proyecto abierto, el proyecto.</summary>
+    public static string? OwnerOf(string? document) =>
+        document is not null && System.IO.Path.GetDirectoryName(document) is { } folder && Owners.TryGetValue(folder, out var project) ? project : document;
 
     public ProjectIndex Index { get; private set; } = ProjectIndex.Empty;
 
@@ -152,6 +161,7 @@ internal sealed class ProjectFile : IDisposable
         if (from is not null)
         {
             file.Index = file.Index with { Versions = [.. from.Index.Versions, .. file.Index.Versions] };
+            TexSettings.Follow(from.Path, file.Path);
         }
 
         return file;
@@ -324,7 +334,14 @@ internal sealed class ProjectFile : IDisposable
         {
             var archive = Archive;
             File.Move(Path, target);
+            var before = Path;
             Path = System.IO.Path.GetFullPath(target);
+            if (_folder is not null)
+            {
+                Owners[_folder] = Path;
+            }
+
+            TexSettings.Follow(before, Path);
             if (_folder is null && File.Exists(archive))
             {
                 File.Move(archive, Archive, overwrite: true);
@@ -336,6 +353,7 @@ internal sealed class ProjectFile : IDisposable
     {
         if (_folder is not null)
         {
+            Owners.TryRemove(_folder, out _);
             TryDelete(_folder);
             _inUse?.Dispose();
         }

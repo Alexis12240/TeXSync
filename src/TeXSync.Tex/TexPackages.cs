@@ -3,20 +3,12 @@ using System.Text.RegularExpressions;
 namespace TeXSync.Tex;
 
 /// <summary>
-/// Los paquetes que le faltan al LaTeX de TeXSync: se sabe cuáles por lo que dice LaTeX al compilar, y se bajan del repositorio
-/// de TeX Live. A un LaTeX que ya estaba en el equipo no se le agrega nada.
+/// Los paquetes que le faltan a LaTeX: se sabe cuáles por lo que dice al compilar, y los baja su gestor (<see cref="TexManager"/>).
+/// A un LaTeX que no es de TeXSync no se le agrega nada sin permiso (<see cref="TexEngine.MayChange"/>).
 /// </summary>
 public static partial class TexPackages
 {
-    /// <summary>Una copia oficial de CTAN. Es fija: un documento no puede pedir paquetes de otro sitio.</summary>
-    private const string Repository = "https://tlnet.yihui.org";
-
-    private const string NoConnection = "Este paquete no está instalado y no se pudo descargar. Revisa la conexión y vuelve a compilar en un minuto.";
-
     private static readonly SemaphoreSlim Adding = new(1);
-
-    /// <summary>Cuándo falló la conexión por última vez.</summary>
-    private static long? _failed;
 
     /// <summary>Los archivos que LaTeX no encontró, según su registro. Los que son del documento, como sus imágenes, no cuentan.</summary>
     public static IReadOnlyList<string> Missing(string log)
@@ -31,13 +23,36 @@ public static partial class TexPackages
         return [.. files.Where(f => PackageFile().IsMatch(f)).Distinct(StringComparer.Ordinal)];
     }
 
-    /// <summary>Agrega los paquetes que traen esos archivos y dice cuáles fueron; vacío si no hay ninguno que los traiga.</summary>
+    /// <summary>Los archivos que piden <c>\usepackage</c> y <c>\documentclass</c>, sin compilar.</summary>
+    public static IReadOnlyList<string> AskedBy(string code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        return [.. Asked().Matches(code).SelectMany(m => m.Groups["names"].Value.Split(',').Select(n => n.Trim() + (m.Groups["kind"].Value.EndsWith("class", StringComparison.OrdinalIgnoreCase) ? ".cls" : ".sty")))
+            .Where(f => PackageFile().IsMatch(f)).Distinct(StringComparer.Ordinal)];
+    }
+
+    /// <summary>De esos archivos, los que ni ese LaTeX ni la carpeta del documento tienen.</summary>
+    public static async Task<IReadOnlyList<string>> NotInAsync(TexDistribution tex, IReadOnlyCollection<string> files, string? directory, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(tex);
+        ArgumentNullException.ThrowIfNull(files);
+        if (files.Count == 0 || tex.Find("kpsewhich") is not { } program)
+        {
+            return [];
+        }
+
+        var (_, output) = await TexProcess.RunAsync(program, [.. files], Path.GetTempPath(), TimeSpan.FromMinutes(1), null, token).ConfigureAwait(false);
+        var found = output.Split('\n').Select(l => l.Trim()).Select(l => l[(l.LastIndexOfAny(['/', '\\']) + 1)..]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. files.Where(f => !found.Contains(f) && (directory is null || !File.Exists(Path.Combine(directory, f))))];
+    }
+
+    /// <summary>Agrega los paquetes que traen esos archivos y dice cuáles fueron; vacío si no hay ninguno que los traiga, o no hay permiso.</summary>
     /// <param name="adding">Se llama con el nombre de los que se van a bajar.</param>
     /// <exception cref="IOException">No se pudieron descargar.</exception>
-    public static async Task<IReadOnlyList<string>> AddAsync(IReadOnlyCollection<string> files, Action<IReadOnlyList<string>>? adding = null, CancellationToken token = default)
+    public static async Task<IReadOnlyList<string>> AddAsync(TexDistribution tex, IReadOnlyCollection<string> files, Action<IReadOnlyList<string>>? adding = null, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(files);
-        if (TexEngine.Source != TexSource.Own)
+        if (files.Count == 0 || !TexEngine.MayChange(tex))
         {
             return [];
         }
@@ -45,37 +60,16 @@ public static partial class TexPackages
         await Adding.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            // El gestor insiste medio minuto antes de rendirse: sin red no se le pregunta cada vez que se deja de escribir.
-            if (_failed is { } failed && Environment.TickCount64 - failed < 60_000)
-            {
-                throw new IOException(NoConnection);
-            }
-
-            _failed = null;
-            var packages = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (var file in files.Where(f => PackageFile().IsMatch(f)))
-            {
-                var (exit, found) = await ManagerAsync(["search", "--global", "--file", "/" + Regex.Escape(file) + "$"], TimeSpan.FromMinutes(2), token).ConfigureAwait(false);
-                if (exit != 0 || found.Contains("could not get texlive.tlpdb", StringComparison.Ordinal))
-                {
-                    _failed = Environment.TickCount64;
-                    throw new IOException(NoConnection);
-                }
-
-                if (PackageOf(found, file) is { } package)
-                {
-                    packages.Add(package);
-                }
-            }
-
-            if (packages.Count == 0)
+            var manager = TexManager.For(tex);
+            var names = await manager.WithAsync(files.Where(f => PackageFile().IsMatch(f)), token).ConfigureAwait(false);
+            if (names.Count == 0)
             {
                 return [];
             }
 
-            string[] names = [.. packages];
             adding?.Invoke(names);
-            await InstallAsync(names).ConfigureAwait(false);
+            await manager.InstallAsync(names).ConfigureAwait(false);
+            Changed?.Invoke();
             return names;
         }
         finally
@@ -84,106 +78,41 @@ public static partial class TexPackages
         }
     }
 
-    /// <summary>
-    /// Agrega paquetes por su nombre en TeX Live, como <c>pgfplots</c>, con los que ellos necesiten. Los que ya estén se quedan
-    /// como están.
-    /// </summary>
-    public static async Task AddByNameAsync(IReadOnlyCollection<string> names, CancellationToken token = default)
+    /// <summary>Agrega paquetes por su nombre, como <c>pgfplots</c>, con los que ellos necesiten. Los que ya estén se quedan como están.</summary>
+    public static async Task AddByNameAsync(TexDistribution tex, IReadOnlyCollection<string> names, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(names);
-        if (TexEngine.Source != TexSource.Own || names.Count == 0)
+        if (names.Count == 0 || !TexEngine.MayChange(tex))
         {
             return;
         }
 
-        if (names.FirstOrDefault(n => !PackageName().IsMatch(n)) is { } wrong)
+        if (names.FirstOrDefault(n => !IsName(n)) is { } wrong)
         {
             throw new ArgumentException($"«{wrong}» no es el nombre de un paquete.", nameof(names));
         }
 
+        await ChangeAsync(tex, manager => manager.InstallAsync(names), token).ConfigureAwait(false);
+    }
+
+    internal static bool IsName(string text) => PackageName().IsMatch(text);
+
+    /// <summary>De uno en uno: dos cambios a la vez estropearían la lista del gestor.</summary>
+    private static async Task ChangeAsync(TexDistribution tex, Func<TexManager, Task> change, CancellationToken token)
+    {
         await Adding.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            await InstallAsync(names).ConfigureAwait(false);
-            ForgetCatalogue();
+            var manager = TexManager.For(tex);
+            await change(manager).ConfigureAwait(false);
+            manager.Tidy();
         }
         finally
         {
             Adding.Release();
         }
-    }
 
-    /// <summary>No se puede cancelar: a la mitad dejaría LaTeX estropeado, y quien escribe cancela a cada momento.</summary>
-    private static async Task InstallAsync(IReadOnlyCollection<string> names)
-    {
-        string[] order = ["install", .. names];
-        var (exit, output) = await ManagerAsync(order, TimeSpan.FromMinutes(10), CancellationToken.None).ConfigureAwait(false);
-        if (output.Contains("tlmgr itself needs to be updated", StringComparison.Ordinal))
-        {
-            await UpdateManagerAsync().ConfigureAwait(false);
-            (exit, output) = await ManagerAsync(order, TimeSpan.FromMinutes(10), CancellationToken.None).ConfigureAwait(false);
-        }
-
-        if (exit == 0)
-        {
-            Changed?.Invoke();
-            return;
-        }
-
-        throw new IOException(output.Contains("is older than remote repository", StringComparison.Ordinal)
-            ? "Este LaTeX es de un año anterior y ya no recibe paquetes. Quítalo en Configuración, LaTeX, y vuelve a descargarlo."
-            : output.Contains("not present in repository", StringComparison.Ordinal) ? $"TeX Live no tiene {string.Join(", ", names)}."
-            : $"No se pudo agregar {string.Join(", ", names)}. Revisa la conexión y vuelve a compilar.");
-    }
-
-    /// <summary>
-    /// Pone al día el gestor, que si no se niega a agregar nada. En Windows no puede cambiarse mientras está abierto: lo acaba
-    /// de hacer su <c>tlmgr.bat</c> al cerrarse.
-    /// </summary>
-    private static Task<(int Exit, string Output)> UpdateManagerAsync() => OperatingSystem.IsWindows()
-        ? TexProcess.RunAsync(Path.Combine(TexEngine.Programs(TexEngine.Folder)!, "tlmgr.bat"), ["--repository", Repository, "update", "--self"], TexEngine.Folder, TimeSpan.FromMinutes(10), null, CancellationToken.None)
-        : ManagerAsync(["update", "--self"], TimeSpan.FromMinutes(10), CancellationToken.None);
-
-    /// <summary>De lo que contesta el gestor, el paquete que trae ese archivo: bajo cada nombre van sus archivos.</summary>
-    internal static string? PackageOf(string answer, string file)
-    {
-        string? package = null;
-        foreach (var line in answer.Split('\n').Select(l => l.TrimEnd('\r')))
-        {
-            if (line.StartsWith('\t') || line.StartsWith(' '))
-            {
-                // Las versiones de prueba de LaTeX traen copias de los mismos archivos.
-                if (package is not null && line.TrimEnd().EndsWith("/" + file, StringComparison.Ordinal) && !package.EndsWith("-dev", StringComparison.Ordinal))
-                {
-                    return package;
-                }
-            }
-            else if (line.EndsWith(':') && PackageName().IsMatch(line[..^1]))
-            {
-                package = line[..^1];
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>El gestor de TeX Live, <c>tlmgr</c>, con el Perl que trae.</summary>
-    private static Task<(int Exit, string Output)> ManagerAsync(string[] arguments, TimeSpan limit, CancellationToken token)
-    {
-        var root = TexEngine.Folder;
-        var programs = TexEngine.Programs(root)!;
-        string[] all = ["--repository", Repository, "--verify-repo=main", .. arguments];
-        if (!OperatingSystem.IsWindows())
-        {
-            return TexProcess.RunAsync(Path.Combine(programs, "tlmgr"), all, root, limit, null, token);
-        }
-
-        var perl = Path.Combine(root, "tlpkg", "tlperl");
-        return TexProcess.RunAsync(Path.Combine(perl, "bin", "perl.exe"), [Path.Combine(root, "texmf-dist", "scripts", "texlive", "tlmgr.pl"), .. all], root, limit, new Dictionary<string, string>
-        {
-            ["PATH"] = string.Join(Path.PathSeparator, programs, Path.Combine(perl, "bin"), Environment.GetEnvironmentVariable("PATH")),
-            ["PERL5LIB"] = Path.Combine(perl, "lib"),
-        }, token);
+        Changed?.Invoke();
     }
 
     [GeneratedRegex(@"^([^\n]{79})\n", RegexOptions.Multiline)]
@@ -204,4 +133,7 @@ public static partial class TexPackages
 
     [GeneratedRegex(@"\A[A-Za-z0-9][A-Za-z0-9_-]*\z")]
     private static partial Regex PackageName();
+
+    [GeneratedRegex(@"(?<=^[^%\n]*)\\(?<kind>documentclass|LoadClass|usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{(?<names>[^}]*)\}", RegexOptions.Multiline)]
+    private static partial Regex Asked();
 }

@@ -18,6 +18,7 @@ public sealed class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             Settings.Load();
+            TexSettings.Start();
             AppTheme.Follow(this);
             if (desktop.Args is [UninstallWindow.Option, ..])
             {

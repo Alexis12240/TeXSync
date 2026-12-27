@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using TeXSync.Tex;
 
 namespace TeXSync.App;
 
@@ -98,12 +99,12 @@ internal sealed partial class SettingsView : UserControl
         Scroll.Offset = default;
     }
 
-    /// <summary>Los paquetes, en el lugar de los ajustes de LaTeX.</summary>
-    internal void ShowPackages()
+    /// <summary>Los paquetes de un LaTeX, en el lugar de los ajustes.</summary>
+    internal void ShowPackages(TexDistribution tex)
     {
         Title.Text = "Paquetes de LaTeX";
         Rows.Children.Clear();
-        FillPackages(Rows, () => Open("LaTeX"));
+        FillPackages(Rows, tex, () => Open("LaTeX"));
         Scroll.Offset = default;
     }
 

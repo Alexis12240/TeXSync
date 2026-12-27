@@ -27,8 +27,8 @@ public sealed class TexTests
     {
         const string answer = "tlmgr: package repository https://tlnet.yihui.org (verified)\r\nlatex-tools-dev:\r\n\ttexmf-dist/tex/latex-dev/tools/array.sty\r\nnicearray:\r\n\ttexmf-dist/tex/latex/nicearray/nicearray.sty\r\ntools:\r\n\ttexmf-dist/tex/latex/tools/array.sty\r\n";
 
-        Assert.Equal("tools", TexPackages.PackageOf(answer, "array.sty"));
-        Assert.Null(TexPackages.PackageOf(answer, "ray.sty"));
+        Assert.Equal("tools", LiveManager.PackageOf(answer, "array.sty"));
+        Assert.Null(LiveManager.PackageOf(answer, "ray.sty"));
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public sealed class TexTests
             category Scheme
             """;
 
-        var packages = TexPackages.Read(database.Split('\n').Select(l => l.TrimEnd('\r')));
+        var packages = LiveManager.Read(database.Split('\n').Select(l => l.TrimEnd('\r')));
 
         Assert.Equal(["dibujos", "lm", "pgf", "pgfplots", "xetex"], packages.Select(p => p.Name));
         Assert.Equal(["lm", "xetex"], packages.Where(p => p.IsBase).Select(p => p.Name));
@@ -83,6 +83,97 @@ public sealed class TexTests
         Assert.Equal(["pgf", "pgfplots"], TexPackages.Search(packages, "pgf").Select(p => p.Name));
         Assert.Equal(["lm"], TexPackages.Search(packages, "latin").Select(p => p.Name));
     }
+
+    /// <summary>Un MiKTeX, un TeX Live y el pequeño de TeXSync en el mismo equipo: se encuentran todos y cada documento usa el suyo.</summary>
+    [Fact]
+    public void Each_document_uses_the_LaTeX_chosen_for_it_and_a_foreign_one_is_not_changed_without_permission()
+    {
+        var home = Directory.CreateTempSubdirectory("texsync-").FullName;
+        try
+        {
+            var exe = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
+            string Programs(params string[] files)
+            {
+                foreach (var file in files)
+                {
+                    var path = Path.Combine(home, file.EndsWith('*') ? file[..^1] + exe : file);
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    File.WriteAllText(path, "TeX Live version 2025");
+                }
+
+                return Path.GetDirectoryName(Path.Combine(home, files[0]))!;
+            }
+
+            var own = Path.Combine(home, "propio", "TinyTeX");
+            Programs("propio/TinyTeX/bin/x/pdflatex*", "propio/TinyTeX/tlpkg/texlive.tlpdb");
+            var live = Programs("texlive/2025/bin/x/pdflatex*", "texlive/2025/bin/x/xelatex*", "texlive/2025/tlpkg/texlive.tlpdb", "texlive/2025/release-texlive.txt");
+            var tiny = Programs("TinyTeX/bin/x/pdflatex*", "TinyTeX/tlpkg/texlive.tlpdb");
+            var miktex = Programs("miktex/pdflatex*", "miktex/miktex*");
+            var system = Programs("sistema/pdflatex*");
+
+            var all = TexEngine.Distributions(own, [tiny, live], string.Join(Path.PathSeparator, system, miktex, tiny, Path.Combine(home, "nada")));
+
+            Assert.Equal([TexKind.Own, TexKind.TinyTeX, TexKind.TeXLive, TexKind.MiKTeX, TexKind.TeXLive], all.Select(t => t.Kind));
+            Assert.Equal([true, true, false, true, true], all.Select(t => t.CanManage));
+            Assert.Equal("TeX Live 2025", all[^1].Name);
+            Assert.Null(all[^1].Find("lualatex"));
+
+            var choices = new TexChoices(live, new Dictionary<string, string> { ["tesis.tex"] = miktex, ["vieja.tex"] = "ya no está" }, new HashSet<string> { tiny });
+            Assert.Equal([TexKind.MiKTeX, TexKind.TeXLive, TexKind.TeXLive], new[] { "tesis.tex", "vieja.tex", null }.Select(d => TexEngine.Choose(all, choices, d)!.Kind));
+            Assert.Equal(TexKind.Own, TexEngine.Choose(all, TexChoices.None, "tesis.tex")!.Kind);
+            Assert.Null(TexEngine.Choose([], choices, null));
+            Assert.Equal([true, false, false, false, false], all.Select(TexEngine.MayChange));
+        }
+        finally
+        {
+            Directory.Delete(home, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void The_LaTeX_of_a_document_is_remembered_by_its_file_and_follows_it_to_another_name()
+    {
+        try
+        {
+            TexSettings.Choose("C:\\tesis = final.tex", "C:\\MiKTeX");
+            TexSettings.Choose("C:\\otra.tex", TexDistribution.OwnId);
+            TexSettings.Follow("C:\\TESIS = final.tex", "D:\\tesis.tex");
+            TexSettings.Follow("C:\\sin elegir.tex", "D:\\nada.tex");
+            TexSettings.Choose("C:\\otra.tex", string.Empty);
+
+            Assert.Equal(["C:\\tesis = final.tex", "D:\\tesis.tex"], TexSettings.Read().Documents.Where(d => d.Value == "C:\\MiKTeX").Select(d => d.Key));
+            Assert.Equal(2, TexSettings.Read().Documents.Count);
+
+            var tex = new TexDistribution(TexKind.MiKTeX, "C:\\MiKTeX", null, null);
+            TexSettings.Allow(tex, true);
+            Assert.Equal(["C:\\MiKTeX"], TexSettings.Read().Allowed);
+            TexSettings.Allow(tex, false);
+            Assert.Empty(TexSettings.Read().Allowed);
+        }
+        finally
+        {
+            (Settings.LatexOfDocuments, Settings.LatexAllowed) = (string.Empty, string.Empty);
+        }
+    }
+
+    /// <summary>Lo que contesta un MiKTeX 23.10 de verdad.</summary>
+    [Fact]
+    public void The_packages_of_MiKTeX_are_read_with_their_files_and_its_reasons()
+    {
+        const string list = "miktex: security risk: running with elevated privileges\nbooktabs\tfalse\tfalse\t319266\tPublication quality tables in LaTeX\r\natbegshi\ttrue\ttrue\t24708\tExecute stuff at \\shipout time\nmiktex-dvips\ttrue\ttrue\t17891\tMiKTeX-specific dvips files\n";
+        var all = MiktexManager.Read(MiktexManager.Lines(list, 5));
+        Assert.Equal([("atbegshi", true, false), ("booktabs", false, false), ("miktex-dvips", true, true)], all.Select(p => (p.Package.Name, p.Installed, p.Package.IsBase)));
+        Assert.Equal((319266, "Publication quality tables in LaTeX"), (all[1].Package.Size, all[1].Package.Description));
+
+        const string files = "latex-tools-dev\ttexmf/tex/latex-dev/tools/array.sty\nlatex-tools\ttexmf/tpm/packages/latex-tools.tpm:texmf/tex/latex/tools/array.sty\nbooktabs\ttexmf\\tpm\\packages\\booktabs.tpm;texmf\\tex\\latex\\booktabs\\booktabs.sty";
+        Assert.Equal(["booktabs", "latex-tools"], MiktexManager.With(MiktexManager.Lines(files, 2), ["array.sty", "booktabs.sty", "tabs.sty"]));
+        Assert.Equal("Dice: booktabs: package is not installed", MiktexManager.Reason("Removing package ...\n\nSorry, but: booktabs: package is not installed\n"));
+    }
+
+    [Fact]
+    public void The_packages_a_document_asks_for_are_known_without_compiling() => Assert.Equal(
+        ["beamer.cls", "babel.sty", "amsmath.sty", "siunitx.sty"],
+        TexPackages.AskedBy("\\documentclass[12pt]{beamer}\n\\usepackage[spanish]{babel} \\usepackage{amsmath,\n siunitx}\n% \\usepackage{nada}\n\\usepackage{amsmath}\n\\begin{document}"));
 
     [Fact]
     public void XeLaTeX_looks_for_fonts_in_the_folders_of_this_computer_and_not_in_those_of_whoever_prepared_it()

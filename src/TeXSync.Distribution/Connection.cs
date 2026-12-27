@@ -5,31 +5,41 @@ namespace TeXSync.Distribution;
 
 /// <summary>
 /// Cómo se conecta TeXSync a Internet. Muchos sitios tienen direcciones IPv6 e IPv4, y .NET las prueba de una en una: en una red
-/// que anuncia IPv6 pero no lo lleva a ninguna parte, cada una tarda unos veinte segundos en rendirse. Aquí se empieza por IPv4 y,
-/// si no conecta enseguida, se prueba la siguiente sin soltar la anterior: gana la primera que conteste.
+/// que anuncia IPv6 pero no lo lleva a ninguna parte, cada una tarda unos veinte segundos en rendirse. Aquí, si una no conecta
+/// enseguida, se prueba la siguiente sin soltar la anterior: gana la primera que conteste.
 /// </summary>
 public static class Connection
 {
-    /// <summary>Lo que se espera a una dirección antes de probar también la siguiente.</summary>
-    private static readonly TimeSpan Patience = TimeSpan.FromMilliseconds(300);
+    internal static Route Route { get; } = new();
+
+    /// <summary>Con qué direcciones conectarse; cambiarlo vale para las conexiones siguientes.</summary>
+    public static AddressChoice Choice { get => Route.Choice; set => Route.Choice = value; }
+
+    /// <summary>La clase de la última conexión: IPv4 o IPv6; <c>null</c> si todavía no hubo ninguna.</summary>
+    public static AddressChoice? Current => Of(Route.Current);
+
+    /// <summary>
+    /// La clase que deben usar los programas de otros, como el gestor de LaTeX: la elegida a mano o, en automático, la que quedó
+    /// después de dejar la otra por lenta. <c>null</c> si pueden decidirlo ellos.
+    /// </summary>
+    public static AddressChoice? Fixed => Route.Choice != AddressChoice.Automatic ? Route.Choice : Route.Left ? Of(Route.Current) : null;
 
     /// <summary>Para cada <see cref="HttpClient"/> de TeXSync.</summary>
-    public static SocketsHttpHandler NewHandler() => new()
+    public static HttpMessageHandler NewHandler() => new SecondTry(Route, Route.NewHandler(), TimeSpan.FromSeconds(8));
+
+    private static AddressChoice? Of(AddressFamily? family) => family switch
     {
-        ConnectCallback = async (context, token) =>
-        {
-            var (host, port) = (context.DnsEndPoint.Host, context.DnsEndPoint.Port);
-            var addresses = await Dns.GetHostAddressesAsync(host, token).ConfigureAwait(false);
-            return new NetworkStream(await FirstAsync(addresses, (address, stop) => ConnectAsync(new IPEndPoint(address, port), stop), Patience, token).ConfigureAwait(false), ownsSocket: true);
-        },
+        null => null,
+        AddressFamily.InterNetworkV6 => AddressChoice.IPv6,
+        _ => AddressChoice.IPv4,
     };
 
-    /// <summary>La primera conexión que sale con alguna de las direcciones; las demás se cierran.</summary>
+    /// <summary>La primera conexión que sale con alguna de las direcciones, en ese orden; las demás se cierran.</summary>
     /// <exception cref="SocketException">No conectó ninguna.</exception>
-    internal static async Task<T> FirstAsync<T>(IReadOnlyCollection<IPAddress> addresses, Func<IPAddress, CancellationToken, Task<T>> connect, TimeSpan patience, CancellationToken token)
+    internal static async Task<T> FirstAsync<T>(IEnumerable<IPAddress> addresses, Func<IPAddress, CancellationToken, Task<T>> connect, TimeSpan patience, CancellationToken token)
         where T : IDisposable
     {
-        var waiting = new Queue<IPAddress>(InTurns(addresses));
+        var waiting = new Queue<IPAddress>(addresses);
         var trying = new List<Task<T>>();
         Exception? problem = null;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -82,26 +92,6 @@ public static class Connection
                     TaskContinuationOptions.ExecuteSynchronously,
                     TaskScheduler.Default);
             }
-        }
-    }
-
-    /// <summary>Una IPv4, una IPv6, otra IPv4... para que la que no funcione solo haga esperar una vez.</summary>
-    private static IEnumerable<IPAddress> InTurns(IReadOnlyCollection<IPAddress> addresses) =>
-        addresses.GroupBy(a => a.AddressFamily).SelectMany(family => family.Select((address, turn) => (address, turn)))
-            .OrderBy(a => a.turn).ThenBy(a => a.address.AddressFamily == AddressFamily.InterNetwork ? 0 : 1).Select(a => a.address);
-
-    private static async Task<Socket> ConnectAsync(IPEndPoint place, CancellationToken token)
-    {
-        var socket = new Socket(place.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-        try
-        {
-            await socket.ConnectAsync(place, token).ConfigureAwait(false);
-            return socket;
-        }
-        catch
-        {
-            socket.Dispose();
-            throw;
         }
     }
 }

@@ -9,7 +9,7 @@ TeXSync lee y dibuja LaTeX sin compilarlo, pero solo LaTeX sabe con certeza si u
 
 ## Decisión
 
-1. **Se usa el LaTeX que ya haya en el equipo**, sin cambiarle nada.
+1. **Se usa el LaTeX que ya haya en el equipo**, sin cambiarle nada si no se permite ([ADR-0042](ADR-0042-elegir-latex-y-sus-paquetes.md)).
 2. **Si no hay, se descarga TinyTeX-1** (74 MB) de su publicación oficial, en una versión fija y comprobada con SHA-256. Lo ofrecen el instalador y la configuración. No se incluye en TeXSync: es una obra aparte, con licencia GPL.
 3. **Los paquetes que falten se agregan al compilar**, con su gestor y desde un repositorio fijo. Un documento no puede pedir otro repositorio.
 4. **Compilar no ejecuta otros programas**: siempre `-no-shell-escape`, en una carpeta temporal y con un tiempo límite.

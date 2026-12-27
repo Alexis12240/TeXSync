@@ -83,6 +83,16 @@ internal static class Settings
     /// <summary>Además, LaTeX pasa el documento al dejar de escribir.</summary>
     public static bool CheckWithTex { get => Flag(true); set => Set(value); }
 
+    /// <summary>El LaTeX de todos los documentos, y lo demás que guarda <see cref="TexSettings"/>.</summary>
+    public static string Latex { get => Text(string.Empty); set => Set(value); }
+
+    public static string LatexOfDocuments { get => Text(string.Empty); set => Set(value); }
+
+    public static string LatexAllowed { get => Text(string.Empty); set => Set(value); }
+
+    /// <summary>Con qué direcciones se conecta a Internet.</summary>
+    public static AddressChoice Addresses { get => Choice(AddressChoice.Automatic); set => Set(value); }
+
     /// <summary>De qué canal llegan las versiones nuevas. Mientras no se elija, del mismo que esta.</summary>
     public static UpdateChannel Channel { get => Choice(AppVersion.Current.Channel); set => Set(value); }
 

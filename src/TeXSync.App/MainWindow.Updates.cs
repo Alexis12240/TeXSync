@@ -26,6 +26,8 @@ public sealed partial class MainWindow
         _updateNotice.Details += () => OpenSettings(SettingsView.UpdatesName);
         SettingsPane.Restart = RestartToUpdate;
         SettingsPane.Browse = Browse;
+        SettingsPane.OpenDocument = () => IsLatex ? new(_file?.Path, _name, _code.Text, _file?.Home) : null;
+        SettingsPane.OpenFolder = folder => Browse(new Uri(folder));
         Updater.Changed += _updateNotice.Sync;
         Closed += (_, _) => Updater.Changed -= _updateNotice.Sync;
         _updateNotice.Sync();

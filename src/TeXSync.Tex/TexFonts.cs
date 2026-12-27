@@ -24,11 +24,11 @@ internal static partial class TexFonts
     }
 
     /// <summary>Le dice a XeLaTeX dónde buscarlas, en los ajustes del LaTeX de TeXSync; los de otro LaTeX no se tocan.</summary>
-    public static void Prepare()
+    public static void Prepare(TexDistribution tex)
     {
         var folders = Folders();
         var file = Path.Combine(TexEngine.Folder, "texmf-var", "fonts", "conf", "fonts.conf");
-        if (folders.Count == 0 || !File.Exists(file))
+        if (tex.Kind != TexKind.Own || folders.Count == 0 || !File.Exists(file))
         {
             return;
         }
@@ -50,7 +50,7 @@ internal static partial class TexFonts
     }
 
     /// <summary>Lo mismo para LuaLaTeX, que lo lee de <c>OSFONTDIR</c>; <c>null</c> si no hace falta decirle nada.</summary>
-    public static string? ForLua() => TexEngine.Source == TexSource.Own && Folders() is { Count: > 0 } folders
+    public static string? ForLua(TexDistribution tex) => tex.Kind == TexKind.Own && Folders() is { Count: > 0 } folders
         ? string.Join(Path.PathSeparator, folders.Select(f => f.Replace('\\', '/') + "//"))
         : null;
 
