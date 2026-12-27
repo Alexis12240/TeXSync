@@ -541,6 +541,13 @@
       <Setter Property="Background" Value="{DynamicResource PickBrush}" />
       <Setter Property="CornerRadius" Value="8,8,0,0" />
     </Style>
+    <!-- El tema base aclara las letras al pasar el puntero, y ahí se leían peor. -->
+    <Style Selector="TabControl#Ribbon > TabItem:not(:selected):pointerover /template/ Border#PART_LayoutRoot">
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="TabControl#Ribbon > TabItem:selected:pointerover /template/ Border#PART_LayoutRoot">
+      <Setter Property="TextElement.Foreground" Value="{Binding $parent[TabControl].Foreground}" />
+    </Style>
     <!-- Las de lo seleccionado (imagen, tabla, encabezado) llevan fondo para no confundirse con las demás. -->
     <Style Selector="TabControl#Ribbon > TabItem.context /template/ Border#PART_LayoutRoot">
       <Setter Property="Background" Value="{DynamicResource PickBrush}" />

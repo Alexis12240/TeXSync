@@ -129,9 +129,9 @@ public sealed partial class MainWindow
     /// Como <see cref="OpenFile"/>, pero se lee y se maqueta aparte: la ventana sigue moviéndose. Desde el inicio, si tarda, la
     /// curva baja y dice qué se está abriendo.
     /// </summary>
-    /// <param name="reading">Lo que ya se está leyendo de él, si se empezó antes.</param>
     internal Task<MainWindow?> OpenFileAsync(string path) => OpenFileAsync(path, null);
 
+    /// <param name="reading">Lo que ya se está leyendo de él, si se empezó antes.</param>
     private async Task<MainWindow?> OpenFileAsync(string path, Task<Contents>? reading)
     {
         if (_opening)

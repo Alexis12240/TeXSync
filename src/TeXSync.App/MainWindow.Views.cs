@@ -347,6 +347,9 @@ public sealed partial class MainWindow
         _syncing = was;
     }
 
+    /// <summary>Abre ese archivo al lado, para consultarlo.</summary>
+    internal void ChooseSide(string path) => ChooseSide(SideKind.Other, path);
+
     /// <param name="path">El archivo que se consulta, si no es el que ya estaba; vacío para elegirlo.</param>
     private async void ChooseSide(SideKind kind, string? path = null)
     {

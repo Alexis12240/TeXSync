@@ -297,6 +297,29 @@ public sealed class WindowShellTests
         window.Close();
     });
 
+    /// <summary>De un tema claro a otro claro también cambia todo, de una vez; lo que no está a la vista, al volver.</summary>
+    [Fact]
+    public void What_follows_the_theme_changes_once_with_each_theme() => Headless.Run(() =>
+    {
+        var application = Avalonia.Application.Current!;
+        var light = AppTheme.All.Where(t => !t.IsDark).Take(2).ToArray();
+        light[0].Apply(application);
+        var (follower, updates) = (new Avalonia.Controls.Border(), 0);
+        AppTheme.Follow(follower, () => updates++);
+        var window = new Window { Content = follower };
+        window.Show();
+        light[1].Apply(application);
+        Assert.Equal(1, updates);
+
+        window.Content = null;
+        light[0].Apply(application);
+        Assert.Equal(1, updates);
+        window.Content = follower;
+        Assert.Equal(2, updates);
+        window.Close();
+        AppTheme.All[0].Apply(application);
+    });
+
     /// <summary>En todos los temas, el texto se lee sobre cada fondo (4,5 a 1, el mínimo de WCAG AA).</summary>
     [Fact]
     public void Every_theme_has_enough_contrast() => Headless.Run(() =>
@@ -338,7 +361,7 @@ public sealed class WindowShellTests
 
         double Light(string key)
         {
-            var color = ((SolidColorBrush)application.Resources[key]!).Color;
+            var color = ((SolidColorBrush)application.FindResource(key)!).Color;
             return (0.2126 * Linear(color.R)) + (0.7152 * Linear(color.G)) + (0.0722 * Linear(color.B));
         }
 

@@ -237,4 +237,41 @@ public sealed class SplitViewTests
         Assert.False(window.NotesBox.IsEffectivelyVisible);
         window.Close();
     });
+
+    /// <summary>El PDF que se consulta se ve como es, y la vista previa sigue siendo la del documento abierto.</summary>
+    [Fact]
+    public void Another_file_is_seen_beside_and_the_preview_stays_with_this_one() => Headless.Run(() =>
+    {
+        var folder = Directory.CreateTempSubdirectory("texsync-lado-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "Otro.pdf");
+            using (var output = File.Create(path))
+            {
+                var export = PdfExport.WriteAsync(DocxFile.New(PageSetup.Default, "es-ES"), output);
+                Until(() => export.IsCompleted);
+            }
+
+            var window = new MainWindow { Width = Wide, Height = 800 };
+            window.Show();
+            window.Show(PptxFile.New("es-ES"), null, "Clase.pptx");
+            window.Views.Mode = ViewMode.Split;
+            Until(() => window.SideHost.Child is DocumentView { AsPrinted: true } own && ReferenceEquals(own.Document, window.Pages.Document));
+
+            window.ChooseSide(path);
+            Until(() => window.SideHost.Child is PdfView { ReadOnly: true, PageCount: 1 });
+            window.Views.Mode = ViewMode.Preview;
+            Until(() => window.SideHost.Child is DocumentView own && ReferenceEquals(own.Document, window.Pages.Document));
+
+            // Junto a un PDF también cabe otro archivo.
+            window.ShowPdf(PdfView.Open(File.ReadAllBytes(path), out _)!, path, "Otro.pdf");
+            window.ChooseSide(path);
+            Until(() => window.SideHost.Child is PdfView && window.Views.Mode == ViewMode.Split && window.PdfPages!.IsEffectivelyVisible);
+            window.Close();
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    });
 }
