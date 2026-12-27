@@ -36,10 +36,27 @@ public sealed partial class MainWindow
                     FrameLog.Moment("cinta y menús armados");
                     window.Begin(path, reading, resumed: true);
                     FrameLog.Moment("inicio armado");
+                    if (FrameLog.Tour is { } measured)
+                    {
+                        _ = window.TourAsync(measured);
+                    }
                 });
             });
         };
         return window;
+    }
+
+    /// <summary>Hace solo lo que se mide (<see cref="FrameLog.Tour"/>), con tiempo de sobra entre una cosa y otra.</summary>
+    private async Task TourAsync(string path)
+    {
+        await Task.Delay(5000);
+        await OpenFileAsync(path);
+        await Task.Delay(5000);
+        OpenFilePanel();
+        await Task.Delay(2500);
+        ShowHome();
+        await Task.Delay(2500);
+        Close();
     }
 
     private Action? _startLetters;

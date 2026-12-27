@@ -39,7 +39,7 @@ internal sealed partial class DocumentEditor
 
     private const int MaxUndo = 500;
 
-    private readonly LayoutCache _cache = new();
+    private readonly LayoutCache _cache;
     private readonly List<State> _undo = [];
     private readonly Stack<State> _redo = new();
     private Dictionary<BlockPath, List<(int Page, TextPrimitive Line)>>? _lines;
@@ -52,8 +52,11 @@ internal sealed partial class DocumentEditor
     /// </summary>
     private sealed record State(Document Document, HeaderFooter? Story, TextPosition? Caret, TextPosition? Anchor, ImageSelection? Image, Note? Note = null);
 
-    public DocumentEditor(Document document)
+    /// <param name="twin">Otro editor del mismo documento: comparten lo maquetado y las imágenes leídas, así que solo se hacen una vez.</param>
+    public DocumentEditor(Document document, DocumentEditor? twin = null)
     {
+        _cache = twin?._cache ?? new LayoutCache();
+
         // Un cuerpo sin texto editable (vacío, o solo con lo que se conserva) recibe un párrafo vacío al final para poder
         // escribir, como en Word, que lo añade igual al guardar.
         ArgumentNullException.ThrowIfNull(document);

@@ -579,7 +579,15 @@ public sealed partial class MainWindow
     {
         var first = _side.Document is null;
         _following = Environment.TickCount64 + 250;
-        _side.Update(document);
+        if (first && ReferenceEquals(document, Pages.Document))
+        {
+            _side.Mirror(Pages);
+        }
+        else
+        {
+            _side.Update(document);
+        }
+
         if (first)
         {
             _side.UpdateLayout();

@@ -143,11 +143,14 @@ internal static class Motion
         }
     }
 
-    /// <summary>Se queda con esa opacidad hasta que otra animación la releve.</summary>
+    /// <summary>
+    /// Se queda con esa opacidad hasta que otra animación la releve. Dura un instante, y su último valor se queda: mientras corre,
+    /// aunque no cambie nada, cada cuadro vuelve a dibujar la imagen guardada de lo que la contiene.
+    /// </summary>
     private static void Stay(CompositionVisual visual, float opacity)
     {
         var still = visual.Compositor.CreateScalarKeyFrameAnimation();
-        still.Duration = TimeSpan.FromSeconds(30);
+        still.Duration = TimeSpan.FromMilliseconds(1);
         still.InsertKeyFrame(0, opacity);
         still.InsertKeyFrame(1, opacity);
         visual.StartAnimation("Opacity", still);

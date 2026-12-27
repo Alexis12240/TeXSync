@@ -61,7 +61,7 @@ public sealed partial class MainWindow
                 SyncFiles();
             }
         };
-        ShowFiles();
+        ShowFiles(moves: false);
     }
 
     private void ToggleFiles()
@@ -81,7 +81,8 @@ public sealed partial class MainWindow
         Settings.Files = !Settings.Files;
     }
 
-    private void ShowFiles()
+    /// <param name="moves">Entra desde su lado. Al armar la ventana no: nadie lo vería, y se dibujaría durante la apertura.</param>
+    private void ShowFiles(bool moves = true)
     {
         // La navegación ocupa el mismo sitio: mientras está, los archivos esperan detrás.
         var shows = Settings.Files && !NavigationPane.IsVisible && _pdf is null;
@@ -93,7 +94,10 @@ public sealed partial class MainWindow
                 CloseSidePanel();
             }
 
-            _ = Motion.EnterAsync(_files, 24, 0, 220);
+            if (moves)
+            {
+                _ = Motion.EnterAsync(_files, 24, 0, 220);
+            }
         }
 
         FilesBar.IsVisible = shows;
@@ -103,6 +107,7 @@ public sealed partial class MainWindow
     /// <summary>Pone al día la lista, si está a la vista.</summary>
     private void SyncFiles()
     {
+        var turn = ++_filesTurn;
         if (!FilesBar.IsVisible || Pages.Document is not { } document)
         {
             return;
@@ -116,30 +121,71 @@ public sealed partial class MainWindow
             entries.Add(new FileEntry(FileKind.Main, owned ? _name : Path.GetFileName(file.Path), string.Empty, file.DocumentPath, 0, 0, null));
             if (owned || IsLatex)
             {
-                AddFolder(entries, file.Home, file.Home, 0, file.DocumentPath);
+                AddFolder(entries, file.Home, file.Home, 0, file.DocumentPath, IsLatex);
             }
         }
 
-        var inside = IsLatex ? [] : document.Resources.Ids.Where(i => IsPicture(document.Resources.Find(i)!)).Order(ByName).ToList();
+        if (!owned && !IsLatex)
+        {
+            _ = ListAsync(entries, document.Resources, _file, turn);
+            if (_file is { } shown && _filesListed == shown.Path)
+            {
+                return; // Ya se ve su lista: se cambia entera al tener la nueva.
+            }
+        }
+        else if (!IsLatex)
+        {
+            AddPictures(entries, document.Resources);
+        }
+
+        _filesListed = null;
+        _files.Show(entries, owned ? "Dentro del proyecto" : PlaceOf(_file), canAdd: owned || (_file is not null && IsLatex), owned);
+    }
+
+    /// <summary>
+    /// Las imágenes de un documento suelto y lo que hay en su carpeta, que es de quien lo abre: puede tener miles de archivos o
+    /// estar en la red. Se busca aparte, con lo demás de la lista ya a la vista.
+    /// </summary>
+    private async Task ListAsync(List<FileEntry> start, ResourceSet resources, ProjectFile? file, int turn)
+    {
+        List<FileEntry> entries = [.. start];
+        await Task.Run(() =>
+        {
+            AddPictures(entries, resources);
+            if (file is not null)
+            {
+                entries.Add(new FileEntry(FileKind.Folder, "En la misma carpeta", "\n\n", null, 0, 0, null));
+                AddFolder(entries, file.Home, file.Home, 1, file.DocumentPath, latex: false, deep: false);
+            }
+        });
+        if (turn == _filesTurn)
+        {
+            _files.Show(entries, PlaceOf(file), canAdd: false, owned: false);
+            _filesListed = file?.Path;
+        }
+    }
+
+    private static void AddPictures(List<FileEntry> entries, ResourceSet resources)
+    {
+        var inside = resources.Ids.Where(i => IsPicture(resources.Find(i)!)).Order(ByName).ToList();
         if (inside.Count > 0)
         {
             entries.Add(new FileEntry(FileKind.Folder, "Imágenes del documento", "\n", null, 0, 0, null));
             entries.AddRange(inside.Select((id, i) =>
             {
-                var resource = document.Resources.Find(id)!;
+                var resource = resources.Find(id)!;
                 return new FileEntry(FileKind.Image, NameOf(id, i + 1), string.Empty, null, resource.Bytes.Length, 1, () => resource.Bytes.ToArray()) { ContentType = resource.ContentType };
             }));
         }
-
-        if (!owned && !IsLatex && _file is { } office)
-        {
-            entries.Add(new FileEntry(FileKind.Folder, "En la misma carpeta", "\n\n", null, 0, 0, null));
-            AddFolder(entries, office.Home, office.Home, 1, office.DocumentPath, deep: false);
-        }
-
-        var place = _file is null ? "Guarda el documento para añadirle archivos" : owned ? "Dentro del proyecto" : FileSheets.ShortFolder(_file.Path);
-        _files.Show(entries, place, canAdd: owned || (_file is not null && IsLatex), owned);
     }
+
+    private static string PlaceOf(ProjectFile? file) => file is null ? "Guarda el documento para añadirle archivos" : FileSheets.ShortFolder(file.Path);
+
+    /// <summary>La última vez que se pidió la lista: lo que llegue de otra anterior ya no vale.</summary>
+    private int _filesTurn;
+
+    /// <summary>El documento suelto cuya carpeta se ve ya en la lista.</summary>
+    private string? _filesListed;
 
     /// <summary>Lo que se ve en la página: una imagen o, en un documento sacado de un PDF, un trozo suyo.</summary>
     private static bool IsPicture(Resource resource) => resource.ContentType.StartsWith("image/", StringComparison.Ordinal) || resource.ContentType == "application/pdf";
@@ -147,7 +193,7 @@ public sealed partial class MainWindow
     /// <summary>Una imagen puesta o sacada de un PDF no tiene nombre: se numera.</summary>
     private static string NameOf(string id, int number) => id.StartsWith("new/", StringComparison.Ordinal) ? $"Imagen {number}" : Path.GetFileName(id);
 
-    private void AddFolder(List<FileEntry> entries, string home, string folder, int depth, string main, bool deep = true)
+    private static void AddFolder(List<FileEntry> entries, string home, string folder, int depth, string main, bool latex, bool deep = true)
     {
         try
         {
@@ -162,7 +208,7 @@ public sealed partial class MainWindow
 
                     var at = entries.Count;
                     entries.Add(new FileEntry(FileKind.Folder, inner.Name, Path.GetRelativePath(home, inner.FullName).Replace('\\', '/'), inner.FullName, 0, depth, null));
-                    AddFolder(entries, home, inner.FullName, depth + 1, main);
+                    AddFolder(entries, home, inner.FullName, depth + 1, main, latex);
                     if (entries.Count == at + 1)
                     {
                         entries.RemoveAt(at); // Sin nada que enseñar.
@@ -177,7 +223,7 @@ public sealed partial class MainWindow
                     return;
                 }
 
-                if (FileEntry.KindOf(item.Name, IsLatex) is { } kind && !string.Equals(item.FullName, main, StringComparison.OrdinalIgnoreCase) && (deep || kind is FileKind.Document or FileKind.Image))
+                if (FileEntry.KindOf(item.Name, latex) is { } kind && !string.Equals(item.FullName, main, StringComparison.OrdinalIgnoreCase) && (deep || kind is FileKind.Document or FileKind.Image))
                 {
                     entries.Add(new FileEntry(kind, item.Name, Path.GetRelativePath(home, item.FullName).Replace('\\', '/'), item.FullName, item.Length, depth, () => File.ReadAllBytes(item.FullName)));
                 }
