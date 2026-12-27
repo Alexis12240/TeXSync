@@ -1,6 +1,6 @@
 # Publicar una versión
 
-Todo se hace desde un equipo de Windows, con el SDK de .NET 10, PowerShell 7 y las herramientas de C++ de Visual Studio. GitHub solo guarda los archivos: no compila ni prueba nada.
+El instalador se hace entero en un equipo de Windows, con el SDK de .NET que pide `global.json`, PowerShell 7 y «Desarrollo para el escritorio con C++» de Visual Studio: la app es Native AOT, y la de Windows solo se compila en Windows. El código, las pruebas, las notas y el cambio de versión se pueden preparar en cualquier otro. GitHub solo guarda los archivos: no compila ni prueba nada.
 
 La versión está en `Directory.Build.props`. Con guion (`0.1.0-preliminar.2`) sale por el canal preliminar; sin él (`0.1.0`), es estable.
 
@@ -24,51 +24,89 @@ La versión está en `Directory.Build.props`. Con guion (`0.1.0-preliminar.2`) s
 
 ## Cada versión
 
-1. Cambiar `<Version>` y escribir en `notas.txt` qué cambia, una línea por cosa: es lo que se lee en la app.
-2. Hacer el instalador, que queda en `artifacts/TeXSync-0.1.0-preliminar.2.exe`:
+Antes, en cualquier equipo: cambiar `<Version>`, escribir en `notas.txt` qué cambia, una línea por cosa (es lo que se lee en la app), pasar las pruebas también en nativo (`pwsh tools/probar-nativo.ps1`) y subir el commit.
+
+En el equipo de Windows, desde la carpeta del repositorio:
+
+1. Ponerse en el commit. TeXSync, cerrado y sin nada pendiente de guardar.
 
    ```text
-   pwsh tools/empaquetar.ps1
+   git fetch origin
+   git switch --detach <commit>
    ```
 
-3. Probarlo. El guion instala, abre, actualiza y quita TeXSync de verdad: al final hay que volver a instalarlo.
+2. Hacer el instalador. Para si el commit no es ese, si hay cambios sin guardar o si la app no salió en nativo. Al acabar dice dónde está, su tamaño y su SHA-256.
 
    ```text
-   pwsh tools/probar-instalador.ps1 artifacts/TeXSync-0.1.0-preliminar.2.exe
+   pwsh tools/empaquetar.ps1 -Commit <commit>
    ```
 
-4. Crear en la página de versiones de GitHub la versión `v0.1.0-preliminar.2`, adjuntar ese mismo `.exe` y publicarla. Si es preliminar, marcarla como tal.
-5. Firmar lo que ofrece el canal y subir el archivo a la rama `actualizaciones`:
+   Si se queja del enlazador, faltan las herramientas de C++. Los avisos `IL2xxx` e `IL3xxx` son errores: algo de la app no existiría al abrirla. No se callan, se arreglan.
+
+3. Probarlo. Instala la versión publicada, actualiza desde ella, comprueba que no queda ningún archivo de la anterior, abre la app y lo quita todo. Después deja puesta la versión publicada, como estaba. El LaTeX pequeño de TeXSync se aparta mientras tanto y se devuelve. El instalador anterior se descarga de la página de versiones.
 
    ```text
-   dotnet run --project tools/TeXSync.Release -- ofrecer preliminar TeXSync-0.1.0-preliminar.2.exe notas.txt preliminar.json
+   pwsh tools/probar-instalador.ps1 artifacts/TeXSync-0.1.0-preliminar.13.exe -Anterior $HOME/Downloads/TeXSync-0.1.0-preliminar.12.exe
+   ```
+
+4. Instalar la nueva con doble clic y pasar la lista de abajo.
+5. Con el sí de quien publica, crear en la página de versiones de GitHub la versión `v0.1.0-preliminar.13` en ese commit, adjuntar ese mismo `.exe` y publicarla. Si es preliminar, marcarla como tal.
+6. Firmar lo que ofrece el canal y subir el archivo a la rama `actualizaciones`:
+
+   ```text
+   dotnet run --project tools/TeXSync.Release -- ofrecer preliminar artifacts/TeXSync-0.1.0-preliminar.13.exe notas.txt preliminar.json
    ```
 
    La app lo ve en unas horas, o al momento con «Buscar ahora». Una versión estable se ofrece también en el canal preliminar, para que nadie se quede atrás.
 
+7. Actualizar desde la app de verdad, y borrar `artifacts`: ocupa varios GB.
+
 Para retirar una versión, se vuelve a subir el archivo anterior del canal. Quien ya la tenga no baja de versión.
 
-## Comparar los dos instaladores
+El instalador no se rehace después de probarlo: se publica el mismo archivo, porque cada compilación da otra huella.
 
-`empaquetar.ps1` compila la app con Native AOT, que solo se puede hacer en Windows y con las herramientas de C++. Los que se hacen en Linux llevan .NET dentro (`-p:PublishAot=false`): son más fáciles de hacer y arrancan más despacio. Para saber qué se gana, en Windows y con el mismo commit que el otro:
+### Lo que hay que ver en la versión nativa
 
-1. `git status` sin cambios y `git log -1` en el commit del instalador de Linux.
-2. `pwsh tools/empaquetar.ps1`. Si se queja del enlazador, falta en Visual Studio «Desarrollo para el escritorio con C++». Los avisos `IL2xxx` e `IL3xxx` son errores: algo de la app no existiría al abrirla. No se callan, se arreglan.
-3. Lo que enseña al final es lo que pesa el instalador; lo que ocupa instalado es la carpeta `artifacts/instalador/app`.
-4. `pwsh tools/probar-instalador.ps1` con cada uno, y abrir a mano un Word, un PowerPoint, un PDF y un LaTeX, compilar y exportar: lo que Native AOT rompe solo se ve al usarlo.
-5. Con cada uno instalado, cerrar TeXSync y medir cinco veces lo que tarda en salir la ventana, sin contar la primera:
+`probar-nativo.ps1` ya pasa en nativo las pruebas de leer y guardar Word, PowerPoint, LaTeX, RTF, HTML y PDF, dibujar páginas, gráficos y fórmulas, proyectos `.tsync`, corrector, comentarios, firma del canal y mensajes de error. En Linux fallan 10 que también fallan sin nativo (letra Symbol y archivos abiertos por otro programa). Queda lo que solo se ve en Windows y con la app puesta:
 
-   ```powershell
-   1..6 | % {
-       $t = [Diagnostics.Stopwatch]::StartNew()
-       $p = Start-Process "$env:LOCALAPPDATA\Programs\TeXSync\TeXSync.exe" -PassThru
-       while (!$p.HasExited -and $p.MainWindowHandle -eq 0) { Start-Sleep -Milliseconds 5; $p.Refresh() }
-       '{0} ms' -f $t.ElapsedMilliseconds
-       $null = $p.CloseMainWindow(); $p.WaitForExit()
-   }
-   ```
+| Qué | Cómo se sabe que va bien |
+| --- | --- |
+| Abrir con doble clic un `.tsync`, y con «Abrir con» un Word, un PowerPoint con formas, un LaTeX y un PDF | Se abren y se ven; acentos y emoji incluidos |
+| Exportar un Word con imágenes, un gráfico, SmartArt y fórmulas a PDF | El PDF se abre en otro programa, con todo en su sitio |
+| Una imagen EMF o WMF dentro de un Word | Se dibuja: usa GDI+ de Windows |
+| Guardar un Word y un PowerPoint editados | Office los abre sin ofrecer repararlos |
+| Copiar y pegar entre TeXSync y Word, en los dos sentidos | Llega el formato, y las imágenes |
+| Un LaTeX que pida un paquete que falta | Se agrega solo y sale el PDF; XeLaTeX encuentra las letras de Windows |
+| Configuración, LaTeX: ver los paquetes, agregar uno y quitarlo | Termina sin aviso. En un LaTeX que no es de TeXSync, solo si su dueño lo permitió |
+| Un `.tsync` con comentarios, historial y dos archivos | Al cerrarlo y abrirlo sigue todo; una versión anterior se puede ver |
+| Escribir una falta en español | Se subraya y el clic derecho propone la palabra |
+| Imprimir en «Microsoft Print to PDF» | Sale el archivo |
+| Un error a propósito: abrir un `.docx` que no lo es, y buscar versiones sin red | Lo dice en español, con la causa y sin rutas |
+| Buscar versiones | «Está al día», o la nueva; no «canal dañado» |
+| Cambiar de tema con el menú abierto y ver las animaciones | Cambia entero y sin saltos |
+| Cerrar y volver a abrir | Conserva ajustes, recientes y LaTeX elegido |
 
-6. Publicar uno de los dos, nunca ambos con el mismo número de versión.
+Si algo falla solo en nativo, casi siempre es algo que se busca por su nombre mientras la app está abierta. Se le hace una prueba, que lo encontrará `probar-nativo.ps1`, y se arregla sin buscar por nombre.
+
+### Qué cambia al compilar en nativo
+
+- **Instalar y actualizar:** nada. La carpeta se cambia entera por la nueva, así que da igual que la versión anterior tuviera muchos más archivos. Los ajustes, los documentos y el LaTeX están en otro sitio.
+- **Descargas y firma:** nada. La huella y la firma son del instalador, no de la app, y una descarga a medias lleva en su nombre la huella: nunca se completa con otra versión.
+- **Quitar:** nada. Borra la carpeta entera.
+- **El instalador** sigue llevando .NET dentro, en un solo `.exe`.
+- **Volver atrás:** `dotnet publish src/TeXSync.App -r win-x64 -p:PublishAot=false --self-contained true -p:PublishTrimmed=true` hace la app con .NET dentro, también en Linux. Nunca se publican las dos con el mismo número de versión.
+
+Para medir lo que tarda en salir la ventana, con TeXSync cerrado y sin contar la primera vez:
+
+```powershell
+1..6 | % {
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    $p = Start-Process "$env:LOCALAPPDATA\Programs\TeXSync\TeXSync.exe" -PassThru
+    while (!$p.HasExited -and $p.MainWindowHandle -eq 0) { Start-Sleep -Milliseconds 5; $p.Refresh() }
+    '{0} ms' -f $t.ElapsedMilliseconds
+    $null = $p.CloseMainWindow(); $p.WaitForExit()
+}
+```
 
 ## Si se pierde la clave principal
 

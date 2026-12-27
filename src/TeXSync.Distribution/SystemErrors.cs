@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 
 namespace TeXSync.Distribution;
 
@@ -40,6 +41,10 @@ public static class SystemErrors
         };
     }
 
-    /// <summary>¿Lo lanzó TeXSync, con su propio mensaje?</summary>
-    private static bool IsOurs(Exception exception) => exception.Source?.StartsWith("TeXSync", StringComparison.Ordinal) == true;
+    /// <summary>
+    /// ¿Lo lanzó TeXSync, con su propio mensaje? Se mira en qué biblioteca nació: <see cref="Exception.Source"/> lo dice con .NET,
+    /// pero con Native AOT solo contesta «&lt;unknown&gt;».
+    /// </summary>
+    public static bool IsOurs(Exception exception) =>
+        new StackTrace(exception).GetFrame(0) is { } frame && DiagnosticMethodInfo.Create(frame)?.DeclaringAssemblyName?.StartsWith("TeXSync", StringComparison.Ordinal) == true;
 }

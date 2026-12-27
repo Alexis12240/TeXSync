@@ -37,7 +37,7 @@ internal static class FileErrors
         FileNotFoundException or DirectoryNotFoundException => "el archivo no existe o ya no está ahí.",
         UnauthorizedAccessException => "no tienes permiso para leer ese archivo.",
         // Los avisos de TeXSync ya dicen la causa; los del sistema, en inglés, son de un archivo que no se puede descomprimir.
-        InvalidDataException when exception.Source?.StartsWith("TeXSync", StringComparison.Ordinal) == true => exception.Message,
+        InvalidDataException when SystemErrors.IsOurs(exception) => exception.Message,
         InvalidDataException or System.Xml.XmlException => "el archivo está dañado: una de sus partes no se puede leer.",
         _ when exception.HResult is SharingViolation or LockViolation => "el archivo está abierto en otro programa que no deja leerlo. Ciérralo allí y vuelve a abrirlo.",
         _ => SystemErrors.Reason(exception),

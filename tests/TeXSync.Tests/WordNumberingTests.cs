@@ -114,7 +114,7 @@ public sealed class WordNumberingTests
     [InlineData("ordinal", "19º", "20º", "21º")]
     [InlineData("cardinalText", "Diecinueve", "Veinte", "Veintiuno")]
     [InlineData("ordinalText", "Decimonoveno", "Vigésimo", "Vigésimo primero")]
-    public void Numbers_in_words_follow_the_language_of_the_text(string format, params string[] expected)
+    public void Numbers_in_words_follow_the_language_of_the_text(string format, string first, string second, string third)
     {
         var document = OfficeLayoutTests.Load(
             string.Concat(Enumerable.Repeat(Item(1, 0, ""), 3)).Replace("<w:pPr>", "<w:pPr><w:pStyle w:val=\"E\"/>", StringComparison.Ordinal),
@@ -122,7 +122,7 @@ public sealed class WordNumberingTests
             numbering: Lists(Level(0, "%1", format, start: "19"), ""));
         var counter = new ListCounter(document.Styles);
 
-        Assert.Equal(expected, document.Blocks.Cast<Paragraph>().Select(p => counter.Next(p)?.Label));
+        Assert.Equal([first, second, third], document.Blocks.Cast<Paragraph>().Select(p => counter.Next(p)?.Label));
     }
 
     private static LabelPrimitive LabelOf(string level, string mark = "") =>

@@ -17,6 +17,8 @@ TeXSync tiene que servir desde el primer minuto: descargar un `.exe`, abrirlo y 
 6. **Actualizar es volver a pasar el instalador** con `--actualizar`: una sola ruta para instalar y actualizar.
 7. **Nunca se reinicia sin preguntar.** Se elige entre avisar, descargar sola o nada.
 
+8. **La app que se instala es Native AOT** desde la 0.1.0-preliminar.13: abre antes y ocupa menos. A cambio, el instalador solo se puede hacer en Windows, y las pruebas se pasan también compiladas en nativo.
+
 ## Consecuencias
 
 - El `.exe` no lleva la firma de un certificado de Windows, que se paga: SmartScreen avisa la primera vez.
