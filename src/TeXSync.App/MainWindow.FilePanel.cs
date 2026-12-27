@@ -8,6 +8,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using TeXSync.Model;
 using TeXSync.Rendering;
 
@@ -67,10 +68,12 @@ public sealed partial class MainWindow
         FlushCode();
         ShowFileCard();
         ShowFilePage();
+        var fromDocument = Main.IsVisible && !Home.IsVisible;
         ShowScreen(FilePanel);
         FileScroll.Offset = default;
         FilePanel.Focus();
-        await Motion.EnterAsync(FilePanel, -48, 0, 260);
+        var entering = Motion.EnterAsync(FilePanel, -48, 0, 260);
+        await (fromDocument ? CrossAsync(Main, FilePanel, entering) : entering);
 
         // El marco del foco se dibuja donde está el botón al recibirlo: por eso, al terminar de entrar.
         if (FilePanel.IsFocused)
@@ -130,9 +133,12 @@ public sealed partial class MainWindow
             TextOptions.SetTextRenderingMode(Home.Front, TextRenderingMode.Unspecified);
             Ghost.Source = picture;
             Ghost.IsVisible = true;
-            _ = Motion.EnterAsync(Ghost, 0, 0, 1);
+            Motion.Show(Ghost);
         }
 
+        // El documento queda debajo de la curva: sin guardar su imagen, la cinta entera se dibujaría otra vez en cada cuadro.
+        Motion.Hold(Main);
+        DispatcherTimer.RunOnce(() => Motion.Release(Main), TimeSpan.FromMilliseconds(1400));
         var turn = ++_curtain;
         Motion.WhenDrawn(this, async () =>
         {
@@ -141,7 +147,7 @@ public sealed partial class MainWindow
                 return;
             }
 
-            Curtain.MoveTo(Dome.Pose.Away, covered ? 760 : 640, (1, () => Curtain.IsVisible = false));
+            Curtain.MoveTo(Dome.Pose.Away, covered ? 760 : 700, (1, () => Curtain.IsVisible = false));
             _ = Motion.LeaveAsync(Veil, 0, 260);
             await Motion.LeaveAsync(Ghost, -22, 240);
             if (turn == _curtain)

@@ -144,7 +144,16 @@ public sealed class WindowShellTests
         var window = Open(PptxFile.New("es-ES"), "Clase.pptx");
         window.FileButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.True(window.FilePanel.IsVisible);
-        Assert.False(window.Main.IsVisible);
+
+        // El documento sigue debajo hasta que el panel termina de entrar.
+        Assert.True(SpinWait.SpinUntil(
+            () =>
+            {
+                Dispatcher.UIThread.RunJobs();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                return !window.Main.IsVisible;
+            },
+            TimeSpan.FromSeconds(10)));
         Assert.Equal("Convertir en artículo", window.ConvertKindLabel.Text);
         Assert.Contains("slides", window.FileSheet.Classes);
 

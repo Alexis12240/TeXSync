@@ -27,8 +27,8 @@ internal sealed class Dome : LiveVisual
         /// <summary>En el inicio: el fondo de arriba.</summary>
         public static Pose Home { get; } = new(-228, 562, 0.8);
 
-        /// <summary>Con un documento: ya fuera, por arriba.</summary>
-        public static Pose Away { get; } = new(-840, 562, 0.8);
+        /// <summary>Con un documento: recién salida por arriba. Más lejos, media animación pasaría sin verse y la otra media, a saltos.</summary>
+        public static Pose Away { get; } = new(-640, 562, 0.8);
 
         public static Pose Between(Pose from, Pose to, double t) =>
             new(from.CenterY + ((to.CenterY - from.CenterY) * t), from.Radius + ((to.Radius - from.Radius) * t), from.Spread + ((to.Spread - from.Spread) * t));
@@ -147,7 +147,7 @@ internal sealed class Dome : LiveVisual
 
     private sealed class Painter : LivePainter
     {
-        private static readonly SplineEasing Rise = new(0.45, 0.02, 0.12, 1);
+        private static readonly SplineEasing Rise = new(0.4, 0, 0.2, 1);
 
         private static readonly Lazy<SKRuntimeEffect> Effect = new(() => Compile("""
             uniform float width, center, radius, spread, swell, time;

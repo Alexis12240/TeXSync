@@ -111,12 +111,19 @@ public sealed partial class MainWindow
     /// <summary>Lleva a la pantalla de inicio.</summary>
     public void ShowHome()
     {
-        if (!Home.IsVisible)
+        Control? before = Main.IsVisible ? Main : FilePanel.IsVisible ? FilePanel : null;
+        var arrives = !Home.IsVisible;
+        if (arrives)
         {
             Home.Enter();
         }
 
         ShowScreen(Home);
+        if (arrives && before is not null && HasContent)
+        {
+            _ = CrossAsync(before, Home, Motion.EnterLiveAsync(Home, 240));
+        }
+
         if (!HasContent)
         {
             Title = "TeXSync";
@@ -124,6 +131,24 @@ public sealed partial class MainWindow
 
         Home.Refresh(RecentPaths(), OpenName);
         Home.Focus();
+    }
+
+    /// <summary>Lo que había sigue debajo hasta que la pantalla que llega lo tapa del todo: si no, habría un corte a blanco.</summary>
+    private static async Task CrossAsync(Control before, Control screen, Task entering)
+    {
+        if (entering.IsCompleted)
+        {
+            return; // Sin animaciones, o con la ventana sin mostrar.
+        }
+
+        before.IsVisible = true;
+        Motion.Hold(before);
+        await entering;
+        Motion.Release(before);
+        if (screen.IsVisible)
+        {
+            before.IsVisible = false;
+        }
     }
 
     private void CloseHome()

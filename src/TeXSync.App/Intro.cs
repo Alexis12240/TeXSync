@@ -25,7 +25,7 @@ internal enum IntroLength
 internal sealed class Intro : Panel
 {
     /// <summary>Lo que tarda el nombre en llegar a su sitio de la barra, con la curva subiendo a la vez.</summary>
-    internal const double Flight = 620;
+    internal const double Flight = 700;
 
     private readonly Letters _letters = new();
     private readonly TextBlock _hint = new() { Text = "Clic para saltar", FontSize = 14, Foreground = new SolidColorBrush(Color.FromRgb(0xDB, 0xE6, 0xFF)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 26) };
@@ -43,6 +43,9 @@ internal sealed class Intro : Panel
             Finish();
         };
     }
+
+    /// <summary>El nombre ya está puesto y quieto: es el momento de preparar lo que viene, que ahora no se nota.</summary>
+    public event Action? Settled;
 
     /// <summary>La curva puede empezar a subir: terminó o se saltó.</summary>
     public event Action? Finished;
@@ -68,11 +71,11 @@ internal sealed class Intro : Panel
             return;
         }
 
-        _letters.Play(_short, resumed, Finish);
+        _letters.Play(_short, resumed, () => Settled?.Invoke(), Finish);
     }
 
     /// <summary>La empieza y, al terminar, se queda con el nombre puesto hasta que otra la releve.</summary>
-    public void StartAndHold() => _letters.Play(_short, resumed: false, () => { });
+    public void StartAndHold() => _letters.Play(_short, resumed: false, () => { }, () => { });
 
     public void Finish()
     {
@@ -101,14 +104,14 @@ internal sealed class Intro : Panel
     private sealed record Spot(double X, double Y, double Size);
 
     /// <summary>Lo dice quien dibuja, cuando el nombre ya se ve entero: con los cuadros lentos del arranque, un reloj aparte se adelantaría.</summary>
-    private sealed record Begin(bool Short, bool Resumed, Action Done);
+    private sealed record Begin(bool Short, bool Resumed, Action Still, Action Done);
 
     private sealed record Bye(Spot? To, Action Landed);
 
     /// <summary>Las letras, que se dibujan aparte para no perder cuadros mientras la app termina de cargar.</summary>
     private sealed class Letters : LiveVisual
     {
-        internal void Play(bool brief, bool resumed, Action done) => Send(new Begin(brief, resumed, done));
+        internal void Play(bool brief, bool resumed, Action still, Action done) => Send(new Begin(brief, resumed, still, done));
 
         internal void Leave(Spot? to, Action landed) => Send(new Bye(to, landed));
 
@@ -125,7 +128,7 @@ internal sealed class Intro : Panel
 
         private static readonly Lazy<(SKTypeface Code, SKTypeface Serif)> Faces = new(() => (Face("OpenMono-Regular.ttf"), Face("STIXTwoText-Medium.ttf")));
 
-        private static readonly SplineEasing Settle = new(0.5, 0, 0.1, 1);
+        private static readonly SplineEasing Settle = new(0.4, 0, 0.2, 1);
 
         private bool _runs;
         private bool _short;
@@ -135,6 +138,7 @@ internal sealed class Intro : Panel
         private static double _shared;
         private double? _leaving;
         private Spot? _to;
+        private Action? _still;
         private Action? _next;
 
         protected override double? Pace => _runs && _leaving is null or < Flight ? 0 : null;
@@ -143,11 +147,11 @@ internal sealed class Intro : Panel
         {
             if (message is Begin begin)
             {
-                (_runs, _short, _time, _next) = (true, begin.Short, begin.Resumed ? _shared : 0, begin.Done);
+                (_runs, _short, _time, _still, _next) = (true, begin.Short, begin.Resumed ? _shared : 0, begin.Still, begin.Done);
             }
             else if (message is Bye bye)
             {
-                (_leaving, _to, _next) = (0, bye.To, bye.Landed);
+                (_leaving, _to, _still, _next) = (0, bye.To, null, bye.Landed);
             }
         }
 
@@ -156,6 +160,12 @@ internal sealed class Intro : Panel
             _time += elapsed;
             _shared = _time;
             _leaving += elapsed;
+            if (_still is { } still && _time >= (_short ? 590 : 910))
+            {
+                _still = null;
+                Dispatcher.UIThread.Post(still);
+            }
+
             if (_next is { } next && (_leaving is { } gone ? gone >= Flight : _time >= (_short ? 750 : 1150)))
             {
                 _next = null;
