@@ -88,6 +88,7 @@ internal sealed class Intro : Panel
             Landing!.Opacity = 0;
         }
 
+        FrameLog.Watch("el nombre vuela", Flight);
         _letters.Leave(landing, () =>
         {
             Landing?.Opacity = 1;

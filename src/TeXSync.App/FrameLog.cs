@@ -1,0 +1,97 @@
+using System.Diagnostics;
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Rendering.Composition;
+
+namespace TeXSync.App;
+
+/// <summary>
+/// Mide los cuadros que se pierden en cada transición, para comprobarlo en el equipo donde se notan. Solo existe si la variable
+/// <c>TEXSYNC_CUADROS</c> dice en qué archivo escribirlo. No anota nada de los documentos.
+/// </summary>
+internal sealed class FrameLog : Control
+{
+    private static readonly string? File = Environment.GetEnvironmentVariable("TEXSYNC_CUADROS") is { Length: > 0 } file ? file : null;
+
+    private static readonly List<Watched> Watching = [];
+
+    private sealed record Watched(string Name, double Length, long From)
+    {
+        public List<double> Gaps { get; } = [];
+    }
+
+    /// <summary>Lo que se añade a la ventana para medirla; <c>null</c> si no se mide.</summary>
+    public static FrameLog? Create() => File is null ? null : new FrameLog { Width = 1, Height = 1, IsHitTestVisible = false };
+
+    /// <summary>Empieza una transición que dura esos milisegundos.</summary>
+    public static void Watch(string name, double milliseconds)
+    {
+        if (File is null)
+        {
+            return;
+        }
+
+        lock (Watching)
+        {
+            Watching.Add(new Watched(name, milliseconds, Stopwatch.GetTimestamp()));
+        }
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (ElementComposition.GetElementVisual(this) is { } own)
+        {
+            var visual = own.Compositor.CreateCustomVisual(new Clock());
+            visual.Size = new Vector(1, 1);
+            ElementComposition.SetElementChildVisual(this, visual);
+            visual.SendHandlerMessage(this);
+        }
+    }
+
+    private static void Tick(double gap)
+    {
+        lock (Watching)
+        {
+            for (var i = Watching.Count - 1; i >= 0; i--)
+            {
+                var one = Watching[i];
+                one.Gaps.Add(gap);
+                if (Stopwatch.GetElapsedTime(one.From).TotalMilliseconds < one.Length)
+                {
+                    continue;
+                }
+
+                Watching.RemoveAt(i);
+                var usual = one.Gaps.Order().ElementAt(one.Gaps.Count / 2);
+                var line = string.Create(CultureInfo.InvariantCulture, $"{DateTime.Now:HH:mm:ss.fff}\t{one.Name}\t{one.Length:0} ms\t{one.Gaps.Count} cuadros\tnormal {usual:0.0}\tpeor {one.Gaps.Max():0.0}\tlargos {one.Gaps.Count(g => g > usual * 1.6)}\t{string.Join(' ', one.Gaps.Select(g => g.ToString("0", CultureInfo.InvariantCulture)))}\n");
+                System.IO.File.AppendAllText(File!, line);
+            }
+        }
+    }
+
+    /// <summary>Un reloj en el hilo que dibuja: entre dos avisos cabe lo que tardó el cuadro.</summary>
+    private sealed class Clock : CompositionCustomVisualHandler
+    {
+        private long _last;
+
+        public override void OnMessage(object message) => RegisterForNextAnimationFrameUpdate();
+
+        public override void OnAnimationFrameUpdate()
+        {
+            var now = Stopwatch.GetTimestamp();
+            if (_last != 0)
+            {
+                Tick(Stopwatch.GetElapsedTime(_last, now).TotalMilliseconds);
+            }
+
+            _last = now;
+            RegisterForNextAnimationFrameUpdate();
+        }
+
+        public override void OnRender(Avalonia.Media.ImmediateDrawingContext drawingContext)
+        {
+        }
+    }
+}

@@ -54,6 +54,11 @@ public sealed partial class MainWindow : Window
     private void Build()
     {
         InitializeComponent();
+        if (FrameLog.Create() is { } log)
+        {
+            ((Panel)Content!).Children.Add(log);
+        }
+
         BuildPdfTabs();
         foreach (var tab in Ribbon.Items.OfType<TabItem>())
         {

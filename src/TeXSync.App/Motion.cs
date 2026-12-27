@@ -67,6 +67,7 @@ internal static class Motion
         opacity.DelayTime = place.DelayTime = TimeSpan.FromMilliseconds(delay);
         opacity.DelayBehavior = place.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
         Hold(control, 1);
+        FrameLog.Watch($"{(end > start ? "entra" : "se va")} {control.Name ?? control.GetType().Name}", milliseconds + delay);
         visual.StartAnimation("Opacity", opacity);
         visual.StartAnimation("Translation", place);
         await Task.Delay(length + opacity.DelayTime);

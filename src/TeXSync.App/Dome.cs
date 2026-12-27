@@ -85,6 +85,7 @@ internal sealed class Dome : LiveVisual
 
         _pose = to;
         var move = ++_move;
+        FrameLog.Watch(to == Pose.Away ? "la curva sube" : "la curva se mueve", milliseconds);
 
         // Lo dice quien dibuja: con un reloj aparte, los cuadros lentos descolocarían lo que va con la curva.
         Send(new Go(to, milliseconds, new(cues.Select(c => (c.At, (Action)(() =>
