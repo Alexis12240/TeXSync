@@ -287,7 +287,8 @@ internal sealed class LiveFlyout : Flyout
         var content = Fill();
 
         // Lo que flota no cuelga de la ventana y no se entera de que cambiaron los colores del tema: hay que decírselo.
-        AppTheme.Follow(content, () => ((ILogical)Popup).NotifyResourcesChanged(new ResourcesChangedEventArgs()));
+        // Cada aviso lleva su número: con el mismo dos veces, el segundo no se atiende.
+        AppTheme.Follow(content, () => ((ILogical)Popup).NotifyResourcesChanged(ResourcesChangedEventArgs.Create()));
         Content = content;
         return base.ShowAtCore(placementTarget, showAtPointer);
     }
