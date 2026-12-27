@@ -21,8 +21,9 @@ internal static class Motion
     /// </summary>
     private static readonly SplineEasing Settle = new(0.25, 0.46, 0.3, 1);
 
-    /// <summary>Lo que se espera, como mucho, a que algo se dibuje: con la ventana minimizada no se dibuja nada.</summary>
-    private static readonly TimeSpan Patience = TimeSpan.FromMilliseconds(400);
+    /// <summary>Lo que se espera, como mucho, a que algo se dibuje: con la ventana minimizada no se dibuja nada. Un documento con muchas
+    /// imágenes tarda la primera vez, y si se empieza antes, la transición se pierde entera.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(1.5);
 
     /// <summary>Casi transparente: no se nota, pero se dibuja. Por debajo de 0,003 no se dibujaría hasta que hiciera falta.</summary>
     private const float Unseen = 0.004f;

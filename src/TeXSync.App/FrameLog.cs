@@ -7,7 +7,7 @@ using Avalonia.Rendering.Composition;
 namespace TeXSync.App;
 
 /// <summary>
-/// Mide los cuadros que se pierden en cada transición, para comprobarlo en el equipo donde se notan. Solo existe si la variable
+/// Mide lo que tarda el arranque y los cuadros que se pierden en cada transición, para comprobarlo en el equipo donde se notan. Solo existe si la variable
 /// <c>TEXSYNC_CUADROS</c> dice en qué archivo escribirlo. No anota nada de los documentos.
 /// </summary>
 internal sealed class FrameLog : Control
@@ -16,6 +16,8 @@ internal sealed class FrameLog : Control
 
     private static readonly List<Watched> Watching = [];
 
+    private static bool _started;
+
     private sealed record Watched(string Name, double Length, long From)
     {
         public List<double> Gaps { get; } = [];
@@ -23,6 +25,28 @@ internal sealed class FrameLog : Control
 
     /// <summary>Lo que se añade a la ventana para medirla; <c>null</c> si no se mide.</summary>
     public static FrameLog? Create() => File is null ? null : new FrameLog { Width = 1, Height = 1, IsHitTestVisible = false };
+
+    /// <summary>Anota cuánto ha pasado desde que se lanzó la app hasta este momento.</summary>
+    public static void Moment(string name)
+    {
+        if (File is null)
+        {
+            return;
+        }
+
+        using var own = Process.GetCurrentProcess();
+        var elapsed = (DateTime.Now - own.StartTime).TotalMilliseconds;
+        lock (Watching)
+        {
+            if (!_started)
+            {
+                _started = true;
+                System.IO.File.AppendAllText(File, $"--- arranque {DateTime.Now:HH:mm:ss}, {Path.GetFileName(Environment.ProcessPath)}{(System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported ? "" : ", nativo")}\n");
+            }
+
+            System.IO.File.AppendAllText(File, string.Create(CultureInfo.InvariantCulture, $"{elapsed:0} ms\t{name}\n"));
+        }
+    }
 
     /// <summary>Empieza una transición que dura esos milisegundos.</summary>
     public static void Watch(string name, double milliseconds)

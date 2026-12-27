@@ -138,15 +138,17 @@ public sealed partial class MainWindow
 
         // El documento queda debajo de la curva: sin guardar su imagen, la cinta entera se dibujaría otra vez en cada cuadro.
         Motion.Hold(Main);
-        DispatcherTimer.RunOnce(() => Motion.Release(Main), TimeSpan.FromMilliseconds(1400));
         var turn = ++_curtain;
         Motion.WhenDrawn(this, async () =>
         {
             if (turn != _curtain || !Main.IsVisible)
             {
+                Motion.Release(Main);
                 return;
             }
 
+            FrameLog.Moment("documento a la vista");
+            DispatcherTimer.RunOnce(() => Motion.Release(Main), TimeSpan.FromMilliseconds(900));
             Curtain.MoveTo(Dome.Pose.Away, covered ? 760 : 700, (1, () => Curtain.IsVisible = false));
             _ = Motion.LeaveAsync(Veil, 0, 260);
             await Motion.LeaveAsync(Ghost, -22, 240);

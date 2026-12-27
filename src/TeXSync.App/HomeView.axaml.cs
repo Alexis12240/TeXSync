@@ -71,10 +71,12 @@ public sealed partial class HomeView : UserControl
             Dome.MoveTo(
                 Dome.Pose.Home,
                 1100,
+                (0, () => FrameLog.Moment("el nombre empieza a volar")),
                 (0.28, () => Reveal(Top, 0, 420)),
                 (0.4, () => Reveal(Question, 16, 520)),
                 (0.44, () => Reveal(Below, 30, 560)),
-                (0.48, () => Reveal(Starts, 30, 600)));
+                (0.48, () => Reveal(Starts, 30, 600)),
+                (1, () => FrameLog.Moment("termina la apertura")));
 
             static void Reveal(Control part, double rise, double milliseconds) => _ = Motion.EnterAsync(part, 0, rise, milliseconds);
         };

@@ -147,6 +147,7 @@ public sealed partial class MainWindow
         _opening = true;
         try
         {
+            FrameLog.Moment("se pide un documento");
             reading ??= Task.Run(() => Read(path));
             if (Home.IsVisible && !HasContent)
             {
@@ -157,7 +158,11 @@ public sealed partial class MainWindow
                 Status.Text = $"Abriendo {Path.GetFileName(path)}...";
             }
 
-            return Place(await reading, path);
+            var contents = await reading;
+            FrameLog.Moment("documento leído y maquetado");
+            var window = Place(contents, path);
+            FrameLog.Moment("documento puesto en la ventana");
+            return window;
         }
         catch (Exception exception) when (FileErrors.IsOpening(exception))
         {

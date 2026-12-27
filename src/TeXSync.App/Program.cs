@@ -9,6 +9,7 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        FrameLog.Moment("empieza el programa");
         Installation.LeaveFolder(AppContext.BaseDirectory);
 
         // Sin preguntar, para quien administra equipos y para las pruebas del instalador.

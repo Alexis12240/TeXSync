@@ -10,6 +10,7 @@ public sealed class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        FrameLog.Moment("estilos cargados");
         TextRules.Prepare();
     }
 
@@ -17,6 +18,7 @@ public sealed class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            FrameLog.Moment("Avalonia lista");
             Settings.Load();
             TexSettings.Start();
             AppTheme.Follow(this);
@@ -29,7 +31,9 @@ public sealed class App : Application
 
             ProjectFile.CleanUp();
             TexDrawings.Start();
+            FrameLog.Moment("ajustes leídos");
             desktop.MainWindow = MainWindow.AtStart(desktop.Args is [var path, ..] ? path : null);
+            FrameLog.Moment("ventana creada");
             Updater.Start();
             desktop.Exit += (_, _) => Updater.Finish();
         }

@@ -21,13 +21,28 @@ public sealed partial class MainWindow
 
         var reading = path is null ? null : Task.Run(() => Read(path));
         var window = new MainWindow(Path.GetFileName(path));
-        window.Opened += (_, _) => Motion.WhenDrawn(window, () =>
+        window.Opened += (_, _) =>
         {
-            window.Build();
-            window.Begin(path, reading, resumed: true);
-        });
+            FrameLog.Moment("ventana abierta");
+            Motion.WhenDrawn(window, () =>
+            {
+                FrameLog.Moment("primer cuadro dibujado");
+
+                // Empieza ya a la vista, y antes de armar lo demás: con la interfaz ocupada, la orden no llegaría a quien dibuja.
+                window._startLetters?.Invoke();
+                Motion.WhenDrawn(window, () =>
+                {
+                    window.Build();
+                    FrameLog.Moment("cinta y menús armados");
+                    window.Begin(path, reading, resumed: true);
+                    FrameLog.Moment("inicio armado");
+                });
+            });
+        };
         return window;
     }
+
+    private Action? _startLetters;
 
     /// <summary>Solo el marco de la ventana y lo que se ve al abrir: falta <see cref="Build"/>.</summary>
     /// <param name="opening">El nombre del archivo que se abre; <c>null</c>, la animación de siempre.</param>
@@ -36,6 +51,7 @@ public sealed partial class MainWindow
         (Title, Width, Height, MinWidth, MinHeight) = ("TeXSync", 1280, 820, 720, 480);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         (ExtendClientAreaToDecorationsHint, ExtendClientAreaTitleBarHeightHint, WindowDecorations) = (true, 46, WindowDecorations.BorderOnly);
+        Cloak.UntilDrawn(this);
         FitScreen();
         this[!BackgroundProperty] = new DynamicResourceExtension("CardBrush");
         var curve = new Dome { Moves = Settings.MovingCurve };
@@ -45,7 +61,7 @@ public sealed partial class MainWindow
             letters.Prepare(Settings.Intro == IntroLength.Short);
             curve.Place(Dome.Pose.Opening);
             Content = new Panel { Children = { curve, letters } };
-            Opened += (_, _) => letters.StartAndHold();
+            _startLetters = letters.StartAndHold;
         }
         else
         {
