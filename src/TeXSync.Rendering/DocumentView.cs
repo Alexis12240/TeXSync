@@ -187,6 +187,9 @@ public sealed partial class DocumentView : UserControl
         set => Show(value is null ? null : new ReadyDocument(value));
     }
 
+    /// <summary>Muestra también aquí el documento de otra vista, sin volver a maquetarlo ni a leer sus imágenes, ni ahora ni con cada cambio.</summary>
+    public void Mirror(DocumentView other) => Show(other._editor is { } twin ? new ReadyDocument(twin.Whole, twin) : null);
+
     /// <summary>Muestra un documento ya paginado: con uno largo, la ventana no se queda parada mientras se maqueta.</summary>
     public void Show(ReadyDocument? ready)
     {

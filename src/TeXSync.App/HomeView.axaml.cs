@@ -135,7 +135,7 @@ public sealed partial class HomeView : UserControl
         }
 
         _arrives = true;
-        var prepared = Motion.PrepareAsync(Parts);
+        var prepared = Motion.PrepareAsync((Top, []), (Question, []), (Starts, [.. Sheets.Children]), (Below, [.. Below.Children]));
         Body.Opacity = 1;
         return prepared;
     }
@@ -207,7 +207,7 @@ public sealed partial class HomeView : UserControl
         Body.IsVisible = false;
         Waiting.IsVisible = true;
         _ = Motion.EnterAsync(Waiting, 0, 12, 360);
-        await Task.WhenAll(ready.ContinueWith(_ => { }, TaskScheduler.Default), Task.Delay(400));
+        await Task.WhenAll(ready.ContinueWith(_ => { }, TaskScheduler.Default), Task.Delay(200));
     }
 
     /// <summary>Deja la curva llenando la ventana, con el nombre de lo que se abre, sin animación.</summary>

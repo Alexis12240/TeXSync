@@ -604,11 +604,13 @@ public sealed partial class MainWindow : Window
         EquationButton.IsEnabled = SymbolButton.IsEnabled = DateTimeButton.IsEnabled = true;
         FillStyleGallery(document.Styles);
         OpenViews();
+        FrameLog.Moment("vistas colocadas");
         CloseVersion();
         CloseSideFile();
         ShowStatus();
         SyncSidePanel();
         SyncFiles();
+        FrameLog.Moment("lista de archivos puesta");
         SyncRibbon();
         FocusText();
         ScheduleDrawings();

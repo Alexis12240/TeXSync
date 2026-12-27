@@ -14,6 +14,12 @@ internal sealed class FrameLog : Control
 {
     private static readonly string? File = Environment.GetEnvironmentVariable("TEXSYNC_CUADROS") is { Length: > 0 } file ? file : null;
 
+    /// <summary>
+    /// El documento que se abre solo desde el inicio, para medir sin nadie delante: luego va a Archivo, vuelve al inicio y se cierra.
+    /// Lo dice la variable <c>TEXSYNC_RECORRIDO</c>, y solo cuenta si se mide.
+    /// </summary>
+    public static string? Tour { get; } = File is not null && Environment.GetEnvironmentVariable("TEXSYNC_RECORRIDO") is { Length: > 0 } path ? path : null;
+
     private static readonly List<Watched> Watching = [];
 
     private static bool _started;

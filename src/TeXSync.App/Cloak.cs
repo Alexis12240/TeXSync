@@ -23,6 +23,12 @@ internal static class Cloak
             return;
         }
 
+        if (FrameLog.Tour is not null)
+        {
+            (window.ShowActivated, window.ShowInTaskbar) = (false, false); // Se mide sin que se vea ni quite el teclado.
+            return;
+        }
+
         window.Opened += (_, _) =>
         {
             Motion.WhenDrawn(window, Reveal);

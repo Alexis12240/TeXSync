@@ -46,35 +46,68 @@ internal static class Motion
     /// Oculta unas cosas y dibuja su imagen por adelantado, de una en una para no detener lo que se está moviendo. Después entran con
     /// <see cref="EnterAsync"/> sin hacer esperar a nada; hasta entonces no se dibujan, que en cada cuadro costaría lo mismo que verlas.
     /// </summary>
-    public static async Task PrepareAsync(params Control[] controls)
+    /// <param name="parts">Lo que entra, y sus trozos si es mucho para un solo cuadro: cada uno se dibuja en el suyo.</param>
+    public static async Task PrepareAsync(params (Control Whole, Control[] Pieces)[] parts)
     {
         if (!Enabled)
         {
             return;
         }
 
-        foreach (var control in controls)
+        foreach (var (whole, pieces) in parts)
         {
-            if (ElementComposition.GetElementVisual(control) is { } visual && Ready.Add(control))
+            if (ElementComposition.GetElementVisual(whole) is { } visual && Ready.Add(whole))
             {
-                Hold(control);
+                Hold(whole);
+                Stay(visual, 0);
+                Pieces[whole] = pieces;
+                foreach (var piece in pieces)
+                {
+                    Hold(piece);
+                }
+            }
+        }
+
+        foreach (var (whole, pieces) in parts)
+        {
+            if (ElementComposition.GetElementVisual(whole) is not { } visual || !Ready.Contains(whole))
+            {
+                continue;
+            }
+
+            Fade(pieces, 0);
+            Stay(visual, Unseen);
+            foreach (var piece in pieces)
+            {
+                if (Ready.Contains(whole))
+                {
+                    Fade([piece], 1);
+                    await DrawnAsync(visual.Compositor);
+                }
+            }
+
+            Fade(pieces, 1); // Si dejó de hacer falta a medias, que no quede nada sin verse.
+            await DrawnAsync(visual.Compositor);
+            if (Ready.Contains(whole))
+            {
                 Stay(visual, 0);
             }
         }
 
-        foreach (var control in controls)
+        static void Fade(Control[] pieces, float opacity)
         {
-            if (ElementComposition.GetElementVisual(control) is { } visual && Ready.Contains(control))
+            foreach (var piece in pieces)
             {
-                Stay(visual, Unseen);
-                await DrawnAsync(visual.Compositor);
-                if (Ready.Contains(control))
+                if (ElementComposition.GetElementVisual(piece) is { } visual)
                 {
-                    Stay(visual, 0);
+                    Stay(visual, opacity);
                 }
             }
         }
     }
+
+    /// <summary>Los trozos de lo que se preparó, que también guardan su imagen.</summary>
+    private static readonly Dictionary<Control, Control[]> Pieces = [];
 
     /// <summary>Se ve entero otra vez, después de haberse deshecho con <see cref="LeaveAsync"/>.</summary>
     public static void Show(Control control)
@@ -110,11 +143,14 @@ internal static class Motion
         }
     }
 
-    /// <summary>Se queda con esa opacidad hasta que otra animación la releve.</summary>
+    /// <summary>
+    /// Se queda con esa opacidad hasta que otra animación la releve. Dura un instante, y su último valor se queda: mientras corre,
+    /// aunque no cambie nada, cada cuadro vuelve a dibujar la imagen guardada de lo que la contiene.
+    /// </summary>
     private static void Stay(CompositionVisual visual, float opacity)
     {
         var still = visual.Compositor.CreateScalarKeyFrameAnimation();
-        still.Duration = TimeSpan.FromSeconds(30);
+        still.Duration = TimeSpan.FromMilliseconds(1);
         still.InsertKeyFrame(0, opacity);
         still.InsertKeyFrame(1, opacity);
         visual.StartAnimation("Opacity", still);
@@ -215,7 +251,7 @@ internal static class Motion
         Held[control] = Held.GetValueOrDefault(control) + 1;
         if (!live)
         {
-            control.CacheMode ??= new BitmapCache { SnapsToDevicePixels = true };
+            Keep(control, new BitmapCache { SnapsToDevicePixels = true });
         }
     }
 
@@ -229,7 +265,27 @@ internal static class Motion
         }
         else if (Held.Remove(control))
         {
-            control.CacheMode = null;
+            Keep(control, null);
+            if (Pieces.Remove(control, out var pieces))
+            {
+                foreach (var piece in pieces)
+                {
+                    Release(piece);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A Avalonia no le basta con cambiar <see cref="Visual.CacheMode"/>: no hace caso hasta que el control se vuelve a dibujar por otra
+    /// cosa. Hay que pedírselo.
+    /// </summary>
+    private static void Keep(Control control, BitmapCache? cache)
+    {
+        if (cache is null || control.CacheMode is null)
+        {
+            control.CacheMode = cache;
+            control.InvalidateVisual();
         }
     }
 

@@ -2,11 +2,13 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using TeXSync.Model;
 using TeXSync.Rendering;
 using Border = Avalonia.Controls.Border;
@@ -106,7 +108,9 @@ internal sealed record FileEntry(FileKind Kind, string Name, string Relative, st
 /// </summary>
 internal sealed class FilesPanel : UserControl
 {
-    private readonly StackPanel _list = new() { Margin = new Thickness(6, 0, 6, 10), Spacing = 1 };
+    /// <summary>Las filas se crean al llegar a ellas: con cientos de archivos, hacerlas todas y leer sus imágenes detenía la ventana.</summary>
+    private readonly ItemsControl _list = new() { Margin = new Thickness(6, 0, 6, 10), ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel()) };
+
     private readonly Border _card = new() { Classes = { "fileCard" }, IsVisible = false };
     private readonly HashSet<string> _closed = new(StringComparer.OrdinalIgnoreCase);
     private readonly Button _add;
@@ -119,6 +123,7 @@ internal sealed class FilesPanel : UserControl
     {
         _add = SidePieces.Button("\ue89c", null, "Añadir archivos; también puedes arrastrarlos aquí", () => Add?.Invoke());
         var header = SidePieces.Header("Archivos", _add, SidePieces.Button("\ue5cd", null, "Cerrar", () => Close?.Invoke()));
+        _list.ItemTemplate = new FuncDataTemplate<FileEntry>((entry, _) => entry is null ? null : entry.Kind == FileKind.Folder ? Folder(entry) : Row(entry));
         DockPanel.SetDock(header, Dock.Top);
         DockPanel.SetDock(_place, Dock.Top);
         DockPanel.SetDock(_card, Dock.Bottom);
@@ -165,21 +170,7 @@ internal sealed class FilesPanel : UserControl
 
     private static string KeyOf(FileEntry entry) => entry.Path ?? entry.Relative + "|" + entry.Name;
 
-    private void Fill()
-    {
-        _list.Children.Clear();
-        var hidden = int.MaxValue;
-        foreach (var entry in _entries)
-        {
-            if (entry.Depth > hidden)
-            {
-                continue;
-            }
-
-            hidden = entry.Kind == FileKind.Folder && _closed.Contains(entry.Relative) ? entry.Depth : int.MaxValue;
-            _list.Children.Add(entry.Kind == FileKind.Folder ? Folder(entry) : Row(entry));
-        }
-    }
+    private void Fill() => _list.ItemsSource = Shown().ToList();
 
     private Button Folder(FileEntry entry)
     {
@@ -281,6 +272,7 @@ internal sealed class FilesPanel : UserControl
         {
             Classes = { "row" },
             MinHeight = 34,
+            Margin = new Thickness(0, 0, 0, 1),
             Padding = new Thickness(8 + (entry.Depth * 16), 3, 8, 3),
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Content = new Grid { ColumnDefinitions = new ColumnDefinitions("28,*,Auto"), ColumnSpacing = 8, Children = { face, name, size } },
@@ -314,9 +306,9 @@ internal sealed class FilesPanel : UserControl
     internal void Pick(FileEntry? entry)
     {
         _picked = entry is null ? null : KeyOf(entry);
-        foreach (var (row, shown) in _list.Children.OfType<Button>().Zip(Shown()))
+        foreach (var row in _list.GetVisualDescendants().OfType<Button>())
         {
-            row.Classes.Set("picked", KeyOf(shown) == _picked);
+            row.Classes.Set("picked", row.DataContext is FileEntry { Kind: not FileKind.Folder } shown && KeyOf(shown) == _picked);
         }
 
         _card.IsVisible = entry is { Kind: not FileKind.Main };
