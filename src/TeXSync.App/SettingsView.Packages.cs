@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Threading;
+using TeXSync.Distribution;
 using TeXSync.Tex;
 
 namespace TeXSync.App;
@@ -22,7 +23,8 @@ internal sealed partial class SettingsView
     /// <summary>Lo que se está haciendo, en qué LaTeX y con qué paquete; sigue aunque se cierre la configuración.</summary>
     private static (string Tex, string Name, string Doing)? _packageWork;
 
-    private static string? _packageProblem;
+    /// <summary>Por qué falló lo último, y en qué LaTeX: en los paquetes de otro no se enseña.</summary>
+    private static (string Tex, string Text)? _packageProblem;
 
     private enum PackageFilter
     {
@@ -112,7 +114,7 @@ internal sealed partial class SettingsView
                     return; // Se está quitando LaTeX, o agregando algo: al terminar se vuelve a leer.
                 }
 
-                unreadable = $"No se pudo leer la lista: {exception.Message}";
+                unreadable = $"No se pudo leer la lista: {SystemErrors.Reason(exception)}";
             }
 
             Show();
@@ -132,9 +134,9 @@ internal sealed partial class SettingsView
             order.IsVisible = filter == PackageFilter.Installed && text.Length == 0;
             summary.Content = Summary(tex, now, may);
             list.Children.Clear();
-            if (_packageProblem is { } problem)
+            if (_packageProblem is { } failed && failed.Tex == tex.Id)
             {
-                var notice = new TextBlock { Text = problem, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
+                var notice = new TextBlock { Text = failed.Text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
                 notice[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("ErrorBrush");
                 AutomationProperties.SetLiveSetting(notice, AutomationLiveSetting.Polite);
                 list.Children.Add(notice);
@@ -394,7 +396,7 @@ internal sealed partial class SettingsView
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or TimeoutException)
         {
-            _packageProblem = exception.Message;
+            _packageProblem = (tex.Id, SystemErrors.Tell(exception, "No se pudo terminar"));
         }
         finally
         {

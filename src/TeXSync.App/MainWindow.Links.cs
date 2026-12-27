@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using System.ComponentModel;
 using System.Diagnostics;
 using Avalonia.Input;
+using TeXSync.Distribution;
 using TeXSync.Model;
 
 namespace TeXSync.App;
@@ -67,7 +68,7 @@ public sealed partial class MainWindow
         }
         catch (Win32Exception exception)
         {
-            Status.Text = $"No se pudo abrir el vínculo: {exception.Message}";
+            Status.Text = $"No se pudo abrir el vínculo: {SystemErrors.Reason(exception)}";
         }
     }
 }

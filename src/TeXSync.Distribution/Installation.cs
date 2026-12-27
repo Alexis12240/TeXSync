@@ -52,7 +52,7 @@ public sealed class Installation
             sharingViolation or lockViolation or accessDenied => $"Algo está usando la carpeta {folder}. Cierra TeXSync, los archivos que abriste desde él y las ventanas que muestren esa carpeta, y pulsa Reintentar. {Kept}",
             handleDiskFull or diskFull => $"No hay sitio en el disco. Libera espacio y pulsa Reintentar. {Kept}",
             0 when exception is UnauthorizedAccessException => $"Windows no deja escribir en {folder}. Cierra lo que la esté usando o elige otra carpeta. {Kept}",
-            0 => exception.Message,
+            0 => SystemErrors.Tell(exception, "No se pudo terminar"),
             _ => $"Windows no pudo cambiar los archivos de {folder} (error {windows}). Reinicia el equipo y vuelve a abrir el instalador. {Kept}",
         };
     }

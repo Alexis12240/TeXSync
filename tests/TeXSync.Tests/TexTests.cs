@@ -130,6 +130,34 @@ public sealed class TexTests
         }
     }
 
+    /// <summary>TinyTeX trae la lista de los que se pueden agregar: TeXSync no guarda la suya, ni hay carpeta donde estaría.</summary>
+    [Fact]
+    public async Task Updating_the_packages_ends_well_when_no_list_of_them_was_saved()
+    {
+        var home = Directory.CreateTempSubdirectory("texsync-").FullName;
+        try
+        {
+            var programs = Path.Combine(home, "bin", "x");
+            Directory.CreateDirectory(programs);
+            Directory.CreateDirectory(Path.Combine(home, "tlpkg"));
+            if (OperatingSystem.IsWindows())
+            {
+                File.WriteAllText(Path.Combine(programs, "tlmgr.bat"), "@exit /b 0\r\n");
+            }
+            else
+            {
+                File.WriteAllText(Path.Combine(programs, "tlmgr"), "#!/bin/sh\nexit 0\n");
+                File.SetUnixFileMode(Path.Combine(programs, "tlmgr"), UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            }
+
+            await TexManager.For(new TexDistribution(TexKind.TinyTeX, programs, home, null)).UpdateAsync();
+        }
+        finally
+        {
+            Directory.Delete(home, recursive: true);
+        }
+    }
+
     [Fact]
     public void The_LaTeX_of_a_document_is_remembered_by_its_file_and_follows_it_to_another_name()
     {

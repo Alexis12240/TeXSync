@@ -189,7 +189,7 @@ internal sealed partial class SettingsView
         }
         catch (Exception exception) when (Download.IsExpected(exception))
         {
-            _latexProblem = $"No se pudo: {(exception is HttpRequestException ? "revisa la conexión a internet." : exception.Message)}";
+            _latexProblem = $"No se pudo: {SystemErrors.Reason(exception)}";
             return false;
         }
         finally

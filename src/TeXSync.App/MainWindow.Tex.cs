@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using TeXSync.Distribution;
 using TeXSync.Formats.Latex;
 using TeXSync.Model;
 using TeXSync.Rendering;
@@ -155,7 +156,7 @@ public sealed partial class MainWindow
         {
             // La revisión propia sigue; no se insiste con el mismo código.
             _texSaid = (code, []);
-            Status.Text = exception.Message;
+            Status.Text = SystemErrors.Tell(exception, "LaTeX no pudo revisar el documento");
         }
         finally
         {
@@ -268,7 +269,7 @@ public sealed partial class MainWindow
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or TimeoutException or InvalidDataException)
         {
-            Status.Text = $"No se pudo hacer el PDF: {exception.Message}";
+            Status.Text = $"No se pudo hacer el PDF: {SystemErrors.Reason(exception)}";
         }
         finally
         {

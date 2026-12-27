@@ -200,7 +200,7 @@ internal static class Updater
 
     private static void Fail(Exception exception, string what)
     {
-        Problem = $"{what}: {(exception is HttpRequestException ? "revisa la conexión a internet." : exception.Message)}";
+        Problem = $"{what}: {SystemErrors.Reason(exception)}";
         Set(UpdateState.Failed);
     }
 
