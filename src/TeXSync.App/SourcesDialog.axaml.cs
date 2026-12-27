@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using TeXSync.Distribution;
 using TeXSync.Formats.Bibliography;
 using TeXSync.Formats.Latex;
 using TeXSync.Model;
@@ -30,7 +31,7 @@ public sealed partial class SourcesDialog : Window
         (WorkType.Other, "Otro", "Publicado en"),
     ];
 
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20), DefaultRequestHeaders = { { "User-Agent", "TeXSync (editor de documentos libre)" } } };
+    private static readonly HttpClient Http = new(Connection.NewHandler()) { Timeout = TimeSpan.FromSeconds(20), DefaultRequestHeaders = { { "User-Agent", "TeXSync (editor de documentos libre)" } } };
 
     private readonly CitationStyle _style;
     private readonly List<Work> _works;

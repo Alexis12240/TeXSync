@@ -6,7 +6,7 @@ namespace TeXSync.Distribution;
 /// <summary>Descargas de las que se sabe de antemano el tamaño y la huella.</summary>
 public static class Download
 {
-    internal static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan, DefaultRequestHeaders = { { "User-Agent", "TeXSync" } } };
+    internal static readonly HttpClient Http = new(Connection.NewHandler()) { Timeout = Timeout.InfiniteTimeSpan, DefaultRequestHeaders = { { "User-Agent", "TeXSync" } } };
 
     /// <summary>Lo que puede pasar al descargar, y no es un fallo de TeXSync.</summary>
     public static bool IsExpected(Exception exception) => exception is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or TimeoutException;
