@@ -13,8 +13,6 @@
     <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI Variable Text, Segoe UI, Inter, sans-serif</FontFamily>
     <!-- Lo que dice qué va en una caja vacía: más suave que lo escrito, pero se lee. -->
     <x:Double x:Key="TextControlPlaceholderOpacity">0.88</x:Double>
-    <!-- El azul de la marca, igual en todos los temas: siempre con texto blanco encima. -->
-    <SolidColorBrush x:Key="BrandBrush" Color="#1E40AF" />
     <!-- La barra de desplazamiento: siempre a la vista, ancha para cogerla con el ratón y con un tirador que no se vuelve mínimo. -->
     <ControlTheme x:Key="ScrollThumb" TargetType="Thumb">
       <Setter Property="Background" Value="{DynamicResource ScrollThumbBrush}" />

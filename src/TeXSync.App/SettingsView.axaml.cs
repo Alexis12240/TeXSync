@@ -179,6 +179,7 @@ internal sealed partial class SettingsView : UserControl
         changes.ShowChanges("El nivel llega en 51 segundos.\nEl error es de 0.3 cm.\n% falta la gráfica", "El nivel llega en 42 segundos.\nEl error es de 0.3 cm.\n\\includegraphics{respuesta}");
         var colors = new StackPanel { Spacing = 12 };
         FillColors();
+        AppTheme.Follow(colors, FillColors); // El juego «Como la app» toma los suyos del tema.
         Add(rows, colors);
 
         void FillColors()

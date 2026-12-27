@@ -36,7 +36,7 @@ public sealed partial class MainWindow
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.OemComma, KeyModifiers.Control), Command = new Command(() => OpenSettings()) });
         BuildSelectionBar();
         Settings.Changed += ApplySetting;
-        ActualThemeVariantChanged += (_, _) => ApplySetting(nameof(Settings.DarkPage));
+        AppTheme.Follow(this, () => ApplySetting(nameof(Settings.DarkPage)));
         Closed += (_, _) => Settings.Changed -= ApplySetting;
         foreach (var key in new[] { nameof(Settings.DarkPage), nameof(Settings.Compact), nameof(Settings.MovingCurve), nameof(Settings.Ribbon), nameof(Settings.LinkSides), nameof(Settings.SpeakerNotes), nameof(Settings.CodeFont), nameof(Settings.CodeSize), nameof(Settings.Spelling), nameof(Settings.Compile) })
         {
@@ -88,13 +88,8 @@ public sealed partial class MainWindow
     {
         switch (key)
         {
-            case nameof(Settings.DarkPage) or nameof(Settings.Theme):
+            case nameof(Settings.DarkPage):
                 Pages.Paper = _side.Paper = Settings.DarkPage && AppTheme.Current.IsDark ? AppTheme.Current.Paper : null;
-                break;
-            case nameof(Settings.Accent):
-                Home.Dome.Recolor();
-                Curtain.Recolor();
-                Tide.Recolor();
                 break;
             case nameof(Settings.Compact):
                 RibbonScale.LayoutTransform = Settings.Compact ? new ScaleTransform(CompactScale, CompactScale) : null;

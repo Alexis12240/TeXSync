@@ -21,6 +21,7 @@ internal sealed class Sketch : Control
     {
         (Width, Height, _draw) = (width, height, draw);
         AutomationProperties.SetAccessibilityView(this, AccessibilityView.Raw);
+        AppTheme.Follow(this, InvalidateVisual);
     }
 
     public override void Render(DrawingContext context) => _draw(this, context);

@@ -40,7 +40,7 @@ internal sealed class Dome : LiveVisual
     public Dome()
     {
         ClipToBounds = true;
-        ActualThemeVariantChanged += (_, _) => Recolor();
+        AppTheme.Follow(this, Recolor);
     }
 
     /// <summary>La curva se mece. Si Windows tiene las animaciones apagadas se queda quieta.</summary>
@@ -55,7 +55,7 @@ internal sealed class Dome : LiveVisual
     }
 
     /// <summary>Toma los colores de la app, que cambiaron.</summary>
-    internal void Recolor() => Send(Colors(ActualThemeVariant == ThemeVariant.Dark));
+    private void Recolor() => Send(Colors(ActualThemeVariant == ThemeVariant.Dark));
 
     /// <summary>Dónde está, o adónde va.</summary>
     internal Pose Now => _pose;

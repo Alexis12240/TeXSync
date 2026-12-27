@@ -74,11 +74,13 @@ public sealed partial class DocumentView : UserControl
         Focusable = true;
         Cursor = new Cursor(StandardCursorType.Ibeam);
 
-        _blink = new DispatcherTimer(TimeSpan.FromMilliseconds(530), DispatcherPriority.Background, (_, _) =>
+        // Sin arrancar: el constructor que recibe qué hacer lo pone en marcha ya, y una vista sin foco parpadearía siempre.
+        _blink = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(530) };
+        _blink.Tick += (_, _) =>
         {
             _caretOn = !_caretOn;
             InvalidateCaretPage();
-        });
+        };
 
         // El método de entrada del sistema (IME) pide su cliente cuando la vista recibe el foco.
         _input = new DocumentInputClient(this);
@@ -1369,6 +1371,12 @@ public sealed partial class DocumentView : UserControl
         RestartBlink();
     }
 
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        _blink.Stop(); // En marcha no dejaría soltar la ventana al cerrarla.
+    }
+
     protected override void OnLostFocus(FocusChangedEventArgs e)
     {
         base.OnLostFocus(e);
@@ -1770,9 +1778,9 @@ public sealed partial class DocumentView : UserControl
 
         _caretOn = true;
         _blink.Stop();
-        if (_editor is not null)
+        if (_editor is not null && IsFocused)
         {
-            _blink.Start();
+            _blink.Start(); // Sin foco no hay cursor que ver, y cada parpadeo vuelve a dibujar su hoja.
         }
 
         InvalidateCaretPage();

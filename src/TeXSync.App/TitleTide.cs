@@ -5,6 +5,8 @@ namespace TeXSync.App;
 /// <summary>El fondo de la barra del título: el degradado de la app, que va y viene despacio como una marea.</summary>
 internal sealed class TitleTide : LiveVisual
 {
+    public TitleTide() => AppTheme.Follow(this, Recolor);
+
     /// <summary>Si se mueve. Con las animaciones de Windows apagadas se queda quieto.</summary>
     public bool Moves
     {
@@ -17,7 +19,7 @@ internal sealed class TitleTide : LiveVisual
     }
 
     /// <summary>Toma los colores de la app, que cambiaron.</summary>
-    internal void Recolor() => Send(AppTheme.Accent.Stops.Select(c => new SKColor(c.R, c.G, c.B)).ToArray());
+    private void Recolor() => Send(AppTheme.Accent.Stops.Select(c => new SKColor(c.R, c.G, c.B)).ToArray());
 
     protected override LivePainter CreatePainter() => new Painter();
 

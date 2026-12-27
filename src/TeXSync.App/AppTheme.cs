@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Styling;
@@ -73,6 +74,18 @@ internal sealed record AppTheme(
     /// <summary>El color aplicado.</summary>
     public static AppAccent Accent { get; private set; } = AppAccent.All[0];
 
+    /// <summary>
+    /// Se produce con los colores ya puestos, sea cual sea el cambio. El aviso de Avalonia, <c>ActualThemeVariantChanged</c>, solo
+    /// llega al pasar de claro a oscuro o al revés: de Claro a Papel, o de un color de la app a otro, no dice nada.
+    /// </summary>
+    private static event Action? Applied;
+
+    /// <summary>Cuántas veces cambiaron los colores: lo que no estaba a la vista sabe así si se quedó atrás.</summary>
+    private static int _version;
+
+    /// <summary>Los colores puestos en la aplicación; se cambian todos a la vez.</summary>
+    private static ResourceDictionary? _colors;
+
     public bool IsDark => Variant == ThemeVariant.Dark;
 
     /// <summary>Pone el tema elegido y lo mantiene al día cuando cambia la configuración o el tema de Windows.</summary>
@@ -89,6 +102,30 @@ internal sealed record AppTheme(
         if (application.PlatformSettings is { } platform)
         {
             platform.ColorValuesChanged += (_, _) => ApplyChosen(application);
+        }
+    }
+
+    /// <summary>
+    /// Para lo que toma los colores del tema al dibujarse o al hacerse, y no como recurso dinámico: se pone al día con cada cambio
+    /// mientras está en la ventana, y al volver a ella si cambiaron mientras tanto.
+    /// </summary>
+    public static void Follow(Control control, Action update)
+    {
+        var seen = _version;
+        control.AttachedToVisualTree += (_, _) =>
+        {
+            Applied += Update;
+            if (seen != _version)
+            {
+                Update();
+            }
+        };
+        control.DetachedFromVisualTree += (_, _) => Applied -= Update;
+
+        void Update()
+        {
+            seen = _version;
+            update();
         }
     }
 
@@ -120,7 +157,9 @@ internal sealed record AppTheme(
         var strong = Name is "Pizarra"; // Su fondo es más claro que el de los demás oscuros.
         var deep = Name is "Niebla" or "Papel";
         var off = Mix(Card, Sub, 0.68);
-        var resources = application.Resources;
+
+        // En un diccionario nuevo que se pone de una vez: cada color suelto haría buscar otra vez los suyos a toda la ventana.
+        var resources = new ResourceDictionary();
         resources["TitleBarBrush"] = Gradient(vertical: false);
         resources["FileNavBrush"] = Gradient(vertical: true);
         resources["SideBrush"] = new LinearGradientBrush
@@ -171,6 +210,20 @@ internal sealed record AppTheme(
         {
             resources[key] = new SolidColorBrush(color);
         }
+
+        var merged = application.Resources.MergedDictionaries;
+        if (_colors is not null && merged.IndexOf(_colors) is >= 0 and var place)
+        {
+            merged[place] = resources;
+        }
+        else
+        {
+            merged.Add(resources);
+        }
+
+        _colors = resources;
+        _version++;
+        Applied?.Invoke();
 
         static Color Mix(Color from, Color to, double part) => Color.FromRgb(Between(from.R, to.R, part), Between(from.G, to.G, part), Between(from.B, to.B, part));
         static byte Between(byte from, byte to, double part) => (byte)Math.Round(from + ((to - from) * part));

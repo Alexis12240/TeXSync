@@ -54,12 +54,18 @@ internal static class SettingsControls
 
         static DockPanel Window(AppTheme theme)
         {
-            var title = new Border { Height = 7, Background = AppTheme.Gradient(vertical: false) };
+            var title = new Border { Height = 7, [!Border.BackgroundProperty] = new DynamicResourceExtension("TitleBarBrush") };
             var ribbon = new Border { Height = 8, Background = new SolidColorBrush(theme.Card), Child = new Border { Width = 14, Height = 2, Margin = new Thickness(5, 0), Background = new SolidColorBrush(theme.Sub), HorizontalAlignment = HorizontalAlignment.Left } };
             var lines = new StackPanel { Margin = new Thickness(6, 6), Spacing = 3 };
             for (var i = 0; i < 9; i++)
             {
-                lines.Children.Add(new Border { Height = i == 0 ? 2 : 1, Background = new SolidColorBrush(i == 0 ? AppTheme.Accent.Brand : Color.Parse("#B9BFCE")), Margin = new Thickness(0, 0, i is 0 or 8 ? 14 : 0, 0) });
+                var line = new Border { Height = i == 0 ? 2 : 1, Background = new SolidColorBrush(Color.Parse("#B9BFCE")), Margin = new Thickness(0, 0, i is 0 or 8 ? 14 : 0, 0) };
+                if (i == 0)
+                {
+                    line[!Border.BackgroundProperty] = new DynamicResourceExtension("BrandBrush");
+                }
+
+                lines.Children.Add(line);
             }
 
             var sheet = new Border { Background = Brushes.White, Width = 44, Margin = new Thickness(0, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, ClipToBounds = true, Child = lines };

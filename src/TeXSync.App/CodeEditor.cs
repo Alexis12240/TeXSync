@@ -85,7 +85,7 @@ internal sealed partial class CodeEditor : UserControl
             CaretMoved?.Invoke(this, EventArgs.Empty);
         };
         _editor.TextArea.TextView.ScrollOffsetChanged += (_, _) => Scrolled?.Invoke(this, EventArgs.Empty);
-        ActualThemeVariantChanged += (_, _) => Recolor();
+        AppTheme.Follow(this, Recolor);
 
         // Los atajos de siempre escriben su orden.
         AddHandler(KeyDownEvent, (_, e) =>
