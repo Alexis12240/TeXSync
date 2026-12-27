@@ -135,7 +135,7 @@ public sealed partial class HomeView : UserControl
         }
 
         _arrives = true;
-        var prepared = Motion.PrepareAsync(Parts);
+        var prepared = Motion.PrepareAsync((Top, []), (Question, []), (Starts, [.. Sheets.Children]), (Below, [.. Below.Children]));
         Body.Opacity = 1;
         return prepared;
     }
