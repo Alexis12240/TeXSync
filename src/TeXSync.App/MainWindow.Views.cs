@@ -24,7 +24,7 @@ namespace TeXSync.App;
 public sealed partial class MainWindow
 {
     /// <summary>Lo que se puede ver en el otro lado.</summary>
-    private enum SideKind
+    internal enum SideKind
     {
         Code,
 
@@ -66,8 +66,8 @@ public sealed partial class MainWindow
     /// <summary>Lo elegido para el otro lado en los documentos que no son de LaTeX.</summary>
     private SideKind _chosenSide = SideKind.Page;
 
-    /// <summary>El otro archivo que se consulta, y su nombre. De un PDF, sus páginas; el documento, solo si se pide.</summary>
-    private (Document? Document, PdfView? Pdf, string Name, string? Path)? _reference;
+    /// <summary>Y en el de LaTeX que está abierto.</summary>
+    private SideKind _texSide = SideKind.Page;
 
     /// <summary>Dónde empieza cada bloque en el código que se ve; vacío si no se sabe.</summary>
     private ImmutableArray<int> _starts = [];
@@ -180,14 +180,7 @@ public sealed partial class MainWindow
         StackSidesButton.Click += (_, _) => ToggleSide(ref _stacked);
         CloseSideButton.Click += (_, _) => Views.Mode = ViewMode.Edit;
         OpenSideButton.Click += (_, _) => OpenSideApart();
-        SideBox.SelectionChanged += (_, _) =>
-        {
-            if (!_syncing && SideBox.SelectedItem is ComboBoxItem { Tag: { } choice })
-            {
-                ChooseSide(choice as SideKind? ?? SideKind.Other, choice as string);
-            }
-        };
-
+        BuildSide();
         LinkSidesButton.IsCheckedChanged += (_, _) => Settings.LinkSides = LinkSidesButton.IsChecked == true;
         _code.Written += (_, _) =>
         {
@@ -302,8 +295,9 @@ public sealed partial class MainWindow
         _zoomBefore = null;
         _fitted = _slideFits = false;
         CloseTexPdf();
-        _sideKind = IsLatex ? SideKind.Page : _chosenSide;
-        FillSideBox();
+        _texSide = SideKind.Page;
+        _sideKind = OwnSide;
+        FillSideTabs();
         ShowCode(fresh: true);
         _side.Document = null;
         (_place, _placing) = (null, true); // Por el principio, no por donde iba el documento anterior.
@@ -315,192 +309,6 @@ public sealed partial class MainWindow
         else
         {
             Views.Mode = mode;
-        }
-    }
-
-    private void FillSideBox()
-    {
-        var converted = (SideKind.Converted, Pages.HasSlides ? "Como páginas" : "Como diapositivas");
-        List<(SideKind Kind, string Name)> choices = _pdf is not null ? []
-            : IsLatex ? [(SideKind.Page, "Páginas"), (SideKind.TexPdf, "Cómo queda en PDF"), converted]
-            : [(SideKind.Page, "Cómo queda en PDF"), (SideKind.Code, "Código LaTeX"), (SideKind.Apart, "Otra parte de este archivo"), converted];
-        var was = _syncing;
-        _syncing = true;
-        var items = choices.Select(c => new ComboBoxItem { Content = c.Name, Tag = c.Kind }).ToList();
-        items.Add(new ComboBoxItem { Content = "Consultar otro archivo", IsEnabled = false, FontSize = 12 });
-        if (_reference is { } other)
-        {
-            items.Add(new ComboBoxItem { Content = other.Name, Tag = SideKind.Other });
-            if (other.Pdf is not null)
-            {
-                items.Add(new ComboBoxItem { Content = $"{other.Name}, para copiar con formato", Tag = SideKind.OtherAsDocument });
-            }
-        }
-
-        var recent = RecentPaths().Where(p => !string.Equals(p, _path, StringComparison.OrdinalIgnoreCase) && !string.Equals(p, _reference?.Path, StringComparison.OrdinalIgnoreCase) && File.Exists(p));
-        items.AddRange(recent.Take(5).Select(p => new ComboBoxItem { Content = Path.GetFileName(p), Tag = p }));
-        items.Add(new ComboBoxItem { Content = "Elegir un archivo...", Tag = string.Empty });
-        SideBox.ItemsSource = items;
-        SideBox.SelectedItem = items.Find(i => i.Tag is SideKind kind && kind == _sideKind) ?? (_pdf is null ? items[0] : null);
-        LinkSidesButton.IsVisible = _pdf is null && _sideKind is SideKind.Code or SideKind.Page or SideKind.Converted;
-        OpenSideButton.IsVisible = _sideKind == SideKind.TexPdf || (_sideKind is SideKind.Other or SideKind.OtherAsDocument && _reference?.Path is not null);
-        _syncing = was;
-    }
-
-    /// <summary>Abre ese archivo al lado, para consultarlo.</summary>
-    internal void ChooseSide(string path) => ChooseSide(SideKind.Other, path);
-
-    /// <param name="path">El archivo que se consulta, si no es el que ya estaba; vacío para elegirlo.</param>
-    private async void ChooseSide(SideKind kind, string? path = null)
-    {
-        var ready = path is { Length: > 0 } ? await OpenReferenceAsync(path)
-            : path is not null ? await PickReferenceAsync()
-            : kind == SideKind.OtherAsDocument ? await ReadReferenceAsync()
-            : kind != SideKind.TexPdf || TexEngine.Source != TexSource.None || await OfferTexAsync();
-        if (!ready)
-        {
-            FillSideBox();
-            return;
-        }
-
-        _sideKind = kind;
-        if (!IsLatex && _pdf is null)
-        {
-            _chosenSide = kind is SideKind.Other or SideKind.OtherAsDocument ? _chosenSide : kind;
-        }
-
-        _side.Document = null;
-        FillSideBox();
-        if (Views.Mode == ViewMode.Split)
-        {
-            ArrangeViews();
-        }
-        else
-        {
-            Views.Mode = ViewMode.Split;
-        }
-    }
-
-    /// <summary>Elige el archivo que se consulta al lado. No se puede cambiar desde ahí.</summary>
-    private async Task<bool> PickReferenceAsync()
-    {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Archivo para consultar", FileTypeFilter = DocumentFile.OpenTypes });
-        if (files is not [var file, ..])
-        {
-            return false;
-        }
-
-        try
-        {
-            await using var stream = await file.OpenReadAsync();
-            if (file.TryGetLocalPath() is { } path)
-            {
-                return await OpenReferenceAsync(path);
-            }
-
-            using var buffer = new MemoryStream();
-            await stream.CopyToAsync(buffer);
-            SetReference(buffer.ToArray(), file.Name, null);
-            return true;
-        }
-        catch (Exception exception) when (FileErrors.IsOpening(exception))
-        {
-            Status.Text = $"No se pudo abrir {file.Name}: {FileErrors.ExplainOpening(exception)}";
-            return false;
-        }
-    }
-
-    private async Task<bool> OpenReferenceAsync(string path)
-    {
-        var name = Path.GetFileName(path);
-        Status.Text = $"Abriendo {name}...";
-        try
-        {
-            if (DocumentFile.IsPdf(name))
-            {
-                SetReference(await File.ReadAllBytesAsync(path), name, path);
-            }
-            else
-            {
-                var document = await Task.Run(() => DocumentFile.Load(path));
-                CloseReference();
-                _reference = (document, null, name, path);
-            }
-
-            ShowStatus();
-            return true;
-        }
-        catch (Exception exception) when (FileErrors.IsOpening(exception))
-        {
-            Status.Text = $"No se pudo abrir {name}: {FileErrors.ExplainOpening(exception)}";
-            return false;
-        }
-    }
-
-    /// <summary>Un PDF se consulta como es; lo demás, como documento.</summary>
-    private void SetReference(byte[] bytes, string name, string? path)
-    {
-        (Document? Document, PdfView? Pdf) read = DocumentFile.IsPdf(name) ? (null, ReadPdf(bytes, readOnly: true))
-            : (DocumentFile.Load(new MemoryStream(bytes), name), null);
-        CloseReference();
-        _reference = (read.Document, read.Pdf, name, path);
-    }
-
-    private void CloseReference()
-    {
-        if (_reference?.Pdf is { } pdf)
-        {
-            SideHost.Child = ReferenceEquals(SideHost.Child, pdf) ? null : SideHost.Child;
-            pdf.Dispose();
-        }
-
-        _reference = null;
-    }
-
-    /// <summary>Lee como documento el PDF que se consulta, si aún no se hizo.</summary>
-    private async Task<bool> ReadReferenceAsync()
-    {
-        if (_reference is not { } reference)
-        {
-            return false;
-        }
-
-        if (reference.Document is not null || reference.Pdf is not { } pdf)
-        {
-            return true;
-        }
-
-        Status.Text = $"Leyendo el texto y las tablas de {reference.Name}...";
-        try
-        {
-            var bytes = pdf.Save();
-            var document = await Task.Run(() => DocumentFile.Load(bytes, DocumentFile.Pdf, null));
-            ShowStatus();
-            if (_reference is not { } still || !ReferenceEquals(still.Pdf, pdf))
-            {
-                return false; // Se eligió otro mientras.
-            }
-
-            _reference = still with { Document = document };
-            return true;
-        }
-        catch (Exception exception) when (FileErrors.IsOpening(exception))
-        {
-            Status.Text = $"No se pudo leer {reference.Name}: {FileErrors.ExplainOpening(exception)}";
-            return false;
-        }
-    }
-
-    /// <summary>Abre en su propia ventana lo que se ve al lado.</summary>
-    private void OpenSideApart()
-    {
-        if (_sideKind == SideKind.TexPdf && _texPdf is { } made)
-        {
-            OpenWindow().ShowPdf(ReadPdf(made.Save()), null, Path.GetFileNameWithoutExtension(_name) + ".pdf");
-        }
-        else if (_reference?.Path is { } path)
-        {
-            OpenFile(path);
         }
     }
 
@@ -530,6 +338,7 @@ public sealed partial class MainWindow
         FlushCode();
         if (!_placing)
         {
+            KeepPlace();
             _place = TopBlock();
         }
 
@@ -750,6 +559,10 @@ public sealed partial class MainWindow
         if (_place is { } place && OnScreen(view) && (place == 0 || view.TopBlock != place) && (view == Pages || _shownKind is SideKind.Page or SideKind.Apart))
         {
             Follow(() => view.ShowBlock(place));
+        }
+        else if (view == _side && OnScreen(view) && _shownKind is SideKind.Other or SideKind.OtherAsDocument && _reference?.Place is { } own && view.TopBlock != own)
+        {
+            view.ShowBlock(own);
         }
     }
 

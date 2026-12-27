@@ -1234,9 +1234,35 @@ internal sealed partial class DocumentEditor
 
     private TextDrag? _textDrag;
 
+    /// <summary>Dónde caería lo que se trae arrastrando desde otra vista.</summary>
+    private TextPosition? _dropAt;
+
+    /// <summary>Se pulsó sobre la selección y no se ha soltado: puede ser para arrastrarla.</summary>
+    public bool HoldsSelection => _textDrag is not null;
+
+    /// <summary>Enseña dónde caería lo que se trae; <c>null</c>, en ningún sitio.</summary>
+    public void DropOver((int Page, Point Point)? at)
+    {
+        _dropAt = at is var (page, point) ? HitText(page, point) : null;
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Pone el cursor donde se suelta lo que se trae; <c>false</c> si ahí no hay texto.</summary>
+    public bool CaretToDrop()
+    {
+        if (_dropAt is not { } target)
+        {
+            return false;
+        }
+
+        (_dropAt, SelectedImage) = (null, null);
+        SetCaret(target, extend: false);
+        return true;
+    }
+
     /// <summary>Página y rectángulo de dónde caería el texto arrastrado, para dibujarlo; <c>null</c> sin arrastre.</summary>
     public (int Page, Rect Box)? DropBox() =>
-        _textDrag is { Moving: true, Target: { } target } && CaretLine(target) is (var page, { } line)
+        (_textDrag is { Moving: true, Target: var moving } ? moving : _dropAt) is { } target && CaretLine(target) is (var page, { } line)
             ? (page, new Rect(line.XOf(target.Offset), line.Origin.Y, 1.5, line.Line.Height))
             : null;
 

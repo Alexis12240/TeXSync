@@ -784,6 +784,26 @@ public sealed partial class DocumentView : UserControl
         }
     }
 
+    /// <summary>La selección con su formato; <c>null</c> si no hay nada seleccionado.</summary>
+    public Clipping? SelectedClipping() => _editor?.SelectedClipping();
+
+    /// <summary>Pone en el cursor un trozo de otro documento, con su formato y sin pasar por el portapapeles.</summary>
+    public void Paste(Clipping clipping)
+    {
+        _editor?.Paste(clipping);
+        RevealCaret();
+    }
+
+    /// <summary>Se pulsó sobre la selección y no se ha soltado: puede ser para arrastrarla.</summary>
+    public bool HoldsSelection => _editor?.HoldsSelection == true;
+
+    /// <summary>Enseña dónde caería lo que se trae arrastrando desde otra vista; <c>null</c>, en ningún sitio.</summary>
+    public void DropOver(PointerEventArgs? e) =>
+        _editor?.DropOver(e is not null && PageUnder(e) is ({ } view, var point) ? (view.Slot.Index, point) : null);
+
+    /// <summary>Pone el cursor donde se suelta lo que se trae; <c>false</c> si ahí no hay texto.</summary>
+    public bool CaretToDrop() => _editor?.CaretToDrop() == true;
+
     /// <summary>Trozo con formato del portapapeles: el propio de TeXSync o, si no, el que la app lea de su HTML o su RTF.</summary>
     private async Task<Clipping?> ClippingAsync(IClipboard clipboard)
     {

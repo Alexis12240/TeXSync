@@ -61,7 +61,7 @@ public sealed partial class MainWindow
                 RibbonPieces.Group("Edición", RibbonPieces.Column(
                     RibbonPieces.Small("\ue8b6", "Buscar", "Buscar en el PDF (Ctrl+F)", () => OpenSearch(replace: false)),
                     RibbonPieces.Small("\ue14d", "Copiar texto", "Copia el texto seleccionado (Ctrl+C)", () => _ = _pdf!.CopyAsync()),
-                    RibbonPieces.Small("\uf675", "Otro al lado", "Abre otro archivo junto a este, para consultarlo o copiar de él", () => ChooseSide(SideKind.Other, string.Empty))))),
+                    RibbonPieces.Small("\uf675", "Otro al lado", "Abre otro archivo junto a este, para consultarlo o copiar de él", () => ChooseSide(string.Empty))))),
             RibbonPieces.Tab("Insertar",
                 RibbonPieces.Group("Contenido",
                     Tool(PdfTool.Text, "\ue262", "Cuadro\nde texto", "Escribe texto nuevo donde hagas clic"),
@@ -236,7 +236,7 @@ public sealed partial class MainWindow
         {
             CloseTexPdf();
             _sideKind = SideKind.Other;
-            FillSideBox();
+            FillSideTabs();
             if (Views.Mode == ViewMode.Edit)
             {
                 ArrangeViews();

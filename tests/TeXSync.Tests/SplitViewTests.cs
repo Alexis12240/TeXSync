@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using TeXSync.App;
 using TeXSync.Formats.Docx;
+using TeXSync.Formats.Latex;
 using TeXSync.Formats.Pptx;
 using TeXSync.Model;
 using TeXSync.Rendering;
@@ -28,9 +29,6 @@ public sealed class SplitViewTests
         Assert.True(done());
     }
 
-    private static void Choose(MainWindow window, string side) =>
-        window.SideBox.SelectedItem = window.SideBox.Items.OfType<ComboBoxItem>().Single(i => (string?)i.Content == side);
-
     [Fact]
     public void Both_sides_open_where_the_reader_was_and_fit_their_side() => Headless.Run(() =>
     {
@@ -44,17 +42,17 @@ public sealed class SplitViewTests
         Assert.Equal(120, window.Pages.TopBlock);
 
         window.Views.Mode = ViewMode.Split;
-        Choose(window, "Código LaTeX");
+        window.ChooseSide(MainWindow.SideKind.Code);
         Until(() => window.CodePane.TopOffset > 0);
         Assert.Contains("Párrafo 121", window.CodePane.Text[window.CodePane.TopOffset..][..200], StringComparison.Ordinal);
         Assert.Equal(120, window.Pages.TopBlock);
 
-        Choose(window, "Otra parte de este archivo");
+        window.ChooseSide(MainWindow.SideKind.Apart);
         Until(() => window.SideHost.Child is DocumentView { TopBlock: 120 });
         Assert.Equal(120, window.Pages.TopBlock);
 
         // Las diapositivas llegan después de convertirlas, y son más anchas que la hoja.
-        Choose(window, "Como diapositivas");
+        window.ChooseSide(MainWindow.SideKind.Converted);
         Until(() => window.SideHost.Child is DocumentView { Document: not null });
         var side = (DocumentView)window.SideHost.Child!;
         void Fits() => Assert.True(Units.Dip(side.Document!.PageOf(0).Width) * side.Zoom <= window.SideHost.Bounds.Width);
@@ -274,4 +272,59 @@ public sealed class SplitViewTests
             folder.Delete(recursive: true);
         }
     });
+
+    /// <summary>De cada pestaña del lado se trae lo seleccionado con su formato, a las páginas o al código, y se deshace.</summary>
+    [Fact]
+    public void What_is_selected_beside_comes_with_its_format() => Headless.Run(() =>
+    {
+        var folder = Directory.CreateTempSubdirectory("texsync-traer-");
+        try
+        {
+            string Save(string name, string text)
+            {
+                var path = Path.Combine(folder.FullName, name);
+                DocxFile.Save(DocxFile.New(PageSetup.Default, "es-ES") with { Blocks = [new Paragraph(null, [new TextRun(text, new RunFormat { Bold = true })])] }, path);
+                return path;
+            }
+
+            var window = new MainWindow { Width = Wide, Height = 800 };
+            window.Show();
+            window.Show(DocxFile.New(PageSetup.Default, "es-ES"), null, "Informe.docx");
+            DocumentView Side() => (DocumentView)window.SideHost.Child!;
+            void Open(string path, string text)
+            {
+                window.ChooseSide(path);
+                Until(() => window.SideHost.Child is DocumentView { Document: { } shown } && shown.PlainText.Contains(text, StringComparison.Ordinal));
+            }
+
+            var (one, two) = (Save("Uno.docx", "mareas"), Save("Dos.docx", "corrientes"));
+            Open(one, "mareas");
+            Open(two, "corrientes");
+            Assert.Equal(3, window.SideTabs.Children.Count);
+            Open(one, "mareas");
+            Assert.Equal(3, window.SideTabs.Children.Count);
+
+            Side().SelectAll();
+            window.Bring();
+            Assert.Contains(window.Pages.Document!.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<TextRun>(), r => r is { Text: "mareas", Format.Bold: true });
+            window.Pages.Undo();
+            Assert.DoesNotContain("mareas", window.Pages.Document!.PlainText, StringComparison.Ordinal);
+
+            window.Show(LatexFile.Load("\\documentclass{article}\n\\begin{document}\nHola.\n\\end{document}\n"u8.ToArray()), null, "Articulo.tex");
+            Open(two, "corrientes");
+            Side().SelectAll();
+            window.Bring();
+            Until(() => window.CodePane.Text.Contains("\\textbf{corrientes}", StringComparison.Ordinal));
+            window.Close();
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    });
+
+    [Fact]
+    public void The_lines_of_a_pdf_come_back_as_paragraphs() => Assert.Equal(
+        "Objetivo\nMedir la altura del agua en cada punto.\n1. Preparar el equipo.",
+        MainWindow.Paragraphs("Objetivo\r\nMedir la altu-\r\nra del agua\r\nen cada punto.\r\n1. Preparar el equipo."));
 }
