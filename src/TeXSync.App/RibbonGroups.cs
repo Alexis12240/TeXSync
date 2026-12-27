@@ -92,6 +92,15 @@ internal sealed class RibbonGroups : Panel
         return _widths.GetValueOrDefault(child);
     }
 
+    /// <summary>No cabe en una fila. Se mide suelto: en la cinta de una línea, su sitio ya recorta la altura.</summary>
+    private static bool IsTall(DockPanel group)
+    {
+        group.Measure(Size.Infinity);
+        var tall = group.DesiredSize.Height > 38;
+        group.InvalidateMeasure();
+        return tall;
+    }
+
     /// <summary>Recoge los grupos que no caben, empezando por la derecha, y vuelve a abrir los que ya caben.</summary>
     private void Fit()
     {
@@ -107,7 +116,7 @@ internal sealed class RibbonGroups : Panel
             var shown = _groups.Children.Where(c => c.IsVisible).Select(c => c is Button { Tag: DockPanel g } ? g : c).ToList();
             var total = shown.Sum(WidthOf);
             var fold = new HashSet<DockPanel>();
-            foreach (var group in shown.OfType<DockPanel>().Where(g => OneLine && !_folded.ContainsKey(g) && g.DesiredSize.Height > 38 || (OneLine && _folded.TryGetValue(g, out var button) && button.Classes.Contains("tall"))))
+            foreach (var group in shown.OfType<DockPanel>().Where(g => OneLine && !_folded.ContainsKey(g) && IsTall(g) || (OneLine && _folded.TryGetValue(g, out var button) && button.Classes.Contains("tall"))))
             {
                 fold.Add(group);
                 total += folded - WidthOf(group);
@@ -165,10 +174,7 @@ internal sealed class RibbonGroups : Panel
             Classes = { "ribbon", "large", "folded" },
             Tag = group,
             Flyout = flyout,
-            Content = new StackPanel
-            {
-                Children = { new RibbonIcon { Classes = { "bigIcon" }, Text = icon }, new TextBlock { Classes = { "label" }, Text = name, MaxWidth = 84, TextWrapping = Avalonia.Media.TextWrapping.Wrap }, new TextBlock { Classes = { "chevron" } } },
-            },
+            Content = RibbonPieces.Face(icon, name ?? string.Empty, arrow: true),
         };
         button.Classes.Set("tall", tall);
         button.Classes.Set("flat", OneLine);

@@ -48,8 +48,31 @@ internal static class RibbonPieces
         where T : Button
     {
         button.Classes.AddRange(["ribbon", "large"]);
-        button.Content = new StackPanel { Children = { new RibbonIcon { Classes = { "bigIcon" }, Text = icon }, new TextBlock { Classes = { "label" }, Text = label } } };
+        button.Content = Face(icon, label, arrow: false);
         return Wire(button, label.Replace('\n', ' '), tip, action);
+    }
+
+    /// <summary>El icono y el nombre de un botón grande. La flecha va bajo un nombre de una línea y junto a la segunda de uno de dos.</summary>
+    public static StackPanel Face(string? icon, string label, bool arrow)
+    {
+        var face = new StackPanel { Children = { new RibbonIcon { Classes = { "bigIcon" }, Text = icon } } };
+        TextBlock Label(string text) => new() { Classes = { "label" }, Text = text };
+        var chevron = new TextBlock { Classes = { "chevron" } };
+        if (!arrow)
+        {
+            face.Children.Add(Label(label));
+        }
+        else if (label.Length <= 12 || !label.Contains(' ', StringComparison.Ordinal))
+        {
+            face.Children.AddRange([Label(label), chevron]);
+        }
+        else
+        {
+            var cut = Enumerable.Range(0, label.Length).Where(i => label[i] == ' ').MinBy(i => Math.Max(i, label.Length - i));
+            face.Children.AddRange([Label(label[..cut]), new StackPanel { Classes = { "lastLine" }, Orientation = Orientation.Horizontal, Children = { Label(label[(cut + 1)..]), chevron } }]);
+        }
+
+        return face;
     }
 
     /// <summary>Un botón grande con una flecha al lado que abre sus variantes.</summary>

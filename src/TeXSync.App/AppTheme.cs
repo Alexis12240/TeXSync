@@ -175,7 +175,7 @@ internal sealed record AppTheme(
 
         foreach (var (key, color) in new[]
         {
-            ("CanvasBrush", Canvas), ("CardBrush", Card), ("SoftBrush", Soft), ("InkBrush", Ink), ("SubBrush", Sub), ("LineBrush", Line), ("PickBrush", pick), ("BlueBrush", blue),
+            ("CanvasBrush", Canvas), ("CardBrush", Card), ("SoftBrush", Soft), ("InkBrush", Ink), ("SubBrush", Sub), ("LineBrush", Line), ("PickBrush", pick), ("PickOverBrush", Mix(pick, blue, 0.16)), ("BlueBrush", blue),
             ("BrandBrush", Accent.Brand),
             ("WordBrush", strong ? Color.Parse("#BDD2FF") : Color.Parse(dark ? "#9BB8FF" : "#1E40AF")),
             ("LatexBrush", strong ? Color.Parse("#86E3D7") : deep ? Color.Parse("#0A5A54") : Color.Parse(dark ? "#5FD0C3" : "#0F766E")),

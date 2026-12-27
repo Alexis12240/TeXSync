@@ -537,9 +537,20 @@
       <Setter Property="Padding" Value="13,0" />
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
     </Style>
+    <!-- La forma de cada pestaña es una pastilla que no toca la barra de arriba ni el panel. -->
+    <Style Selector="TabControl#Ribbon > TabItem">
+      <Setter Property="CornerRadius" Value="9" />
+    </Style>
+    <Style Selector="TabControl#Ribbon > TabItem /template/ Border#PART_LayoutRoot">
+      <Setter Property="Margin" Value="1,5" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
     <Style Selector="TabControl#Ribbon > TabItem:pointerover /template/ Border#PART_LayoutRoot">
       <Setter Property="Background" Value="{DynamicResource PickBrush}" />
-      <Setter Property="CornerRadius" Value="8,8,0,0" />
     </Style>
     <!-- El tema base aclara las letras al pasar el puntero, y ahí se leían peor. -->
     <Style Selector="TabControl#Ribbon > TabItem:not(:selected):pointerover /template/ Border#PART_LayoutRoot">
@@ -551,7 +562,6 @@
     <!-- Las de lo seleccionado (imagen, tabla, encabezado) llevan fondo para no confundirse con las demás. -->
     <Style Selector="TabControl#Ribbon > TabItem.context /template/ Border#PART_LayoutRoot">
       <Setter Property="Background" Value="{DynamicResource PickBrush}" />
-      <Setter Property="CornerRadius" Value="8,8,0,0" />
     </Style>
     <Style Selector="TabControl#Ribbon > TabItem:selected">
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -561,18 +571,18 @@
       <Setter Property="Background" Value="{Binding $parent[TabControl].Foreground}" />
       <Setter Property="Height" Value="3" />
       <Setter Property="CornerRadius" Value="2" />
-      <Setter Property="Margin" Value="0,0,0,3" />
+      <Setter Property="Margin" Value="0,0,0,-3" />
     </Style>
     <Style Selector="Button#FileButton">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
       <Setter Property="FontSize" Value="14" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Width" Value="76" />
-      <Setter Property="Height" Value="38" />
+      <Setter Property="Width" Value="74" />
+      <Setter Property="Height" Value="28" />
       <Setter Property="Padding" Value="0" />
-      <Setter Property="Margin" Value="8,0,0,0" />
-      <Setter Property="CornerRadius" Value="8,8,0,0" />
+      <Setter Property="Margin" Value="9,5,0,0" />
+      <Setter Property="CornerRadius" Value="9" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="HorizontalAlignment" Value="Left" />
       <Setter Property="VerticalAlignment" Value="Top" />
@@ -652,11 +662,11 @@
       <Setter Property="RenderTransform" Value="scale(0.95)" />
     </Style>
     <Style Selector="Button.ribbon:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.ribbon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
     </Style>
     <Style Selector="Button.ribbon:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.ribbon:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource PickBrush}" />
+      <Setter Property="Background" Value="{DynamicResource PickOverBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
     </Style>
     <!-- Mientras su menú está abierto, el botón sigue marcado: se ve de dónde sale. -->
@@ -716,6 +726,9 @@
       <Setter Property="FontSize" Value="17" />
       <Setter Property="Foreground" Value="{DynamicResource SubBrush}" />
     </Style>
+    <Style Selector="TabControl#Ribbon StackPanel[Orientation=Vertical] > :is(Button).ribbon TextBlock.icon">
+      <Setter Property="Foreground" Value="{Binding $parent[TabControl].Foreground}" />
+    </Style>
     <Style Selector="TextBlock.text">
       <Setter Property="FontSize" Value="13" />
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -724,12 +737,16 @@
       <Setter Property="Background" Value="{DynamicResource PickBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
     </Style>
+    <!-- Lo ya activado también responde al puntero. -->
+    <Style Selector="ToggleButton.ribbon:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter, :is(Button).ribbon:flyout-open:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PickOverBrush}" />
+    </Style>
     <Style Selector="Button.ribbon:disabled /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.ribbon:disabled /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
     </Style>
     <!-- El texto ya va apagado; faltan los iconos que llevan su propio color. -->
     <Style Selector=":is(Button).ribbon:disabled TextBlock.bigIcon, :is(Button).ribbon:disabled TextBlock.icon">
-      <Setter Property="Opacity" Value="0.72" />
+      <Setter Property="Opacity" Value="0.55" />
     </Style>
     <!-- Iniciador del cuadro de diálogo del grupo, en la esquina inferior derecha. -->
     <Style Selector="Button.launcher">
@@ -769,17 +786,24 @@
     <Style Selector="TabControl#Ribbon.slides TextBlock.bigIcon"><Setter Property="Foreground" Value="{DynamicResource SlidesBrush}" /></Style>
     <Style Selector=":is(Button).large">
       <Setter Property="MinWidth" Value="60" />
-      <Setter Property="Height" Value="75" />
-      <Setter Property="Padding" Value="7,3,7,0" />
+      <Setter Property="Padding" Value="7,5,7,6" />
       <Setter Property="VerticalContentAlignment" Value="Top" />
-      <Setter Property="CornerRadius" Value="7" />
-      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="CornerRadius" Value="11" />
+      <Setter Property="VerticalAlignment" Value="Top" />
     </Style>
     <Style Selector=":is(Button).large TextBlock.label">
       <Setter Property="FontSize" Value="13" />
       <Setter Property="LineHeight" Value="16" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="TextAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.lastLine">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="Spacing" Value="1" />
+    </Style>
+    <!-- Bajo un nombre de una línea, la flecha va pegada a él. -->
+    <Style Selector=":is(Button).large > StackPanel > TextBlock.chevron">
+      <Setter Property="LineHeight" Value="11" />
     </Style>
     <!-- La cinta de una línea: los mismos grupos, sin nombre y con sus botones en una fila. -->
     <Style Selector="TabControl#Ribbon.line Border.panel">
@@ -799,11 +823,16 @@
       <Setter Property="MinWidth" Value="32" />
       <Setter Property="Height" Value="32" />
       <Setter Property="Padding" Value="5,0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="DockPanel.group.flat :is(Button).large TextBlock.bigIcon, Button.large.folded.flat TextBlock.bigIcon">
       <Setter Property="FontSize" Value="21" />
       <Setter Property="LineHeight" Value="21" />
+    </Style>
+    <Style Selector="TabControl#Ribbon DockPanel.group.flat StackPanel.column TextBlock.icon">
+      <Setter Property="Foreground" Value="{Binding $parent[TabControl].Foreground}" />
     </Style>
     <Style Selector="DockPanel.group.flat ToggleButton.style, DockPanel.group.flat Button.style">
       <Setter Property="Height" Value="32" />
@@ -861,7 +890,7 @@
       <Setter Property="FontFamily" Value="{StaticResource Icons}" />
       <Setter Property="Text" Value="&#xe5cf;" />
       <Setter Property="FontSize" Value="14" />
-      <Setter Property="LineHeight" Value="10" />
+      <Setter Property="LineHeight" Value="14" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
@@ -1527,8 +1556,11 @@
                 <Button x:Name="TextBoxButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Cuadro de texto: simple, con sombra, una nota, una cita, una barra lateral... con el texto del documento alrededor">
                   <StackPanel>
                     <app:RibbonIcon Classes="bigIcon" Text="&#xe262;" />
-                    <TextBlock Classes="label" Text="Cuadro&#x0a;de texto" />
-                    <TextBlock Classes="chevron" />
+                    <TextBlock Classes="label" Text="Cuadro" />
+                    <StackPanel Classes="lastLine" Orientation="Horizontal">
+                      <TextBlock Classes="label" Text="de texto" />
+                      <TextBlock Classes="chevron" />
+                    </StackPanel>
                   </StackPanel>
                 </Button>
                 <StackPanel Classes="column">
@@ -1711,7 +1743,7 @@
                     <TextBlock Classes="chevron" />
                   </StackPanel>
                 </Button>
-                <StackPanel VerticalAlignment="Center">
+                <StackPanel Classes="column" VerticalAlignment="Center">
                   <Button x:Name="BreaksButton" Classes="ribbon" ToolTip.Tip="Saltos: de página, de columna y de sección">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <TextBlock Classes="icon" Text="&#xeaca;" />
@@ -2176,22 +2208,31 @@
                 <Button x:Name="WrapTextButton" Classes="ribbon large" ToolTip.Tip="Ajustar texto: cómo fluye el texto alrededor de la imagen">
                   <StackPanel>
                     <app:RibbonIcon Classes="bigIcon" Text="&#xe25b;" />
-                    <TextBlock Classes="label" Text="Ajustar&#x0a;texto" />
-                    <TextBlock Classes="chevron" />
+                    <TextBlock Classes="label" Text="Ajustar" />
+                    <StackPanel Classes="lastLine" Orientation="Horizontal">
+                      <TextBlock Classes="label" Text="texto" />
+                      <TextBlock Classes="chevron" />
+                    </StackPanel>
                   </StackPanel>
                 </Button>
                 <Button x:Name="BringForwardButton" Classes="ribbon large" ToolTip.Tip="Traer adelante: pone la imagen por delante de otros objetos">
                   <StackPanel>
                     <app:RibbonIcon Classes="bigIcon" Text="&#xe883;" />
-                    <TextBlock Classes="label" Text="Traer&#x0a;adelante" />
-                    <TextBlock Classes="chevron" />
+                    <TextBlock Classes="label" Text="Traer" />
+                    <StackPanel Classes="lastLine" Orientation="Horizontal">
+                      <TextBlock Classes="label" Text="adelante" />
+                      <TextBlock Classes="chevron" />
+                    </StackPanel>
                   </StackPanel>
                 </Button>
                 <Button x:Name="SendBackwardButton" Classes="ribbon large" ToolTip.Tip="Enviar atrás: pone la imagen por detrás de otros objetos">
                   <StackPanel>
                     <app:RibbonIcon Classes="bigIcon" Text="&#xe882;" />
-                    <TextBlock Classes="label" Text="Enviar&#x0a;atrás" />
-                    <TextBlock Classes="chevron" />
+                    <TextBlock Classes="label" Text="Enviar" />
+                    <StackPanel Classes="lastLine" Orientation="Horizontal">
+                      <TextBlock Classes="label" Text="atrás" />
+                      <TextBlock Classes="chevron" />
+                    </StackPanel>
                   </StackPanel>
                 </Button>
                 <Button x:Name="GroupButton" Classes="ribbon large" ToolTip.Tip="Agrupar: une las formas seleccionadas (Mayús + clic) para moverlas juntas">

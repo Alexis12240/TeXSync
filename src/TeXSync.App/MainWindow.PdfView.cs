@@ -57,7 +57,7 @@ public sealed partial class MainWindow
                     Tool(PdfTool.Correct, "\ue745", "Corregir\nlínea", "Cambia una línea de texto sobre la misma página")),
                 RibbonPieces.Group("Cambios grandes",
                     _editOriginalButton = RibbonPieces.Large("\uf1c3", "Editar el\noriginal", "Abre el documento que este PDF lleva dentro; al guardarlo, el PDF se vuelve a crear", () => EditOriginal()),
-                    RibbonPieces.Large("\ue873", "Rehacer como\ndocumento", "Abre una copia que se edita como en Word; el PDF no cambia", () => _ = RemakeAsDocumentAsync())),
+                    RibbonPieces.Large("\ue5d5", "Rehacer como\ndocumento", "Abre una copia que se edita como en Word; el PDF no cambia", () => _ = RemakeAsDocumentAsync())),
                 RibbonPieces.Group("Edición", RibbonPieces.Column(
                     RibbonPieces.Small("\ue8b6", "Buscar", "Buscar en el PDF (Ctrl+F)", () => OpenSearch(replace: false)),
                     RibbonPieces.Small("\ue14d", "Copiar texto", "Copia el texto seleccionado (Ctrl+C)", () => _ = _pdf!.CopyAsync()),
