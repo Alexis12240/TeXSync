@@ -9,6 +9,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using TeXSync.Model;
 using TeXSync.Rendering;
 using TeXSync.Tex;
@@ -112,7 +113,13 @@ public sealed partial class MainWindow
         SideTabs.Measure(Size.Infinity);
         var buttons = SideHeader.Children.OfType<Button>().Append(AddSideButton).Where(b => b.IsVisible).Sum(b => b.DesiredSize.Width);
         SideTabs.Classes.Set("tight", SideHeader.Bounds.Width > 0 && SideTabs.DesiredSize.Width + buttons > SideHeader.Bounds.Width);
-        SideTabs.InvalidateMeasure();
+
+        // Medirlas aquí las deja al día, y lo que las contiene seguiría con el ancho de las de antes.
+        for (Control? around = SideTabs; around is not null && around != SideHeader; around = around.GetVisualParent<Control>())
+        {
+            around.InvalidateMeasure();
+        }
+
         Dispatcher.UIThread.Post(() => SideTabs.Children.FirstOrDefault(t => t.Classes.Contains("on"))?.BringIntoView(), DispatcherPriority.Background);
     }
 

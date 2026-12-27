@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using TeXSync.Rendering;
@@ -283,7 +284,11 @@ internal sealed class LiveFlyout : Flyout
 
     protected override bool ShowAtCore(Control placementTarget, bool showAtPointer = false)
     {
-        Content = Fill();
+        var content = Fill();
+
+        // Lo que flota no cuelga de la ventana y no se entera de que cambiaron los colores del tema: hay que decírselo.
+        AppTheme.Follow(content, () => ((ILogical)Popup).NotifyResourcesChanged(new ResourcesChangedEventArgs()));
+        Content = content;
         return base.ShowAtCore(placementTarget, showAtPointer);
     }
 }
