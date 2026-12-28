@@ -30,9 +30,9 @@ internal sealed class SpaceJustification(double width) : JustificationProperties
                     }
                 }
             }
-            else
+            else if (run is ITab { IsTab: true })
             {
-                spaces.Clear(); // Lo que va antes de una tabulación o de una imagen se queda donde está.
+                spaces.Clear(); // Lo que va antes de una tabulación se queda donde está.
             }
 
             position += run.Length;
@@ -55,4 +55,10 @@ internal sealed class SpaceJustification(double width) : JustificationProperties
             run.GlyphRun.GlyphInfos = run.ShapedBuffer;
         }
     }
+}
+
+/// <summary>Un hueco de la línea que puede ser una tabulación.</summary>
+internal interface ITab
+{
+    bool IsTab { get; }
 }

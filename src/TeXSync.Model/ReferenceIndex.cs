@@ -216,7 +216,8 @@ public sealed class ReferenceIndex
 
     private void Visit(Paragraph paragraph)
     {
-        var label = _counter.Next(paragraph)?.Label;
+        var next = _counter.Next(paragraph);
+        var label = next is { Level.Word: { Length: > 0 } word } && next.Value.Label.StartsWith(word, StringComparison.Ordinal) ? next.Value.Label[word.Length..].TrimStart() : next?.Label;
         var style = _styles.Resolve(paragraph.StyleId);
         if ((style.HeadingLevel ?? style.UnlistedLevel) is >= 1 and <= 9 and var depth)
         {

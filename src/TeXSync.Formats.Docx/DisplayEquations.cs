@@ -38,6 +38,7 @@ internal static class DisplayEquations
         return parts.Select((inlines, i) =>
         {
             var (isFirst, isLast) = (i == 0, i == parts.Count - 1);
+            var space = inlines is [Equation { Space: { } air }] ? air : (double?)null;
             return paragraph with
             {
                 Inlines = inlines,
@@ -47,8 +48,8 @@ internal static class DisplayEquations
                 List = isFirst ? paragraph.List : styles.ListOf(paragraph) is null ? null : new ListItem(0, 0), // Sigue dentro del punto, sin otro número.
                 Format = paragraph.Format with
                 {
-                    SpaceBefore = isFirst ? paragraph.Format.SpaceBefore : 0,
-                    SpaceAfter = isLast ? paragraph.Format.SpaceAfter : 0,
+                    SpaceBefore = isFirst ? paragraph.Format.SpaceBefore : space ?? 0,
+                    SpaceAfter = isLast ? space is { } below ? Math.Max(below, style.SpaceAfter) : paragraph.Format.SpaceAfter : space ?? 0,
                     LeftIndent = isFirst ? paragraph.Format.LeftIndent : style.LeftIndent,
                     FirstLineIndent = isFirst ? paragraph.Format.FirstLineIndent : 0,
                     PageBreakBefore = isFirst ? paragraph.Format.PageBreakBefore : null,

@@ -13,7 +13,7 @@ internal static class LatexCommands
     public static readonly FrozenDictionary<string, string> Symbols = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["%"] = "%", ["&"] = "&", ["#"] = "#", ["$"] = "$", ["_"] = "_", ["{"] = "{", ["}"] = "}", [" "] = " ", ["\n"] = " ", ["\r"] = " ", ["\t"] = " ",
-        [","] = "\u2009", ["-"] = "\u00AD", ["/"] = "", ["@"] = "", ["!"] = "", [";"] = "\u2005", [":"] = "\u2005",
+        [","] = "\u202F", ["-"] = "\u00AD", ["/"] = "", ["@"] = "", ["!"] = "", [";"] = "\u2005", [":"] = "\u2005",
         ["textbackslash"] = "\\", ["textasciicircum"] = "^", ["textasciitilde"] = "~", ["textless"] = "<", ["textgreater"] = ">",
         ["textbar"] = "|", ["textquotedbl"] = "\"", ["textquotesingle"] = "'", ["textunderscore"] = "_", ["textdollar"] = "$",
         ["textbraceleft"] = "{", ["textbraceright"] = "}", ["lbrack"] = "[", ["rbrack"] = "]", ["slash"] = "/",
@@ -21,7 +21,7 @@ internal static class LatexCommands
         ["textquotedblleft"] = "“", ["textquotedblright"] = "”", ["guillemotleft"] = "«", ["guillemotright"] = "»",
         ["guillemetleft"] = "«", ["guillemetright"] = "»", ["lq"] = "‘", ["rq"] = "’",
         ["ldots"] = "…", ["dots"] = "…", ["textellipsis"] = "…", ["quad"] = "\u2003", ["qquad"] = "\u2003\u2003", ["enspace"] = "\u2002",
-        ["thinspace"] = "\u2009", ["nobreakspace"] = "\u00A0", ["space"] = " ", ["textvisiblespace"] = "␣",
+        ["thinspace"] = "\u202F", ["nobreakspace"] = "\u00A0", ["space"] = " ", ["textvisiblespace"] = "␣",
         ["ss"] = "ß", ["SS"] = "ẞ", ["ae"] = "æ", ["AE"] = "Æ", ["oe"] = "œ", ["OE"] = "Œ", ["aa"] = "å", ["AA"] = "Å", ["o"] = "ø", ["O"] = "Ø",
         ["l"] = "ł", ["L"] = "Ł", ["i"] = "ı", ["j"] = "ȷ", ["dh"] = "ð", ["DH"] = "Ð", ["th"] = "þ", ["TH"] = "Þ", ["dj"] = "đ", ["DJ"] = "Đ",
         ["ng"] = "ŋ", ["NG"] = "Ŋ", ["S"] = "§", ["P"] = "¶", ["textsection"] = "§", ["textparagraph"] = "¶", ["dag"] = "†", ["ddag"] = "‡",
@@ -65,7 +65,7 @@ internal static class LatexCommands
         ["newgeometry"] = "m", ["restoregeometry"] = "", ["fancypagestyle"] = "mom", ["setstretch"] = "m", ["AddToHookNext"] = "mm", ["columnsep"] = "d", ["columnseprule"] = "d",
         ["newpapersize"] = "mm", ["nextpagestyle"] = "mm", ["cleartoevenpage"] = "", ["sectionpage"] = "m", ["pagealign"] = "m", // Las que define TeXSync al exportar.
         ["newblock"] = "", ["penalty"] = "d", ["BibitemOpen"] = "", ["BibitemShut"] = "m",
-        ["looseness"] = "d", ["parskip"] = "d", ["parindent"] = "d", ["leftskip"] = "d", ["rightskip"] = "d", ["hangindent"] = "d", ["hangpara"] = "mm", ["baselineskip"] = "d", ["tabcolsep"] = "d", ["hbadness"] = "d", ["rowcolors"] = "mmm",
+        ["looseness"] = "d", ["parskip"] = "d", ["parindent"] = "d", ["leftskip"] = "d", ["rightskip"] = "d", ["hangindent"] = "d", ["hangpara"] = "mm", ["baselineskip"] = "d", ["tabcolsep"] = "d", ["hbadness"] = "d", ["rowcolors"] = "*ommm", ["extrarowheight"] = "d", ["arrayrulecolor"] = "om", ["newcolumntype"] = "mom", ["setlist"] = "*om", ["titleformat"] = "*mommmo", ["titlespacing"] = "*mmmmo",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Órdenes que empiezan algo fuera del párrafo: si aparecen dentro de uno, lo terminan.</summary>
@@ -136,8 +136,26 @@ internal static class LatexCommands
     {
         "textbf", "textit", "textsl", "emph", "underline", "uline", "texttt", "textrm", "textsf", "textsc", "textnormal", "textup", "textmd", "text", "mbox", "textcolor", "href", "hyperref", "hyperlink", "hypertarget",
         "sout", "st", "xout", "uuline", "uwave", "dotuline", "dashuline", "MakeUppercase", "textsuperscript", "textsubscript", "colorbox", "hl",
+        "raisebox", "makebox", "framebox", "fbox", "hbox", "parbox", "centerline", "rlap", "llap", "smash", "makecell", "shortstack", "thead", "resizebox", "scalebox", "rotatebox", "reflectbox", "adjustbox", "fcolorbox",
         "bibinfo", "bibfield", "bibnamefont", "bibfnamefont", "citenamefont", "natexlab", // Lo que ponen BibTeX y las revistas en una bibliografía.
     }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Argumentos que van delante del texto en las órdenes de <see cref="TextArguments"/>, como en <see cref="Invisible"/>.</summary>
+    public static string BeforeText(string name) => name switch
+    {
+        "textcolor" or "colorbox" or "href" => "om",
+        "hyperref" or "shortstack" => "o",
+        "hyperlink" or "hypertarget" or "bibinfo" or "bibfield" or "adjustbox" => "m",
+        "raisebox" => "moo",
+        "makebox" or "framebox" => "oo",
+        "parbox" => "ooom",
+        "makecell" or "thead" => "*o",
+        "resizebox" => "*mm",
+        "scalebox" => "mo",
+        "rotatebox" => "om",
+        "fcolorbox" => "omm",
+        _ => string.Empty,
+    };
 
     /// <summary>Declaraciones de formato: valen hasta el final del grupo.</summary>
     public static readonly FrozenSet<string> Declarations = new[]
@@ -148,6 +166,12 @@ internal static class LatexCommands
 
     /// <summary>Distancia entre líneas de las clases de LaTeX a 10, 11 y 12 puntos.</summary>
     public static double BaseLine(int size) => size switch { <= 10 => 12, 11 => 13.6, _ => 14.5 };
+
+    /// <summary>Distancia entre líneas que las clases dan a cada tamaño de letra, en puntos.</summary>
+    public static double Pitch(double size) => size switch
+    {
+        <= 5 => 6, <= 6 => 7, <= 7 => 8, <= 8 => 9.5, <= 9 => 11, <= 10 => 12, <= 11 => 13.6, <= 12 => 14, <= 14.5 => 18, <= 17.5 => 22, <= 20.5 => 25, <= 25 => 30, _ => size * 1.2,
+    };
 
     /// <summary>Tamaños de letra de las clases estándar a 10, 11 y 12 puntos, al medio punto que usa Word.</summary>
     public static double? FontSize(string name, int basis)
@@ -173,5 +197,18 @@ internal static class LatexCommands
         ["black"] = "000000", ["white"] = "FFFFFF", ["red"] = "FF0000", ["green"] = "00FF00", ["blue"] = "0000FF", ["cyan"] = "00FFFF", ["magenta"] = "FF00FF", ["yellow"] = "FFFF00",
         ["gray"] = "808080", ["darkgray"] = "404040", ["lightgray"] = "BFBFBF", ["brown"] = "BF8040", ["lime"] = "BFFF00", ["olive"] = "808000", ["orange"] = "FF8000", ["pink"] = "FFBFBF",
         ["purple"] = "BF0040", ["teal"] = "008080", ["violet"] = "800080",
+
+        // Los de dvipsnames, que se definen con tintas.
+        ["GreenYellow"] = "D9FF4F", ["Yellow"] = "FFFF00", ["Goldenrod"] = "FFE629", ["Dandelion"] = "FFB529", ["Apricot"] = "FFAD7A", ["Peach"] = "FF804D", ["Melon"] = "FF8A80",
+        ["YellowOrange"] = "FF9400", ["Orange"] = "FF6321", ["BurntOrange"] = "FF7D00", ["Bittersweet"] = "C20300", ["RedOrange"] = "FF3B21", ["Mahogany"] = "A60000", ["Maroon"] = "AD0000",
+        ["BrickRed"] = "B80000", ["Red"] = "FF0000", ["OrangeRed"] = "FF0080", ["RubineRed"] = "FF00DE", ["WildStrawberry"] = "FF0A9C", ["Salmon"] = "FF789E", ["CarnationPink"] = "FF5EFF",
+        ["Magenta"] = "FF00FF", ["VioletRed"] = "FF30FF", ["Rhodamine"] = "FF2EFF", ["Mulberry"] = "A314FA", ["RedViolet"] = "9600A8", ["Fuchsia"] = "7303EB", ["Lavender"] = "FF85FF",
+        ["Thistle"] = "E069FF", ["Orchid"] = "AD5CFF", ["DarkOrchid"] = "9933CC", ["Purple"] = "8C24FF", ["Plum"] = "8000FF", ["Violet"] = "361FFF", ["RoyalPurple"] = "4019FF",
+        ["BlueViolet"] = "1A0DF5", ["Periwinkle"] = "6E73FF", ["CadetBlue"] = "616EC4", ["CornflowerBlue"] = "59DEFF", ["MidnightBlue"] = "007091", ["NavyBlue"] = "0F75FF", ["RoyalBlue"] = "0080FF",
+        ["Blue"] = "0000FF", ["Cerulean"] = "0FE3FF", ["Cyan"] = "00FFFF", ["ProcessBlue"] = "0AFFFF", ["SkyBlue"] = "61FFE0", ["Turquoise"] = "26FFCC", ["TealBlue"] = "1FFAA3",
+        ["Aquamarine"] = "2EFFB2", ["BlueGreen"] = "26FFAB", ["Emerald"] = "00FF80", ["JungleGreen"] = "03FF7A", ["SeaGreen"] = "4FFF80", ["Green"] = "00FF00", ["ForestGreen"] = "00E000",
+        ["PineGreen"] = "00BF29", ["LimeGreen"] = "80FF00", ["YellowGreen"] = "8FFF42", ["SpringGreen"] = "BDFF3D", ["OliveGreen"] = "009900", ["RawSienna"] = "8C0000", ["Sepia"] = "4D0000",
+        ["Brown"] = "660000", ["Tan"] = "DB9470", ["Gray"] = "808080", ["Black"] = "000000", ["White"] = "FFFFFF",
+
     }.ToFrozenDictionary(StringComparer.Ordinal);
 }

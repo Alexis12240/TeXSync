@@ -2663,7 +2663,7 @@ internal sealed partial class PageLayout
         /// </summary>
         public void AppendEquation(Equation equation, int inline)
         {
-            var formula = Formula.For(equation.Latex, equation.Display);
+            var formula = Formula.For(equation.Color is { } color && !string.IsNullOrWhiteSpace(equation.Latex) ? $"\\textcolor{{#{color}}}{{{equation.Latex}}}" : equation.Latex, equation.Display);
             var (size, ascent) = formula.Measure(_size);
             if (!equation.Display)
             {
@@ -2676,7 +2676,7 @@ internal sealed partial class PageLayout
                 Break();
             }
 
-            var air = _size * 0.3;
+            var air = equation.Space is { } space ? Units.FromPoints(space) : _size * 0.3;
             var indent = _text.Length == 0 ? _first : 0;
             var line = new Size(Math.Max(size.Width, _body - indent - 1), size.Height + (2 * air));
             var numbers = Numbers(equation, size.Height);
@@ -3040,6 +3040,14 @@ internal sealed partial class PageLayout
             {
                 var advance = first ? LabelAdvance(_left + _first) : 0;
                 var (left, boxWidth) = first ? (_left + _first + advance, Math.Max(_body - _first - advance, 1)) : (_left, _body);
+                if (first && _label is not null && !FitsText && FirstWord(text) is var word && word > boxWidth && word <= _body)
+                {
+                    // El número y su tabulación llenan el renglón, como en «Capítulo 1»: el texto empieza debajo, sin partir la palabra.
+                    AddLine(chunks, Layout(string.Empty, 0, boxWidth, left).TextLines[0], offset, left, objects, left - advance, 0);
+                    first = false;
+                    continue;
+                }
+
                 if (Band is null && AsWritten(text, offset, boxWidth, left) is { } written)
                 {
                     AddLine(chunks, written.Line, offset, left, objects, first ? left - advance : null, written.Length, written.Hyphen);
@@ -3246,6 +3254,21 @@ internal sealed partial class PageLayout
             return shorter;
         }
 
+        /// <summary>Lo que mide la primera palabra del párrafo.</summary>
+        private double FirstWord(string text)
+        {
+            var end = 0;
+            while (end < text.Length && !IsGap(text[end]))
+            {
+                end++;
+            }
+
+            return end == 0 ? 0 : Layout(text[..end], 0, 100_000, 0, ragged: true).TextLines[0].Width;
+        }
+
+        /// <summary>Un espacio que separa palabras: el duro no, que las mantiene en la misma línea.</summary>
+        private static bool IsGap(char c) => char.IsWhiteSpace(c) && c is not ('\u00A0' or '\u202F');
+
         /// <summary>
         /// La línea con la palabra siguiente, si cabe: no se había puesto porque detrás de su espacio hay un punto u otro signo
         /// («archivos .docx») y Avalonia no corta ahí, aunque Word sí.
@@ -3253,7 +3276,7 @@ internal sealed partial class PageLayout
         private TextLine? Longer(string text, int start, int next, double width, double left)
         {
             var end = next;
-            while (end < text.Length && !char.IsWhiteSpace(text[end]))
+            while (end < text.Length && !IsGap(text[end]))
             {
                 end++;
             }
@@ -3289,7 +3312,7 @@ internal sealed partial class PageLayout
             }
 
             var end = next;
-            while (end < text.Length && !char.IsWhiteSpace(text[end]) && !(end > next && text[end - 1] is '-' or '–' && char.IsLetterOrDigit(text[end])))
+            while (end < text.Length && !IsGap(text[end]) && !(end > next && text[end - 1] is '-' or '–' && char.IsLetterOrDigit(text[end])))
             {
                 end++;
             }
@@ -3344,7 +3367,7 @@ internal sealed partial class PageLayout
         private (TextLine Line, int Length, Primitive Hyphen)? Divide(string text, int offset, TextLine line, double width, double left, Hyphenation hyphenation)
         {
             var next = offset + line.Length;
-            if (next <= offset || next >= text.Length || !char.IsWhiteSpace(text[next - 1]))
+            if (next <= offset || next >= text.Length || !IsGap(text[next - 1]))
             {
                 return null;
             }
@@ -3363,6 +3386,11 @@ internal sealed partial class PageLayout
             }
 
             var word = text[next..end];
+            if (PropertiesAt(next).Typeface.FontFamily.Name.Contains("LM Mono", StringComparison.Ordinal))
+            {
+                return null; // LaTeX no divide lo escrito a máquina; a Word se le dice con w:noProof.
+            }
+
             if (!hyphenation.Capitals && word.Length > 0 && word.All(char.IsUpper))
             {
                 return null;
@@ -3601,7 +3629,7 @@ internal sealed partial class PageLayout
         }
 
         /// <summary>Hueco del tamaño de una imagen en la línea; la imagen la dibuja su <see cref="ImagePrimitive"/>.</summary>
-        private sealed class ObjectRun(Size size, double ascent, TextRunProperties properties) : DrawableTextRun
+        private sealed class ObjectRun(Size size, double ascent, TextRunProperties properties) : DrawableTextRun, ITab
         {
             /// <summary>Es una tabulación: no cuenta para el alto de una línea con texto, como en Word.</summary>
             public bool IsTab { get; init; }

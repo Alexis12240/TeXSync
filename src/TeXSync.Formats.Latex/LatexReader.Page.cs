@@ -171,6 +171,10 @@ internal sealed partial class LatexReader
     }
 
     private readonly PageMeasures _paper = new();
+
+    /// <summary>De la última página que se midió: lo que separa el encabezado del texto y la línea del pie del final del texto.</summary>
+    private double _headSep = 25, _footSkip = 30;
+
     private double _textWidth = 345;
     private double _textHeight = 550;
     private PageSetup _page = PageSetup.Default;
@@ -205,7 +209,9 @@ internal sealed partial class LatexReader
             : (Side("width") ?? classWidth, Side("height") ?? classHeight);
         var (left, right) = Free(sheetWidth, Side("left"), width, Side("right"), measures.InnerShare, _twoSided && (measures.ByGeometry || mirrored) ? 0.4 : 0.5);
         var (top, bottom) = Free(sheetHeight, Side("top"), height, Side("bottom"), measures.TopShare, measures.ByGeometry ? 0.4 : 0.5);
-        var (headHeight, headSep, footSkip) = (Side("headheight") ?? 12, Side("headsep") ?? 25, Side("footskip") ?? 30);
+        var isKoma = _class.StartsWith("scr", StringComparison.Ordinal);
+        var (headHeight, headSep, footSkip) = (Side("headheight") ?? 12, Side("headsep") ?? (isKoma ? NormalLine : _class is "book" ? BySize(18, 20, 20) : 25), Side("footskip") ?? (isKoma ? 3.5 * NormalLine : 30));
+        (_headSep, _footSkip) = (headSep, footSkip);
         top += measures.IncludesHeader ? headHeight + headSep : 0;
         bottom += measures.IncludesFooter ? footSkip : 0;
 

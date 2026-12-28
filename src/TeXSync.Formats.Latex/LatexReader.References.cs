@@ -145,14 +145,15 @@ internal sealed partial class LatexReader
         }
 
         var name = kind.Contains("table", StringComparison.Ordinal) ? TableName : FigureName;
+        var look = new RunFormat(Bold: _captionLabelBold, Italic: _captionLabelItalic);
         var separator = CaptionSeparator().Match(_s) is { Success: true } match
             ? match.Groups[1].Value switch { "period" => ". ", "space" => " ", "quad" => "\u2003", "endash" => " – ", _ => ": " }
             : ": ";
         return
         [
-            new PreservedInline("caption", name + " "),
-            .. Number(Sequence(name), _source.HeadingCommands[0] == "chapter" ? 1 : 0, default),
-            new PreservedInline("caption", separator),
+            new PreservedInline("caption", name + " ") { Format = look },
+            .. Number(Sequence(name), _source.HeadingCommands[0] == "chapter" ? 1 : 0, look),
+            new PreservedInline("caption", separator) { Format = look },
         ];
     }
 

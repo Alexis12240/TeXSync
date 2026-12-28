@@ -22,6 +22,12 @@ internal sealed partial class LatexReader
         public double? Before { get; init; }
 
         public double? After { get; init; }
+
+        /// <summary>Lo que va detrás del número, como un punto; <c>null</c> si no se dice.</summary>
+        public string? Mark { get; init; }
+
+        /// <summary>Del número al título: puntos más cuadratines de la letra del título.</summary>
+        public (double Points, double Ems)? Gap { get; init; }
     }
 
     private readonly Dictionary<string, HeadingLook> _headingLooks = new(StringComparer.Ordinal);
@@ -42,6 +48,11 @@ internal sealed partial class LatexReader
     private double NormalSize => _normalSize?.Size ?? _fontSize;
 
     private double NormalLine => _normalSize?.Line ?? LatexCommands.BaseLine(_fontSize);
+
+    /// <summary>La distancia entre líneas de cada tamaño dado con <c>\fontsize</c>.</summary>
+    private readonly Dictionary<double, double> _pitches = [];
+
+    private double PitchOf(double size) => _pitches.TryGetValue(size, out var pitch) ? pitch : LatexCommands.Pitch(size);
 
     private bool IsDeclaration(string name) => LatexCommands.Declarations.Contains(name) || _fontFamilies.ContainsKey(name);
 
@@ -95,11 +106,21 @@ internal sealed partial class LatexReader
                 var format = LatexLexer.Arguments(_s, ref at, end, "*mom");
                 if (Text(format[1])?.Trim('\\', ' ') is { Length: > 0 } heading && format[3] is { } declared)
                 {
-                    _headingLooks[heading] = LookOf(declared, format[0] is not null, _headingLooks.GetValueOrDefault(heading) ?? new HeadingLook());
+                    var look = LookOf(declared, format[0] is not null, _headingLooks.GetValueOrDefault(heading) ?? new HeadingLook());
                     if (format[0] is null)
                     {
-                        LatexLexer.Arguments(_s, ref at, end, "mmmo");
+                        // El número, con lo que lleve detrás, y su separación del título, que se mide con la letra del título.
+                        var rest = LatexLexer.Arguments(_s, ref at, end, "mmmo");
+                        var (label, own) = (Text(rest[0]) ?? string.Empty, "\\the" + heading);
+                        var gap = Text(rest[1])?.Trim() ?? string.Empty;
+                        look = look with
+                        {
+                            Mark = label.IndexOf(own, StringComparison.Ordinal) is >= 0 and var number ? LatexLexer.PlainText(label, number + own.Length, label.Length).Trim() : null,
+                            Gap = gap.EndsWith("em", StringComparison.Ordinal) && double.TryParse(gap[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out var ems) ? (0, ems) : Measure(gap) is { } points ? (points, 0) : null,
+                        };
                     }
+
+                    _headingLooks[heading] = look;
                 }
 
                 return true;
@@ -162,7 +183,7 @@ internal sealed partial class LatexReader
                 Bold = format.Bold,
                 Italic = format.Italic,
                 Color = format.Color,
-                FontFamily = format.Font ?? _mainFont,
+                FontFamily = format.Font ?? FontAt(format.Size ?? NormalSize, format.Bold),
             };
         }
 
@@ -171,9 +192,12 @@ internal sealed partial class LatexReader
             LineSpacing = look.Pitch is { } pitch ? Multiple(pitch, style.FontSize, style.FontFamily) : style.LineSpacing,
             Alignment = look.Alignment ?? style.Alignment,
             LeftIndent = look.Left ?? style.LeftIndent,
-            SpaceBefore = look.Before is { } before ? Math.Max(0, before + _parSkip) : style.SpaceBefore,
-            SpaceAfter = look.After is { } after ? Math.Max(0, after + _parSkip) : style.SpaceAfter,
+            SpaceBefore = look.Before is { } before ? Math.Max(0, before + _parSkip - (0.17 * LinePitchOf(style))) : style.SpaceBefore,
+            SpaceAfter = look.After is { } after ? Math.Max(0, after + _parSkip + (0.1 * LinePitchOf(style))) : style.SpaceAfter,
         };
+
+        // titlesec pone un puntal en el título: su renglón baja más de lo que baja el de Word.
+        static double LinePitchOf(ParagraphStyle style) => style.LineSpacing * style.FontSize * Fonts.LineHeight(style.FontFamily);
     }
 
     [GeneratedRegex(@"\\@setfontsize\s*\\normalsize\s*\{?([\d.]+)(?:pt)?\}?\s*\{?([\d.]+)")]

@@ -28,6 +28,7 @@ Registra aquí las decisiones sobre fronteras entre módulos, formatos de almace
 | [0041](ADR-0041-notas-del-orador.md) | Vigente | Las notas del orador, un solo dato para PowerPoint y Beamer: se escriben bajo la diapositiva y no la reescriben. |
 | [0042](ADR-0042-elegir-latex-y-sus-paquetes.md) | Vigente | Elegir entre los LaTeX del equipo, en general y por documento, y administrar sus paquetes con permiso. La conexión elige entre IPv6 e IPv4. |
 | [0043](ADR-0043-pdf-en-vivo.md) | Vigente | El PDF de LaTeX se rehace mientras se escribe con pasadas rápidas (preámbulo e imágenes ya hechos, un pdfTeX esperando); el definitivo sale de una pasada corriente. |
+| [0044](ADR-0044-latex-con-el-aspecto-de-su-pdf.md) | Vigente | Un `.tex` con la letra, los espacios, las tablas y el encabezado de su PDF. |
 | [0001](ADR-0001-contrato-binario-ffi-v1.md) | Histórica | ABI C v1, mensajes FlatBuffers con identificador `TSV1`, concurrencia por handle y propiedad de los búferes. |
 | [0002](ADR-0002-convergencia-de-texto.md) | Histórica | Convergencia de réplicas Automerge y validación de deltas. WebRTC y SQLite quedan diferidos. |
 | [0003](ADR-0003-contenido-academico.md) | Histórica | Figuras, ecuaciones y citas ancladas al cuerpo del documento. |

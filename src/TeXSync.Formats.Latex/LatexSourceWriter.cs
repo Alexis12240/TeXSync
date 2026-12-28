@@ -280,8 +280,9 @@ internal sealed partial class LatexSourceWriter
         string? inside = null; // Campo del índice que se está pasando.
         int? ended = null;
 
-        foreach (var block in blocks)
+        foreach (var each in blocks)
         {
+            var block = each;
             if (ended is { } section)
             {
                 if (_newSections)
@@ -303,6 +304,12 @@ internal sealed partial class LatexSourceWriter
             if (own is null && block.Field == FieldCode.Bibliography && _source.HasBibliographyFiles)
             {
                 continue; // La recompuesta con otro estilo: la escribe BibTeX, y el estilo va en \bibliographystyle.
+            }
+
+            if (own is { IsGenerated: true } && block is Paragraph { StyleId: null, Field: null, IsUnchanged: false } spacer && spacer.PlainText.Trim().Length > 0)
+            {
+                // Se ha escrito en el hueco que separa dos tablas: ya es un párrafo.
+                (block, own) = (spacer with { Origin = null, Format = ParagraphFormat.None }, null);
             }
 
             if (own is { IsGenerated: true })

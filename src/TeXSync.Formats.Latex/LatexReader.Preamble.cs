@@ -8,7 +8,11 @@ namespace TeXSync.Formats.Latex;
 internal sealed partial class LatexReader
 {
     /// <summary>Macro del usuario: la firma de sus argumentos, el valor del opcional y su cuerpo.</summary>
-    private sealed record Macro(string Signature, string Default, string Body);
+    private sealed record Macro(string Signature, string Default, string Body)
+    {
+        /// <summary>Dónde está su cuerpo, si es de este archivo.</summary>
+        public Range? Source { get; init; }
+    }
 
     private readonly Dictionary<string, Macro> _macros = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _formulaMacros = new(StringComparer.Ordinal);
@@ -91,7 +95,7 @@ internal sealed partial class LatexReader
                     {
                         var count = int.TryParse(Text(command[2]), out var n) ? Math.Clamp(n, 0, 9) : 0;
                         var optional = command[3] is not null && count > 0;
-                        Define(Text(command[1]), new Macro((optional ? "o" : string.Empty) + new string('m', count - (optional ? 1 : 0)), Text(command[3]), Text(command[4])));
+                        Define(Text(command[1]), new Macro((optional ? "o" : string.Empty) + new string('m', count - (optional ? 1 : 0)), Text(command[3]), Text(command[4])) { Source = command[4] });
                     }
 
                     break;
@@ -113,7 +117,7 @@ internal sealed partial class LatexReader
                             // Solo parámetros seguidos: los delimitados (\def\a#1.{…}) son programación de TeX.
                             if (parameters.Replace("#", string.Empty, StringComparison.Ordinal) is var digits && digits.All(char.IsAsciiDigit) && parameters.Length == digits.Length * 2)
                             {
-                                Define("\\" + defined, new Macro(new string('m', digits.Length), string.Empty, _s[(brace + 1)..close].Trim()));
+                                Define("\\" + defined, new Macro(new string('m', digits.Length), string.Empty, _s[(brace + 1)..close].Trim()) { Source = (brace + 1)..close });
                             }
 
                             at = close + 1;
@@ -147,6 +151,15 @@ internal sealed partial class LatexReader
 
                 case "theoremstyle":
                     theoremStyle = Text(LatexLexer.Arguments(_s, ref at, _s.Length, "m")[0]);
+                    break;
+
+                case "newcolumntype":
+                    var column = LatexLexer.Arguments(_s, ref at, _s.Length, "mom");
+                    if (column[0] is { } letter && column[2] is { } type)
+                    {
+                        _columnTypes[Text(letter)] = (int.TryParse(Text(column[1]), out var taken) ? Math.Clamp(taken, 0, 9) : 0, _s[type]);
+                    }
+
                     break;
 
                 case "numberwithin" or "counterwithin":
@@ -253,7 +266,7 @@ internal sealed partial class LatexReader
             }
 
             var name = LatexLexer.Command(_s, at, end, out at);
-            if (LookCommand(name, ref at, end))
+            if (LookCommand(name, ref at, end) || TableOrder(name, ref at, end) || ListOrder(name, ref at, end, null))
             {
                 continue;
             }
@@ -302,6 +315,11 @@ internal sealed partial class LatexReader
                     var package = LatexLexer.Arguments(_s, ref at, end, "om");
                     var names = package[1] is { } p ? _s[p].Split(',', StringSplitOptions.TrimEntries) : [];
                     var packageOptions = package[0] is { } given ? _s[given] : string.Empty;
+                    foreach (var (roman, sans, mono) in names.Select(FontsOf))
+                    {
+                        (_mainFont, _sansFont, _monoFont) = (_mainFont ?? roman, _sansFont ?? sans, _monoFont ?? mono);
+                    }
+
                     if (names.Contains("geometry"))
                     {
                         _paper.With(packageOptions, this);
@@ -315,6 +333,17 @@ internal sealed partial class LatexReader
                     if (names.Contains("footmisc") && SplitOptions(packageOptions).Exists(o => o.Key == "perpage"))
                     {
                         _footnotes = _footnotes with { Restart = NoteRestart.EachPage };
+                    }
+
+                    _indentsFirst |= names.Contains("indentfirst");
+                    if (names.Contains("caption"))
+                    {
+                        ReadCaptionOptions(packageOptions);
+                    }
+
+                    if (names.Contains("enumitem") && SplitOptions(packageOptions).Find(o => o.Key is "nosep" or "noitemsep") is { Key: { } tight })
+                    {
+                        _listOptions.Add((string.Empty, tight));
                     }
 
                     if (names.Contains("natbib"))
@@ -343,6 +372,15 @@ internal sealed partial class LatexReader
                         {
                             _language = Language(key == "main" ? value : key) ?? _language;
                         }
+                    }
+
+                    break;
+
+                case "captionsetup":
+                    var setup = LatexLexer.Arguments(_s, ref at, end, "*om");
+                    if (setup[1] is null && setup[2] is { } captions)
+                    {
+                        ReadCaptionOptions(_s[captions]);
                     }
 
                     break;
@@ -384,6 +422,7 @@ internal sealed partial class LatexReader
 
         Turn(PageOf(_paper));
         _preamblePage = _page;
+        _indentsFirst |= SpanishLayout || _language == "fr-FR";
     }
 
     private void SetLength(string name, string value, Dictionary<string, double> margins)
@@ -423,6 +462,45 @@ internal sealed partial class LatexReader
         }
     }
 
+    /// <summary>Leyendas: tamaño, cursiva, negrita de «Figura 1:», distancia a la figura y si van siempre centradas.</summary>
+    private double _captionSize { get => field > 0 ? field : NormalSize; set; }
+
+    private bool _captionItalic, _captionLabelBold, _captionLabelItalic, _captionLabelUpright, _centeredCaptions, _indentsFirst;
+
+    private double _captionSkip = 10;
+
+    /// <summary>Las opciones de <c>\captionsetup</c> o del paquete caption.</summary>
+    private void ReadCaptionOptions(string options)
+    {
+        foreach (var (key, value) in SplitOptions(options))
+        {
+            var looks = value.Split([',', '+'], StringSplitOptions.TrimEntries);
+            switch (key)
+            {
+                case "font" or "font+" or "textfont" or "size":
+                    foreach (var look in looks)
+                    {
+                        _captionSize = look == "normalsize" ? NormalSize : LatexCommands.FontSize(look, _fontSize) ?? _captionSize;
+                        _captionItalic |= look is "it" or "sl";
+                        _captionLabelBold |= look == "bf" && key != "textfont";
+                    }
+
+                    break;
+                case "labelfont" or "labelfont+":
+                    var reset = Array.LastIndexOf(looks, "normalfont"); // Anula lo de antes.
+                    (_captionLabelBold, _captionLabelItalic) = (Array.LastIndexOf(looks, "bf") > reset, Math.Max(Array.LastIndexOf(looks, "it"), Array.LastIndexOf(looks, "sl")) > reset);
+                    _captionLabelUpright = !_captionLabelItalic && (reset >= 0 || looks.Contains("up"));
+                    break;
+                case "justification":
+                    _centeredCaptions = value is "centering" or "Centering";
+                    break;
+                case "skip" or "aboveskip":
+                    _captionSkip = Natural(value) ?? _captionSkip;
+                    break;
+            }
+        }
+    }
+
     private static string? Language(string option) => option switch
     {
         "spanish" or "es" => "es-ES",
@@ -438,6 +516,8 @@ internal sealed partial class LatexReader
         "galician" => "gl-ES",
         _ => null,
     };
+
+    private string Appendix => Word("appendixname", Words.Appendix);
 
     private StyleSheet Styles()
     {
@@ -460,8 +540,17 @@ internal sealed partial class LatexReader
         var styles = ImmutableDictionary.CreateBuilder<string, ParagraphStyle>();
         normal = _kind == DocumentKind.Presentation ? normal with { Alignment = ParagraphAlignment.Left, FontFamily = LatexWriter.SansFont } : normal;
         styles["Normal"] = normal;
-        (string Size, double Before, double After)[] headings = [("Large", 15, 10), ("large", 14, 6), ("", 14, 6), ("", 12, 3), ("", 12, 3)];
-        for (var level = 1; level <= headings.Length; level++)
+        // Medidas de las clases, en veces el alto de la x.
+        var ex = 0.43 * NormalSize;
+        List<(string Size, double Before, double After)> headings = [("Large", 3.5 * ex, 2.3 * ex), ("large", 3.25 * ex, 1.5 * ex), ("", 3.25 * ex, 1.5 * ex), ("", 3.25 * ex, 3), ("", 3.25 * ex, 3)];
+        if (_source.HeadingCommands[0] == "chapter")
+        {
+            headings.Insert(0, ("Huge", 50, 40));
+            headings.RemoveAt(headings.Count - 1);
+        }
+
+        var isKoma = _class.StartsWith("scr", StringComparison.Ordinal);
+        for (var level = 1; level <= headings.Count; level++)
         {
             var (size, before, after) = headings[level - 1];
             styles[$"Heading{level}"] = Look(normal with
@@ -469,20 +558,22 @@ internal sealed partial class LatexReader
                 Id = $"Heading{level}",
                 Name = $"heading {level}",
                 FontSize = LatexCommands.FontSize(size, _fontSize) ?? _fontSize,
+                FontFamily = isKoma ? _sansFont ?? normal.FontFamily : FontAt(LatexCommands.FontSize(size, _fontSize) ?? _fontSize, bold: true) ?? normal.FontFamily,
+                LineSpacing = _kind == DocumentKind.Presentation ? normal.LineSpacing : Multiple(LatexCommands.Pitch(LatexCommands.FontSize(size, _fontSize) ?? _fontSize) * _normalStretch, LatexCommands.FontSize(size, _fontSize) ?? _fontSize, _mainFont),
                 Bold = true,
                 HeadingLevel = level,
                 Alignment = ParagraphAlignment.Left,
                 FirstLineIndent = 0,
-                SpaceBefore = before,
-                SpaceAfter = after,
+                SpaceBefore = Math.Round(before + _parSkip, 1),
+                SpaceAfter = Math.Round(after + _parSkip, 1),
                 KeepWithNext = true,
                 Priority = 8 + level,
             }, level);
         }
 
         var centered = normal with { Alignment = ParagraphAlignment.Center, FirstLineIndent = 0 };
-        styles["Title"] = centered with { Id = "Title", Name = "Title", FontSize = LatexCommands.FontSize("LARGE", _fontSize)!.Value, SpaceBefore = 24, SpaceAfter = 14, Priority = 20 };
-        styles["Subtitle"] = centered with { Id = "Subtitle", Name = "Subtitle", FontSize = LatexCommands.FontSize("large", _fontSize)!.Value, SpaceAfter = 10, Priority = 21 };
+        styles["Title"] = centered with { Id = "Title", Name = "Title", FontSize = LatexCommands.FontSize("LARGE", _fontSize)!.Value, FontFamily = FontAt(LatexCommands.FontSize("LARGE", _fontSize)!.Value, bold: false) ?? normal.FontFamily, SpaceBefore = 24, SpaceAfter = 14, Priority = 20 };
+        styles["Subtitle"] = centered with { Id = "Subtitle", Name = "Subtitle", FontSize = LatexCommands.FontSize("large", _fontSize)!.Value, FontFamily = FontAt(LatexCommands.FontSize("large", _fontSize)!.Value, bold: false) ?? normal.FontFamily, SpaceAfter = 10, Priority = 21 };
         if (_kind == DocumentKind.Presentation)
         {
             foreach (var (id, style) in Slides.FlowStyles(normal))
@@ -491,7 +582,18 @@ internal sealed partial class LatexReader
             }
         }
 
-        styles["Caption"] = centered with { Id = "Caption", Name = "caption", LineSpacing = LineSpacingOf(_lineSpread), SpaceBefore = 8, SpaceAfter = 8, Priority = 35 };
+        styles["Caption"] = centered with
+        {
+            Id = "Caption",
+            Name = "caption",
+            FontSize = _captionSize,
+            FontFamily = FontAt(_captionSize, bold: false) ?? normal.FontFamily,
+            Italic = _captionItalic && !_captionLabelUpright,
+            LineSpacing = Multiple(LatexCommands.Pitch(_captionSize) * _lineSpread, _captionSize, _mainFont),
+            SpaceBefore = _captionSkip,
+            SpaceAfter = 0,
+            Priority = 35,
+        };
 
         // El índice: cada nivel más adentro, la página a la derecha y puntos hasta ella salvo en el primero.
         double[] numberWidths = [18, 26, 34, 42, 50];
@@ -531,17 +633,40 @@ internal sealed partial class LatexReader
         }
 
         styles[Fields.ContentsHeading] = styles["Heading1"] with { Id = Fields.ContentsHeading, Name = "TOC Heading", HeadingLevel = null, Priority = 39 };
-        styles["FootnoteText"] = normal with { Id = "FootnoteText", Name = "footnote text", LineSpacing = LineSpacingOf(_lineSpread), FontSize = LatexCommands.FontSize("footnotesize", _fontSize)!.Value, FirstLineIndent = 0, SpaceAfter = 0, Priority = 99 };
+        styles["FootnoteText"] = normal with { Id = "FootnoteText", Name = "footnote text", LineSpacing = LineSpacingOf(_lineSpread), FontSize = LatexCommands.FontSize("footnotesize", _fontSize)!.Value, FontFamily = FontAt(LatexCommands.FontSize("footnotesize", _fontSize)!.Value, bold: false) ?? normal.FontFamily, FirstLineIndent = 0, SpaceAfter = 0, Priority = 99 };
 
-        var numbers = Enumerable.Range(0, 9).Select(level => new ListLevel(NumberFormat.Arabic, string.Join('.', Enumerable.Range(1, level + 1).Select(i => "%" + i.ToString(CultureInfo.InvariantCulture))))
+        // LaTeX deja un cuadratín entre el número y el título, que sigue debajo de sí mismo si pasa de un renglón.
+        var dot = SpanishLayout && !LatexWriter.IsLoaded(_s, "titlesec") ? "." : string.Empty;
+        var numbers = Enumerable.Range(0, 9).Select(level =>
         {
-            LeftIndent = 0,
-            FirstLineIndent = 0,
-            Suffix = ListSuffix.Space,
-            Legal = true,
-        });
+            var text = string.Join('.', Enumerable.Range(1, level + 1).Select(i => "%" + i.ToString(CultureInfo.InvariantCulture)));
+            var style = styles.GetValueOrDefault($"Heading{level + 1}", normal);
+            if (_kind == DocumentKind.Presentation)
+            {
+                return new ListLevel(NumberFormat.Arabic, text) { LeftIndent = 0, FirstLineIndent = 0, Suffix = ListSuffix.Space, Legal = true };
+            }
+
+            if (level == 0 && _source.HeadingCommands[0] == "chapter")
+            {
+                // «Capítulo 1» va en su renglón: la tabulación llega al margen y el título no cabe detrás.
+                var word = Word("chaptername", Words.Chapter);
+                return new ListLevel(NumberFormat.Arabic, word + " %1") { Word = word, LeftIndent = 0, FirstLineIndent = 0, Size = LatexCommands.FontSize("huge", _fontSize), Legal = true };
+            }
+
+            var indent = style.LeftIndent - normal.LeftIndent;
+            var look = level < _source.HeadingCommands.Length ? _headingLooks.GetValueOrDefault(_source.HeadingCommands[level]) : null;
+            var mark = look?.Mark ?? dot;
+            var gap = look?.Gap is var (points, ems) ? points + (ems * style.FontSize) : style.FontSize;
+            var width = Math.Round(WidthOf(string.Join('.', Enumerable.Repeat("8", level + 1)) + mark, style.FontSize, style.Bold, style.FontFamily) + gap, 1);
+            return new ListLevel(NumberFormat.Arabic, text + mark) { LeftIndent = indent + width, FirstLineIndent = -width, Legal = true };
+        }).ToList();
+        if (_source.HeadingCommands[0] == "chapter" && _kind != DocumentKind.Presentation)
+        {
+            styles["Heading1"] = styles["Heading1"] with { Tabs = [new TabStop(_textWidth, TabAlignment.Left)] };
+        }
+
         _lists[HeadingList] = new ListDefinition(HeadingList, [.. numbers]);
-        _lists[AppendixList] = new ListDefinition(AppendixList, [.. numbers.Select((n, level) => n with { Format = level == 0 ? NumberFormat.UpperLetter : n.Format, Legal = false })]);
+        _lists[AppendixList] = new ListDefinition(AppendixList, [.. numbers.Select((n, level) => n with { Format = level == 0 ? NumberFormat.UpperLetter : n.Format, Legal = false, Word = n.Word is null ? null : Appendix, Text = n.Word is null ? n.Text : Appendix + " %1" })]);
         _lists[PartList] = new ListDefinition(PartList, [new ListLevel(NumberFormat.UpperRoman, "%1") { LeftIndent = 0, FirstLineIndent = 0, Suffix = ListSuffix.Space }]);
         return new StyleSheet(styles.ToImmutable(), ImmutableDictionary<string, BorderSet>.Empty, normal) { Lists = _lists.ToImmutableDictionary(), AddsParagraphSpacing = _kind == DocumentKind.Presentation };
     }

@@ -309,7 +309,11 @@ internal sealed partial class LatexWriter
         return command;
     }
 
-    private static bool SameFont(string font, string other) => Fonts.WithSubstitutes(font).Contains(other, StringComparer.OrdinalIgnoreCase);
+    private static bool SameFont(string font, string other) =>
+        Fonts.WithSubstitutes(font).Contains(other, StringComparer.OrdinalIgnoreCase) || (font.StartsWith("LM ", StringComparison.Ordinal) && Design(font) == Design(other));
+
+    /// <summary>Una letra de LaTeX sin su tamaño óptico: <c>LM Roman 8</c> y <c>LM Roman 12</c> son la misma, y LaTeX elige.</summary>
+    private static string Design(string font) => font.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ' ');
 
     /// <summary>El espacio y las medidas propias de un párrafo que se escribe en un <c>.tex</c> abierto.</summary>
     private (string Space, string Declarations) OwnSpacing(ParagraphFormat format, ParagraphAlignment alignment)

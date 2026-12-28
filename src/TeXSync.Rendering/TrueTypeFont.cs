@@ -50,6 +50,13 @@ internal static class TrueTypeFont
             BinaryPrimitives.WriteUInt32BigEndian(offsets.AsSpan((glyph + 1) * 4), (uint)glyphs.Length);
         }
 
+        // Latin Modern trae el espacio duro la mitad más ancho que el normal; en LaTeX, «~» mide lo que un espacio.
+        int hard = typeface.GetGlyph('\u00A0'), space = typeface.GetGlyph(' ');
+        if (hard > 0 && hard < full && space > 0 && space < full)
+        {
+            metrics.AsSpan(space * 4, 2).CopyTo(metrics.AsSpan(hard * 4));
+        }
+
         var limits = new byte[32];
         BinaryPrimitives.WriteUInt32BigEndian(limits, 0x00010000);
         BinaryPrimitives.WriteUInt16BigEndian(limits.AsSpan(4), count);

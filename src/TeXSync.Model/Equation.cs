@@ -21,6 +21,12 @@ public sealed record Equation(string Latex, bool Display = false) : Inline
     /// </summary>
     public ImmutableArray<EquationNumber?> Numbers { get; init; } = [];
 
+    /// <summary>Aire encima y debajo de una de bloque, en puntos; <c>null</c> es el de Word. No forma parte de la huella.</summary>
+    public double? Space { get; init; }
+
+    /// <summary>Color del texto en el que está, en RGB hexadecimal; <c>null</c> es el normal. No forma parte de la huella.</summary>
+    public string? Color { get; init; }
+
     protected override ulong ContentFingerprint => new Fnv64().Add("eq").Add(Latex).Add(Display).Value;
 
     /// <summary>Renglones de la ecuación, sin el entorno que la envuelve (<c>aligned</c>, <c>gathered</c>...).</summary>
