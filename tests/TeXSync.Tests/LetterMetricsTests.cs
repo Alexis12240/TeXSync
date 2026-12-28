@@ -42,6 +42,19 @@ public sealed class LetterMetricsTests
         Assert.All(lines.SkipLast(1), l => Assert.InRange(l.Line.Width, 500, 624));
     }
 
+    /// <summary>Con letras de dos <c>char</c> en un trozo con espaciado, lo que iba detrás impedía abrir el documento.</summary>
+    [Theory]
+    [InlineData("y")]
+    [InlineData("y</w:t><w:br/><w:t>abajo")]
+    [InlineData("\u0645\u0631")]
+    public void Letters_of_two_units_go_with_plain_text(string rest)
+    {
+        var lines = Lines(Run("\U0001D45D\U0001D460\U0001D452\U0001D45D", "<w:spacing w:val=\"40\"/>") + Run(rest, ""));
+
+        Assert.Equal(rest.Contains("<w:br/>", StringComparison.Ordinal) ? 2 : 1, lines.Count);
+        Assert.StartsWith("\U0001D45D\U0001D460\U0001D452\U0001D45D", string.Concat(lines.SelectMany(l => l.Line.TextRuns).Select(r => r.Text.ToString())), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Letters_are_widened_and_raised()
     {

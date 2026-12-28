@@ -73,6 +73,15 @@ public sealed class PdfImportTests
     }
 
     [Fact]
+    public async Task A_page_without_a_size_opens_as_a_letter_and_can_be_exported()
+    {
+        var read = PdfImport.Load("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/CropBox[600 800 1000 1000]>>endobj trailer<</Root 1 0 R>>"u8.ToArray());
+
+        Assert.Equal((612, 792), (read.Page!.Width.Points, read.Page.Height.Points));
+        Assert.NotEmpty(await Export(read));
+    }
+
+    [Fact]
     public async Task Lists_come_back_with_their_levels()
     {
         var document = New(Text("Antes de la lista."), Item("Uno", 1, 0), Item("Dentro", 1, 1), Item("Dos", 1, 0), Text("Y los pasos:"), Item("Primero", 2, 0), Item("Segundo", 2, 0));

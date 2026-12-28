@@ -14,13 +14,16 @@ internal sealed partial class LatexWriter
     private const double Unnoticed = 0.5;
 
     /// <summary>La misma diferencia junto a un título, que LaTeX separa de otra manera.</summary>
-    private const double UnnoticedByHeading = 2.5;
+    private const double UnnoticedByHeading = 1;
 
     /// <summary>
     /// Se escribe un artículo entero que debe ocupar lo mismo que en Word; en un <c>.tex</c> abierto o en beamer mandan su
     /// clase y su tema.
     /// </summary>
-    private bool ImitatesWord => Source is null && !_isBeamer;
+    private bool ImitatesWord => Source is null && (!_isBeamer || _inSlideTable);
+
+    /// <summary>Se escribe una tabla de una diapositiva con diseño, que mide lo que en PowerPoint.</summary>
+    private bool _inSlideTable;
 
     private readonly Dictionary<string, string> _fontCommands = new(StringComparer.OrdinalIgnoreCase);
 
@@ -78,7 +81,7 @@ internal sealed partial class LatexWriter
     /// <summary>Espacio entre párrafos corrientes (<c>\parskip</c>).</summary>
     private double ParagraphSkip => Normal.ContextualSpacing ? 0 : Math.Max(0, Normal.SpaceAfter);
 
-    private ParagraphAlignment AlignmentOf(Paragraph paragraph) => paragraph.Alignment ?? _styles.Resolve(paragraph).Alignment;
+    private ParagraphAlignment AlignmentOf(Paragraph paragraph) => paragraph.Alignment ?? _styles.Resolve(paragraph, _part).Alignment;
 
     /// <summary>El valor que tiene la mayor parte del texto corriente del documento.</summary>
     private T? Prevailing<T>(Func<Paragraph, T> value) =>
@@ -92,10 +95,21 @@ internal sealed partial class LatexWriter
         return style.ExactLineHeight ?? Math.Max(style.MinimumLineHeight ?? 0, single * style.LineSpacing);
     }
 
+    /// <summary>Lo que la primera línea de un párrafo sube de su base; lo que el interlineado añade va debajo del texto.</summary>
+    private static double AscentOf(ParagraphStyle style)
+    {
+        var single = style.FontSize * Fonts.LineHeight(style.FontFamily);
+        var ascent = single - (DescentShare * style.FontSize);
+        return style.ExactLineHeight is { } exact ? exact - (DescentShare * style.FontSize) : style.MinimumLineHeight is { } least && least > single ? least - single + ascent : ascent;
+    }
+
+    /// <summary>Lo que las letras bajan de la línea base, respecto a su tamaño.</summary>
+    private const double DescentShare = 0.22;
+
     /// <summary>El estilo del párrafo con el tamaño y la fuente que lleva todo su texto.</summary>
     private ParagraphStyle Uniform(Paragraph paragraph)
     {
-        var style = _styles.Resolve(paragraph);
+        var style = _styles.Resolve(paragraph, _part);
         var runs = paragraph.Inlines.OfType<TextRun>().Where(r => r.Text.Trim().Length > 0).Select(r => r.Format).ToList();
         if (runs.Count == 0)
         {
@@ -111,49 +125,100 @@ internal sealed partial class LatexWriter
     }
 
     /// <summary>
+    /// Lo que cambia la distancia entre dos párrafos de renglón distinto: LaTeX cuenta el del segundo; Word, lo que baja el del primero
+    /// y lo que sube el del segundo.
+    /// </summary>
+    /// <param name="above">Sin él, hay una tabla.</param>
+    private static double Shift(ParagraphStyle? above, ParagraphStyle style) =>
+        (above is null ? 0 : LinePitch(above) - AscentOf(above)) + AscentOf(style) - LinePitch(style);
+
+    /// <summary>Lo que se escribe ahora es lo primero de una página.</summary>
+    private bool _startsPage = true;
+
+    private bool _hasDisplays;
+
+    /// <summary>Lo que dice el preámbulo de un documento con las medidas de Word: el lector lo reconoce por ello.</summary>
+    internal const string BreaksLikeWord = "% Los saltos de página caen como en Word";
+
+    /// <summary>
     /// Lo que va delante de un párrafo: el espacio que lo separa del anterior, si no es el de todos, y su interlineado,
     /// que sigue así hasta que otro lo cambia.
     /// </summary>
     /// <param name="follows">Es un elemento de lista que va detrás de otro de la misma.</param>
-    private void Approach(StringBuilder tex, IReadOnlyList<Block> blocks, int at, bool follows = false)
+    /// <param name="display">Es una ecuación en su propio párrafo, que LaTeX empieza con un renglón vacío.</param>
+    /// <param name="heading">Se escribe como título aunque su estilo no lo diga, como el de un índice.</param>
+    private void Approach(StringBuilder tex, IReadOnlyList<Block> blocks, int at, bool follows = false, bool display = false, bool heading = false)
     {
+        _hasDisplays |= display;
         var paragraph = (Paragraph)blocks[at];
-        var heading = HeadingOf(paragraph) is not null;
-        var opens = at == 0 || (blocks[at - 1] is Paragraph && SectionEndingAt(blocks[at - 1]) is { } ended && Sections[ended + 1].Start != SectionStart.Continuous);
-        var gap = SpaceBetween(blocks, at) + _emptyLines;
-        _emptyLines = 0;
-        if (opens)
+        heading |= HeadingOf(paragraph) is not null;
+        var opens = _startsPage || EndsWithBreak(tex);
+        var style = Uniform(paragraph);
+        var gap = SpaceBetween(blocks, at, opens) + _emptyLines - (display ? _stretch * BaseLine : 0);
+        (_emptyLines, _startsPage) = (0, false);
+        if (_opensColumns)
         {
-            // LaTeX quita el espacio al empezar una página, salvo el de \vspace*, tras el que añade el de los párrafos.
-            var space = heading ? 0 : gap - ParagraphSkip - TopSkip;
-            tex.Append(space > Unnoticed ? Invariant($"\\vspace*{{{Number(space)}pt}}\n") : string.Empty);
+            _opensColumns = false;
+        }
+        else if (opens)
+        {
+            // LaTeX pone la primera línea a \topskip del borde y quita el espacio de encima, salvo el de \vspace*, que pasa a contar.
+            var given = LinePitch(style) + (heading ? SpaceOverHeading(Given(paragraph)) : ParagraphSkip);
+            var space = gap + AscentOf(style) - TopSkip;
+            tex.Append(Math.Abs(space) > Unnoticed ? Invariant($"\\vspace*{{{Number(space - given)}bp}}\n") : string.Empty);
         }
         else
         {
             // Los títulos ya llevan el suyo, encima y debajo.
-            var given = heading ? SpaceOverHeading(_styles.Resolve(paragraph)) : ParagraphSkip;
-            given += blocks[at - 1] is Paragraph before && HeadingOf(before) is not null ? SpaceUnderHeading(_styles.Resolve(before)) - ParagraphSkip : 0;
+            var above = blocks[at - 1] as Paragraph;
+            var titled = above is not null && HeadingOf(above) is not null; // Entre dos títulos queda solo el espacio del primero.
+            var given = titled ? SpaceUnderHeading(Given((Paragraph)above!)) : heading ? SpaceOverHeading(Given(paragraph)) : ParagraphSkip;
             given += follows ? ItemSkip : 0;
-            var near = heading || (blocks[at - 1] is Paragraph above && HeadingOf(above) is not null);
-            tex.Append(Math.Abs(gap - given) > (near ? UnnoticedByHeading : Unnoticed) ? Invariant($"\\vspace{{{Number(gap - given)}pt}}\n") : string.Empty);
+            gap += Shift(above is null ? null : Uniform(above), style);
+            var near = heading || titled;
+            tex.Append(Math.Abs(gap - given) > (near ? UnnoticedByHeading : Unnoticed) ? Invariant($"\\vspace{{{Number(gap - given)}bp}}\n") : string.Empty);
         }
 
-        var style = Uniform(paragraph);
         if (!heading && Math.Abs(style.FontSize - BaseSize) < 0.25)
         {
             Stretch(tex, LinePitch(style) / BaseLine);
         }
     }
 
-    /// <summary>Lo mismo antes de una tabla, con el interlineado de su primer párrafo.</summary>
-    private void ApproachTable(StringBuilder tex, Table table)
+    /// <summary>Lo primero de unas columnas ya tiene encima su espacio.</summary>
+    private bool _opensColumns;
+
+    /// <summary>
+    /// El espacio antes de unas columnas que siguen al texto de la misma página: dentro, LaTeX lo quitaría. Su primera línea va a
+    /// <c>\topskip</c> del borde.
+    /// </summary>
+    private string ApproachColumns(IReadOnlyList<Block> blocks, int at)
     {
-        tex.Append(_emptyLines > Unnoticed ? Invariant($"\\vspace{{{Number(_emptyLines)}pt}}\n") : string.Empty);
-        _emptyLines = 0;
-        if (table.Rows.SelectMany(r => r.Cells).SelectMany(c => c.Blocks).OfType<Paragraph>().FirstOrDefault(p => p.PlainText.Trim().Length > 0) is { } first && Uniform(first) is var style)
+        _opensColumns = true;
+        Define("% Las columnas empiezan en la línea base de lo anterior.\n\\AddToHook{env/multicols/before}{\\par\\ifdim\\prevdepth>0pt\\vskip-\\prevdepth\\fi}\\AddToHook{env/multicols*/before}{\\par\\ifdim\\prevdepth>0pt\\vskip-\\prevdepth\\fi}");
+        var above = blocks[at - 1] is Paragraph before ? Uniform(before) : null;
+        var gap = above is null ? 0 : LinePitch(above) - AscentOf(above) + _styles.SpaceBelow((Paragraph)blocks[at - 1], null);
+        gap += blocks[at] is Paragraph first ? SpaceBetween(blocks, at) - (above is null ? 0 : _styles.SpaceBelow((Paragraph)blocks[at - 1], first)) + AscentOf(Uniform(first)) - TopSkip : 0;
+        return Math.Abs(gap) > Unnoticed ? Invariant($"\\vspace{{{Number(gap)}bp}}\n") : string.Empty;
+    }
+
+    /// <summary>El espacio antes de una tabla, que LaTeX pone justo debajo de las letras del párrafo anterior.</summary>
+    private void ApproachTable(StringBuilder tex, IReadOnlyList<Block> blocks, int at)
+    {
+        var gap = _emptyLines;
+        if (_opensColumns)
         {
-            Stretch(tex, LinePitch(style) / (Math.Abs(style.FontSize - BaseSize) < 0.25 ? BaseLine : style.FontSize * BaseLine / BaseSize));
+            _opensColumns = false;
         }
+        else if (!_startsPage && at > 0 && blocks[at - 1] is Paragraph above)
+        {
+            var style = Uniform(above);
+            gap += _styles.SpaceBelow(above, null) + LinePitch(style) - AscentOf(style) - (HeadingOf(above) is null ? 0 : SpaceUnderHeading(Given(above)));
+            gap -= HeadingOf(above) is null ? ParagraphSkip : 0;
+        }
+
+        tex.Append(Math.Abs(gap) > Unnoticed ? Invariant($"\\vspace{(_startsPage ? "*" : string.Empty)}{{{Number(gap)}bp}}\n") : string.Empty);
+        (_emptyLines, _startsPage) = (0, false);
     }
 
     /// <summary>Lo que se añade a <c>\parskip</c> entre dos elementos de una lista: suele ser negativo, porque van juntos.</summary>
@@ -167,22 +232,24 @@ internal sealed partial class LatexWriter
     private void WriteListStyles(StringBuilder tex)
     {
         var margins = _document.Blocks.OfType<Paragraph>().Where(p => ItemOf(p) is not null).GroupBy(p => ItemOf(p)!.Value.Level)
-            .OrderBy(g => g.Key).Select(g => (Level: g.Key, Left: _styles.Resolve(g.First()).LeftIndent)).ToList();
+            .OrderBy(g => g.Key).Select(g => (Level: g.Key, Style: _styles.Resolve(g.First()), Aligned: _styles.Lists.GetValueOrDefault(ItemOf(g.First())!.Value.List)?.Level(g.Key)?.Alignment ?? ParagraphAlignment.Left)).ToList();
         if (margins.Count == 0)
         {
             return;
         }
 
-        tex.Append(Invariant($"\\setlist{{topsep=0pt,partopsep=0pt,itemsep={Number(ItemSkip)}pt,parsep={Number(ParagraphSkip)}pt}}\n"));
+        tex.Append(Invariant($"\\setlist{{topsep=0pt,partopsep=0pt,itemsep={Number(ItemSkip)}bp,parsep={Number(ParagraphSkip)}bp}}\n"));
         var outer = 0d;
-        foreach (var (level, left) in margins)
+        foreach (var (level, style, aligned) in margins)
         {
-            if (left - outer > 6)
+            if (style.LeftIndent - outer > 6)
             {
-                tex.Append(Invariant($"\\setlist[{level + 1}]{{leftmargin={Number(left - outer)}pt}}\n"));
+                // En Word el número empieza donde la primera línea; en LaTeX acaba junto al texto.
+                var label = style.FirstLineIndent < 0 && aligned == ParagraphAlignment.Left ? Invariant($",labelwidth={Number(-style.FirstLineIndent)}bp,labelsep=0pt,align=left") : string.Empty;
+                tex.Append(Invariant($"\\setlist[{level + 1}]{{leftmargin={Number(style.LeftIndent - outer)}bp{label}}}\n"));
             }
 
-            outer = left;
+            outer = style.LeftIndent;
         }
     }
 
@@ -198,20 +265,21 @@ internal sealed partial class LatexWriter
 
     private static string Number3(double value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
-    private double SpaceBetween(IReadOnlyList<Block> blocks, int at)
+    /// <param name="opens">Empieza página: el anterior no cuenta, salvo que sea un párrafo vacío de la misma.</param>
+    private double SpaceBetween(IReadOnlyList<Block> blocks, int at, bool opens = false)
     {
         var paragraph = (Paragraph)blocks[at];
-        var previous = at > 0 ? blocks[at - 1] as Paragraph : null;
+        var previous = at > 0 && !(opens && _emptyLines == 0) ? blocks[at - 1] as Paragraph : null;
         return _styles.SpaceAbove(previous, paragraph) + (previous is null ? 0 : _styles.SpaceBelow(previous, paragraph));
     }
 
-    private double SpaceOverHeading(ParagraphStyle style) => Math.Max(style.SpaceBefore, Normal.SpaceAfter);
+    /// <summary>Lo que LaTeX pone encima de un título tras texto corriente para que quede donde en Word.</summary>
+    private double SpaceOverHeading(ParagraphStyle style) => Math.Max(style.SpaceBefore, Normal.SpaceAfter) + Shift(Normal, style);
 
-    private static double SpaceUnderHeading(ParagraphStyle style) => style.SpaceAfter;
+    private double SpaceUnderHeading(ParagraphStyle style) => style.SpaceAfter + Shift(style, Normal);
 
     /// <summary>Altura de la primera línea de una página: con ella y sin contar lo que baja la última caben las mismas líneas que en Word.</summary>
-    private double TopSkip => _topSkip ??= Prevailing(p => Math.Round(LinePitch(_styles.Resolve(p)), 1)) is > 0 and var pitch
-        ? Math.Round(pitch - (0.22 * Normal.FontSize), 1) : ClassSize;
+    private double TopSkip => _topSkip ??= Prevailing(p => Math.Round(AscentOf(Uniform(p)), 1)) is > 0 and var ascent ? ascent : ClassSize;
 
     private double? _topSkip;
 
@@ -221,13 +289,13 @@ internal sealed partial class LatexWriter
     /// </summary>
     private bool SkipEmpty(IReadOnlyList<Block> blocks, int at)
     {
-        if (blocks[at] is not Paragraph { Section: null } paragraph || HeadingOf(paragraph) is not null || _styles.ListOf(paragraph) is not null
+        if (blocks[at] is not Paragraph { Section: null } paragraph || HeadingOf(paragraph) is not null || _styles.ListOf(paragraph) is not null || IsFramed(_styles.Resolve(paragraph))
             || (paragraph.Format.PageBreakBefore ?? _styles.Resolve(paragraph).PageBreakBefore) || !paragraph.Inlines.All(i => i is TextRun { Field: null } run && string.IsNullOrWhiteSpace(run.Text) && run.Text.AsSpan().IndexOfAny('\f', '\v') < 0))
         {
             return false;
         }
 
-        _emptyLines += SpaceBetween(blocks, at) + LinePitch(Uniform(paragraph));
+        _emptyLines += SpaceBetween(blocks, at, _startsPage) + LinePitch(Uniform(paragraph));
         return true;
     }
 
@@ -237,6 +305,9 @@ internal sealed partial class LatexWriter
         var tex = new StringBuilder();
         tex.Append((AlignmentOf(paragraph), IsRagged && !inTable) switch
         {
+            var (own, _) when inTable && _columnAlignment == own => string.Empty,
+            (ParagraphAlignment.Left, _) when inTable && _columnAlignment is not null => "\\raggedright",
+            (ParagraphAlignment.Justify, _) when inTable && _columnAlignment is not null => Justifying(),
             (ParagraphAlignment.Center, _) => "\\centering",
             (ParagraphAlignment.Right, _) => "\\raggedleft",
             (ParagraphAlignment.Left, false) when !inTable => "\\raggedright",
@@ -253,7 +324,7 @@ internal sealed partial class LatexWriter
 
         if (Math.Abs(style.FontSize - (_surrounding ?? BaseSize)) >= 0.25)
         {
-            tex.Append(Invariant($"\\fontsize{{{Number(style.FontSize)}}}{{{Number(LinePitch(style) / _stretch)}}}\\selectfont"));
+            tex.Append(Invariant($"\\fontsize{{{Number(style.FontSize)}bp}}{{{Number(LinePitch(style) / _stretch)}bp}}\\selectfont"));
         }
 
         tex.Append(FontCommand(style.FontFamily));
@@ -294,7 +365,7 @@ internal sealed partial class LatexWriter
             return Source.FontCommands.GetValueOrDefault(font, string.Empty);
         }
 
-        if (_isBeamer)
+        if (_isBeamer && _placed is null)
         {
             return SameFont(font, MonospaceFont) ? "\\ttfamily" : "\\sffamily"; // La del tema.
         }
@@ -357,6 +428,8 @@ internal sealed partial class LatexWriter
             tex.Append("  \\newcommand{").Append(command).Append("}{}\n");
         }
 
+        tex.Append(PdfSymbols());
+
         // Sin ligaduras, como Word: así cada palabra mide lo mismo.
         tex.Append("\\else\n  \\usepackage{fontspec}\n  \\defaultfontfeatures[\\rmfamily,\\sffamily]{Ligatures={TeX,NoCommon}}\n");
         if (_document.PlainText.Any(NeedsOtherFont))
@@ -384,6 +457,16 @@ internal sealed partial class LatexWriter
 
         tex.Append("\\fi\n");
     }
+
+    /// <summary>El cuerpo ya escrito, para saber qué signos lleva.</summary>
+    private string _hasText = string.Empty;
+
+    /// <summary>Los signos del texto que pdfLaTeX no conoce si no se le dice cómo se hacen, como el menos.</summary>
+    private string PdfSymbols() => string.Concat(new[]
+    {
+        ('−', "-"), ('≤', "\\leq"), ('≥', "\\geq"), ('≠', "\\neq"), ('≈', "\\approx"), ('∞', "\\infty"), ('→', "\\rightarrow"), ('←', "\\leftarrow"), ('↔', "\\leftrightarrow"),
+        ('↑', "\\uparrow"), ('↓', "\\downarrow"), ('⇒', "\\Rightarrow"), ('∙', "\\bullet"), ('√', "\\surd"), ('∑', "\\sum"), ('∆', "\\Delta"), ('∈', "\\in"),
+    }.Where(s => _hasText.Contains(s.Item1, StringComparison.Ordinal)).Select(s => $"  \\DeclareUnicodeCharacter{{{(int)s.Item1:X4}}}{{\\ensuremath{{{s.Item2}}}}}\n"));
 
     /// <summary>Fuentes con escrituras que no tienen las de texto latino: las de Windows, las libres y las de macOS.</summary>
     private static readonly string[] FallbackFonts =
@@ -415,10 +498,8 @@ internal sealed partial class LatexWriter
     /// <summary>Cómo se separan las líneas, los párrafos y las páginas en Word.</summary>
     private void WriteSpacing(StringBuilder tex, double stretch)
     {
-        if (!HasClassSize)
-        {
-            tex.Append(Invariant($"\\makeatletter\\renewcommand{{\\normalsize}}{{\\@setfontsize\\normalsize{{{Number(BaseSize)}}}{{{Number(BaseLine)}}}}}\\makeatother\\normalsize\n"));
-        }
+        // Un punto de Word (bp) es algo mayor que uno de LaTeX (pt): sin esto, los renglones se irían cortando en otra palabra.
+        tex.Append(Invariant($"\\makeatletter\\renewcommand{{\\normalsize}}{{\\@setfontsize\\normalsize{{{Number(BaseSize)}bp}}{{{Number(BaseLine)}bp}}}}\\makeatother\\normalsize\n"));
 
         if (stretch != 1)
         {
@@ -426,40 +507,55 @@ internal sealed partial class LatexWriter
         }
 
         tex.Append(IsRagged ? "\\raggedright\n" : string.Empty);
-        tex.Append(Invariant($"\\setlength{{\\parindent}}{{{Number(Normal.FirstLineIndent)}bp}}\n\\setlength{{\\parskip}}{{{Number(ParagraphSkip)}pt}}\n"));
-        tex.Append("% Los saltos de página caen como en Word: las mismas líneas por página y ninguna viuda ni huérfana.\n");
-        tex.Append(Invariant($"\\setlength{{\\topskip}}{{{Number(TopSkip)}pt}}\n\\makeatletter\\setlength{{\\maxdepth}}{{0pt}}\\setlength{{\\@maxdepth}}{{0pt}}\\makeatother\n"));
+        tex.Append(Invariant($"\\setlength{{\\parindent}}{{{Number(Normal.FirstLineIndent)}bp}}\n\\setlength{{\\parskip}}{{{Number(ParagraphSkip)}bp}}\n"));
+        tex.Append(BreaksLikeWord).Append(": las mismas líneas por página y ninguna viuda ni huérfana.\n");
+        tex.Append(Invariant($"\\setlength{{\\topskip}}{{{Number(TopSkip)}bp}}\n\\makeatletter\\setlength{{\\maxdepth}}{{0pt}}\\setlength{{\\@maxdepth}}{{0pt}}\\makeatother\n"));
         tex.Append("\\raggedbottom\\widowpenalty=10000\\clubpenalty=10000\n");
         if (!_document.Hyphenation.Automatic)
         {
             tex.Append("\\hyphenpenalty=10000\\exhyphenpenalty=10000\\tolerance=9000\\emergencystretch=3em % Word no divide palabras.\n");
         }
 
+        if (_hasDisplays)
+        {
+            tex.Append("\\setlength{\\abovedisplayskip}{0pt}\\setlength{\\belowdisplayskip}{0pt}\\setlength{\\abovedisplayshortskip}{0pt}\\setlength{\\belowdisplayshortskip}{0pt}\n");
+        }
+
+        if (_centersTables)
+        {
+            tex.Append("\\setlength{\\topsep}{0pt}\\setlength{\\partopsep}{0pt}\\AddToHook{env/center/before}{\\par\\ifdim\\prevdepth>0pt\\vskip-\\prevdepth\\fi}\\AddToHook{env/center/after}{\\prevdepth=0pt}\n");
+        }
+
         if (_packages.Exists(p => p.Name == "longtable"))
         {
-            tex.Append(Invariant($"\\setlength{{\\LTpre}}{{{Number(ParagraphSkip)}pt}}\\setlength{{\\LTpost}}{{0pt}}\n"));
+            tex.Append(Invariant($"\\setlength{{\\LTpre}}{{{Number(ParagraphSkip)}bp}}\\setlength{{\\LTpost}}{{0pt}}\n"));
+            tex.Append("% Una tabla empieza en la línea base de lo anterior y lo siguiente se mide desde su borde.\n");
+            tex.Append("\\AddToHook{env/longtable/before}{\\par\\ifdim\\prevdepth>0pt\\vskip-\\prevdepth\\fi}\\AddToHook{env/longtable/after}{\\prevdepth=0pt}\n");
         }
     }
+
+    /// <summary>El estilo que da su aspecto a los títulos de un nivel.</summary>
+    private ParagraphStyle? BuiltInHeading(int level) =>
+        _styles.Paragraphs.GetValueOrDefault("Heading" + level.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        ?? (_document.Blocks.OfType<Paragraph>().FirstOrDefault(p => HeadingOf(p) == level) is { } first ? _styles.Resolve(first.StyleId) : null);
+
+    /// <summary>El de un título en concreto, que puede cambiar a mano lo que la orden de LaTeX no sabe.</summary>
+    private ParagraphStyle Given(Paragraph heading) => BuiltInHeading(HeadingOf(heading) ?? 1) ?? _styles.Resolve(heading);
 
     /// <summary>El aspecto de los títulos que usa el documento, con <c>titlesec</c>.</summary>
     private void WriteHeadingStyles(StringBuilder tex)
     {
         foreach (var level in _document.Blocks.OfType<Paragraph>().Where(p => p.PlainText.Trim().Length > 0).Select(HeadingOf).OfType<int>().Select(l => Math.Min(l, SectionCommands.Length)).Distinct().Order())
         {
-            if (!_styles.Paragraphs.TryGetValue("Heading" + level.ToString(System.Globalization.CultureInfo.InvariantCulture), out var style)
-                && _document.Blocks.OfType<Paragraph>().FirstOrDefault(p => HeadingOf(p) == level) is { } first)
-            {
-                style = _styles.Resolve(first.StyleId);
-            }
-
-            if (style is null)
+            if (BuiltInHeading(level) is not { } style)
             {
                 continue;
             }
 
             Use("setspace");
-            var format = new StringBuilder("\\normalfont\\setstretch{1}");
-            format.Append(FontCommand(style.FontFamily)).Append(Invariant($"\\fontsize{{{Number(style.FontSize)}}}{{{Number(LinePitch(style))}}}\\selectfont"));
+            var format = new StringBuilder("\\normalfont\\setstretch{1}\\lineskiplimit=-1em");
+            format.Append(style.Text?.SmallCaps == true ? "\\scshape" : string.Empty);
+            format.Append(FontCommand(style.FontFamily)).Append(Invariant($"\\fontsize{{{Number(style.FontSize)}bp}}{{{Number(LinePitch(style))}bp}}\\selectfont"));
             format.Append(style.Bold ? "\\bfseries" : string.Empty).Append(style.Italic ? "\\itshape" : string.Empty);
             if (style.Color is { } color && IsColor(color) && color != "000000")
             {
@@ -467,10 +563,12 @@ internal sealed partial class LatexWriter
                 format.Append("\\color[HTML]{").Append(color.ToUpperInvariant()).Append('}');
             }
 
+            Warn(style with { Borders = style.Borders with { Bottom = null } });
             format.Append(style.Alignment switch { ParagraphAlignment.Center => "\\filcenter", ParagraphAlignment.Right => "\\filleft", _ => "\\filright" });
             var command = "\\" + SectionCommands[level - 1];
-            tex.Append("\\titleformat{").Append(command).Append("}{").Append(format).Append("}{\\the").Append(command.AsSpan(1)).Append("}{0.6em}{}\n");
-            tex.Append(Invariant($"\\titlespacing{{{command}}}{{{Number(Math.Max(0, style.LeftIndent))}pt}}{{{Number(SpaceOverHeading(style) - ParagraphSkip)}pt}}{{{Number(SpaceUnderHeading(style) - ParagraphSkip)}pt}}\n"));
+            var (line, room) = HeadingRule(style);
+            tex.Append("\\titleformat{").Append(command).Append("}{").Append(format).Append("}{\\the").Append(command.AsSpan(1)).Append(HeadingMark(level - 1)).Append(line).Append('\n');
+            tex.Append(Invariant($"\\titlespacing{{{command}}}{{{Number(Math.Max(0, style.LeftIndent))}bp}}{{{Number(SpaceOverHeading(style) - ParagraphSkip)}bp}}{{{Number(SpaceUnderHeading(style) - ParagraphSkip - room)}bp}}\n"));
         }
     }
 }

@@ -75,6 +75,12 @@ public sealed partial class MainWindow
     /// <summary>Hay algo escrito en el código que las páginas aún no tienen.</summary>
     private bool _codePending;
 
+    /// <summary>El código se está leyendo aparte.</summary>
+    private bool _readingCode;
+
+    /// <summary>El último documento que dice lo mismo que el código.</summary>
+    private Document? _coded;
+
     /// <summary>El cambio que llega a las páginas viene del código, así que no hay que volver a escribirlo en él.</summary>
     private bool _fromCode;
 
@@ -109,6 +115,9 @@ public sealed partial class MainWindow
 
     /// <summary>Hasta cuándo un desplazamiento es respuesta a otro, y no de quien lee.</summary>
     private long _following;
+
+    /// <summary>El lado que mueve quien lee y el bloque por el que va: sus desplazamientos siguen contando mientras el otro responde.</summary>
+    private (Control? Side, int Block) _leader;
 
     private bool IsLatex => DocumentFile.FormatOf(_name, Pages.Document) == DocumentFile.Latex;
 
@@ -196,7 +205,7 @@ public sealed partial class MainWindow
             }
         };
         _codeTimer.Interval = TimeSpan.FromMilliseconds(300);
-        _codeTimer.Tick += (_, _) => ReadCode();
+        _codeTimer.Tick += (_, _) => ReadCodeAside();
         _code.AddHandler(GotFocusEvent, (_, _) => EnterCode(true), handledEventsToo: true); // El editor da el aviso por atendido.
         Pages.GotFocus += (_, _) => EnterCode(false);
         _code.CaretMoved += (_, _) =>
@@ -685,8 +694,17 @@ public sealed partial class MainWindow
             return;
         }
 
-        (var text, _newFigures) = LatexCode.With(document, _file?.DocumentPath, DocumentFile.Painter);
+        (var text, _newFigures, var changesParts) = LatexCode.With(document, _file?.DocumentPath, DocumentFile.Painter);
         var changed = _code.Show(text, fresh);
+        if (fresh || changed is not null || changesParts || _coded is null || ReferenceEquals(document, _coded) || document.PlainText == _coded.PlainText)
+        {
+            _coded = document;
+        }
+        else
+        {
+            Status.Text = "Ese texto lo pone LaTeX solo (índices, números, nombres): lo que escribas ahí no se guarda.";
+        }
+
         if (changed is null && !_starts.IsEmpty)
         {
             return;
@@ -702,23 +720,101 @@ public sealed partial class MainWindow
     /// <summary>Dónde empieza en el código cada bloque del documento; se vuelve a leer, porque el código puede ser nuevo.</summary>
     private static ImmutableArray<int> StartsOf(string code, Document document)
     {
-        var starts = LatexCode.BlockStarts(LatexFile.Load(System.Text.Encoding.UTF8.GetBytes(code)));
-        return starts.Length == document.Blocks.Length || starts.IsEmpty ? starts
-            : [.. document.Blocks.Select((_, i) => starts[(int)((long)i * starts.Length / document.Blocks.Length)])];
+        var read = LatexFile.Load(System.Text.Encoding.UTF8.GetBytes(code));
+        var starts = LatexCode.BlockStarts(read);
+        return starts.Length == document.Blocks.Length || starts.IsEmpty ? starts : Align(document.Blocks, read.Blocks, starts);
+    }
+
+    /// <summary>
+    /// Los sitios de <paramref name="starts"/> para otros bloques con casi el mismo texto: el código de un Word tiene menos,
+    /// porque los párrafos vacíos y las entradas de los índices no se escriben. -1 en los que no están.
+    /// </summary>
+    internal static ImmutableArray<int> Align(ImmutableArray<Block> blocks, ImmutableArray<Block> read, ImmutableArray<int> starts)
+    {
+        const int Ahead = 60; // Más lejos, un texto igual es otro.
+        var texts = read.Select(TextOf).ToArray();
+        var aligned = new int[blocks.Length];
+        var (next, written, found) = (0, 0, 0);
+        for (var i = 0; i < blocks.Length; i++)
+        {
+            aligned[i] = -1;
+            if (TextOf(blocks[i]) is not { Length: > 0 } text)
+            {
+                continue;
+            }
+
+            written++;
+            if (Array.IndexOf(texts, text, next, Math.Min(Ahead, texts.Length - next)) is >= 0 and var at)
+            {
+                (aligned[i], next, found) = (starts[at], at + 1, found + 1);
+            }
+        }
+
+        // Si casi nada coincide, al menos a la misma altura.
+        return found * 4 >= written && found > 0 ? [.. aligned] : [.. blocks.Select((_, i) => starts[(int)((long)i * starts.Length / blocks.Length)])];
+
+        static string TextOf(Block block) => string.Join(' ', block.PlainText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
     /// <summary>Vuelve a leer el código escrito y enseña sus páginas.</summary>
     private void ReadCode()
     {
         _codeTimer.Stop();
-        if (!_codePending || Pages.Document is not { } document || !IsLatex)
+        if (_codePending && Pages.Document is { } document && IsLatex)
+        {
+            ShowRead(LatexCode.Apply(document, _code.Text, _file?.DocumentPath, DocumentFile.Painter), Pages.Update);
+        }
+    }
+
+    /// <summary>Lo mismo al dejar de escribir, sin parar la ventana: leer y maquetar un documento largo tarda más de un segundo.</summary>
+    private async void ReadCodeAside()
+    {
+        _codeTimer.Stop();
+        if (_readingCode || !_codePending || Pages.Document is not { } document || !IsLatex)
+        {
+            return; // Al acabar la lectura en marcha se mira si hace falta otra.
+        }
+
+        var (code, path) = (_code.Text, _file?.DocumentPath);
+        var watch = Stopwatch.StartNew();
+        ReadyDocument? ready;
+        _readingCode = true;
+        try
+        {
+            ready = await Task.Run(() => LatexCode.Apply(document, code, path, DocumentFile.Painter) is { } read ? new ReadyDocument(read) : null);
+        }
+        finally
+        {
+            _readingCode = false;
+        }
+
+        // Cuanto más tarda en leerse, más se espera a que se deje de escribir.
+        _codeTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(watch.ElapsedMilliseconds, 300, 1500));
+        if (!_codePending || !IsLatex)
         {
             return;
         }
 
-        var watch = Stopwatch.StartNew();
+        if (code != _code.Text || !ReferenceEquals(document, Pages.Document))
+        {
+            if (AutoCompileButton.IsChecked == true)
+            {
+                _codeTimer.Stop();
+                _codeTimer.Start();
+            }
+
+            return;
+        }
+
+        ShowRead(ready?.Document, _ => Pages.Update(ready!));
+    }
+
+    /// <param name="read">El documento leído del código; <c>null</c> si no se puede leer aún.</param>
+    /// <param name="update">Lo pone en las páginas.</param>
+    private void ShowRead(Document? read, Action<Document> update)
+    {
         _codePending = false;
-        if (LatexCode.Apply(document, _code.Text, _file?.DocumentPath, DocumentFile.Painter) is not { } read)
+        if (read is null)
         {
             Status.Text = "Primero guarda (Ctrl+S): hay cambios en los archivos que este trae con \\input.";
             ShowCode();
@@ -729,17 +825,15 @@ public sealed partial class MainWindow
         _fromCode = true;
         try
         {
-            Pages.Update(read);
+            update(read);
         }
         finally
         {
             _fromCode = false;
         }
 
+        _coded = Pages.Document;
         CaretFromCode();
-
-        // Cuanto más tarda en leerse, más se espera a que se deje de escribir.
-        _codeTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(watch.ElapsedMilliseconds * 3, 300, 2000));
     }
 
     /// <summary>Deja el documento al día con el código y su cursor, antes de guardarlo o de aplicarle una orden.</summary>
@@ -802,13 +896,14 @@ public sealed partial class MainWindow
     private void Follow(Action scroll)
     {
         _following = Environment.TickCount64 + 250;
+        _leader = default;
         scroll();
     }
 
     /// <summary>Al desplazar un lado, el otro va al mismo sitio del documento.</summary>
     private void FollowScroll(Control moved)
     {
-        if (Views.Mode != ViewMode.Split || LinkSidesButton.IsChecked != true || _placing || Environment.TickCount64 < _following || _codePending || _shownKind is not (SideKind.Code or SideKind.Page or SideKind.Converted))
+        if (Views.Mode != ViewMode.Split || LinkSidesButton.IsChecked != true || _placing || (Environment.TickCount64 < _following && moved != _leader.Side) || _codePending || _shownKind is not (SideKind.Code or SideKind.Page or SideKind.Converted))
         {
             return;
         }
@@ -817,11 +912,12 @@ public sealed partial class MainWindow
         {
             // Los bloques son otros: van a la misma altura del documento.
             FollowProgress(moved);
+            _leader = (moved, -1);
             return;
         }
 
         var block = moved == _code ? BlockAt(_code.TopOffset) : ((DocumentView)moved).TopBlock;
-        if (block is not { } top)
+        if (block is not { } top || _leader == (moved, top))
         {
             return;
         }
@@ -835,6 +931,8 @@ public sealed partial class MainWindow
         {
             Follow(() => _code.ShowAtTop(offset));
         }
+
+        _leader = (moved, top);
     }
 
     private void FollowProgress(Control moved)

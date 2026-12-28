@@ -1,0 +1,100 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\hypersetup{
+  pdftitle={[Título]},
+  pdfauthor={[Autor]},
+  pdfsubject={Presentación},
+  pdfkeywords={presentación}
+}
+
+\usetheme{default}
+\definecolor{tono}{HTML}{1E3A8A}
+\setbeamercolor{structure}{fg=tono}
+\setbeamercolor{frametitle}{fg=tono}
+\setbeamerfont{frametitle}{series=\bfseries}
+\setbeamerfont{title}{series=\bfseries}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\title{[Título]}
+\subtitle{Una frase que diga de qué trata}
+\author{[Autor]}
+\institute{Nombre de la institución}
+\date{[Fecha]}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Contenido}
+  \tableofcontents
+\end{frame}
+
+\section{El problema}
+\begin{frame}{El problema}
+  \begin{itemize}
+    \item Qué falta por resolver
+    \item A quién le importa y por qué ahora
+    \item El dato que mejor lo muestra
+  \end{itemize}
+\end{frame}
+
+\section{El método}
+\begin{frame}{El método}
+  Un sistema de primer orden responde así:
+  \begin{equation*}
+    y(t) = K \left( 1 - e^{-t/\tau} \right)
+  \end{equation*}
+  \begin{enumerate}
+    \item Qué se midió y con qué
+    \item Cómo se ajustó el modelo
+  \end{enumerate}
+\end{frame}
+
+\section{Los resultados}
+\begin{frame}{Los resultados}
+  \begin{columns}
+    \begin{column}{0.58\textwidth}
+      \includegraphics[width=\textwidth]{grafica.png}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \begin{itemize}
+        \item El resultado principal
+        \item El error quedó por debajo de 1.2\,\%
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Comparación}
+  \begin{center}
+    \begin{tabular}{cccc}
+      \toprule
+      Tiempo (min) & Medición (°C) & Modelo (°C) & Error (\%) \\
+      \midrule
+      12 & 60.4 & 59.8 & 1.0 \\
+      24 & 71.9 & 72.6 & 1.0 \\
+      48 & 79.2 & 79.0 & 0.3 \\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+\end{frame}
+
+\section{Conclusiones}
+\begin{frame}{Conclusiones}
+  \begin{itemize}
+    \item Qué se logró
+    \item Qué queda por hacer
+  \end{itemize}
+  \begin{block}{Para recordar}
+    La idea con la que quieres que se queden.
+  \end{block}
+\end{frame}
+
+\end{document}

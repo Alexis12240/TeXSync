@@ -322,6 +322,7 @@ internal sealed partial class PageLayout
     {
         cache ??= new LayoutCache();
         var layout = new PageLayout(document, cache);
+        layout.Prepare();
         var pages = layout.Run();
         if (layout._notes.Count == 0 || !document.SectionHeaders().Any(s => document.PageOf(s.Section).Footnotes.Restart == NoteRestart.EachPage))
         {
@@ -351,6 +352,61 @@ internal sealed partial class PageLayout
         }
 
         return pages;
+    }
+
+    /// <summary>Bloques por hacer a partir de los que merece la pena repartirlos: al abrir un documento largo o al cambiar sus estilos.</summary>
+    private const int MostAlone = 64;
+
+    /// <summary>
+    /// Maqueta a la vez, en varios hilos, los párrafos y las tablas corrientes que falten; colocarlos en las páginas (<see cref="Run"/>) va después
+    /// y en orden. Es casi todo lo que se espera al abrir un documento largo.
+    /// </summary>
+    private void Prepare()
+    {
+        if (_placed || _document.Blocks.Length <= MostAlone || Environment.ProcessorCount < 3)
+        {
+            return;
+        }
+
+        var missing = new List<(Block Block, double Width)>();
+        var (index, binding) = (0, _document.Binding);
+        foreach (var section in Sections())
+        {
+            var width = Math.Max(Units.Dip(section.Page.TextWidth(binding)), Units.DipPerInch);
+            width = section.Page.Columns is { } columns ? ColumnSpan(columns, width, 0).Width : width;
+            for (; index < _document.Blocks.Length; index++)
+            {
+                // Imágenes y formas se quedan para el recorrido en orden, que es quien las guarda.
+                var block = _document.Blocks[index];
+                if (!_cache.Holds(block, _document) && IsPlain(block))
+                {
+                    missing.Add((block, width));
+                }
+
+                if (block is Paragraph { Section: not null })
+                {
+                    index++;
+                    break;
+                }
+            }
+        }
+
+        if (missing.Count > MostAlone)
+        {
+            // Cada hilo con su copia: comparten los números y las notas, ya contados, y la caché. Uno queda libre para la ventana.
+            Parallel.ForEach(missing, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount - 1 }, () => (PageLayout)MemberwiseClone(), (item, _, own) =>
+            {
+                own.LayoutBlock(item.Block, item.Width);
+                return own;
+            }, _ => { });
+        }
+
+        static bool IsPlain(Block block) => block switch
+        {
+            Paragraph paragraph => paragraph.Inlines.All(i => i is TextRun or Bookmark or Note or Equation),
+            Table table => table.Rows.All(r => r.Cells.All(c => c.Blocks.All(IsPlain))),
+            _ => false,
+        };
     }
 
     /// <summary>Dónde empieza una columna dentro del ancho del texto, y su ancho: iguales o los que dé la sección.</summary>
@@ -799,7 +855,7 @@ internal sealed partial class PageLayout
                 carried = _document.Styles.KeepsSpaceAfterPageBreak ? SpaceBefore(_document.Blocks, index) : 0;
             }
 
-            var spaced = Spaced(_document.Blocks, index, chunks).ToList();
+            List<Chunk> spaced = [.. Spaced(_document.Blocks, index, chunks)];
             var joined = block is Table { Floating: null } second && index > 0 && _document.Blocks[index - 1] is Table { Floating: null } above && above.StyleId == second.StyleId && !repeated.IsEmpty;
             if (joined)
             {
@@ -1116,7 +1172,9 @@ internal sealed partial class PageLayout
         return lines;
     }
 
-    private List<Chunk> LayoutNote(Note note, double width)
+    private IReadOnlyList<Chunk> LayoutNote(Note note, double width) => _cache.Note(note, (width, _document.Styles, StoryLabels(note.Blocks)), () => ComposeNote(note, width));
+
+    private List<Chunk> ComposeNote(Note note, double width)
     {
         var lines = new List<Chunk>();
         for (var b = 0; b < note.Blocks.Length; b++)
@@ -1217,7 +1275,7 @@ internal sealed partial class PageLayout
     /// Capas de una página, como en Word: los objetos detrás del texto, el texto y lo que va en él, y encima los
     /// demás objetos flotantes; cada grupo de objetos en su orden de apilado.
     /// </summary>
-    private static ImmutableArray<Primitive> Layered(ImmutableArray<Primitive>.Builder items) =>
+    private static ImmutableArray<Primitive> Layered(ImmutableArray<Primitive>.Builder items) => items.All(i => i.Floating is null) ? items.ToImmutable() :
     [
         .. items.Where(i => i.Floating is { Wrap: TextWrap.BehindText }).OrderBy(i => i.Floating!.Order),
         .. items.Where(i => i.Floating is null),
@@ -1313,7 +1371,14 @@ internal sealed partial class PageLayout
     }
 
     /// <summary>Maqueta un encabezado o pie a partir de <paramref name="top"/>, con los campos de página calculados.</summary>
-    private (ImmutableArray<Primitive> Items, double Height) Story(HeaderFooter story, Rect page, Rect content, double top, PageFields fields)
+    private (ImmutableArray<Primitive> Items, double Height) Story(HeaderFooter story, Rect page, Rect content, double top, PageFields fields) =>
+        _cache.Story(story, _document, (page, content, top, _placed, fields, StoryLabels(story.Blocks)), () => ComposeStory(story, page, content, top, fields));
+
+    /// <summary>Los números que salen en un encabezado, un pie o una nota.</summary>
+    private string? StoryLabels(ImmutableArray<Block> blocks) =>
+        blocks.Length == 1 ? LabelsOf(blocks[0]) : string.Join('\u0005', blocks.Select(LabelsOf));
+
+    private (ImmutableArray<Primitive> Items, double Height) ComposeStory(HeaderFooter story, Rect page, Rect content, double top, PageFields fields)
     {
         var items = ImmutableArray.CreateBuilder<Primitive>();
         var y = top;
@@ -2377,8 +2442,20 @@ internal sealed partial class PageLayout
         var before = hasBefore ? SpaceBefore(blocks, index) : 0;
         var ends = index == blocks.Length - 1 && !_placed && blocks != _document.Blocks && _document.Styles.Resolve(paragraph, _cell?.Part).SpaceAfter == ParagraphFormat.WebSpace;
         var skipLast = chunks[^1].IsGap && (ends || IsHidden(paragraph) || _document.Styles.SpaceBelow(paragraph, index + 1 < blocks.Length ? blocks[index + 1] as Paragraph : null, _cell?.Part) == 0);
-        var body = chunks.Skip(hasBefore ? 1 : 0).Take(chunks.Count - (hasBefore ? 1 : 0) - (skipLast ? 1 : 0));
-        return before > 0 ? body.Prepend(Chunk.Gap(before)) : body;
+
+        // Esto corre con cada párrafo del documento a cada tecla.
+        var spaced = new List<Chunk>(chunks.Count);
+        if (before > 0)
+        {
+            spaced.Add(Chunk.Gap(before));
+        }
+
+        for (var i = hasBefore ? 1 : 0; i < chunks.Count - (skipLast ? 1 : 0); i++)
+        {
+            spaced.Add(chunks[i]);
+        }
+
+        return spaced;
     }
 
     /// <summary>La fuente o, si el equipo no la tiene, otra que mida lo mismo.</summary>
@@ -3136,6 +3213,7 @@ internal sealed partial class PageLayout
         private void AddLine(
             List<Chunk> chunks, TextLine line, int offset, double left, ImmutableArray<(int Position, int Length)> objects, double? label = null, int? length = null, Primitive? extra = null, double? box = null)
         {
+            var edge = left;
             if (RightToLeft)
             {
                 left = Mirror(line, left, box);
@@ -3188,8 +3266,10 @@ internal sealed partial class PageLayout
 
             if (label is { } at && _label is { } mark)
             {
+                // En un párrafo centrado o a la derecha, el número va con su texto y no en el margen.
                 var layout = mark.Layout;
-                var place = RightToLeft ? width - LabelLeft(at) - layout.WidthIncludingTrailingWhitespace : LabelLeft(_tight ? Math.Min(at, _left) + line.Start : at);
+                var beside = alignment is ParagraphAlignment.Center or ParagraphAlignment.Right ? left - edge + line.Start : 0;
+                var place = RightToLeft ? width - LabelLeft(at) - layout.WidthIncludingTrailingWhitespace : LabelLeft(_tight ? Math.Min(at, _left) + line.Start : at + beside);
                 items.Add(new LabelPrimitive(new Rect(place, line.Baseline - layout.Baseline, layout.WidthIncludingTrailingWhitespace, layout.Height), layout));
             }
 
@@ -3570,6 +3650,14 @@ internal sealed partial class PageLayout
             string text, int offset, List<ValueSpan<TextRunProperties>> spans, List<InlineObject> objects, TextRunProperties defaults, Dictionary<int, double> tabs, double size)
             : ITextSource
         {
+            /// <summary>
+            /// Con letras de dos <c>char</c>, como 𝑝, Avalonia cuenta mal los trozos ya compuestos aquí y falla al llegar a uno que no lo esté:
+            /// se componen aquí todos (<c>true</c>) o, con escritura de derecha a izquierda, ninguno (<c>false</c>).
+            /// </summary>
+            private readonly bool? _shapesAll = text.AsSpan(offset).ContainsAnyInRange('\uD800', '\uDFFF') && spans.Exists(s => IsShaped(s.Value)) ? LetterMetrics.Shapes(text.AsSpan(offset)) : null;
+
+            private static bool IsShaped(TextRunProperties properties) => properties is ScaledRunProperties { Letters: var letters, Symbols: var symbols } && (letters != LetterMetrics.None || symbols is not null);
+
             public Avalonia.Media.TextFormatting.TextRun? GetTextRun(int textSourceIndex)
             {
                 // Sin marca de fin de párrafo: ocuparía una posición más y la última línea no acabaría en el texto.
@@ -3622,8 +3710,13 @@ internal sealed partial class PageLayout
                     }
                 }
 
+                if (_shapesAll == true && text[at] == '\n')
+                {
+                    return new TextEndOfLine();
+                }
+
                 // Los símbolos también: si Avalonia les cambia la letra, pierden de qué fuente eran.
-                return properties is ScaledRunProperties { Letters: var letters, Symbols: var symbols } && (letters != LetterMetrics.None || symbols is not null) && letters.Shape(text.AsMemory(at, end - at), properties) is { } shaped
+                return (_shapesAll ?? IsShaped(properties)) && ((properties as ScaledRunProperties)?.Letters ?? LetterMetrics.None).Shape(text.AsMemory(at, end - at), properties) is { } shaped
                     ? shaped
                     : new TextCharacters(text.AsMemory(at, end - at), properties);
             }
@@ -3781,7 +3874,43 @@ internal sealed class LayoutCache
     private readonly Dictionary<(string Resource, PictureLook Look), Lazy<Bitmap?>> _corrected = [];
     private readonly ConditionalWeakTable<Shape, EffectLayers> _effects = [];
     private readonly ConditionalWeakTable<Table, Tuple<double, StyleSheet, double[]>> _columns = [];
+    private readonly ConditionalWeakTable<Note, Tuple<object, IReadOnlyList<PageLayout.Chunk>>> _notes = [];
+    private readonly ConditionalWeakTable<HeaderFooter, Stories> _stories = [];
     private ResourceSet? _resources;
+
+    /// <summary>Un encabezado o pie en cada una de sus páginas, con los estilos y las imágenes con que se compuso.</summary>
+    private sealed record Stories(StyleSheet Styles, ResourceSet Resources, Dictionary<object, (ImmutableArray<Primitive> Items, double Height)> Pages);
+
+    /// <summary>Páginas que se guardan de un encabezado antes de empezar de nuevo: al cambiar el total de páginas, las anteriores ya no sirven.</summary>
+    private const int MostStories = 8192;
+
+    /// <summary>Un encabezado o pie en una página: casi todos quedan igual con cada tecla.</summary>
+    /// <param name="key">Todo lo que cambia lo que se ve en él, aparte de los estilos y las imágenes.</param>
+    public (ImmutableArray<Primitive> Items, double Height) Story(HeaderFooter story, Document document, object key, Func<(ImmutableArray<Primitive> Items, double Height)> compose)
+    {
+        if (!_stories.TryGetValue(story, out var known) || !ReferenceEquals(known.Styles, document.Styles) || !ReferenceEquals(known.Resources, document.Resources) || known.Pages.Count >= MostStories)
+        {
+            _stories.AddOrUpdate(story, known = new Stories(document.Styles, document.Resources, []));
+        }
+
+        if (!known.Pages.TryGetValue(key, out var composed))
+        {
+            known.Pages[key] = composed = compose();
+        }
+
+        return composed;
+    }
+
+    /// <summary>Las líneas de una nota, que valen mientras no cambie <paramref name="key"/>.</summary>
+    public IReadOnlyList<PageLayout.Chunk> Note(Note note, (double Width, StyleSheet Styles, string? Labels) key, Func<IReadOnlyList<PageLayout.Chunk>> compose)
+    {
+        if (!_notes.TryGetValue(note, out var known) || known.Item1 is not ValueTuple<double, StyleSheet, string?> own || own.Item1 != key.Width || !ReferenceEquals(own.Item2, key.Styles) || own.Item3 != key.Labels)
+        {
+            _notes.AddOrUpdate(note, known = new(key, compose()));
+        }
+
+        return known.Item2;
+    }
 
     private sealed record Entry(double Width, StyleSheet Styles, string? Labels, IReadOnlyList<PageLayout.Chunk> Chunks);
 
@@ -3790,6 +3919,9 @@ internal sealed class LayoutCache
         _blocks.TryGetValue(block, out var entry) && entry.Width == width && ReferenceEquals(entry.Styles, document.Styles) && entry.Labels == labels
             ? entry.Chunks
             : null;
+
+    /// <summary>¿Está hecho con estos estilos, sea cual sea su ancho?</summary>
+    public bool Holds(Block block, Document document) => _blocks.TryGetValue(block, out var entry) && ReferenceEquals(entry.Styles, document.Styles);
 
     public void Store(Block block, double width, Document document, string? labels, IReadOnlyList<PageLayout.Chunk> chunks) =>
         _blocks.AddOrUpdate(block, new Entry(width, document.Styles, labels, chunks));

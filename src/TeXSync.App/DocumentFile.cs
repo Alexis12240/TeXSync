@@ -127,6 +127,15 @@ internal static class DocumentFile
         _ => DocxFile.Load(new MemoryStream(content)),
     };
 
+    /// <summary>Un documento nuevo a partir de una plantilla, con cada marca cambiada por su texto.</summary>
+    /// <param name="directory">Dónde están las imágenes y los demás archivos de una de LaTeX; si no, van en <paramref name="files"/>.</param>
+    public static Document FromTemplate(byte[] content, string format, string? directory, IReadOnlyDictionary<string, string> marks, Dictionary<string, ReadOnlyMemory<byte>>? files = null) => format switch
+    {
+        Latex => LatexFile.LoadTemplate(content, directory, marks, files),
+        PowerPoint => PptxFile.LoadTemplate(content, marks),
+        _ => DocxFile.LoadTemplate(content, marks),
+    };
+
     /// <summary>Guarda en el formato de la extensión. Devuelve avisos de lo que no tiene equivalente en él.</summary>
     public static ImmutableArray<string> Save(Document document, string path)
     {
@@ -201,6 +210,11 @@ internal static class DocumentFile
             // Una de Beamer conserva su proporción; un artículo estrena una panorámica.
             var width = document is { Kind: DocumentKind.Presentation, Page: { } page } ? Slides.WideHeight * (page.Width.Emu / (double)page.Height.Emu) : Slides.WideWidth;
             document = document.AsSlides(PptxFile.New(width, Slides.WideHeight, document.Styles.DefaultParagraph.Language ?? Language));
+        }
+
+        else if (!PptxFile.IsSourceOf(document) && document.Page is { } sheet)
+        {
+            document = document.OnTemplate(PptxFile.New(sheet.Width, sheet.Height, document.Styles.DefaultParagraph.Language ?? Language)); // La de un .tex con diseño (ADR-0047).
         }
 
         return Pictures.WithPixels(document);

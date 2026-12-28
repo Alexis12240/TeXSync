@@ -404,7 +404,7 @@ internal sealed partial class LatexReader
                 latex = wrapper == "array" ? "\\begin{array}{rcl}" + latex + "\\end{array}" : "\\begin{" + wrapper + "}" + latex + "\\end{" + wrapper + "}";
             }
 
-            Keep(new Equation(latex, display) { Color = Format().Color, Space = display && _kind != DocumentKind.Presentation ? BySize(10, 11, 12) : null, Numbers = display ? EquationNumbers(environment, content, contentStop) : [] }, from, to, content..contentStop, wrapper);
+            Keep(new Equation(latex, display) { Color = Format().Color, Space = display && _kind != DocumentKind.Presentation ? _displaySkip switch { null => BySize(10, 11, 12), 0 => null, var given => given } : null, Numbers = display ? EquationNumbers(environment, content, contentStop) : [] }, from, to, content..contentStop, wrapper);
         }
     }
 
@@ -473,13 +473,19 @@ internal sealed partial class LatexReader
             var width = given[name == "hskip" ? 0 : 1] is { } asked ? Natural(_s[asked]) : null;
             var isGap = name != "rule" || (given[2] is { } thick && Measure(_s[thick]) is >= 0 and <= 3);
             next = name == "hskip" ? AfterCommand(next, end) : next;
+            if (name == "rule" && isGap && _kind != DocumentKind.Presentation && width >= 0.95 * LineWidth && Measure(_s[given[2]!.Value]) is > 0 and var weight && RuleBefore().IsMatch(_s[.._s.LastIndexOf("\\rule", next, StringComparison.Ordinal)]) && RuleAfter().IsMatch(_s, next))
+            {
+                _lineRule = new Border(BorderStyle.Solid, Math.Round(weight, 1), format.Color); // Sola en su renglón y de lado a lado: es el borde del párrafo.
+                return new PreservedInline(name, string.Empty);
+            }
+
             return width is > 0.5 and < 2000 && isGap && _kind != DocumentKind.Presentation ? Gap(name, width.Value, format, ruled: name == "rule" && Measure(_s[given[2]!.Value]) > 0) : new PreservedInline(name, string.Empty);
         }
 
-        if (name is "hfill" or "hfil")
+        if (name is "hfill" or "hfil" or "dotfill" or "hrulefill")
         {
             next = AfterCommand(next, end);
-            return new PreservedInline("hfill", "\t") { Format = format };
+            return new PreservedInline(name == "hfil" ? "hfill" : name, "\t") { Format = format };
         }
 
         if (IsInvisible(name, out var signature))
@@ -576,6 +582,14 @@ internal sealed partial class LatexReader
     private PreservedInline Gap(string name, double points, RunFormat format, bool ruled = false) =>
         new(name, "\u00A0") { Format = format with { LetterSpacing = Math.Round((points - WidthOf("\u00A0", format.Size ?? NormalSize, false, format.Font)) * 20) / 20, Underline = ruled || format.Underline } };
 
+    private Border? _lineRule;
+
+    [GeneratedRegex(@"(?:^|\n)[ \t]*(?:\{|\\noindent|\\centering|\\color(?:\[\w+\])?\{[^{}]*\}|[ \t])*\z")]
+    private static partial Regex RuleBefore();
+
+    [GeneratedRegex(@"\G\s*(?:\\par(?![A-Za-z])|\}?[ \t]*(?:\\par(?![A-Za-z])|\r?\n[ \t]*\r?\n))")]
+    private static partial Regex RuleAfter();
+
     /// <summary>Formato de la etiqueta propia de un elemento (<c>\item[…]</c>): en <c>description</c>, negrita.</summary>
     private RunFormat _labelFormat;
 
@@ -648,7 +662,7 @@ internal sealed partial class LatexReader
         {
             var arguments = LatexLexer.Arguments(s, ref next, end, "mm");
             var points = arguments[0] is { } range ? s[range].Trim() : string.Empty;
-            points = points.EndsWith("pt", StringComparison.Ordinal) ? points[..^2] : points;
+            points = points.EndsWith("pt", StringComparison.Ordinal) || points.EndsWith("bp", StringComparison.Ordinal) ? points[..^2] : points;
             return double.TryParse(points, NumberStyles.Float, CultureInfo.InvariantCulture, out var size) && size is > 0 and < 2000 && Pitched(arguments[1]) ? format with { Size = size } : format;
 
             // La distancia entre líneas que da la orden vale para los párrafos de ese tamaño.
@@ -914,12 +928,28 @@ internal sealed partial class LatexReader
             return null;
         }
 
+        double Value(string group) => double.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
+        var anchored = match.Groups["anchor"].Success;
+        Image Place(Image image) => image with
+        {
+            Floating = new FloatingPlacement(AnchorFrame.Page, Length.FromPoints(Value("x")), PositionAlignment.None,
+                anchored ? AnchorFrame.Paragraph : AnchorFrame.Page, Length.FromPoints((anchored ? LatexWriter.AnchorAscent : 0) - Value("y")), PositionAlignment.None,
+                match.Groups["kind"].Value == "DelanteDelTexto" ? TextWrap.InFrontOfText : TextWrap.BehindText),
+        };
+
         var (picture, close) = (match.Groups["picture"], match.Index + match.Length);
         if (!picture.Success)
         {
-            var (_, stop) = EnvironmentEnd("tikzpicture", close, end);
-            stop = match.Groups["kind"].Success ? LatexLexer.CloseBrace(_s, _s.IndexOf('{', at), end) + 1 : stop;
-            return stop > at ? (new PreservedInline("tikzpicture", string.Empty), stop) : null;
+            var (_, shut) = EnvironmentEnd("tikzpicture", close, end);
+            var stop = match.Groups["kind"].Success ? LatexLexer.CloseBrace(_s, _s.IndexOf('{', at), end) + 1 : shut;
+            if (stop <= at || shut <= close)
+            {
+                return stop > at ? (new PreservedInline("tikzpicture", string.Empty), stop) : null;
+            }
+
+            // Una forma o un cuadro de texto: lo dibuja LaTeX suelto, con la misma escala, y se pone en su sitio de la página.
+            var drawn = DrawingImage(at, stop, isBlock: false, isCertain: true, "\\begin{tikzpicture}[x=1bp,y=-1bp]\n" + _s[close..shut]);
+            return drawn is { } shape ? (Place(shape.Image), stop) : null;
         }
 
         if (match.Groups["kind"].Success != match.Groups["close"].Success)
@@ -929,16 +959,9 @@ internal sealed partial class LatexReader
 
         var next = picture.Index;
         var name = LatexLexer.Command(_s, next, close, out next);
-        double Value(string group) => double.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
-        var anchored = match.Groups["anchor"].Success;
         return Command(name, picture.Index, ref next, close) switch
         {
-            Image image => (image with
-            {
-                Floating = new FloatingPlacement(AnchorFrame.Page, Length.FromPoints(Value("x")), PositionAlignment.None,
-                    anchored ? AnchorFrame.Paragraph : AnchorFrame.Page, Length.FromPoints((anchored ? LatexWriter.AnchorAscent : 0) - Value("y")), PositionAlignment.None,
-                    match.Groups["kind"].Value == "DelanteDelTexto" ? TextWrap.InFrontOfText : TextWrap.BehindText),
-            }, close),
+            Image image => (Place(image), close),
             var other => (other, close),
         };
     }

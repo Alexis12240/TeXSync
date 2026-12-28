@@ -13,11 +13,11 @@ public static class LatexCode
     public static string Of(Document document, string? path = null, LatexPainter? painter = null) =>
         LatexFile.Export(document, FigureFolder(path), painter).Main;
 
-    /// <summary>Lo mismo que <see cref="Of"/>, con las rutas de las imágenes que se guardarían con él.</summary>
-    public static (string Code, ImmutableArray<string> Figures) With(Document document, string? path = null, LatexPainter? painter = null)
+    /// <summary>Lo mismo que <see cref="Of"/>, con las rutas de las imágenes que se guardarían con él y si cambia algún archivo traído con <c>\input</c>.</summary>
+    public static (string Code, ImmutableArray<string> Figures, bool ChangesParts) With(Document document, string? path = null, LatexPainter? painter = null)
     {
         var export = LatexFile.Export(document, FigureFolder(path), painter);
-        return (export.Main, [.. export.Figures.Select(f => f.Path)]);
+        return (export.Main, [.. export.Figures.Select(f => f.Path)], export.ChangedParts.Any());
     }
 
     /// <summary>

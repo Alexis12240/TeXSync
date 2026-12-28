@@ -64,6 +64,26 @@ public sealed class LatexDrawingTests
         Assert.Null(LatexDrawing.Read(png));
     }
 
+    [Fact]
+    public void A_text_box_over_the_page_is_seen_when_its_LaTeX_is_opened_again()
+    {
+        var box = new Shape(Length.FromPoints(100), Length.FromPoints(50), [new Paragraph(null, [new TextRun("dentro")])])
+        {
+            TextBox = new InnerBox(0, 0.5, 1, 1),
+            Floating = new FloatingPlacement(AnchorFrame.Page, Length.FromPoints(80), PositionAlignment.None, AnchorFrame.Paragraph, Length.FromPoints(30), PositionAlignment.None, TextWrap.InFrontOfText),
+        };
+        var tex = LatexFile.Export(Document.Empty with { Blocks = [new Paragraph(null, [new PreservedInline("wsp", string.Empty) { Shape = box }, new TextRun("fuera")])] }).Tex;
+        var document = LatexFile.Load(Encoding.UTF8.GetBytes(tex));
+        var image = Assert.Single(Images(document));
+
+        // Su texto empieza a media altura, sin justificar, y el dibujo queda donde estaba.
+        Assert.Contains("at (7.2,28.6) {\\begin{minipage}{85.6bp}\\normalfont\\normalsize\\raggedright", tex, StringComparison.Ordinal);
+        Assert.Contains("dentro", DrawingOf(document, image).Code, StringComparison.Ordinal);
+        Assert.DoesNotContain("remember picture", DrawingOf(document, image).Code, StringComparison.Ordinal);
+        Assert.Equal((80, 30, TextWrap.InFrontOfText), (image.Floating!.OffsetX!.Value.Points, image.Floating.OffsetY!.Value.Points, image.Floating.Wrap));
+        Assert.Equal(tex, LatexFile.Export(document).Tex);
+    }
+
     [Theory]
     [InlineData("Word")]
     [InlineData("PowerPoint")]

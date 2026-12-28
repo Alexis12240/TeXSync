@@ -453,8 +453,9 @@ internal sealed partial class LatexWriter
     // ---------------------------------------------------------------- Leyendas
 
     /// <summary>Una leyenda numerada de figura o tabla, con la orden que la numera y la lleva a su índice.</summary>
-    private bool WriteCaption(StringBuilder tex, Paragraph paragraph, ParagraphStyle style, double available)
+    private bool WriteCaption(StringBuilder tex, IReadOnlyList<Block> blocks, int block, ParagraphStyle style, double available)
     {
+        var paragraph = (Paragraph)blocks[block];
         var at = -1;
         for (var i = 0; i < paragraph.Inlines.Length && at < 0; i++)
         {
@@ -480,9 +481,11 @@ internal sealed partial class LatexWriter
         // Tras él, los demás fragmentos del mismo resultado y el separador.
         var rest = paragraph.Inlines.Skip(at + 1).SkipWhile(i => i.Field is not null && i.Field == paragraph.Inlines[at].Field).ToList();
         var start = rest.FindIndex(i => i.PlainText.Length > 0 || i is Equation or Image or Note);
+        var separator = string.Empty;
         if (start >= 0 && rest[start].Field is null && rest[start] is TextRun or PreservedInline)
         {
             var text = rest[start].PlainText;
+            separator = CaptionSeparator().Match(text).Value;
             rest[start] = new TextRun(text[CaptionSeparator().Match(text).Length..], (rest[start] as TextRun)?.Format ?? default) { Wrapper = rest[start].Wrapper };
         }
 
@@ -498,13 +501,62 @@ internal sealed partial class LatexWriter
             }
         }
 
-        // Fuera de un objeto flotante, \caption no sabe qué numera; el paquete caption no está en todas las instalaciones.
+        // Fuera de un objeto flotante, \caption no sabe qué numera.
         Define("\\makeatletter\\providecommand{\\captionof}[1]{\\def\\@captype{#1}\\caption}\\makeatother");
+        if (ImitatesWord)
+        {
+            StyleCaptions(kind, Uniform(paragraph), AlignmentOf(paragraph), (named.OfType<TextRun>().FirstOrDefault(r => r.Text.Trim().Length > 0) ?? paragraph.Inlines[at] as TextRun)?.Format ?? default, separator);
+            Approach(tex, blocks, block);
+        }
+
         var content = Inlines([.. rest.Where(i => i is not Bookmark)], style with { Bold = false, Italic = false, Color = null }, heading: false, available).Trim();
         tex.Append("\\captionof{").Append(kind).Append('}').Append(Short(rest, style, available) is { } plain ? "[{" + plain + "}]" : string.Empty)
             .Append('{').Append(content).Append('}').Append(Labels(paragraph.Inlines)).Append("\n\n");
+        tex.Append(ImitatesWord && style.KeepWithNext ? "\\nopagebreak\n" : string.Empty);
         return true;
     }
+
+    /// <summary>Si el paquete caption no está, las leyendas salen como las de LaTeX.</summary>
+    private const string CaptionFallback = "\\IfFileExists{caption.sty}{\\usepackage{caption}}{\\providecommand{\\captionsetup}[2][]{}\\providecommand{\\DeclareCaptionFont}[2]{}\\providecommand{\\DeclareCaptionLabelSeparator}[2]{}}";
+
+    /// <summary>El aspecto de las leyendas, tomado de la primera; las de otro tipo dicen el suyo si es distinto.</summary>
+    private void StyleCaptions(string kind, ParagraphStyle style, ParagraphAlignment alignment, RunFormat label, string separator)
+    {
+        if (!_captionKinds.Add(kind))
+        {
+            return;
+        }
+
+        Define(CaptionFallback);
+        var font = Invariant($"\\fontsize{{{Number(style.FontSize)}bp}}{{{Number(LinePitch(style) / _stretch)}bp}}\\selectfont") + FontCommand(style.FontFamily)
+            + (style.Bold ? "\\bfseries" : string.Empty) + (style.Italic ? "\\itshape" : string.Empty);
+        if (style.Color is { } color && IsColor(color) && color != "000000")
+        {
+            Use("xcolor");
+            font += "\\color[HTML]{" + color.ToUpperInvariant() + "}";
+        }
+
+        var name = _captionFont is null || _captionFont == font ? "leyenda" : "leyenda" + kind;
+        _captionFont ??= font;
+        Define("\\DeclareCaptionFont{" + name + "}{" + font + "}");
+        var between = separator switch { ". " => "period", ": " => "colon", " " => "space", "" => "none", _ => "leyenda" };
+        if (between == "leyenda")
+        {
+            Define("\\DeclareCaptionLabelSeparator{leyenda}{" + Escape(separator).Replace(" ", "\\ ", StringComparison.Ordinal) + "}");
+        }
+
+        var marks = new[] { label.Bold && !style.Bold ? "bf" : null, label.Italic && !style.Italic ? "it" : null }.OfType<string>().ToList();
+        var justified = alignment switch { ParagraphAlignment.Center => "centering", ParagraphAlignment.Right => "raggedleft", ParagraphAlignment.Left => "raggedright", _ => "justified" };
+        var setup = "{font=" + name + (marks.Count > 0 ? ",labelfont={" + string.Join(',', marks) + "}" : string.Empty) + ",labelsep=" + between + ",justification=" + justified + ",singlelinecheck=false,skip=0pt}";
+        if (setup != _captionSetup)
+        {
+            Define("\\captionsetup" + (_captionSetup is null ? string.Empty : "[" + kind + "]") + setup);
+            _captionSetup ??= setup;
+        }
+    }
+
+    private readonly HashSet<string> _captionKinds = new(StringComparer.Ordinal);
+    private string? _captionFont, _captionSetup;
 
     [GeneratedRegex(@"^\s*[:.–—-]?\s*")]
     private static partial Regex CaptionSeparator();
@@ -615,12 +667,15 @@ internal sealed partial class LatexWriter
     [GeneratedRegex(@"^(?:\((?<number>[0-9A-Za-z.\-–*]{1,10})\)|\[(?<number>[0-9A-Za-z.\-–*]{1,10})\])$", RegexOptions.ExplicitCapture)]
     private static partial Regex LineNumber();
 
-    private bool WriteNumberedEquation(StringBuilder tex, IEnumerable<Inline> inlines)
+    /// <param name="approach">Escribe lo que va delante, si lo hay.</param>
+    private bool WriteNumberedEquation(StringBuilder tex, IEnumerable<Inline> inlines, Action? approach = null)
     {
         if (NumberedLine(inlines) is not { } equation)
         {
             return false;
         }
+
+        approach?.Invoke();
 
         tex.Append(Numbered(equation).Trim()).Append("\n\n");
         return true;
@@ -668,8 +723,47 @@ internal sealed partial class LatexWriter
             Define(Invariant($"\\setcounter{{tocdepth}}{{{Math.Min(depth, 5)}}}"));
         }
 
+        if (ImitatesWord)
+        {
+            if (title is not null && (title.Format.PageBreakBefore ?? _styles.Resolve(title).PageBreakBefore))
+            {
+                tex.Append(InColumns ? "\\newpage\n" : "\\clearpage\n");
+                (_emptyLines, _startsPage) = (0, true);
+            }
+
+            StyleContents(file, blocks.Skip(start).Take(at - start + 1).OfType<Paragraph>().Where(p => !ReferenceEquals(p, title)));
+            if (title is not null && title.PlainText.Trim().Length > 0)
+            {
+                var titled = BuiltInHeading(1) is { } first1 && LooksLike(Uniform(title), first1);
+                Approach(tex, blocks, start, heading: titled);
+                if (!titled)
+                {
+                    tex.Append(Declared(title, Inlines(WithoutMarks(title.Inlines), Uniform(title), heading: false, _textWidth).Trim(), inTable: false)).Append("\n\n\\nopagebreak\n");
+                    title = null;
+                }
+            }
+
+            // Encima de la primera entrada; su propio espacio ya lo pone ella.
+            var from = blocks[start] is Paragraph headed && headed.PlainText.Trim().Length > 0 && _styles.Resolve(headed).Name == "TOC Heading" ? start + 1 : start;
+            if (title is null && !_startsPage && from > 0 && from <= at && blocks[from] is Paragraph entry && blocks[from - 1] is Paragraph above)
+            {
+                var gap = SpaceBetween(blocks, from) + _emptyLines + Shift(Uniform(above), Uniform(entry)) - ParagraphSkip - Uniform(entry).SpaceBefore;
+                gap -= HeadingOf(above) is null ? 0 : SpaceUnderHeading(Given(above)) - ParagraphSkip;
+                tex.Append(Math.Abs(gap) > Unnoticed ? Invariant($"\\vspace{{{Number(gap)}bp}}\n") : string.Empty);
+            }
+
+            (_emptyLines, _startsPage) = (0, false);
+            Define("\\AddToHook{cmd/@starttoc/before}{\\vspace{\\parskip}}");
+        }
+
         if (title is null || title.PlainText.Trim().Length == 0)
         {
+            if (_isBeamer)
+            {
+                tex.Append('\\').Append(command).Append("\n\n"); // Beamer nunca se lo pone.
+                return;
+            }
+
             // Sin título: LaTeX no tiene una orden pública para eso.
             Define("\\makeatletter\\providecommand{\\starttoc}[1]{\\@starttoc{#1}}\\makeatother");
             tex.Append("\\starttoc{").Append(file).Append("}\n\n");
@@ -678,6 +772,55 @@ internal sealed partial class LatexWriter
 
         Opening("\\renewcommand{\\" + name + "}", "{" + Inlines(WithoutMarks(title.Inlines), _styles.Resolve(title), heading: true, _textWidth).Trim() + "}");
         tex.Append('\\').Append(command).Append("\n\n");
+    }
+
+    private static bool LooksLike(ParagraphStyle a, ParagraphStyle b) =>
+        a.FontSize == b.FontSize && a.Bold == b.Bold && a.Italic == b.Italic && a.Color == b.Color && a.Alignment == b.Alignment && a.FontFamily == b.FontFamily;
+
+    /// <summary>
+    /// Las entradas de un índice con el aspecto que tienen en Word, con titletoc: su letra, su sangría, el espacio entre ellas, el
+    /// hueco del número y los puntos hasta la página.
+    /// </summary>
+    private void StyleContents(string file, IEnumerable<Paragraph> entries)
+    {
+        foreach (var entry in entries.Where(p => p.PlainText.Trim().Length > 0).DistinctBy(p => p.StyleId))
+        {
+            var style = Uniform(entry);
+            var level = file == "toc" ? style.Name?.Split(' ') is [_, var digit] && int.TryParse(digit, NumberStyles.Integer, CultureInfo.InvariantCulture, out var own) ? own : 1 : 1;
+            if (level > SectionCommands.Length)
+            {
+                continue;
+            }
+
+            Use("titletoc");
+            var name = file switch { "lof" => "figure", "lot" => "table", _ => SectionCommands[level - 1] };
+            var above = new StringBuilder(Invariant($"\\addvspace{{{Number(style.SpaceBefore)}bp}}\\vspace{{-\\parskip}}\\fontsize{{{Number(style.FontSize)}bp}}{{{Number(LinePitch(style) / _stretch)}bp}}\\selectfont"));
+            above.Append(FontCommand(style.FontFamily)).Append(style.Bold ? "\\bfseries" : string.Empty).Append(style.Italic ? "\\itshape" : string.Empty);
+            if (style.Color is { } color && IsColor(color) && color != "000000")
+            {
+                Use("xcolor");
+                above.Append("\\color[HTML]{").Append(color.ToUpperInvariant()).Append('}');
+            }
+
+            // El número llega hasta la primera parada; si su lista lo separa con un espacio, el título va detrás.
+            string label;
+            if (file != "toc")
+            {
+                label = Escape(entry.PlainText.Trim().Split(' ', '\u00A0')[0]) + "\\ \\thecontentslabel" + (_captionSetup?.Contains("labelsep=period", StringComparison.Ordinal) != false ? ".\\ " : ":\\ ");
+            }
+            else
+            {
+                var first = entry.PlainText.IndexOf('\t', StringComparison.Ordinal);
+                var tabbed = first >= 0 && entry.PlainText.IndexOf('\t', first + 1) >= 0;
+                var stop = style.Tabs.FirstOrDefault(t => t.Alignment == TabAlignment.Left && t.Position > style.TextLeft)?.Position ?? style.TextLeft + 36;
+                var mark = HeadingMark(level - 1).StartsWith('.') ? "." : string.Empty;
+                label = tabbed ? Invariant($"\\makebox[{Number(stop - style.TextLeft)}bp][l]{{\\thecontentslabel{mark}}}") : "\\thecontentslabel" + mark + "\\ ";
+            }
+
+            var dots = style.Tabs.LastOrDefault(t => t.Alignment == TabAlignment.Right)?.Leader == TabLeader.Dot;
+            Define("\\contentsmargin{0pt}");
+            Define("\\titlecontents{" + name + "}[" + Number(style.LeftIndent) + "bp]{" + above + "}{" + label + "}{}{" + (dots ? "\\titlerule*{.}" : "\\hfill") + "\\contentspage}" + Invariant($"[\\addvspace{{{Number(style.SpaceAfter)}bp}}]"));
+        }
     }
 
     /// <summary>El índice alfabético como en Word: a continuación del texto y en sus columnas, no en una página nueva a dos.</summary>
@@ -723,6 +866,7 @@ internal sealed partial class LatexWriter
         var title = (Paragraph)blocks[at];
         var style = _styles.Resolve(title);
         var name = Inlines(WithoutMarks(title.Inlines), style, heading: true, _textWidth).Trim();
+        var (sizes, closing) = (string.Empty, string.Empty);
         tex.Append("\\renewcommand{\\refname}{").Append(name).Append("}\n");
         if (_hasContents && style.UnlistedLevel is null && !title.Unlisted)
         {
@@ -730,14 +874,24 @@ internal sealed partial class LatexWriter
             tex.Append("\\phantomsection\\addcontentsline{toc}{section}{").Append(name).Append("}\n");
         }
 
-        tex.Append("\\begin{thebibliography}{").Append(new string('9', _bibliography.Count.ToString(CultureInfo.InvariantCulture).Length)).Append("}\n");
+        if (ImitatesWord && blocks[at + 1] is Paragraph cited && _styles.Resolve(cited) is var entries)
+        {
+            // Con la letra de sus fichas; el título lleva la suya.
+            Approach(tex, blocks, at);
+            tex.Append(Invariant($"{{\\fontsize{{{Number(entries.FontSize)}bp}}{{{Number(LinePitch(entries) / _stretch)}bp}}\\selectfont\n"));
+            closing = "}";
+            var between = entries.SpaceBefore + entries.SpaceAfter;
+            sizes = Invariant($"\\setlength{{\\itemsep}}{{{Number(entries.ContextualSpacing ? 0 : between)}bp}}\\setlength{{\\parsep}}{{0pt}}\n");
+        }
+
+        tex.Append("\\begin{thebibliography}{").Append(new string('9', _bibliography.Count.ToString(CultureInfo.InvariantCulture).Length)).Append("}\n").Append(sizes);
         while (at + 1 < blocks.Count && blocks[at + 1] is Paragraph item && _bibliography.TryGetValue(item, out var key))
         {
             tex.Append("\\bibitem{").Append(key).Append("} ").Append(Inlines(WithoutMarks(item.Inlines), _styles.Resolve(item), heading: false, _textWidth - 24).Trim()).Append('\n');
             at++;
         }
 
-        tex.Append("\\end{thebibliography}\n\n");
+        tex.Append("\\end{thebibliography}").Append(closing).Append("\n\n");
     }
 
     // ---------------------------------------------------------------- Citas y bibliografía de las fuentes
@@ -791,7 +945,8 @@ internal sealed partial class LatexWriter
         if (block is Paragraph { StyleId: not Fields.BibliographyStyle } title && title.PlainText.Trim().Length > 0)
         {
             var name = Inlines(WithoutMarks(title.Inlines), _styles.Resolve(title), heading: true, _textWidth).Trim();
-            tex.Append("\\renewcommand{\\refname}{").Append(name).Append("}\n");
+            var (sizes, closing) = (string.Empty, string.Empty);
+        tex.Append("\\renewcommand{\\refname}{").Append(name).Append("}\n");
         }
 
         var file = Source?.BibPath is { } bib ? Path.ChangeExtension(bib, null).Replace('\\', '/') : SourcesFile;

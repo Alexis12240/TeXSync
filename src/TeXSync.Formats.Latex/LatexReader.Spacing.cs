@@ -17,11 +17,17 @@ internal sealed partial class LatexReader
 
         public ParagraphAlignment? Alignment { get; init; }
 
+        /// <summary>El título no lleva número: la etiqueta de <c>\titleformat</c> no lo pone.</summary>
+        public bool Unnumbered { get; init; }
+
         public double? Left { get; init; }
 
         public double? Before { get; init; }
 
         public double? After { get; init; }
+
+        /// <summary>La línea que lleva debajo.</summary>
+        public Border? Rule { get; init; }
 
         /// <summary>Lo que va detrás del número, como un punto; <c>null</c> si no se dice.</summary>
         public string? Mark { get; init; }
@@ -115,6 +121,8 @@ internal sealed partial class LatexReader
                         var gap = Text(rest[1])?.Trim() ?? string.Empty;
                         look = look with
                         {
+                            Rule = RuleUnder(rest[3]) is { } under ? under with { Color = under.Color ?? look.Format?.Color } : null,
+                            Unnumbered = label.Trim().Length == 0,
                             Mark = label.IndexOf(own, StringComparison.Ordinal) is >= 0 and var number ? LatexLexer.PlainText(label, number + own.Length, label.Length).Trim() : null,
                             Gap = gap.EndsWith("em", StringComparison.Ordinal) && double.TryParse(gap[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out var ems) ? (0, ems) : Measure(gap) is { } points ? (points, 0) : null,
                         };
@@ -125,11 +133,20 @@ internal sealed partial class LatexReader
 
                 return true;
 
+            case "titlecontents":
+                ReadContentsLook(ref at, end);
+                return true;
+
+            case "DeclareCaptionFont" when LatexLexer.Arguments(_s, ref at, end, "mm") is [{ } named, { } letters]:
+                _captionFonts[_s[named].Trim()] = LookOf(letters, keepsBold: false, new HeadingLook());
+                return true;
+
             case "titlespacing":
                 var spacing = LatexLexer.Arguments(_s, ref at, end, "*mmmmo");
                 double? Points(Range? range) => Text(range) is { } value ? Measure(value.Split(" plus", 2)[0].Split(" minus", 2)[0]) : null;
                 if (Text(spacing[1])?.Trim('\\', ' ') is { Length: > 0 } spaced)
                 {
+                    _indentsFirst |= spacing[0] is null; // Con asterisco, el párrafo que sigue al título no lleva sangría.
                     _headingLooks[spaced] = (_headingLooks.GetValueOrDefault(spaced) ?? new HeadingLook()) with { Left = Points(spacing[2]), Before = Points(spacing[3]), After = Points(spacing[4]) };
                 }
 
@@ -150,7 +167,7 @@ internal sealed partial class LatexReader
             if (name == "fontsize")
             {
                 var given = at;
-                var line = LatexLexer.Arguments(_s, ref given, end, "mm")[1] is { } range ? _s[range].Trim().Replace("pt", string.Empty, StringComparison.Ordinal) : string.Empty;
+                var line = LatexLexer.Arguments(_s, ref given, end, "mm")[1] is { } range ? _s[range].Trim().Replace("pt", string.Empty, StringComparison.Ordinal).Replace("bp", string.Empty, StringComparison.Ordinal) : string.Empty;
                 look = look with { Pitch = double.TryParse(line, NumberStyles.Float, CultureInfo.InvariantCulture, out var pitch) ? pitch : null };
             }
 
@@ -165,6 +182,46 @@ internal sealed partial class LatexReader
         }
 
         return look with { Format = format };
+    }
+
+    /// <summary>
+    /// La forma del número de un título, si el documento la cambia (<c>\renewcommand{\thesection}{Capítulo \arabic{section}}</c>), como
+    /// el texto de un nivel de lista de Word: <c>Capítulo %1</c>.
+    /// </summary>
+    private (NumberFormat Format, string Text)? HeadingNumberOf(int level, int depth = 0)
+    {
+        if (level >= _source.HeadingCommands.Length || depth > 5)
+        {
+            return null;
+        }
+
+        var name = _source.HeadingCommands[level];
+        var match = Regex.Match(_s, @"\\renewcommand\*?\s*\{?\\the" + name + @"\}?\s*\{", RegexOptions.None, TimeSpan.FromSeconds(2));
+        if (!match.Success || LatexLexer.CloseBrace(_s, match.Index + match.Length - 1, _s.Length) is not (> 0 and var close))
+        {
+            return null;
+        }
+
+        var (format, text) = (NumberFormat.Arabic, _s[(match.Index + match.Length)..close]);
+        for (var at = 0; at <= level; at++)
+        {
+            var (own, mark) = (_source.HeadingCommands[at], "%" + (at + 1).ToString(CultureInfo.InvariantCulture));
+            foreach (var (command, value) in (ReadOnlySpan<(string, NumberFormat)>)
+                [("arabic", NumberFormat.Arabic), ("alph", NumberFormat.LowerLetter), ("Alph", NumberFormat.UpperLetter), ("roman", NumberFormat.LowerRoman), ("Roman", NumberFormat.UpperRoman)])
+            {
+                var counter = "\\" + command + "{" + own + "}";
+                format = at == level && text.Contains(counter, StringComparison.Ordinal) ? value : format;
+                text = text.Replace(counter, mark, StringComparison.Ordinal);
+            }
+
+            if (at < level && text.Contains("\\the" + own, StringComparison.Ordinal))
+            {
+                var outer = HeadingNumberOf(at, depth + 1)?.Text ?? string.Join('.', Enumerable.Range(1, at + 1).Select(i => "%" + i.ToString(CultureInfo.InvariantCulture)));
+                text = text.Replace("\\the" + own + "{}", outer, StringComparison.Ordinal).Replace("\\the" + own, outer, StringComparison.Ordinal);
+            }
+        }
+
+        return text.Contains('\\', StringComparison.Ordinal) ? null : (format, text);
     }
 
     /// <summary>El estilo de un título con lo que define el documento.</summary>
@@ -183,24 +240,29 @@ internal sealed partial class LatexReader
                 Bold = format.Bold,
                 Italic = format.Italic,
                 Color = format.Color,
+                Text = format.SmallCaps ? (style.Text ?? new CharacterLook()) with { SmallCaps = true } : style.Text,
                 FontFamily = format.Font ?? FontAt(format.Size ?? NormalSize, format.Bold),
             };
         }
 
-        return style with
+        style = style with
         {
             LineSpacing = look.Pitch is { } pitch ? Multiple(pitch, style.FontSize, style.FontFamily) : style.LineSpacing,
             Alignment = look.Alignment ?? style.Alignment,
             LeftIndent = look.Left ?? style.LeftIndent,
-            SpaceBefore = look.Before is { } before ? Math.Max(0, before + _parSkip - (0.17 * LinePitchOf(style))) : style.SpaceBefore,
-            SpaceAfter = look.After is { } after ? Math.Max(0, after + _parSkip + (0.1 * LinePitchOf(style))) : style.SpaceAfter,
+            Borders = look.Rule is { } line ? new BorderSet(Bottom: line) : style.Borders,
         };
 
-        // titlesec pone un puntal en el título: su renglón baja más de lo que baja el de Word.
-        static double LinePitchOf(ParagraphStyle style) => style.LineSpacing * style.FontSize * Fonts.LineHeight(style.FontFamily);
+        // LaTeX mide de línea base a línea base; Word, de lo que baja un renglón a lo que sube el otro.
+        var shift = Drop(style) - Drop(style with { FontSize = NormalSize, LineSpacing = LineSpacingOf(_normalStretch), FontFamily = _mainFont });
+        return style with
+        {
+            SpaceBefore = look.Before is { } before ? Math.Max(0, Math.Round(before + _parSkip + shift, 1)) : style.SpaceBefore,
+            SpaceAfter = look.After is { } after ? Math.Max(0, Math.Round(after + _parSkip - (look.Rule is null ? shift : shift - Drop(style)), 1)) : style.SpaceAfter,
+        };
     }
 
-    [GeneratedRegex(@"\\@setfontsize\s*\\normalsize\s*\{?([\d.]+)(?:pt)?\}?\s*\{?([\d.]+)")]
+    [GeneratedRegex(@"\\@setfontsize\s*\\normalsize\s*\{?([\d.]+)(?:pt|bp)?\}?\s*\{?([\d.]+)")]
     private static partial Regex NormalSizeCommand();
 
     private void ReadNormalSize(int end)
@@ -357,8 +419,95 @@ internal sealed partial class LatexReader
                 var hang = Of(LatexLexer.Arguments(_s, ref argument, end, "mm")[0]);
                 return outer with { LeftIndent = left + hang, FirstLineIndent = -hang };
 
+            case "bordes" when LatexLexer.Arguments(_s, ref argument, end, "m")[0] is { } drawn:
+                return Framed(outer, _s[drawn]);
+
             default:
                 return outer;
         }
+    }
+
+    /// <summary>El fondo y los bordes que dice el entorno <c>bordes</c>, el que escribe <see cref="LatexWriter"/> para los de Word.</summary>
+    private ParagraphFormat Framed(ParagraphFormat outer, string sides)
+    {
+        var (borders, fill) = (default(BorderSet), (string?)null);
+        foreach (var (key, value) in SplitOptions(sides))
+        {
+            var parts = value.Split(',', StringSplitOptions.TrimEntries);
+            var border = parts is [var thick, var room, var color] && Measure(thick) is { } points ? new Border(BorderStyle.Solid, points, color) { Space = Measure(room) } : (Border?)null;
+            (borders, fill) = key switch
+            {
+                "arriba" => (borders with { Top = border }, fill),
+                "derecha" => (borders with { Right = border }, fill),
+                "abajo" => (borders with { Bottom = border }, fill),
+                "izquierda" => (borders with { Left = border }, fill),
+                "fondo" => (borders, value),
+                _ => (borders, fill),
+            };
+        }
+
+        return outer with { Borders = borders.IsEmpty ? null : borders, Shading = fill };
+    }
+
+    /// <summary>La línea bajo los títulos: <c>\titlerule[1pt]</c>, con su color, en lo último de <c>\titleformat</c>.</summary>
+    private Border? RuleUnder(Range? after)
+    {
+        if (after is not { } range || TitleRule().Match(_s[range]) is not { Success: true } rule)
+        {
+            return null;
+        }
+
+        var space = _s[range].IndexOf("\\vspace{", StringComparison.Ordinal) is >= 0 and var at && _s[range][(at + 8)..] is var rest ? Measure(rest[..Math.Max(0, rest.IndexOf('}', StringComparison.Ordinal))]) : null;
+        return new Border(BorderStyle.Solid, rule.Groups[2].Success ? Measure(rule.Groups[2].Value) ?? 0.4 : 0.4, rule.Groups[1].Success ? rule.Groups[1].Value : null) { Space = Math.Max(1, Math.Round(space ?? 1)) };
+    }
+
+    [GeneratedRegex(@"(?:\\color\[HTML\]\{([0-9A-Fa-f]{6})\})?\s*\\titlerule(?:\[([^\]]+)\])?")]
+    private static partial Regex TitleRule();
+
+    /// <summary>El aspecto de las entradas de un índice que da <c>\titlecontents</c> de titletoc.</summary>
+    /// <param name="Number">Ancho del hueco del número; <c>null</c> si el título va detrás de él.</param>
+    /// <param name="Dots">Lleva puntos hasta la página.</param>
+    private sealed record ContentsLook(HeadingLook Look, double Left, double Before, double After, double? Number, bool Dots);
+
+    private readonly Dictionary<string, ContentsLook> _contentsLooks = new(StringComparer.Ordinal);
+
+    private void ReadContentsLook(ref int at, int end)
+    {
+        var given = LatexLexer.Arguments(_s, ref at, end, "*mommmmo");
+        if (given[1] is not { } name || given[3] is not { } above || given[4] is not { } label || given[6] is not { } filler)
+        {
+            return;
+        }
+
+        double Amount(string text, string command) =>
+            text.IndexOf(command + "{", StringComparison.Ordinal) is >= 0 and var from && text.IndexOf('}', from) is > 0 and var close ? Natural(text[(from + command.Length + 1)..close]) ?? 0 : 0;
+        double? number = _s[label].IndexOf("\\makebox[", StringComparison.Ordinal) is >= 0 and var box && _s[label].IndexOf(']', box) is > 0 and var stop ? Measure(_s[label][(box + 9)..stop]) : null;
+        _contentsLooks[_s[name].Trim()] = new ContentsLook(LookOf(above, keepsBold: false, new HeadingLook()), given[2] is { } left ? Natural(_s[left]) ?? 0 : 0,
+            Amount(_s[above], "\\addvspace"), given[7] is { } below ? Amount(_s[below], "\\addvspace") : 0, number, _s[filler].Contains("{.}", StringComparison.Ordinal));
+    }
+
+    /// <summary>El estilo de las entradas de un índice con lo que define el documento.</summary>
+    private ParagraphStyle ContentsStyle(ParagraphStyle style, string name)
+    {
+        if (!_contentsLooks.TryGetValue(name, out var look))
+        {
+            return style;
+        }
+
+        var size = look.Look.Format?.Size ?? NormalSize;
+        var right = new TabStop(_textWidth, TabAlignment.Right, look.Dots ? TabLeader.Dot : TabLeader.None);
+        return style with
+        {
+            FontSize = size,
+            Bold = look.Look.Format?.Bold ?? false,
+            Italic = look.Look.Format?.Italic ?? false,
+            Color = look.Look.Format?.Color,
+            FontFamily = look.Look.Format?.Font ?? FontAt(size, look.Look.Format?.Bold ?? false) ?? style.FontFamily,
+            LineSpacing = look.Look.Pitch is { } pitch ? Multiple(pitch * _normalStretch, size, look.Look.Format?.Font ?? _mainFont) : style.LineSpacing,
+            LeftIndent = look.Left,
+            SpaceBefore = look.Before,
+            SpaceAfter = look.After,
+            Tabs = look.Number is { } gap ? [new TabStop(look.Left + gap), right] : [right],
+        };
     }
 }

@@ -14,8 +14,11 @@ public static class DocxFile
     private static Document Open(byte[] package)
     {
         OfficePackage.Check(package, presentation: false);
-        return DocxReader.Import(package);
+        return DocxReader.Import(package) with { Info = OfficeProperties.Read(package) };
     }
+
+    /// <summary>Un documento nuevo a partir de una plantilla: cada marca, como <c>[Título]</c>, sale como su texto, también en encabezados y propiedades.</summary>
+    public static Document LoadTemplate(byte[] package, IReadOnlyDictionary<string, string> marks) => Open(OfficePackage.Fill(package, marks));
 
     /// <summary>¿Viene de un archivo con macros? No se ejecutan nunca; se conservan si se guarda con ellas.</summary>
     public static bool HasMacros(Document document) => document?.Source is DocxSource source && OfficePackage.HasMacros(source.Package);
@@ -43,7 +46,19 @@ public static class DocxFile
         return Open(buffer.ToArray());
     }
 
-    public static void Save(Document document, Stream output) => DocxWriter.Export(document, output);
+    public static void Save(Document document, Stream output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        output.Write(Package(document));
+    }
+
+    private static byte[] Package(Document document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        using var buffer = new MemoryStream();
+        DocxWriter.Export(document, buffer);
+        return OfficeProperties.Write(buffer.ToArray(), document.Info);
+    }
 
     /// <summary>
     /// Guarda un documento normal (<c>.docx</c>) o con macros (<c>.docm</c>), aunque viniera de una plantilla o de la otra
@@ -52,9 +67,7 @@ public static class DocxFile
     public static void Save(Document document, Stream output, bool macros)
     {
         ArgumentNullException.ThrowIfNull(output);
-        using var buffer = new MemoryStream();
-        DocxWriter.Export(document, buffer);
-        output.Write(OfficePackage.AsDocument(buffer.ToArray(), macros));
+        output.Write(OfficePackage.AsDocument(Package(document), macros));
     }
 
     /// <summary>

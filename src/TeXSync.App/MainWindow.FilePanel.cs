@@ -29,6 +29,7 @@ public sealed partial class MainWindow
         SaveAsButton.Click += (_, _) => FromFilePanel(() => _ = SaveAsAsync());
         PrintButton.Click += (_, _) => FromFilePanel(Print);
         ConvertKindButton.Click += (_, _) => FromFilePanel(ConvertKind);
+        SaveTemplateButton.Click += (_, _) => FromFilePanel(SaveAsTemplate);
         ExportPdfButton.Click += (_, _) => FromFilePanel(ExportPdf);
         ExportWordButton.Click += (_, _) => FromFilePanel(() => ExportCopy(DocumentFile.Word));
         ExportSlidesButton.Click += (_, _) => FromFilePanel(() => ExportCopy(DocumentFile.PowerPoint));
@@ -237,7 +238,7 @@ public sealed partial class MainWindow
         ConvertKindIcon.Text = article ? "\ue41b" : "\ue873";
         SaveNowButton.IsVisible = HasContent && !IsOnDisk;
         ExportPdfButton.IsVisible = ThisDocument.IsVisible = _pdf is null;
-        SaveButton.IsEnabled = SaveAsButton.IsEnabled = PrintButton.IsEnabled = ExportCards.IsEnabled = ConvertKindButton.IsEnabled = HasContent;
+        SaveButton.IsEnabled = SaveAsButton.IsEnabled = PrintButton.IsEnabled = ExportCards.IsEnabled = ConvertKindButton.IsEnabled = SaveTemplateButton.IsEnabled = HasContent;
     }
 
     /// <summary>El documento abierto o, de un PDF, el original que lleva o el que se deduce de sus páginas.</summary>
@@ -258,6 +259,27 @@ public sealed partial class MainWindow
         {
             Status.Text = $"No se pudo exportar: {FileErrors.ExplainOpening(exception)}";
             return null;
+        }
+    }
+
+    /// <summary>Guarda una copia del documento entre las plantillas de Proyecto nuevo.</summary>
+    private async void SaveAsTemplate()
+    {
+        FlushCode();
+        if (Pages.Document is not { } document || await NewProjectView.AskNameAsync(this, Path.GetFileNameWithoutExtension(_name)) is not { } name)
+        {
+            return;
+        }
+
+        try
+        {
+            await FinishDrawingsAsync(document);
+            MyTemplates.Add(document, name, DocumentFile.FormatOf(_name, document));
+            Status.Text = $"«{name}» ya está entre tus plantillas, en Proyecto nuevo.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Status.Text = $"No se pudo guardar la plantilla: {FileErrors.Explain(exception)}";
         }
     }
 

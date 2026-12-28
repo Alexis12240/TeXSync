@@ -34,6 +34,17 @@ public sealed class WindowShellTests
     }
 
     [Fact]
+    public void A_setting_with_a_long_option_keeps_room_for_its_name() => Headless.Run(() =>
+    {
+        var row = SettingsControls.Row("LaTeX para tus documentos", "Con cuál se compila", SettingsView.Choice("LaTeX", [("Automático: MiKTeX 25.4 de este equipo, instalado para todos los usuarios", string.Empty)], string.Empty, _ => { }));
+        var window = new Window { Width = 380, Height = 300, Content = row };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(row.Children[0].Bounds.Width > 140, $"{row.Children[0].Bounds.Width}");
+        window.Close();
+    });
+
+    [Fact]
     public void A_document_without_a_file_is_never_shown_as_saved() => Headless.Run(() =>
     {
         var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Informe.docx");
@@ -44,6 +55,24 @@ public sealed class WindowShellTests
         Assert.Equal("Todavía no tiene archivo", window.FileFolderText.Text);
         Assert.Equal("Sin guardar", window.FileStateText.Text);
         window.Close();
+    });
+
+    /// <summary>A 1024 de ancho, Exportar tapaba Minimizar y Maximizar.</summary>
+    [Fact]
+    public void Nothing_reaches_the_window_buttons_at_any_width() => Headless.Run(() =>
+    {
+        var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Informe.docx");
+        foreach (var width in (ReadOnlySpan<double>)[720, 819, 820, 900, 999, 1000, 1024, 1100, 1259, 1260, 1280, 1920])
+        {
+            window.Width = width;
+            Dispatcher.UIThread.RunJobs();
+            var export = Left(window.ExportButton) + window.ExportButton.Bounds.Width;
+            Assert.True(export <= Left(window.MinimizeButton) && Left(window.Views) + window.Views.Bounds.Width <= Left((Control)window.ExportButton.Parent!), $"{width}: {export}, {Left(window.MinimizeButton)}, {Left((Control)window.ExportButton.Parent!)}");
+        }
+
+        window.Close();
+
+        double Left(Control control) => control.TranslatePoint(default, window)!.Value.X;
     });
 
     /// <summary>

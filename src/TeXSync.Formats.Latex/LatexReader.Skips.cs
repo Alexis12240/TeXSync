@@ -41,9 +41,21 @@ internal sealed partial class LatexReader
             _last = points;
         }
 
+        /// <summary>Bajo un título, el primer elemento de una lista lleva el <c>\parskip</c> de fuera, no el suyo.</summary>
+        public void Under(double points) => Total += points;
+
         public void AtLeast(double points)
         {
-            if (!AfterHeading && points > _last)
+            if (AfterHeading)
+            {
+                return;
+            }
+
+            if (points < 0)
+            {
+                Total += points; // \addvspace resta siempre uno negativo.
+            }
+            else if (points > _last)
             {
                 Total += points - _last;
                 _last = points;
@@ -62,6 +74,9 @@ internal sealed partial class LatexReader
     /// <param name="Item">Entre elementos (<c>\itemsep</c>), además del que hay entre párrafos.</param>
     /// <param name="Paragraph">Entre párrafos (<c>\parsep</c>).</param>
     private sealed record ListSkips(double Top, double Extra, double Item, double Paragraph);
+
+    /// <summary>¿Compone <c>\maketitle</c> y el resumen como la clase article?</summary>
+    private bool HasPlainTitle => _class is "article" or "extarticle" && !LatexWriter.IsLoaded(_s, "titling");
 
     /// <summary>El valor de una medida que las clases dan a 10, 11 y 12 puntos.</summary>
     private double BySize(double ten, double eleven, double twelve) => _fontSize <= 10 ? ten : _fontSize == 11 ? eleven : twelve;
@@ -99,9 +114,10 @@ internal sealed partial class LatexReader
         var isHeading = paragraph?.StyleId?.StartsWith("Heading", StringComparison.Ordinal) == true || paragraph?.StyleId == Fields.ContentsHeading;
         var isCaption = paragraph?.StyleId == "Caption";
         between = isHeading ? _parSkip : between;
+        var underHeading = skips.AfterHeading;
         if (isHeading)
         {
-            skips.AtLeast(Math.Max(0, style!.SpaceBefore - _parSkip));
+            skips.AtLeast(style!.SpaceBefore - _parSkip);
         }
         else if (isCaption && previous is not null && !captionOnTop)
         {
@@ -110,8 +126,17 @@ internal sealed partial class LatexReader
 
         between = skips.SameParagraph ? 0 : between;
         var wanted = skips.Total + between;
+        if (!startsPage && previous is not null)
+        {
+            // Entre dos párrafos de letra o interlineado distintos, LaTeX cuenta el renglón del segundo; Word, lo que baja el primero.
+            var normal = Drop(ParagraphStyle.Default with { FontSize = NormalSize, FontFamily = _mainFont, LineSpacing = LineSpacingOf(_normalStretch) });
+            wanted += paragraph is null || (isHeading && !underHeading) ? 0 : Drop(paragraph, style!) - normal;
+            wanted -= previous.Node is not Paragraph upper || upper.StyleId?.StartsWith("Heading", StringComparison.Ordinal) == true || upper.StyleId == Fields.ContentsHeading ? 0 : Drop(upper, StyleOf(upper)!) - normal;
+            wanted += _isOurs ? paragraph is null ? -normal : previous.Node is Table ? normal : 0 : 0;
+        }
+
         var (kept, managed) = (skips.Kept, paragraph?.StyleId is null || isHeading || isCaption);
-        skips.Reset(isHeading ? Math.Max(0, style!.SpaceAfter - _parSkip) : managed ? 0 : Math.Max(0, style?.SpaceAfter ?? 0), isHeading);
+        skips.Reset(isHeading ? style!.SpaceAfter - _parSkip : managed ? 0 : Math.Max(0, style?.SpaceAfter ?? 0), isHeading);
         if (isCaption && captionOnTop)
         {
             skips.Glue(style!.SpaceBefore);
@@ -121,10 +146,18 @@ internal sealed partial class LatexReader
         {
             if (startsPage && _source.HeadingCommands[0] == "chapter" && paragraph?.StyleId is "Heading1" or Fields.ContentsHeading)
             {
-                return node; // Un capítulo sí baja del borde de la página: su espacio es de los que no se pierden.
+                // Un capítulo sí baja del borde de la página: su espacio es de los que no se pierden, y va tras un renglón vacío.
+                return _isOurs ? node : paragraph! with { Format = paragraph.Format with { SpaceBefore = Math.Round((paragraph.Format.SpaceBefore ?? style!.SpaceBefore) + (_topSkip ?? NormalSize) + Drop(paragraph, style!), 1) } };
             }
 
-            var top = startsPage && kept > 0 ? kept + between + (_topSkip ?? NormalSize) : 0;
+            if (paragraph?.StyleId == "Title" && HasPlainTitle)
+            {
+                // \maketitle: un renglón vacío y dos emes; lo de center ya cabe ahí.
+                return paragraph with { Format = paragraph.Format with { SpaceBefore = Math.Round((_topSkip ?? NormalSize) + (2 * NormalSize) + Drop(style!), 1) } };
+            }
+
+            // La primera línea va a \topskip del borde; tras un \vspace*, un renglón más abajo. En Word se cuenta desde lo que sube la letra.
+            var top = startsPage && kept != 0 && paragraph is not null ? Math.Max(0, wanted + (_topSkip ?? NormalSize) + Drop(paragraph, style!)) : 0;
             return paragraph is not null && Math.Abs((paragraph.Format.SpaceBefore ?? style!.SpaceBefore) - top) > 0.05 && (startsPage || isHeading)
                 ? paragraph with { Format = paragraph.Format with { SpaceBefore = Math.Round(top, 1) } } : node;
         }
@@ -133,7 +166,7 @@ internal sealed partial class LatexReader
         var above = over is null ? 0 : over.Format.SpaceAfter ?? StyleOf(over)?.SpaceAfter ?? 0;
         if (paragraph is null)
         {
-            wanted = Math.Max(0, Math.Round(wanted - (over is null || IsPicture(over) ? 0 : Snug), 1));
+            wanted = Math.Max(0, Math.Round(wanted - (over is null || IsPicture(over) || _isOurs ? 0 : Snug), 1));
             if (over is null)
             {
                 spacer(Math.Max(1, wanted));
@@ -160,6 +193,23 @@ internal sealed partial class LatexReader
 
         return Math.Abs(Math.Max(Math.Min(above, wanted), own) - wanted) > 0.05 ? paragraph with { Format = paragraph.Format with { SpaceBefore = wanted } } : node;
     }
+
+    /// <summary>Lo que baja de la línea base el renglón de un párrafo, con lo que su interlineado añade debajo.</summary>
+    private double Drop(Paragraph paragraph, ParagraphStyle style)
+    {
+        // En un documento escrito a mano, \vspace{18pt} junto a un \setstretch se queda en 18 pt, que es lo que se ve al editarlo.
+        var spacing = _isOurs ? paragraph.Format.LineSpacing ?? style.LineSpacing : LineSpacingOf(_normalStretch);
+        var run = paragraph.Inlines.OfType<TextRun>().FirstOrDefault(r => r.Text.Trim().Length > 0)?.Format ?? default;
+        return Drop(style with { FontSize = run.Size ?? style.FontSize, FontFamily = run.Font ?? style.FontFamily, LineSpacing = spacing });
+    }
+
+    private static double Drop(ParagraphStyle style) => (((style.LineSpacing - 1) * Fonts.LineHeight(style.FontFamily)) + 0.22) * style.FontSize;
+
+    /// <summary>
+    /// Lo escribió <see cref="LatexWriter"/> a partir de un Word: las tablas empiezan en la línea base de lo anterior, lo siguiente se
+    /// mide desde su borde y los espacios ya descuentan el interlineado.
+    /// </summary>
+    private bool _isOurs;
 
     /// <summary>¿El párrafo es una imagen sola? Su renglón mide lo que ella, sin el aire de una línea de texto.</summary>
     private static bool IsPicture(Paragraph paragraph) =>
@@ -213,10 +263,12 @@ internal sealed partial class LatexReader
     /// <summary>Medidas de una lista tras aplicar las opciones de enumitem, las de <c>\setlist</c> y las suyas.</summary>
     /// <param name="level">Su nivel, desde 1.</param>
     /// <param name="label">Ancho de su número o viñeta.</param>
-    private (ListSkips Skips, double Left, double Gap) ListLook(string environment, int depth, int level, string options, double label)
+    /// <returns>Sus espacios, su sangría, lo que hay del número al texto y si el número empieza a la izquierda de su hueco.</returns>
+    private (ListSkips Skips, double Left, double Gap, bool AtLeft) ListLook(string environment, int depth, int level, string options, double label)
     {
         var skips = environment.StartsWith("compact", StringComparison.Ordinal) ? new ListSkips(0, 0, 0, 0) : SkipsAt(depth);
         var gap = 0.5 * NormalSize;
+        var (width, atLeft) = (label, false);
         var left = depth switch { 1 => 2.5, 2 => 2.2, 3 => 1.87, 4 => 1.7, _ => 1 } * NormalSize;
         if (environment == "thebibliography")
         {
@@ -259,6 +311,12 @@ internal sealed partial class LatexReader
                     case "labelsep":
                         gap = points ?? gap;
                         break;
+                    case "labelwidth":
+                        width = points ?? width;
+                        break;
+                    case "align":
+                        atLeft = value.Trim() == "left";
+                        break;
                     case "leftmargin":
                         left = value.Trim() is "*" or "!" ? label + gap : points ?? left;
                         break;
@@ -266,6 +324,6 @@ internal sealed partial class LatexReader
             }
         }
 
-        return (skips, Math.Round(left, 1), Math.Round(gap, 1));
+        return (skips, Math.Round(left, 1), Math.Round(atLeft ? gap + width : gap, 1), atLeft);
     }
 }

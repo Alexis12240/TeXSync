@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace TeXSync.Model;
 
@@ -168,6 +169,7 @@ public static partial class Slides
             Kind = DocumentKind.Article,
             Page = page,
             Headers = HeaderSet.Empty,
+            Info = document.Info,
             Blocks = [.. blocks.Select(b => b.Column is null ? b : b with { Column = null })],
             Styles = flow.Styles with
             {
@@ -332,6 +334,7 @@ public static partial class Slides
             }
 
             var list = 0;
+            _fill = shape.Fill;
             foreach (var block in shape.Blocks)
             {
                 switch (block)
@@ -384,15 +387,23 @@ public static partial class Slides
         private ImmutableArray<Inline> Inlines(Paragraph paragraph)
         {
             var basis = document.Styles.Resolve(paragraph).FontSize;
-            return Plain(paragraph.Inlines, format => format with
+            return PlainInlines(paragraph.Inlines, format => format with
             {
+                Color = _fill is { } fill && IsLight(format.Color) && !IsLight(fill) ? fill : format.Color, // Sin su recuadro, el texto blanco no se vería: toma su color.
                 Font = format.Font is "Courier New" or "Consolas" ? "Courier New" : null, // El código sigue siendo código.
                 Size = format.Size is { } size && Math.Abs((size / basis) - 1) > 0.05 ? HalfPoint(FlowSize * Math.Clamp(size / basis, 0.6, 2)) : null,
             });
         }
 
+        /// <summary>El relleno de la forma de la que sale el texto.</summary>
+        private string? _fill;
+
+        private static bool IsLight(string? color) =>
+            color is { Length: 6 } && int.TryParse(color, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb) && (0.299 * (rgb >> 16)) + (0.587 * ((rgb >> 8) & 255)) + (0.114 * (rgb & 255)) > 200;
+
         private Table Mapped(Table table)
         {
+            _fill = null; // En una tabla cada celda conserva su fondo.
             var natural = Sum(table.Grid) * scale;
             var fit = natural.Emu > Room.Emu ? scale * Room.Emu / natural.Emu : scale;
             var list = 0;
@@ -420,8 +431,10 @@ public static partial class Slides
     /// Contenido en línea para otro formato: texto (con sus vínculos a la web) y ecuaciones. Una nota va entre paréntesis y lo
     /// que solo entiende el formato de origen queda en su texto.
     /// </summary>
-    private static ImmutableArray<Inline> Plain(IEnumerable<Inline> inlines, Func<RunFormat, RunFormat> format)
+    public static ImmutableArray<Inline> PlainInlines(IEnumerable<Inline> inlines, Func<RunFormat, RunFormat> format)
     {
+        ArgumentNullException.ThrowIfNull(inlines);
+        ArgumentNullException.ThrowIfNull(format);
         var plain = ImmutableArray.CreateBuilder<Inline>();
         foreach (var inline in inlines)
         {

@@ -61,7 +61,7 @@ internal static class LatexCommands
     {
         ["center"] = "", ["flushleft"] = "", ["flushright"] = "", ["quote"] = "", ["quotation"] = "", ["verse"] = "", ["abstract"] = "", ["figure"] = "o", ["figure*"] = "o", ["table"] = "o", ["table*"] = "o",
         ["sidewaysfigure"] = "o", ["sidewaystable"] = "o", ["wrapfigure"] = "omom", ["wraptable"] = "omom", ["subfigure"] = "om", ["subtable"] = "om", ["minipage"] = "ooom", ["multicols"] = "m", ["multicols*"] = "m",
-        ["titlepage"] = "", ["frontmatter"] = "", ["sloppypar"] = "", ["samepage"] = "", ["adjustwidth"] = "mm", ["adjustwidth*"] = "mm", ["addmargin"] = "om", ["addmargin*"] = "om", ["hangparas"] = "mm", ["landscape"] = "", ["spacing"] = "m", ["proof"] = "o", ["acks"] = "", ["keywords"] = "", ["document"] = "",
+        ["titlepage"] = "", ["frontmatter"] = "", ["sloppypar"] = "", ["samepage"] = "", ["adjustwidth"] = "mm", ["adjustwidth*"] = "mm", ["addmargin"] = "om", ["addmargin*"] = "om", ["hangparas"] = "mm", ["bordes"] = "mmmmm", ["landscape"] = "", ["spacing"] = "m", ["proof"] = "o", ["acks"] = "", ["keywords"] = "", ["document"] = "",
         ["threeparttable"] = "o", ["subequations"] = "", ["singlespace"] = "", ["onehalfspace"] = "", ["doublespace"] = "", ["tablenotes"] = "o",
         ["tiny"] = "", ["scriptsize"] = "", ["footnotesize"] = "", ["small"] = "", ["large"] = "", ["Large"] = "", ["LARGE"] = "", ["huge"] = "", ["Huge"] = "", ["em"] = "", ["it"] = "", ["bf"] = "", ["bfseries"] = "", ["itshape"] = "",
     }.ToFrozenDictionary(StringComparer.Ordinal);

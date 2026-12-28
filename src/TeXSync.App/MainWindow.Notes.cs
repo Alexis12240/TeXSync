@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -40,6 +41,9 @@ public sealed partial class MainWindow
         Pages.SelectionChanged += (_, _) => SyncNotes();
         Pages.ShownPageChanged += (_, _) => SyncNotes();
         Pages.ZoomChanged += (_, _) => FitNotes();
+
+        // Con poca altura quedan en un renglón: la diapositiva es lo que se edita.
+        ((Control)NotesPane.Parent!).SizeChanged += (_, e) => NotesPane.Height = e.NewSize.Height < 420 ? 40 : 88;
     }
 
     private string Written() => (NotesBox.Text ?? string.Empty).ReplaceLineEndings("\n");

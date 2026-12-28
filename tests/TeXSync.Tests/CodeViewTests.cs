@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Text;
 using Avalonia.Threading;
 using TeXSync.App;
@@ -51,6 +52,51 @@ public sealed class CodeViewTests
         Assert.Null(window.Pages.Parent);
         window.Close();
     });
+
+    [Fact]
+    public void The_pages_follow_the_code_on_their_own_and_what_LaTeX_writes_is_not_kept() => Headless.Run(() =>
+    {
+        var window = new MainWindow();
+        window.Show();
+        window.Show(Read(Source.Replace("\\section", "\\tableofcontents\n\\section", StringComparison.Ordinal)), null, "Prueba.tex");
+        var pages = window.Pages;
+        window.CodePane.Replace(window.CodePane.Text.IndexOf("Segundo", StringComparison.Ordinal), 7, "Tercer");
+        Until(() => TextOf(pages.Document!).Contains("Tercer párrafo.", StringComparison.Ordinal));
+        pages.Undo();
+        Assert.Contains("Segundo párrafo.", TextOf(pages.Document!), StringComparison.Ordinal);
+        Until(() => window.CodePane.Text.Contains("Segundo", StringComparison.Ordinal));
+
+        // El título del índice no está en el código: se avisa de que no se guarda.
+        var code = window.CodePane.Text;
+        pages.Focus();
+        pages.PlaceCaret(0, string.Empty);
+        pages.TypeText("x");
+        Until(() => window.Status.Text!.Contains("no se guarda", StringComparison.Ordinal));
+        Assert.Equal(code, window.CodePane.Text);
+        window.CloseWithoutAsking();
+    });
+
+    [Fact]
+    public void The_contents_of_a_presentation_have_no_title_of_their_own()
+    {
+        const string Slides = "\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{Contenido}\n\\tableofcontents\n\\end{frame}\n\\begin{frame}{Uno}\nTexto.\n\\end{frame}\n\\end{document}\n";
+        var document = Read(Slides);
+        Assert.DoesNotContain(document.Blocks, b => b.PlainText is "Índice" or "Contents");
+        Assert.Equal(Slides, LatexCode.Of(document));
+        Assert.Contains("\\tableofcontents", LatexCode.Of(document with { Source = null }), StringComparison.Ordinal);
+    }
+
+    private static void Until(Func<bool> done)
+    {
+        for (var watch = Stopwatch.StartNew(); !done() && watch.Elapsed < TimeSpan.FromSeconds(20);)
+        {
+            var frame = new DispatcherFrame();
+            _ = Task.Delay(20).ContinueWith(_ => frame.Continue = false, TaskScheduler.Default);
+            Dispatcher.UIThread.PushFrame(frame);
+        }
+
+        Assert.True(done());
+    }
 
     [Fact]
     public void Tidying_indents_environments_but_not_literal_text() =>

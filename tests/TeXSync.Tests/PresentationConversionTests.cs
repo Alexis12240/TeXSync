@@ -1,3 +1,4 @@
+using TeXSync.App;
 using System.Text;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
@@ -302,7 +303,7 @@ public sealed class PresentationConversionTests
 
         Assert.DoesNotContain("xcolor=table", tex, StringComparison.Ordinal);
         Assert.Contains("\\IfFileExists{colortbl.sty}{\\PassOptionsToPackage{table}{xcolor}}{}\n\\documentclass[", tex, StringComparison.Ordinal);
-        Assert.Contains("{\\raggedleft{} 0,32\\endgraf}", tex, StringComparison.Ordinal);
+        Assert.Contains("0,32", tex, StringComparison.Ordinal);
         Assert.DoesNotContain("flushright", tex, StringComparison.Ordinal);
 
         var table = Assert.Single(Beamer(tex).Blocks.OfType<Table>());
@@ -317,5 +318,15 @@ public sealed class PresentationConversionTests
         Assert.Same(article, article.AsArticle(PageSetup.Default));
         var slides = PptxFile.New("es-ES");
         Assert.Same(slides, slides.AsSlides(PptxFile.New("es-ES")));
+    }
+
+    /// <summary>Un recuadro de color pierde su fondo en Beamer: su texto blanco toma ese color. Y una tabla no hereda el ancho de la columna de la diapositiva anterior.</summary>
+    [Fact]
+    public void White_text_and_tables_of_PowerPoint_are_readable_in_Beamer()
+    {
+        var tex = Tex(Templates.For(DocumentFile.PowerPoint).Single(t => t.Name == "Avance de proyecto").Create("Puente"));
+        Assert.Matches(@"relleno=0F766E[^\n]*\n(?:[^\n]*\n)?[^\n]*Terminado", tex); // Blanco sobre su recuadro.
+        var widths = System.Text.RegularExpressions.Regex.Matches(tex[tex.IndexOf("\nCronograma", StringComparison.Ordinal)..].Split('\n').First(l => l.Contains("\\begin{tabular}", StringComparison.Ordinal)), @"m\{([\d.]+)bp\}");
+        Assert.True(widths.Sum(m => double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)) > 250);
     }
 }

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 
 namespace TeXSync.Model;
 
@@ -379,12 +380,21 @@ public sealed record StyleSheet(
     /// Formato efectivo de un párrafo: su estilo, encima la sangría de su nivel de lista y encima el espaciado
     /// y la sangría directos, en el orden de prioridad de Word.
     /// </summary>
-    public ParagraphStyle Resolve(Paragraph paragraph) => Resolve(paragraph, null);
+    /// <remarks>Maquetar lo pregunta varias veces de cada párrafo con cada tecla: se guarda mientras no cambien él ni la hoja.</remarks>
+    public ParagraphStyle Resolve(Paragraph paragraph)
+    {
+        ArgumentNullException.ThrowIfNull(paragraph);
+        return Resolved.GetOrCreateValue(this).GetValue(paragraph, p => Compose(p, null));
+    }
+
+    private static readonly ConditionalWeakTable<StyleSheet, ConditionalWeakTable<Paragraph, ParagraphStyle>> Resolved = [];
 
     /// <inheritdoc cref="Resolve(Paragraph)"/>
     /// <param name="paragraph">El párrafo.</param>
     /// <param name="table">Aspecto que el estilo de su tabla da a la celda en la que está.</param>
-    public ParagraphStyle Resolve(Paragraph paragraph, TablePart? table)
+    public ParagraphStyle Resolve(Paragraph paragraph, TablePart? table) => table is null ? Resolve(paragraph) : Compose(paragraph, table);
+
+    private ParagraphStyle Compose(Paragraph paragraph, TablePart? table)
     {
         var style = Resolve(paragraph.StyleId);
         style = table?.Under(style, OwnOf(style)) ?? style;

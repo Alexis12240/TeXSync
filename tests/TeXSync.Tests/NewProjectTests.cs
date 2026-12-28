@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -8,7 +9,7 @@ using TeXSync.Model;
 namespace TeXSync.Tests;
 
 /// <summary>La pantalla de inicio, las plantillas y Proyecto nuevo.</summary>
-public sealed class NewProjectTests
+public sealed partial class NewProjectTests
 {
     public static TheoryData<string, string> AllTemplates => [.. Templates.All.Select(t => (t.Format, t.Name))];
 
@@ -32,9 +33,76 @@ public sealed class NewProjectTests
         {
             // Una presentación guarda el texto en cuadros: convertida en artículo se lee seguido.
             var article = format == DocumentFile.PowerPoint ? DocumentFile.Converted(reopened) : reopened;
-            Assert.Contains(article.Blocks.OfType<Paragraph>(), p => p.PlainText.Contains(Title, StringComparison.Ordinal));
+            Assert.Equal(Title, reopened.Info.Title);
+            Assert.Contains(name == "Currículum" ? "Nombre del autor" : Title, string.Join('\n', article.Blocks.Select(b => b.PlainText)), StringComparison.Ordinal);
         }
     });
+
+    /// <summary>El documento de otra persona sirve de plantilla: se conserva entero, y cada proyecto lleva sus datos donde haya marcas.</summary>
+    [Fact]
+    public void A_template_of_ones_own_fills_its_marks_and_can_be_renamed_and_removed() => Headless.Run(() =>
+    {
+        var before = MyTemplates.Folder;
+        MyTemplates.Folder = Directory.CreateTempSubdirectory("texsync-").FullName;
+        try
+        {
+            var theirs = DocxFile.New(PageSetup.Default, "es-MX") with
+            {
+                Info = new DocumentInfo("Formato 2024", "Profesor Ruiz"),
+                Blocks = [new Paragraph("Title", [new TextRun("[Título]")]), new Paragraph(null, [new TextRun("Lo demás sigue igual.")])],
+            };
+            MyTemplates.Add(theirs, "Formato", DocumentFile.Word);
+            Assert.False(MyTemplates.IsFree("formato") && OperatingSystem.IsWindows());
+            Assert.False(MyTemplates.IsFree("a/b"));
+            Assert.Equal("Formato 2", MyTemplates.Suggest("Formato"));
+
+            MyTemplates.Rename("Formato", "Reporte de Ruiz");
+            var mine = Assert.Single(Templates.For(DocumentFile.Word), t => t.IsMine);
+            Assert.Equal("Reporte de Ruiz", mine.Name);
+            Assert.DoesNotContain(Templates.For(DocumentFile.Latex), t => t.IsMine);
+            var document = mine.Create("Hornos & <control>");
+            Assert.Equal(["Hornos & <control>", "Lo demás sigue igual."], document.Blocks.Select(b => b.PlainText));
+            Assert.Equal("Hornos & <control>", document.Info.Title);
+            Assert.NotEqual("Profesor Ruiz", document.Info.Author);
+
+            MyTemplates.Remove("Reporte de Ruiz");
+            Assert.Empty(MyTemplates.All());
+        }
+        finally
+        {
+            Directory.Delete(MyTemplates.Folder, recursive: true);
+            MyTemplates.Folder = before;
+        }
+    });
+
+    /// <summary>Una de LaTeX lleva sus imágenes, y ninguna marca queda sin llenar.</summary>
+    [Theory]
+    [MemberData(nameof(AllTemplates))]
+    public void Every_mark_is_filled_and_the_files_go_along(string format, string name) => Headless.Run(() =>
+    {
+        var folder = Directory.CreateTempSubdirectory("texsync-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "a" + format);
+            DocumentFile.Save(Templates.For(format).Single(t => t.Name == name).Create("Título"), path);
+            var document = DocumentFile.Load(path);
+            var text = document.PlainText + string.Join('\n', document.AllParagraphs().Select(p => document.ParagraphAt(p).PlainText));
+            Assert.DoesNotContain("[Título]", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("[Autor]", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("[Fecha]", text, StringComparison.Ordinal);
+            if (format == DocumentFile.Latex)
+            {
+                Assert.All(LatexImages().Matches(File.ReadAllText(path)), m => Assert.True(File.Exists(Path.Combine(folder, m.Groups[1].Value)), m.Value));
+            }
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    });
+
+    [GeneratedRegex(@"\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}")]
+    private static partial Regex LatexImages();
 
     [Fact]
     public void A_new_project_is_written_where_it_says_and_never_over_another_file() => Headless.Run(() =>

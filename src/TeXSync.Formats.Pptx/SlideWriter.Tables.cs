@@ -46,7 +46,7 @@ internal sealed partial class SlideWriter
     /// <summary>Una tabla nueva, con el estilo de las tablas nuevas de PowerPoint si no trae sus colores.</summary>
     private string NewTable(Table table)
     {
-        var plain = table.Rows.SelectMany(r => r.Cells).All(c => c.Shading is null);
+        var plain = table.Rows.SelectMany(r => r.Cells).All(c => c.Shading is null && c.Borders.IsEmpty);
         return $"<a:tbl><a:tblPr firstRow=\"1\"{(plain ? " bandRow=\"1\"" : string.Empty)}>{(plain ? $"<a:tableStyleId>{PptxReader.DefaultTableStyle}</a:tableStyleId>" : string.Empty)}</a:tblPr>"
             + Grid(table) + string.Concat(table.Rows.Select((_, r) => RowXml(table, r, []))) + "</a:tbl>";
     }

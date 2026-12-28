@@ -23,6 +23,7 @@ internal static class Headless
         TeXSync.App.MainWindow.RecoveryFolder = Directory.CreateTempSubdirectory("texsync-recuperacion-").FullName;
         TeXSync.App.MainWindow.SettingsFolder = Directory.CreateTempSubdirectory("texsync-ajustes-").FullName;
         TeXSync.App.KeptPdfs.Folder = Directory.CreateTempSubdirectory("texsync-pdf-").FullName;
+        TeXSync.App.MyTemplates.Folder = Directory.CreateTempSubdirectory("texsync-plantillas-").FullName;
         using var ready = new ManualResetEventSlim();
         var thread = new Thread(() =>
         {

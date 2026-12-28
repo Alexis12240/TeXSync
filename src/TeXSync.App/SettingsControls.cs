@@ -140,7 +140,14 @@ internal static class SettingsControls
 
         control.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(control, 1);
-        return new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { text, control } };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { text, control } };
+        if (control is ComboBox)
+        {
+            // Una opción de nombre largo no deja sin sitio a lo que se elige.
+            row.SizeChanged += (_, e) => control.MaxWidth = Math.Max(control.MinWidth, e.NewSize.Width * 0.55);
+        }
+
+        return row;
     }
 
     /// <summary>Un botón de ancho completo, con su icono y su atajo.</summary>

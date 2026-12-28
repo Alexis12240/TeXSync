@@ -313,7 +313,7 @@ public static partial class Editing
     /// <summary>Cambios del documento en orden de lectura: cada tramo seguido con la misma revisión.</summary>
     public static IEnumerable<(Wrapper Revision, TextPosition From, TextPosition To)> Revisions(this Document document)
     {
-        foreach (var path in document.AllParagraphs())
+        foreach (var path in document.AllParagraphs(BlockFacts.HasRevisions))
         {
             var position = 0;
             (Wrapper Revision, int Start)? open = null;
