@@ -95,11 +95,16 @@ internal static class GridFinder
             return null;
         }
 
+        // Sin rayas a los lados, como las de LaTeX, puede que solo una separe los nombres: las demás columnas las separa el blanco.
+        var isOpen = !down.Exists(d => Math.Abs(d.Box.Left - box.Left) < Same || Math.Abs(d.Box.Right - box.Right) < Same);
+        var sides = isOpen ? [.. down, .. Blanks(box, columns, words)] : down;
+        columns = isOpen ? Edges(box.Left, sides.Select(d => (d.Box.Left + d.Box.Right) / 2), box.Right) : columns;
+
         // Sin raya entre dos huecos son la misma celda, y una línea en la que no empieza ninguna sobra.
-        var cells = Cells(columns, levels, across, down);
+        var cells = Cells(columns, levels, across, sides);
         columns = [.. columns.Where((_, c) => c == columns.Count - 1 || cells.Exists(cell => cell.Column == c))];
         levels = [.. levels.Where((_, r) => r == levels.Count - 1 || cells.Exists(cell => cell.Row == r))];
-        cells = Cells(columns, levels, across, down);
+        cells = Cells(columns, levels, across, sides);
         var (width, height) = (columns.Count - 1, levels.Count - 1);
         if (width < 2)
         {
@@ -135,7 +140,7 @@ internal static class GridFinder
             [.. Enumerable.Range(0, width).Select(c => cells[owner[r, c]] is var cell && cell.Row == r && cell.Column == c ? cell.Span : default)],
             [.. Enumerable.Range(0, width).Select(c => cells[owner[r, c]] is var cell && cell.Row == r && cell.Column == c ? PageReader.Rows(texts[owner[r, c]]) : [])],
             across.Where(a => Math.Abs(a.Box.Top - levels[r]) < Same).Select(a => (Rule?)a).MaxBy(a => a!.Value.Box.Width))).ToList();
-        bands = Unruled(bands, columns);
+        bands = Unruled(bands, columns, isOpen);
         return new TablePiece([.. columns.Zip(columns.Skip(1))], [.. bands.Select(b => b.Cells)])
         {
             Box = box,
@@ -145,6 +150,27 @@ internal static class GridFinder
             Spans = [.. bands.Select(b => b.Spans)],
             Fills = [.. fills.Where(f => f.Box.Touches(box))],
         };
+    }
+
+    /// <summary>El blanco que cruza una columna de arriba abajo, con texto a los dos lados en dos renglones o más, como una raya que no se ve.</summary>
+    private static IEnumerable<Rule> Blanks(PdfBox box, List<double> columns, IReadOnlyList<Word> words)
+    {
+        foreach (var (left, right) in columns.Zip(columns.Skip(1)))
+        {
+            var cells = PageReader.Rows([.. words.Where(w => (w.Left + w.Right) / 2 is var x && x > left && x < right && w.Main.Baseline > box.Top && w.Main.Baseline <= box.Bottom)])
+                .ConvertAll(r => r.Cells(TableFinder.ColumnGap));
+            var end = double.NaN;
+            foreach (var cell in cells.SelectMany(c => c).OrderBy(c => c[0].Left))
+            {
+                if (cell[0].Left - end > cell[0].Main.Size * TableFinder.ColumnGap && cells.Count(r => r.Exists(c => c[^1].Right <= end) && r.Exists(c => c[0].Left >= cell[0].Left)) > 1)
+                {
+                    var middle = (end + cell[0].Left) / 2;
+                    yield return new Rule(new PdfBox(middle, box.Top, middle, box.Bottom), string.Empty, 0);
+                }
+
+                end = Math.Max(double.IsNaN(end) ? 0 : end, cell[^1].Right);
+            }
+        }
     }
 
     /// <param name="Over">La raya de encima; <c>null</c> si no la tiene.</param>
@@ -223,11 +249,11 @@ internal static class GridFinder
     /// Separa las filas de una tabla que solo tiene rayas alrededor y bajo el encabezado: ahí lo que hay entre dos rayas no es una
     /// fila, sino todas.
     /// </summary>
-    private static List<Band> Unruled(List<Band> bands, List<double> columns)
+    private static List<Band> Unruled(List<Band> bands, List<double> columns, bool isOpen)
     {
         var lines = bands.ConvertAll(b => PageReader.Rows(b.Cells.SelectMany(c => c).SelectMany(r => r.Words)));
         var segments = lines.FindAll(l => l.Count > 0);
-        if (segments.Count >= 3 || segments.TrueForAll(s => s.Count <= 3) || bands.Exists(b => b.Spans.Any(s => s.Rows > 1)))
+        if (segments.Count >= 3 || (!isOpen && segments.TrueForAll(s => s.Count <= 3)) || bands.Exists(b => b.Spans.Any(s => s.Rows > 1)))
         {
             return bands;
         }

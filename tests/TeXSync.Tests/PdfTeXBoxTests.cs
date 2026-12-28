@@ -150,4 +150,30 @@ public sealed class PdfTeXBoxTests
         Assert.InRange(Assert.IsType<Paragraph>(read.Blocks[at - 1]).Format.SpaceAfter ?? 0, 25, 45);
         Assert.Null(Assert.IsType<Paragraph>(read.Blocks[at]).Format.SpaceBefore);
     }
+
+    [Fact]
+    public void A_table_with_one_rule_down_separates_the_other_columns_by_their_blank()
+    {
+        string[][] cells = [["", "antes", "ahora"], ["norte", "2 + 5", "3 + 14"], ["sur", "6 + 5", "7 + 14"]];
+        double[] at = [150, 200, 250];
+        var read = Read([.. Lines(550, 4), "0 0 0 RG 0.4 w 145 466 m 300 466 l S", "190 438 m 190 480 l S",
+            .. cells.SelectMany((row, r) => row.Select((text, c) => Write(text, at[c], 470 - (r * 13.6)))), .. Lines(410, 4)]);
+
+        var table = Assert.Single(read.Blocks.OfType<Table>());
+        Assert.Equal(cells, table.Rows.Select(r => r.Cells.Select(c => string.Concat(c.Blocks.OfType<Paragraph>().Select(p => p.PlainText))).ToArray()));
+    }
+
+    [Fact]
+    public void Numbers_that_end_with_their_label_go_to_the_right()
+    {
+        // En Courier, a 6 puntos por letra con cuerpo 10: el rótulo ocupa de 100 a 136 y cada número acaba también en 136.
+        var read = Read([.. Lines(550, 4), "0 0 0 RG 0.4 w 95 482 m 300 482 l S", "95 466 m 300 466 l S", "95 420 m 300 420 l S",
+            Write("Conteo", 100, 470, "F3", 10), Write("Nombre", 200, 470, "F3", 10),
+            .. Enumerable.Range(0, 3).SelectMany(i => new[] { Write((i + 2).ToString(CultureInfo.InvariantCulture), 130, 454 - (i * 13.6), "F3", 10), Write("gris", 200, 454 - (i * 13.6), "F3", 10) }), .. Lines(390, 4)]);
+
+        var table = Assert.Single(read.Blocks.OfType<Table>());
+        Assert.Equal(4, table.Rows.Length);
+        Assert.All(table.Rows.Skip(1), r => Assert.Equal(ParagraphAlignment.Right, ((Paragraph)r.Cells[0].Blocks[0]).Alignment));
+        Assert.All(table.Rows.Skip(1), r => Assert.NotEqual(ParagraphAlignment.Right, ((Paragraph)r.Cells[1].Blocks[0]).Alignment));
+    }
 }

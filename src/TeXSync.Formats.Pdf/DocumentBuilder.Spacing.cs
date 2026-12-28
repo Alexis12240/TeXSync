@@ -162,10 +162,10 @@ internal sealed partial class DocumentBuilder
             case RulePiece { Rule.Box: var line }:
                 return (line.Top - 2, line.Bottom);
             case EquationPiece { Box: var formula, Latex: var latex }:
-                // Aquí no mide justo lo que en TeX: se deja en el mismo centro, con el aire que se le pone al componerla.
+                // Aquí no mide justo lo que en TeX: se deja en el mismo centro.
                 var half = (_fonts.FormulaHeight(latex) * _points / _scale ?? formula.Height) / 2;
-                var (center, air) = ((formula.Top + formula.Bottom) / 2, _points * 0.3 / _scale);
-                return (center - half - air, center + half + air);
+                var center = (formula.Top + formula.Bottom) / 2;
+                return (center - half, center + half);
             case FigurePiece { Figure.Box: var picture }:
                 return (picture.Top, picture.Bottom);
             default:

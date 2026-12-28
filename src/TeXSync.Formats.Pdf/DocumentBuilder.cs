@@ -234,8 +234,9 @@ internal sealed partial class DocumentBuilder
         {
             var ends = text.Select(t => t.Bottom).Order().ToList();
             var at = ends.Count < 3 ? 0 : Enumerable.Range(0, ends.Count - 1).FirstOrDefault(i => ends[i + 1] - ends[i] < 4);
-            // Con una o dos páginas no se sabe dónde acaba: se deja algo menos de medio renglón, que no da para otro.
-            var slack = ends.Count < 3 ? _size * 0.4 : Drift;
+            // Se deja algo menos de medio renglón, que no da para otro: así el último cabe aunque Word haya bajado un poco lo anterior.
+            // A dos columnas no: TeX las llena justas, y lo que cupiera de más en una correría la otra.
+            var slack = ends.Count < 3 || _gap == 0 ? _size * 0.4 : Drift;
             return Length.FromPoints(Math.Clamp(ends.Count == 0 ? 72 : ends[at] - slack, ends.Count < 3 ? 0 : 20, 110) * _scale);
         }
 
@@ -439,6 +440,7 @@ internal sealed partial class DocumentBuilder
         : piece is TextPiece { IsCaption: false, Rows.Count: 1 } line && !_titles.ContainsKey(line) ? height + (_size * 0.15) // Un renglón solo habría cabido.
         : piece is TextPiece { IsCaption: false } text && !_titles.ContainsKey(text)
         ? Math.Max(_size * _pitch * 3, (text.Rows.Count > 3 ? height * 2 / text.Rows.Count : height) + (_size * 2))
+        : piece is TextPiece title && _titles.ContainsKey(title) ? height + (_size * (2 + _pitch)) // Con su espacio y un renglón detrás ya habría cabido.
         : Math.Max(_size * _pitch * 6, height + (_size * 2));
 
     /// <summary>Si es lo último de una primera columna que llega al final de la página: tras ella solo está la segunda.</summary>
@@ -694,7 +696,7 @@ internal sealed partial class DocumentBuilder
                 {
                     Alignment = ParagraphAlignment.Center,
 
-                    // Word no deja aire sobre una fórmula ni debajo: sin un mínimo, lo que sigue subiría unos puntos con cada una.
+                    // Con un mínimo se compone sin aire alrededor, como en Word, y lo que sigue queda en los dos en el mismo sitio.
                     Format = ParagraphFormat.None with { MinimumLineHeight = Math.Floor(HeightOf(equation) * 20) / 20 },
                 });
                 break;
@@ -1371,6 +1373,13 @@ internal sealed partial class DocumentBuilder
             if (isRuled && !isFilled && Math.Max(left, right) < 1 && cells.Count > 0 && IsMiddle(cells[0], column))
             {
                 return ParagraphAlignment.Center; // Todas miden lo mismo: lo dice su sitio entre las rayas.
+            }
+
+            // Y si acaban donde acaba su rótulo pero no empiezan donde él, van a la derecha.
+            if (!isFilled && Math.Max(left, right) < 1 && heading > 0 && cells.Count > 1 && table.SpanOf(heading - 1, column).Columns == 1 && table.Rows[heading - 1][column] is [var title]
+                && Math.Abs(title.Right - cells[0].Right) < 1 && Math.Abs(title.Left - cells[0].Left) > 3)
+            {
+                return ParagraphAlignment.Right;
             }
 
             return left <= Math.Min(right, middle) + 1 || isFilled ? !_isJustified || isFilled ? null : ParagraphAlignment.Left : right <= middle + 1 ? ParagraphAlignment.Right : ParagraphAlignment.Center;
